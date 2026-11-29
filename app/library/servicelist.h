@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "service/service.h"
+#include "service/servicestore.h"
 
 #include <QObject>
 #include <QPointer>
@@ -19,7 +20,6 @@ class QQmlEngine;
 class SongLibrary;
 namespace visualis {
 class LiveState;
-class ServiceStore;
 }
 
 // The operator window's services (#51, W9): the list of services, the open one's items,
@@ -138,6 +138,8 @@ private:
     // Applies `edit` to the open service as stored, without waiting on another program's
     // lock (`busy` is the report then). `edit` returns false to save nothing.
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
+    // Or with `decide` saying what to save, with the writes to make in the same transaction.
+    bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
     bool save();
     // Rebuilds the items' slides from the library and hands the service to LiveState.
     void refresh();

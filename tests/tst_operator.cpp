@@ -1272,7 +1272,8 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0), big);
     }
 
-    // Thermo: moving the Planning Center id is all or nothing, so the link is never on no song.
+    // Thermo: relinking is all or nothing. If the chosen song can't take the Planning Center
+    // id, the item stays on the old song, which keeps the id, so the link is never on no song.
     void relinkingThatCantSaveTheChosenSongKeepsTheOldLink()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
@@ -1286,7 +1287,12 @@ private slots:
                                       "BEGIN SELECT RAISE(ABORT, 'refused'); END")
                            .arg(right.toString(QUuid::WithoutBraces))));
 
-        QVERIFY(m_services->linkSong(0, right.toString(QUuid::WithoutBraces)));
+        QVERIFY(!m_services->linkSong(0, right.toString(QUuid::WithoutBraces)));
+        QVERIFY2(m_services->report().contains("refused"), qPrintable(m_services->report()));
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSongId(), wrong.toString(QUuid::WithoutBraces));
+        const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
+        QCOMPARE(stored.items[0].ref, wrong);
         QCOMPARE(m_songs->loadSong(wrong)->pcoSongId, QStringLiteral("p1"));   // still matches next week
         QVERIFY(m_songs->loadSong(right)->pcoSongId.isEmpty());
     }

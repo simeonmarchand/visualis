@@ -87,10 +87,9 @@ public:
     // By default without waiting on another program (`busy`): the GUI thread, mid-service.
     visualis::SongStore::Result saveSong(visualis::Song &song,
                                          visualis::Library::Transaction::Lock lock = visualis::Library::Transaction::Lock::NowOrBusy);
-    // Moves the Planning Center link to the song `to` (with the plan's credits where it has
-    // none), off any song that held it: only those columns, in one transaction that never waits,
-    // so the link is never left on no song.
-    visualis::SongStore::Result movePcoLink(const QUuid &to, const visualis::PcoSong &pco);
+    // Another store wrote these songs (a relink saved with its service): the list and the
+    // selection show them as stored.
+    void songsWritten(const QList<QUuid> &ids);
     // Only its slide overrides (SongStore::saveSlideOverrides); by default without waiting on
     // another program.
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,

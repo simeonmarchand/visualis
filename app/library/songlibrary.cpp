@@ -441,48 +441,15 @@ SongStore::Result SongLibrary::saveSong(Song &song, Library::Transaction::Lock l
     return r;   // what's live stays as shown until the next go-live (#44)
 }
 
-SongStore::Result SongLibrary::movePcoLink(const QUuid &to, const PcoSong &pco)
+void SongLibrary::songsWritten(const QList<QUuid> &ids)
 {
-    if (!m_store)
-        return {false, QStringLiteral("The song library isn't open.")};
-    // The songs whose link changes, as stored now.
-    auto changes = [&]() -> std::optional<QList<Song>> {
-        QList<Song> changed;
-        for (const SongCandidate &c : m_store->matchCandidates()) {
-            if (c.id == to || c.pcoSongId != pco.id)
-                continue;
-            if (std::optional<Song> holder = m_store->load(c.id); holder && releasePcoSong(*holder, pco.id))
-                changed << *holder;
-        }
-        std::optional<Song> song = m_store->load(to);
-        if (!song)
-            return std::nullopt;
-        if (takePcoSong(*song, pco))
-            changed << *song;
-        return changed;
-    };
-    if (const std::optional<QList<Song>> before = changes(); before && before->isEmpty())
-        return {};   // already linked: no need for the lock
-    Library::Transaction t(*m_library, Library::Transaction::Lock::NowOrBusy);
-    if (!t.ok())
-        return {false, t.error(), t.busy()};
-    const std::optional<QList<Song>> changed = changes();   // again, under the lock
-    if (!changed)
-        return {false, QStringLiteral("That song is no longer in the library.")};
-    for (const Song &song : *changed) {   // the holders first, then the chosen song
-        if (SongStore::Result r = m_store->updatePcoLink(song); !r.ok)
-            return r;
-    }
-    if (const QString committed = t.commit(); !committed.isEmpty())
-        return {false, committed};
+    if (!m_store || ids.isEmpty())
+        return;
     emit songsChanged();
-    for (const Song &song : *changed) {
-        if (m_selected && m_selected->id == song.id) {
-            m_selected = m_store->load(song.id);
-            emit selectionChanged();
-        }
+    if (m_selected && ids.contains(m_selected->id)) {
+        m_selected = m_store->load(m_selected->id);
+        emit selectionChanged();
     }
-    return {};
 }
 
 SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transaction::Lock lock)

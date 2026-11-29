@@ -199,33 +199,74 @@ bool ServiceList::addMedia(const QString &assetId, const QString &title, int at)
 
 bool ServiceList::linkSong(int index, const QString &songId)
 {
-    if (!m_open || !m_songs || index < 0 || index >= m_open->items.size())
+    if (!m_open || !m_songs || !m_songs->library() || index < 0 || index >= m_open->items.size())
         return false;
-    // A copy: saving replaces the service's item list, so no reference into it survives save().
-    const ServiceItem before = m_open->items[index];
-    if (before.kind != ServiceItem::Kind::Placeholder && before.kind != ServiceItem::Kind::Song)
+    const QUuid itemId = m_open->items[index].id;
+    const QUuid songUuid = QUuid::fromString(songId);
+    Library *library = m_songs->library();
+    QString gone;
+    QString title;
+    QStringList missing;
+    QList<QUuid> relinked;
+    // The item, the song, and who holds the Planning Center id, all read under the lock and
+    // saved in one transaction: the link is never left on no song.
+    const bool linked = applyToOpen(
+        [&](const Service &current) -> std::optional<ServiceStore::Decision> {
+            Service s = current;
+            auto item = std::find_if(s.items.begin(), s.items.end(), [&](const ServiceItem &i) { return i.id == itemId; });
+            if (item == s.items.end()) {
+                gone = tr("That item was taken out of the service by another program.");
+                return std::nullopt;
+            }
+            if (item->kind != ServiceItem::Kind::Placeholder && item->kind != ServiceItem::Kind::Song)
+                return std::nullopt;
+            const SongStore songs(*library);
+            const std::optional<Song> song = songs.load(songUuid);
+            if (!song) {
+                gone = tr("That song is no longer in the library.");
+                return std::nullopt;
+            }
+            // The Planning Center id moves to the chosen song, so a wrong link (by title, last
+            // week) doesn't stick, and next week matches this one at once.
+            QList<Song> changes;
+            if (const std::optional<PcoSong> pco = snapshotSong(item->importSnapshot))
+                changes = relinkChanges(songs, *song, *pco);
+            ServiceItem next = linkedItem(*item, *song);
+            next.title = song->title;
+            missing = unmatchedLabels(next, *song);
+            title = song->title;
+            *item = next;
+            relinked.clear();
+            for (const Song &c : changes)
+                relinked << c.id;
+            ServiceStore::AlsoWrite also;
+            if (!changes.isEmpty()) {
+                also = [library, changes] {
+                    SongStore songs(*library);
+                    for (const Song &c : changes) {   // the holders first, then the chosen song
+                        if (const SongStore::Result r = songs.updatePcoLink(c); !r.ok)
+                            return r.error;
+                    }
+                    return QString();
+                };
+            }
+            return ServiceStore::Decision{s, also};
+        },
+        tr("The song wasn't linked: the library is in use by another program. Try again."));
+    if (!linked) {
+        if (!gone.isEmpty())
+            setReport(gone);
         return false;
-    std::optional<Song> song = m_songs->loadSong(QUuid::fromString(songId));
-    if (!song)
-        return false;
-    if (const std::optional<PcoSong> pco = snapshotSong(before.importSnapshot)) {
-        // The Planning Center id moves to the chosen song, so a wrong link (by title, last
-        // week) doesn't stick, and next week matches this one at once.
-        if (const SongStore::Result r = m_songs->movePcoLink(song->id, *pco); !r.ok)
-            setReport(r.error);   // still linked for this service; it just won't match by id next week
     }
-    ServiceItem linked = linkedItem(before, *song);
-    linked.title = song->title;
-    const QStringList missing = unmatchedLabels(linked, *song);
-    m_open->items[index] = linked;
-    if (!save()) {
-        m_open->items[index] = before;
-        return false;
-    }
+    m_songs->songsWritten(relinked);
     if (!missing.isEmpty())
-        setReport(tr("No group for %1 in \"%2\".").arg(missing.join(QStringLiteral(", ")), song->title));
-    refresh();
-    select(index);
+        setReport(tr("No group for %1 in \"%2\".").arg(missing.join(QStringLiteral(", ")), title));
+    for (int n = 0; n < m_open->items.size(); ++n) {
+        if (m_open->items[n].id == itemId) {
+            select(n);
+            break;
+        }
+    }
     return true;
 }
 
@@ -296,16 +337,20 @@ bool ServiceList::setServiceBackground(const QString &assetId)
 
 bool ServiceList::applyToOpen(const std::function<bool(Service &)> &edit, const QString &busy)
 {
-    Service saved;
-    const ServiceStore::Result r = m_store->applyWithoutWaiting(
-        m_open->id,
+    return applyToOpen(
         [&](const Service &current) -> std::optional<ServiceStore::Decision> {
             Service s = current;
             if (!edit(s))
                 return std::nullopt;
             return ServiceStore::Decision{s, {}};
         },
-        &saved);
+        busy);
+}
+
+bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString &busy)
+{
+    Service saved;
+    const ServiceStore::Result r = m_store->applyWithoutWaiting(m_open->id, decide, &saved);
     if (!r.ok) {
         setReport(r.busy ? busy : r.error);
         return false;

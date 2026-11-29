@@ -32,6 +32,10 @@ bool rememberPcoSong(Song &song, const PcoSong &pco);
 bool takePcoSong(Song &song, const PcoSong &pco);
 // Clears the id from a song that holds it. Returns whether it did.
 bool releasePcoSong(Song &song, const QString &pcoSongId);
+// The operator links `to` to `pco`: the songs whose link changes, each as it should be
+// saved (updatePcoLink), the holders that let go of the id first, then `to`. Empty when `to`
+// holds it already. Writes nothing.
+QList<Song> relinkChanges(const SongStore &songs, const Song &to, const PcoSong &pco);
 
 // The labels in an item's sequence that name no group of the song and aren't lyric-less
 // (Intro, Ending): what the operator should look at ("Bridge 2" when the song has only

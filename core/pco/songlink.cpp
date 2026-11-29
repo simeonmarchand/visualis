@@ -56,6 +56,21 @@ bool releasePcoSong(Song &song, const QString &pcoSongId)
     return true;
 }
 
+QList<Song> relinkChanges(const SongStore &songs, const Song &to, const PcoSong &pco)
+{
+    QList<Song> changed;
+    for (const SongCandidate &c : songs.matchCandidates()) {
+        if (c.id == to.id || c.pcoSongId != pco.id)
+            continue;
+        if (std::optional<Song> holder = songs.load(c.id); holder && releasePcoSong(*holder, pco.id))
+            changed << *holder;
+    }
+    Song taken = to;
+    if (takePcoSong(taken, pco))
+        changed << taken;
+    return changed;
+}
+
 QStringList unmatchedLabels(const ServiceItem &item, const Song &song)
 {
     QStringList out;
