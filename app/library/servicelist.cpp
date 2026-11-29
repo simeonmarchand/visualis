@@ -39,6 +39,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_preflight, &MediaPreflight::changed, this, [this] {
             if (updateItemProblems())
                 emit serviceChanged();
+            m_summary = preflightSummary();
             emit preflightChanged();
         });
         // An asset imported or deleted may be one the service shows. An import says so about
@@ -644,6 +645,12 @@ void ServiceList::rebuild()
         m_live->setService(m_open ? m_open->id : QUuid(), m_liveItems, m_open ? m_open->defaultBackground : QUuid());
     emit serviceChanged();
     emit selectionChanged();
+    // A repair may leave nothing new to verify, so the preflight says nothing; the summary
+    // still changed.
+    if (const QString summary = preflightSummary(); summary != m_summary) {
+        m_summary = summary;
+        emit preflightChanged();
+    }
 }
 
 QStringList ServiceList::logNewWarnings(const ServiceItem &item, const QStringList &warnings) const

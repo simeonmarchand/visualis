@@ -202,6 +202,7 @@ private:
     QList<QVariantList> m_suggestions;       // one per item of m_open
     QList<visualis::ItemPreflight> m_problems;   // one per item of m_open, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
+    QString m_summary;   // preflightSummary() as last announced by preflightChanged
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_inGrid = false;

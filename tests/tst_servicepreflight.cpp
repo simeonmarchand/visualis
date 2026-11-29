@@ -217,6 +217,53 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QString());
     }
 
+    // PR #129 review: a repair that has nothing new to verify (the asset it points at was
+    // checked already, or nothing is left to check) still changes the summary, so the banner
+    // is told.
+    void relinkingToACheckedAssetClearsTheBanner()
+    {
+        const QStringList ids = importImages({"Cross.png", "Dove.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_services->addMedia(ids[1], "Dove", -1));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QQuickWindow *window = loadOperatorWindow();
+        m_services->runPreflight();
+        QQuickItem *summary = nullptr;
+        QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QSignalSpy changed(m_services, &ServiceList::preflightChanged);
+        QVERIFY(m_services->relinkItem(m_services->openId(), itemId(0), ids[1]));
+        QVERIFY(!changed.isEmpty());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QTRY_VERIFY(!summary->isVisible());
+        QTRY_COMPARE(summary->property("text").toString(), QString());
+    }
+
+    void removingTheBrokenItemClearsTheBanner()
+    {
+        const QStringList ids = importImages({"Cross.png", "Default.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_services->setServiceBackground(ids[1]));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QQuickWindow *window = loadOperatorWindow();
+        m_services->runPreflight();
+        QQuickItem *summary = nullptr;
+        QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(summary->property("text").toString().contains("Default.png"));
+
+        const QString service = m_services->openId();
+        QVERIFY(m_services->removeMissingMedia(service, itemId(0)));
+        QTRY_VERIFY(!summary->property("text").toString().contains("Cross.png"));
+        QVERIFY(m_services->removeServiceBackground(service));
+        QTRY_VERIFY(!summary->isVisible());
+        QTRY_COMPARE(summary->property("text").toString(), QString());
+    }
+
     // PR #129 review: the picker answers after the item is gone (an import finished and opened
     // another service), and that must not reach the service's default, or any other item.
     void aRepairToAnItemThatIsGoneFailsWithAReportAndChangesNothing()
