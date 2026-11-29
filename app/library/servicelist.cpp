@@ -387,11 +387,8 @@ int ServiceList::indexOfItem(const QString &serviceId, const QString &itemId)
 {
     if (!isOpen(serviceId))
         return -1;
-    const QUuid id = QUuid::fromString(itemId);
-    for (int n = 0; n < m_open->items.size(); ++n) {
-        if (m_open->items[n].id == id)
-            return n;
-    }
+    if (const qsizetype n = findItem(m_open->items, QUuid::fromString(itemId)); n >= 0)
+        return int(n);
     setReport(tr("Nothing was changed: that item is no longer in the service."));
     return -1;
 }
@@ -448,20 +445,30 @@ bool ServiceList::removeServiceBackground(const QString &serviceId)
 
 bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)
 {
+    return applyToOpenItem(
+        index, [&](Service &s, qsizetype i) { edit(s.items[i]); }, busy);
+}
+
+bool ServiceList::applyToOpenItem(int index, const std::function<void(Service &, qsizetype)> &edit, const QString &busy)
+{
     if (!m_open || index < 0 || index >= m_open->items.size())
         return false;
     const QUuid itemId = m_open->items[index].id;
-    return applyToOpen(
+    bool missing = false;
+    const bool saved = applyToOpen(
         [&](Service &s) {
-            for (ServiceItem &item : s.items) {
-                if (item.id == itemId) {
-                    edit(item);
-                    return true;
-                }
+            const qsizetype i = findItem(s.items, itemId);
+            if (i < 0) {
+                missing = true;
+                return false;
             }
-            return false;   // another program took it out
+            edit(s, i);
+            return true;
         },
         busy);
+    if (!saved && missing)
+        setReport(tr("Nothing was changed: that item is no longer in the service."));
+    return saved;
 }
 
 bool ServiceList::setServiceBackground(const QString &assetId)
@@ -562,20 +569,16 @@ bool ServiceList::moveItem(int from, int to)
     if (from < 0 || from >= n || to < 0 || to >= n || from == to)
         return false;
     // By id in the service as stored: another program may have changed it since it opened.
-    const QUuid movingId = m_open->items[from].id;
     const QUuid targetId = m_open->items[to].id;
     const bool afterTarget = to > from;
-    return applyToOpen(
-        [&](Service &s) {
-            const qsizetype src = findItem(s.items, movingId);
-            if (src < 0)
-                return false;   // another program took it out
+    return applyToOpenItem(
+        from,
+        [&](Service &s, qsizetype src) {
             qsizetype dst = insertionIndex(s.items, targetId, afterTarget, to);
             if (src < dst)
                 --dst;
             const ServiceItem moved = s.items.takeAt(src);
             s.items.insert(dst, moved);
-            return true;
         },
         tr("The item wasn't moved: the library is in use by another program. Try again."));
 }

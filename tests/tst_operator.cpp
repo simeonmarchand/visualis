@@ -947,12 +947,16 @@ private slots:
         QVERIFY(stored.items[2].body.isEmpty());
         QCOMPARE(stored.items[3].title, QStringLiteral("Appended"));
 
-        // Another program takes out the item before we try to blank it: nothing is written.
+        // Another program takes out the item before we try to blank it: nothing is written and
+        // the operator is told why.
         changed = stored;
         changed.items.removeAt(1);
         QVERIFY(other.save(changed).ok);
+        QSignalSpy reported(m_services, &ServiceList::reportChanged);
         QVERIFY(!m_services->leaveBlank(1));
         QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 3);
+        QCOMPARE(reported.count(), 1);
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
     }
 
     void leavingAnItemBlankWhileTheLibraryIsBusyFailsAtOnce()
@@ -1031,12 +1035,15 @@ private slots:
         QVERIFY(m_services->moveItem(0, 2));   // "Theirs" down to where "End" was
         QCOMPARE(titles(m_services->items()), (QStringList{"A", "Theirs", "C"}));
 
-        // Moving item taken out by another program: refuses and writes nothing.
+        // Moving item taken out by another program: refuses, writes nothing, and says why.
         changed = *other.load(QUuid::fromString(m_services->openId()));
         changed.items.removeAt(1);   // remove "Theirs"
         QVERIFY(other.save(changed).ok);
+        QSignalSpy reported(m_services, &ServiceList::reportChanged);
         QVERIFY(!m_services->moveItem(1, 0));
         QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 2);
+        QCOMPARE(reported.count(), 1);
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
     }
 
     void movingAnItemWhileTheLibraryIsBusyFailsAtOnce()

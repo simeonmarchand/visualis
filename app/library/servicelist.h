@@ -171,8 +171,11 @@ private:
     // The index of item `itemId` in the open service `serviceId`; -1 and a report when either
     // is gone.
     int indexOfItem(const QString &serviceId, const QString &itemId);
-    // Saves `edit` to the open service's item `index` through applyToOpen.
+    // Saves `edit` to the open service's item `index` through applyToOpenItem.
     bool editItem(int index, const std::function<void(visualis::ServiceItem &)> &edit, const QString &busy);
+    // Applies `edit` to the open service as stored, passing the stored index of the item at
+    // `index`; reports and saves nothing if another program already removed it.
+    bool applyToOpenItem(int index, const std::function<void(visualis::Service &, qsizetype)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, without waiting on another program's
     // lock (`busy` is the report then). `edit` returns false to save nothing.
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
