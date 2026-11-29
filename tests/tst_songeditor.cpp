@@ -824,6 +824,15 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), QStringList());
         QCOMPARE(previewSlide(1)["overrides"].toInt(), 0);
 
+        // A reset beside a styled slide changes nothing it shows, so what's stored stays.
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->selectSlide(slideKey(1), true);
+        m_editor->resetSlideProperty("color");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), green);
+
+        m_editor->selectSlide(slideKey(1), false);
         m_editor->setSlideProperty("weight", 800);
         QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join(' ')));
         QVERIFY(m_editor->flush());

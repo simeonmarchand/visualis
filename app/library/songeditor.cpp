@@ -548,7 +548,7 @@ void SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
             if (!before.contains(w))
                 problems << w;
         }
-        if (next != g->slideOverride(s.index))   // a reset clears an oversized one too
+        if (next != was)   // so a hidden oversized one goes only when what the slide shows changes
             edited.append({s, next});
     }
     if (!problems.isEmpty()) {
