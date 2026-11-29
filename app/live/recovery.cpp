@@ -68,9 +68,10 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                                 .arg(refusal);
                 qCWarning(lcRecovery).noquote() << "not restored:" << refusal;
             } else {
-                const QString title = s.song ? s.song->title : s.serviceItem ? s.serviceItem->title : QString();
-                const QString where = s.song || (!title.isEmpty() && live->hasSlide())
-                    ? QStringLiteral("\"%1\", slide %2 of %3").arg(title).arg(live->slideIndex() + 1).arg(live->slideCount())
+                const QString slide = QStringLiteral("slide %1 of %2").arg(live->slideIndex() + 1).arg(live->slideCount());
+                const QString title = live->songTitle();
+                const QString where = live->hasSlide()
+                    ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
                     : live->background().asset.isNull() ? QStringLiteral("no background (its file is missing)")
                                                         : QStringLiteral("the background");
                 m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1 as of %2.")

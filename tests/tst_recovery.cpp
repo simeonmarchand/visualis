@@ -327,6 +327,8 @@ private slots:
             QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffcc00"));
             QCOMPARE(live.content().transition, (Transition{TransitionKind::Fade, 250}));
             QVERIFY(!live.textCleared());
+            QVERIFY2(recovery.message().contains(QStringLiteral("Back on \"Motion 1\", slide 1 of 1 ")),
+                     qPrintable(recovery.message()));
         }
 
         // Chained into a second (untitled) media item with cleared text: still comes back.
@@ -347,6 +349,8 @@ private slots:
             QVERIFY(live.textCleared());
             QCOMPARE(live.content(), expected);
             QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
+            QVERIFY2(recovery.message().contains(QStringLiteral("Back on slide 1 of 1 ")),
+                     qPrintable(recovery.message()));
         }
     }
 
