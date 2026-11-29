@@ -120,6 +120,9 @@ public:
     // #54): lists it and opens it, as creating one does.
     bool openAdded(const QString &id);
 
+    // For tests: how the preflight decodes a file (probeMedia otherwise).
+    void setMediaDecode(visualis::MediaDecode decode);
+
     QVariantList services() const;
     QString openId() const;
     QString openTitle() const;

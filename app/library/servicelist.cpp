@@ -677,6 +677,12 @@ QVariantList ServiceList::selectedSlides() const
     return slideMaps(m_liveItems[m_selected].slides);
 }
 
+void ServiceList::setMediaDecode(MediaDecode decode)
+{
+    if (m_preflight)
+        m_preflight->setDecode(std::move(decode));
+}
+
 bool ServiceList::preflightChecking() const
 {
     return m_preflight && m_preflight->checking();

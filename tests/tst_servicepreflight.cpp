@@ -4,7 +4,9 @@
 #include "live/livestate.h"
 #include "media/mediaresolve.h"
 
+#include <QElapsedTimer>
 #include <QImage>
+#include <QSemaphore>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -56,6 +58,38 @@ private slots:
         QVERIFY2(warning.contains("Cross.png") && warning.contains("missing"), qPrintable(warning));
         QVERIFY(item(1).value("canRelink").toBool());
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
+    // The issue's last test: verifying runs on a worker, so the window keeps going while a
+    // big service's files are hashed and decoded.
+    void thePreflightDoesntHoldUpTheWindowOnALargeService()
+    {
+        const QStringList ids = importImages({"A.png", "B.png", "C.png"});
+        QVERIFY(m_services->createService("Big Sunday"));
+        for (int i = 0; i < 150; ++i)
+            QVERIFY(m_services->addMedia(ids[i % ids.size()], QStringLiteral("Item %1").arg(i), -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        // Each decode waits to be let go (5 s at most, so a decode on this thread fails the
+        // time check rather than hanging the test).
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QElapsedTimer opening;
+        opening.start();
+        QVERIFY(m_services->openService(m_services->openId()));
+        QVERIFY2(opening.elapsed() < 2000, qPrintable(QString::number(opening.elapsed())));
+        QVERIFY(m_services->preflightChecking());
+        bool ticked = false;
+        QTimer::singleShot(0, this, [&] { ticked = true; });
+        QTRY_VERIFY(ticked);   // the event loop runs while the worker waits
+        QVERIFY(m_services->preflightChecking());
+
+        gate->release(int(ids.size()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
     }
 
 private:
