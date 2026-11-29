@@ -134,37 +134,62 @@ private slots:
     void badHeldContentIsSkippedWithWarnings_data()
     {
         QTest::addColumn<QByteArray>("extra");
-        QTest::addColumn<bool>("kept");
+        QTest::addColumn<int>("expectedRegions");
 
-        QTest::newRow("not an object") << QByteArrayLiteral(R"(,"heldContent":"bad")") << false;
-        QTest::newRow("no regions") << QByteArrayLiteral(R"(,"heldContent":{})") << false;
-        QTest::newRow("empty regions") << QByteArrayLiteral(R"(,"heldContent":{"regions":{}})") << false;
+        QTest::newRow("not an object") << QByteArrayLiteral(R"(,"heldContent":"bad")") << 0;
+        QTest::newRow("no regions") << QByteArrayLiteral(R"(,"heldContent":{})") << 0;
+        QTest::newRow("empty regions") << QByteArrayLiteral(R"(,"heldContent":{"regions":{}})") << 0;
         QTest::newRow("missing main")
-            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"footer":{"text":"only footer"}}})") << false;
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"footer":{"text":"only footer"}}})") << 0;
         QTest::newRow("non-string text")
-            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":42}}})") << false;
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":42}}})") << 0;
         QTest::newRow("oversized text")
             << (QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":")")
                 + QByteArray(songlimits::kCharactersPerSlide + 1, 'a')
                 + QByteArrayLiteral(R"("}}})"))
-            << false;
-        QByteArray tooMany = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"hi"})");
+            << 0;
+        QByteArray tooMany = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"})");
         for (int i = 0; i < templatelimits::kRegions; ++i)
             tooMany += QByteArrayLiteral(R"(,"r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
         tooMany += QByteArrayLiteral("}}");
-        QTest::newRow("too many regions") << tooMany << false;
+        QTest::newRow("too many regions keeps up to limit") << tooMany << templatelimits::kRegions;
+
+        QByteArray tooManyBeforeMain = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"})");
+        for (int i = 0; i < templatelimits::kRegions; ++i)
+            tooManyBeforeMain += QByteArrayLiteral(R"(,"a)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        tooManyBeforeMain += QByteArrayLiteral("}}");
+        QTest::newRow("too many regions sorting before main keeps main") << tooManyBeforeMain << templatelimits::kRegions;
+
+        QByteArray tooManyNoMain = QByteArrayLiteral(R"(,"heldContent":{"regions":{)");
+        for (int i = 0; i <= templatelimits::kRegions; ++i) {
+            if (i > 0)
+                tooManyNoMain += ',';
+            tooManyNoMain += QByteArrayLiteral(R"("r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        }
+        tooManyNoMain += QByteArrayLiteral("}}");
+        QTest::newRow("too many regions without main") << tooManyNoMain << 0;
+
+        QByteArray badAndLimitValid = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"},"bad":42)");
+        for (int i = 0; i < templatelimits::kRegions - 1; ++i)
+            badAndLimitValid += QByteArrayLiteral(R"(,"r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        badAndLimitValid += QByteArrayLiteral("}}");
+        QTest::newRow("invalid region does not consume limit") << badAndLimitValid << templatelimits::kRegions;
+
+        QTest::newRow("bad extra region skipped")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"},"footer":{"text":42}}})")
+            << 1;
         QTest::newRow("bad style falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello","style":{"color":"not-a-color"}}}})")
-            << true;
+            << 1;
         QTest::newRow("bad transition falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"transition":{"kind":"starwipe"}})")
-            << true;
+            << 1;
     }
 
     void badHeldContentIsSkippedWithWarnings()
     {
         QFETCH(QByteArray, extra);
-        QFETCH(bool, kept);
+        QFETCH(int, expectedRegions);
 
         const QUuid asset = QUuid::createUuid();
         const QByteArray json = QByteArrayLiteral(
@@ -173,10 +198,17 @@ private slots:
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QCOMPARE(r.snapshot->background.asset, asset);   // the rest of the journal still restores
+        const bool kept = expectedRegions > 0;
         QCOMPARE(r.snapshot->heldContent.has_value(), kept);
         QVERIFY(!r.snapshot->warnings.isEmpty());
-        if (kept)
+        const QString allWarnings = r.snapshot->warnings.join('\n');
+        if (kept) {
+            QCOMPARE(r.snapshot->heldContent->regions.size(), expectedRegions);
             QCOMPARE(r.snapshot->heldContent->regions.value(QStringLiteral("main")).text, QStringLiteral("Hello"));
+            QVERIFY2(!allWarnings.contains(QStringLiteral("not restored")), qPrintable(allWarnings));
+        } else {
+            QVERIFY2(r.snapshot->warnings.last().contains(QStringLiteral("not restored")), qPrintable(allWarnings));
+        }
     }
 
     void unreadableTemplateLogsAWarningWithoutRejectingTheJournal()

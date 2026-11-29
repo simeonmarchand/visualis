@@ -37,48 +37,42 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
             *warnings << msg;
     };
     if (!value.isObject()) {
-        warn(QStringLiteral("held content isn't an object; skipped"));
+        warn(QStringLiteral("held content isn't an object; held lyrics not restored"));
         return std::nullopt;
     }
     const QJsonObject o = value.toObject();
     const QJsonValue regionsVal = o.value("regions");
     if (!regionsVal.isObject()) {
-        warn(QStringLiteral("held content has no regions; skipped"));
+        warn(QStringLiteral("held content has no regions; held lyrics not restored"));
         return std::nullopt;
     }
     const QJsonObject regions = regionsVal.toObject();
     if (regions.isEmpty()) {
-        warn(QStringLiteral("held content has no regions; skipped"));
-        return std::nullopt;
-    }
-    if (regions.size() > templatelimits::kRegions) {
-        warn(QStringLiteral("held content has too many regions (%1; the limit is %2); skipped")
-                 .arg(regions.size()).arg(templatelimits::kRegions));
+        warn(QStringLiteral("held content has no regions; held lyrics not restored"));
         return std::nullopt;
     }
 
     Content content;
-    for (auto it = regions.cbegin(); it != regions.cend(); ++it) {
-        const QString id = it.key();
+    auto takeRegion = [&](const QString &id, const QJsonValue &rv) {
         if (id.isEmpty() || id.size() > templatelimits::kTextLength) {
-            warn(QStringLiteral("held content region id isn't valid; skipped"));
-            continue;
+            warn(QStringLiteral("held content region id isn't valid; region skipped"));
+            return;
         }
-        if (!it.value().isObject()) {
-            warn(QStringLiteral("held content region \"%1\" isn't an object; skipped").arg(id));
-            continue;
+        if (!rv.isObject()) {
+            warn(QStringLiteral("held content region \"%1\" isn't an object; region skipped").arg(id));
+            return;
         }
-        const QJsonObject ro = it.value().toObject();
+        const QJsonObject ro = rv.toObject();
         const QJsonValue textVal = ro.value("text");
         if (!textVal.isString()) {
-            warn(QStringLiteral("held content region \"%1\" has no text; skipped").arg(id));
-            continue;
+            warn(QStringLiteral("held content region \"%1\" has no text; region skipped").arg(id));
+            return;
         }
         const QString text = textVal.toString();
         if (text.size() > songlimits::kCharactersPerSlide) {
-            warn(QStringLiteral("held content region \"%1\" text is too long (%2; the limit is %3); skipped")
+            warn(QStringLiteral("held content region \"%1\" text is too long (%2; the limit is %3); region skipped")
                      .arg(id).arg(text.size()).arg(songlimits::kCharactersPerSlide));
-            continue;
+            return;
         }
         RegionStyle style;
         if (ro.contains("style")) {
@@ -90,10 +84,28 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
             }
         }
         content.regions.insert(id, {text, style});
-    }
+    };
+
+    // Take "main" first so extra keys sorting before 'm' cannot crowd out the lyrics.
+    if (const auto mainIt = regions.constFind(QStringLiteral("main")); mainIt != regions.cend())
+        takeRegion(mainIt.key(), mainIt.value());
     if (!content.regions.contains(QStringLiteral("main"))) {
-        warn(QStringLiteral("held content has no usable \"main\" region; skipped"));
+        warn(QStringLiteral("held content has no usable \"main\" region; held lyrics not restored"));
         return std::nullopt;
+    }
+    bool capped = false;
+    for (auto it = regions.cbegin(); it != regions.cend(); ++it) {
+        if (it.key() == QStringLiteral("main"))
+            continue;
+        if (content.regions.size() >= templatelimits::kRegions) {
+            capped = true;
+            break;
+        }
+        takeRegion(it.key(), it.value());
+    }
+    if (capped) {
+        warn(QStringLiteral("held content has more than %1 regions; only %1 are kept")
+                 .arg(templatelimits::kRegions));
     }
     if (o.contains("transition")) {
         if (o.value("transition").isObject()) {

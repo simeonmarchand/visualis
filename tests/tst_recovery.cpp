@@ -433,7 +433,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly) && f.write(json) == json.size());
             f.close();
 
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("held content.*skipped"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("held content.*not restored"));
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
