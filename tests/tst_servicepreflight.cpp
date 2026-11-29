@@ -60,6 +60,20 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
+    // On demand: a file that went after the service opened is found when asked.
+    void checkingAgainFindsAFileThatWentSinceOpening()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        m_services->runPreflight();
+        QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
     // The issue's second test: relinking to another asset fixes it, for a media item, a
     // song's background in this service, and the service's default.
     void relinkingFixesIt()

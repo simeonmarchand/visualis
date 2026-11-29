@@ -115,6 +115,8 @@ public:
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
     // selected if it was.
     Q_INVOKABLE bool moveItem(int from, int to);
+    // Verifies the open service's media again (#100), as opening it does.
+    Q_INVOKABLE void runPreflight();
     Q_INVOKABLE void select(int index);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();

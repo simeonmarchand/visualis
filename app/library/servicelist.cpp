@@ -122,8 +122,7 @@ bool ServiceList::openService(const QString &id)
     m_inGrid = false;
     m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
     rebuild();
-    if (m_preflight)
-        m_preflight->verify(serviceAssets());
+    runPreflight();
     // Opening the service that's live (a recovery) shows the live item.
     if (m_live && m_live->itemIndex() >= 0)
         select(m_live->itemIndex());
@@ -715,6 +714,12 @@ QVariantList ServiceList::selectedSlides() const
     if (m_selected < 0 || m_selected >= m_liveItems.size())
         return {};
     return slideMaps(m_liveItems[m_selected].slides);
+}
+
+void ServiceList::runPreflight()
+{
+    if (m_preflight)
+        m_preflight->verify(serviceAssets());
 }
 
 void ServiceList::setMediaDecode(MediaDecode decode)
