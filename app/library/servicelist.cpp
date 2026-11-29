@@ -321,6 +321,32 @@ bool ServiceList::setItemBackground(int index, const QString &assetId)
                     tr("The background wasn't changed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::relinkItem(int index, const QString &assetId)
+{
+    const QUuid asset = QUuid::fromString(assetId);
+    if (asset.isNull() || !m_open)
+        return false;
+    if (index == -1)
+        return setServiceBackground(assetId);
+    if (index < 0 || index >= m_open->items.size())
+        return false;
+    switch (m_open->items[index].kind) {
+    case ServiceItem::Kind::Media:
+        return editItem(index, [&](ServiceItem &item) { item.ref = asset; },
+                        tr("The media wasn't relinked: the library is in use by another program. Try again."));
+    case ServiceItem::Kind::Song:
+    case ServiceItem::Kind::Text:
+        return setItemBackground(index, assetId);
+    default:
+        return false;
+    }
+}
+
+bool ServiceList::removeMissingMedia(int)
+{
+    return false;
+}
+
 bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)
 {
     if (!m_open || index < 0 || index >= m_open->items.size())

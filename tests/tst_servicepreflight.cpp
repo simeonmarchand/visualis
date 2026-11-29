@@ -60,6 +60,42 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
+    // The issue's second test: relinking to another asset fixes it, for a media item, a
+    // song's background in this service, and the service's default.
+    void relinkingFixesIt()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Dove.png", "Default.png"});
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_services->setItemBackground(1, ids[0]));
+        QVERIFY(m_services->setServiceBackground(ids[3]));
+        for (int i : {0, 1, 3})
+            QVERIFY(QFile::remove(pathOf(ids[i])));
+        QVERIFY(m_services->openService(m_services->openId()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY2(m_services->preflightSummary().startsWith("2 items have missing or damaged media."),
+                 qPrintable(m_services->preflightSummary()));
+        QVERIFY(m_services->preflightSummary().contains("Default.png"));
+
+        QVERIFY(m_services->relinkItem(0, ids[2]));
+        QVERIFY(m_services->relinkItem(1, ids[2]));
+        QVERIFY(m_services->relinkItem(-1, ids[2]));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+        QCOMPARE(item(0).value("title").toString(), QStringLiteral("Cross"));   // the operator's name stays
+        QCOMPARE(item(1).value("backgroundId").toString(), ids[2]);
+        QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
+        QVERIFY(m_live->goToItem(0));   // and it's what goes live
+        QCOMPARE(m_live->backgroundId(), ids[2]);
+        QVERIFY(m_live->backgroundAlert().isEmpty());
+
+        QVERIFY(!m_services->relinkItem(0, ""));   // to nothing is removing, not relinking
+        QVERIFY(!m_services->relinkItem(5, ids[2]));
+    }
+
     // The issue's last test: verifying runs on a worker, so the window keeps going while a
     // big service's files are hashed and decoded.
     void thePreflightDoesntHoldUpTheWindowOnALargeService()

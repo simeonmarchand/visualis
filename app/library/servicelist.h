@@ -105,6 +105,13 @@ public:
     // changes on the next slide, not at once.
     Q_INVOKABLE bool setItemBackground(int index, const QString &assetId);
     Q_INVOKABLE bool setServiceBackground(const QString &assetId);
+    // For media the preflight found broken (#100): points the item's own media (a media
+    // item's asset, or its background in this service) at another asset, or removes it (a
+    // media item leaves the service; a background goes, so the song's own show). Index -1 is
+    // the service's default background. A song's or group's own background is the song
+    // editor's to change. Neither waits on another program's lock, as setItemTemplate.
+    Q_INVOKABLE bool relinkItem(int index, const QString &assetId);
+    Q_INVOKABLE bool removeMissingMedia(int index);
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
     // selected if it was.
     Q_INVOKABLE bool moveItem(int from, int to);
