@@ -52,30 +52,27 @@ SongEditor::SongEditor(QObject *parent)
 // lock instead of being lost. Mid-service saves never wait (flush()).
 SongEditor::~SongEditor()
 {
-    if (m_songRetry.isActive()) {   // a whole save the busy library hasn't taken yet
-        m_songRetry.stop();
-        discardPendingStyle();   // the whole save takes it too
-        if (m_library)
-            disconnect(m_library, nullptr, this, nullptr);
-        const SongStore::Result r = m_library ? m_library->saveSong(m_song, Library::Transaction::Lock::Wait)
-                                              : SongStore::Result{false, QStringLiteral("the library isn't open")};
-        if (!r.ok)
-            qCWarning(lcSongEditor).noquote() << QStringLiteral("the last edits to \"%1\" were not saved: %2").arg(m_song.title, r.error);
+    switch (m_pending) {
+    case Pending::None:
         return;
-    }
-    if (m_songUnsaved) {   // refused, not busy: waiting won't help
+    case Pending::SongRefused:   // waiting won't help
         qCWarning(lcSongEditor).noquote() << QStringLiteral("the last edits to \"%1\" were not saved: %2").arg(m_song.title, m_error);
         return;
+    case Pending::Style:
+    case Pending::StyleBusy:
+    case Pending::SongBusy:
+        break;
     }
-    if (!m_stylePending)
-        return;
-    discardPendingStyle();
     if (m_library)
         disconnect(m_library, nullptr, this, nullptr);   // nothing to follow now
-    const SongStore::Result r = m_library ? m_library->saveSlideOverrides(m_song, Library::Transaction::Lock::Wait)
-                                          : SongStore::Result{false, QStringLiteral("the library isn't open")};
+    const bool whole = m_pending == Pending::SongBusy;   // the whole save takes a style edit too
+    const SongStore::Result r = !m_library ? SongStore::Result{false, QStringLiteral("the library isn't open")}
+                              : whole      ? m_library->saveSong(m_song, Library::Transaction::Lock::Wait)
+                                           : m_library->saveSlideOverrides(m_song, Library::Transaction::Lock::Wait);
     if (!r.ok)
-        qCWarning(lcSongEditor).noquote() << QStringLiteral("the last style edit to \"%1\" was not saved: %2").arg(m_song.title, r.error);
+        qCWarning(lcSongEditor).noquote() << (whole ? QStringLiteral("the last edits to \"%1\" were not saved: %2")
+                                                    : QStringLiteral("the last style edit to \"%1\" was not saved: %2"))
+                                                 .arg(m_song.title, r.error);
 }
 
 SongLibrary *SongEditor::library() const
@@ -104,15 +101,15 @@ void SongEditor::setSongId(const QString &id)
     m_wantedSongId.reset();
     emit leavingSong();   // typing not yet applied is applied now, to this song
     flush();
-    if (m_songRetry.isActive())
+    if (m_pending == Pending::SongBusy)
         save();   // one more try before leaving it
     if (holdsBusyEdit()) {
         m_wantedSongId = id;   // stay with the edit the busy library hasn't taken yet, then open it
         return;
     }
-    if (m_stylePending || m_songUnsaved)
+    if (m_pending == Pending::SongRefused)
         qCWarning(lcSongEditor).noquote() << QStringLiteral("the last edits to \"%1\" were not saved: %2").arg(m_song.title, m_error);
-    dropUnsavedEdits();
+    setPending(Pending::None);
     const std::optional<Song> song = lib ? lib->loadSong(QUuid::fromString(id)) : std::nullopt;
     m_song = song.value_or(Song{});
     m_selected.clear();
@@ -134,50 +131,57 @@ void SongEditor::save()
     // From the GUI thread, often mid-service: never wait on another program's lock.
     const SongStore::Result r = lib ? lib->saveSong(m_song)
                                     : SongStore::Result{false, QStringLiteral("no library")};
-    m_songUnsaved = !r.ok;
-    if (r.busy) {
-        m_songRetry.setInterval(std::min(m_songRetry.interval() * 2, kMaxRetryMs));
-        m_songRetry.start();
+    if (r.ok)
+        m_error.clear();
+    else if (r.busy)
         m_error = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
-    } else {
-        m_songRetry.stop();
-        m_songRetry.setInterval(kSaveDelayMs);
-        m_error = r.ok ? QString() : QStringLiteral("Couldn't save: %1").arg(r.error);
-    }
-    // Saved with the rest; or, if that failed, left for the next save that works.
-    if (m_songUnsaved)
-        m_styleSave.stop();
     else
-        discardPendingStyle();
+        m_error = QStringLiteral("Couldn't save: %1").arg(r.error);
     pruneSelection();
+    // A style edit waiting is saved with the rest; or, if that failed, by the next save that works.
+    setPending(r.ok ? Pending::None : r.busy ? Pending::SongBusy : Pending::SongRefused);
     emit changed();
-    if (!r.busy)
-        saveEnded(r.ok);
+}
+
+void SongEditor::setPending(Pending next)
+{
+    const bool again = std::exchange(m_pending, next) == next;
+    const auto backOff = [again](QTimer &timer) {
+        timer.setInterval(again ? std::min(timer.interval() * 2, kMaxRetryMs) : 2 * kSaveDelayMs);
+        timer.start();
+    };
+    switch (next) {
+    case Pending::None:
+    case Pending::SongRefused:
+        for (QTimer *timer : {&m_styleSave, &m_songRetry}) {
+            timer->stop();
+            timer->setInterval(kSaveDelayMs);
+        }
+        break;
+    case Pending::Style:
+        if (!m_styleSave.isActive())
+            m_styleSave.start();   // not restarted by later edits, so a long drag still saves as it goes
+        break;
+    case Pending::StyleBusy:
+        backOff(m_styleSave);
+        break;
+    case Pending::SongBusy:
+        m_styleSave.stop();
+        m_styleSave.setInterval(kSaveDelayMs);
+        backOff(m_songRetry);
+        break;
+    }
+    if (!m_wantedSongId)
+        return;
+    if (next == Pending::None && m_error.isEmpty())   // queued: the edit that saved finishes on this song first
+        QMetaObject::invokeMethod(this, &SongEditor::openWantedSong, Qt::QueuedConnection);
+    else if (next == Pending::None || next == Pending::SongRefused)
+        m_wantedSongId.reset();   // stay, with the reason showing, rather than drop the edit unseen
 }
 
 bool SongEditor::holdsBusyEdit() const
 {
-    return m_songRetry.isActive() || (m_stylePending && !m_songUnsaved);
-}
-
-void SongEditor::dropUnsavedEdits()
-{
-    discardPendingStyle();
-    m_songRetry.stop();
-    m_songRetry.setInterval(kSaveDelayMs);
-    m_songUnsaved = false;
-}
-
-void SongEditor::saveEnded(bool ok)
-{
-    if (!m_wantedSongId)
-        return;
-    if (!ok) {
-        m_wantedSongId.reset();   // stay, with the reason showing, rather than drop the edit unseen
-        return;
-    }
-    // Queued: the edit that saved finishes on this song before the other opens.
-    QMetaObject::invokeMethod(this, &SongEditor::openWantedSong, Qt::QueuedConnection);
+    return m_pending == Pending::Style || m_pending == Pending::StyleBusy || m_pending == Pending::SongBusy;
 }
 
 void SongEditor::openWantedSong()
@@ -586,43 +590,36 @@ void SongEditor::resetSlideTransition()
 void SongEditor::styleEdited()
 {
     m_warnings.clear();
-    m_stylePending = true;
-    if (!m_styleSave.isActive())
-        m_styleSave.start();   // not restarted by later edits, so a long drag still saves as it goes
+    if (m_pending == Pending::None)
+        setPending(Pending::Style);   // a save already waiting takes this edit too
     emit changed();
-}
-
-void SongEditor::discardPendingStyle()
-{
-    m_stylePending = false;
-    m_styleSave.stop();
 }
 
 bool SongEditor::flush()
 {
-    if (!m_stylePending)
+    switch (m_pending) {
+    case Pending::None:
         return true;
     // An edit that didn't save (save()) is in m_song too. Saving only the overrides would be
     // refused against the stored slides and lose it; the next whole save takes both.
-    if (m_songUnsaved) {
-        m_styleSave.stop();
+    case Pending::SongBusy:
+    case Pending::SongRefused:
         return false;
+    case Pending::Style:
+    case Pending::StyleBusy:
+        break;
     }
-    discardPendingStyle();
     SongLibrary *lib = library();
     const SongStore::Result r = lib ? lib->saveSlideOverrides(m_song) : SongStore::Result{false, QStringLiteral("The library isn't open.")};
     if (r.ok) {
-        m_styleSave.setInterval(kSaveDelayMs);
         m_error.clear();
+        setPending(Pending::None);
         emit changed();
-        saveEnded(true);
         return true;
     }
     if (r.busy) {
-        m_stylePending = true;
-        m_styleSave.setInterval(std::min(m_styleSave.interval() * 2, kMaxRetryMs));
-        m_styleSave.start();
         m_error = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
+        setPending(Pending::StyleBusy);
         emit changed();
         return false;
     }
@@ -632,12 +629,12 @@ bool SongEditor::flush()
         m_song = *stored;
     m_error = r.error;
     pruneSelection();
+    setPending(Pending::None);   // with m_error set, a song picked meanwhile is dropped
     emit changed();
     if (m_song.title != before.title || m_song.credits != before.credits)
         emit fieldsReset();
     if (lyricsText(m_song) != lyricsText(before))
         emit lyricsReset();
-    saveEnded(false);
     return false;
 }
 
@@ -739,14 +736,15 @@ bool SongEditor::deleteSong()
     SongLibrary *lib = library();
     if (!loaded() || !lib || !lib->removeSong(songId()))
         return false;
-    dropUnsavedEdits();   // nothing left to save
-    m_error.clear();      // about the save that no longer matters
+    m_error.clear();              // about the save that no longer matters
+    setPending(Pending::None);    // nothing left to save; opens the song picked meanwhile
     m_song = Song{};
     m_arrangement = QUuid();
     m_selected.clear();
     emit changed();
     emit fieldsReset();
     emit lyricsReset();
-    openWantedSong();   // the song picked while this one's save was waiting
+    if (!m_wantedSongId)
+        emit emptied();
     return true;
 }

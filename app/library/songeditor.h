@@ -150,12 +150,13 @@ public:
     Q_INVOKABLE void resetSlideTransition();
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
-    // lyrics or other edit that didn't save, it waits for the next save that works.
+    // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.
     Q_INVOKABLE bool flush();
 
 signals:
     void changed();
     void fieldsReset();
+    void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
     void leavingSong();   // about to open another song: apply what hasn't been yet
     void selectionChanged();
@@ -181,10 +182,19 @@ private:
     void editSelected(const std::function<QString(QJsonObject &)> &edit);
     void fitRegion();        // m_regionId to one the song's template has
     void styleEdited();
-    void discardPendingStyle();
+
+    // What of m_song the library doesn't have yet.
+    enum class Pending {
+        None,
+        Style,         // a style edit, saved when m_styleSave runs
+        StyleBusy,     // that save found the library busy; m_styleSave retries, backing off
+        SongBusy,      // a whole save found it busy; m_songRetry retries it, backing off
+        SongRefused,   // a whole save was refused; the next one that works takes it
+    };
+    // Drives the timers from `next`, then opens or drops the song picked meanwhile. Set
+    // m_error first: it says whether a save that ended was refused.
+    void setPending(Pending next);
     bool holdsBusyEdit() const;   // an edit the busy library hasn't taken yet keeps the editor here
-    void dropUnsavedEdits();
-    void saveEnded(bool ok);      // opens the song picked meanwhile, or forgets it if refused
     void openWantedSong();        // the song picked while a busy save held the editor here
 
     visualis::Song m_song;
@@ -195,9 +205,8 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
-    bool m_stylePending = false;       // a style edit waits to be saved
-    bool m_songUnsaved = false;        // the last whole-song save failed; m_song is ahead of the library
-    QTimer m_styleSave;                // when it will be; backs off while the library is busy
-    QTimer m_songRetry;                // a whole-song save the busy library didn't take; backs off
+    Pending m_pending = Pending::None;
+    QTimer m_styleSave;
+    QTimer m_songRetry;
     std::optional<QString> m_wantedSongId;   // picked while a busy save kept the editor on this song
 };

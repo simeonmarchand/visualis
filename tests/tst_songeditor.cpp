@@ -264,8 +264,39 @@ private slots:
             m_editor->setSongId(other);
             QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
         }
+        QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
         QVERIFY(m_editor->deleteSong());
-        QCOMPARE(m_editor->songId(), other);
+        QTRY_COMPARE(m_editor->songId(), other);
+        QCOMPARE(emptied.count(), 0);
+    }
+
+    // Thermo: with no song picked meanwhile, deleting empties the editor and its window closes.
+    void deletingTheOnlySongClosesTheWindow()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(main);
+        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
+        QVERIFY(editorWindow);
+        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
+        QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
+        auto *windowEditor = editorWindow->findChild<SongEditor *>();
+        QVERIFY(windowEditor);
+        QSignalSpy emptied(windowEditor, &SongEditor::emptied);
+        QVERIFY(windowEditor->deleteSong());
+        QCOMPARE(emptied.count(), 1);
+        QTRY_VERIFY(!editorWindow->isVisible());
+    }
+
+    // Thermo: a whole save the busy library hasn't taken holds any style edit too, so flush
+    // can't report it saved.
+    void flushingWhileAWholeSaveWaitsReportsItUnsaved()
+    {
+        OtherProgram program(m_dir.filePath(QString::number(m_n)));
+        QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+        m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QVERIFY(!m_editor->flush());
+        QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
     }
 
     // Thermo: deleting the song drops its pending save, so nothing retries an empty song.
@@ -277,7 +308,9 @@ private slots:
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
         }
+        QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
         QVERIFY(m_editor->deleteSong());
+        QCOMPARE(emptied.count(), 1);
         QTest::qWait(4 * SongEditor::kSaveDelayMs);   // the retry would have run
         QVERIFY2(m_editor->error().isEmpty(), qPrintable(m_editor->error()));
         QVERIFY(m_songs->songs().isEmpty());

@@ -52,6 +52,7 @@ Window {
     SongEditor {
         id: editor
         onLeavingSong: window.applyPendingEdits()
+        onEmptied: window.close()   // its song was deleted
         onLyricsReset: {
             lyricsArea.text = editor.lyrics
             lyricsDirty.stop()
@@ -85,10 +86,7 @@ Window {
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.Cancel
         Label { text: "The song and its arrangements are removed from the library. What's on screen now stays." }
-        onAccepted: {
-            if (editor.deleteSong() && !editor.loaded)   // or it opened the song picked meanwhile
-                window.close()
-        }
+        onAccepted: editor.deleteSong()
     }
 
     ColumnLayout {
