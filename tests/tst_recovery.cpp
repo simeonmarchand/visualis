@@ -21,6 +21,13 @@ LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
     return liveSong(song, arrangement, templateSet({}));
 }
 
+LiveItem mediaItem(const QUuid &asset, const QString &title = QStringLiteral("Countdown"),
+                   const TemplateSet &templates = templateSet({}), const QJsonObject &overrides = {})
+{
+    ServiceItem item{QUuid::createUuid(), ServiceItem::Kind::Media, title, asset, {}, {}, {}, {}, {}, overrides, {}};
+    return liveItem(item, std::nullopt, templates);
+}
+
 Song sample()
 {
     Song s;
@@ -274,6 +281,217 @@ private slots:
         QVERIFY(recovery.start(m_path, &live));
         QCOMPARE(live.slideIndex(), 2);
         QCOMPARE(live.background().asset, still);
+    }
+
+    // #128: lyrics held on screen under a media item survive a crash (including two crashes
+    // in a row, cleared text, chained media items, and an untitled media item).
+    void heldLyricsUnderAMediaItemComeBackAfterACrash()
+    {
+        const Template t = stored("Georgia");
+        ServiceItem songServiceItem{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
+        songServiceItem.overrides = {{"template", t.id.toString(QUuid::WithoutBraces)},
+                                     {"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}}}}}};
+        Song song = sample();
+        song.groups[1].slideOverrides = {QJsonObject{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#ffcc00"}}}}}}};
+        const LiveItem songLive = liveItem(songServiceItem, song, templateSet({t}));
+
+        const QUuid asset1 = QUuid::createUuid();
+        const QUuid asset2 = QUuid::createUuid();
+        const LiveItem media1 = mediaItem(asset1, QStringLiteral("Motion 1"));
+        const LiveItem media2 = mediaItem(asset2, QString());   // untitled media item
+        const QUuid service = QUuid::createUuid();
+        const Content expected = *songLive.slides[2].content;
+
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(service, {songLive, media1, media2});
+            QVERIFY(live.goToItem(0, 2));   // Chorus: "And heaven and nature sing"
+            QVERIFY(!readJournal(m_path).snapshot->heldContent);   // normal slide writes no heldContent
+            QVERIFY(live.goToItem(1));
+            QCOMPARE(live.content(), expected);
+        }   // no finish(): crash
+
+        // Survives two crashes in a row without touching the controls.
+        for (int crash = 0; crash < 2; ++crash) {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.itemId(), media1.id());
+            QCOMPARE(live.background().asset, asset1);
+            QCOMPARE(live.content(), expected);
+            QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
+            QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
+            QCOMPARE(live.content().regions["main"].style.weight, 800);
+            QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffcc00"));
+            QCOMPARE(live.content().transition, (Transition{TransitionKind::Fade, 250}));
+            QVERIFY(!live.textCleared());
+        }
+
+        // Chained into a second (untitled) media item with cleared text: still comes back.
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            live.setService(service, {songLive, media1, media2});
+            live.clearText();
+            QVERIFY(live.goToItem(2));
+        }
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.itemId(), media2.id());
+            QCOMPARE(live.background().asset, asset2);
+            QVERIFY(live.textCleared());
+            QCOMPARE(live.content(), expected);
+            QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
+        }
+    }
+
+    // Pre-#128 journals have no "heldContent"; recovery restores the media item and background
+    // without crashing.
+    void anOldMediaJournalWithoutHeldContentStillRestores()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const QUuid itemId = QUuid::createUuid();
+        const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        const QByteArray old = QByteArrayLiteral(
+            "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,\"textCleared\":false,"
+            "\"backgroundCleared\":false,\"backgroundAsset\":\"") + asset.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\",\"serviceItem\":{\"id\":\"") + itemId.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\",\"kind\":\"media\",\"title\":\"Countdown\",\"ref\":\"")
+            + asset.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\"},\"savedAt\":\"") + now.toUtf8() + QByteArrayLiteral("\"}");
+        QFile f(m_path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(old) == old.size());
+        f.close();
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.itemId(), itemId);
+        QCOMPARE(live.background().asset, asset);
+        QCOMPARE(live.content(), Content());
+    }
+
+    // Even if the song and template that put up the held lyrics are gone when the service
+    // reopens after a crash, recovery still restores the held lyrics and media item intact.
+    void heldLyricsSurviveWhenOriginalSongAndTemplateAreDeleted()
+    {
+        const Template t = stored("Georgia");
+        ServiceItem songServiceItem{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
+        songServiceItem.overrides = {{"template", t.id.toString(QUuid::WithoutBraces)}};
+        const LiveItem songLive = liveItem(songServiceItem, sample(), templateSet({t}));
+        const QUuid asset = QUuid::createUuid();
+        const LiveItem media = mediaItem(asset, QStringLiteral("Motion"));
+        const QUuid service = QUuid::createUuid();
+        const Content expected = *songLive.slides[1].content;
+
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(service, {songLive, media});
+            QVERIFY(live.goToItem(0, 1));
+            QVERIFY(live.goToItem(1));
+        }
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        // Reopen the service after the song was deleted and the custom template removed.
+        live.setService(service, {liveItem(songServiceItem, std::nullopt, templateSet({})), media});
+        QCOMPARE(live.itemId(), media.id());
+        QCOMPARE(live.background().asset, asset);
+        QCOMPARE(live.content(), expected);
+        QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
+    }
+
+    // Damaged held content or a missing template in the journal fails soft: the rest of the
+    // state restores without crashing or blanking anything else, and what was skipped is logged.
+    void damagedHeldContentAndMissingTemplateAreSkippedAndLogged()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const LiveItem media = mediaItem(asset, QStringLiteral("Motion"));
+        const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+
+        // 1. Unusable heldContent (no "main" region): skipped and logged; media & background stay.
+        {
+            LiveSnapshot base;
+            base.song = media.song;
+            base.serviceItem = media.source;
+            base.slideIndex = 0;
+            base.background = {asset, false, {}};
+            base.savedAt = QDateTime::currentDateTimeUtc();
+            QByteArray json = snapshotToJson(base);
+            json.chop(1);
+            json += R"(,"heldContent":{"regions":{"footer":{"text":"orphan"}}}})";
+            QFile f(m_path);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(json) == json.size());
+            f.close();
+
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("held content.*skipped"));
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.itemId(), media.id());
+            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.content(), Content());
+        }
+
+        // 2. Missing template on the live item: falls back to built-in, logs, keeps held lyrics.
+        {
+            const QUuid missingTemplate = QUuid::createUuid();
+            const LiveItem songLive = libraryItem(sample());
+            const Content expected = *songLive.slides[1].content;
+            ServiceItem mediaWithMissingTemplate = *media.source;
+            mediaWithMissingTemplate.overrides = {{"template", missingTemplate.toString(QUuid::WithoutBraces)}};
+
+            LiveSnapshot s;
+            s.song = media.song;
+            s.serviceItem = mediaWithMissingTemplate;
+            s.slideIndex = 0;
+            s.background = {asset, false, {}};
+            s.heldContent = expected;
+            s.savedAt = QDateTime::currentDateTimeUtc();
+            QVERIFY(writeJournal(m_path, s));
+
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("built-in"));
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.itemId(), mediaWithMissingTemplate.id);
+            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.content(), expected);
+        }
+
+        // 3. Held content with an invalid style property: falls back that property, logs, keeps text.
+        {
+            const QByteArray json = QByteArrayLiteral(
+                "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,"
+                "\"backgroundAsset\":\"") + asset.toString(QUuid::WithoutBraces).toUtf8()
+                + QByteArrayLiteral("\",\"serviceItem\":{\"id\":\"")
+                + media.id().toString(QUuid::WithoutBraces).toUtf8()
+                + QByteArrayLiteral("\",\"kind\":\"media\",\"title\":\"Motion\",\"ref\":\"")
+                + asset.toString(QUuid::WithoutBraces).toUtf8()
+                + QByteArrayLiteral("\"},\"heldContent\":{\"regions\":{\"main\":{\"text\":\"Still standing\","
+                  "\"style\":{\"color\":\"not-a-color\"}}}},\"savedAt\":\"")
+                + now.toUtf8() + QByteArrayLiteral("\"}");
+            QFile f(m_path);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(json) == json.size());
+            f.close();
+
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("heldContent.*color"));
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.currentText(), QStringLiteral("Still standing"));
+            QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffffff"));
+        }
     }
 
     // A journal from before #98 held the video's file URL. Its background isn't restored; the

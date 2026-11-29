@@ -29,9 +29,13 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
     const SnapshotResult found = readJournal(m_path);
     if (!found.error.isEmpty()) {
         qCWarning(lcRecovery).noquote() << "journal not used:" << found.error;
-    } else if (found.snapshot && found.snapshot->skippedBackgroundUrl) {
-        // Logged here: a journal holding only that background counts as empty below.
-        qCInfo(lcRecovery) << "the journal's background is a file URL from before #98; not restored";
+    } else if (found.snapshot) {
+        if (found.snapshot->skippedBackgroundUrl) {
+            // Logged here: a journal holding only that background counts as empty below.
+            qCInfo(lcRecovery) << "the journal's background is a file URL from before #98; not restored";
+        }
+        for (const QString &w : found.snapshot->warnings)
+            qCWarning(lcRecovery).noquote() << "journal:" << w;
     }
     if (found.snapshot && !found.snapshot->isEmpty()) {
         const LiveSnapshot &s = *found.snapshot;
@@ -42,14 +46,16 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             // A journal holding a song too big to expand (#83) is refused, not allocated.
             QString refusal;
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
-            if (s.song) {
+            if (s.song || s.serviceItem) {
                 // Rendered again the way it was: the same expansion, with the journal's template.
                 const TemplateSet templates = templateSet(s.tmpl ? QList<Template>{*s.tmpl} : QList<Template>{});
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates)
                                               : liveSong(*s.song, s.arrangement, templates);
                 if (!s.serviceItem && !s.item.isNull())   // a journal from before #93
                     item.source = ServiceItem{.id = s.item, .kind = ServiceItem::Kind::Song, .arrangement = s.arrangement};
-                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service);
+                for (const QString &w : item.warnings)
+                    qCWarning(lcRecovery).noquote() << "journal:" << w;
+                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent);
             } else {
                 live->restore(LiveItem{}, -1, false, s.background, s.service);
             }
@@ -62,8 +68,9 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                                 .arg(refusal);
                 qCWarning(lcRecovery).noquote() << "not restored:" << refusal;
             } else {
-                const QString where = s.song
-                    ? QStringLiteral("\"%1\", slide %2 of %3").arg(s.song->title).arg(live->slideIndex() + 1).arg(live->slideCount())
+                const QString title = s.song ? s.song->title : s.serviceItem ? s.serviceItem->title : QString();
+                const QString where = s.song || (!title.isEmpty() && live->hasSlide())
+                    ? QStringLiteral("\"%1\", slide %2 of %3").arg(title).arg(live->slideIndex() + 1).arg(live->slideCount())
                     : live->background().asset.isNull() ? QStringLiteral("no background (its file is missing)")
                                                         : QStringLiteral("the background");
                 m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1 as of %2.")
@@ -94,8 +101,13 @@ void Recovery::write()
     s.service = m_live->serviceId();
     s.item = m_live->itemId();
     s.serviceItem = m_live->item().source;
-    if (s.song && !isBuiltInTemplate(m_live->item().templateId()))
+    if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
         s.tmpl = m_live->item().tmpl;
+    // A slide carrying no content (a media item) holds the text layer from before it (#128).
+    const int idx = m_live->slideIndex();
+    const bool slideCarriesContent = idx >= 0 && idx < m_live->slides().size() && m_live->slides()[idx].content.has_value();
+    if (!slideCarriesContent && !m_live->content().regions.isEmpty())
+        s.heldContent = m_live->content();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {
