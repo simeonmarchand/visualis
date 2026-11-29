@@ -54,7 +54,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 if (!s.serviceItem && !s.item.isNull())   // a journal from before #93
                     item.source = ServiceItem{.id = s.item, .kind = ServiceItem::Kind::Song, .arrangement = s.arrangement};
                 for (const QString &w : item.warnings)
-                    qCWarning(lcRecovery).noquote() << "journal:" << w;
+                    qCWarning(lcRecovery).noquote() << w;
                 live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent);
             } else {
                 live->restore(LiveItem{}, -1, false, s.background, s.service);

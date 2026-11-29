@@ -437,7 +437,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly) && f.write(json) == json.size());
             f.close();
 
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("held content.*not restored"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^journal: held content.*not restored"));
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
@@ -463,7 +463,7 @@ private slots:
             s.savedAt = QDateTime::currentDateTimeUtc();
             QVERIFY(writeJournal(m_path, s));
 
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("built-in"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^(?!journal:).*built-in"));
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
@@ -488,7 +488,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly) && f.write(json) == json.size());
             f.close();
 
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("heldContent.*color"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^journal: heldContent.*color"));
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
