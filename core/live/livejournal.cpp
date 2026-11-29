@@ -2,6 +2,7 @@
 
 #include "service/servicejson.h"
 #include "song/songjson.h"
+#include "song/songlimits.h"
 #include "template/templatejson.h"
 
 #include <QFile>
@@ -13,7 +14,98 @@ namespace visualis {
 
 namespace {
 constexpr int kVersion = 1;
+
+QJsonObject contentToJson(const Content &content)
+{
+    QJsonObject regions;
+    for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
+        regions[it.key()] = QJsonObject{
+            {"text", it.value().text},
+            {"style", regionStyleToJson(it.value().style)},
+        };
+    }
+    return {
+        {"transition", transitionToJson(content.transition)},
+        {"regions", regions},
+    };
 }
+
+std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *warnings)
+{
+    auto warn = [&](const QString &msg) {
+        if (warnings)
+            *warnings << msg;
+    };
+    if (!value.isObject()) {
+        warn(QStringLiteral("held content isn't an object; skipped"));
+        return std::nullopt;
+    }
+    const QJsonObject o = value.toObject();
+    const QJsonValue regionsVal = o.value("regions");
+    if (!regionsVal.isObject()) {
+        warn(QStringLiteral("held content has no regions; skipped"));
+        return std::nullopt;
+    }
+    const QJsonObject regions = regionsVal.toObject();
+    if (regions.isEmpty()) {
+        warn(QStringLiteral("held content has no regions; skipped"));
+        return std::nullopt;
+    }
+    if (regions.size() > templatelimits::kRegions) {
+        warn(QStringLiteral("held content has too many regions (%1; the limit is %2); skipped")
+                 .arg(regions.size()).arg(templatelimits::kRegions));
+        return std::nullopt;
+    }
+
+    Content content;
+    for (auto it = regions.cbegin(); it != regions.cend(); ++it) {
+        const QString id = it.key();
+        if (id.isEmpty() || id.size() > templatelimits::kTextLength) {
+            warn(QStringLiteral("held content region id isn't valid; skipped"));
+            continue;
+        }
+        if (!it.value().isObject()) {
+            warn(QStringLiteral("held content region \"%1\" isn't an object; skipped").arg(id));
+            continue;
+        }
+        const QJsonObject ro = it.value().toObject();
+        const QJsonValue textVal = ro.value("text");
+        if (!textVal.isString()) {
+            warn(QStringLiteral("held content region \"%1\" has no text; skipped").arg(id));
+            continue;
+        }
+        const QString text = textVal.toString();
+        if (text.size() > songlimits::kCharactersPerSlide) {
+            warn(QStringLiteral("held content region \"%1\" text is too long (%2; the limit is %3); skipped")
+                     .arg(id).arg(text.size()).arg(songlimits::kCharactersPerSlide));
+            continue;
+        }
+        RegionStyle style;
+        if (ro.contains("style")) {
+            if (ro.value("style").isObject()) {
+                style = applyRegionStyle(RegionStyle{}, ro.value("style").toObject(),
+                                         QStringLiteral("heldContent.regions.%1.style").arg(id), warnings);
+            } else {
+                warn(QStringLiteral("held content region \"%1\" style isn't an object; using defaults").arg(id));
+            }
+        }
+        content.regions.insert(id, {text, style});
+    }
+    if (!content.regions.contains(QStringLiteral("main"))) {
+        warn(QStringLiteral("held content has no usable \"main\" region; skipped"));
+        return std::nullopt;
+    }
+    if (o.contains("transition")) {
+        if (o.value("transition").isObject()) {
+            content.transition = applyTransition(content.transition, o.value("transition").toObject(),
+                                                 QStringLiteral("heldContent.transition"), warnings);
+        } else {
+            warn(QStringLiteral("held content transition isn't an object; using a cut"));
+        }
+    }
+    return content;
+}
+} // namespace
 
 QByteArray snapshotToJson(const LiveSnapshot &s)
 {
@@ -40,6 +132,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["serviceItem"] = serviceItemToJson(*s.serviceItem);
     if (s.tmpl)
         o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
+    if (s.heldContent && !s.heldContent->regions.isEmpty())
+        o["heldContent"] = contentToJson(*s.heldContent);
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -76,8 +170,19 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     if (o.contains("serviceItem"))
         s.serviceItem = serviceItemFromJson(o.value("serviceItem").toObject());
     // A template that can't be read leaves the item on the built-in, as a missing one does.
-    if (o.contains("template"))
-        s.tmpl = templateFromJson(QJsonDocument(o.value("template").toObject()).toJson()).tmpl;
+    if (o.contains("template")) {
+        if (!o.value("template").isObject()) {
+            s.warnings << QStringLiteral("template isn't an object; skipped");
+        } else {
+            const TemplateJsonResult tmpl = templateFromJson(QJsonDocument(o.value("template").toObject()).toJson());
+            if (tmpl.tmpl)
+                s.tmpl = tmpl.tmpl;
+            else
+                s.warnings << QStringLiteral("template couldn't be read (%1); skipped").arg(tmpl.error);
+        }
+    }
+    if (o.contains("heldContent"))
+        s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};
 }
