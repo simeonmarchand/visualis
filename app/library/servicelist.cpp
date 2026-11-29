@@ -499,18 +499,11 @@ bool ServiceList::removeItem(int index)
 {
     if (!m_open || index < 0 || index >= m_open->items.size())
         return false;
-    const ServiceItem removed = m_open->items.takeAt(index);
-    if (!save()) {
-        m_open->items.insert(index, removed);
-        return false;
-    }
-    if (m_selected == index)
-        m_selected = -1;
-    else if (m_selected > index)
-        --m_selected;
-    refresh();
-    emit selectionChanged();
-    return true;
+    // By id from the service as stored: another program may have changed it since it opened.
+    const QUuid itemId = m_open->items[index].id;
+    return applyToOpen(
+        [&](Service &s) { return s.items.removeIf([&](const ServiceItem &i) { return i.id == itemId; }) > 0; },
+        tr("The item wasn't removed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::moveItem(int from, int to)

@@ -872,6 +872,48 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 0);
     }
 
+    // PR #129 review: taking an item out saves what the library holds now, not the copy
+    // from when the service opened.
+    void removingAnItemKeepsWhatAnotherProgramChanged()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader("Welcome"));
+        QVERIFY(m_services->addHeader("Offering"));
+        ServiceStore other(*m_songs->library());
+        Service changed = *other.load(QUuid::fromString(m_services->openId()));
+        ServiceItem theirs = changed.items[0];
+        theirs.id = QUuid::createUuid();
+        theirs.title = QStringLiteral("Theirs");
+        changed.items << theirs;
+        QVERIFY(other.save(changed).ok);
+
+        QVERIFY(m_services->removeItem(0));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Offering", "Theirs"}));
+        const Service stored = *other.load(QUuid::fromString(m_services->openId()));
+        QCOMPARE(stored.items.size(), 2);
+        QCOMPARE(stored.items[1].title, QStringLiteral("Theirs"));
+    }
+
+    void removingAnItemWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader("Welcome"));
+        QVERIFY(m_services->addHeader("Offering"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->removeItem(0));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->removeItem(0));
+        QCOMPARE(titles(m_services->items()), QStringList{"Offering"});
+    }
+
     // Thermo: a drop below the last row appends, even after another program appended.
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {
