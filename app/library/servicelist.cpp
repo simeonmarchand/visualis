@@ -28,6 +28,25 @@ namespace {
 QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
 constexpr auto kLastServiceSetting = "operator.lastService";
 constexpr auto kServiceSuffix = ".visualis-service.json";
+
+qsizetype findItem(const QList<ServiceItem> &items, const QUuid &id)
+{
+    if (id.isNull())
+        return -1;
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        if (items[i].id == id)
+            return i;
+    }
+    return -1;
+}
+
+// Insertion index in `items`: beside `anchor` when it is still present, else `fallback` clamped.
+qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, bool afterAnchor, qsizetype fallback)
+{
+    if (const qsizetype i = findItem(items, anchor); i >= 0)
+        return afterAnchor ? i + 1 : i;
+    return std::min(fallback, items.size());
+}
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -508,18 +527,7 @@ bool ServiceList::insert(ServiceItem item, int at)
     item.id = QUuid::createUuid();
     const bool added = applyToOpen(
         [&](Service &s) {
-            qsizetype i = 0;
-            if (append) {
-                i = s.items.size();
-            } else if (!after.isNull()) {
-                i = std::min(qsizetype(at), s.items.size());
-                for (qsizetype n = 0; n < s.items.size(); ++n) {
-                    if (s.items[n].id == after) {
-                        i = n + 1;
-                        break;
-                    }
-                }
-            }
+            const qsizetype i = append ? s.items.size() : insertionIndex(s.items, after, /*afterAnchor=*/true, at);
             s.items.insert(i, item);
             return true;
         },
@@ -559,23 +567,13 @@ bool ServiceList::moveItem(int from, int to)
     const bool afterTarget = to > from;
     return applyToOpen(
         [&](Service &s) {
-            qsizetype src = -1;
-            for (qsizetype i = 0; i < s.items.size(); ++i) {
-                if (s.items[i].id == movingId) {
-                    src = i;
-                    break;
-                }
-            }
+            const qsizetype src = findItem(s.items, movingId);
             if (src < 0)
                 return false;   // another program took it out
+            qsizetype dst = insertionIndex(s.items, targetId, afterTarget, to);
+            if (src < dst)
+                --dst;
             const ServiceItem moved = s.items.takeAt(src);
-            qsizetype dst = std::min(qsizetype(to), s.items.size());
-            for (qsizetype i = 0; i < s.items.size(); ++i) {
-                if (s.items[i].id == targetId) {
-                    dst = afterTarget ? i + 1 : i;
-                    break;
-                }
-            }
             s.items.insert(dst, moved);
             return true;
         },

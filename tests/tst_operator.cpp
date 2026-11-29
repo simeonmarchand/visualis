@@ -1024,12 +1024,19 @@ private slots:
         QVERIFY(m_services->moveItem(4, 2));   // "End" toward where "B" was
         QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "A", "End", "C"}));
 
+        // Same downward: "Theirs" moves to "End"'s vacated slot between "A" and "C".
+        changed = *other.load(QUuid::fromString(m_services->openId()));
+        changed.items.removeAt(2);   // remove "End" -> ["Theirs", "A", "C"]
+        QVERIFY(other.save(changed).ok);
+        QVERIFY(m_services->moveItem(0, 2));   // "Theirs" down to where "End" was
+        QCOMPARE(titles(m_services->items()), (QStringList{"A", "Theirs", "C"}));
+
         // Moving item taken out by another program: refuses and writes nothing.
         changed = *other.load(QUuid::fromString(m_services->openId()));
-        changed.items.removeAt(2);   // remove "End"
+        changed.items.removeAt(1);   // remove "Theirs"
         QVERIFY(other.save(changed).ok);
-        QVERIFY(!m_services->moveItem(2, 0));
-        QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 3);
+        QVERIFY(!m_services->moveItem(1, 0));
+        QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 2);
     }
 
     void movingAnItemWhileTheLibraryIsBusyFailsAtOnce()
