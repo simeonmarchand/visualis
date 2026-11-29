@@ -55,35 +55,58 @@ bool slideOverrideTooLarge(const QJsonObject &o)
     return overrideBytes(o) > kSlideOverrideBytes;
 }
 
+QJsonObject slideOverrideAsShown(const QJsonObject &o)
+{
+    return slideOverrideTooLarge(o) ? QJsonObject() : o;
+}
+
 QString overrideLimitError(const Song &song, const StoredOverrides &stored)
 {
+    // An oversized override may be written back up to as many times as the library stores it,
+    // so it stays where it was but isn't copied to another slide (#124).
+    QHash<QByteArray, int> allowed = stored.oversized;
     qint64 total = 0;
     for (const Group &g : song.groups) {
         for (const QJsonObject &o : g.slideOverrides) {
-            const qint64 bytes = overrideBytes(o);
-            if (bytes > kSlideOverrideBytes && !stored.oversized.contains(QJsonDocument(o).toJson(QJsonDocument::Compact)))
-                return QStringLiteral("a slide of \"%1\" has too much style: %2 bytes; the limit is %3")
-                    .arg(g.label, number(bytes), number(kSlideOverrideBytes));
-            total += bytes;
+            if (o.isEmpty())
+                continue;
+            const QByteArray json = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            if (json.size() > kSlideOverrideBytes) {
+                int &left = allowed[json];
+                if (left == 0)
+                    return QStringLiteral("a slide of \"%1\" has too much style: %2 bytes; the limit is %3")
+                        .arg(g.label, number(json.size()), number(kSlideOverrideBytes));
+                --left;
+            }
+            total += json.size();
         }
     }
-    if (total > std::max<qint64>(kOverrideBytes, stored.total))
-        return QStringLiteral("too much slide style: %1 bytes; the limit is %2").arg(number(total), number(kOverrideBytes));
+    if (const qint64 limit = std::max<qint64>(kOverrideBytes, stored.total); total > limit)
+        return QStringLiteral("too much slide style: %1 bytes; the limit is %2").arg(number(total), number(limit));
     return {};
+}
+
+QStringList oversizedSlideOverrideWarnings(const Song &song)
+{
+    QStringList warnings;
+    for (const Group &g : song.groups) {
+        for (qsizetype i = 0; i < g.slideOverrides.size(); ++i) {
+            if (slideOverrideTooLarge(g.slideOverrides[i]))
+                warnings << QStringLiteral("slide %1 of \"%2\" has too much style (over %3 KB), so its style changes were left out")
+                                .arg(i + 1).arg(g.label).arg(kSlideOverrideBytes / 1024);
+        }
+    }
+    return warnings;
 }
 
 QStringList dropOversizedOverrides(Song &song)
 {
-    QStringList warnings;
+    QStringList warnings = oversizedSlideOverrideWarnings(song);
     qint64 total = 0;
     for (Group &g : song.groups) {
-        for (qsizetype i = 0; i < g.slideOverrides.size(); ++i) {
-            if (slideOverrideTooLarge(g.slideOverrides[i])) {
-                warnings << QStringLiteral("slide %1 of \"%2\" has too much style (over %3 KB), so its style changes were left out")
-                                .arg(i + 1).arg(g.label).arg(kSlideOverrideBytes / 1024);
-                g.slideOverrides[i] = {};
-            }
-            total += overrideBytes(g.slideOverrides[i]);
+        for (QJsonObject &o : g.slideOverrides) {
+            o = slideOverrideAsShown(o);
+            total += overrideBytes(o);
         }
     }
     if (total > kOverrideBytes) {

@@ -293,6 +293,16 @@ private slots:
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
     }
 
+    // #124: the editor's selection follows its slide by the same match.
+    void anEditSaysWhereEachSlideWas()
+    {
+        Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"one", "two", "three"}},
+                             Group{QUuid::createUuid(), "Chorus", {}, {"sing"}}});
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nthree\n\nnew\n\none\n\ntwo");
+        QCOMPARE(e.slidesWere.value(s.groups[0].id), (QList<int>{2, -1, 0, 1}));
+        QVERIFY(!e.slidesWere.contains(s.groups[1].id));   // removed
+    }
+
     void aTypoFixWithTheSameSlideCountKeepsTheOverrides()
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"Amazng grace", "how sweet"}}});

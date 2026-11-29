@@ -709,6 +709,23 @@ private slots:
         QCOMPARE(m_editor->songId(), other);
     }
 
+    // #124: leaving a song never drops an edit it couldn't save without saying so.
+    void leavingASongLogsAnEditItCouldntSave()
+    {
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
+        const QString other = m_songs->selectedId();
+        m_editor->applyLyrics(m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a')));
+        QVERIFY(!m_editor->error().isEmpty());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("the last edits to \"Amazing Grace\" were not saved: .*characters"));
+        m_editor->setSongId(other);
+
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_songs->removeSong(other));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("the style edit to \"Other\" was not saved: "));
+        m_editor->setSongId(m_songs->selectedId());
+    }
+
     // Thermo review: the region edited is one the song's template has.
     void theRegionFollowsTheTemplate()
     {
@@ -794,6 +811,51 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0)["later"].toString().size(), 20 * 1024);
     }
 
+    // #124: a slide whose stored style is too large shows and edits as the output has it: the
+    // template's, and an edit starts from there instead of growing what can't be saved.
+    void anOversizedSlideStyleEditsFromTheTemplates()
+    {
+        const QJsonObject green{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#00ff00"}}}}},
+                                {"later", QString(20 * 1024, 'x')}};
+        storeRawGroup(1, {"Amazing grace"}, {green});
+        m_editor->setSongId(m_editor->songId());
+        m_editor->selectSlide(slideKey(1), false);
+        QCOMPARE(m_editor->slideStyle()["color"].toString(), previewStyle(1).color);
+        QCOMPARE(m_editor->overriddenProperties(), QStringList());
+        QCOMPARE(previewSlide(1)["overrides"].toInt(), 0);
+
+        // A reset beside a styled slide changes nothing it shows, so what's stored stays.
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->selectSlide(slideKey(1), true);
+        m_editor->resetSlideProperty("color");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), green);
+
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("weight", 800);
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join(' ')));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), (QJsonObject{{"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}}}}}}));
+    }
+
+    // #124: a song stored over the total but with every slide within its limit shows them all,
+    // and the editor doesn't say otherwise.
+    void aStoredTotalOverTheLimitShowsEverySlidesStyle()
+    {
+        const QJsonObject gold{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#ffcc00"}}}}},
+                               {"later", QString(songlimits::kSlideOverrideBytes / 2, 'x')}};
+        QJsonArray slides, overrides;
+        for (int i = 0; i * songlimits::kSlideOverrideBytes / 2 <= songlimits::kOverrideBytes; ++i) {
+            slides << QString::number(i);
+            overrides << gold;
+        }
+        storeRawGroup(1, slides, overrides);
+        m_editor->setSongId(m_editor->songId());
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join(' ')));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+    }
+
     // PR #123 review: a failed save on one song doesn't stop another's style edits saving.
     void aFailedSaveOnOneSongDoesntBlockTheNext()
     {
@@ -819,6 +881,18 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(1)});
         QCOMPARE(storedColor(1), QStringLiteral("#ffcc00"));
         QVERIFY(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->groups[1].slides[0].startsWith("Amazing grace, how"));
+    }
+
+    // #124: the selection follows its slide through a lyrics edit that moves it, and leaves
+    // one that's gone.
+    void theSelectionFollowsItsSlideThroughALyricsEdit()
+    {
+        m_editor->applyLyrics(m_editor->lyrics().replace("Amazing grace how sweet the sound\nThat saved a wretch like me", "one\n\ntwo\n\nthree"));
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        m_editor->selectSlide(verse + "/1", false);   // "two"
+        m_editor->selectSlide(verse + "/2", true);    // "three"
+        m_editor->applyLyrics(m_editor->lyrics().replace("one\n\ntwo\n\nthree", "two\n\nthree, changed\n\none\n\nnew"));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
     }
 
     // The controls in the window: select a tile, see its marker and the highlighted field, reset it.
@@ -898,6 +972,17 @@ private:
         const SongSlide slide = songSlides(*m_songs->loadSong(QUuid::fromString(m_editor->songId())),
                                            QUuid::fromString(m_editor->arrangementId()))[i];
         return m_songs->loadSong(QUuid::fromString(m_editor->songId()))->group(slide.groupId)->slideOverride(slide.indexInGroup);
+    }
+
+    // Group `group`'s slides and overrides as a hand-edited file or an older library has them.
+    void storeRawGroup(int group, const QJsonArray &slides, const QJsonArray &overrides)
+    {
+        QSqlQuery q(m_songs->library()->database());
+        q.prepare("UPDATE song_group SET slides = ?, slide_overrides = ? WHERE id = ?");
+        q.addBindValue(QString::fromUtf8(QJsonDocument(slides).toJson(QJsonDocument::Compact)));
+        q.addBindValue(QString::fromUtf8(QJsonDocument(overrides).toJson(QJsonDocument::Compact)));
+        q.addBindValue(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->groups[group].id.toString(QUuid::WithoutBraces));
+        QVERIFY(q.exec());
     }
 
     QString storedColor(int i) const

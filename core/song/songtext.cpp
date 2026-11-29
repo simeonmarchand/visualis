@@ -46,21 +46,23 @@ QStringList slidesAsEdited(const Group &g)
 
 // Gives `edited`, the group `was` after a text edit, the slide overrides of `was`, so each
 // follows its slide (see applyLyricsText). `wasText` is was's slides as the parser reads
-// them, to compare with edited's. Returns how many non-empty overrides found no slide.
-int remapSlideOverrides(const Group &was, QStringList wasText, Group &edited)
+// them, to compare with edited's. Sets `from` to the index in `was` each slide matched, or -1.
+// Returns how many non-empty overrides found no slide.
+int remapSlideOverrides(const Group &was, QStringList wasText, Group &edited, QList<int> &from)
 {
     if (wasText.size() != was.slides.size())
         wasText = was.slides;   // can't line them up as parsed; compare as stored
     const qsizetype count = edited.slides.size();
     edited.slideOverrides = QList<QJsonObject>(count);
+    from = QList<int>(count, -1);
     QList<bool> taken(wasText.size(), false);
-    QList<bool> placed(count, false);
     // The same text, in order, so a reordered or repeated slide keeps its own.
     for (qsizetype n = 0; n < count; ++n) {
         for (qsizetype o = 0; o < wasText.size(); ++o) {
             if (!taken[o] && wasText[o] == edited.slides[n]) {
                 edited.slideOverrides[n] = was.slideOverride(o);
-                taken[o] = placed[n] = true;
+                from[n] = int(o);
+                taken[o] = true;
                 break;
             }
         }
@@ -68,8 +70,9 @@ int remapSlideOverrides(const Group &was, QStringList wasText, Group &edited)
     // A typo fix: with as many slides as before, the rest match by position.
     if (count == wasText.size()) {
         for (qsizetype n = 0; n < count; ++n) {
-            if (!placed[n] && !taken[n]) {
+            if (from[n] < 0 && !taken[n]) {
                 edited.slideOverrides[n] = was.slideOverride(n);
+                from[n] = int(n);
                 taken[n] = true;
             }
         }
@@ -142,7 +145,7 @@ LyricsEdit applyLyricsText(const Song &song, const QString &text)
             // would trim them).
             // Remapped first, so parsed text is compared with parsed text.
             const QStringList wasEdited = slidesAsEdited(was);
-            const int lost = remapSlideOverrides(was, wasEdited, g);
+            const int lost = remapSlideOverrides(was, wasEdited, g, out.slidesWere[g.id]);
             if (g.slides == wasEdited)
                 g.slides = was.slides;
             if (lost > 0)

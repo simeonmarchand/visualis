@@ -113,6 +113,23 @@ private slots:
         QCOMPARE(store.list().size(), 3);
     }
 
+    // #124: save() checks what's stored under its own savepoint, and a refusal there closes it.
+    void aRefusedSaveLeavesNoTransactionOpen()
+    {
+        SongStore store(*m_lib);
+        Song first = sampleSong();
+        SAVE_OK(store, first);
+        Song thief = first;   // another song with first's groups
+        thief.id = QUuid::createUuid();
+        QVERIFY(store.save(thief).error.contains("belongs to another song"));
+        Song big = sampleSong();
+        big.groups[0].slideOverrides = {{{"later", QString(songlimits::kSlideOverrideBytes, 'x')}}};
+        QVERIFY(store.save(big).error.contains("too much style"));
+        Song after = sampleSong();
+        const SongStore::Result r = store.saveAlone(after, Library::Transaction::Lock::Wait);
+        QVERIFY2(r.ok, qPrintable(r.error));   // a transaction left open would refuse this one
+    }
+
     void aSongThatFailsInABatchDoesNotLoseTheOthers()
     {
         QSqlQuery trigger(m_lib->database());

@@ -2,6 +2,7 @@
 
 #include "song.h"
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -18,6 +19,9 @@ QString lyricsText(const Song &song);
 struct LyricsEdit {
     Song song;
     QStringList warnings;   // for the operator
+    // Per group kept, by id: for each of its slides, the index it had before the edit, or -1
+    // for a new one. The same matching its override followed (below).
+    QHash<QUuid, QList<int>> slidesWere;
 };
 
 // Applies edited lyrics text to a song. Slides are taken exactly as written (no automatic
