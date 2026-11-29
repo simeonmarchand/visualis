@@ -48,4 +48,12 @@ struct ItemPreflight {
 // whose check was stopped, is no problem yet.
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
+// What's wrong with the service's default background, for the operator; empty when nothing is.
+QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks);
+
+// One line for the whole service: how many items have broken media or a missing template
+// (#93 shows those with the built-in), and the default background's problem. Empty when
+// nothing's wrong.
+QString preflightSummary(const QList<LiveItem> &items, const QUuid &serviceDefault, const MediaChecks &checks);
+
 } // namespace visualis

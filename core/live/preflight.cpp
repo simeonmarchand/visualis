@@ -84,4 +84,34 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
     return out;
 }
 
+QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks)
+{
+    if (!broken(checks, serviceDefault))
+        return {};
+    return QStringLiteral("The service's default background: %1").arg(checks[serviceDefault].message);
+}
+
+QString preflightSummary(const QList<LiveItem> &items, const QUuid &serviceDefault, const MediaChecks &checks)
+{
+    int media = 0, templates = 0;
+    for (const LiveItem &item : items) {
+        if (!itemPreflight(item, checks).problems.isEmpty())
+            ++media;
+        if (item.templateFellBack)
+            ++templates;
+    }
+    QStringList lines;
+    if (media == 1)
+        lines << QStringLiteral("1 item has missing or damaged media.");
+    else if (media > 1)
+        lines << QStringLiteral("%1 items have missing or damaged media.").arg(media);
+    if (templates == 1)
+        lines << QStringLiteral("1 item's template is missing.");
+    else if (templates > 1)
+        lines << QStringLiteral("%1 items' templates are missing.").arg(templates);
+    if (const QString d = defaultBackgroundProblem(serviceDefault, checks); !d.isEmpty())
+        lines << d;
+    return lines.join(' ');
+}
+
 } // namespace visualis

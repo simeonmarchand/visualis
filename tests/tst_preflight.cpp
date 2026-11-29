@@ -113,7 +113,7 @@ private slots:
         const LiveItem fromSong = live(songItem(song), song);
         QCOMPARE(mediaUses(fromSong), (QList<MediaUse>{{forSong.id, MediaUse::Owner::Song, {}},
                                                        {forChorus.id, MediaUse::Owner::Group, "Chorus"}}));
-        const MediaChecks checks = verifyAll({forSong.id, forChorus.id, forItem.id}, {});
+        const MediaChecks checks = verifyAll({forSong.id, forChorus.id, forItem.id});
         const ItemPreflight p = itemPreflight(fromSong, checks);
         QCOMPARE(p.problems.size(), 2);
         QVERIFY2(p.problems[0].contains("Song.jpg") && p.problems[0].contains("song editor"), qPrintable(p.problems[0]));
@@ -125,6 +125,37 @@ private slots:
         const LiveItem fromItem = live(withOwn, song);
         QCOMPARE(mediaUses(fromItem), (QList<MediaUse>{{forItem.id, MediaUse::Owner::Item, {}}}));
         QVERIFY(itemPreflight(fromItem, checks).canRelink);
+    }
+
+    void theSummaryCountsTheItemsAndNamesTheDefault()
+    {
+        const MediaAsset gone = add("Gone.jpg", "gone bytes");
+        const MediaAsset other = add("Other.jpg", "other bytes");
+        const MediaAsset defaultGone = add("Default.jpg", "default bytes");
+        const MediaAsset fine = add("Fine.jpg", "fine bytes");
+        for (const MediaAsset &a : {gone, other, defaultGone})
+            QVERIFY(QFile::remove(pathOf(a)));
+        ServiceItem lostTemplate = mediaItem(fine.id, "Fine");
+        overrides::setTemplate(lostTemplate.overrides, QUuid::createUuid());   // not in the library
+        const QList<LiveItem> items{live(mediaItem(gone.id, "Gone")), live(mediaItem(other.id, "Other")),
+                                    live(mediaItem(gone.id, "Gone again")), live(lostTemplate),
+                                    live(mediaItem(fine.id, "Fine"))};
+
+        // Before the checks are in, only the template is known.
+        QCOMPARE(preflightSummary(items, defaultGone.id, {}), QStringLiteral("1 item's template is missing."));
+
+        const MediaChecks checks = verifyAll(preflightAssets(items, defaultGone.id));
+        const QString summary = preflightSummary(items, defaultGone.id, checks);
+        QVERIFY2(summary.startsWith("3 items have missing or damaged media. 1 item's template is missing."),
+                 qPrintable(summary));
+        QVERIFY2(summary.contains("Default.jpg"), qPrintable(summary));
+        QVERIFY2(defaultBackgroundProblem(defaultGone.id, checks).contains("Default.jpg"),
+                 qPrintable(defaultBackgroundProblem(defaultGone.id, checks)));
+        QCOMPARE(defaultBackgroundProblem(fine.id, checks), QString());
+
+        const QString one = preflightSummary({items[0], items[4]}, fine.id, checks);
+        QCOMPARE(one, QStringLiteral("1 item has missing or damaged media."));
+        QCOMPARE(preflightSummary({items[4]}, fine.id, checks), QString());
     }
 
 private:
@@ -146,8 +177,11 @@ private:
     QString pathOf(const MediaAsset &a) const { return QDir(m_media).filePath(a.file); }
     MediaSnapshot snapshot() const { return snapshotOf(m_media, m_assets); }
 
-    MediaChecks verifyAll(const QList<QUuid> &assets, const MediaDecode &decode) const
+    // Every file decodes unless `decode` says otherwise.
+    MediaChecks verifyAll(const QList<QUuid> &assets, MediaDecode decode = {}) const
     {
+        if (!decode)
+            decode = [](const QString &, MediaAsset::Kind) { return QString(); };
         MediaChecks out;
         for (const QUuid &id : assets)
             out.insert(id, verifyMedia(snapshot(), id, decode));
