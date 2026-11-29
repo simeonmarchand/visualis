@@ -272,6 +272,28 @@ private slots:
         QCOMPARE(changes.size(), oneRun);
     }
 
+    // The service is gone, so is its check.
+    void deletingTheOpenServiceStopsItsCheck()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->openService(m_services->openId()));
+        QVERIFY(m_services->preflightChecking());
+
+        QVERIFY(m_services->removeService(m_services->openId()));
+        QVERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        gate->release(1);
+    }
+
 private:
     // Imports solid-colour images by these names; their asset ids, in the same order.
     QStringList importImages(const QStringList &names)

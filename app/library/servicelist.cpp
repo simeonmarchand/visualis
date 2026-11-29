@@ -177,6 +177,7 @@ bool ServiceList::removeService(const QString &id)
     if (m_open && m_open->id == uuid) {
         m_open.reset();
         m_liveItems.clear();
+        closePreflight();
         m_selected = -1;
         m_inGrid = false;
         if (m_live && m_live->serviceId() == uuid)
