@@ -119,6 +119,38 @@ private slots:
         QVERIFY2(m_live->backgroundAlert().contains("Cross.png"), qPrintable(m_live->backgroundAlert()));
     }
 
+    // What the operator sees: a badge on the item saying what's wrong, and the summary.
+    void theServiceListShowsTheBadgeAndTheSummary()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QQuickWindow *window = loadOperatorWindow();
+        m_services->runPreflight();
+
+        QQuickItem *summary = nullptr;
+        QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
+        QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("1 item has missing or damaged media."));
+        QQuickItem *badge = findItem(window->contentItem(), "itemWarning1");
+        QVERIFY(badge);
+        QTRY_VERIFY(badge->isVisible());
+        QVERIFY2(badge->property("toolTipText").toString().contains("Cross.png"),
+                 qPrintable(badge->property("toolTipText").toString()));
+        QVERIFY(!findItem(window->contentItem(), "itemWarning0")->isVisible());
+
+        // Clicking it selects the item and opens its menu, where relink and remove are.
+        auto *menu = window->findChild<QObject *>("itemMenu");
+        QVERIFY(menu);
+        const QPointF centre = badge->mapToScene(QPointF(badge->width() / 2, badge->height() / 2));
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(m_services->selectedIndex(), 1);
+        auto *relink = window->findChild<QObject *>("relinkMedia");
+        QVERIFY(relink && relink->property("enabled").toBool());
+    }
+
     // The issue's second test: relinking to another asset fixes it, for a media item, a
     // song's background in this service, and the service's default.
     void relinkingFixesIt()
@@ -240,6 +272,27 @@ private:
         if (ids.size() != names.size())
             qFatal("an image wasn't imported");
         return ids;
+    }
+
+    QQuickWindow *loadOperatorWindow()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        if (!window || !QTest::qWaitForWindowExposed(window))
+            qFatal("operator window didn't open");
+        return window;
+    }
+
+    // Delegates have no QObject parent, so this searches the visual item tree.
+    static QQuickItem *findItem(QQuickItem *item, const QString &name)
+    {
+        if (item->objectName() == name)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findItem(child, name))
+                return found;
+        }
+        return nullptr;
     }
 
     QString pathOf(const QString &id) const { return checkMedia(m_media->snapshot(), QUuid::fromString(id)).path; }
