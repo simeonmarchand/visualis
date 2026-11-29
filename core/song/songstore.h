@@ -36,6 +36,7 @@ public:
     // Saves the song, its groups, and its arrangements. Gives new songs, groups, and
     // arrangements ids, and sets the timestamps. Rejects arrangements that use another
     // song's groups or a group that doesn't exist, and songs over the limits in songlimits.h.
+    // Inside a caller's transaction or Batch; on its own, use saveAlone.
     Result save(Song &song);
     // save() as a transaction of its own; a failure leaves `song` as it was. With NowOrBusy
     // (the GUI thread) it never waits for the write lock: `busy` if another program has it.
