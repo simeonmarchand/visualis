@@ -1,0 +1,51 @@
+#pragma once
+
+#include "live/liveitem.h"
+#include "media/mediaresolve.h"
+
+#include <QHash>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QUuid>
+
+namespace visualis {
+
+// The missing-media preflight (#100, GLOSSARY.md "Preflight"): what a service will show,
+// checked before the service so a missing or damaged file is a warning in the service list,
+// not a surprise on Sunday. These read what's already been verified; verifying (verifyMedia)
+// runs on a worker in the app.
+
+// Each asset's verification, by asset id. An asset that isn't in it hasn't been checked yet.
+using MediaChecks = QHash<QUuid, MediaCheck>;
+
+// An asset an item's slides carry, and who set it there, so the operator knows where to fix it.
+struct MediaUse {
+    enum class Owner {
+        Item,    // a media item's asset, or the item's background in this service
+        Group,   // a group's default background, on the song
+        Song,    // the song's default background
+    };
+    QUuid asset;
+    Owner owner = Owner::Item;
+    QString group;   // Group: its label
+
+    bool operator==(const MediaUse &) const = default;
+};
+
+// The distinct assets the item's slides carry, in slide order.
+QList<MediaUse> mediaUses(const LiveItem &item);
+
+// Every distinct asset a service with these items and default background would show.
+QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceDefault);
+
+struct ItemPreflight {
+    QStringList problems;     // one line per broken asset, for the operator
+    bool canRelink = false;   // the broken one is the item's own, so the service list can relink it
+};
+
+// What's wrong with the item's media as `checks` found it. An asset not checked yet, or
+// whose check was stopped, is no problem yet.
+ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
+
+} // namespace visualis

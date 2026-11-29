@@ -1,0 +1,87 @@
+#include "live/preflight.h"
+
+#include "template/overrides.h"
+
+#include <QSet>
+
+namespace visualis {
+
+namespace {
+
+// Problems are only what a finished check found.
+bool broken(const MediaChecks &checks, const QUuid &asset)
+{
+    const auto c = checks.constFind(asset);
+    return c != checks.constEnd() && !c->ok() && c->status != MediaStatus::Stopped;
+}
+
+} // namespace
+
+QList<MediaUse> mediaUses(const LiveItem &item)
+{
+    // liveItem() resolved each slide's background with this precedence (slideBackground):
+    // the item's own, else the slide's group's default, else the song's.
+    const QUuid own = !item.source ? QUuid()
+                      : item.source->kind == ServiceItem::Kind::Media ? item.source->ref
+                                                                      : overrideBackgroundId(item.source->overrides);
+    QList<MediaUse> out;
+    QSet<QUuid> seen;
+    for (const LiveSlide &s : item.slides) {
+        if (!s.background || s.background->asset.isNull() || seen.contains(s.background->asset))
+            continue;
+        const QUuid asset = s.background->asset;
+        seen.insert(asset);
+        const Group *group = item.song.group(s.slide.groupId);
+        if (asset == own)
+            out << MediaUse{asset, MediaUse::Owner::Item, {}};
+        else if (group && group->defaultBackground == asset)
+            out << MediaUse{asset, MediaUse::Owner::Group, group->label};
+        else
+            out << MediaUse{asset, MediaUse::Owner::Song, {}};
+    }
+    return out;
+}
+
+QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceDefault)
+{
+    QList<QUuid> out;
+    QSet<QUuid> seen;
+    const auto take = [&](const QUuid &id) {
+        if (!id.isNull() && !seen.contains(id)) {
+            seen.insert(id);
+            out << id;
+        }
+    };
+    take(serviceDefault);
+    for (const LiveItem &item : items) {
+        for (const MediaUse &use : mediaUses(item))
+            take(use.asset);
+    }
+    return out;
+}
+
+ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
+{
+    ItemPreflight out;
+    for (const MediaUse &use : mediaUses(item)) {
+        if (!broken(checks, use.asset))
+            continue;
+        const QString &why = checks[use.asset].message;
+        switch (use.owner) {
+        case MediaUse::Owner::Item:
+            out.problems << why;
+            out.canRelink = true;
+            break;
+        case MediaUse::Owner::Group:
+            out.problems << QStringLiteral("The song's background for \"%1\": %2 Change it in the song editor.")
+                                .arg(use.group, why);
+            break;
+        case MediaUse::Owner::Song:
+            out.problems << QStringLiteral("The song's background: %1 Change it in the song editor.").arg(why);
+            break;
+        }
+    }
+    return out;
+}
+
+} // namespace visualis
