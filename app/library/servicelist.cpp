@@ -347,14 +347,38 @@ bool ServiceList::setItemBackground(int index, const QString &assetId)
                     tr("The background wasn't changed: the library is in use by another program. Try again."));
 }
 
-bool ServiceList::relinkItem(int index, const QString &assetId)
+bool ServiceList::isOpen(const QString &serviceId)
+{
+    if (m_open && braceless(m_open->id) == serviceId)
+        return true;
+    setReport(tr("Nothing was changed: a different service is open now."));
+    return false;
+}
+
+int ServiceList::indexOfItem(const QString &serviceId, const QString &itemId)
+{
+    if (!isOpen(serviceId))
+        return -1;
+    const QUuid id = QUuid::fromString(itemId);
+    for (int n = 0; n < m_open->items.size(); ++n) {
+        if (m_open->items[n].id == id)
+            return n;
+    }
+    setReport(tr("Nothing was changed: that item is no longer in the service."));
+    return -1;
+}
+
+bool ServiceList::setItemBackgroundById(const QString &serviceId, const QString &itemId, const QString &assetId)
+{
+    const int index = indexOfItem(serviceId, itemId);
+    return index >= 0 && setItemBackground(index, assetId);
+}
+
+bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId)
 {
     const QUuid asset = QUuid::fromString(assetId);
-    if (asset.isNull() || !m_open)
-        return false;
-    if (index == -1)
-        return setServiceBackground(assetId);
-    if (index < 0 || index >= m_open->items.size())
+    const int index = indexOfItem(serviceId, itemId);
+    if (index < 0 || asset.isNull())
         return false;
     switch (m_open->items[index].kind) {
     case ServiceItem::Kind::Media:
@@ -368,13 +392,10 @@ bool ServiceList::relinkItem(int index, const QString &assetId)
     }
 }
 
-bool ServiceList::removeMissingMedia(int index)
+bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &itemId)
 {
-    if (!m_open)
-        return false;
-    if (index == -1)
-        return setServiceBackground({});
-    if (index < 0 || index >= m_open->items.size())
+    const int index = indexOfItem(serviceId, itemId);
+    if (index < 0)
         return false;
     switch (m_open->items[index].kind) {
     case ServiceItem::Kind::Media:
@@ -385,6 +406,16 @@ bool ServiceList::removeMissingMedia(int index)
     default:
         return false;
     }
+}
+
+bool ServiceList::relinkServiceBackground(const QString &serviceId, const QString &assetId)
+{
+    return !QUuid::fromString(assetId).isNull() && isOpen(serviceId) && setServiceBackground(assetId);
+}
+
+bool ServiceList::removeServiceBackground(const QString &serviceId)
+{
+    return isOpen(serviceId) && setServiceBackground({});
 }
 
 bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)

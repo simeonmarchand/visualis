@@ -303,10 +303,6 @@ ColumnLayout {
         id: backgroundPicker
         objectName: "serviceBackgroundPicker"
     }
-    // By id, as the items may change while the picker is open.
-    function indexOfItem(id) {
-        return ServiceList.items.findIndex(it => it.id === id)
-    }
 
     ReimportDialog { id: reimportDialog }
     // Also when the plan picker re-imports a plan that's already a service.
@@ -360,9 +356,10 @@ ColumnLayout {
             text: "Background…"
             enabled: pane.selectedItem?.canHaveBackground ?? false
             onTriggered: {
+                const serviceId = ServiceList.openId
                 const itemId = pane.selectedItem.id
                 backgroundPicker.pick(pane.selectedItem.backgroundId,
-                                      id => ServiceList.setItemBackground(pane.indexOfItem(itemId), id))
+                                      id => ServiceList.setItemBackgroundById(serviceId, itemId, id))
             }
         }
         // The item's own media is missing or damaged (#100). A song's or group's own background
@@ -373,15 +370,16 @@ ColumnLayout {
             text: "Relink media…"
             enabled: pane.selectedItem?.canRelink ?? false
             onTriggered: {
+                const serviceId = ServiceList.openId
                 const itemId = pane.selectedItem.id
-                backgroundPicker.pick("", id => ServiceList.relinkItem(pane.indexOfItem(itemId), id))
+                backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
             }
         }
         MenuItem {
             objectName: "removeMissingMedia"
             text: pane.selectedItem?.kind === "media" ? "Remove missing media" : "Remove missing background"
             enabled: pane.selectedItem?.canRelink ?? false
-            onTriggered: ServiceList.removeMissingMedia(ServiceList.selectedIndex)
+            onTriggered: ServiceList.removeMissingMedia(ServiceList.openId, pane.selectedItem.id)
         }
         MenuSeparator {}
         MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.selectedIndex) }

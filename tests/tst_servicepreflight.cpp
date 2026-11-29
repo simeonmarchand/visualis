@@ -170,9 +170,10 @@ private slots:
                  qPrintable(m_services->preflightSummary()));
         QVERIFY(m_services->preflightSummary().contains("Default.png"));
 
-        QVERIFY(m_services->relinkItem(0, ids[2]));
-        QVERIFY(m_services->relinkItem(1, ids[2]));
-        QVERIFY(m_services->relinkItem(-1, ids[2]));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->relinkItem(service, itemId(0), ids[2]));
+        QVERIFY(m_services->relinkItem(service, itemId(1), ids[2]));
+        QVERIFY(m_services->relinkServiceBackground(service, ids[2]));
         QTRY_VERIFY(!m_services->preflightChecking());
         QCOMPARE(m_services->preflightSummary(), QString());
         QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
@@ -183,8 +184,8 @@ private slots:
         QCOMPARE(m_live->backgroundId(), ids[2]);
         QVERIFY(m_live->backgroundAlert().isEmpty());
 
-        QVERIFY(!m_services->relinkItem(0, ""));   // to nothing is removing, not relinking
-        QVERIFY(!m_services->relinkItem(5, ids[2]));
+        QVERIFY(!m_services->relinkItem(service, itemId(0), ""));   // to nothing is removing, not relinking
+        QVERIFY(!m_services->relinkServiceBackground(service, ""));
     }
 
     // Or the broken media is removed: a media item leaves the service, a background goes so
@@ -204,16 +205,78 @@ private slots:
         QTRY_VERIFY(!m_services->preflightChecking());
         QVERIFY(!m_services->preflightSummary().isEmpty());
 
-        QVERIFY(m_services->removeMissingMedia(1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->removeMissingMedia(service, itemId(1)));
         QCOMPARE(item(1).value("backgroundId").toString(), QString());
         QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
-        QVERIFY(m_services->removeMissingMedia(0));
+        QVERIFY(m_services->removeMissingMedia(service, itemId(0)));
         QCOMPARE(m_services->items().size(), 1);
         QCOMPARE(item(0).value("title").toString(), QStringLiteral("Amazing Grace"));
-        QVERIFY(m_services->removeMissingMedia(-1));
+        QVERIFY(m_services->removeServiceBackground(service));
         QCOMPARE(m_services->serviceBackgroundId(), QString());
         QCOMPARE(m_services->preflightSummary(), QString());
-        QVERIFY(!m_services->removeMissingMedia(3));
+    }
+
+    // PR #129 review: the picker answers after the item is gone (an import finished and opened
+    // another service), and that must not reach the service's default, or any other item.
+    void aRepairToAnItemThatIsGoneFailsWithAReportAndChangesNothing()
+    {
+        const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_services->setServiceBackground(ids[2]));
+        const QString service = m_services->openId();
+        const QString gone = itemId(0);
+        QVERIFY(m_services->removeItem(0));
+
+        QVERIFY(!m_services->relinkItem(service, gone, ids[1]));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
+
+        QVERIFY(!m_services->removeMissingMedia(service, gone));
+        QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
+        QCOMPARE(m_services->items().size(), 1);
+
+        QVERIFY(!m_services->setItemBackgroundById(service, gone, ids[1]));
+        QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
+        QCOMPARE(item(0).value("backgroundId").toString(), QString());
+    }
+
+    // The service the picker was opened in isn't the one open when the choice lands.
+    void aRepairChosenInAnotherServiceIsRefused()
+    {
+        const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        const QString easter = m_services->openId();
+        const QString cross = itemId(0);
+        const QString song = itemId(1);
+
+        QVERIFY(m_services->createService("Christmas"));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_services->setServiceBackground(ids[2]));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_services->openId() != easter);
+
+        QVERIFY(!m_services->relinkServiceBackground(easter, ids[1]));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->removeServiceBackground(easter));
+        QVERIFY(!m_services->relinkItem(easter, cross, ids[1]));
+        QVERIFY(!m_services->removeMissingMedia(easter, cross));
+        QVERIFY(!m_services->setItemBackgroundById(easter, song, ids[1]));
+        QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
+        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(item(0).value("backgroundId").toString(), QString());
+
+        // Back in the service it was chosen in, the same choice works.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(m_services->relinkItem(easter, cross, ids[1]));
+        QVERIFY(m_services->setItemBackgroundById(easter, song, ids[1]));
+        QCOMPARE(item(1).value("backgroundId").toString(), ids[1]);
     }
 
     // The issue's last test: verifying runs on a worker, so the window keeps going while a
@@ -342,6 +405,7 @@ private:
 
     QString pathOf(const QString &id) const { return checkMedia(m_media->snapshot(), QUuid::fromString(id)).path; }
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
+    QString itemId(int index) const { return item(index).value("id").toString(); }
 
     QTemporaryDir m_dir;
     int m_libraries = 0;
