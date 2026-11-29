@@ -1,0 +1,100 @@
+#include "library/medialibrary.h"
+#include "library/servicelist.h"
+#include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "media/mediaresolve.h"
+
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
+#include <QtTest>
+
+#include "testkeychain.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// The missing-media preflight in the service list (#100): it runs when a service opens and on
+// demand, on a worker, and marks the items whose media is missing or damaged.
+class ServicePreflightTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        m_media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QVERIFY(m_songs && m_live && m_services && m_media);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+    }
+
+    void cleanup() { m_engine.reset(); }
+
+    void aDeletedFileMarksItsItemWhenTheServiceOpens()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+
+        QVERIFY(m_services->openService(m_services->openId()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+        const QString warning = item(1).value("mediaWarnings").toString();
+        QVERIFY2(warning.contains("Cross.png") && warning.contains("missing"), qPrintable(warning));
+        QVERIFY(item(1).value("canRelink").toBool());
+        QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
+private:
+    // Imports solid-colour images by these names; their asset ids, in the same order.
+    QStringList importImages(const QStringList &names)
+    {
+        QTemporaryDir in;
+        for (int i = 0; i < names.size(); ++i) {
+            QImage image(64, 36, QImage::Format_RGB32);
+            image.fill(QColor::fromHsv(i * 40 % 360, 200, 200));
+            if (!image.save(in.filePath(names[i])))
+                qFatal("couldn't write a test image");
+        }
+        QSignalSpy finished(m_media, &MediaLibrary::importFinished);
+        if (!m_media->importFiles({QUrl::fromLocalFile(in.path())}) || !finished.wait(10'000))
+            qFatal("the import didn't finish");
+        QStringList ids;
+        for (const QString &name : names) {
+            for (const QVariant &a : m_media->assets()) {
+                if (a.toMap().value("name").toString() == name)
+                    ids << a.toMap().value("id").toString();
+            }
+        }
+        if (ids.size() != names.size())
+            qFatal("an image wasn't imported");
+        return ids;
+    }
+
+    QString pathOf(const QString &id) const { return checkMedia(m_media->snapshot(), QUuid::fromString(id)).path; }
+    QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
+
+    QTemporaryDir m_dir;
+    int m_libraries = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    LiveState *m_live = nullptr;
+    ServiceList *m_services = nullptr;
+    MediaLibrary *m_media = nullptr;
+};
+
+QTEST_MAIN(ServicePreflightTest)
+#include "tst_servicepreflight.moc"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "live/liveitem.h"
+#include "live/preflight.h"
 #include "service/service.h"
 #include "service/servicestore.h"
 
@@ -15,6 +16,8 @@
 #include <memory>
 #include <optional>
 
+class MediaLibrary;
+class MediaPreflight;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -40,8 +43,10 @@ class ServiceList : public QObject
     Q_PROPERTY(QString serviceBackgroundId READ serviceBackgroundId NOTIFY serviceChanged)
     // Whether the open service came from a Planning Center plan, so it can be re-imported.
     Q_PROPERTY(bool openImported READ openImported NOTIFY serviceChanged)
-    // {id, kind, title, hasSlides, songPlaceholder, suggestions, pcoRemoved, templateId,
-    // backgroundId, canHaveBackground} per item of the open service, in order. `templateId`:
+    // {id, kind, title, hasSlides, warnings, mediaWarnings, canRelink, songPlaceholder,
+    // suggestions, pcoRemoved, templateId, backgroundId, canHaveBackground} per item of the
+    // open service, in order. `mediaWarnings`: what the preflight found wrong with the media
+    // it shows (#100), one line each, or ""; `canRelink`: the broken one is the item's own. `templateId`:
     // the template the item picks, or "". `backgroundId`: its background override (#99), or
     // ""; `canHaveBackground`: whether one shows (songs and text; a media item is its asset).
     // `songPlaceholder`: an imported song not linked to the library yet; `suggestions`:
@@ -59,9 +64,14 @@ class ServiceList : public QObject
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // The missing-media preflight (#100): whether it's checking, and what it found for the
+    // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
+    Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
+    Q_PROPERTY(QString preflightSummary READ preflightSummary NOTIFY preflightChanged)
 
 public:
-    ServiceList(SongLibrary *songs, visualis::LiveState *live, QObject *parent = nullptr);
+    // `media`, for the preflight; without it nothing is verified.
+    ServiceList(SongLibrary *songs, visualis::LiveState *live, MediaLibrary *media = nullptr, QObject *parent = nullptr);
     ~ServiceList() override;
     static ServiceList *create(QQmlEngine *qml, QJSEngine *);
 
@@ -122,12 +132,15 @@ public:
     QVariantList selectedSlides() const;
     bool inGrid() const { return m_inGrid; }
     QString report() const { return m_report; }
+    bool preflightChecking() const;
+    QString preflightSummary() const;
 
 signals:
     void servicesChanged();
     void serviceChanged();
     void selectionChanged();
     void reportChanged();
+    void preflightChanged();
 
 private:
     void libraryChanged();
@@ -141,8 +154,14 @@ private:
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
     bool save();
-    // Rebuilds the items' slides from the library and hands the service to LiveState.
+    // Rebuilds the items' slides from the library and hands the service to LiveState, then
+    // verifies any media they bring in that the preflight hasn't seen.
     void refresh();
+    void rebuild();
+    // Every asset the open service shows, for the preflight.
+    QList<QUuid> serviceAssets() const;
+    // Reads the preflight's results into each item's problems; true when any changed.
+    bool updateItemProblems();
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
@@ -155,6 +174,8 @@ private:
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged
     QList<QVariantList> m_suggestions;       // one per item of m_open
+    QList<visualis::ItemPreflight> m_problems;   // one per item of m_open, as the preflight last found
+    MediaPreflight *m_preflight = nullptr;
     int m_selected = -1;
     bool m_inGrid = false;
     QUuid m_lastLiveItem;

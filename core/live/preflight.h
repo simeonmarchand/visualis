@@ -42,6 +42,8 @@ QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceD
 struct ItemPreflight {
     QStringList problems;     // one line per broken asset, for the operator
     bool canRelink = false;   // the broken one is the item's own, so the service list can relink it
+
+    bool operator==(const ItemPreflight &) const = default;
 };
 
 // What's wrong with the item's media as `checks` found it. An asset not checked yet, or

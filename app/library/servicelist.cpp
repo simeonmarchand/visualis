@@ -1,6 +1,8 @@
 #include "library/servicelist.h"
 
 #include "library/library.h"
+#include "library/medialibrary.h"
+#include "library/mediapreflight.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "pco/songlink.h"
@@ -25,11 +27,20 @@ constexpr auto kLastServiceSetting = "operator.lastService";
 constexpr auto kServiceSuffix = ".visualis-service.json";
 } // namespace
 
-ServiceList::ServiceList(SongLibrary *songs, LiveState *live, QObject *parent)
+ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
     , m_live(live)
 {
+    if (media) {
+        QPointer<MediaLibrary> library = media;
+        m_preflight = new MediaPreflight([library] { return library ? library->snapshot() : MediaSnapshot{}; }, this);
+        connect(m_preflight, &MediaPreflight::changed, this, [this] {
+            if (updateItemProblems())
+                emit serviceChanged();
+            emit preflightChanged();
+        });
+    }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, &ServiceList::refresh);
@@ -48,12 +59,16 @@ ServiceList::~ServiceList() = default;
 
 ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 {
+    // MediaLibrary first, so it follows a library change before the service reopens.
+    auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
     return new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                           qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"));
+                           qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
 }
 
 void ServiceList::libraryChanged()
 {
+    if (m_preflight)
+        m_preflight->forget();
     m_open.reset();
     m_liveItems.clear();
     m_selected = -1;
@@ -106,7 +121,9 @@ bool ServiceList::openService(const QString &id)
     m_selected = -1;
     m_inGrid = false;
     m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
-    refresh();
+    rebuild();
+    if (m_preflight)
+        m_preflight->verify(serviceAssets());
     // Opening the service that's live (a recovery) shows the live item.
     if (m_live && m_live->itemIndex() >= 0)
         select(m_live->itemIndex());
@@ -478,6 +495,28 @@ bool ServiceList::save()
 
 void ServiceList::refresh()
 {
+    rebuild();
+    if (m_preflight)
+        m_preflight->verifyNew(serviceAssets());
+}
+
+QList<QUuid> ServiceList::serviceAssets() const
+{
+    return m_open ? preflightAssets(m_liveItems, m_open->defaultBackground) : QList<QUuid>{};
+}
+
+bool ServiceList::updateItemProblems()
+{
+    QList<ItemPreflight> problems;
+    for (const LiveItem &item : std::as_const(m_liveItems))
+        problems << (m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{});
+    const bool changed = problems != m_problems;
+    m_problems = problems;
+    return changed;
+}
+
+void ServiceList::rebuild()
+{
     m_liveItems.clear();
     m_suggestions.clear();
     QHash<QUuid, QStringList> logged;   // only the open items', so the map doesn't grow
@@ -510,6 +549,7 @@ void ServiceList::refresh()
         }
     }
     m_loggedWarnings = logged;
+    updateItemProblems();
     if (m_live)
         m_live->setService(m_open ? m_open->id : QUuid(), m_liveItems, m_open ? m_open->defaultBackground : QUuid());
     emit serviceChanged();
@@ -605,6 +645,8 @@ QVariantList ServiceList::items() const
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
+                                {"mediaWarnings", m_problems.value(i).problems.join('\n')},
+                                {"canRelink", m_problems.value(i).canRelink},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
@@ -633,6 +675,18 @@ QVariantList ServiceList::selectedSlides() const
     if (m_selected < 0 || m_selected >= m_liveItems.size())
         return {};
     return slideMaps(m_liveItems[m_selected].slides);
+}
+
+bool ServiceList::preflightChecking() const
+{
+    return m_preflight && m_preflight->checking();
+}
+
+QString ServiceList::preflightSummary() const
+{
+    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
+                                               m_preflight ? m_preflight->checks() : MediaChecks{})
+                  : QString();
 }
 
 void ServiceList::setReport(const QString &report)
