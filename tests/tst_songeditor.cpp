@@ -270,6 +270,25 @@ private slots:
         QCOMPARE(emptied.count(), 0);
     }
 
+    // Codex: reopening the song while its save waits, then deleting it, must not leave a
+    // queued reopen of a song that's gone.
+    void deletingTheSongPickedAgainMeanwhileEmptiesTheEditor()
+    {
+        const QString deleted = m_editor->songId();
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(deleted);
+            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+        }
+        QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
+        QVERIFY(m_editor->deleteSong());
+        QCOMPARE(emptied.count(), 1);
+        QTRY_VERIFY(!m_editor->loaded());
+        QVERIFY(m_editor->songId().isEmpty());
+    }
+
     // Thermo: with no song picked meanwhile, deleting empties the editor and its window closes.
     void deletingTheOnlySongClosesTheWindow()
     {

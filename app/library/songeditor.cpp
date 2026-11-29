@@ -737,6 +737,8 @@ bool SongEditor::deleteSong()
     if (!loaded() || !lib || !lib->removeSong(songId()))
         return false;
     m_error.clear();              // about the save that no longer matters
+    if (m_wantedSongId == songId())
+        m_wantedSongId.reset();   // reopening the song just deleted would fail and leave the window empty
     setPending(Pending::None);    // nothing left to save; opens the song picked meanwhile
     m_song = Song{};
     m_arrangement = QUuid();
