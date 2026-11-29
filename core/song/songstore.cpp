@@ -149,8 +149,6 @@ SongStore::Result SongStore::save(Song &song)
     // write an unbounded song (#83).
     if (QString tooBig = songLimitError(song); !tooBig.isEmpty())
         return {false, tooBig};
-    if (QString tooBig = overrideLimitError(song, storedOverrides(m_library.database(), song.id)); !tooBig.isEmpty())
-        return {false, tooBig};
     // Work on a copy so a failed save leaves the caller's song exactly as it was.
     Song s = song;
     if (s.id.isNull())
@@ -175,25 +173,30 @@ SongStore::Result SongStore::save(Song &song)
     QSqlDatabase db = m_library.database();
     const QString songId = key(s.id);
 
+    // A savepoint, not BEGIN: alone it is a transaction of its own; inside a Batch it nests,
+    // so one song that fails rolls back without losing the others. Taken before the checks
+    // below read the library, so another writer can't change what they read before the
+    // write (#124).
+    if (QString err = run(db, "SAVEPOINT song_save", {}); !err.isEmpty())
+        return {false, err};
+    auto refuse = [&](const QString &error) {
+        run(db, "ROLLBACK TO song_save", {});
+        run(db, "RELEASE song_save", {});
+        return Result{false, error};
+    };
+    auto fail = [&](const QString &error) { return refuse(QStringLiteral("Couldn't save \"%1\": %2").arg(s.title, error)); };
+
+    if (QString tooBig = overrideLimitError(song, storedOverrides(db, song.id)); !tooBig.isEmpty())
+        return refuse(tooBig);
     // Group and arrangement ids must not belong to a different song already.
     for (const Group &g : s.groups) {
         if (ownedByAnotherSong(db, "song_group", g.id, songId))
-            return {false, QStringLiteral("\"%1\" uses a group that belongs to another song.").arg(s.title)};
+            return refuse(QStringLiteral("\"%1\" uses a group that belongs to another song.").arg(s.title));
     }
     for (const Arrangement &a : s.arrangements) {
         if (ownedByAnotherSong(db, "arrangement", a.id, songId))
-            return {false, QStringLiteral("\"%1\" uses an arrangement that belongs to another song.").arg(s.title)};
+            return refuse(QStringLiteral("\"%1\" uses an arrangement that belongs to another song.").arg(s.title));
     }
-
-    // A savepoint, not BEGIN: alone it is a transaction of its own; inside a Batch it nests,
-    // so one song that fails rolls back without losing the others.
-    if (QString err = run(db, "SAVEPOINT song_save", {}); !err.isEmpty())
-        return {false, err};
-    auto fail = [&](const QString &error) {
-        run(db, "ROLLBACK TO song_save", {});
-        run(db, "RELEASE song_save", {});
-        return Result{false, QStringLiteral("Couldn't save \"%1\": %2").arg(s.title, error)};
-    };
 
     QString err = run(db,
         "INSERT INTO song (id, title, ccli_number, authors, copyright, pco_song_id, default_arrangement, "
