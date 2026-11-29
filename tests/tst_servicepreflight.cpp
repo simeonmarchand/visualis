@@ -266,10 +266,9 @@ private slots:
         changes.clear();
         for (int i = 0; i < 5; ++i)
             emit m_media->snapshotChanged();
-        QCOMPARE(changes.size(), 0);   // nothing starts while the changes keep coming
-        QTRY_VERIFY(changes.size() >= oneRun);
+        QVERIFY(m_services->preflightChecking());   // one is on its way
         QTRY_VERIFY(!m_services->preflightChecking());
-        QCOMPARE(changes.size(), oneRun);
+        QCOMPARE(changes.size(), oneRun + 1);       // the notice that it's coming, then one run
     }
 
     // The service is gone, so is its check.

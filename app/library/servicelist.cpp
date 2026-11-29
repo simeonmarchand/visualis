@@ -50,7 +50,14 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_open)
                 runPreflight();
         });
-        connect(media, &MediaLibrary::snapshotChanged, m_recheck, qOverload<>(&QTimer::start));
+        connect(media, &MediaLibrary::snapshotChanged, this, [this] {
+            if (!m_open)
+                return;
+            const bool pending = m_recheck->isActive();
+            m_recheck->start();
+            if (!pending)
+                emit preflightChanged();   // a check is on its way
+        });
     }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
@@ -750,7 +757,7 @@ void ServiceList::setMediaDecode(MediaDecode decode)
 
 bool ServiceList::preflightChecking() const
 {
-    return m_preflight && m_preflight->checking();
+    return (m_preflight && m_preflight->checking()) || (m_recheck && m_recheck->isActive());
 }
 
 QString ServiceList::preflightSummary() const
