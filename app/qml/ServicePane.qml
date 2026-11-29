@@ -59,6 +59,17 @@ ColumnLayout {
         }
     }
 
+    // The preflight (#100): what's missing or damaged, before the service.
+    Label {
+        objectName: "preflightSummary"
+        Layout.fillWidth: true
+        visible: text !== ""
+        text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
+              .filter(t => t !== "").join(" ")
+        wrapMode: Text.WordWrap
+        color: ServiceList.preflightSummary !== "" ? "#e06060" : "#8b8f96"
+    }
+
     ListView {
         id: list
         objectName: "serviceItems"
@@ -104,21 +115,33 @@ ColumnLayout {
                 color: row.isHeader ? "#8b8f96" : (row.modelData.hasSlides ? "#d0d3d8" : "#6b6f76")
             }
 
-            Rectangle {   // it shows, but not as asked (#93): a missing template, a bad override
+            // It shows, but not as asked (#93): a missing template, a bad override. Red when
+            // the preflight found its media missing or damaged (#100); click it to fix that.
+            Rectangle {
                 id: warning
                 objectName: "itemWarning" + row.index
-                visible: row.modelData.warnings !== ""
+                readonly property bool media: row.modelData.mediaWarnings !== ""
+                readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
+                                                      .filter(w => w !== "").join("\n")
+                visible: toolTipText !== ""
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 width: 18
                 height: 18
                 radius: 9
-                color: "#c98a12"
+                color: media ? "#d04040" : "#c98a12"
+                z: 1   // over the row's MouseArea, so a click reaches it
                 Label { anchors.centerIn: parent; text: "!"; color: "black"; font.bold: true }
                 HoverHandler { id: warningHover }
+                TapHandler {
+                    onTapped: {
+                        ServiceList.select(row.index)
+                        itemMenu.popup()
+                    }
+                }
                 ToolTip.visible: warningHover.hovered
-                ToolTip.text: row.modelData.warnings
+                ToolTip.text: toolTipText
             }
 
             MouseArea {
@@ -260,6 +283,12 @@ ColumnLayout {
         }
         MenuSeparator {}
         MenuItem {
+            objectName: "checkMedia"
+            text: "Check media"
+            enabled: ServiceList.openId !== ""
+            onTriggered: ServiceList.runPreflight()
+        }
+        MenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
             enabled: ServiceList.openId !== ""
@@ -273,10 +302,6 @@ ColumnLayout {
     BackgroundPicker {
         id: backgroundPicker
         objectName: "serviceBackgroundPicker"
-    }
-    // By id, as the items may change while the picker is open.
-    function indexOfItem(id) {
-        return ServiceList.items.findIndex(it => it.id === id)
     }
 
     ReimportDialog { id: reimportDialog }
@@ -298,6 +323,7 @@ ColumnLayout {
 
     Menu {
         id: itemMenu
+        objectName: "itemMenu"
         // The template for this service only (#95); the song keeps its own.
         Menu {
             id: templateMenu
@@ -330,11 +356,32 @@ ColumnLayout {
             text: "Background…"
             enabled: pane.selectedItem?.canHaveBackground ?? false
             onTriggered: {
+                const serviceId = ServiceList.openId
                 const itemId = pane.selectedItem.id
                 backgroundPicker.pick(pane.selectedItem.backgroundId,
-                                      id => ServiceList.setItemBackground(pane.indexOfItem(itemId), id))
+                                      id => ServiceList.setItemBackgroundById(serviceId, itemId, id))
             }
         }
+        // The item's own media is missing or damaged (#100). A song's or group's own background
+        // is changed in the song editor.
+        MenuSeparator {}
+        MenuItem {
+            objectName: "relinkMedia"
+            text: "Relink media…"
+            enabled: pane.selectedItem?.canRelink ?? false
+            onTriggered: {
+                const serviceId = ServiceList.openId
+                const itemId = pane.selectedItem.id
+                backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
+            }
+        }
+        MenuItem {
+            objectName: "removeMissingMedia"
+            text: pane.selectedItem?.kind === "media" ? "Remove missing media" : "Remove missing background"
+            enabled: pane.selectedItem?.canRelink ?? false
+            onTriggered: ServiceList.removeMissingMedia(ServiceList.openId, pane.selectedItem.id)
+        }
+        MenuSeparator {}
         MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.selectedIndex) }
     }
 

@@ -1,0 +1,119 @@
+#include "library/mediapreflight.h"
+
+#include "media/mediaprobe.h"
+
+#include <QFutureWatcher>
+#include <QPromise>
+#include <QThread>
+
+using namespace visualis;
+
+MediaPreflight::MediaPreflight(std::function<MediaSnapshot()> snapshot, QObject *parent)
+    : QObject(parent)
+    , m_snapshot(std::move(snapshot))
+    , m_decode([](const QString &path, MediaAsset::Kind kind) { return probeMedia(path, kind).error; })
+{
+}
+
+MediaPreflight::~MediaPreflight()
+{
+    stop();
+}
+
+void MediaPreflight::verify(const QList<QUuid> &assets)
+{
+    const QSet<QUuid> wanted(assets.cbegin(), assets.cend());
+    m_checks.removeIf([&](const auto &entry) { return !wanted.contains(entry.key()); });
+    start(assets);
+}
+
+void MediaPreflight::verifyNew(const QList<QUuid> &assets)
+{
+    QList<QUuid> run = m_waiting;
+    for (const QUuid &id : assets) {
+        if (!m_checks.contains(id) && !run.contains(id))
+            run << id;
+    }
+    if (run == m_waiting)
+        return;   // nothing new: the run in hand carries on
+    start(run);
+}
+
+void MediaPreflight::forget()
+{
+    stop();
+    m_checks.clear();
+    m_knownGood.clear();
+    m_waiting.clear();
+    emit changed();
+}
+
+void MediaPreflight::start(const QList<QUuid> &assets)
+{
+    stop();
+    m_waiting = assets;
+    if (assets.isEmpty()) {
+        emit changed();
+        return;
+    }
+    m_stop = std::make_shared<std::atomic_bool>(false);
+    auto promise = std::make_shared<QPromise<Verified>>();
+    m_watcher = new QFutureWatcher<Verified>(this);
+    QFutureWatcher<Verified> *watcher = m_watcher;
+    connect(watcher, &QFutureWatcherBase::resultReadyAt, this, [this, watcher](int i) { take(watcher->resultAt(i)); });
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        if (m_watcher != watcher)
+            return;
+        m_watcher = nullptr;
+        m_waiting.clear();
+        emit changed();
+    });
+    watcher->setFuture(promise->future());
+
+    QHash<QUuid, KnownGood> known;
+    for (const QUuid &id : assets) {
+        if (const auto k = m_knownGood.constFind(id); k != m_knownGood.constEnd())
+            known.insert(id, *k);
+    }
+    QThread *thread = QThread::create([promise, snapshot = m_snapshot(), assets, decode = m_decode, known,
+                                       stop = m_stop] {
+        promise->start();
+        for (const QUuid &id : assets) {
+            if (*stop)
+                break;
+            const auto k = known.constFind(id);
+            MediaCheck check = verifyMedia(snapshot, id, decode, stop.get(),
+                                           k == known.constEnd() ? std::nullopt : std::optional<KnownGood>(*k));
+            promise->addResult(Verified{id, std::move(check)});
+        }
+        promise->finish();
+    });
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start(QThread::LowPriority);   // behind the outputs and the operator window
+    emit changed();
+}
+
+void MediaPreflight::stop()
+{
+    if (!m_watcher)
+        return;
+    *m_stop = true;
+    // Its late results go nowhere; the thread ends after the file in hand.
+    m_watcher->disconnect(this);
+    m_watcher->deleteLater();
+    m_watcher = nullptr;
+}
+
+void MediaPreflight::take(const Verified &v)
+{
+    m_waiting.removeOne(v.asset);
+    if (v.check.status == MediaStatus::Stopped)
+        return;
+    m_checks.insert(v.asset, v.check);
+    if (v.check.verified)
+        m_knownGood.insert(v.asset, *v.check.verified);
+    else
+        m_knownGood.remove(v.asset);
+    emit changed();
+}

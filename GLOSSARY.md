@@ -14,6 +14,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Media verification**: the full preflight check: the media check plus hash and decode (`verifyMedia`).
 
+**Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
+
 **Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
 
 **Media item**: a service item showing a media asset (`ServiceItem::Kind::Media`, `ref` = the asset). It goes live as one slide that carries the asset as its background and no content, so the text on screen stays.

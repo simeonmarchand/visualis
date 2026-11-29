@@ -47,6 +47,8 @@ qt_add_qml_module(visualis_ui
         pco/planimporter.h pco/planimporter.cpp
         library/medialibrary.cpp
         library/medialibrary.h
+        library/mediapreflight.cpp
+        library/mediapreflight.h
         library/songlibrary.h library/songlibrary.cpp
         library/songeditor.h library/songeditor.cpp
         library/servicelist.h library/servicelist.cpp

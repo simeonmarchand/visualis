@@ -1,6 +1,7 @@
 #pragma once
 
 #include "live/liveitem.h"
+#include "live/preflight.h"
 #include "service/service.h"
 #include "service/servicestore.h"
 
@@ -15,8 +16,11 @@
 #include <memory>
 #include <optional>
 
+class MediaLibrary;
+class MediaPreflight;
 class QJSEngine;
 class QQmlEngine;
+class QTimer;
 class SongLibrary;
 namespace visualis {
 class LiveState;
@@ -40,8 +44,10 @@ class ServiceList : public QObject
     Q_PROPERTY(QString serviceBackgroundId READ serviceBackgroundId NOTIFY serviceChanged)
     // Whether the open service came from a Planning Center plan, so it can be re-imported.
     Q_PROPERTY(bool openImported READ openImported NOTIFY serviceChanged)
-    // {id, kind, title, hasSlides, songPlaceholder, suggestions, pcoRemoved, templateId,
-    // backgroundId, canHaveBackground} per item of the open service, in order. `templateId`:
+    // {id, kind, title, hasSlides, warnings, mediaWarnings, canRelink, songPlaceholder,
+    // suggestions, pcoRemoved, templateId, backgroundId, canHaveBackground} per item of the
+    // open service, in order. `mediaWarnings`: what the preflight found wrong with the media
+    // it shows (#100), one line each, or ""; `canRelink`: the broken one is the item's own. `templateId`:
     // the template the item picks, or "". `backgroundId`: its background override (#99), or
     // ""; `canHaveBackground`: whether one shows (songs and text; a media item is its asset).
     // `songPlaceholder`: an imported song not linked to the library yet; `suggestions`:
@@ -59,9 +65,14 @@ class ServiceList : public QObject
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // The missing-media preflight (#100): whether it's checking, and what it found for the
+    // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
+    Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
+    Q_PROPERTY(QString preflightSummary READ preflightSummary NOTIFY preflightChanged)
 
 public:
-    ServiceList(SongLibrary *songs, visualis::LiveState *live, QObject *parent = nullptr);
+    // `media`, for the preflight; without it nothing is verified.
+    ServiceList(SongLibrary *songs, visualis::LiveState *live, MediaLibrary *media = nullptr, QObject *parent = nullptr);
     ~ServiceList() override;
     static ServiceList *create(QQmlEngine *qml, QJSEngine *);
 
@@ -95,9 +106,25 @@ public:
     // changes on the next slide, not at once.
     Q_INVOKABLE bool setItemBackground(int index, const QString &assetId);
     Q_INVOKABLE bool setServiceBackground(const QString &assetId);
+    // For media the preflight found broken (#100): points the item's own media (a media
+    // item's asset, or its background in this service) at another asset, or removes it (a
+    // media item leaves the service; a background goes, so the song's own show). A song's or
+    // group's own background is the song editor's to change. Neither waits on another
+    // program's lock, as setItemTemplate.
+    // These take the service and the item by id, as the picker saw them: the choice may land
+    // after another service was opened or the item went, and then nothing changes and
+    // `report` says so. The service's default has its own two, and never stands in for an
+    // item that isn't there.
+    Q_INVOKABLE bool relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId);
+    Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
+    Q_INVOKABLE bool setItemBackgroundById(const QString &serviceId, const QString &itemId, const QString &assetId);
+    Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
+    Q_INVOKABLE bool removeServiceBackground(const QString &serviceId);
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
     // selected if it was.
     Q_INVOKABLE bool moveItem(int from, int to);
+    // Verifies the open service's media again (#100), as opening it does.
+    Q_INVOKABLE void runPreflight();
     Q_INVOKABLE void select(int index);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
@@ -109,6 +136,9 @@ public:
     // A service another part of the app saved to the library (a Planning Center import,
     // #54): lists it and opens it, as creating one does.
     bool openAdded(const QString &id);
+
+    // For tests: how the preflight decodes a file (probeMedia otherwise).
+    void setMediaDecode(visualis::MediaDecode decode);
 
     QVariantList services() const;
     QString openId() const;
@@ -122,17 +152,25 @@ public:
     QVariantList selectedSlides() const;
     bool inGrid() const { return m_inGrid; }
     QString report() const { return m_report; }
+    bool preflightChecking() const;
+    QString preflightSummary() const;
 
 signals:
     void servicesChanged();
     void serviceChanged();
     void selectionChanged();
     void reportChanged();
+    void preflightChanged();
 
 private:
     void libraryChanged();
     // At `at`, or after the selection when it's -1.
     bool insert(visualis::ServiceItem item, int at = -1);
+    // Whether `serviceId` is the open service; says so in `report` when not.
+    bool isOpen(const QString &serviceId);
+    // The index of item `itemId` in the open service `serviceId`; -1 and a report when either
+    // is gone.
+    int indexOfItem(const QString &serviceId, const QString &itemId);
     // Saves `edit` to the open service's item `index` through applyToOpen.
     bool editItem(int index, const std::function<void(visualis::ServiceItem &)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, without waiting on another program's
@@ -141,8 +179,15 @@ private:
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
     bool save();
-    // Rebuilds the items' slides from the library and hands the service to LiveState.
+    // Rebuilds the items' slides from the library and hands the service to LiveState, then
+    // verifies any media they bring in that the preflight hasn't seen.
     void refresh();
+    void rebuild();
+    void closePreflight();
+    // Every asset the open service shows, for the preflight.
+    QList<QUuid> serviceAssets() const;
+    // Reads the preflight's results into each item's problems; true when any changed.
+    bool updateItemProblems();
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
@@ -155,6 +200,10 @@ private:
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged
     QList<QVariantList> m_suggestions;       // one per item of m_open
+    QList<visualis::ItemPreflight> m_problems;   // one per item of m_open, as the preflight last found
+    MediaPreflight *m_preflight = nullptr;
+    QString m_summary;   // preflightSummary() as last announced by preflightChanged
+    QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_inGrid = false;
     QUuid m_lastLiveItem;

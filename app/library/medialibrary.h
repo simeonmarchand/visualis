@@ -79,7 +79,7 @@ public:
     void setWorkerPause(std::function<void()> pause);
 
     // Every asset, whatever the search, and the media folder, as a value for the resolver
-    // (mediaresolve.h). Changes with assetsChanged.
+    // (mediaresolve.h). Changes with snapshotChanged.
     visualis::MediaSnapshot snapshot() const { return m_snapshot; }
 
     QString search() const { return m_search; }
@@ -92,6 +92,8 @@ public:
 
 signals:
     void assetsChanged();
+    // The library's assets changed (an import, a delete, another library), not just the search.
+    void snapshotChanged();
     void reportChanged();
     void importingChanged();
     void importProgressChanged();
