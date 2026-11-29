@@ -178,7 +178,6 @@ private:
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
-    bool save();
     // Rebuilds the items' slides from the library and hands the service to LiveState, then
     // verifies any media they bring in that the preflight hasn't seen.
     void refresh();

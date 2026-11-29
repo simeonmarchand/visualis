@@ -914,6 +914,193 @@ private slots:
         QCOMPARE(titles(m_services->items()), QStringList{"Offering"});
     }
 
+    // #131: leaving an item blank edits the service as stored, without waiting.
+    void leavingAnItemBlankKeepsWhatAnotherProgramChanged()
+    {
+        openImportedService({"Not In The Library", "Another"});
+        ServiceStore other(*m_songs->library());
+        Service changed = *other.load(QUuid::fromString(m_services->openId()));
+        ServiceItem first;
+        first.id = QUuid::createUuid();
+        first.kind = ServiceItem::Kind::Header;
+        first.title = QStringLiteral("Prepended");
+        ServiceItem last;
+        last.id = QUuid::createUuid();
+        last.kind = ServiceItem::Kind::Header;
+        last.title = QStringLiteral("Appended");
+        changed.items.prepend(first);
+        changed.items.append(last);
+        QVERIFY(other.save(changed).ok);
+
+        QVERIFY(m_services->leaveBlank(1));   // "Another", now at 2 in the library
+        QCOMPARE(titles(m_services->items()), (QStringList{"Prepended", "Not In The Library", "Another", "Appended"}));
+        QCOMPARE(item(2)["kind"].toString(), QStringLiteral("text"));
+        QVERIFY(item(2)["hasSlides"].toBool());
+        QVERIFY(!item(2)["songPlaceholder"].toBool());
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("Another"));
+        const Service stored = *other.load(QUuid::fromString(m_services->openId()));
+        QCOMPARE(stored.items.size(), 4);
+        QCOMPARE(stored.items[0].title, QStringLiteral("Prepended"));
+        QCOMPARE(stored.items[2].kind, ServiceItem::Kind::Text);
+        QVERIFY(stored.items[2].body.isEmpty());
+        QCOMPARE(stored.items[3].title, QStringLiteral("Appended"));
+
+        // Another program takes out the item before we try to blank it: nothing is written.
+        changed = stored;
+        changed.items.removeAt(1);
+        QVERIFY(other.save(changed).ok);
+        QVERIFY(!m_services->leaveBlank(1));
+        QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 3);
+    }
+
+    void leavingAnItemBlankWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        openImportedService({"Not In The Library", "Another"});
+        m_services->select(0);
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->leaveBlank(1));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
+            QCOMPARE(m_services->selectedIndex(), 0);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->leaveBlank(1));
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
+    // #131: moving an item reorders the service as stored, without waiting.
+    void movingAnItemKeepsWhatAnotherProgramChanged()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        for (const char *title : {"A", "B", "C"})
+            QVERIFY(m_services->addHeader(title));
+        m_services->select(2);   // "C"
+        ServiceStore other(*m_songs->library());
+        Service changed = *other.load(QUuid::fromString(m_services->openId()));
+        ServiceItem theirs;
+        theirs.id = QUuid::createUuid();
+        theirs.kind = ServiceItem::Kind::Header;
+        theirs.title = QStringLiteral("Theirs");
+        changed.items.prepend(theirs);
+        QVERIFY(other.save(changed).ok);
+
+        // Moving up: "C" lands before "A", keeping "Theirs", and stays selected.
+        QVERIFY(m_services->moveItem(2, 0));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "C", "A", "B"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("C"));
+
+        // Moving down: "C" lands after "B", keeping what another program appended, and
+        // selection follows the other selected item by id.
+        m_services->select(2);   // "A"
+        changed = *other.load(QUuid::fromString(m_services->openId()));
+        ServiceItem end;
+        end.id = QUuid::createUuid();
+        end.kind = ServiceItem::Kind::Header;
+        end.title = QStringLiteral("End");
+        changed.items.append(end);
+        QVERIFY(other.save(changed).ok);
+
+        QVERIFY(m_services->moveItem(1, 3));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "A", "B", "C", "End"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("A"));
+        const Service stored = *other.load(QUuid::fromString(m_services->openId()));
+        QCOMPARE(stored.items.size(), 5);
+        QCOMPARE(stored.items[4].title, QStringLiteral("End"));
+
+        // Destination item taken out by another program: moves without bringing it back.
+        changed = stored;
+        changed.items.removeAt(2);   // remove "B"
+        QVERIFY(other.save(changed).ok);
+        QVERIFY(m_services->moveItem(4, 2));   // "End" toward where "B" was
+        QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "A", "End", "C"}));
+
+        // Moving item taken out by another program: refuses and writes nothing.
+        changed = *other.load(QUuid::fromString(m_services->openId()));
+        changed.items.removeAt(2);   // remove "End"
+        QVERIFY(other.save(changed).ok);
+        QVERIFY(!m_services->moveItem(2, 0));
+        QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 3);
+    }
+
+    void movingAnItemWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader("Welcome"));
+        QVERIFY(m_services->addHeader("Offering"));
+        m_services->select(0);
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->moveItem(0, 1));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
+            QCOMPARE(m_services->selectedIndex(), 0);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->moveItem(0, 1));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Offering", "Welcome"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
+    // #131: renaming the open service edits it as stored, without waiting.
+    void renamingAServiceKeepsWhatAnotherProgramChanged()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader("Welcome"));
+        m_services->select(0);
+        ServiceStore other(*m_songs->library());
+        Service changed = *other.load(QUuid::fromString(m_services->openId()));
+        ServiceItem theirs;
+        theirs.id = QUuid::createUuid();
+        theirs.kind = ServiceItem::Kind::Header;
+        theirs.title = QStringLiteral("Theirs");
+        changed.items.prepend(theirs);
+        QVERIFY(other.save(changed).ok);
+
+        QVERIFY(m_services->renameService("Easter"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
+        QCOMPARE(titles(m_services->services()), QStringList{"Easter"});
+        QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "Welcome"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("Welcome"));
+        const Service stored = *other.load(QUuid::fromString(m_services->openId()));
+        QCOMPARE(stored.title, QStringLiteral("Easter"));
+        QCOMPARE(stored.items.size(), 2);
+        QCOMPARE(stored.items[0].title, QStringLiteral("Theirs"));
+    }
+
+    void renamingAServiceWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader("Welcome"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->renameService("Easter"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->renameService("Easter"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
+    }
+
     // Thermo: a drop below the last row appends, even after another program appended.
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {

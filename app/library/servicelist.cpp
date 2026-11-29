@@ -18,6 +18,8 @@
 #include <QQmlEngine>
 #include <QTimer>
 
+#include <algorithm>
+
 using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcServices, "visualis.services")
@@ -164,16 +166,17 @@ bool ServiceList::openAdded(const QString &id)
 
 bool ServiceList::renameService(const QString &title)
 {
-    if (!m_open || title.trimmed().isEmpty())
+    const QString trimmed = title.trimmed();
+    if (!m_open || trimmed.isEmpty())
         return false;
-    const QString before = m_open->title;
-    m_open->title = title.trimmed();
-    if (!save()) {
-        m_open->title = before;
+    if (!applyToOpen(
+            [&](Service &s) {
+                s.title = trimmed;
+                return true;
+            },
+            tr("The service wasn't renamed: the library is in use by another program. Try again.")))
         return false;
-    }
     emit servicesChanged();
-    emit serviceChanged();
     return true;
 }
 
@@ -318,19 +321,24 @@ bool ServiceList::leaveBlank(int index)
 {
     if (!m_open || index < 0 || index >= m_open->items.size())
         return false;
-    const ServiceItem before = m_open->items[index];
-    ServiceItem blank = before;
-    blank.kind = ServiceItem::Kind::Text;   // an empty text item is one blank slide
-    blank.ref = QUuid();
-    blank.arrangement = QUuid();
-    blank.body.clear();
-    m_open->items[index] = blank;
-    if (!save()) {
-        m_open->items[index] = before;
+    const QUuid itemId = m_open->items[index].id;
+    const bool blanked = editItem(
+        index,
+        [](ServiceItem &item) {
+            item.kind = ServiceItem::Kind::Text;   // an empty text item is one blank slide
+            item.ref = QUuid();
+            item.arrangement = QUuid();
+            item.body.clear();
+        },
+        tr("The item wasn't left blank: the library is in use by another program. Try again."));
+    if (!blanked)
         return false;
+    for (int n = 0; n < m_open->items.size(); ++n) {
+        if (m_open->items[n].id == itemId) {
+            select(n);
+            break;
+        }
     }
-    refresh();
-    select(index);
     return true;
 }
 
@@ -545,20 +553,33 @@ bool ServiceList::moveItem(int from, int to)
     const int n = int(m_open->items.size());
     if (from < 0 || from >= n || to < 0 || to >= n || from == to)
         return false;
-    m_open->items.move(from, to);
-    if (!save()) {
-        m_open->items.move(to, from);
-        return false;
-    }
-    if (m_selected == from)
-        m_selected = to;
-    else if (from < m_selected && m_selected <= to)
-        --m_selected;
-    else if (to <= m_selected && m_selected < from)
-        ++m_selected;
-    refresh();
-    emit selectionChanged();
-    return true;
+    // By id in the service as stored: another program may have changed it since it opened.
+    const QUuid movingId = m_open->items[from].id;
+    const QUuid targetId = m_open->items[to].id;
+    const bool afterTarget = to > from;
+    return applyToOpen(
+        [&](Service &s) {
+            qsizetype src = -1;
+            for (qsizetype i = 0; i < s.items.size(); ++i) {
+                if (s.items[i].id == movingId) {
+                    src = i;
+                    break;
+                }
+            }
+            if (src < 0)
+                return false;   // another program took it out
+            const ServiceItem moved = s.items.takeAt(src);
+            qsizetype dst = std::min(qsizetype(to), s.items.size());
+            for (qsizetype i = 0; i < s.items.size(); ++i) {
+                if (s.items[i].id == targetId) {
+                    dst = afterTarget ? i + 1 : i;
+                    break;
+                }
+            }
+            s.items.insert(dst, moved);
+            return true;
+        },
+        tr("The item wasn't moved: the library is in use by another program. Try again."));
 }
 
 void ServiceList::select(int index)
@@ -574,14 +595,6 @@ void ServiceList::showLibrarySong()
         return;
     m_inGrid = false;
     emit selectionChanged();
-}
-
-bool ServiceList::save()
-{
-    const ServiceStore::Result r = m_store->save(*m_open);
-    if (!r.ok)
-        setReport(r.error);
-    return r.ok;
 }
 
 void ServiceList::refresh()
