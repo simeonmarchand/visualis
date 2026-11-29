@@ -124,6 +124,7 @@ void SongEditor::setSongId(const QString &id)
     m_warnings = dropOversizedOverrides(shown);
     m_error = song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library.");
     emit changed();
+    emit fieldsReset();
     emit lyricsReset();
 }
 
@@ -196,6 +197,7 @@ void SongEditor::setTitle(const QString &title)
         return;
     m_song.title = title.trimmed();
     save();
+    emit fieldsReset();
 }
 
 void SongEditor::setCredits(const QString &ccliNumber, const QString &authors, const QString &copyright)
@@ -205,6 +207,7 @@ void SongEditor::setCredits(const QString &ccliNumber, const QString &authors, c
         return;
     m_song.credits = credits;
     save();
+    emit fieldsReset();
 }
 
 void SongEditor::applyLyrics(const QString &text)
@@ -624,13 +627,15 @@ bool SongEditor::flush()
         return false;
     }
     // Show what the library has, so the editor never shows what didn't save.
-    const QString lyricsBefore = lyricsText(m_song);
+    const Song before = m_song;
     if (const std::optional<Song> stored = lib ? lib->loadSong(m_song.id) : std::nullopt)
         m_song = *stored;
     m_error = r.error;
     pruneSelection();
     emit changed();
-    if (lyricsText(m_song) != lyricsBefore)
+    if (m_song.title != before.title || m_song.credits != before.credits)
+        emit fieldsReset();
+    if (lyricsText(m_song) != lyricsText(before))
         emit lyricsReset();
     saveEnded(false);
     return false;
@@ -740,6 +745,7 @@ bool SongEditor::deleteSong()
     m_arrangement = QUuid();
     m_selected.clear();
     emit changed();
+    emit fieldsReset();
     emit lyricsReset();
     openWantedSong();   // the song picked while this one's save was waiting
     return true;

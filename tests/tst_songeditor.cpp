@@ -203,12 +203,14 @@ private slots:
         QVERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
     }
 
-    // Thermo: typing not yet applied while a pick waits is saved before the other song opens.
+    // Thermo, Codex: typing not yet applied while a pick waits survives the busy save's retries
+    // and is saved before the picked song opens on its own.
     void typingWhileAPickWaitsIsSavedFirst_data()
     {
         QTest::addColumn<QString>("field");
         QTest::newRow("lyrics, before the typing pause") << QStringLiteral("lyricsText");
         QTest::newRow("title, before editing finishes") << QStringLiteral("songTitle");
+        QTest::newRow("authors, before editing finishes") << QStringLiteral("songAuthors");
     }
 
     void typingWhileAPickWaitsIsSavedFirst()
@@ -235,16 +237,19 @@ private slots:
             QCOMPARE(windowEditor->songId(), first);
             typedIn->forceActiveFocus();
             QVERIFY(typedIn->hasActiveFocus());
-            typedIn->setProperty("text", typedIn->property("text").toString().replace("Amazing", "Typed"));
+            for (const char key : {'T', 'y', 'p', 'e', 'd'})
+                QTest::keyClick(editorWindow, key);
+            QVERIFY(typedIn->property("text").toString().contains("Typed"));
+            QTest::qWait(5 * SongEditor::kSaveDelayMs);   // past the backed-off retry
+            QVERIFY2(typedIn->property("text").toString().contains("Typed"), qPrintable(typedIn->property("text").toString()));
             QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
         }
-        windowEditor->setSongId(other);   // now, so no timer saves the typing first
-        QCOMPARE(windowEditor->songId(), other);
+        QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
-        if (field == "lyricsText")
-            QVERIFY(saved.groups[1].slides[0].startsWith("Typed grace"));
-        else
-            QCOMPARE(saved.title, QStringLiteral("Typed Grace"));
+        const QString kept = field == "lyricsText" ? lyricsText(saved)
+                           : field == "songTitle"  ? saved.title
+                                                   : saved.credits.authors;
+        QVERIFY2(kept.contains("Typed"), qPrintable(kept));
     }
 
     // Thermo: deleting the song opens the one picked while its save was waiting.

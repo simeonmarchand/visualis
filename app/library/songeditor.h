@@ -25,10 +25,12 @@ class SongEditor : public QObject
     QML_ELEMENT
     Q_PROPERTY(QString songId READ songId WRITE setSongId NOTIFY changed)
     Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
-    Q_PROPERTY(QString title READ title NOTIFY changed)
-    Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY changed)
-    Q_PROPERTY(QString authors READ authors NOTIFY changed)
-    Q_PROPERTY(QString copyright READ copyright NOTIFY changed)
+    // Signalled only when the values change (load, an edit applied, a refused save reloaded),
+    // not on every save attempt, so a field being typed in isn't reset under the cursor.
+    Q_PROPERTY(QString title READ title NOTIFY fieldsReset)
+    Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY fieldsReset)
+    Q_PROPERTY(QString authors READ authors NOTIFY fieldsReset)
+    Q_PROPERTY(QString copyright READ copyright NOTIFY fieldsReset)
     // The lyrics as text. Signalled only when the text should be replaced (load, a group
     // renamed from the list), not after each typed edit, so the cursor stays put.
     Q_PROPERTY(QString lyrics READ lyrics NOTIFY lyricsReset)
@@ -153,6 +155,7 @@ public:
 
 signals:
     void changed();
+    void fieldsReset();
     void lyricsReset();
     void leavingSong();   // about to open another song: apply what hasn't been yet
     void selectionChanged();

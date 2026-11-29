@@ -33,13 +33,14 @@ Window {
         editor.flush()
     }
 
-    // Taking the focus finishes a title or credit being typed; lyrics wait for a pause.
+    // A title or credit still being typed, and lyrics waiting for the typing pause. Read
+    // first: applying the title resets the credit fields to what the song has.
     function applyPendingEdits() {
-        focusSink.forceActiveFocus()
+        const t = titleField.text, c = ccli.text, a = authors.text, r = copyright.text
+        editor.setTitle(t)
+        editor.setCredits(c, a, r)
         applyPendingLyrics()
     }
-
-    Item { id: focusSink }   // not a focus scope, so the field's focus really moves here
 
     function applyPendingLyrics() {
         if (lyricsDirty.running) {
@@ -100,6 +101,7 @@ Window {
             Layout.fillWidth: true
             spacing: 8
             TextField {
+                id: titleField
                 objectName: "songTitle"
                 Layout.fillWidth: true
                 font.pixelSize: 18
@@ -140,7 +142,7 @@ Window {
             spacing: 8
             TextField { id: ccli; placeholderText: "CCLI number (optional)"; text: editor.ccliNumber; Layout.preferredWidth: 180
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
-            TextField { id: authors; placeholderText: "Authors"; text: editor.authors; Layout.fillWidth: true
+            TextField { id: authors; objectName: "songAuthors"; placeholderText: "Authors"; text: editor.authors; Layout.fillWidth: true
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
             TextField { id: copyright; placeholderText: "Copyright"; text: editor.copyright; Layout.fillWidth: true
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
