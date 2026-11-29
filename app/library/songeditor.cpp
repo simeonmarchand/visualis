@@ -118,7 +118,7 @@ void SongEditor::setSongId(const QString &id)
         ? m_song.arrangements.first().id : m_song.defaultArrangement;
     // Kept as stored, but left out of what shows: say so.
     Song shown = m_song;
-    m_warnings = dropOversizedOverrides(shown);
+    m_warnings = dropOversizedSlideOverrides(shown);
     m_error = song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library.");
     emit changed();
     emit fieldsReset();

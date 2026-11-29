@@ -794,6 +794,23 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0)["later"].toString().size(), 20 * 1024);
     }
 
+    // #124: a song stored over the total but with every slide within its limit shows them all,
+    // and the editor doesn't say otherwise.
+    void aStoredTotalOverTheLimitShowsEverySlidesStyle()
+    {
+        const QJsonObject gold{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#ffcc00"}}}}},
+                               {"later", QString(songlimits::kSlideOverrideBytes / 2, 'x')}};
+        QJsonArray slides, overrides;
+        for (int i = 0; i * songlimits::kSlideOverrideBytes / 2 <= songlimits::kOverrideBytes; ++i) {
+            slides << QString::number(i);
+            overrides << gold;
+        }
+        storeRawGroup(1, slides, overrides);
+        m_editor->setSongId(m_editor->songId());
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join(' ')));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+    }
+
     // PR #123 review: a failed save on one song doesn't stop another's style edits saving.
     void aFailedSaveOnOneSongDoesntBlockTheNext()
     {
@@ -898,6 +915,17 @@ private:
         const SongSlide slide = songSlides(*m_songs->loadSong(QUuid::fromString(m_editor->songId())),
                                            QUuid::fromString(m_editor->arrangementId()))[i];
         return m_songs->loadSong(QUuid::fromString(m_editor->songId()))->group(slide.groupId)->slideOverride(slide.indexInGroup);
+    }
+
+    // Group `group`'s slides and overrides as a hand-edited file or an older library has them.
+    void storeRawGroup(int group, const QJsonArray &slides, const QJsonArray &overrides)
+    {
+        QSqlQuery q(m_songs->library()->database());
+        q.prepare("UPDATE song_group SET slides = ?, slide_overrides = ? WHERE id = ?");
+        q.addBindValue(QString::fromUtf8(QJsonDocument(slides).toJson(QJsonDocument::Compact)));
+        q.addBindValue(QString::fromUtf8(QJsonDocument(overrides).toJson(QJsonDocument::Compact)));
+        q.addBindValue(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->groups[group].id.toString(QUuid::WithoutBraces));
+        QVERIFY(q.exec());
     }
 
     QString storedColor(int i) const

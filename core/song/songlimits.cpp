@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <QLocale>
+#include <utility>
 
 namespace visualis {
 
@@ -73,10 +74,9 @@ QString overrideLimitError(const Song &song, const StoredOverrides &stored)
     return {};
 }
 
-QStringList dropOversizedOverrides(Song &song)
+QStringList dropOversizedSlideOverrides(Song &song)
 {
     QStringList warnings;
-    qint64 total = 0;
     for (Group &g : song.groups) {
         for (qsizetype i = 0; i < g.slideOverrides.size(); ++i) {
             if (slideOverrideTooLarge(g.slideOverrides[i])) {
@@ -84,8 +84,18 @@ QStringList dropOversizedOverrides(Song &song)
                                 .arg(i + 1).arg(g.label).arg(kSlideOverrideBytes / 1024);
                 g.slideOverrides[i] = {};
             }
-            total += overrideBytes(g.slideOverrides[i]);
         }
+    }
+    return warnings;
+}
+
+QStringList dropOversizedOverrides(Song &song)
+{
+    QStringList warnings = dropOversizedSlideOverrides(song);
+    qint64 total = 0;
+    for (const Group &g : std::as_const(song.groups)) {
+        for (const QJsonObject &o : g.slideOverrides)
+            total += overrideBytes(o);
     }
     if (total > kOverrideBytes) {
         warnings << QStringLiteral("\"%1\" has too much slide style (over %2 KB), so every slide's style changes were left out")

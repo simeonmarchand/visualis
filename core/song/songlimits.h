@@ -35,17 +35,19 @@ QString songLimitError(const Song &song);
 // Slide overrides are bounded on write: SongStore refuses a song for this. What a library
 // already holds (stored before the limits) is kept as stored and may be written back
 // unchanged: each override in `stored.oversized` as many times as it's stored, and a total up
-// to `stored.total`. Rendering
-// leaves an oversized one out, and imports drop it (dropOversizedOverrides). Empty when
-// within them.
+// to `stored.total`. Rendering leaves an oversized one out (dropOversizedSlideOverrides), and
+// imports drop it (dropOversizedOverrides). Empty when within them.
 struct StoredOverrides {
     QHash<QByteArray, int> oversized;   // compact JSON -> how many slides store it
     qint64 total = 0;
 };
 QString overrideLimitError(const Song &song, const StoredOverrides &stored = {});
 bool slideOverrideTooLarge(const QJsonObject &override);
-// Empties each slide override over kSlideOverrideBytes, and all of them if the song's are
-// still over kOverrideBytes; one warning, for the operator, per drop.
+// Empties each slide override over kSlideOverrideBytes, as rendering does; one warning, for
+// the operator, per drop.
+QStringList dropOversizedSlideOverrides(Song &song);
+// For a song coming in (an import): that, and all of them if the song's are still over
+// kOverrideBytes, said once.
 QStringList dropOversizedOverrides(Song &song);
 
 // The same wording for any one limit.
