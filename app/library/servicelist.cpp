@@ -40,6 +40,11 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 emit serviceChanged();
             emit preflightChanged();
         });
+        // An asset imported or deleted may be one the service shows.
+        connect(media, &MediaLibrary::snapshotChanged, this, [this] {
+            if (m_open)
+                runPreflight();
+        });
     }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);

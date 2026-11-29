@@ -525,6 +525,7 @@ void MediaLibrary::reloadAssets()
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_snapshot = snapshotOf(library && m_store ? library->mediaPath() : QString(), m_assets);
     emit assetsChanged();
+    emit snapshotChanged();
 }
 
 void MediaLibrary::setSearch(const QString &search)

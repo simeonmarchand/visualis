@@ -74,6 +74,20 @@ private slots:
         QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
+    // Deleting an asset the service uses, from the media pane, marks its item at once.
+    void deletingAnAssetTheServiceUsesMarksItsItem()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(m_media->removeAsset(ids[0]));
+        QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+        const QString warning = item(0).value("mediaWarnings").toString();
+        QVERIFY2(warning.contains("no longer in the library"), qPrintable(warning));
+    }
+
     // The issue's second test: relinking to another asset fixes it, for a media item, a
     // song's background in this service, and the service's default.
     void relinkingFixesIt()
