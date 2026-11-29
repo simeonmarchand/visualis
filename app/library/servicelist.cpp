@@ -352,7 +352,9 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
     Service saved;
     const ServiceStore::Result r = m_store->applyWithoutWaiting(m_open->id, decide, &saved);
     if (!r.ok) {
-        setReport(r.busy ? busy : r.error);
+        // A decision that declines with no message has nothing to say; keep the report on screen.
+        if (r.busy || !r.error.isEmpty())
+            setReport(r.busy ? busy : r.error);
         return false;
     }
     // Another program may have changed the list: the selection follows its item by id.

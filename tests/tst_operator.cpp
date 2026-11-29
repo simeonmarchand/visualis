@@ -1272,6 +1272,24 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0), big);
     }
 
+    // Thermo: a link that declines without a message (the item isn't a song) leaves the report
+    // the operator is reading alone.
+    void aDeclinedLinkLeavesTheReportAlone()
+    {
+        const QStringList ids = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        QVERIFY(m_services->addMedia(QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(!m_services->linkSong(0, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        const QString shown = m_services->report();
+        QVERIFY2(shown.contains("no longer in the library"), qPrintable(shown));   // a message to keep
+
+        QSignalSpy changed(m_services, &ServiceList::reportChanged);
+        QVERIFY(!m_services->linkSong(1, ids[0]));
+        QCOMPARE(m_services->report(), shown);
+        QCOMPARE(changed.count(), 0);
+    }
+
     // Thermo: relinking is all or nothing. If the chosen song can't take the Planning Center
     // id, the item stays on the old song, which keeps the id, so the link is never on no song.
     void relinkingThatCantSaveTheChosenSongKeepsTheOldLink()
