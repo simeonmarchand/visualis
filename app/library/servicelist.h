@@ -20,6 +20,7 @@ class MediaLibrary;
 class MediaPreflight;
 class QJSEngine;
 class QQmlEngine;
+class QTimer;
 class SongLibrary;
 namespace visualis {
 class LiveState;
@@ -170,6 +171,7 @@ private:
     // verifies any media they bring in that the preflight hasn't seen.
     void refresh();
     void rebuild();
+    void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;
     // Reads the preflight's results into each item's problems; true when any changed.
@@ -188,6 +190,7 @@ private:
     QList<QVariantList> m_suggestions;       // one per item of m_open
     QList<visualis::ItemPreflight> m_problems;   // one per item of m_open, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
+    QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_inGrid = false;
     QUuid m_lastLiveItem;

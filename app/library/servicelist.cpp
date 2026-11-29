@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QLoggingCategory>
 #include <QQmlEngine>
+#include <QTimer>
 
 using namespace visualis;
 
@@ -40,11 +41,16 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 emit serviceChanged();
             emit preflightChanged();
         });
-        // An asset imported or deleted may be one the service shows.
-        connect(media, &MediaLibrary::snapshotChanged, this, [this] {
+        // An asset imported or deleted may be one the service shows. An import says so about
+        // every 100 ms, so wait for it to go quiet rather than start over each time.
+        m_recheck = new QTimer(this);
+        m_recheck->setSingleShot(true);
+        m_recheck->setInterval(500);
+        connect(m_recheck, &QTimer::timeout, this, [this] {
             if (m_open)
                 runPreflight();
         });
+        connect(media, &MediaLibrary::snapshotChanged, m_recheck, qOverload<>(&QTimer::start));
     }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
@@ -70,10 +76,18 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
                            qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
 }
 
-void ServiceList::libraryChanged()
+// No service is open any more: stop checking its media and drop what was found.
+void ServiceList::closePreflight()
 {
+    if (m_recheck)
+        m_recheck->stop();
     if (m_preflight)
         m_preflight->forget();
+}
+
+void ServiceList::libraryChanged()
+{
+    closePreflight();
     m_open.reset();
     m_liveItems.clear();
     m_selected = -1;

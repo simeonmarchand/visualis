@@ -248,6 +248,30 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QString());
     }
 
+    // An import saves a file about every 100 ms and the library says so each time. The
+    // preflight waits for it to go quiet instead of starting over each time.
+    void aBurstOfLibraryChangesIsOneRun()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QSignalSpy changes(m_services, &ServiceList::preflightChanged);
+        m_services->runPreflight();
+        QTRY_VERIFY(!m_services->preflightChecking());
+        const qsizetype oneRun = changes.size();
+        QVERIFY(oneRun > 0);
+
+        changes.clear();
+        for (int i = 0; i < 5; ++i)
+            emit m_media->snapshotChanged();
+        QCOMPARE(changes.size(), 0);   // nothing starts while the changes keep coming
+        QTRY_VERIFY(changes.size() >= oneRun);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(changes.size(), oneRun);
+    }
+
 private:
     // Imports solid-colour images by these names; their asset ids, in the same order.
     QStringList importImages(const QStringList &names)
