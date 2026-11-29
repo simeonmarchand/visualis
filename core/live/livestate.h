@@ -149,6 +149,9 @@ public:
     const QList<LiveSlide> &slides() const { return m_live.slides; }
     const SongSlide *currentSlide() const;   // null when no slide is showing
     Content content() const { return m_content; }
+    // The text layer when the current slide carries none (a media item) and it isn't empty;
+    // nullopt when the current slide owns the text layer or no slide is showing (#128).
+    std::optional<Content> heldContent() const;
 
     bool hasSlide() const { return currentSlide() != nullptr; }
     QString songTitle() const { return m_live.song.title; }

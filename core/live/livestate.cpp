@@ -177,6 +177,14 @@ void LiveState::takeContent()
         m_content = *s->content;
 }
 
+std::optional<Content> LiveState::heldContent() const
+{
+    const LiveSlide *s = currentLiveSlide();
+    if (!s || s->content || m_content.regions.isEmpty())
+        return std::nullopt;
+    return m_content;
+}
+
 void LiveState::enterSlide()
 {
     const LiveSlide *s = currentLiveSlide();

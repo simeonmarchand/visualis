@@ -103,11 +103,7 @@ void Recovery::write()
     s.serviceItem = m_live->item().source;
     if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
         s.tmpl = m_live->item().tmpl;
-    // A slide carrying no content (a media item) holds the text layer from before it (#128).
-    const int idx = m_live->slideIndex();
-    const bool slideCarriesContent = idx >= 0 && idx < m_live->slides().size() && m_live->slides()[idx].content.has_value();
-    if (!slideCarriesContent && !m_live->content().regions.isEmpty())
-        s.heldContent = m_live->content();
+    s.heldContent = m_live->heldContent();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {
