@@ -310,7 +310,18 @@ bool ServiceList::applyToOpen(const std::function<bool(Service &)> &edit, const 
         setReport(r.busy ? busy : r.error);
         return false;
     }
+    // Another program may have changed the list: the selection follows its item by id.
+    const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
     m_open = saved;
+    m_selected = -1;
+    for (int n = 0; !selectedId.isNull() && n < m_open->items.size(); ++n) {
+        if (m_open->items[n].id == selectedId) {
+            m_selected = n;
+            break;
+        }
+    }
+    if (m_selected < 0)
+        m_inGrid = false;
     refresh();
     return true;
 }
@@ -558,12 +569,13 @@ QVariantList ServiceList::items() const
 
 QString ServiceList::selectedTitle() const
 {
-    return m_open && m_selected >= 0 ? m_open->items[m_selected].title : QString();
+    return m_open && m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].title
+                                                                           : QString();
 }
 
 QString ServiceList::selectedSongId() const
 {
-    if (!m_open || m_selected < 0)
+    if (!m_open || m_selected < 0 || m_selected >= m_open->items.size())
         return {};
     const ServiceItem &it = m_open->items[m_selected];
     return it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString();

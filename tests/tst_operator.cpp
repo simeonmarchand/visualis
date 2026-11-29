@@ -777,6 +777,31 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
+    // An edit reloads the list another program shortened: the selection follows its item by id.
+    void theSelectionFollowsItsItemThroughAnotherProgramsChanges()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        for (const char *title : {"A", "B", "C", "D", "E"})
+            QVERIFY(m_services->addHeader(title));
+        m_services->select(3);
+        ServiceStore other(*m_songs->library());
+        Service changed = *other.load(QUuid::fromString(m_services->openId()));
+        changed.items.remove(0, 2);   // D moves to 1
+        QVERIFY(other.save(changed).ok);
+
+        QVERIFY(m_services->setServiceBackground(""));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("D"));
+
+        changed = *other.load(QUuid::fromString(m_services->openId()));
+        changed.items.remove(1, 2);   // D and E go: the old index is past the end
+        QVERIFY(other.save(changed).ok);
+        QVERIFY(m_services->setServiceBackground(""));
+        QCOMPARE(m_services->selectedIndex(), -1);
+        QCOMPARE(m_services->selectedTitle(), QString());
+        QCOMPARE(m_services->selectedSongId(), QString());
+    }
+
     // #99: a media tile dragged from the media pane goes into the service where it's dropped.
     void aMediaTileIsDraggedIntoTheService()
     {
