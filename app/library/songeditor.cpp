@@ -631,7 +631,9 @@ bool SongEditor::flush()
         emit changed();
         return false;
     }
-    // Show what the library has, so the editor never shows what didn't save.
+    // Show what the library has, so the editor never shows what didn't save. Logged too: the
+    // error shown goes when another song opens (#124).
+    qCWarning(lcSongEditor).noquote() << QStringLiteral("the style edit to \"%1\" was not saved: %2").arg(m_song.title, r.error);
     const Song before = m_song;
     if (const std::optional<Song> stored = lib ? lib->loadSong(m_song.id) : std::nullopt)
         m_song = *stored;

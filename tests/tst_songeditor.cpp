@@ -709,6 +709,23 @@ private slots:
         QCOMPARE(m_editor->songId(), other);
     }
 
+    // #124: leaving a song never drops an edit it couldn't save without saying so.
+    void leavingASongLogsAnEditItCouldntSave()
+    {
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
+        const QString other = m_songs->selectedId();
+        m_editor->applyLyrics(m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a')));
+        QVERIFY(!m_editor->error().isEmpty());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("the last edits to \"Amazing Grace\" were not saved: .*characters"));
+        m_editor->setSongId(other);
+
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_songs->removeSong(other));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("the style edit to \"Other\" was not saved: "));
+        m_editor->setSongId(m_songs->selectedId());
+    }
+
     // Thermo review: the region edited is one the song's template has.
     void theRegionFollowsTheTemplate()
     {
