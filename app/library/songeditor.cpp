@@ -34,14 +34,6 @@ QString slideKey(const QUuid &group, int index)
     return idText(group) + QLatin1Char('/') + QString::number(index);
 }
 
-// A slide's override as the output uses it: one too large to show (#95) is left out, so the
-// inspector shows and edits the template's instead (#124).
-QJsonObject shownOverride(const Group &g, int index)
-{
-    QJsonObject o = g.slideOverride(index);
-    return slideOverrideTooLarge(o) ? QJsonObject() : o;
-}
-
 } // namespace
 
 SongEditor::SongEditor(QObject *parent)
@@ -125,8 +117,7 @@ void SongEditor::setSongId(const QString &id)
     m_arrangement = m_song.defaultArrangement.isNull() && !m_song.arrangements.isEmpty()
         ? m_song.arrangements.first().id : m_song.defaultArrangement;
     // Kept as stored, but left out of what shows: say so.
-    Song shown = m_song;
-    m_warnings = dropOversizedSlideOverrides(shown);
+    m_warnings = oversizedSlideOverrideWarnings(m_song);
     m_error = song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library.");
     emit changed();
     emit fieldsReset();
@@ -369,7 +360,7 @@ QVariantList SongEditor::previewSlides() const
         const Group *g = m_song.group(s.groupId);
         QVariantMap map = list[i].toMap();
         map.insert("key", slideKey(s.groupId, s.indexInGroup));
-        map.insert("overrides", g ? overrides::propertyCount(shownOverride(*g, s.indexInGroup)) : 0);
+        map.insert("overrides", g ? overrides::propertyCount(slideOverrideAsShown(g->slideOverride(s.indexInGroup))) : 0);
         list[i] = map;
     }
     return list;
@@ -450,7 +441,7 @@ QList<QJsonObject> SongEditor::selectedOverrides() const
     QList<QJsonObject> out;
     for (const SlideRef &s : m_selected) {
         if (const Group *g = groupOf(s))
-            out << shownOverride(*g, s.index);
+            out << slideOverrideAsShown(g->slideOverride(s.index));   // the inspector shows what the output does (#124)
     }
     return out;
 }
@@ -533,7 +524,7 @@ void SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
         const Group *g = groupOf(s);
         if (!g)
             continue;
-        const QJsonObject was = shownOverride(*g, s.index);
+        const QJsonObject was = slideOverrideAsShown(g->slideOverride(s.index));
         QJsonObject next = was;
         if (const QString why = edit(next); !why.isEmpty()) {
             problems << why;

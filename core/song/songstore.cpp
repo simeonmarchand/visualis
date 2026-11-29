@@ -186,7 +186,7 @@ SongStore::Result SongStore::save(Song &song)
     };
     auto fail = [&](const QString &error) { return refuse(QStringLiteral("Couldn't save \"%1\": %2").arg(s.title, error)); };
 
-    if (QString tooBig = overrideLimitError(song, storedOverrides(db, song.id)); !tooBig.isEmpty())
+    if (QString tooBig = overrideLimitError(s, storedOverrides(db, s.id)); !tooBig.isEmpty())
         return refuse(tooBig);
     // Group and arrangement ids must not belong to a different song already.
     for (const Group &g : s.groups) {
