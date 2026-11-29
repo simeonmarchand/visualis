@@ -8,7 +8,8 @@ import Visualis.Ui
 // Edit a song (#44, plan W3): title and credits, lyrics as text with "[Label]" headers and
 // blank-line slide breaks, its groups, its arrangements, and its template, with a preview
 // through that template. Click preview slides (Command or Shift for more) to override the
-// template's style on just those (#95). Every change saves on its own.
+// template's style on just those (#95). The song and each group can have a default background
+// (#99; a group's wins). Every change saves on its own.
 Window {
     id: window
     objectName: "songEditorWindow"
@@ -27,10 +28,31 @@ Window {
         requestActivate()
     }
 
-    onClosing: editor.flush()
+    onClosing: {
+        applyPendingEdits()
+        editor.flush()
+    }
+
+    // A title or credit still being typed, and lyrics waiting for the typing pause. Read
+    // first: applying the title resets the credit fields to what the song has.
+    function applyPendingEdits() {
+        const t = titleField.text, c = ccli.text, a = authors.text, r = copyright.text
+        editor.setTitle(t)
+        editor.setCredits(c, a, r)
+        applyPendingLyrics()
+    }
+
+    function applyPendingLyrics() {
+        if (lyricsDirty.running) {
+            lyricsDirty.stop()
+            editor.applyLyrics(lyricsArea.text)
+        }
+    }
 
     SongEditor {
         id: editor
+        onLeavingSong: window.applyPendingEdits()
+        onEmptied: window.close()   // its song was deleted
         onLyricsReset: {
             lyricsArea.text = editor.lyrics
             lyricsDirty.stop()
@@ -42,6 +64,11 @@ Window {
         id: lyricsDirty
         interval: 600
         onTriggered: editor.applyLyrics(lyricsArea.text)
+    }
+
+    BackgroundPicker {
+        id: backgroundPicker
+        objectName: "songBackgroundPicker"
     }
 
     ColorDialog {
@@ -59,10 +86,7 @@ Window {
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.Cancel
         Label { text: "The song and its arrangements are removed from the library. What's on screen now stays." }
-        onAccepted: {
-            if (editor.deleteSong())
-                window.close()
-        }
+        onAccepted: editor.deleteSong()
     }
 
     ColumnLayout {
@@ -75,6 +99,7 @@ Window {
             Layout.fillWidth: true
             spacing: 8
             TextField {
+                id: titleField
                 objectName: "songTitle"
                 Layout.fillWidth: true
                 font.pixelSize: 18
@@ -100,6 +125,11 @@ Window {
                 onActivated: editor.templateId = currentValue
             }
             Button {
+                objectName: "songBackground"
+                text: editor.backgroundId !== "" ? "Background ✓" : "Background…"
+                onClicked: backgroundPicker.pick(editor.backgroundId, id => editor.backgroundId = id)
+            }
+            Button {
                 text: "Delete song…"
                 onClicked: confirmDelete.open()
             }
@@ -110,7 +140,7 @@ Window {
             spacing: 8
             TextField { id: ccli; placeholderText: "CCLI number (optional)"; text: editor.ccliNumber; Layout.preferredWidth: 180
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
-            TextField { id: authors; placeholderText: "Authors"; text: editor.authors; Layout.fillWidth: true
+            TextField { id: authors; objectName: "songAuthors"; placeholderText: "Authors"; text: editor.authors; Layout.fillWidth: true
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
             TextField { id: copyright; placeholderText: "Copyright"; text: editor.copyright; Layout.fillWidth: true
                         onEditingFinished: editor.setCredits(ccli.text, authors.text, copyright.text) }
@@ -145,7 +175,7 @@ Window {
                         font.pixelSize: 13
                         wrapMode: TextArea.Wrap
                         onTextChanged: if (activeFocus) lyricsDirty.restart()
-                        onActiveFocusChanged: if (!activeFocus && lyricsDirty.running) { lyricsDirty.stop(); editor.applyLyrics(text) }
+                        onActiveFocusChanged: if (!activeFocus) window.applyPendingLyrics()
                     }
                 }
             }
@@ -191,6 +221,16 @@ Window {
                             text: groupRow.modelData.slideCount + (groupRow.modelData.slideCount === 1 ? " slide" : " slides")
                                   + (groupRow.modelData.arranged ? "" : " · not arranged")
                             color: groupRow.modelData.arranged ? "#8b8f96" : "#e0b040"
+                        }
+                        ToolButton {
+                            text: "▣"
+                            highlighted: groupRow.modelData.backgroundId !== ""
+                            onClicked: {
+                                const groupId = groupRow.modelData.id
+                                backgroundPicker.pick(groupRow.modelData.backgroundId, id => editor.setGroupBackground(groupId, id))
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: groupRow.modelData.backgroundId !== "" ? "Background (set)" : "Background…"
                         }
                         ToolButton { text: "✕"; onClicked: editor.removeGroup(groupRow.modelData.id) }
                     }

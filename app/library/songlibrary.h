@@ -21,6 +21,7 @@ class TemplateLibrary;
 namespace visualis {
 class Library;
 class LiveState;
+struct PcoSong;
 class SongStore;
 }
 
@@ -83,7 +84,12 @@ public:
 
     // For the song editor: load a song, and save it whole (every edit saves at once).
     std::optional<visualis::Song> loadSong(const QUuid &id) const;
-    bool saveSong(visualis::Song &song, QString *error);
+    // By default without waiting on another program (`busy`): the GUI thread, mid-service.
+    visualis::SongStore::Result saveSong(visualis::Song &song,
+                                         visualis::Library::Transaction::Lock lock = visualis::Library::Transaction::Lock::NowOrBusy);
+    // Another store wrote these songs (a relink saved with its service): the list and the
+    // selection show them as stored.
+    void songsWritten(const QList<QUuid> &ids);
     // Only its slide overrides (SongStore::saveSlideOverrides); by default without waiting on
     // another program.
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,

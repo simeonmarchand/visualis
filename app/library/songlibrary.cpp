@@ -4,6 +4,7 @@
 #include "library/library.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
+#include "pco/songlink.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
 #include "song/songjson.h"
@@ -425,25 +426,30 @@ std::optional<Song> SongLibrary::loadSong(const QUuid &id) const
     return m_store ? m_store->load(id) : std::nullopt;
 }
 
-bool SongLibrary::saveSong(Song &song, QString *error)
+SongStore::Result SongLibrary::saveSong(Song &song, Library::Transaction::Lock lock)
 {
-    if (!m_store) {
-        if (error)
-            *error = QStringLiteral("The song library isn't open.");
-        return false;
-    }
-    const SongStore::Result r = m_store->save(song);
-    if (!r.ok) {
-        if (error)
-            *error = r.error;
-        return false;
-    }
+    if (!m_store)
+        return {false, QStringLiteral("The song library isn't open.")};
+    const SongStore::Result r = m_store->saveAlone(song, lock);
+    if (!r.ok)
+        return r;
     emit songsChanged();   // the title may have changed
     if (m_selected && m_selected->id == song.id) {
         m_selected = song;
         emit selectionChanged();
     }
-    return true;   // what's live stays as shown until the next go-live (#44)
+    return r;   // what's live stays as shown until the next go-live (#44)
+}
+
+void SongLibrary::songsWritten(const QList<QUuid> &ids)
+{
+    if (!m_store || ids.isEmpty())
+        return;
+    emit songsChanged();
+    if (m_selected && ids.contains(m_selected->id)) {
+        m_selected = m_store->load(m_selected->id);
+        emit selectionChanged();
+    }
 }
 
 SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transaction::Lock lock)

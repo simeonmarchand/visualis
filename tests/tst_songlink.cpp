@@ -233,6 +233,33 @@ private slots:
         QVERIFY(s.pcoSongId.isEmpty());
     }
 
+    // Thermo: relinking writes the holders let go of the id, then the chosen song, and
+    // nothing when the chosen song has it already.
+    void relinkingListsTheHoldersThenTheChosenSong()
+    {
+        Song wrong = libSong("Amazing Grace", {group("Verse 1", "a")});
+        wrong.pcoSongId = "p1";
+        Song other = libSong("Holy Spirit", {group("Verse 1", "b")});
+        other.pcoSongId = "p2";
+        Song right = libSong("Amazing Grace Hymn", {group("Verse 1", "c")});
+        for (Song *s : {&wrong, &other, &right})
+            QVERIFY(m_songs->save(*s).ok);
+        const PcoSong pco{"p1", "Amazing Grace", "22025", {}, {}};
+
+        const QList<Song> changes = relinkChanges(*m_songs, right, pco);
+        QCOMPARE(changes.size(), 2);
+        QCOMPARE(changes[0].id, wrong.id);
+        QVERIFY(changes[0].pcoSongId.isEmpty());
+        QCOMPARE(changes[1].id, right.id);
+        QCOMPARE(changes[1].pcoSongId, QStringLiteral("p1"));
+        QCOMPARE(changes[1].credits.ccliNumber, QStringLiteral("22025"));
+        QVERIFY(m_songs->load(wrong.id)->pcoSongId == "p1");   // writes nothing itself
+
+        for (const Song &s : changes)
+            QVERIFY(m_songs->updatePcoLink(s).ok);
+        QVERIFY(relinkChanges(*m_songs, *m_songs->load(right.id), pco).isEmpty());
+    }
+
     void anEmptyReportSaysNothing()
     {
         QVERIFY(SongLinkReport{}.summary().isEmpty());

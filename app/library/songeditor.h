@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <optional>
 #include <QtQml/qqmlregistration.h>
 
 class SongLibrary;
@@ -24,14 +25,16 @@ class SongEditor : public QObject
     QML_ELEMENT
     Q_PROPERTY(QString songId READ songId WRITE setSongId NOTIFY changed)
     Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
-    Q_PROPERTY(QString title READ title NOTIFY changed)
-    Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY changed)
-    Q_PROPERTY(QString authors READ authors NOTIFY changed)
-    Q_PROPERTY(QString copyright READ copyright NOTIFY changed)
+    // Signalled only when the values change (load, an edit applied, a refused save reloaded),
+    // not on every save attempt, so a field being typed in isn't reset under the cursor.
+    Q_PROPERTY(QString title READ title NOTIFY fieldsReset)
+    Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY fieldsReset)
+    Q_PROPERTY(QString authors READ authors NOTIFY fieldsReset)
+    Q_PROPERTY(QString copyright READ copyright NOTIFY fieldsReset)
     // The lyrics as text. Signalled only when the text should be replaced (load, a group
     // renamed from the list), not after each typed edit, so the cursor stays put.
     Q_PROPERTY(QString lyrics READ lyrics NOTIFY lyricsReset)
-    // {id, label, color, slideCount, arranged}
+    // {id, label, color, slideCount, arranged, backgroundId}
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)
     // {id, name, isDefault}
     Q_PROPERTY(QVariantList arrangements READ arrangements NOTIFY changed)
@@ -64,6 +67,8 @@ class SongEditor : public QObject
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     // The template it shows with (#94); the built-in's id when it has none of its own.
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
+    // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
+    Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
@@ -89,6 +94,8 @@ public:
     QVariantList previewSlides() const;
     QString templateId() const;
     void setTemplateId(const QString &id);
+    QString backgroundId() const;
+    void setBackgroundId(const QString &id);
     QStringList selectedKeys() const;
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
@@ -109,6 +116,7 @@ public:
 
     Q_INVOKABLE void renameGroup(const QString &id, const QString &label);
     Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
+    Q_INVOKABLE void setGroupBackground(const QString &id, const QString &assetId);
     Q_INVOKABLE void removeGroup(const QString &id);
 
     // Returns the new arrangement's id.
@@ -142,12 +150,15 @@ public:
     Q_INVOKABLE void resetSlideTransition();
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
-    // lyrics or other edit that didn't save, it waits for the next save that works.
+    // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.
     Q_INVOKABLE bool flush();
 
 signals:
     void changed();
+    void fieldsReset();
+    void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
+    void leavingSong();   // about to open another song: apply what hasn't been yet
     void selectionChanged();
 
 private:
@@ -171,7 +182,20 @@ private:
     void editSelected(const std::function<QString(QJsonObject &)> &edit);
     void fitRegion();        // m_regionId to one the song's template has
     void styleEdited();
-    void discardPendingStyle();
+
+    // What of m_song the library doesn't have yet.
+    enum class Pending {
+        None,
+        Style,         // a style edit, saved when m_styleSave runs
+        StyleBusy,     // that save found the library busy; m_styleSave retries, backing off
+        SongBusy,      // a whole save found it busy; m_songRetry retries it, backing off
+        SongRefused,   // a whole save was refused; the next one that works takes it
+    };
+    // Drives the timers from `next`, then opens or drops the song picked meanwhile. Set
+    // m_error first: it says whether a save that ended was refused.
+    void setPending(Pending next);
+    bool holdsBusyEdit() const;   // an edit the busy library hasn't taken yet keeps the editor here
+    void openWantedSong();        // the song picked while a busy save held the editor here
 
     visualis::Song m_song;
     QUuid m_arrangement;
@@ -181,7 +205,8 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
-    bool m_stylePending = false;       // a style edit waits to be saved
-    bool m_songUnsaved = false;        // the last whole-song save failed; m_song is ahead of the library
-    QTimer m_styleSave;                // when it will be; backs off while the library is busy
+    Pending m_pending = Pending::None;
+    QTimer m_styleSave;
+    QTimer m_songRetry;
+    std::optional<QString> m_wantedSongId;   // picked while a busy save kept the editor on this song
 };
