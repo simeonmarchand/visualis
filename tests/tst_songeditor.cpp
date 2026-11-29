@@ -794,6 +794,25 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0)["later"].toString().size(), 20 * 1024);
     }
 
+    // #124: a slide whose stored style is too large shows and edits as the output has it: the
+    // template's, and an edit starts from there instead of growing what can't be saved.
+    void anOversizedSlideStyleEditsFromTheTemplates()
+    {
+        const QJsonObject green{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#00ff00"}}}}},
+                                {"later", QString(20 * 1024, 'x')}};
+        storeRawGroup(1, {"Amazing grace"}, {green});
+        m_editor->setSongId(m_editor->songId());
+        m_editor->selectSlide(slideKey(1), false);
+        QCOMPARE(m_editor->slideStyle()["color"].toString(), previewStyle(1).color);
+        QCOMPARE(m_editor->overriddenProperties(), QStringList());
+        QCOMPARE(previewSlide(1)["overrides"].toInt(), 0);
+
+        m_editor->setSlideProperty("weight", 800);
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join(' ')));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), (QJsonObject{{"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}}}}}}));
+    }
+
     // #124: a song stored over the total but with every slide within its limit shows them all,
     // and the editor doesn't say otherwise.
     void aStoredTotalOverTheLimitShowsEverySlidesStyle()
