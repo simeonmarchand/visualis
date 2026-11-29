@@ -97,6 +97,36 @@ private slots:
         QVERIFY(itemPreflight(items[3], checks).problems.isEmpty());
     }
 
+    // A song's or group's background is the song's to fix, so the line says where it's set and
+    // the service list doesn't offer to relink it; the item's own background it does.
+    void aBackgroundSaysWhereItsSet()
+    {
+        const MediaAsset forSong = add("Song.jpg", "song bytes");
+        const MediaAsset forChorus = add("Chorus.jpg", "chorus bytes");
+        const MediaAsset forItem = add("Item.jpg", "item bytes");
+        for (const MediaAsset &a : {forSong, forChorus, forItem})
+            QVERIFY(QFile::remove(pathOf(a)));
+        Song song = twoGroupSong();
+        song.defaultBackground = forSong.id;
+        song.groups[1].defaultBackground = forChorus.id;
+
+        const LiveItem fromSong = live(songItem(song), song);
+        QCOMPARE(mediaUses(fromSong), (QList<MediaUse>{{forSong.id, MediaUse::Owner::Song, {}},
+                                                       {forChorus.id, MediaUse::Owner::Group, "Chorus"}}));
+        const MediaChecks checks = verifyAll({forSong.id, forChorus.id, forItem.id}, {});
+        const ItemPreflight p = itemPreflight(fromSong, checks);
+        QCOMPARE(p.problems.size(), 2);
+        QVERIFY2(p.problems[0].contains("Song.jpg") && p.problems[0].contains("song editor"), qPrintable(p.problems[0]));
+        QVERIFY2(p.problems[1].contains("Chorus.jpg") && p.problems[1].contains("\"Chorus\""), qPrintable(p.problems[1]));
+        QVERIFY(!p.canRelink);
+
+        ServiceItem withOwn = songItem(song);
+        overrides::setBackground(withOwn.overrides, forItem.id);
+        const LiveItem fromItem = live(withOwn, song);
+        QCOMPARE(mediaUses(fromItem), (QList<MediaUse>{{forItem.id, MediaUse::Owner::Item, {}}}));
+        QVERIFY(itemPreflight(fromItem, checks).canRelink);
+    }
+
 private:
     MediaAsset add(const QString &name, const QByteArray &bytes)
     {
