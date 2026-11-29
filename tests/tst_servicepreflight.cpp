@@ -88,6 +88,37 @@ private slots:
         QVERIFY2(warning.contains("no longer in the library"), qPrintable(warning));
     }
 
+    // The issue's third test: at show time a missing file never blanks the screen. The
+    // background that was up stays, and the operator is told why.
+    void takingAMissingMediaItemLiveKeepsTheOldBackgroundAndAlerts()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_live->backgroundId(), ids[0]);
+        QVERIFY(QFile::remove(pathOf(ids[1])));   // gone after the preflight said it was fine
+
+        m_live->goToItem(1);
+        QCOMPARE(m_live->backgroundId(), ids[0]);
+        QVERIFY(!m_live->backgroundCleared());
+        QVERIFY2(m_live->backgroundAlert().contains("Cross.png"), qPrintable(m_live->backgroundAlert()));
+    }
+
+    // With nothing up, the layer stays empty (black) and the operator is still told.
+    void aMissingMediaItemWithNothingUpLeavesTheLayerEmptyAndAlerts()
+    {
+        const QStringList ids = importImages({"Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+
+        m_live->goToItem(0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QVERIFY2(m_live->backgroundAlert().contains("Cross.png"), qPrintable(m_live->backgroundAlert()));
+    }
+
     // The issue's second test: relinking to another asset fixes it, for a media item, a
     // song's background in this service, and the service's default.
     void relinkingFixesIt()
