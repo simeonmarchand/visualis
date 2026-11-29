@@ -65,8 +65,10 @@ public:
     // leaving everything as it was; returns false then.
     // The background comes back through the media check, as setBackground(): one whose file
     // is missing leaves the layer as it was, and says so in backgroundAlert().
+    // `heldContent` puts back the text layer held under a slide that carries none (a media
+    // item, #128); a slide with its own content replaces it, and no slide clears it.
     bool restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background = {},
-                 const QUuid &service = {});
+                 const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt);
 
     // Swaps in a new rendering of the live item (after its song or template changed), keeping
     // the slide index, clamped to the slides it has now. The live item is the one with the
