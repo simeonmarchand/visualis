@@ -229,11 +229,38 @@ private slots:
         // What the library already holds can be written back, but not grown.
         StoredOverrides stored;
         stored.total = qint64(many.groups.size()) * QJsonDocument(big).toJson(QJsonDocument::Compact).size();
-        stored.oversized.insert(QJsonDocument(song.groups[0].slideOverrides[1]).toJson(QJsonDocument::Compact));
+        stored.oversized.insert(QJsonDocument(song.groups[0].slideOverrides[1]).toJson(QJsonDocument::Compact), 1);
         QVERIFY(overrideLimitError(many, stored).isEmpty());
         QVERIFY(overrideLimitError(song, stored).isEmpty());
         many.groups << Group{QUuid::createUuid(), "Verse", "", {"x"}, {big}};
         QVERIFY(!overrideLimitError(many, stored).isEmpty());
+    }
+
+    // #124: the limit a song stored over 1 MB is held to is what it has stored.
+    void aStoredTotalOverTheLimitIsTheLimitNamed()
+    {
+        Song many = repeated(1, 1);
+        many.groups.clear();
+        const QJsonObject big{{"later", QString(songlimits::kSlideOverrideBytes / 2, 'x')}};
+        for (int i = 0; i < 250; ++i)   // a little over 2,000,000 bytes
+            many.groups << Group{QUuid::createUuid(), "Verse", "", {"x"}, {big}};
+        StoredOverrides stored;
+        stored.total = 2'000'000;
+        QVERIFY2(overrideLimitError(many, stored).endsWith("the limit is 2,000,000"), qPrintable(overrideLimitError(many, stored)));
+    }
+
+    // #124: a stored oversized override is written back where it was, not copied to a second slot.
+    void aStoredOversizedOverrideCantBeCopied()
+    {
+        Song song = repeated(2, 1);
+        const QJsonObject huge{{"later", QString(songlimits::kSlideOverrideBytes, 'x')}};
+        song.groups[0].slideOverrides = {huge, {}};
+        StoredOverrides stored;
+        stored.oversized.insert(QJsonDocument(huge).toJson(QJsonDocument::Compact), 1);
+        stored.total = QJsonDocument(huge).toJson(QJsonDocument::Compact).size();
+        QVERIFY(overrideLimitError(song, stored).isEmpty());
+        song.groups[0].slideOverrides[1] = huge;
+        QVERIFY2(overrideLimitError(song, stored).startsWith("a slide of \"Verse\" has too much style"), qPrintable(overrideLimitError(song, stored)));
     }
 
     void oversizedOverridesAreDroppedWithAWarning()

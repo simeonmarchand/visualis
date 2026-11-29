@@ -82,7 +82,8 @@ StoredOverrides storedOverrides(QSqlDatabase db, const QUuid &songId)
                 continue;
             const QByteArray bytes = QJsonDocument(o).toJson(QJsonDocument::Compact);
             out.total += bytes.size();
-            out.oversized.insert(bytes);
+            if (bytes.size() > songlimits::kSlideOverrideBytes)
+                ++out.oversized[bytes];
         }
     }
     return out;

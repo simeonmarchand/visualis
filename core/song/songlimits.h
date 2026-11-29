@@ -4,7 +4,7 @@
 
 #include <QByteArray>
 #include <QJsonObject>
-#include <QSet>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -34,11 +34,12 @@ QString songLimitError(const Song &song);
 
 // Slide overrides are bounded on write: SongStore refuses a song for this. What a library
 // already holds (stored before the limits) is kept as stored and may be written back
-// unchanged: an override in `stored.oversized`, and a total up to `stored.total`. Rendering
+// unchanged: each override in `stored.oversized` as many times as it's stored, and a total up
+// to `stored.total`. Rendering
 // leaves an oversized one out, and imports drop it (dropOversizedOverrides). Empty when
 // within them.
 struct StoredOverrides {
-    QSet<QByteArray> oversized;   // compact JSON; may hold small ones too
+    QHash<QByteArray, int> oversized;   // compact JSON -> how many slides store it
     qint64 total = 0;
 };
 QString overrideLimitError(const Song &song, const StoredOverrides &stored = {});

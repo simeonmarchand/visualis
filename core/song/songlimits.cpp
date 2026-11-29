@@ -57,18 +57,19 @@ bool slideOverrideTooLarge(const QJsonObject &o)
 
 QString overrideLimitError(const Song &song, const StoredOverrides &stored)
 {
+    QHash<QByteArray, int> unused = stored.oversized;   // each stored one may be written back once
     qint64 total = 0;
     for (const Group &g : song.groups) {
         for (const QJsonObject &o : g.slideOverrides) {
             const qint64 bytes = overrideBytes(o);
-            if (bytes > kSlideOverrideBytes && !stored.oversized.contains(QJsonDocument(o).toJson(QJsonDocument::Compact)))
+            if (bytes > kSlideOverrideBytes && --unused[QJsonDocument(o).toJson(QJsonDocument::Compact)] < 0)
                 return QStringLiteral("a slide of \"%1\" has too much style: %2 bytes; the limit is %3")
                     .arg(g.label, number(bytes), number(kSlideOverrideBytes));
             total += bytes;
         }
     }
-    if (total > std::max<qint64>(kOverrideBytes, stored.total))
-        return QStringLiteral("too much slide style: %1 bytes; the limit is %2").arg(number(total), number(kOverrideBytes));
+    if (const qint64 limit = std::max<qint64>(kOverrideBytes, stored.total); total > limit)
+        return QStringLiteral("too much slide style: %1 bytes; the limit is %2").arg(number(total), number(limit));
     return {};
 }
 
