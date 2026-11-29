@@ -874,6 +874,18 @@ private slots:
         QVERIFY(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->groups[1].slides[0].startsWith("Amazing grace, how"));
     }
 
+    // #124: the selection follows its slide through a lyrics edit that moves it, and leaves
+    // one that's gone.
+    void theSelectionFollowsItsSlideThroughALyricsEdit()
+    {
+        m_editor->applyLyrics(m_editor->lyrics().replace("Amazing grace how sweet the sound\nThat saved a wretch like me", "one\n\ntwo\n\nthree"));
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        m_editor->selectSlide(verse + "/1", false);   // "two"
+        m_editor->selectSlide(verse + "/2", true);    // "three"
+        m_editor->applyLyrics(m_editor->lyrics().replace("one\n\ntwo\n\nthree", "two\n\nthree, changed\n\none\n\nnew"));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
+    }
+
     // The controls in the window: select a tile, see its marker and the highlighted field, reset it.
     void theWindowStylesASlide()
     {

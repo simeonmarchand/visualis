@@ -229,6 +229,14 @@ void SongEditor::applyLyrics(const QString &text)
     LyricsEdit edit = applyLyricsText(m_song, text);
     m_song = edit.song;
     m_warnings = edit.warnings;
+    // Each selected slide to where it is now, matched as its style was (#124); a slide that's
+    // gone leaves the selection.
+    QList<SlideRef> selected;
+    for (const SlideRef &s : std::as_const(m_selected)) {
+        if (const qsizetype now = edit.slidesWere.value(s.group).indexOf(s.index); now >= 0)
+            selected << SlideRef{s.group, int(now)};
+    }
+    m_selected = selected;
     if (!m_arrangement.isNull() && !m_song.arrangement(m_arrangement))
         m_arrangement = QUuid();
     save();
