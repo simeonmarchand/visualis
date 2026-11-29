@@ -342,9 +342,23 @@ bool ServiceList::relinkItem(int index, const QString &assetId)
     }
 }
 
-bool ServiceList::removeMissingMedia(int)
+bool ServiceList::removeMissingMedia(int index)
 {
-    return false;
+    if (!m_open)
+        return false;
+    if (index == -1)
+        return setServiceBackground({});
+    if (index < 0 || index >= m_open->items.size())
+        return false;
+    switch (m_open->items[index].kind) {
+    case ServiceItem::Kind::Media:
+        return removeItem(index);
+    case ServiceItem::Kind::Song:
+    case ServiceItem::Kind::Text:
+        return setItemBackground(index, {});
+    default:
+        return false;
+    }
 }
 
 bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)

@@ -96,6 +96,35 @@ private slots:
         QVERIFY(!m_services->relinkItem(5, ids[2]));
     }
 
+    // Or the broken media is removed: a media item leaves the service, a background goes so
+    // the song's own shows, and the default goes.
+    void removingTheMissingMediaClearsIt()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Default.png"});
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        QVERIFY(m_services->setItemBackground(1, ids[0]));
+        QVERIFY(m_services->setServiceBackground(ids[2]));
+        for (const QString &id : ids)
+            QVERIFY(QFile::remove(pathOf(id)));
+        QVERIFY(m_services->openService(m_services->openId()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(!m_services->preflightSummary().isEmpty());
+
+        QVERIFY(m_services->removeMissingMedia(1));
+        QCOMPARE(item(1).value("backgroundId").toString(), QString());
+        QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
+        QVERIFY(m_services->removeMissingMedia(0));
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(item(0).value("title").toString(), QStringLiteral("Amazing Grace"));
+        QVERIFY(m_services->removeMissingMedia(-1));
+        QCOMPARE(m_services->serviceBackgroundId(), QString());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QVERIFY(!m_services->removeMissingMedia(3));
+    }
+
     // The issue's last test: verifying runs on a worker, so the window keeps going while a
     // big service's files are hashed and decoded.
     void thePreflightDoesntHoldUpTheWindowOnALargeService()
