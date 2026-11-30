@@ -4,10 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The open service's items (#51): pick, create, rename, and delete services; add the
-// library's selected song, headers, and text or blank slides; drag items to reorder
-// (Option+Up/Down moves the selected one). Click an item to see its slides. Drop media from
-// the media pane to add it where it lands (#99); the item and service menus set backgrounds.
+// The open service's items (#51): add the library's selected song, headers, and text or
+// blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
+// to see its slides. Drop media from the media pane to add it where it lands (#99); the item
+// and service menus set backgrounds. The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
     spacing: Theme.sm
@@ -78,163 +78,6 @@ ColumnLayout {
             implicitWidth: 180
             implicitHeight: 1
             color: Theme.borderSubtle
-        }
-    }
-
-    component DarkComboBox: ComboBox {
-        id: combo
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: 26
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBodyMedium
-        hoverEnabled: true
-        opacity: enabled ? 1.0 : 0.45
-
-        indicator: VIcon {
-            x: combo.width - width - Theme.sm
-            y: (combo.height - height) / 2
-            name: "chevron-down"
-            size: 14
-            color: combo.hovered || combo.pressed ? Theme.textPrimary : Theme.textSecondary
-        }
-
-        contentItem: Text {
-            text: combo.displayText
-            font: combo.font
-            color: combo.currentIndex >= 0 ? Theme.textPrimary : Theme.textSecondary
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: combo.down ? Theme.bgSurfacePressed : (combo.hovered ? Theme.bgSurfaceHover : Theme.bgSurface)
-            border.width: 1
-            border.color: combo.pressed ? Theme.accent : (combo.hovered ? Theme.borderStrong : Theme.borderDefault)
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-        }
-
-        delegate: ItemDelegate {
-            id: comboItem
-            required property var modelData
-            required property int index
-            readonly property bool selected: combo.currentIndex === index
-            readonly property string labelText: combo.textRole !== "" && modelData && typeof modelData === "object"
-                ? String(modelData[combo.textRole] ?? "") : String(modelData ?? "")
-
-            width: ListView.view ? ListView.view.width : combo.width - Theme.sm
-            height: 28
-            padding: 0
-            hoverEnabled: true
-            highlighted: combo.highlightedIndex === index
-
-            contentItem: RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.sm
-                anchors.rightMargin: Theme.sm
-                spacing: Theme.xs + 2
-
-                VIcon {
-                    visible: comboItem.selected
-                    name: "check"
-                    size: 13
-                    color: Theme.accent
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: comboItem.labelText
-                    font: comboItem.selected ? Theme.fontBodyMedium : Theme.fontBody
-                    color: comboItem.selected || comboItem.highlighted ? Theme.textPrimary : Theme.textSecondary
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSm
-                color: comboItem.selected ? Theme.accentMuted
-                     : (comboItem.highlighted ? Theme.bgSurfaceHover : "transparent")
-            }
-        }
-
-        popup: Popup {
-            id: popupBox
-            x: Math.min(0, combo.width - width)
-            y: combo.height + 2
-            width: Math.max(combo.width, 180)
-            implicitHeight: Math.min(260, popupList.contentHeight + topPadding + bottomPadding)
-            margins: Theme.sm
-            padding: Theme.xs
-
-            contentItem: ListView {
-                id: popupList
-                clip: true
-                implicitHeight: contentHeight
-                model: popupBox.visible ? combo.delegateModel : null
-                currentIndex: combo.highlightedIndex
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: VScrollBar {}
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusMd
-                color: Theme.bgElevated
-                border.width: 1
-                border.color: Theme.borderDefault
-            }
-        }
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.sm
-        Layout.rightMargin: Theme.sm
-        Layout.topMargin: Theme.sm
-        spacing: Theme.xs + 2
-
-        DarkComboBox {
-            id: picker
-            objectName: "servicePicker"
-            Layout.fillWidth: true
-            focusPolicy: Qt.NoFocus
-            enabled: SongLibrary.error === ""
-            model: ServiceList.services
-            textRole: "title"
-            valueRole: "id"
-            function openServiceIndex(): int {
-                const items = ServiceList.services
-                for (let i = 0; i < items.length; ++i) {
-                    if (items[i].id === ServiceList.openId)
-                        return i
-                }
-                return -1
-            }
-            currentIndex: openServiceIndex()
-            displayText: ServiceList.openTitle !== "" ? ServiceList.openTitle : "No service open"
-            onActivated: {
-                ServiceList.openService(currentValue)
-                currentIndex = Qt.binding(picker.openServiceIndex)
-            }
-        }
-
-        VIconButton {
-            id: serviceButton
-            iconName: "more-horizontal"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            enabled: SongLibrary.error === ""
-            tooltipText: "Service options"
-            onClicked: serviceMenu.popup(serviceButton, 0, serviceButton.height + 2)
         }
     }
 
