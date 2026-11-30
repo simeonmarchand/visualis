@@ -169,6 +169,14 @@ private slots:
         QVERIFY(inView(grid, item(window, "serviceTile49_9")));
         const int atEnd = tileCount(grid);
         QVERIFY2(atEnd < 100, qPrintable(QString::number(atEnd)));
+
+        // A reused tile takes its new slide live, not the one it showed before.
+        click(window, item(window, "serviceTile49_9"));
+        QCOMPARE(m_live->itemIndex(), 49);
+        QCOMPARE(m_live->slideIndex(), 9);
+        click(window, serviceTile(window, 48, 3));
+        QCOMPARE(m_live->itemIndex(), 48);
+        QCOMPARE(m_live->slideIndex(), 3);
         qInfo() << "tiles made for 500 slides:" << atStart << "at the start," << atEnd << "at the end";
     }
 
@@ -256,6 +264,21 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
         QTest::qWait(100);
         QVERIFY(inView(grid, item(window, "itemHeader7")));
+    }
+
+    // A library song live while a service is open is named too: Next steps it, not the service.
+    void aLiveLibrarySongIsNamed()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *banner = item(window, "liveElsewhere");
+        QVERIFY(!banner->isVisible());
+        QVERIFY(m_songs->goLive(0));   // the library's selected song, Song 4
+        QTRY_VERIFY(banner->isVisible());
+        QVERIFY2(banner->property("text").toString().contains("Live: Song 4"),
+                 qPrintable(banner->property("text").toString()));
+
+        QVERIFY(m_live->goToItem(0));
+        QTRY_VERIFY(!banner->isVisible());
     }
 
 private:

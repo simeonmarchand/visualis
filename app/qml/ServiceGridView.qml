@@ -12,6 +12,8 @@ ListView {
     objectName: "serviceGrid"
     clip: true
     reuseItems: true
+    // A tile click focuses the list; the arrows are the live keys, not the list's own.
+    keyNavigationEnabled: false
     boundsBehavior: Flickable.StopAtBounds
     leftMargin: Theme.md
     rightMargin: Theme.md

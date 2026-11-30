@@ -36,21 +36,24 @@ Rectangle {
 
     readonly property bool showsService: ServiceList.openId !== "" && !ServiceList.showsLibrarySong
 
-    // Opening a service makes it the one Next steps through, but what's on screen may still
-    // be another's item until something here goes live.
-    readonly property string liveServiceTitle: {
+    // What's on screen when it isn't from this service: another service's item (still up after
+    // that one was closed for this) or a library song. Next steps through that, not this
+    // service, until something here goes live, so the operator is told. "" otherwise.
+    readonly property string liveElsewhereText: {
+        if (LiveState.itemId === "")
+            return LiveState.songId !== "" ? "Live: " + LiveState.songTitle + ", from the library" : ""
         const id = LiveState.liveServiceId
         if (id === "" || id === ServiceList.openId)
             return ""
         const service = ServiceList.services.find(s => s.id === id)
-        return service ? service.title : ""
+        return service ? "Live: " + service.title : ""
     }
 
     Rectangle {
         id: liveElsewhere
         objectName: "liveElsewhere"
-        readonly property string text: "Live: " + view.liveServiceTitle
-        visible: view.showsService && view.liveServiceTitle !== ""
+        readonly property string text: view.liveElsewhereText
+        visible: view.showsService && text !== ""
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top

@@ -135,7 +135,8 @@ std::optional<LiveState::Step> LiveState::nextStep() const
     if (m_index + 1 < m_live.slides.size())
         return Step{true, itemIndex(), m_index + 1};
     const int item = itemIndex();
-    // Nothing live yet: Next starts the service.
+    // At the end of an item that isn't in the service (a library song, or another service's
+    // item still up), Next stops. With nothing live, it starts the service below.
     if (item < 0 && (m_live.source || !m_live.slides.isEmpty()))
         return std::nullopt;
     for (int i = item + 1; i < m_items.size(); ++i) {
