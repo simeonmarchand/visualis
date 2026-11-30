@@ -87,11 +87,20 @@ public:
     int verticalAlignment() const;
 };
 
+// What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
+// slide's text and ignore it. A source Visualis doesn't know reads as Unknown, with a warning,
+// and draws nothing, so later sources (countdown, service-item timer) don't break older files.
+enum class RegionSource { CurrentSlide, NextSlide, ItemTitle, GroupName, Clock, Notes, Message, Unknown };
+
+QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unknown
+RegionSource regionSourceFromName(const QString &name);
+
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
     QString name;                   // for the editor
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
+    RegionSource source = RegionSource::CurrentSlide;
 
     bool operator==(const TextRegion &) const = default;
 };
@@ -151,6 +160,11 @@ QUuid builtInLyricsTemplateId();
 // The Lyrics template: one region, "main", filling the safe area, with the look Phase 1
 // shipped (Helvetica Neue DemiBold, white, a soft black shadow, cut between slides).
 Template builtInLyricsTemplate();
+// The id of the built-in Default stage template (#140), the same in every library.
+QUuid builtInStageTemplateId();
+// The Default stage template: the stage layout from before stage templates (#140). Song,
+// group and position on top with a clock, the current slide large, the next slide below.
+Template builtInStageTemplate();
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

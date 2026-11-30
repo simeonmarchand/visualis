@@ -97,7 +97,7 @@ private slots:
 
     void startsOnTheBuiltInWhichCanOnlyBeDuplicated()
     {
-        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Default"}));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
         QVERIFY(m_editor->builtIn());
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
@@ -108,7 +108,7 @@ private slots:
         m_editor->rename("Mine");
         QVERIFY(!m_editor->remove());
         m_editor->flush();
-        QCOMPARE(m_templates->templates().size(), 1);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size());
         QCOMPARE(stored(), builtInLyricsTemplate());
     }
 
@@ -118,7 +118,7 @@ private slots:
         const QString advent = m_editor->create("advent");
         QCOMPARE(m_editor->templateId(), advent);
         QVERIFY(!m_editor->builtIn());
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "advent", "Zion"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Default", "advent", "Zion"}));
         Template t = m_templates->templates().value(QUuid::fromString(zion));
         QCOMPARE(t.name, QStringLiteral("Zion"));
         QCOMPARE(t.regions.size(), 1);
@@ -145,7 +145,7 @@ private slots:
         QVERIFY(m_editor->remove());
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(second)));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Lyrics copy"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Default", "Lyrics copy"}));
     }
 
     void eachPropertyAppliesAndPersists_data()
@@ -316,10 +316,10 @@ private slots:
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Default"}));
         QTest::qWait(300);
         m_editor->flush();
-        QCOMPARE(m_templates->templates().size(), 1);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size());
     }
 
     // Deleted elsewhere (another editor window, a later import): the editor lets it go.
@@ -453,7 +453,7 @@ private slots:
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
-        QCOMPARE(m_templates->templates().size(), 2);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size() + 1);
     }
 
     // #122 review (3): a refused name leaves the style edits made before it.

@@ -62,6 +62,35 @@ class LiveItemTest : public QObject
     Q_OBJECT
 
 private slots:
+    // #140: a stage output's setting never leaves it without a layout.
+    void aStageOutputFallsBackToTheDefaultAndSaysWhy()
+    {
+        Template mine = builtInStageTemplate();
+        mine.id = QUuid::createUuid();
+        mine.name = "Band";
+        mine.regions.removeLast();
+        Template lyrics = builtInLyricsTemplate();
+        lyrics.id = QUuid::createUuid();
+        lyrics.name = "Big words";
+        const TemplateSet set = templateSet({mine, lyrics});
+
+        const TemplateChoice unset = chooseStageTemplate(set, {});
+        QCOMPARE(unset.tmpl.id, builtInStageTemplateId());
+        QVERIFY(unset.problem.isEmpty());
+
+        const TemplateChoice chosen = chooseStageTemplate(set, mine.id);
+        QCOMPARE(chosen.tmpl, mine);
+        QVERIFY(chosen.problem.isEmpty());
+
+        const TemplateChoice missing = chooseStageTemplate(set, QUuid::createUuid());
+        QCOMPARE(missing.tmpl, builtInStageTemplate());
+        QVERIFY2(missing.problem.contains("isn't in the library"), qPrintable(missing.problem));
+
+        const TemplateChoice notStage = chooseStageTemplate(set, lyrics.id);
+        QCOMPARE(notStage.tmpl, builtInStageTemplate());
+        QVERIFY2(notStage.problem.contains("\"Big words\" isn't a stage template"), qPrintable(notStage.problem));
+    }
+
     void aLibrarySongRendersThroughTheBuiltInTemplate()
     {
         const LiveItem live = liveSong(sample(), {}, templateSet({}));

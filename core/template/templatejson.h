@@ -21,6 +21,8 @@ namespace visualis {
 //   "transitions": {"content": {"kind": "cut", "ms": 300}, "background": {"kind": "cut", "ms": 600}},
 //   "regions": [{
 //     "id": "main", "name": "Lyrics",
+//     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|
+//                                  // group_name|clock|notes|message; absent is current_slide
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,

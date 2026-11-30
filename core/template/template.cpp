@@ -8,6 +8,7 @@ namespace visualis {
 namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
+const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
 
 } // namespace
 
@@ -61,6 +62,17 @@ QString templateKindName(TemplateKind kind)
     return kKindNames.value(int(kind));
 }
 
+QString regionSourceName(RegionSource source)
+{
+    return kSourceNames.value(int(source));
+}
+
+RegionSource regionSourceFromName(const QString &name)
+{
+    const qsizetype i = kSourceNames.indexOf(name);
+    return i < 0 ? RegionSource::Unknown : RegionSource(i);
+}
+
 std::optional<TemplateKind> templateKindFromName(const QString &name)
 {
     const qsizetype i = kKindNames.indexOf(name);
@@ -104,9 +116,54 @@ Template builtInLyricsTemplate()
     return t;
 }
 
+QUuid builtInStageTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("0d5f3a52-8c1e-4b7a-9f26-3e4c8a1b7d90"));
+}
+
+Template builtInStageTemplate()
+{
+    // Frames measured from the fixed layout it replaces, at 1920x1080 (#140). Its 3% margin is
+    // of the height, so 0.016875 of a 16:9 width.
+    Template t;
+    t.id = builtInStageTemplateId();
+    t.name = QStringLiteral("Default");
+    t.kind = TemplateKind::Stage;
+    t.revision = 1;
+
+    auto region = [&t](const QString &id, const QString &name, RegionSource source, QRectF frame, double maxSize,
+                       double minSize, int weight, const QString &color, HAlign hAlign, VAlign vAlign) {
+        RegionStyle s;
+        s.frame = frame;
+        s.maxSize = maxSize;
+        s.minSize = minSize;
+        s.weight = weight;
+        s.color = color;
+        s.hAlign = hAlign;
+        s.vAlign = vAlign;
+        TextRegion r{id, name, s, {}};
+        r.source = source;
+        t.regions << r;
+        return &t.regions.last().style;
+    };
+    const double margin = 0.016875, width = 1 - 2 * margin;
+    region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.18, 0.0743}, 0.05, 0.03, 700, "#ffffff",
+           HAlign::Left, VAlign::Center);
+    region("title", "Title", RegionSource::ItemTitle, {0.21, 0.03, 0.58, 0.0743}, 0.045, 0.03, 400, "#9aa4b2",
+           HAlign::Left, VAlign::Center);
+    region("clock", "Clock", RegionSource::Clock, {0.8, 0.03, 1 - margin - 0.8, 0.0743}, 0.06, 0.04, 400, "#ffffff",
+           HAlign::Right, VAlign::Center)
+        ->fontFamily = QStringLiteral("Menlo");
+    region("current", "Current slide", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
+           "#ffffff", HAlign::Left, VAlign::Top);
+    region("next", "Next slide", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
+           "#e8b04a", HAlign::Left, VAlign::Top);
+    return t;
+}
+
 QList<Template> builtInTemplates()
 {
-    return {builtInLyricsTemplate()};
+    return {builtInLyricsTemplate(), builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)

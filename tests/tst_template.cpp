@@ -152,6 +152,99 @@ private slots:
         QCOMPARE(outRegion["color"].toString(), QStringLiteral("#000000"));   // the edit wins
     }
 
+    // #140: what each region of a stage template shows.
+    void everyRegionSourceRoundTrips()
+    {
+        const QList<std::pair<RegionSource, QString>> sources = {
+            {RegionSource::CurrentSlide, "current_slide"}, {RegionSource::NextSlide, "next_slide"},
+            {RegionSource::ItemTitle, "item_title"},       {RegionSource::GroupName, "group_name"},
+            {RegionSource::Clock, "clock"},                {RegionSource::Notes, "notes"},
+            {RegionSource::Message, "message"},
+        };
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        for (const auto &[source, name] : sources) {
+            TextRegion r{name, name, RegionStyle{}, {}};
+            r.source = source;
+            t.regions << r;
+        }
+        const QJsonArray regions = object(templateToJson(t))["regions"].toArray();
+        for (qsizetype i = 0; i < sources.size(); ++i)
+            QCOMPARE(regions[i]["source"].toString(), sources[i].second);
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    void aRegionWithoutASourceShowsTheSlide()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{{"id", "main"}}}}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].source, RegionSource::CurrentSlide);
+    }
+
+    // Later versions add sources (a countdown); this one draws nothing there and keeps the name.
+    void anUnknownSourceIsReportedAndKept()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "timer"}, {"source", "countdown"}},
+                                 QJsonObject{{"id", "odd"}, {"source", 5}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.tmpl->regions.size(), 2);
+        QCOMPARE(r.tmpl->regions[0].source, RegionSource::Unknown);
+        QCOMPARE(r.tmpl->regions[1].source, RegionSource::Unknown);
+        QCOMPARE(r.warnings.size(), 2);
+        QVERIFY2(r.warnings[0].contains("\"countdown\""), qPrintable(r.warnings[0]));
+
+        r.tmpl->regions[0].style.color = "#000000";   // an edit, then a save
+        const QJsonArray out = object(templateToJson(*r.tmpl))["regions"].toArray();
+        QCOMPARE(out[0]["source"].toString(), QStringLiteral("countdown"));
+        QCOMPARE(out[1]["source"].toInt(), 5);
+        QCOMPARE(out[0]["color"].toString(), QStringLiteral("#000000"));
+    }
+
+    // The frames are the old fixed stage layout's, measured at 1920x1080 (to within its pixel
+    // rounding), so nothing on the stage moved when it started drawing from templates.
+    void theDefaultStageTemplateIsTheOldLayout()
+    {
+        const Template t = builtInStageTemplate();
+        QCOMPARE(t.id, builtInStageTemplateId());
+        QCOMPARE(t.kind, TemplateKind::Stage);
+        QCOMPARE(t.name, QStringLiteral("Default"));
+        struct Expected {
+            QString id;
+            RegionSource source;
+            QRectF frame;
+        };
+        const QList<Expected> expected = {
+            {"group", RegionSource::GroupName, {0.016875, 0.03, 0.18, 0.0743}},
+            {"title", RegionSource::ItemTitle, {0.21, 0.03, 0.58, 0.0743}},
+            {"clock", RegionSource::Clock, {0.8, 0.03, 0.183125, 0.0743}},
+            {"current", RegionSource::CurrentSlide, {0.016875, 0.12537, 0.96625, 0.533333}},
+            {"next", RegionSource::NextSlide, {0.016875, 0.703148, 0.96625, 0.266667}},
+        };
+        QCOMPARE(t.regions.size(), expected.size());
+        for (qsizetype i = 0; i < expected.size(); ++i) {
+            QCOMPARE(t.regions[i].id, expected[i].id);
+            QCOMPARE(t.regions[i].source, expected[i].source);
+            QCOMPARE(t.regions[i].style.frame, expected[i].frame);
+        }
+        const RegionStyle &current = t.region("current")->style;
+        QCOMPARE(current.maxSize, 0.10);
+        QCOMPARE(current.minSize, 0.025);
+        QCOMPARE(current.hAlign, HAlign::Left);
+        QCOMPARE(current.vAlign, VAlign::Top);
+        QCOMPARE(t.region("next")->style.color, QStringLiteral("#e8b04a"));
+        QCOMPARE(t.region("title")->style.color, QStringLiteral("#9aa4b2"));
+        QCOMPARE(t.region("clock")->style.fontFamily, QStringLiteral("Menlo"));
+        QCOMPARE(t.region("clock")->style.hAlign, HAlign::Right);
+
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
     void badValuesFallBackAndAreReported()
     {
         const QJsonObject bad{
@@ -254,12 +347,14 @@ private slots:
         b.name = "aardvark";
         QVERIFY(store.save(b).ok);
         const QList<TemplateSummary> list = store.list();
-        QCOMPARE(list.size(), 3);
+        QCOMPARE(list.size(), 4);
         QCOMPARE(list[0].id, builtInLyricsTemplateId());   // built-ins first
         QVERIFY(list[0].builtIn);
-        QCOMPARE(list[1].name, QStringLiteral("aardvark"));
-        QCOMPARE(list[2].name, QStringLiteral("Another"));
-        QCOMPARE(list[2].kind, TemplateKind::LowerThird);
+        QCOMPARE(list[1].id, builtInStageTemplateId());
+        QVERIFY(list[1].builtIn);
+        QCOMPARE(list[2].name, QStringLiteral("aardvark"));
+        QCOMPARE(list[3].name, QStringLiteral("Another"));
+        QCOMPARE(list[3].kind, TemplateKind::LowerThird);
 
         QVERIFY(store.remove(b.id).ok);
         QVERIFY(!store.remove(b.id).ok);
@@ -276,6 +371,11 @@ private slots:
         QCOMPARE(edited.revision, builtInLyricsTemplate().revision);   // untouched
         QVERIFY(!store.remove(builtInLyricsTemplateId()).ok);
         QCOMPARE(store.load(builtInLyricsTemplateId())->name, QStringLiteral("Lyrics"));
+        Template stage = builtInStageTemplate();
+        stage.regions.clear();
+        QVERIFY(!store.save(stage).ok);
+        QVERIFY(!store.remove(builtInStageTemplateId()).ok);
+        compareTemplates(*store.load(builtInStageTemplateId()), builtInStageTemplate());
 
         Template unnamed;
         QVERIFY(!store.save(unnamed).ok);
@@ -288,8 +388,9 @@ private slots:
         QSqlQuery q(m_library->database());
         QVERIFY(q.exec("DROP TABLE template"));
         TemplateStore store(*m_library);
-        QCOMPARE(store.list().size(), 1);
+        QCOMPARE(store.list().size(), builtInTemplates().size());
         QVERIFY(store.load(builtInLyricsTemplateId()));
+        QVERIFY(store.load(builtInStageTemplateId()));
     }
 
     void aStoredTemplateWithBadValuesStillLoads()
@@ -338,7 +439,7 @@ private slots:
         QCOMPARE(song->groups[0].slideOverrides, QList<QJsonObject>({{}, {}}));
 
         TemplateStore templates(*now.library);
-        QCOMPARE(templates.list().size(), 1);   // only the built-in
+        QCOMPARE(templates.list().size(), builtInTemplates().size());   // only the built-ins
         Template t = sample();
         QVERIFY(templates.save(t).ok);
     }
@@ -478,7 +579,7 @@ private slots:
         QVERIFY(!r.ok);
         QVERIFY(!r.error.isEmpty());
         QCOMPARE(t, before);
-        QCOMPARE(store.list().size(), 1);   // only the built-in
+        QCOMPARE(store.list().size(), builtInTemplates().size());   // only the built-ins
     }
 
     // Codex on #102 (4).
