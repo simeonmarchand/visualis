@@ -927,6 +927,93 @@ private slots:
         QCOMPARE(m_services->items().size(), 4);
     }
 
+    // #130 review: every id-addressed item mutator resolves the item by QUuid directly inside
+    // the locked edit (no index round-trip, no stale pre-lock kind check), so edits still
+    // land on the right item after another program reorders or updates the service on disk.
+    void idMutatorsFollowItemsAfterExternalReorder()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha", "Amazing Grace"});
+        const QString asset = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Grace Alpha", "Grace Beta"});
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QVERIFY(m_services->addSong(songs[1]));
+        QVERIFY(m_services->addText(easter, "Notes", "Body"));
+        const QString placeholderAId = itemId(0);
+        const QString placeholderBId = itemId(1);
+        const QString headerId = itemId(2);
+        const QString songId = itemId(3);
+        const QString textId = itemId(4);
+
+        ServiceStore store(*m_songs->library());
+        auto reverseOnDisk = [&] {
+            Service s = *store.load(QUuid::fromString(easter));
+            std::reverse(s.items.begin(), s.items.end());
+            QVERIFY(store.save(s).ok);
+        };
+        auto findById = [&](const QString &id) -> QVariantMap {
+            for (const QVariant &v : m_services->items()) {
+                const QVariantMap m = v.toMap();
+                if (m.value("id").toString() == id)
+                    return m;
+            }
+            return {};
+        };
+
+        // Template edit lands on songId even though another program reversed the list on disk.
+        reverseOnDisk();
+        QVERIFY(m_services->setItemTemplate(easter, songId, tid));
+        QCOMPARE(findById(songId)["templateId"].toString(), tid);
+        QCOMPARE(findById(textId)["templateId"].toString(), QString());
+
+        // Background edit lands on textId after another external reorder.
+        reverseOnDisk();
+        QVERIFY(m_services->setItemBackground(easter, textId, asset));
+        QCOMPARE(findById(textId)["backgroundId"].toString(), asset);
+        QCOMPARE(findById(songId)["backgroundId"].toString(), QString());
+
+        // linkSong and leaveBlank each hit their target placeholder after external reorders.
+        reverseOnDisk();
+        QVERIFY(m_services->linkSong(easter, placeholderAId, songs[0]));
+        QCOMPARE(findById(placeholderAId)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(findById(placeholderBId)["kind"].toString(), QStringLiteral("placeholder"));
+
+        reverseOnDisk();
+        QVERIFY(m_services->leaveBlank(easter, placeholderBId));
+        QCOMPARE(findById(placeholderBId)["kind"].toString(), QStringLiteral("text"));
+
+        // Kind check runs under the lock on the stored item: if another program turned the
+        // item into a text slide while reordering, setItemBackground accepts it instead of
+        // rejecting on a stale pre-lock index lookup.
+        {
+            Service s = *store.load(QUuid::fromString(easter));
+            std::reverse(s.items.begin(), s.items.end());
+            for (ServiceItem &it : s.items) {
+                if (it.id == QUuid::fromString(headerId))
+                    it.kind = ServiceItem::Kind::Text;
+            }
+            QVERIFY(store.save(s).ok);
+        }
+        QVERIFY(m_services->setItemBackground(easter, headerId, asset));
+        QCOMPARE(findById(headerId)["backgroundId"].toString(), asset);
+
+        // removeItem removes only headerId after another external reorder.
+        reverseOnDisk();
+        QVERIFY(m_services->removeItem(easter, headerId));
+        QCOMPARE(m_services->items().size(), 4);
+        QVERIFY(findById(headerId).isEmpty());
+        QVERIFY(!findById(songId).isEmpty());
+        QVERIFY(!findById(textId).isEmpty());
+        QVERIFY(!findById(placeholderAId).isEmpty());
+        QVERIFY(!findById(placeholderBId).isEmpty());
+    }
+
     // #130: the "Default background…" picker captures the service it was opened for; if
     // another service opens while it's up, choosing an asset or "None" is refused and
     // changes neither service.

@@ -276,10 +276,9 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    if (index < 0 || !m_songs || !m_songs->library())
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull() || !m_songs || !m_songs->library())
         return false;
-    const QUuid itemUuid = m_open->items[index].id;
     const QUuid songUuid = QUuid::fromString(songId);
     Library *library = m_songs->library();
     QString gone;
@@ -350,17 +349,18 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
 
 bool ServiceList::leaveBlank(const QString &serviceId, const QString &itemId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    if (index < 0)
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
         return false;
-    const QUuid itemUuid = m_open->items[index].id;
-    const bool blanked = editItem(
-        index,
-        [](ServiceItem &item) {
+    const bool blanked = applyToOpenItem(
+        itemUuid,
+        [](Service &s, qsizetype i) {
+            ServiceItem &item = s.items[i];
             item.kind = ServiceItem::Kind::Text;   // an empty text item is one blank slide
             item.ref = QUuid();
             item.arrangement = QUuid();
             item.body.clear();
+            return QString();
         },
         tr("The item wasn't left blank: the library is in use by another program. Try again."));
     if (!blanked)
@@ -376,18 +376,34 @@ bool ServiceList::leaveBlank(const QString &serviceId, const QString &itemId)
 
 bool ServiceList::setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    if (index < 0)
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
         return false;
     const QUuid chosen = QUuid::fromString(templateId);
-    return editItem(index, [&](ServiceItem &item) { overrides::setTemplate(item.overrides, chosen); },
-                    tr("The template wasn't changed: the library is in use by another program. Try again."));
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            overrides::setTemplate(s.items[i].overrides, chosen);
+            return QString();
+        },
+        tr("The template wasn't changed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    return index >= 0 && setItemBackgroundAt(index, assetId);
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    const QUuid chosen = QUuid::fromString(assetId);
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (!canHaveBackground(s.items[i]))
+                return tr("Nothing was changed: that item can't have a background.");
+            overrides::setBackground(s.items[i].overrides, chosen);
+            return QString();
+        },
+        tr("The background wasn't changed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::isOpen(const QString &serviceId)
@@ -399,82 +415,58 @@ bool ServiceList::isOpen(const QString &serviceId)
     return false;
 }
 
-int ServiceList::indexOfItem(const QString &serviceId, const QString &itemId)
+QUuid ServiceList::requireItem(const QString &serviceId, const QString &itemId)
 {
     if (!isOpen(serviceId))
-        return -1;
-    if (const qsizetype n = findItem(m_open->items, QUuid::fromString(itemId)); n >= 0)
-        return int(n);
+        return {};
+    const QUuid uuid = QUuid::fromString(itemId);
+    if (findItem(m_open->items, uuid) >= 0)
+        return uuid;
     setReport(tr("Nothing was changed: that item is no longer in the service."));
-    return -1;
-}
-
-bool ServiceList::setItemBackgroundAt(int index, const QString &assetId)
-{
-    if (!m_open || index < 0 || index >= m_open->items.size())
-        return false;
-    const QString cantHave = tr("Nothing was changed: that item can't have a background.");
-    if (!canHaveBackground(m_open->items[index])) {
-        setReport(cantHave);
-        return false;
-    }
-    const QUuid chosen = QUuid::fromString(assetId);
-    bool refused = false;
-    const bool saved = applyToOpenItem(
-        index,
-        [&](Service &s, qsizetype i) {
-            if (!canHaveBackground(s.items[i])) {
-                refused = true;
-                return false;
-            }
-            overrides::setBackground(s.items[i].overrides, chosen);
-            return true;
-        },
-        tr("The background wasn't changed: the library is in use by another program. Try again."));
-    if (!saved && refused)
-        setReport(cantHave);
-    return saved;
+    return {};
 }
 
 bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId)
 {
+    const QUuid itemUuid = requireItem(serviceId, itemId);
     const QUuid asset = QUuid::fromString(assetId);
-    const int index = indexOfItem(serviceId, itemId);
-    if (index < 0 || asset.isNull())
+    if (itemUuid.isNull() || asset.isNull())
         return false;
-    switch (m_open->items[index].kind) {
-    case ServiceItem::Kind::Media:
-        return applyToOpenItem(
-            index,
-            [&](Service &s, qsizetype i) {
-                if (s.items[i].kind != ServiceItem::Kind::Media)
-                    return false;
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind == ServiceItem::Kind::Media) {
                 s.items[i].ref = asset;
-                return true;
-            },
-            tr("The media wasn't relinked: the library is in use by another program. Try again."));
-    case ServiceItem::Kind::Song:
-    case ServiceItem::Kind::Text:
-        return setItemBackgroundAt(index, assetId);
-    default:
-        return false;
-    }
+                return QString();
+            }
+            if (canHaveBackground(s.items[i])) {
+                overrides::setBackground(s.items[i].overrides, asset);
+                return QString();
+            }
+            return tr("Nothing was changed: that item can't relink media.");
+        },
+        tr("The media wasn't relinked: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &itemId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    if (index < 0)
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
         return false;
-    switch (m_open->items[index].kind) {
-    case ServiceItem::Kind::Media:
-        return removeItemAt(index);
-    case ServiceItem::Kind::Song:
-    case ServiceItem::Kind::Text:
-        return setItemBackgroundAt(index, {});
-    default:
-        return false;
-    }
+    return applyToOpenItem(
+        itemUuid,
+        [](Service &s, qsizetype i) {
+            if (s.items[i].kind == ServiceItem::Kind::Media) {
+                s.items.removeAt(i);
+                return QString();
+            }
+            if (canHaveBackground(s.items[i])) {
+                overrides::setBackground(s.items[i].overrides, {});
+                return QString();
+            }
+            return tr("Nothing was changed: that item has no missing media of its own.");
+        },
+        tr("The missing media wasn't removed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::relinkServiceBackground(const QString &serviceId, const QString &assetId)
@@ -487,35 +479,25 @@ bool ServiceList::removeServiceBackground(const QString &serviceId)
     return setServiceBackground(serviceId, {});
 }
 
-bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)
+bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QString(Service &, qsizetype)> &edit,
+                                  const QString &busy)
 {
-    return applyToOpenItem(
-        index,
-        [&](Service &s, qsizetype i) {
-            edit(s.items[i]);
-            return true;
-        },
-        busy);
-}
-
-bool ServiceList::applyToOpenItem(int index, const std::function<bool(Service &, qsizetype)> &edit, const QString &busy)
-{
-    if (!m_open || index < 0 || index >= m_open->items.size())
+    if (!m_open || itemId.isNull())
         return false;
-    const QUuid itemId = m_open->items[index].id;
-    bool missing = false;
+    QString refusal;
     const bool saved = applyToOpen(
         [&](Service &s) {
             const qsizetype i = findItem(s.items, itemId);
             if (i < 0) {
-                missing = true;
+                refusal = tr("Nothing was changed: that item is no longer in the service.");
                 return false;
             }
-            return edit(s, i);
+            refusal = edit(s, i);
+            return refusal.isEmpty();
         },
         busy);
-    if (!saved && missing)
-        setReport(tr("Nothing was changed: that item is no longer in the service."));
+    if (!saved && !refusal.isEmpty())
+        setReport(refusal);
     return saved;
 }
 
@@ -600,17 +582,14 @@ bool ServiceList::insert(ServiceItem item, int at)
 
 bool ServiceList::removeItem(const QString &serviceId, const QString &itemId)
 {
-    const int index = indexOfItem(serviceId, itemId);
-    return index >= 0 && removeItemAt(index);
-}
-
-bool ServiceList::removeItemAt(int index)
-{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
     return applyToOpenItem(
-        index,
+        itemUuid,
         [](Service &s, qsizetype i) {
             s.items.removeAt(i);
-            return true;
+            return QString();
         },
         tr("The item wasn't removed: the library is in use by another program. Try again."));
 }
@@ -623,17 +602,18 @@ bool ServiceList::moveItem(int from, int to)
     if (from < 0 || from >= n || to < 0 || to >= n || from == to)
         return false;
     // By id in the service as stored: another program may have changed it since it opened.
+    const QUuid itemId = m_open->items[from].id;
     const QUuid targetId = m_open->items[to].id;
     const bool afterTarget = to > from;
     return applyToOpenItem(
-        from,
+        itemId,
         [&](Service &s, qsizetype src) {
             qsizetype dst = insertionIndex(s.items, targetId, afterTarget, to);
             if (src < dst)
                 --dst;
             const ServiceItem moved = s.items.takeAt(src);
             s.items.insert(dst, moved);
-            return true;
+            return QString();
         },
         tr("The item wasn't moved: the library is in use by another program. Try again."));
 }
