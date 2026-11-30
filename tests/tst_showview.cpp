@@ -101,6 +101,14 @@ private slots:
         QTRY_VERIFY(serviceTile(window, 3, 0)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 1)->property("isNext").toBool());
         QVERIFY(!serviceTile(window, 1, 2)->property("isCurrent").toBool());
+
+        // The arrows step slides too, though the click gave the list focus.
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 2);
     }
 
     void collapsingAHeaderHidesItsTiles()
