@@ -2122,6 +2122,44 @@ private slots:
         QVERIFY(m_services->services().isEmpty());
     }
 
+    // #133 review: a reader holding a shared lock must also fail removeService at once and
+    // report busy through busyReport (not wait for busy_timeout and surface raw driver text).
+    void removingAServiceWhileAReaderHoldsASharedLockFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        {
+            QSqlQuery mode(m_songs->library()->database());
+            QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+            QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
+            mode.finish();
+
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QSqlQuery reader(other.database());
+            QVERIFY(reader.exec("BEGIN"));
+            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->removeService(service));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_services->report(),
+                     QStringLiteral("The service wasn't deleted: the library is in use by another program. Try again."));
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->openId(), service);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
+
+            reader.finish();
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->removeService(service));
+        QVERIFY(m_services->openId().isEmpty());
+        QVERIFY(m_services->services().isEmpty());
+    }
+
     // Thermo: a drop below the last row appends, even after another program appended.
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {

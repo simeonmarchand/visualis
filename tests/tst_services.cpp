@@ -330,7 +330,7 @@ private slots:
         QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
     }
 
-    // #133: ServiceStore::remove runs in a NowOrBusy transaction and never waits on a lock.
+    // #133: ServiceStore::remove uses Library::writeNow and never waits on a lock.
     void removeDoesNotWaitForALockHeldElsewhere()
     {
         Service s;
@@ -354,6 +354,44 @@ private slots:
         QVERIFY(!m_services->load(s.id).has_value());
         const ServiceStore::Result gone = m_services->remove(s.id);
         QVERIFY(!gone.ok && !gone.busy);
+        QSqlQuery timeout(m_library->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
+    // #133 review: a reader holding a shared lock (in rollback journal mode) lets BEGIN IMMEDIATE
+    // acquire a reserved lock, so wrapping DELETE in a NowOrBusy transaction waits out the busy
+    // timeout at commit instead of failing fast with busy = true.
+    void removeDoesNotWaitForAReaderHoldingASharedLock()
+    {
+        Service s;
+        s.title = "Sunday";
+        s.items = {item(Kind::Header, "Welcome")};
+        QVERIFY(m_services->save(s).ok);
+        {
+            QSqlQuery mode(m_library->database());
+            QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+            QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
+            mode.finish();
+
+            OtherProgram other(m_library->folder());
+            QSqlQuery reader(other.database());
+            QVERIFY(reader.exec("BEGIN"));
+            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+
+            QElapsedTimer took;
+            took.start();
+            const ServiceStore::Result r = m_services->remove(s.id);
+            QVERIFY(!r.ok);
+            QVERIFY2(r.busy, qPrintable(r.error));
+            QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+            QVERIFY(m_services->load(s.id).has_value());
+
+            reader.finish();
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->remove(s.id).ok);
+        QVERIFY(!m_services->load(s.id).has_value());
         QSqlQuery timeout(m_library->database());
         QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
         QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);

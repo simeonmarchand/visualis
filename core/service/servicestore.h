@@ -58,8 +58,8 @@ public:
     // A song item whose song is no longer in the library comes back as a placeholder with
     // its title, so a service never points at nothing.
     std::optional<Service> load(const QUuid &id) const;
-    // Deletes the service and its items in a NowOrBusy transaction. Not ok if the library is
-    // busy (`busy` set) or if there was no such service.
+    // Deletes the service and its cascaded items with Library::writeNow so it never waits
+    // on a lock. Not ok if the library is busy (`busy` set) or if there was no such service.
     Result remove(const QUuid &id);
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
