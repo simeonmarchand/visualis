@@ -294,6 +294,40 @@ private slots:
         QVERIFY2(garbled.problem.contains("\"not-an-id\" isn't a template id"), qPrintable(garbled.problem));
     }
 
+    // A stage template that would draw nothing (all its regions removed, a newer version's
+    // sources, or sources LiveState doesn't carry yet) would black out the stage.
+    void aStageTemplateWithNothingToDrawFallsBack_data()
+    {
+        QTest::addColumn<QList<RegionSource>>("sources");
+        QTest::newRow("no regions") << QList<RegionSource>{};
+        QTest::newRow("only an unknown source") << QList<RegionSource>{RegionSource::Unknown};
+        QTest::newRow("only notes and message") << QList<RegionSource>{RegionSource::Notes, RegionSource::Message};
+    }
+    void aStageTemplateWithNothingToDrawFallsBack()
+    {
+        QFETCH(QList<RegionSource>, sources);
+        Template t;
+        t.id = QUuid::createUuid();
+        t.name = "Empty";
+        t.kind = TemplateKind::Stage;
+        for (RegionSource source : sources) {
+            TextRegion r{QString::number(t.regions.size()), {}, RegionStyle{}, {}};
+            r.source = source;
+            t.regions << r;
+        }
+        const TemplateChoice choice = chooseStageTemplate(templateSet({t}), t.id.toString());
+        QCOMPARE(choice.tmpl, builtInStageTemplate());
+        QVERIFY2(choice.problem.contains("\"Empty\" has nothing this version can draw"), qPrintable(choice.problem));
+
+        // One region it can draw is enough; the rest draw nothing.
+        TextRegion clock{"clock", {}, RegionStyle{}, {}};
+        clock.source = RegionSource::Clock;
+        t.regions << clock;
+        const TemplateChoice drawable = chooseStageTemplate(templateSet({t}), t.id.toString());
+        QCOMPARE(drawable.tmpl, t);
+        QVERIFY(drawable.problem.isEmpty());
+    }
+
     void badValuesFallBackAndAreReported()
     {
         const QJsonObject bad{

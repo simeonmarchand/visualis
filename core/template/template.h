@@ -190,7 +190,8 @@ struct TemplateChoice {
 };
 // The template a stage output whose saved choice is `saved` draws (#140): "" is the built-in
 // Default. A choice that isn't an id, isn't in `templates`, or isn't a stage template draws
-// Default too, with `problem` saying why. Never nothing, so a bad setting can't blank the stage.
+// Default too, with `problem` saying why, as does one with no region this version can draw.
+// Never nothing, so a bad setting can't blank the stage.
 TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &saved);
 
 // Overrides (ServiceItem::overrides, Group::slideOverrides): the format, and the only code

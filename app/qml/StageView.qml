@@ -14,7 +14,8 @@ Item {
     property string clockText
 
     // What `source` shows now. Notes and the message line aren't in LiveState yet (plan 3.3),
-    // and a source this version doesn't know shows nothing.
+    // and a source this version doesn't know shows nothing. Keep in step with stageDraws() in
+    // core/template/template.cpp, which falls back to Default when a template draws nothing.
     function textFor(source: string): string {
         switch (source) {
         case "current_slide":

@@ -10,6 +10,25 @@ namespace {
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
 
+// What StageView draws from LiveState. Notes and the message line aren't in LiveState yet
+// (plan 3.3), so a region showing them draws nothing for now, like an unknown source.
+bool stageDraws(RegionSource source)
+{
+    switch (source) {
+    case RegionSource::CurrentSlide:
+    case RegionSource::NextSlide:
+    case RegionSource::ItemTitle:
+    case RegionSource::GroupName:
+    case RegionSource::Clock:
+        return true;
+    case RegionSource::Notes:
+    case RegionSource::Message:
+    case RegionSource::Unknown:
+        break;
+    }
+    return false;
+}
+
 } // namespace
 
 int RegionStyle::horizontalAlignment() const
@@ -210,6 +229,9 @@ TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &
         return fallBack(QStringLiteral("isn't in the library"));
     if (found->kind != TemplateKind::Stage)
         return fallBack(QStringLiteral("\"%1\" isn't a stage template").arg(found->name));
+    if (std::none_of(found->regions.cbegin(), found->regions.cend(),
+                     [](const TextRegion &r) { return stageDraws(r.source); }))
+        return fallBack(QStringLiteral("\"%1\" has nothing this version can draw").arg(found->name));
     return {*found, {}};
 }
 
