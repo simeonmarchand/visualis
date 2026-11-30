@@ -58,7 +58,9 @@ public:
     // A song item whose song is no longer in the library comes back as a placeholder with
     // its title, so a service never points at nothing.
     std::optional<Service> load(const QUuid &id) const;
-    bool remove(const QUuid &id);
+    // Deletes the service and its items in a NowOrBusy transaction. Not ok if the library is
+    // busy (`busy` set) or if there was no such service.
+    Result remove(const QUuid &id);
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
     // The service imported from this Planning Center plan, if any (the first, if several).

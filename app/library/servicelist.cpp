@@ -231,9 +231,13 @@ bool ServiceList::removeService(const QString &serviceId)
 {
     if (!isOpen(serviceId))
         return false;
-    const QUuid uuid = m_open->id;
-    if (!m_store || !m_store->remove(uuid))
+    if (!m_store)
         return false;
+    const QUuid uuid = m_open->id;
+    if (const ServiceStore::Result r = m_store->remove(uuid); !r.ok) {
+        setReport(r.busy ? busyReport(tr("The service wasn't deleted")) : r.error);
+        return false;
+    }
     m_open.reset();
     m_liveItems.clear();
     m_problems.clear();

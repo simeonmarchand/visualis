@@ -287,12 +287,21 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     return s;
 }
 
-bool ServiceStore::remove(const QUuid &id)
+ServiceStore::Result ServiceStore::remove(const QUuid &id)
 {
+    Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+    if (!tx.ok())
+        return {false, tx.error(), tx.busy()};
     QSqlQuery q(m_library.database());
     q.prepare("DELETE FROM service WHERE id = ?");
     q.addBindValue(key(id));
-    return q.exec() && q.numRowsAffected() > 0;
+    if (!q.exec())
+        return {false, q.lastError().text()};
+    if (q.numRowsAffected() == 0)
+        return {false, QStringLiteral("That service is no longer in the library.")};
+    if (const QString err = tx.commit(); !err.isEmpty())
+        return {false, err};
+    return {};
 }
 
 QList<ServiceSummary> ServiceStore::list() const
