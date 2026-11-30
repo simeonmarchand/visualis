@@ -125,6 +125,25 @@ bool LiveState::goToItem(int n, int slide)
     return true;
 }
 
+bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
+                                const QUuid &defaultBackground, int n, int slide)
+{
+    if (n < 0 || n >= items.size())
+        return false;
+    const int count = int(items[n].slides.size());
+    if (slide == -1)
+        slide = count - 1;
+    if (slide < 0 || slide >= count)
+        return false;
+    m_serviceId = id;
+    m_items = items;
+    if (defaultBackground != m_serviceDefault)
+        m_failedDefault = QUuid();
+    m_serviceDefault = defaultBackground;
+    showItem(n, slide);
+    return true;
+}
+
 void LiveState::showItem(int n, int slide)
 {
     enterItem(m_items[n], slide);

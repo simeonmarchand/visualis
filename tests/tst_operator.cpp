@@ -387,7 +387,7 @@ private slots:
         QVERIFY(!m_services->createService("  "));
         QVERIFY(m_services->createService("Sunday AM"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
-        QCOMPARE(m_live->serviceIdString(), m_services->openId());
+        QVERIFY(m_live->serviceIdString().isEmpty());   // opening only views it (#163)
         QVERIFY(m_services->createService("Christmas Eve"));
         QVERIFY(m_services->renameService(m_services->openId(), "Christmas Eve 2026"));
         QCOMPARE(titles(m_services->services()), (QStringList{"Christmas Eve 2026", "Sunday AM"}));
@@ -510,7 +510,7 @@ private slots:
         QVERIFY2(saved.ok, qPrintable(saved.error));
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(ids[0]));
-        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(m_services->goLive(0, 1));
         auto mainFont = [this] { return m_live->content().regions.value("main").style.fontFamily; };
         QCOMPARE(mainFont(), QStringLiteral("Avenir"));
 
@@ -565,7 +565,7 @@ private slots:
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         QQuickWindow *window = loadOperatorWindow();
-        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(m_services->goLive(0, 1));
         const QString shown = m_live->currentText();
 
         QVERIFY(m_songs->removeSong(ids[0]));
@@ -575,7 +575,7 @@ private slots:
         QVERIFY(banner);
         QTRY_VERIFY(banner->isVisible());
 
-        QVERIFY(m_live->goToItem(1, 0));
+        QVERIFY(m_services->goLive(1, 0));
         QTRY_VERIFY(!banner->isVisible());
     }
 
@@ -609,7 +609,7 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("built-in"));
         QVERIFY(m_services->addSong(ids[0]));
-        QVERIFY(m_live->goToItem(0, 0));
+        QVERIFY(m_services->goLive(0, 0));
         QCOMPARE(m_live->content().regions.value("main").style.fontFamily,
                  builtInLyricsTemplate().regions[0].style.fontFamily);
         QVERIFY(m_services->items()[0].toMap()["warnings"].toString().contains("built-in"));
@@ -685,7 +685,7 @@ private slots:
         QVERIFY(m_services->setItemTemplate(service, itemId(0), tid));
         QCOMPARE(m_services->items()[0].toMap()["templateId"].toString(), tid);
         QCOMPARE(m_services->items()[1].toMap()["templateId"].toString(), QString());
-        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(m_services->goLive(0, 1));
         QCOMPARE(m_live->content().regions.value("main").style.color, QStringLiteral("#ff0000"));
         // Saved with the service; the song itself keeps its own template.
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
@@ -760,10 +760,10 @@ private slots:
         QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(own));
         QCOMPARE(stored.defaultBackground, QUuid::fromString(fallback));
 
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->backgroundId(), own);
         QVERIFY(m_live->pickBackground(""));
-        QVERIFY(m_live->goToItem(1));
+        QVERIFY(m_services->goLive(1));
         QCOMPARE(m_live->backgroundId(), fallback);   // the default fills the empty layer
 
         QVERIFY(m_services->setItemBackground(service, itemId(0), ""));
@@ -1477,7 +1477,7 @@ private slots:
         dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
         QTRY_COMPARE(titles(m_services->items()), (QStringList{"Song 1", "Song 2", "Countdown", "Offering", "Song 3", "Song 4"}));
         QCOMPARE(m_services->items()[2].toMap()["kind"].toString(), QStringLiteral("media"));
-        QVERIFY(m_live->goToItem(2));
+        QVERIFY(m_services->goLive(2));
         QCOMPARE(m_live->backgroundId(), asset);
     }
 

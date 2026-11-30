@@ -123,7 +123,7 @@ Window {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
         enabled: root.liveKeysEnabled && ServiceList.inGrid
-        onActivated: Commands.run("goto_item", ServiceList.selectedIndex)
+        onActivated: ServiceList.goLive(ServiceList.selectedIndex)
     }
     Shortcut {
         sequence: "Alt+Up"

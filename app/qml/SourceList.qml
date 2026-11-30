@@ -12,11 +12,9 @@ Rectangle {
     color: Theme.bgPanel
 
     property int libraryTab: 0        // 0 = Songs, 1 = Media
-    // The service whose item is on screen. Stopgap until #156's ServiceList.liveServiceId:
-    // the open service while one of its items is live.
-    readonly property string liveServiceId: LiveState.itemId !== ""
-                                            && ServiceList.items.some(i => i.id === LiveState.itemId)
-                                            ? ServiceList.openId : ""
+    // The service whose item is on screen (#163): stays on the live service while another
+    // is viewed.
+    readonly property string liveServiceId: LiveState.liveServiceId
 
     signal serviceMenuRequested(string serviceId)
     signal newServiceRequested()

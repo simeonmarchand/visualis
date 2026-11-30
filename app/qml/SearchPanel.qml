@@ -90,10 +90,10 @@ Popup {
             songEditRequested(row.data.id)
             break
         case "services":
-            openService(row.data.id)
+            ServiceList.openService(row.data.id)
             break
         case "items":
-            if (row.data.serviceId === ServiceList.openId || openService(row.data.serviceId))
+            if (row.data.serviceId === ServiceList.openId || ServiceList.openService(row.data.serviceId))
                 ServiceList.select(openItemIndex(row.data))
             break
         }
@@ -116,7 +116,7 @@ Popup {
     }
 
     // Show mode, then live from the first slide, the way a click on that slide in Show
-    // takes it: a library song through SongLibrary, a service item through goto_item.
+    // takes it: a library song through SongLibrary, a service item through ServiceList.
     function show(row: var) {
         leaveRequested()
         showRequested()
@@ -127,7 +127,7 @@ Popup {
         } else if (canShow(row)) {
             const index = openItemIndex(row.data)
             ServiceList.select(index)
-            Commands.run("goto_item", [index, 0])
+            ServiceList.goLive(index, 0)
         }
     }
 
@@ -138,11 +138,6 @@ Popup {
             ServiceList.addSong(row.data.id)
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
-    }
-
-    // Every Open of a service comes through here (#163 will make opening only view it).
-    function openService(serviceId: string): bool {
-        return ServiceList.openService(serviceId)
     }
 
     // Up while the field is typed in and has something to search for.

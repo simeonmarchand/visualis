@@ -23,11 +23,12 @@ ListView {
     signal editRequested(string songId)
 
     // The live slide, when its item is in the open service; -1 otherwise.
-    readonly property int liveItem: LiveState.itemIndex
+    readonly property bool isLiveService: ServiceList.openId !== "" && LiveState.serviceId === ServiceList.openId
+    readonly property int liveItem: isLiveService ? LiveState.itemIndex : -1
     readonly property int liveSlide: liveItem >= 0 ? LiveState.slideIndex : -1
     // Where Next goes: the NEXT mark.
-    readonly property int nextItem: LiveState.nextItemIndex
-    readonly property int nextSlide: LiveState.nextSlideIndex
+    readonly property int nextItem: isLiveService ? LiveState.nextItemIndex : -1
+    readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: 220
@@ -81,7 +82,7 @@ ListView {
         if (itemIndex === liveItem)
             Commands.run("goto_slide", slide)
         else
-            Commands.run("goto_item", [itemIndex, slide])
+            ServiceList.goLive(itemIndex, slide)
     }
 
     model: ServiceGridModel {
@@ -138,8 +139,8 @@ ListView {
                             groupLabel: slideData ? slideData.groupLabel : ""
                             groupColor: slideData ? slideData.groupColor : ""
                             slideNumber: slide + 1
-                            isCurrent: slideRow.itemIndex === list.liveItem && slide === list.liveSlide
-                            isNext: slideRow.itemIndex === list.nextItem && slide === list.nextSlide
+                            isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
+                            isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                         }
                     }
