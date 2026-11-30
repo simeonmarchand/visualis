@@ -186,6 +186,15 @@ bool ServiceList::createService(const QString &title)
 
 bool ServiceList::openService(const QString &id)
 {
+    QString warning;
+    const bool opened = open(id, &warning);
+    if (!warning.isEmpty())
+        setReport(warning);
+    return opened;
+}
+
+bool ServiceList::open(const QString &id, QString *warning)
+{
     if (!m_store || id.isEmpty())
         return false;
     std::optional<Service> s = m_store->load(QUuid::fromString(id));
@@ -196,12 +205,12 @@ bool ServiceList::openService(const QString &id)
     m_inGrid = false;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
         !saved.ok()) {
-        setReport(saved.busy()
+        *warning = saved.busy()
                       ? tr("Opened \"%1\", but it won't reopen next time: "
                            "the library is in use by another program.")
                             .arg(m_open->title)
                       : tr("Opened \"%1\", but it won't reopen next time: %2")
-                            .arg(m_open->title, saved.error));
+                            .arg(m_open->title, saved.error);
     }
     rebuild();
     startPreflight();
@@ -852,11 +861,15 @@ void ServiceList::importServices(const QUrl &folder)
         last = braceless(r.service->id);
     }
     lines.prepend(QStringLiteral("Imported %1 services.").arg(imported));
-    setReport(lines.join('\n'));
     if (imported > 0)
         emit servicesChanged();
+    // The opening warning goes after the summary instead of replacing it.
+    QString warning;
     if (!last.isEmpty())
-        openService(last);
+        open(last, &warning);
+    if (!warning.isEmpty())
+        lines << warning;
+    setReport(lines.join('\n'));
 }
 
 QString ServiceList::openId() const

@@ -206,6 +206,8 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void setReport(const QString &report);
+    // Opens a service; `warning` gets what the caller should tell the operator, if anything.
+    bool open(const QString &id, QString *warning);
 
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;

@@ -2351,6 +2351,45 @@ private slots:
         QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_service_import"));
     }
 
+    // #133 review: when the import opens the last service and can't save the resume setting, the
+    // report keeps the import summary (count and refused files) and adds the warning after it.
+    void importingServicesKeepsTheSummaryWhenTheResumeSettingFails()
+    {
+        QDir folder(m_dir.filePath(QStringLiteral("exports-setting-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        const auto writeService = [&](const QString &name, const QString &title) {
+            Service s;
+            s.id = QUuid::createUuid();
+            s.title = title;
+            QFile f(folder.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(serviceToJson(s));
+        };
+        writeService("01-first.visualis-service.json", "First");
+        writeService("02-second.visualis-service.json", "Second");
+        writeService("03-third.visualis-service.json", "Third");
+
+        // The first file saves; the others are refused; so is the resume setting.
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_later_services BEFORE INSERT ON service "
+                             "WHEN NEW.title <> 'First' BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_setting BEFORE INSERT ON setting "
+                             "BEGIN SELECT RAISE(ABORT, 'setting refused'); END"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+        QSignalSpy reported(m_services, &ServiceList::reportChanged);
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Imported 1 services.")), qPrintable(report));
+        QVERIFY2(report.contains("02-second.visualis-service.json"), qPrintable(report));
+        QVERIFY2(report.contains("03-third.visualis-service.json"), qPrintable(report));
+        QVERIFY2(report.contains("Opened \"First\", but it won't reopen next time"), qPrintable(report));
+        QVERIFY2(report.indexOf("03-third") < report.indexOf("won't reopen"), qPrintable(report));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("First"));
+        QCOMPARE(reported.count(), 1);
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_later_services"));
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_setting"));
+    }
+
     // #133: opening a service writes the last-open setting without waiting on a lock, leaves the
     // service open when that write fails, logs a warning, and tells the operator via the report.
     void openingAServiceWhileTheLibraryIsBusyDoesNotWait()
