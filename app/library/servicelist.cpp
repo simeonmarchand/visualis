@@ -108,11 +108,11 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
-        connect(m_songs, &SongLibrary::templatesChanged, this, &ServiceList::refresh);
+        connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
         connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
-            if (m_open)
-                refresh();
+            if (m_open || (m_live && !m_live->serviceId().isNull()))
+                refresh(true);
         });
     }
     if (m_live)
@@ -147,6 +147,8 @@ void ServiceList::libraryChanged()
     m_problems.clear();
     m_selected = -1;
     m_libraryShown = false;
+    if (m_live && !m_live->serviceId().isNull())
+        m_live->clearService();
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_store = library ? std::make_unique<ServiceStore>(*library) : nullptr;
     emit servicesChanged();
@@ -216,7 +218,7 @@ bool ServiceList::open(const QString &id, QString *warning)
     startPreflight();
     // Opening the service that's live (again, or after a recovery) shows the live item, and
     // Show scrolls to its slide now the rows are there.
-    if (m_live && m_live->itemIndex() >= 0)
+    if (m_live && m_live->serviceId() == m_open->id && m_live->itemIndex() >= 0)
         select(m_live->itemIndex());
     return true;
 }
@@ -224,7 +226,10 @@ bool ServiceList::open(const QString &id, QString *warning)
 bool ServiceList::openAdded(const QString &id)
 {
     emit servicesChanged();
-    return openService(id);
+    const bool opened = openService(id);
+    if (opened && m_live && m_open && m_live->serviceId() == m_open->id)
+        syncLiveService();
+    return opened;
 }
 
 bool ServiceList::renameService(const QString &serviceId, const QString &title)
@@ -647,7 +652,7 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
             break;
         }
     }
-    refresh();
+    refresh(/*syncOtherLive=*/false);
     return true;
 }
 
@@ -723,6 +728,34 @@ void ServiceList::select(int index)
     emit itemPicked(m_selected);
 }
 
+bool ServiceList::goLive(int index, int slide)
+{
+    if (!m_open || !m_live || index < 0 || index >= m_liveItems.size())
+        return false;
+    const int count = int(m_liveItems[index].slides.size());
+    const int targetSlide = slide == -1 ? count - 1 : slide;
+    if (targetSlide < 0 || targetSlide >= count)
+        return false;
+    if (m_live->serviceId() != m_open->id)
+        m_live->setService(m_open->id, m_liveItems, m_open->defaultBackground);
+    return m_live->goToItem(index, slide);
+}
+
+void ServiceList::syncLiveService()
+{
+    if (!m_live)
+        return;
+    const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
+    if (liveId.isNull())
+        return;
+    if (m_open && m_open->id == liveId) {
+        m_live->setService(m_open->id, m_liveItems, m_open->defaultBackground);
+    } else if (m_store) {
+        if (const std::optional<Service> s = m_store->load(liveId))
+            m_live->setService(s->id, buildLiveItems(*s), s->defaultBackground);
+    }
+}
+
 void ServiceList::setSelection(int index)
 {
     m_selected = m_open && index >= 0 && index < m_open->items.size() ? index : -1;
@@ -738,11 +771,26 @@ void ServiceList::showLibrarySong()
     emit selectionChanged();
 }
 
-void ServiceList::refresh()
+void ServiceList::refresh(bool syncOtherLive)
 {
-    rebuild();
-    if (m_preflight)
-        m_preflight->verifyNew(serviceAssets());
+    if (m_open) {
+        rebuild();
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());
+    }
+    if (m_live && (syncOtherLive || (m_open && m_live->serviceId() == m_open->id)))
+        syncLiveService();
+}
+
+QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
+{
+    QList<LiveItem> built;
+    const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
+    for (const ServiceItem &item : std::as_const(service.items)) {
+        const bool isSong = item.kind == ServiceItem::Kind::Song;
+        built << liveItem(item, isSong && m_songs ? m_songs->loadSong(item.ref) : std::nullopt, templates);
+    }
+    return built;
 }
 
 QList<QUuid> ServiceList::serviceAssets() const
@@ -795,8 +843,6 @@ void ServiceList::rebuild()
     }
     m_loggedWarnings = logged;
     updateItemProblems();
-    if (m_live)
-        m_live->setService(m_open ? m_open->id : QUuid(), m_liveItems, m_open ? m_open->defaultBackground : QUuid());
     announceService();
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
