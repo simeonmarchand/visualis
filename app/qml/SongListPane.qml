@@ -8,16 +8,51 @@ import Visualis.Ui
 // The library's songs with search, plus ways to get songs in.
 ColumnLayout {
     id: pane
-    spacing: 8
+    spacing: Theme.sm
 
     readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
 
-    TextField {
-        objectName: "songSearch"
+    component DarkMenuItem: MenuItem {
+        id: menuItem
+        implicitWidth: 230
+        implicitHeight: 28
+        leftPadding: Theme.sm + 2
+        rightPadding: Theme.sm + 2
+        topPadding: 0
+        bottomPadding: 0
+        font: Theme.fontBody
+        opacity: enabled ? 1.0 : 0.45
+
+        contentItem: Text {
+            text: menuItem.text
+            font: menuItem.font
+            color: menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
+        }
+    }
+
+    Item {
         Layout.fillWidth: true
-        placeholderText: "Search songs"
-        text: SongLibrary.search
-        onTextEdited: SongLibrary.search = text
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.topMargin: Theme.sm
+        implicitHeight: searchField.implicitHeight
+
+        VSearchField {
+            id: searchField
+            objectName: "songSearch"
+            anchors.fill: parent
+            placeholderText: "Search songs"
+            text: SongLibrary.search
+            onTextEdited: SongLibrary.search = text
+            onCleared: SongLibrary.search = ""
+        }
     }
 
     ListView {
@@ -26,72 +61,162 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
         model: SongLibrary.songs
+        ScrollBar.vertical: VScrollBar {}
+
         delegate: ItemDelegate {
+            id: row
             required property var modelData
-            width: ListView.view.width
-            text: modelData.title
-            highlighted: modelData.id === SongLibrary.selectedId
+            readonly property bool isSelected: modelData.id === SongLibrary.selectedId
+
+            width: list.width
+            height: 31
+            padding: 0
+            hoverEnabled: true
+            highlighted: isSelected
             // Doesn't take focus, so keys keep reaching the operator controls (#24).
             focusPolicy: Qt.NoFocus
+
             onClicked: {
                 pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                SongLibrary.select(modelData.id)
+                SongLibrary.select(row.modelData.id)
                 ServiceList.showLibrarySong()
+            }
+
+            contentItem: RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.md + 4
+                anchors.rightMargin: Theme.md + 4
+                spacing: Theme.sm
+
+                VIcon {
+                    name: "music"
+                    size: 14
+                    color: row.isSelected ? Theme.accent : (row.hovered ? Theme.textSecondary : Theme.textTertiary)
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: row.modelData.title
+                    font: row.isSelected ? Theme.fontBodyMedium : Theme.fontBody
+                    color: row.isSelected || row.hovered ? Theme.textPrimary : Theme.textSecondary
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            background: Item {
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.sm
+                    anchors.rightMargin: Theme.sm
+                    anchors.topMargin: 1
+                    anchors.bottomMargin: 1
+                    radius: Theme.radiusSm
+                    color: row.isSelected ? Theme.accentMuted
+                         : (row.down ? Theme.bgSurfacePressed
+                         : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Theme.easingType
+                        }
+                    }
+                }
             }
         }
 
-        Label {
+        ColumnLayout {
             anchors.centerIn: parent
-            width: parent.width - 24
+            width: Math.max(0, parent.width - Theme.xl)
             visible: list.count === 0
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            color: "#8b8f96"
-            text: SongLibrary.search !== "" ? "No songs match."
-                                            : "No songs yet. Paste lyrics or import from ProPresenter."
+            spacing: Theme.xs + 2
+
+            VIcon {
+                Layout.alignment: Qt.AlignHCenter
+                name: SongLibrary.search !== "" ? "search" : "music"
+                size: 22
+                color: Theme.textTertiary
+            }
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                font: Theme.fontCaption
+                color: Theme.textSecondary
+                text: SongLibrary.search !== "" ? "No songs match."
+                                                : "No songs yet. Paste lyrics or import from ProPresenter."
+            }
         }
     }
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.bottomMargin: reportBox.visible ? 0 : Theme.sm
+        spacing: Theme.xs + 2
 
-        Button {
+        VButton {
+            Layout.fillWidth: true
             text: "New song…"
+            iconName: "plus"
+            variant: "secondary"
+            compact: true
             focusPolicy: Qt.NoFocus
             enabled: SongLibrary.error === ""
             onClicked: pasteDialog.open()
         }
-        Button {
+        VButton {
             id: importButton
+            Layout.fillWidth: true
             text: "Import…"
+            iconName: "folder"
+            variant: "secondary"
+            compact: true
             focusPolicy: Qt.NoFocus
             enabled: SongLibrary.error === "" && !SongLibrary.importing
-            onClicked: importMenu.popup(importButton, 0, importButton.height)
+            onClicked: importMenu.popup(importButton, 0, importButton.height + 2)
         }
     }
 
     // A summary only: an import can report hundreds of lines, and the pane is narrow. The
     // full report is behind Details.
-    Label {
-        objectName: "libraryReport"
+    ColumnLayout {
+        id: reportBox
         Layout.fillWidth: true
-        visible: text !== ""
-        text: SongLibrary.importing ? SongLibrary.importProgress : SongLibrary.reportSummary
-        wrapMode: Text.WordWrap
-        maximumLineCount: 10   // long lines wrap; this keeps even those bounded
-        elide: Text.ElideRight
-        color: "#8b8f96"
-    }
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.bottomMargin: Theme.sm
+        spacing: Theme.xs
+        visible: reportLabel.text !== ""
 
-    Button {
-        objectName: "libraryReportDetails"
-        text: "Details…"
-        flat: true
-        focusPolicy: Qt.NoFocus
-        visible: !SongLibrary.importing && SongLibrary.report !== SongLibrary.reportSummary
-        onClicked: reportDialog.open()
+        Label {
+            id: reportLabel
+            objectName: "libraryReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: SongLibrary.importing ? SongLibrary.importProgress : SongLibrary.reportSummary
+            wrapMode: Text.WordWrap
+            maximumLineCount: 10   // long lines wrap; this keeps even those bounded
+            elide: Text.ElideRight
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+        }
+
+        VButton {
+            objectName: "libraryReportDetails"
+            text: "Details…"
+            variant: "ghost"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            visible: !SongLibrary.importing && SongLibrary.report !== SongLibrary.reportSummary
+            onClicked: reportDialog.open()
+        }
     }
 
     ImportReportDialog {
@@ -101,8 +226,18 @@ ColumnLayout {
 
     Menu {
         id: importMenu
-        MenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
-        MenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+        padding: Theme.xs
+
+        background: Rectangle {
+            implicitWidth: 240
+            radius: Theme.radiusMd
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
+        }
+
+        DarkMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
+        DarkMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
     }
 
     FolderDialog {
