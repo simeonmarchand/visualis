@@ -241,6 +241,74 @@ private slots:
         QVERIFY(item(window, "showView")->property("showsService").toBool());
     }
 
+    // #163: opening service B from search (by clicking a result, or pressing Return) while
+    // service A is live must not change A's content, background, or what Next does.
+    void openingAnotherServiceFromSearchKeepsLiveContentBackgroundAndNext_data()
+    {
+        QTest::addColumn<bool>("useReturn");
+        QTest::newRow("click") << false;
+        QTest::newRow("return") << true;
+    }
+
+    void openingAnotherServiceFromSearchKeepsLiveContentBackgroundAndNext()
+    {
+        QFETCH(bool, useReturn);
+        const QStringList songs = makeSongs({"Song One", "Song Two", "Song Three"});
+        const QString eveningBg = importImage("Sunrise");
+
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        QVERIFY(m_services->addSong(songs[2]));
+        QVERIFY(m_services->setServiceBackground(evening, eveningBg));
+
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addSong(songs[1]));
+
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0, 0));
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        const QString liveText = m_live->currentText();
+
+        QQuickItem *field = searchFor(window, "evening");
+        QQuickItem *row = item(window, "searchService0");
+        if (useReturn)
+            QTest::keyClick(window, Qt::Key_Return);
+        else
+            click(window, row);
+
+        QCOMPARE(m_services->openId(), evening);
+        QVERIFY(!field->hasActiveFocus());
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->currentText(), liveText);
+        QCOMPARE(m_live->backgroundId(), QString());
+
+        // Advance within Sunday's first song: Evening's default background must not appear.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->backgroundId(), QString());
+
+        // From Sunday's Song One's last slide, Next continues into Sunday's Song Two.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song Two"));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(m_services->openId(), evening);
+    }
+
 private:
     QQuickWindow *activeOperatorWindow()
     {
@@ -267,8 +335,8 @@ private:
         return text ? text->property("text").toString() : QString();
     }
 
-    // Imports a one-colour image as `title`.png.
-    void importImage(const QString &title)
+    // Imports a one-colour image as `title`.png and returns its asset id.
+    QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QTemporaryDir in;
@@ -280,6 +348,10 @@ private:
         QSignalSpy finished(media, &MediaLibrary::importFinished);
         if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
             qFatal("the test image didn't import");
+        for (const QVariant &a : media->assets())
+            if (a.toMap().value("name").toString() == title + ".png")
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(title));
     }
 
     // Cmd+F and `text` typed into the toolbar search.

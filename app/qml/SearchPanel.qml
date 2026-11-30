@@ -116,7 +116,7 @@ Popup {
     }
 
     // Show mode, then live from the first slide, the way a click on that slide in Show
-    // takes it: a library song through SongLibrary, a service item through goto_item.
+    // takes it: a library song through SongLibrary, a service item through ServiceList.
     function show(row: var) {
         leaveRequested()
         showRequested()
@@ -127,7 +127,7 @@ Popup {
         } else if (canShow(row)) {
             const index = openItemIndex(row.data)
             ServiceList.select(index)
-            Commands.run("goto_item", [index, 0])
+            ServiceList.goLive(index, 0)
         }
     }
 
@@ -140,7 +140,7 @@ Popup {
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
     }
 
-    // Every Open of a service comes through here (#163 will make opening only view it).
+    // Opening a service only views it (#163); what's live stays untouched.
     function openService(serviceId: string): bool {
         return ServiceList.openService(serviceId)
     }
