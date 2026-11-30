@@ -10,6 +10,9 @@ ColumnLayout {
     id: settings
     spacing: Theme.md
 
+    // When hosted inside Main.qml, Main surfaces display and background alerts in the
+    // always-visible top safety banner strip so collapsing the right rail never hides them.
+    property bool showInlineAlerts: true
     readonly property bool dialogOpen: backgroundPicker.visible || pcoDialog.visible || planPicker.visible
 
     signal templatesRequested()
@@ -160,9 +163,11 @@ ColumnLayout {
 
         popup: Popup {
             id: popupBox
+            x: Math.min(0, combo.width - width)
             y: combo.height + 2
-            width: Math.max(combo.width, 180)
+            width: Math.max(combo.width, 140)
             implicitHeight: Math.min(260, popupList.contentHeight + topPadding + bottomPadding)
+            margins: Theme.sm
             padding: Theme.xs
 
             contentItem: ListView {
@@ -184,12 +189,17 @@ ColumnLayout {
         }
     }
 
-    BackgroundPicker {
-        id: backgroundPicker
-        objectName: "backgroundPicker"
-        currentId: LiveState.backgroundId
-        // With the live item's template's background transition.
-        onChosen: id => LiveState.pickBackground(id)
+    QtObject {
+        readonly property BackgroundPicker picker: BackgroundPicker {
+            id: backgroundPicker
+            objectName: "backgroundPicker"
+            parent: settings.Overlay.overlay ? settings.Overlay.overlay : settings
+            anchors.centerIn: parent
+            margins: Theme.sm
+            currentId: LiveState.backgroundId
+            // With the live item's template's background transition.
+            onChosen: id => LiveState.pickBackground(id)
+        }
     }
     PlanningCenterDialog { id: pcoDialog }
     PlanPickerDialog { id: planPicker }
@@ -200,9 +210,9 @@ ColumnLayout {
         iconName: "monitor"
 
         Rectangle {
-            objectName: "identicalDisplays"
+            objectName: settings.showInlineAlerts ? "identicalDisplays" : ""
             Layout.fillWidth: true
-            visible: OutputController.identicalDisplays.length > 0
+            visible: settings.showInlineAlerts && OutputController.identicalDisplays.length > 0
             implicitHeight: identicalCol.implicitHeight + Theme.sm * 2
             radius: Theme.radiusSm
             color: Theme.cuedMuted
@@ -234,9 +244,9 @@ ColumnLayout {
         }
 
         Label {
-            objectName: "displaysSettling"
+            objectName: settings.showInlineAlerts ? "displaysSettling" : ""
             Layout.fillWidth: true
-            visible: OutputController.settling
+            visible: settings.showInlineAlerts && OutputController.settling
             text: "Displays are reconnecting…"
             font: Theme.fontCaption
             color: Theme.cued
@@ -372,13 +382,12 @@ ColumnLayout {
             Layout.maximumWidth: 140
         }
 
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             spacing: Theme.xs + 2
 
             VButton {
                 objectName: "chooseBackground"
-                Layout.fillWidth: true
                 text: "Choose…"
                 iconName: "image"
                 variant: "secondary"
@@ -442,10 +451,10 @@ ColumnLayout {
         }
 
         Label {
-            objectName: "backgroundAlert"
+            objectName: settings.showInlineAlerts ? "backgroundAlert" : ""
             readonly property string message: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
             Layout.fillWidth: true
-            visible: message !== ""
+            visible: settings.showInlineAlerts && message !== ""
             text: message
             font: Theme.fontCaption
             color: Theme.cued

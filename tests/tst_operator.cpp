@@ -2732,6 +2732,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
 
+        // Collapsing the right rail deactivates StageDisplay so its clock timer stops while hidden.
+        QQuickItem *toggleRail = item(window, "toggleRightRail");
+        click(window, toggleRail);
+        QTRY_VERIFY(!stageLoader->property("active").toBool());
+        click(window, toggleRail);
+        QTRY_VERIFY(stageLoader->property("active").toBool());
+
         // Switching back to Audience restores the Audience preview and deactivates StageDisplay.
         const QPoint audiencePt = toggle->mapToScene(QPointF(toggle->width() * 0.25, toggle->height() / 2)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, {}, audiencePt);
@@ -2755,6 +2762,7 @@ private slots:
         QTRY_VERIFY(clearAll->property("layerActive").toBool());
         QTRY_VERIFY(clearText->property("layerActive").toBool());
         QTRY_VERIFY(clearBg->property("layerActive").toBool());
+        QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
 
         click(window, clearText);
         QTRY_VERIFY(m_live->textCleared());
@@ -2768,22 +2776,31 @@ private slots:
         QVERIFY(!m_live->textCleared());
         QTRY_VERIFY(clearText->property("layerActive").toBool());
 
-        // Clicking Clear Bg clears the background; clicking again restores it (Show Bg).
+        // Clicking Clear Bg clears the background; clicking again restores it (Show Bg, no B hint).
         click(window, clearBg);
         QTRY_VERIFY(m_live->backgroundCleared());
         QTRY_VERIFY(!clearBg->property("layerActive").toBool());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Show Bg"));
+        QCOMPARE(clearBg->property("shortcutHint").toString(), QString());
 
         click(window, clearBg);
         QTRY_VERIFY(!m_live->backgroundCleared());
         QTRY_VERIFY(clearBg->property("layerActive").toBool());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
+        QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
 
         // Clear All clears both text and background.
         click(window, clearAll);
         QTRY_VERIFY(m_live->textCleared() && m_live->backgroundCleared());
         QTRY_VERIFY(!clearAll->property("layerActive").toBool());
         QTRY_VERIFY(item(window, "outputClearOverlay")->isVisible());
+
+        // With no background loaded, Clear All must not switch the pill to "Show Bg".
+        QVERIFY(m_live->pickBackground(""));
+        click(window, clearAll);
+        QTRY_VERIFY(m_live->backgroundCleared());
+        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
+        QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
     // #145: toggling the right rail collapses and restores it, and clicking the toolbar's
@@ -2842,6 +2859,53 @@ private slots:
         // Once closed, shortcuts resume immediately.
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #145: live safety banners (background failure alerts) remain visible in the top strip
+    // even when the right rail is collapsed, and servicePicker keeps tracking service switches
+    // after user activation.
+    void safetyBannersStayVisibleWhenRightRailCollapsed()
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QVERIFY(media);
+        const QString broken = importImage("MissingBg");
+        QVERIFY(QFile::remove(checkMedia(media->snapshot(), QUuid::fromString(broken)).path));
+
+        QVERIFY(m_services->createService("First Service"));
+        const QString firstId = m_services->openId();
+        QVERIFY(m_services->createService("Second Service"));
+        const QString secondId = m_services->openId();
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        // Collapse the right rail, then trigger a missing-background failure.
+        QQuickItem *rail = item(window, "rightRail");
+        click(window, item(window, "toggleRightRail"));
+        QTRY_VERIFY(!rail->isVisible());
+
+        QVERIFY(!m_live->pickBackground(broken));
+        QQuickItem *alert = window->findChild<QQuickItem *>("backgroundAlert");
+        QVERIFY(alert);
+        QTRY_VERIFY(alert->isVisible());
+        QVERIFY2(alert->property("text").toString().contains("MissingBg.png"),
+                 qPrintable(alert->property("text").toString()));
+
+        // Activating servicePicker must preserve its declarative binding to ServiceList.openId.
+        QQuickItem *picker = item(window, "servicePicker");
+        int firstIdx = -1;
+        QVERIFY(QMetaObject::invokeMethod(picker, "indexOfValue", Q_RETURN_ARG(int, firstIdx), Q_ARG(QVariant, firstId)));
+        QVERIFY(firstIdx >= 0);
+        picker->setProperty("currentIndex", firstIdx);
+        QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, firstIdx)));
+        QCOMPARE(m_services->openId(), firstId);
+
+        // Creating a third service afterwards still updates servicePicker.currentIndex automatically.
+        QVERIFY(m_services->createService("Third Service"));
+        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Third Service"));
+        QVERIFY(m_services->openService(secondId));
+        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Second Service"));
     }
 
 private:

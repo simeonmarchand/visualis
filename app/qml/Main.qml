@@ -26,7 +26,9 @@ Window {
 
     readonly property bool textLive: LiveState.hasSlide && !LiveState.textCleared
     readonly property bool backgroundLive: LiveState.backgroundId !== "" && !LiveState.backgroundCleared
+    readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool anyLive: textLive || backgroundLive
+    readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
 
     readonly property bool audienceAssigned: (OutputController.assignments["audience"] ?? "") !== ""
     readonly property bool stageAssigned: (OutputController.assignments["stage"] ?? "") !== ""
@@ -70,24 +72,29 @@ Window {
         implicitWidth: tabContent.implicitWidth + Theme.md
         padding: 0
 
-        contentItem: RowLayout {
-            id: tabContent
-            anchors.centerIn: parent
-            spacing: Theme.xs + 1
+        contentItem: Item {
+            implicitWidth: tabContent.implicitWidth
+            implicitHeight: tabContent.implicitHeight
 
-            VIcon {
-                visible: tabBtn.iconName !== ""
-                name: tabBtn.iconName
-                size: 13
-                color: tabBtn.activeTab ? Theme.textPrimary : (tabBtn.hovered ? Theme.textSecondary : Theme.textTertiary)
-                Layout.alignment: Qt.AlignVCenter
-            }
+            RowLayout {
+                id: tabContent
+                anchors.centerIn: parent
+                spacing: Theme.xs + 1
 
-            Text {
-                text: tabBtn.text
-                font: Theme.fontBodyMedium
-                color: tabBtn.activeTab || tabBtn.hovered ? Theme.textPrimary : Theme.textSecondary
-                Layout.alignment: Qt.AlignVCenter
+                VIcon {
+                    visible: tabBtn.iconName !== ""
+                    name: tabBtn.iconName
+                    size: 13
+                    color: tabBtn.activeTab ? Theme.textPrimary : (tabBtn.hovered ? Theme.textSecondary : Theme.textTertiary)
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Text {
+                    text: tabBtn.text
+                    font: Theme.fontBodyMedium
+                    color: tabBtn.activeTab || tabBtn.hovered ? Theme.textPrimary : Theme.textSecondary
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
         }
 
@@ -348,30 +355,69 @@ Window {
                     AbstractButton {
                         id: outputStatusPill
                         objectName: "outputStatusPill"
+                        readonly property bool outputsActive: root.connectedOutputs > 0
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
-                        implicitWidth: statusBadge.implicitWidth
-                        implicitHeight: 26
+                        implicitWidth: statusPillRow.implicitWidth + Theme.sm * 2
+                        implicitHeight: 24
                         padding: 0
                         onClicked: {
                             root.rightRailVisible = true
                             rightRailScroll.contentY = 0
                         }
 
-                        contentItem: VBadge {
-                            id: statusBadge
-                            anchors.verticalCenter: parent.verticalCenter
-                            tone: root.connectedOutputs > 0 ? "success" : "neutral"
-                            showDot: true
-                            text: root.connectedOutputs === 2 ? "2 Outputs On"
-                                : (root.connectedOutputs === 1 ? (root.audienceAssigned ? "Audience On" : "Stage On")
-                                : "Outputs Off")
+                        contentItem: Item {
+                            implicitWidth: statusPillRow.implicitWidth
+                            implicitHeight: statusPillRow.implicitHeight
+
+                            RowLayout {
+                                id: statusPillRow
+                                anchors.centerIn: parent
+                                spacing: Theme.xs + 1
+
+                                Rectangle {
+                                    Layout.preferredWidth: 6
+                                    Layout.preferredHeight: 6
+                                    radius: Theme.radiusPill
+                                    color: outputStatusPill.outputsActive ? Theme.success : Theme.textSecondary
+                                }
+
+                                Text {
+                                    text: root.connectedOutputs === 2 ? "2 Outputs On"
+                                        : (root.connectedOutputs === 1 ? (root.audienceAssigned ? "Audience On" : "Stage On")
+                                        : "Outputs Off")
+                                    font: Theme.fontCaption
+                                    color: outputStatusPill.outputsActive ? Theme.success
+                                         : (outputStatusPill.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                }
+                            }
                         }
 
                         background: Rectangle {
                             radius: Theme.radiusPill
-                            color: outputStatusPill.down ? Theme.bgSurfacePressed
-                                 : (outputStatusPill.hovered ? Theme.bgSurfaceHover : "transparent")
+                            color: {
+                                if (outputStatusPill.outputsActive) {
+                                    if (outputStatusPill.down)
+                                        return Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.30)
+                                    return outputStatusPill.hovered
+                                        ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.25)
+                                        : Theme.successMuted
+                                }
+                                if (outputStatusPill.down)
+                                    return Theme.bgSurfacePressed
+                                return outputStatusPill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
+                            }
+                            border.width: 1
+                            border.color: outputStatusPill.outputsActive
+                                ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, outputStatusPill.hovered ? 0.55 : 0.35)
+                                : (outputStatusPill.hovered ? Theme.borderStrong : Theme.borderDefault)
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.durationFast
+                                    easing.type: Theme.easingType
+                                }
+                            }
                         }
 
                         VTooltip {
@@ -415,13 +461,16 @@ Window {
             }
         }
 
-        // Live Safety & Status Banners Strip (collapses when none active)
+        // Live Safety & Status Banners Strip (always visible above split panes, collapses when none active)
         Rectangle {
             id: bannersStrip
             readonly property bool anyBanner: Recovery.message !== ""
                                               || liveRefusal.reason !== ""
                                               || LiveState.heldBack !== ""
                                               || SongLibrary.error !== ""
+                                              || root.backgroundAlertMessage !== ""
+                                              || OutputController.identicalDisplays.length > 0
+                                              || OutputController.settling
             Layout.fillWidth: true
             visible: anyBanner
             implicitHeight: bannersCol.implicitHeight + Theme.sm * 2
@@ -601,6 +650,124 @@ Window {
                         }
                     }
                 }
+
+                // Background failure or missing-file alert: always visible even when the right rail is collapsed.
+                Rectangle {
+                    objectName: "backgroundAlert"
+                    readonly property string text: root.backgroundAlertMessage
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    implicitHeight: bgAlertRow.implicitHeight + Theme.sm
+                    radius: Theme.radiusSm
+                    color: Theme.cuedMuted
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+
+                    RowLayout {
+                        id: bgAlertRow
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.sm + 2
+                        anchors.rightMargin: Theme.sm + 2
+                        anchors.topMargin: Theme.xs
+                        anchors.bottomMargin: Theme.xs
+                        spacing: Theme.sm
+
+                        VIcon {
+                            name: "alert-triangle"
+                            size: 14
+                            color: Theme.cued
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.backgroundAlertMessage
+                            wrapMode: Text.WordWrap
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                        }
+                    }
+                }
+
+                // Identical displays warning: stays visible even when the right rail is collapsed.
+                Rectangle {
+                    objectName: "identicalDisplays"
+                    Layout.fillWidth: true
+                    visible: OutputController.identicalDisplays.length > 0
+                    implicitHeight: identicalRow.implicitHeight + Theme.sm
+                    radius: Theme.radiusSm
+                    color: Theme.cuedMuted
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+
+                    RowLayout {
+                        id: identicalRow
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.sm + 2
+                        anchors.rightMargin: Theme.sm
+                        anchors.topMargin: Theme.xs
+                        anchors.bottomMargin: Theme.xs
+                        spacing: Theme.sm
+
+                        VIcon {
+                            name: "alert-triangle"
+                            size: 14
+                            color: Theme.cued
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Identical displays (" + OutputController.identicalDisplays.join(", ")
+                                  + ") are told apart by position. Check each output is on the right one."
+                            wrapMode: Text.WordWrap
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                        }
+                        VButton {
+                            text: "They're right"
+                            variant: "secondary"
+                            compact: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: OutputController.confirmIdenticalDisplays()
+                        }
+                    }
+                }
+
+                // Display reconnect settling banner: stays visible even when the right rail is collapsed.
+                Rectangle {
+                    objectName: "displaysSettling"
+                    readonly property string text: "Displays are reconnecting…"
+                    Layout.fillWidth: true
+                    visible: OutputController.settling
+                    implicitHeight: settlingRow.implicitHeight + Theme.sm
+                    radius: Theme.radiusSm
+                    color: Theme.cuedMuted
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+
+                    RowLayout {
+                        id: settlingRow
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.sm + 2
+                        anchors.rightMargin: Theme.sm + 2
+                        anchors.topMargin: Theme.xs
+                        anchors.bottomMargin: Theme.xs
+                        spacing: Theme.sm
+
+                        VIcon {
+                            name: "refresh-cw"
+                            size: 14
+                            color: Theme.cued
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Displays are reconnecting…"
+                            wrapMode: Text.WordWrap
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                        }
+                    }
+                }
             }
 
             Rectangle {
@@ -770,19 +937,26 @@ Window {
                     anchors.fill: parent
                     spacing: 0
 
-                    // Top — Live Output Preview Header
+                    // Top — Live Output Preview Header (spec §6.4: LIVE badge + active display indicator)
                     VSectionHeader {
                         Layout.fillWidth: true
-                        title: "Preview"
+                        title: "Live Output"
                         iconName: "monitor"
 
-                        VSegmentedControl {
-                            objectName: "previewModeToggle"
-                            compact: true
-                            model: ["Audience", "Stage"]
-                            currentIndex: root.previewMode
-                            segmentFocusPolicy: Qt.NoFocus
-                            onActivated: index => root.previewMode = index
+                        VBadge {
+                            objectName: "previewDisplayBadge"
+                            visible: root.previewMode === 0 ? root.audienceAssigned : root.stageAssigned
+                            text: "Display"
+                            tone: "success"
+                            showDot: true
+                        }
+
+                        VBadge {
+                            objectName: "livePreviewBadge"
+                            visible: root.anyLive
+                            text: "LIVE"
+                            tone: "live"
+                            showDot: true
                         }
                     }
 
@@ -792,6 +966,16 @@ Window {
                         Layout.margins: Theme.md
                         spacing: Theme.sm
 
+                        VSegmentedControl {
+                            objectName: "previewModeToggle"
+                            Layout.fillWidth: true
+                            compact: true
+                            model: ["Audience", "Stage"]
+                            currentIndex: root.previewMode
+                            segmentFocusPolicy: Qt.NoFocus
+                            onActivated: index => root.previewMode = index
+                        }
+
                         Rectangle {
                             id: previewFrame
                             objectName: "livePreviewFrame"
@@ -799,33 +983,13 @@ Window {
                             Layout.preferredHeight: width > 0 ? Math.round(width * 9 / 16) : 150
                             color: Theme.canvasBlack
                             radius: Theme.radiusMd
-                            border.width: 1
-                            border.color: root.anyLive ? Theme.live : Theme.borderDefault
                             clip: true
-
-                            Behavior on border.color {
-                                ColorAnimation {
-                                    duration: Theme.durationFast
-                                    easing.type: Theme.easingType
-                                }
-                            }
-
-                            VBadge {
-                                objectName: "livePreviewBadge"
-                                visible: root.anyLive
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.margins: Theme.sm
-                                z: 2
-                                text: "LIVE"
-                                tone: "live"
-                                showDot: true
-                            }
 
                             Item {
                                 id: audiencePreview
                                 objectName: "audiencePreview"
                                 anchors.fill: parent
+                                anchors.margins: 1
                                 visible: root.previewMode === 0
 
                                 BackgroundView {
@@ -868,9 +1032,27 @@ Window {
                                 id: stagePreviewLoader
                                 objectName: "stagePreviewLoader"
                                 anchors.fill: parent
-                                active: root.previewMode === 1 && previewFrame.height >= 20
+                                anchors.margins: 1
+                                active: root.rightRailVisible && root.previewMode === 1 && previewFrame.height >= 20
                                 visible: root.previewMode === 1
                                 sourceComponent: StageDisplay {}
+                            }
+
+                            // Top-z border overlay so BackgroundView never paints over the live frame border.
+                            Rectangle {
+                                anchors.fill: parent
+                                z: 3
+                                radius: Theme.radiusMd
+                                color: "transparent"
+                                border.width: 1
+                                border.color: root.anyLive ? Theme.live : Theme.borderDefault
+
+                                Behavior on border.color {
+                                    ColorAnimation {
+                                        duration: Theme.durationFast
+                                        easing.type: Theme.easingType
+                                    }
+                                }
                             }
                         }
 
@@ -901,10 +1083,10 @@ Window {
 
                                 LayerClearPill {
                                     objectName: "clearBackgroundButton"
-                                    labelText: LiveState.backgroundCleared ? "Show Bg" : "Clear Bg"
-                                    shortcutHint: "B"
+                                    labelText: root.backgroundRestorable ? "Show Bg" : "Clear Bg"
+                                    shortcutHint: root.backgroundRestorable ? "" : "B"
                                     layerActive: root.backgroundLive
-                                    onClicked: Commands.run(LiveState.backgroundCleared ? "show_background" : "clear_background")
+                                    onClicked: Commands.run(root.backgroundRestorable ? "show_background" : "clear_background")
                                 }
                             }
                         }
@@ -929,6 +1111,7 @@ Window {
 
                         OutputSettings {
                             id: outputSettings
+                            showInlineAlerts: false
                             x: Theme.md
                             y: Theme.md
                             width: Math.max(0, rightRailScroll.width - Theme.md * 2)

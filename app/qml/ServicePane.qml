@@ -169,9 +169,11 @@ ColumnLayout {
 
         popup: Popup {
             id: popupBox
+            x: Math.min(0, combo.width - width)
             y: combo.height + 2
             width: Math.max(combo.width, 180)
             implicitHeight: Math.min(260, popupList.contentHeight + topPadding + bottomPadding)
+            margins: Theme.sm
             padding: Theme.xs
 
             contentItem: ListView {
@@ -209,7 +211,7 @@ ColumnLayout {
             model: ServiceList.services
             textRole: "title"
             valueRole: "id"
-            currentIndex: {
+            function openServiceIndex(): int {
                 const items = ServiceList.services
                 for (let i = 0; i < items.length; ++i) {
                     if (items[i].id === ServiceList.openId)
@@ -217,8 +219,12 @@ ColumnLayout {
                 }
                 return -1
             }
+            currentIndex: openServiceIndex()
             displayText: ServiceList.openTitle !== "" ? ServiceList.openTitle : "No service open"
-            onActivated: ServiceList.openService(currentValue)
+            onActivated: {
+                ServiceList.openService(currentValue)
+                currentIndex = Qt.binding(picker.openServiceIndex)
+            }
         }
 
         VIconButton {
@@ -658,9 +664,14 @@ ColumnLayout {
     }
 
     // Shows on the next slide, not at once: a background changes only when a slide does.
-    BackgroundPicker {
-        id: backgroundPicker
-        objectName: "serviceBackgroundPicker"
+    QtObject {
+        readonly property BackgroundPicker picker: BackgroundPicker {
+            id: backgroundPicker
+            objectName: "serviceBackgroundPicker"
+            parent: pane.Overlay.overlay ? pane.Overlay.overlay : pane
+            anchors.centerIn: parent
+            margins: Theme.sm
+        }
     }
 
     ReimportDialog { id: reimportDialog }
