@@ -22,7 +22,9 @@ Item {
     signal clicked(int modifiers)
 
     readonly property color accentColor: groupColor !== "" ? groupColor : Theme.groupMisc
-    readonly property int headerHeight: accentBar.height + labelBar.height
+    readonly property int borderWidth: (tile.isCurrent || tile.isSelected || tile.isNext) ? 2 : 1
+    // Constant 28px header (accent + label bar) fits cleanly in SongEditorWindow's cellHeight (+34).
+    readonly property int headerHeight: 28
 
     height: headerHeight + preview.height
 
@@ -41,13 +43,13 @@ Item {
             }
         }
 
-        // 3px top color accent strip clipped to match the card's top corner radius cleanly.
+        // Top group color accent strip: 3px remains cleanly visible inside 1px or 2px borders.
         Item {
             id: accentBar
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 3
+            height: 3 + tile.borderWidth
             clip: true
 
             Rectangle {
@@ -64,7 +66,7 @@ Item {
             anchors.top: accentBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 24
+            height: tile.headerHeight - accentBar.height
 
             RowLayout {
                 anchors.fill: parent
@@ -165,7 +167,7 @@ Item {
         anchors.fill: parent
         color: "transparent"
         radius: Theme.radiusMd
-        border.width: (tile.isCurrent || tile.isSelected || tile.isNext) ? 2 : 1
+        border.width: tile.borderWidth
         border.color: tile.isCurrent ? Theme.live
                     : tile.isSelected ? Theme.accent
                     : tile.isNext ? Theme.cued

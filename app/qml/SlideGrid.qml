@@ -24,6 +24,14 @@ Rectangle {
     implicitWidth: contentLayout.implicitWidth
     implicitHeight: contentLayout.implicitHeight
 
+    component ZoomButton: VIconButton {
+        Layout.preferredWidth: 24
+        Layout.preferredHeight: 24
+        Layout.alignment: Qt.AlignVCenter
+        iconSize: 14
+        focusPolicy: Qt.NoFocus
+    }
+
     ColumnLayout {
         id: contentLayout
         anchors.fill: parent
@@ -31,8 +39,9 @@ Rectangle {
 
         // Presentation header strip (spec §6.3).
         Rectangle {
+            id: headerBar
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: 38
             color: Theme.bgPanel
 
             RowLayout {
@@ -41,62 +50,44 @@ Rectangle {
                 anchors.rightMargin: Theme.md
                 spacing: Theme.sm
 
-                // Left: active song/item title + slide count pill.
-                RowLayout {
+                // Active song/item title: always keeps at least 72px so narrow panes never collapse it.
+                Text {
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: Theme.sm
-
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.maximumWidth: implicitWidth
-                        Layout.alignment: Qt.AlignVCenter
-                        text: pane.title !== "" ? pane.title : "Slides"
-                        font: Theme.fontTitle
-                        color: pane.title !== "" ? Theme.textPrimary : Theme.textTertiary
-                        elide: Text.ElideRight
-                    }
-
-                    VBadge {
-                        visible: pane.slides.length > 0
-                        Layout.alignment: Qt.AlignVCenter
-                        tone: "neutral"
-                        monospace: true
-                        text: pane.slides.length === 1 ? "1 slide" : pane.slides.length + " slides"
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
+                    Layout.minimumWidth: 72
+                    Layout.alignment: Qt.AlignVCenter
+                    text: pane.title !== "" ? pane.title : "Slides"
+                    font: Theme.fontTitle
+                    color: pane.title !== "" ? Theme.textPrimary : Theme.textTertiary
+                    elide: Text.ElideRight
                 }
 
-                // Right: compact thumbnail zoom slider.
-                RowLayout {
-                    visible: pane.slides.length > 0
+                // Secondary slide count pill: hides on narrow panes so primary controls stay clear.
+                VBadge {
+                    visible: pane.slides.length > 0 && headerBar.width >= 390
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: Theme.xs + 2
+                    tone: "neutral"
+                    monospace: true
+                    text: pane.slides.length === 1 ? "1 slide" : pane.slides.length + " slides"
+                }
 
-                    VIcon {
-                        name: "zoom-out"
-                        size: 14
-                        color: zoomOutArea.containsMouse ? Theme.textPrimary : Theme.textTertiary
-                        Layout.alignment: Qt.AlignVCenter
+                // Compact thumbnail zoom controls: hides only below 290px so title + Edit never overlap.
+                RowLayout {
+                    id: zoomControls
+                    visible: pane.slides.length > 0 && headerBar.width >= 290
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 2
 
-                        MouseArea {
-                            id: zoomOutArea
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: zoomSlider.value = Math.max(zoomSlider.from, zoomSlider.value - 30)
-                        }
+                    ZoomButton {
+                        iconName: "zoom-out"
+                        tooltipText: "Smaller thumbnails"
+                        enabled: zoomSlider.value > zoomSlider.from
+                        onClicked: zoomSlider.value = Math.max(zoomSlider.from, zoomSlider.value - 30)
                     }
 
                     Slider {
                         id: zoomSlider
                         objectName: "slideZoomSlider"
-                        Layout.preferredWidth: 96
+                        Layout.preferredWidth: 72
                         Layout.alignment: Qt.AlignVCenter
                         implicitHeight: 24
                         from: 160
@@ -108,7 +99,7 @@ Rectangle {
                         background: Rectangle {
                             x: zoomSlider.leftPadding
                             y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
-                            implicitWidth: 96
+                            implicitWidth: 72
                             implicitHeight: 4
                             width: zoomSlider.availableWidth
                             height: implicitHeight
@@ -165,25 +156,16 @@ Rectangle {
                         }
                     }
 
-                    VIcon {
-                        name: "zoom-in"
-                        size: 14
-                        color: zoomInArea.containsMouse ? Theme.textPrimary : Theme.textTertiary
-                        Layout.alignment: Qt.AlignVCenter
-
-                        MouseArea {
-                            id: zoomInArea
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: zoomSlider.value = Math.min(zoomSlider.to, zoomSlider.value + 30)
-                        }
+                    ZoomButton {
+                        iconName: "zoom-in"
+                        tooltipText: "Larger thumbnails"
+                        enabled: zoomSlider.value < zoomSlider.to
+                        onClicked: zoomSlider.value = Math.min(zoomSlider.to, zoomSlider.value + 30)
                     }
                 }
 
                 Rectangle {
-                    visible: pane.slides.length > 0 && pane.songId !== ""
+                    visible: zoomControls.visible && pane.songId !== ""
                     Layout.alignment: Qt.AlignVCenter
                     Layout.preferredWidth: 1
                     Layout.preferredHeight: 16
@@ -231,8 +213,8 @@ Rectangle {
                 readonly property int minTileWidth: Math.round(zoomSlider.value)
                 readonly property int columns: Math.max(1, Math.floor(width / (minTileWidth + gutter)))
                 cellWidth: Math.max(1, Math.floor(width / columns))
-                // 27px matches SlideTile's 3px accent strip + 24px label bar.
-                cellHeight: Math.round(Math.max(1, cellWidth - gutter) * 9 / 16) + 27 + gutter
+                // 28px matches SlideTile's constant headerHeight.
+                cellHeight: Math.round(Math.max(1, cellWidth - gutter) * 9 / 16) + 28 + gutter
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: VScrollBar {}
 
@@ -257,7 +239,7 @@ Rectangle {
             // Calm, centered Apple-style empty state when no slides are displayed.
             ColumnLayout {
                 anchors.centerIn: parent
-                width: Math.min(parent.width - Theme.xl * 2, 320)
+                width: Math.max(0, Math.min(parent.width - Theme.xl * 2, 320))
                 spacing: Theme.sm
                 visible: pane.slides.length === 0
 
@@ -291,10 +273,24 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Select a song from the library or an item from the service to view its slides."
+                    text: pane.title !== ""
+                          ? "This item has no slides yet."
+                          : "Select a song from the library or an item from the service to view its slides."
                     font: Theme.fontBody
                     color: Theme.textTertiary
                     wrapMode: Text.WordWrap
+                }
+
+                VButton {
+                    visible: pane.songId !== ""
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Theme.xs
+                    text: "Edit Song…"
+                    variant: "primary"
+                    compact: true
+                    iconName: "edit"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: pane.editRequested(pane.songId)
                 }
             }
         }
