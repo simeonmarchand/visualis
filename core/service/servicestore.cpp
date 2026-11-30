@@ -1,6 +1,7 @@
 #include "service/servicestore.h"
 
 #include "library/library.h"
+#include "library/searchtext.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -307,6 +308,33 @@ QList<ServiceSummary> ServiceStore::list() const
     q.exec("SELECT id, title, date FROM service ORDER BY date DESC, title COLLATE NOCASE");
     while (q.next())
         out << ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)};
+    return out;
+}
+
+QList<ItemMatch> ServiceStore::searchItems(const QString &query, int limit, int *total) const
+{
+    QList<ItemMatch> out;
+    int matched = 0;
+    // Every item is read and matched here, not with LIKE, which folds only ASCII.
+    if (const QString queryKey = searchKey(query); !queryKey.isEmpty()) {
+        QSqlQuery q(m_library.database());
+        q.setForwardOnly(true);
+        q.exec("SELECT s.id, s.title, s.date, i.id, i.title, i.kind, i.body FROM service_item i "
+               "JOIN service s ON s.id = i.service_id "
+               "ORDER BY s.date DESC, s.title COLLATE NOCASE, s.id, i.position");
+        while (q.next()) {
+            const QString title = q.value(4).toString();
+            if (!hasEveryWord(searchKey(title + u' ' + q.value(6).toString()), queryKey))
+                continue;
+            if (++matched > limit)
+                continue;
+            out << ItemMatch{{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)},
+                             uuid(q.value(3)), title,
+                             kindFromName(q.value(5).toString()).value_or(ServiceItem::Kind::Placeholder)};
+        }
+    }
+    if (total)
+        *total = matched;
     return out;
 }
 

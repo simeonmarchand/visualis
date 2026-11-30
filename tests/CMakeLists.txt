@@ -41,6 +41,8 @@ if(APPLE)
         "-framework VideoToolbox"
     )
 endif()
+visualis_add_test(tst_search Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_search PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_services visualis_core)
 visualis_add_test(tst_servicepreflight Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_servicepreflight PRIVATE ${CMAKE_SOURCE_DIR}/app)

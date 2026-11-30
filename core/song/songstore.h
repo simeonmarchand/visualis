@@ -20,6 +20,12 @@ struct SongSummary {
     QString title;
 };
 
+struct SongText {
+    QUuid id;
+    QString title;
+    QStringList slides;   // every group's slides, groups in order
+};
+
 // Reads and writes songs in a Library. A song is saved whole, in one transaction, so a
 // half-written song never reaches the database.
 class SongStore
@@ -62,6 +68,9 @@ public:
     QList<SongCandidate> matchCandidates() const;
     // Every title, in no order: cheaper than list() for duplicate checks.
     QStringList titles() const;
+    // Every song's title and slide texts, in no order, for global search (#160). A group
+    // whose slides aren't readable JSON adds none.
+    QList<SongText> texts() const;
 
     // Several saves in one transaction, so they cost one disk sync (imports, #77). Each
     // save() inside it still lands or fails whole, but none is durable until commit(). Rolled

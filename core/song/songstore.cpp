@@ -447,4 +447,21 @@ QStringList SongStore::titles() const
     return out;
 }
 
+QList<SongText> SongStore::texts() const
+{
+    QList<SongText> out;
+    QSqlQuery q(m_library.database());
+    q.setForwardOnly(true);
+    q.exec("SELECT s.id, s.title, g.slides FROM song s LEFT JOIN song_group g ON g.song_id = s.id "
+           "ORDER BY s.id, g.position");
+    while (q.next()) {
+        const QUuid id = uuid(q.value(0));
+        if (out.isEmpty() || out.last().id != id)
+            out << SongText{id, q.value(1).toString(), {}};
+        if (!q.isNull(2))
+            out.last().slides += slidesFromJson(q.value(2));
+    }
+    return out;
+}
+
 } // namespace visualis
