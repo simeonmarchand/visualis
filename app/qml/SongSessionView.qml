@@ -4,8 +4,8 @@ import QtQuick.Controls
 import Visualis.Ui
 
 // What the Edit and Reflow modes share (#158): Main's song session, the design system's colors
-// for the controls inside, and the empty state. While the mode shows, picking a song in the
-// sidebar opens it here; typing not yet applied is saved first (each view's onLeavingSong).
+// for the controls inside, and the empty state. Picking a song in the sidebar opens it here;
+// typing not yet applied is saved first (each view's onLeavingSong).
 Pane {
     id: view
 
@@ -17,9 +17,18 @@ Pane {
     // What went wrong with the song, for the view to show.
     readonly property string problems: [session.error].concat(session.warnings).filter(s => s !== "").join("\n")
 
+    // The sidebar's pick opens at once while the mode shows. One made in another mode opens when
+    // this one shows, unless a song was opened by name since (an item's Edit…).
     readonly property string pickedId: SongLibrary.selectedId
-    onPickedIdChanged: if (visible) openPicked()
-    onVisibleChanged: if (visible && !session.loaded) openPicked()
+    readonly property string openId: session.songId
+    property bool pickWaiting: false
+    onPickedIdChanged: {
+        pickWaiting = true
+        if (visible)
+            openPicked()
+    }
+    onOpenIdChanged: pickWaiting = false
+    onVisibleChanged: if (visible && (pickWaiting || !session.loaded)) openPicked()
 
     function openPicked() {
         if (pickedId !== "" && pickedId !== session.songId)
