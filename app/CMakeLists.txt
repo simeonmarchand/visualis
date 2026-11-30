@@ -52,7 +52,6 @@ qt_add_qml_module(visualis_ui
         qml/SlideGrid.qml
         qml/SlideTile.qml
         qml/SongEditorWindow.qml
-        qml/TemplateEditorWindow.qml
         qml/TransitionControls.qml
         qml/Banners.qml
         qml/EditView.qml

@@ -187,7 +187,7 @@ Window {
             connectedOutputs: root.connectedOutputs
             rightRailVisible: root.rightRailVisible
             onModeRequested: m => root.setMode(m)
-            onTemplatesRequested: themeView.open()
+            onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: {
                 root.rightRailVisible = true
                 rightRail.scrollToTop()
@@ -249,7 +249,7 @@ Window {
                 anyLive: root.anyLive
                 audienceAssigned: root.audienceAssigned
                 stageAssigned: root.stageAssigned
-                onTemplatesRequested: themeView.open()
+                onTemplatesRequested: root.setMode("theme")
             }
         }
     }
