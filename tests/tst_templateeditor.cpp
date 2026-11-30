@@ -804,6 +804,46 @@ private slots:
         QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).name, QStringLiteral("Ours Christmas"));
     }
 
+    // A number being typed survives a style save landing meanwhile, and is saved on leaving.
+    void aFadeLengthBeingTypedSurvivesASaveAndIsKept()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *background = window->findChild<QQuickItem *>("backgroundTransition");
+        QVERIFY(editor && background);
+        const QString id = editor->create("Ours");
+        editor->setTransition("background", {{"kind", "fade"}});
+        QQuickItem *input = typeInto(window, findItem(background, "transitionMs"), "1250");
+        QVERIFY(input);
+
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
+        QCOMPARE(input->property("text").toString(), QStringLiteral("1250"));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).transitions.background.ms, 1250);
+    }
+
+    // Closing doesn't take focus out of a field, so the close does: a number being typed is saved.
+    void aSafeAreaBeingTypedIsSavedOnClose()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString id = editor->create("Ours");
+        QVERIFY(typeInto(window, findItem(window->contentItem(), "safeAreaX"), "7"));
+
+        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+        window->close();
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).safeAreaX, 0.07);
+    }
+
     // Stage templates are listed under their own heading but can't be edited here yet (#161).
     void stageTemplatesAreListedReadOnly()
     {
@@ -819,33 +859,90 @@ private slots:
         QQuickItem *entry = nullptr;
         QTRY_VERIFY((entry = findItem(window->contentItem(), "stageTemplate_" + stageId)));
         QCOMPARE(entry->property("text").toString(), stage.first().toMap().value("name").toString());
+        QVERIFY(!entry->isEnabled());
         QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QCOMPARE(editor->templateId(), before);
         QVERIFY(!findItem(window->contentItem(), "template_" + stageId));   // not among the lyrics
     }
 
     // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
-    // text label.
-    void theTemplateButtonsStayClearOfTheSampleTextAt1280()
+    // text label. Every control has to fit the space the view actually gets: the window less
+    // the sidebar and the outputs rail, which the operator can drag wider.
+    void theLayoutFitsBetween1150And1280_data()
     {
+        QTest::addColumn<int>("windowWidth");
+        QTest::addColumn<int>("widerSidebar");
+        QTest::newRow("1150") << 1150 << 0;
+        QTest::newRow("1200") << 1200 << 0;
+        QTest::newRow("1280") << 1280 << 0;
+        QTest::newRow("1280, sidebar dragged wider") << 1280 << 140;
+    }
+
+    void theLayoutFitsBetween1150And1280()
+    {
+        QFETCH(int, windowWidth);
+        QFETCH(int, widerSidebar);
         QQuickWindow *window = themeMode();
         QVERIFY(window);
-        QCOMPARE(window->width(), 1280);
+        window->resize(windowWidth, 800);
+        QTRY_COMPARE(window->width(), windowWidth);
+        auto *view = window->findChild<QQuickItem *>("themeView");
         auto *buttons = window->findChild<QQuickItem *>("templateActions");
         auto *list = window->findChild<QQuickItem *>("templateList");
         auto *label = window->findChild<QQuickItem *>("sampleLabel");
         auto *frame = window->findChild<QQuickItem *>("sampleTextFrame");
-        QVERIFY(buttons && list && label && frame);
-        window->grabWindow();   // runs the layouts' polish
+        auto *properties = window->findChild<QQuickItem *>("regionProperties");
+        QVERIFY(view && buttons && list && label && frame && properties);
         const auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        auto *rail = window->findChild<QQuickItem *>("rightRail");
+        QVERIFY(rail);
+        // The split view lays out on its own polish, after the window's resize arrives.
+        QTRY_VERIFY(qAbs(rect(rail).right() - windowWidth) < 1);
+        window->grabWindow();   // runs the layouts' polish
+        if (widerSidebar > 0) {
+            // The sidebar's splitter handle is just left of the view.
+            const qreal before = view->width();
+            const QPoint from(int(rect(view).left()) - 2, 400);
+            QTest::mousePress(window, Qt::LeftButton, {}, from);
+            for (int i = 1; i <= 10; ++i)
+                QTest::mouseMove(window, from + QPoint(widerSidebar * i / 10, 0));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(widerSidebar, 0));
+            window->grabWindow();
+            QVERIFY2(view->width() < before - widerSidebar / 2, qPrintable(QString::number(view->width())));
+        }
+
         QVERIFY(rect(buttons).bottom() < rect(label).top());
         QVERIFY(rect(buttons).bottom() < rect(frame).top());
         QVERIFY(!rect(buttons).intersects(rect(label)));
         QVERIFY(!rect(buttons).intersects(rect(frame)));
         QVERIFY(rect(buttons).right() <= rect(list).right());   // it fits its column
+        QCOMPARE(list->width(), 200.0);   // the list isn't squeezed to make room
+        QVERIFY(rect(frame).width() > 100);
+
+        // The region's properties: inside their panel, and clear of each other.
+        // Through this window's items: the song editor has the same controls.
+        QList<QQuickItem *> fields;
+        for (const QString &name : {"safeAreaX", "safeAreaY", "frame_x", "frame_y", "frame_w", "frame_h",
+                                    "align_left", "align_center", "align_right",
+                                    "verticalAlign_top", "verticalAlign_center", "verticalAlign_bottom",
+                                    "contentTransition", "backgroundTransition"})
+            fields << findItem(window->contentItem(), name);
+        QVERIFY(!fields.contains(nullptr));
+        const QRectF panel = rect(properties);
+        QVERIFY(panel.right() <= rect(view).right() + 0.5);
+        for (QQuickItem *field : fields) {
+            const QRectF r = rect(field);
+            QVERIFY2(r.width() > 20 && r.left() >= panel.left() - 0.5 && r.right() <= panel.right() + 0.5,
+                     qPrintable(field->objectName() + QStringLiteral(" at %1..%2, the panel %3..%4")
+                                .arg(r.left()).arg(r.right()).arg(panel.left()).arg(panel.right())));
+            for (QQuickItem *other : fields) {
+                QVERIFY2(other == field || !r.intersects(rect(other)),
+                         qPrintable(field->objectName() + " overlaps " + other->objectName()));
+            }
+        }
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
-            window->grabWindow().save(dir + "/theme-mode-1280.png");
+            window->grabWindow().save(dir + QStringLiteral("/theme-mode-%1-%2.png").arg(windowWidth).arg(widerSidebar));
     }
 
 private:
@@ -859,6 +956,22 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    // Replaces what a spin box's text field holds by typing `text`, leaving the field focused.
+    // Returns the field.
+    static QQuickItem *typeInto(QQuickWindow *window, QQuickItem *spinBox, const QString &text)
+    {
+        auto *input = spinBox ? spinBox->property("contentItem").value<QQuickItem *>() : nullptr;
+        if (!input)
+            return nullptr;
+        input->forceActiveFocus();
+        if (!input->hasActiveFocus())
+            return nullptr;
+        QMetaObject::invokeMethod(input, "selectAll");
+        for (const QChar c : text)
+            QTest::keyClick(window, c.toLatin1());
+        return input->property("text").toString() == text ? input : nullptr;
     }
 
     // The operator window in Theme mode, or null.

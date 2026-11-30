@@ -17,24 +17,21 @@ Item {
     property bool available: true
     readonly property bool dialogOpen: confirmDelete.visible
 
-    // A name still being typed, then the edits. Never waits: a busy library keeps them pending
-    // and retries (TemplateEditor::commit); at quit the editor waits and logs what it can't save.
+    // Out of every field first, so a number or name still being typed is applied (a close
+    // or a click on a list row or icon button doesn't take focus, and the next key would
+    // edit the next template). Then the name, then the edits. Never waits: a busy library
+    // keeps them pending and retries (TemplateEditor::commit); at quit the editor waits and
+    // logs what it can't save.
     function commitPending() {
+        view.forceActiveFocus()
         if (nameField.text !== editor.name)
             editor.rename(nameField.text)
         editor.flush()
     }
 
-    // Before moving to another template: out of the name field, so the next key doesn't rename
-    // that one (the list and its buttons don't take focus), and this one's edits saved.
-    function leaveTemplate() {
-        view.forceActiveFocus()
-        commitPending()
-    }
-
     // A busy library keeps this template selected with its edits (TemplateEditor::select).
     function pick(templateId: string) {
-        leaveTemplate()
+        commitPending()
         editor.templateId = templateId
     }
 
@@ -106,7 +103,9 @@ Item {
         // The templates. New / Duplicate / Delete sit in the header, clear of the sample text
         // however narrow the column is (#165).
         ColumnLayout {
+            id: listColumn
             Layout.preferredWidth: 200
+            Layout.minimumWidth: 200
             Layout.maximumWidth: 200
             Layout.fillHeight: true
             spacing: Theme.sm
@@ -123,7 +122,7 @@ Item {
                         iconName: "plus"
                         tooltipText: "New template"
                         onClicked: {
-                            view.leaveTemplate()
+                            view.commitPending()
                             editor.create("New template")
                         }
                     }
@@ -132,7 +131,7 @@ Item {
                         iconName: "copy"
                         tooltipText: "Duplicate"
                         onClicked: {
-                            view.leaveTemplate()
+                            view.commitPending()
                             editor.duplicate()
                         }
                     }
@@ -208,8 +207,11 @@ Item {
         // about 700 px wide).
         GridLayout {
             id: editorArea
-            // From the view's width, not the grid's own, which its columns change.
-            readonly property bool wide: view.width >= 1150
+            readonly property int propertiesWidth: 400
+            readonly property int minPreviewWidth: 460
+            // The space the row leaves the grid, not the grid's own width, which its columns change.
+            readonly property real space: view.width - listColumn.Layout.preferredWidth - 3 * Theme.md
+            readonly property bool wide: space >= propertiesWidth + columnSpacing + minPreviewWidth
             Layout.fillWidth: true
             Layout.fillHeight: true
             columns: wide ? 2 : 1
@@ -410,9 +412,10 @@ Item {
 
             // The selected region's properties.
             ScrollView {
+                id: regionProperties
                 objectName: "regionProperties"
                 Layout.fillWidth: !editorArea.wide
-                Layout.preferredWidth: editorArea.wide ? 400 : -1
+                Layout.preferredWidth: editorArea.wide ? editorArea.propertiesWidth : -1
                 Layout.fillHeight: editorArea.wide
                 Layout.preferredHeight: editorArea.wide ? -1 : Math.round(view.height * 0.4)
                 enabled: !editor.builtIn
@@ -433,13 +436,14 @@ Item {
                     }
 
                     Label { text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                    // Two to a row when the panel is narrow.
                     GridLayout {
-                        columns: 4
+                        columns: regionProperties.availableWidth >= 440 ? 4 : 2
                         columnSpacing: 6
                         Label { text: "Sides"; color: Theme.textPrimary }
-                        PercentField { to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaX; onFractionEdited: f => editor.setSafeArea(f, editor.safeAreaY) }
+                        PercentField { objectName: "safeAreaX"; to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaX; onFractionEdited: f => editor.setSafeArea(f, editor.safeAreaY) }
                         Label { text: "Top, bottom"; color: Theme.textPrimary }
-                        PercentField { to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
+                        PercentField { objectName: "safeAreaY"; to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
                     }
 
                     Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
