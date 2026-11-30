@@ -51,7 +51,8 @@ qt_add_qml_module(visualis_ui
         qml/RegionStyleControls.qml
         qml/SlideGrid.qml
         qml/SlideTile.qml
-        qml/SongEditorWindow.qml
+        qml/SongPreview.qml
+        qml/SongSessionView.qml
         qml/TemplateEditorWindow.qml
         qml/TransitionControls.qml
         qml/Banners.qml
