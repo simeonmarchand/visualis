@@ -29,21 +29,23 @@ ColumnLayout {
     readonly property var rows: {
         const items = ServiceList.items
         const collapsed = ServiceList.collapsed
-        const filter = pane.itemFilter.trim().toLowerCase()
+        // Every word, in any order, as SongLibrary::matches does for songs and media.
+        const words = pane.itemFilter.toLowerCase().split(" ").filter(w => w !== "")
         const shown = []
         const show = i => shown.push(Object.assign({}, items[i], {itemIndex: i}))
         let header = -1
         let headerShown = false
         let folded = false
         for (let i = 0; i < items.length; ++i) {
-            const matches = filter === "" || items[i].title.toLowerCase().includes(filter)
+            const title = items[i].title.toLowerCase()
+            const matches = words.every(w => title.includes(w))
             if (items[i].kind === "header") {
                 header = i
                 folded = collapsed.includes(items[i].id)
                 headerShown = matches
                 if (matches)
                     show(i)
-            } else if (filter === "" ? !folded : matches) {
+            } else if (words.length === 0 ? !folded : matches) {
                 if (header >= 0 && !headerShown) {
                     show(header)
                     headerShown = true

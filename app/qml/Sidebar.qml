@@ -103,4 +103,17 @@ ColumnLayout {
         SongLibrary.search = text
         MediaLibrary.search = text
     }
+
+    // The background picker searches the media pane's text (MediaLibrary.search), so what
+    // it types is the filter too. Only a new search counts: assetsChanged also means an import.
+    property string mediaSearchSeen: ""
+    Connections {
+        target: MediaLibrary
+        function onAssetsChanged() {
+            if (MediaLibrary.search === leftRail.mediaSearchSeen)
+                return
+            leftRail.mediaSearchSeen = MediaLibrary.search
+            SongLibrary.search = MediaLibrary.search
+        }
+    }
 }

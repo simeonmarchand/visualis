@@ -211,6 +211,18 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(m_songs->search(), QString());
         QTRY_VERIFY(shown(window, "serviceItem0") && shown(window, "serviceItem4"));
+
+        // Items match as the library does: every word, in any order.
+        for (const char ch : QByteArrayView("4 SONG"))
+            QTest::keyClick(window, ch);
+        QTRY_VERIFY(!shown(window, "serviceItem0"));
+        QVERIFY(shown(window, "serviceItem4"));
+
+        // The background picker searches the media pane's text, so it's the filter too.
+        media->setProperty("search", "Song 1");
+        QTRY_COMPARE(filter->property("text").toString(), QStringLiteral("Song 1"));
+        QCOMPARE(m_songs->search(), QStringLiteral("Song 1"));
+        QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
 private:
