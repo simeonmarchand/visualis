@@ -903,6 +903,343 @@ private slots:
         QCOMPARE(m_services->items().size(), 4);
     }
 
+    // #130: the "Default background…" picker captures the service it was opened for; if
+    // another service opens while it's up, choosing an asset or "None" is refused and
+    // changes neither service.
+    void defaultBackgroundChosenAfterAnotherServiceOpenedIsRefused()
+    {
+        const QString first = importImage("First");
+        const QString second = importImage("Second");
+        const QString third = importImage("Third");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->setServiceBackground(easter, first));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->setServiceBackground(christmas, second));
+        QVERIFY(m_services->openService(easter));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *action = window->findChild<QObject *>("serviceBackground");
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(serviceMenu && action && picker);
+
+        auto openDefaultPicker = [&] {
+            QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+            QTRY_VERIFY(serviceMenu->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+            QTRY_VERIFY(picker->property("visible").toBool());
+        };
+
+        // Choosing a new asset after another service opened is refused.
+        openDefaultPicker();
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->serviceBackgroundId(), second);
+        ServiceStore store(*m_songs->library());
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+
+        // Choosing "None" after another service opened is also refused.
+        QVERIFY(m_services->openService(easter));
+        openDefaultPicker();
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->serviceBackgroundId(), second);
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+
+        // Happy path: with the same service still open, picking an asset and "None" both work.
+        QVERIFY(m_services->openService(easter));
+        openDefaultPicker();
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
+        QCOMPARE(m_services->serviceBackgroundId(), third);
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(third));
+
+        openDefaultPicker();
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
+        QCOMPARE(m_services->serviceBackgroundId(), QString());
+        QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+    }
+
+    // #130: service, add, and media tile menus close when another service opens, and neither
+    // stale menu triggers nor already-open dialogs can touch the newly opened service.
+    void serviceMenusAndDialogsRefuseAfterAnotherServiceOpens()
+    {
+        const QString cross = importImage("Cross");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->openService(easter));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *addMenu = window->findChild<QObject *>("addMenu");
+        QObject *renameAction = window->findChild<QObject *>("renameService");
+        QObject *checkMediaAction = window->findChild<QObject *>("checkMedia");
+        QObject *deleteAction = window->findChild<QObject *>("deleteService");
+        QObject *addHeaderAction = window->findChild<QObject *>("addHeader");
+        QObject *addBlankAction = window->findChild<QObject *>("addBlank");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QObject *deleteDialog = window->findChild<QObject *>("deleteServiceDialog");
+        QObject *tileMenu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *addMediaAction = window->findChild<QObject *>("addMediaToService");
+        QVERIFY(serviceMenu && addMenu && renameAction && checkMediaAction && deleteAction);
+        QVERIFY(addHeaderAction && addBlankAction && nameDialog && deleteDialog && tileMenu && addMediaAction);
+
+        ServiceStore store(*m_songs->library());
+
+        // serviceMenu closes when Christmas opens, and a stale Check media is refused.
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!serviceMenu->property("visible").toBool());
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QMetaObject::invokeMethod(checkMediaAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+
+        // Rename dialog opened for Easter, accepted after Christmas opens -> refused.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(renameAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Wrong Name");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Sunday"));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->title, QStringLiteral("Christmas"));
+
+        // Delete dialog opened for Easter keeps Easter's title and refuses after Christmas opens.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Easter Sunday\"?"));
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
+        QVERIFY(store.load(QUuid::fromString(christmas)).has_value());
+
+        // addMenu closes when Christmas opens, and stale blank / add-header dialog are refused.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addBlankAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addHeaderAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Stale Header");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        // Media tile menu closes when Christmas opens, and stale Add to service is refused.
+        QVERIFY(m_services->openService(easter));
+        tileMenu->setProperty("assetId", cross);
+        tileMenu->setProperty("mediaTitle", "Cross");
+        QVERIFY(QMetaObject::invokeMethod(tileMenu, "open"));
+        QTRY_VERIFY(tileMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!tileMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMediaAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        // Happy path: opening each menu before triggering edits the open service (Christmas).
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(renameAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Christmas Eve");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas Eve"));
+
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addBlankAction, "triggered"));
+        QCOMPARE(m_services->items().size(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(tileMenu, "open"));
+        QTRY_VERIFY(tileMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMediaAction, "triggered"));
+        QCOMPARE(m_services->items().size(), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Christmas Eve\"?"));
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QVERIFY(!store.load(QUuid::fromString(christmas)).has_value());
+        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
+    }
+
+    // #130: item and resolve menus bind both display and actions to their snapshot, close
+    // when the open service or selected item changes, follow moved items by id, and refuse
+    // when another service opens or the target item was removed.
+    void itemAndResolveMenusFollowTheirSnapshot()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha", "Grace Beta"});
+        const QString sunrise = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Grace Alpha", "Grace Beta"});
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addMedia(easter, sunrise, "Sunrise", -1));
+        const QString easterPlaceholderA = itemId(0);
+        const QString easterPlaceholderB = itemId(1);
+        const QString easterSong = itemId(2);
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, tid));
+
+        const QString christmas = openImportedService({"Christmas Song"});
+        QVERIFY(m_services->addSong(songs[1]));
+        const QString christmasSong = itemId(1);
+        QVERIFY(m_services->setItemTemplate(christmas, christmasSong, tid));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *templateOwn = window->findChild<QObject *>("itemTemplateOwn");
+        QObject *itemBackground = window->findChild<QObject *>("itemBackground");
+        QObject *removeItem = window->findChild<QObject *>("removeServiceItem");
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *resolveLeaveBlank = window->findChild<QObject *>("resolveLeaveBlank");
+        QObject *removePlaceholder = window->findChild<QObject *>("removePlaceholderItem");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(itemMenu && templateOwn && itemBackground && removeItem);
+        QVERIFY(resolveMenu && resolvePaste && resolveLeaveBlank && removePlaceholder && pasteDialog && picker);
+
+        ServiceStore store(*m_songs->library());
+
+        // 1. Another service opens while itemMenu, backgroundPicker, or pasteDialog is up.
+        QVERIFY(m_services->openService(easter));
+        m_services->select(2);   // easterSong
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        m_services->select(1);
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(QMetaObject::invokeMethod(templateOwn, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->items.size(), 2);
+        QCOMPARE(overrideTemplateId(store.load(QUuid::fromString(christmas))->items[1].overrides), custom.id);
+        QCOMPARE(store.load(QUuid::fromString(easter))->items.size(), 4);
+
+        QVERIFY(m_services->openService(easter));
+        m_services->select(0);   // easterPlaceholderA
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        m_services->select(0);
+        pasteDialog->findChild<QObject *>("pasteTitle")->setProperty("text", "Pasted Song");
+        pasteDialog->findChild<QObject *>("pasteLyrics")->setProperty("text", "Verse 1\nHello world\n");
+        QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->items[0].kind, ServiceItem::Kind::Placeholder);
+        QCOMPARE(store.load(QUuid::fromString(easter))->items[0].kind, ServiceItem::Kind::Placeholder);
+        QCOMPARE(m_songs->selectedTitle(), QStringLiteral("Pasted Song"));   // lyrics were still saved
+
+        // 2. Same service, item moved and selection moved to another item: menu closes,
+        // display stays bound to the snapshot, and a stale action targets the moved item by id.
+        QVERIFY(m_services->openService(easter));
+        m_services->select(2);   // easterSong (has custom template, canHaveBackground == true)
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(itemBackground->property("enabled").toBool());
+        QVERIFY(!templateOwn->property("checked").toBool());
+
+        QVERIFY(m_services->moveItem(2, 3));   // easterSong moves from 2 -> 3, media moves to 2
+        m_services->select(2);                 // select media (canHaveBackground == false, no template)
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QVERIFY(itemBackground->property("enabled").toBool());   // snapshot, not live media item
+        QVERIFY(!templateOwn->property("checked").toBool());     // snapshot, not live media item
+        QVERIFY(QMetaObject::invokeMethod(templateOwn, "triggered"));
+        QCOMPARE(item(3)["templateId"].toString(), QString());   // cleared on moved easterSong
+
+        // Resolve menu: selection moves from Placeholder A to Placeholder B -> menu closes,
+        // suggestion row stays bound to Placeholder A's suggestion, and linking hits A with Song A.
+        m_services->select(0);   // easterPlaceholderA ("Grace Alpha")
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QObject *suggestion0 = window->findChild<QObject *>("resolveSuggestion0");
+        QVERIFY(suggestion0);
+        QCOMPARE(suggestion0->property("text").toString(), QStringLiteral("Use \u201cGrace Alpha\u201d"));
+
+        m_services->select(1);   // easterPlaceholderB ("Grace Beta")
+        QTRY_VERIFY(!resolveMenu->property("visible").toBool());
+        QCOMPARE(suggestion0->property("text").toString(), QStringLiteral("Use \u201cGrace Alpha\u201d"));
+        QVERIFY(QMetaObject::invokeMethod(suggestion0, "triggered"));
+        QCOMPARE(item(0)["id"].toString(), easterPlaceholderA);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(item(0)["title"].toString(), QStringLiteral("Grace Alpha"));
+        QCOMPARE(item(1)["id"].toString(), easterPlaceholderB);
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
+
+        // 3. Same service, target item removed -> menu closes and stale action refuses without
+        // touching the item that slid into its index.
+        m_services->select(3);   // easterSong
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(m_services->removeItem(easter, easterSong));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->items().size(), 3);
+
+        // 4. Happy path: open menu (aboutToShow) before triggering item & resolve actions.
+        m_services->select(0);   // linked Grace Alpha song
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(itemBackground, "triggered"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, sunrise)));
+        QCOMPARE(item(0)["backgroundId"].toString(), sunrise);
+
+        m_services->select(1);   // easterPlaceholderB
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolveLeaveBlank, "triggered"));
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
+
+        m_services->select(2);   // Sunrise media item
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(!itemBackground->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QCOMPARE(m_services->items().size(), 2);
+    }
+
     // An edit reloads the list another program shortened: the selection follows its item by id.
     void theSelectionFollowsItsItemThroughAnotherProgramsChanges()
     {
@@ -1816,13 +2153,19 @@ private slots:
             return false;
         };
         QTRY_VERIFY(marked(row));
+        auto *serviceMenu = window->findChild<QObject *>("serviceMenu");
         auto *update = window->findChild<QObject *>("reimportService");
-        QVERIFY(update);
+        QVERIFY(serviceMenu && update);
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(update->property("enabled").toBool());
 
         QVERIFY(m_services->createService("Local only"));
         QVERIFY(!m_services->openImported());
-        QTRY_VERIFY(!update->property("enabled").toBool());
+        QTRY_VERIFY(!serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(!update->property("enabled").toBool());
     }
 
     void importReportNamesSkippedFilesByReason()

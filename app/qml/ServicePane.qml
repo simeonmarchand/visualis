@@ -14,7 +14,6 @@ ColumnLayout {
 
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
                                        || backgroundPicker.visible
-    readonly property var selectedItem: ServiceList.items[ServiceList.selectedIndex] ?? null
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -264,38 +263,58 @@ ColumnLayout {
         color: "#8b8f96"
     }
 
-    Menu {
+    ServiceMenu {
         id: serviceMenu
+        objectName: "serviceMenu"
         MenuItem { text: "New service…"; onTriggered: pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name)) }
         MenuItem {
+            objectName: "renameService"
             text: "Rename…"
-            enabled: ServiceList.openId !== ""
-            onTriggered: pane.ask("Rename service", "Service name", false, ServiceList.openTitle, name => ServiceList.renameService(ServiceList.openId, name))
+            enabled: serviceMenu.serviceId !== ""
+            onTriggered: {
+                const serviceId = serviceMenu.serviceId
+                pane.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
+                         name => ServiceList.renameService(serviceId, name))
+            }
         }
         MenuItem {
             objectName: "reimportService"
             text: "Update from Planning Center…"
-            enabled: ServiceList.openImported && !PlanImporter.busy
+            enabled: serviceMenu.serviceImported && !PlanImporter.busy
             onTriggered: {
+                const serviceId = serviceMenu.serviceId
                 reimportDialog.open()
-                PlanImporter.reimport(ServiceList.openId)
+                PlanImporter.reimport(serviceId)
             }
         }
         MenuSeparator {}
         MenuItem {
             objectName: "checkMedia"
             text: "Check media"
-            enabled: ServiceList.openId !== ""
-            onTriggered: ServiceList.runPreflight(ServiceList.openId)
+            enabled: serviceMenu.serviceId !== ""
+            onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
         MenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
-            enabled: ServiceList.openId !== ""
-            onTriggered: backgroundPicker.pick(ServiceList.serviceBackgroundId, id => ServiceList.setServiceBackground(ServiceList.openId, id))
+            enabled: serviceMenu.serviceId !== ""
+            onTriggered: {
+                const serviceId = serviceMenu.serviceId
+                backgroundPicker.pick(serviceMenu.serviceBackgroundId,
+                                      id => ServiceList.setServiceBackground(serviceId, id))
+            }
         }
         MenuSeparator {}
-        MenuItem { text: "Delete…"; enabled: ServiceList.openId !== ""; onTriggered: deleteDialog.open() }
+        MenuItem {
+            objectName: "deleteService"
+            text: "Delete…"
+            enabled: serviceMenu.serviceId !== ""
+            onTriggered: {
+                deleteDialog.forServiceId = serviceMenu.serviceId
+                deleteDialog.forServiceTitle = serviceMenu.serviceTitle
+                deleteDialog.open()
+            }
+        }
     }
 
     // Shows on the next slide, not at once: a background changes only when a slide does.
@@ -314,27 +333,54 @@ ColumnLayout {
         }
     }
 
-    Menu {
+    ServiceMenu {
         id: addMenu
-        MenuItem { text: "Header…"; onTriggered: pane.ask("New header", "Header, e.g. Worship", false, "", name => ServiceList.addHeader(ServiceList.openId, name)) }
-        MenuItem { text: "Text…"; onTriggered: pane.ask("New text slide", "Title", true, "", (name, body) => ServiceList.addText(ServiceList.openId, name, body)) }
-        MenuItem { text: "Blank slide"; onTriggered: ServiceList.addText(ServiceList.openId, "Blank", "") }
+        objectName: "addMenu"
+        MenuItem {
+            objectName: "addHeader"
+            text: "Header…"
+            enabled: addMenu.serviceId !== ""
+            onTriggered: {
+                const serviceId = addMenu.serviceId
+                pane.ask("New header", "Header, e.g. Worship", false, "",
+                         name => ServiceList.addHeader(serviceId, name))
+            }
+        }
+        MenuItem {
+            objectName: "addText"
+            text: "Text…"
+            enabled: addMenu.serviceId !== ""
+            onTriggered: {
+                const serviceId = addMenu.serviceId
+                pane.ask("New text slide", "Title", true, "",
+                         (name, body) => ServiceList.addText(serviceId, name, body))
+            }
+        }
+        MenuItem {
+            objectName: "addBlank"
+            text: "Blank slide"
+            enabled: addMenu.serviceId !== ""
+            onTriggered: ServiceList.addText(addMenu.serviceId, "Blank", "")
+        }
     }
 
-    Menu {
+    ServiceMenu {
         id: itemMenu
         objectName: "itemMenu"
+        forItem: true
         // The template for this service only (#95); the song keeps its own.
         Menu {
             id: templateMenu
             objectName: "itemTemplateMenu"
             title: "Template"
-            readonly property string chosen: ServiceList.items[ServiceList.selectedIndex]?.templateId ?? ""
+            readonly property string chosen: itemMenu.item?.templateId ?? ""
             MenuItem {
+                objectName: "itemTemplateOwn"
                 text: "The song's own"
                 checkable: true
                 checked: templateMenu.chosen === ""
-                onTriggered: ServiceList.setItemTemplate(ServiceList.openId, pane.selectedItem?.id ?? "", "")
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, "")
             }
             MenuSeparator {}
             Instantiator {
@@ -344,7 +390,8 @@ ColumnLayout {
                     text: modelData.name
                     checkable: true
                     checked: templateMenu.chosen === modelData.id
-                    onTriggered: ServiceList.setItemTemplate(ServiceList.openId, pane.selectedItem?.id ?? "", modelData.id)
+                    enabled: itemMenu.itemId !== ""
+                    onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, modelData.id)
                 }
                 onObjectAdded: (index, object) => templateMenu.insertItem(index + 2, object)
                 onObjectRemoved: (index, object) => templateMenu.removeItem(object)
@@ -354,11 +401,11 @@ ColumnLayout {
         MenuItem {
             objectName: "itemBackground"
             text: "Background…"
-            enabled: pane.selectedItem?.canHaveBackground ?? false
+            enabled: itemMenu.item?.canHaveBackground ?? false
             onTriggered: {
-                const serviceId = ServiceList.openId
-                const itemId = pane.selectedItem.id
-                backgroundPicker.pick(pane.selectedItem.backgroundId,
+                const serviceId = itemMenu.serviceId
+                const itemId = itemMenu.itemId
+                backgroundPicker.pick(itemMenu.item?.backgroundId ?? "",
                                       id => ServiceList.setItemBackground(serviceId, itemId, id))
             }
         }
@@ -368,59 +415,82 @@ ColumnLayout {
         MenuItem {
             objectName: "relinkMedia"
             text: "Relink media…"
-            enabled: pane.selectedItem?.canRelink ?? false
+            enabled: itemMenu.item?.canRelink ?? false
             onTriggered: {
-                const serviceId = ServiceList.openId
-                const itemId = pane.selectedItem.id
+                const serviceId = itemMenu.serviceId
+                const itemId = itemMenu.itemId
                 backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
             }
         }
         MenuItem {
             objectName: "removeMissingMedia"
-            text: pane.selectedItem?.kind === "media" ? "Remove missing media" : "Remove missing background"
-            enabled: pane.selectedItem?.canRelink ?? false
-            onTriggered: ServiceList.removeMissingMedia(ServiceList.openId, pane.selectedItem.id)
+            text: itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
+            enabled: itemMenu.item?.canRelink ?? false
+            onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
         }
         MenuSeparator {}
-        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.openId, pane.selectedItem?.id ?? "") }
+        MenuItem {
+            objectName: "removeServiceItem"
+            text: "Remove from service"
+            enabled: itemMenu.itemId !== ""
+            onTriggered: ServiceList.removeItem(itemMenu.serviceId, itemMenu.itemId)
+        }
     }
 
     // An imported song with no library song yet: confirm a suggestion, link the song picked
     // in the library (search there first), make it from pasted lyrics, or leave a blank slide.
-    Menu {
+    ServiceMenu {
         id: resolveMenu
+        objectName: "resolveMenu"
+        forItem: true
         Instantiator {
-            model: pane.selectedPlaceholder ? pane.selectedPlaceholder.suggestions : []
+            model: resolveMenu.item?.songPlaceholder ? resolveMenu.item.suggestions : []
             delegate: MenuItem {
+                required property int index
                 required property var modelData
+                objectName: "resolveSuggestion" + index
                 text: "Use \u201c" + modelData.title + "\u201d"
-                onTriggered: ServiceList.linkSong(ServiceList.openId, pane.selectedItem?.id ?? "", modelData.id)
+                onTriggered: ServiceList.linkSong(resolveMenu.serviceId, resolveMenu.itemId, modelData.id)
             }
             onObjectAdded: (index, object) => resolveMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => resolveMenu.removeItem(object)
         }
         MenuItem {
+            objectName: "resolveUseLibrarySong"
             text: SongLibrary.selectedTitle !== "" ? "Use library song \u201c" + SongLibrary.selectedTitle + "\u201d"
                                                    : "Use library song (pick one in the library first)"
-            enabled: SongLibrary.selectedId !== ""
-            onTriggered: ServiceList.linkSong(ServiceList.openId, pane.selectedItem?.id ?? "", SongLibrary.selectedId)
+            enabled: resolveMenu.itemId !== "" && SongLibrary.selectedId !== ""
+            onTriggered: ServiceList.linkSong(resolveMenu.serviceId, resolveMenu.itemId, SongLibrary.selectedId)
         }
         MenuItem {
+            objectName: "resolvePaste"
             text: "New song from pasted lyrics…"
+            enabled: resolveMenu.itemId !== ""
             onTriggered: {
-                pasteDialog.forServiceId = ServiceList.openId
-                pasteDialog.forItemId = pane.selectedItem?.id ?? ""
-                pasteDialog.initialTitle = pane.selectedPlaceholder ? pane.selectedPlaceholder.title : ""
+                pasteDialog.forServiceId = resolveMenu.serviceId
+                pasteDialog.forItemId = resolveMenu.itemId
+                pasteDialog.initialTitle = resolveMenu.item?.title ?? ""
                 pasteDialog.open()
             }
         }
-        MenuItem { text: "Leave as a blank slide"; onTriggered: ServiceList.leaveBlank(ServiceList.openId, pane.selectedItem?.id ?? "") }
+        MenuItem {
+            objectName: "resolveLeaveBlank"
+            text: "Leave as a blank slide"
+            enabled: resolveMenu.itemId !== ""
+            onTriggered: ServiceList.leaveBlank(resolveMenu.serviceId, resolveMenu.itemId)
+        }
         MenuSeparator {}
-        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.openId, pane.selectedItem?.id ?? "") }
+        MenuItem {
+            objectName: "removePlaceholderItem"
+            text: "Remove from service"
+            enabled: resolveMenu.itemId !== ""
+            onTriggered: ServiceList.removeItem(resolveMenu.serviceId, resolveMenu.itemId)
+        }
     }
 
     PasteSongDialog {
         id: pasteDialog
+        objectName: "resolvePasteDialog"
         property string forServiceId: ""
         property string forItemId: ""
         onCreated: songId => ServiceList.linkSong(pasteDialog.forServiceId, pasteDialog.forItemId, songId)
@@ -438,6 +508,7 @@ ColumnLayout {
 
     NameDialog {
         id: nameDialog
+        objectName: "serviceNameDialog"
         onChosen: (name, body) => {
             if (pane.pendingChoice)
                 pane.pendingChoice(name, body)
@@ -446,12 +517,15 @@ ColumnLayout {
 
     Dialog {
         id: deleteDialog
-        title: "Delete \"" + ServiceList.openTitle + "\"?"
+        objectName: "deleteServiceDialog"
+        property string forServiceId: ""
+        property string forServiceTitle: ""
+        title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         modal: true
         parent: Overlay.overlay
         anchors.centerIn: parent
         standardButtons: Dialog.Ok | Dialog.Cancel
         Label { text: "The songs stay in the library." }
-        onAccepted: ServiceList.removeService(ServiceList.openId)
+        onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
     }
 }

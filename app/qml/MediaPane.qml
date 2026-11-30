@@ -178,15 +178,16 @@ ColumnLayout {
         return name.replace(/\.[^.]*$/, "")
     }
 
-    Menu {
+    ServiceMenu {
         id: tileMenu
+        objectName: "mediaTileMenu"
         property string assetId
         property string mediaTitle
         MenuItem {
             objectName: "addMediaToService"
             text: "Add to service"
-            enabled: ServiceList.openId !== ""
-            onTriggered: ServiceList.addMedia(ServiceList.openId, tileMenu.assetId, tileMenu.mediaTitle, -1)
+            enabled: tileMenu.serviceId !== ""
+            onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
         }
         MenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }
