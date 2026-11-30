@@ -100,6 +100,27 @@ private slots:
         QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
     }
 
+    // The service whose item is on screen is badged LIVE; a library song live badges none.
+    void theLiveServicesRowIsBadged()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+
+        QVERIFY(m_live->goToItem(0, 0));
+        QTRY_VERIFY(serviceRow(window, easter)->property("isLive").toBool());
+        QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
+
+        m_songs->select(songs[0]);
+        QVERIFY(m_songs->goLive(0));
+        QTRY_VERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+    }
+
 private:
     static void rightClick(QQuickWindow *window, QQuickItem *item)
     {

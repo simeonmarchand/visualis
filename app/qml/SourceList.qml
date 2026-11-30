@@ -12,6 +12,11 @@ Rectangle {
     color: Theme.bgPanel
 
     property int libraryTab: 0        // 0 = Songs, 1 = Media
+    // The service whose item is on screen. Stopgap until #156's ServiceList.liveServiceId:
+    // the open service while one of its items is live.
+    readonly property string liveServiceId: LiveState.itemId !== ""
+                                            && ServiceList.items.some(i => i.id === LiveState.itemId)
+                                            ? ServiceList.openId : ""
 
     signal serviceMenuRequested(string serviceId)
     signal newServiceRequested()
@@ -144,6 +149,7 @@ Rectangle {
                 required property int index
                 readonly property string serviceId: modelData.id
                 readonly property bool isOpen: serviceId === ServiceList.openId
+                readonly property bool isLive: serviceId === sources.liveServiceId
 
                 objectName: "serviceRow" + index
                 width: ListView.view.width
@@ -153,6 +159,13 @@ Rectangle {
                 enabled: SongLibrary.error === ""
                 onClicked: ServiceList.openService(serviceRow.serviceId)
                 onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
+
+                VBadge {
+                    visible: serviceRow.isLive
+                    text: "LIVE"
+                    tone: "live"
+                    filled: true
+                }
 
                 VIconButton {
                     objectName: "serviceRowMenu" + serviceRow.index
