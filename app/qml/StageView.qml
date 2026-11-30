@@ -92,7 +92,7 @@ Item {
                 font.pixelSize: Math.max(1, Math.round(root.height * region.textStyle.maxSize))
                 minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
                 elide: Text.ElideRight
-                font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Qt.application.font.family
+                font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
                 font.weight: region.textStyle.weight
                 lineHeight: region.textStyle.lineHeight
                 color: region.textStyle.color
