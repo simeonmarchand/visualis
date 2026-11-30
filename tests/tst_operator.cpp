@@ -2198,9 +2198,10 @@ private slots:
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0), big);
     }
 
-    // Thermo: a link that declines without a message (the item isn't a song) leaves the report
-    // the operator is reading alone.
-    void aDeclinedLinkLeavesTheReportAlone()
+    // #130 round 3: every refusal says why. Linking a song to an item whose stored kind
+    // doesn't allow linking (e.g. a media item, or a placeholder another program turned into
+    // text on disk) replaces any prior report with an explicit refusal and changes nothing.
+    void linkingAnIncompatibleItemReportsWhy()
     {
         const QStringList ids = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Sunday"));
@@ -2208,13 +2209,37 @@ private slots:
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
         QVERIFY(!m_services->linkSong(service, itemId(0), QUuid::createUuid().toString(QUuid::WithoutBraces)));
-        const QString shown = m_services->report();
-        QVERIFY2(shown.contains("no longer in the library"), qPrintable(shown));   // a message to keep
+        const QString prior = m_services->report();
+        QVERIFY2(prior.contains("no longer in the library"), qPrintable(prior));
 
         QSignalSpy changed(m_services, &ServiceList::reportChanged);
         QVERIFY(!m_services->linkSong(service, itemId(1), ids[0]));
-        QCOMPARE(m_services->report(), shown);
-        QCOMPARE(changed.count(), 0);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(m_services->report() != prior);
+        QVERIFY2(m_services->report().contains("can't be linked to a song"), qPrintable(m_services->report()));
+
+        // Same under the lock when another program turns a placeholder into text on disk.
+        const QString imported = openImportedService({"Amazing Grace"});
+        const QString placeholderId = itemId(0);
+        ServiceStore store(*m_songs->library());
+        const QUuid importedUuid = QUuid::fromString(imported);
+        {
+            Service onDisk = *store.load(importedUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Text;
+            onDisk.items[0].body = QStringLiteral("Keep this text");
+            QVERIFY(store.save(onDisk).ok);
+        }
+        QVERIFY(!m_services->removeItem(imported, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        const QString priorImported = m_services->report();
+        QVERIFY2(priorImported.contains("no longer in the service"), qPrintable(priorImported));
+        changed.clear();
+        QVERIFY(!m_services->linkSong(imported, placeholderId, ids[0]));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(m_services->report() != priorImported);
+        QVERIFY2(m_services->report().contains("can't be linked to a song"), qPrintable(m_services->report()));
+        const Service stored = *store.load(importedUuid);
+        QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
+        QCOMPARE(stored.items[0].body, QStringLiteral("Keep this text"));
     }
 
     // Thermo: relinking is all or nothing. If the chosen song can't take the Planning Center

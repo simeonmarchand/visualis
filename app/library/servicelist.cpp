@@ -298,7 +298,7 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
         return false;
     const QUuid songUuid = QUuid::fromString(songId);
     Library *library = m_songs->library();
-    QString gone;
+    QString refusal;
     QString title;
     QStringList missing;
     QList<QUuid> relinked;
@@ -309,15 +309,17 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
             Service s = current;
             auto item = std::find_if(s.items.begin(), s.items.end(), [&](const ServiceItem &i) { return i.id == itemUuid; });
             if (item == s.items.end()) {
-                gone = tr("That item was taken out of the service by another program.");
+                refusal = tr("That item was taken out of the service by another program.");
                 return std::nullopt;
             }
-            if (item->kind != ServiceItem::Kind::Placeholder && item->kind != ServiceItem::Kind::Song)
+            if (item->kind != ServiceItem::Kind::Placeholder && item->kind != ServiceItem::Kind::Song) {
+                refusal = tr("Nothing was changed: that item can't be linked to a song.");
                 return std::nullopt;
+            }
             const SongStore songs(*library);
             const std::optional<Song> song = songs.load(songUuid);
             if (!song) {
-                gone = tr("That song is no longer in the library.");
+                refusal = tr("That song is no longer in the library.");
                 return std::nullopt;
             }
             // The Planning Center id moves to the chosen song, so a wrong link (by title, last
@@ -348,8 +350,8 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
         },
         tr("The song wasn't linked: the library is in use by another program. Try again."));
     if (!linked) {
-        if (!gone.isEmpty())
-            setReport(gone);
+        if (!refusal.isEmpty())
+            setReport(refusal);
         return false;
     }
     m_songs->songsWritten(relinked);
