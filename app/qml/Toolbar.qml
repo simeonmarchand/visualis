@@ -25,9 +25,19 @@ Rectangle {
     signal templatesRequested()
     signal outputsRequested()
     signal rightRailToggled()
+    signal searchLeft()
 
+    // Cmd+F: into the search field, its text selected so typing replaces the last search.
+    function focusSearch() {
+        searchField.forceActiveFocus()
+        searchField.selectAll()
+    }
 
-    SearchPanel {}
+    SearchPanel {
+        id: searchPanel
+        field: searchField
+        onLeaveRequested: toolbar.searchLeft()
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -120,9 +130,17 @@ Rectangle {
             }
         }
 
-        // Right zone: output status pill, quick clear all, right rail toggle
+        // Right zone: search, output status pill, quick clear all, right rail toggle
         RowLayout {
             spacing: Theme.xs + 2
+
+            VSearchField {
+                id: searchField
+                objectName: "globalSearchField"
+                Layout.preferredWidth: 220
+                placeholderText: "Search  \u2318F"
+                onTextChanged: GlobalSearch.query = text
+            }
 
             AbstractButton {
                 id: outputStatusPill

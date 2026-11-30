@@ -148,7 +148,7 @@ Window {
         }
     }
 
-    // Cmd+1..4 choose a mode, even while typing. Cmd+F is kept for search.
+    // Cmd+1..4 choose a mode, even while typing.
     Instantiator {
         model: root.modes
         delegate: Shortcut {
@@ -159,6 +159,14 @@ Window {
             enabled: !root.dialogOpen
             onActivated: root.setMode(modelData.name)
         }
+    }
+
+    // Cmd+F: the toolbar search, from any mode (#160).
+    Shortcut {
+        sequence: "Ctrl+F"
+        context: Qt.ApplicationShortcut
+        enabled: !root.dialogOpen
+        onActivated: toolbar.focusSearch()
     }
 
     OutputWindow { id: audienceOutput; role: "audience" }
@@ -178,6 +186,7 @@ Window {
         spacing: 0
 
         Toolbar {
+            id: toolbar
             mode: root.mode
             modes: root.modes
             title: showView.title
@@ -193,6 +202,7 @@ Window {
                 rightRail.scrollToTop()
             }
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
+            onSearchLeft: root.leaveTextFields()
         }
 
         Banners {}
