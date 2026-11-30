@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode: the whole open service (#156), or the library song the operator picked.
@@ -15,14 +17,16 @@ Rectangle {
 
     signal editRequested(string songId)
 
-    // What the toolbar names: the item or song shown, and where it's from.
-    readonly property string title: slideGrid.title !== "" ? slideGrid.title
-        : (ServiceList.openTitle !== "" ? ServiceList.openTitle : "Visualis")
+    // What the toolbar names: the service, or the library song shown.
+    readonly property string title: showsService ? ServiceList.openTitle
+        : (slideGrid.title !== "" ? slideGrid.title : "Visualis")
     readonly property string subtitle: {
+        if (showsService) {
+            const items = ServiceList.items.length
+            return items === 1 ? "1 item" : items + " items"
+        }
         const parts = []
-        if (slideGrid.showsItem && ServiceList.openTitle !== "")
-            parts.push(ServiceList.openTitle)
-        else if (slideGrid.title !== "")
+        if (slideGrid.title !== "")
             parts.push("Library")
         const count = slideGrid.slides ? slideGrid.slides.length : 0
         if (count > 0)
@@ -32,33 +36,79 @@ Rectangle {
 
     readonly property bool showsService: ServiceList.openId !== "" && !ServiceList.showsLibrarySong
 
+    // Opening a service makes it the one Next steps through, but what's on screen may still
+    // be another's item until something here goes live.
+    readonly property string liveServiceTitle: {
+        const id = ServiceList.liveServiceId
+        if (id === "" || id === ServiceList.openId)
+            return ""
+        const service = ServiceList.services.find(s => s.id === id)
+        return service ? service.title : ""
+    }
+
+    Rectangle {
+        id: liveElsewhere
+        objectName: "liveElsewhere"
+        readonly property string text: "Live: " + view.liveServiceTitle
+        visible: view.showsService && view.liveServiceTitle !== ""
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.md
+        implicitHeight: liveRow.implicitHeight + Theme.sm
+        radius: Theme.radiusSm
+        color: Theme.liveMuted
+        border.width: 1
+        border.color: Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
+
+        RowLayout {
+            id: liveRow
+            anchors.fill: parent
+            anchors.leftMargin: Theme.sm + 2
+            anchors.rightMargin: Theme.sm
+            spacing: Theme.sm
+
+            VIcon {
+                name: "monitor"
+                size: 14
+                color: Theme.live
+            }
+            Label {
+                Layout.fillWidth: true
+                text: liveElsewhere.text
+                font: Theme.fontBodyMedium
+                color: Theme.textPrimary
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     ServiceGridView {
         id: serviceGrid
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.topMargin: Theme.md
         visible: view.showsService
         onEditRequested: songId => view.editRequested(songId)
     }
 
+    // A library song the operator picked (the whole service shows its items).
     SlideGrid {
         id: slideGrid
         visible: !view.showsService
-        readonly property bool showsItem: ServiceList.inGrid
         anchors.fill: parent
         anchors.margins: Theme.md
-        title: showsItem ? ServiceList.selectedTitle : SongLibrary.selectedTitle
-        slides: showsItem ? ServiceList.selectedSlides : SongLibrary.selectedSlides
-        songId: showsItem ? ServiceList.selectedSongId : SongLibrary.selectedId
-        // A song live from a service item may use another arrangement than the
-        // library's, so it's only the live one here when it's the same item.
-        showingLive: showsItem ? LiveState.itemId !== "" && LiveState.itemIndex === ServiceList.selectedIndex
-                               : LiveState.songId !== "" && LiveState.itemId === ""
-                                 && LiveState.songId === SongLibrary.selectedId
+        title: SongLibrary.selectedTitle
+        slides: SongLibrary.selectedSlides
+        songId: SongLibrary.selectedId
+        // A song live from a service item may use another arrangement than the library's,
+        // so it's only the live one here when it went live from the library.
+        showingLive: LiveState.songId !== "" && LiveState.itemId === "" && LiveState.songId === SongLibrary.selectedId
         onTileClicked: index => {
             if (showingLive)
                 Commands.run("goto_slide", index)
-            else if (showsItem)
-                Commands.run("goto_item", [ServiceList.selectedIndex, index])
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }

@@ -46,8 +46,37 @@ ListView {
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {
         const row = gridModel.rowOf(itemIndex, slide)
-        if (row >= 0)
-            positionViewAtIndex(row, ListView.Contain)
+        if (row < 0)
+            return
+        // Rows of two heights: the list's length is a guess from the rows made so far, and
+        // a far row can land outside the view until the rows on the way exist. Once laid
+        // out, a second pass puts it right.
+        positionViewAtIndex(row, ListView.Contain)
+        forceLayout()
+        positionViewAtIndex(row, ListView.Contain)
+    }
+
+    // An item picked in the sidebar comes into view. Only a new index counts: ServiceList
+    // announces its selection again after every change to the service. The item that just
+    // went live is selected too, and followLive shows its slide instead.
+    readonly property int selectedItem: ServiceList.selectedIndex
+    onSelectedItemChanged: {
+        if (selectedItem >= 0 && selectedItem !== LiveState.itemIndex)
+            reveal(selectedItem, -1)
+    }
+
+    // The live slide comes into view, unless the operator scrolled within `scrollHold` ms:
+    // they're looking ahead, and the view mustn't snatch the list from under them.
+    property int scrollHold: 4000
+    property double scrolledAt: 0
+    onMovementStarted: scrolledAt = Date.now()
+    onMovementEnded: scrolledAt = Date.now()
+    onLiveItemChanged: followLive()
+    onLiveSlideChanged: followLive()
+    function followLive() {
+        if (liveItem < 0 || moving || Date.now() - scrolledAt < scrollHold)
+            return
+        reveal(liveItem, liveSlide)
     }
 
     function tileClicked(itemIndex: int, slide: int) {

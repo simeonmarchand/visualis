@@ -111,6 +111,13 @@ protected:
         return nullptr;
     }
 
+    // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view.
+    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QMetaObject::invokeMethod(item(window, "serviceGrid"), "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        return item(window, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide));
+    }
+
     static QQuickItem *findItem(QQuickItem *item, const QString &name)
     {
         if (item->objectName() == name)
