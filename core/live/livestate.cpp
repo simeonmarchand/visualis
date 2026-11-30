@@ -27,6 +27,7 @@ bool LiveState::show(const LiveItem &item, int index)
 void LiveState::enterItem(const LiveItem &item, int index)
 {
     m_live = item;
+    m_liveService = item.source ? m_serviceId : QUuid();
     m_heldBack.clear();
     m_failedDefault = QUuid();   // one try per item: the file may be back
     m_index = index;
@@ -46,6 +47,7 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     }
     m_serviceId = service;
     m_live = item;
+    m_liveService = item.source ? service : QUuid();
     m_heldBack.clear();
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
@@ -65,8 +67,10 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
     if (defaultBackground != m_serviceDefault)
         m_failedDefault = QUuid();   // a new choice is worth a try
     m_serviceDefault = defaultBackground;   // fills an empty layer on the next move, not now
-    if (const int n = itemIndex(); n >= 0)
+    if (const int n = itemIndex(); n >= 0) {
+        m_liveService = id;   // opened again
         replaceLive(m_items[n]);   // its song or template may have changed
+    }
     emit changed();
 }
 
@@ -126,21 +130,42 @@ void LiveState::showItem(int n, int slide)
     enterItem(m_items[n], slide);
 }
 
-bool LiveState::next()
+std::optional<LiveState::Step> LiveState::nextStep() const
 {
     if (m_index + 1 < m_live.slides.size())
-        return moveTo(m_index + 1);
+        return Step{true, itemIndex(), m_index + 1};
     const int item = itemIndex();
     // Nothing live yet: Next starts the service.
     if (item < 0 && (m_live.source || !m_live.slides.isEmpty()))
-        return false;
+        return std::nullopt;
     for (int i = item + 1; i < m_items.size(); ++i) {
-        if (!m_items[i].slides.isEmpty()) {
-            showItem(i, 0);
-            return true;
-        }
+        if (!m_items[i].slides.isEmpty())
+            return Step{false, i, 0};
     }
-    return false;
+    return std::nullopt;
+}
+
+int LiveState::nextItemIndex() const
+{
+    const std::optional<Step> step = nextStep();
+    return step ? step->item : -1;
+}
+
+int LiveState::nextSlideIndex() const
+{
+    const std::optional<Step> step = nextStep();
+    return step ? step->slide : -1;
+}
+
+bool LiveState::next()
+{
+    const std::optional<Step> step = nextStep();
+    if (!step)
+        return false;
+    if (step->inLiveItem)
+        return moveTo(step->slide);
+    showItem(step->item, step->slide);
+    return true;
 }
 
 bool LiveState::previous()

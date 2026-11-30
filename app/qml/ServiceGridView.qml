@@ -23,20 +23,9 @@ ListView {
     // The live slide, when its item is in the open service; -1 otherwise.
     readonly property int liveItem: LiveState.itemIndex
     readonly property int liveSlide: liveItem >= 0 ? LiveState.slideIndex : -1
-    // Where Next goes: on in the live item, then the next item with slides.
-    readonly property int nextItem: {
-        if (liveItem < 0)
-            return -1
-        if (liveSlide + 1 < LiveState.slideCount)
-            return liveItem
-        const items = ServiceList.items
-        for (let i = liveItem + 1; i < items.length; ++i) {
-            if (items[i].hasSlides)
-                return i
-        }
-        return -1
-    }
-    readonly property int nextSlide: nextItem < 0 ? -1 : (nextItem === liveItem ? liveSlide + 1 : 0)
+    // Where Next goes: the NEXT mark.
+    readonly property int nextItem: LiveState.nextItemIndex
+    readonly property int nextSlide: LiveState.nextSlideIndex
 
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: 220
@@ -56,24 +45,27 @@ ListView {
         positionViewAtIndex(row, ListView.Contain)
     }
 
-    // An item picked in the sidebar comes into view. Only a new index counts: ServiceList
-    // announces its selection again after every change to the service. The item that just
-    // went live is selected too, and followLive shows its slide instead.
-    readonly property int selectedItem: ServiceList.selectedIndex
-    onSelectedItemChanged: {
-        if (selectedItem >= 0 && selectedItem !== LiveState.itemIndex)
-            reveal(selectedItem, -1)
+    // An item the operator picks comes into view: its header, or the live slide when it's the
+    // live item. A pick always counts, even of the item already selected.
+    Connections {
+        target: ServiceList
+        function onItemPicked(index: int) {
+            if (index >= 0 && index === list.liveItem)
+                list.reveal(list.liveItem, list.liveSlide)
+            else if (index >= 0)
+                list.reveal(index, -1)
+        }
     }
 
-    // The live slide comes into view, unless the operator scrolled within `scrollHold` ms:
+    // What goes live comes into view, unless the operator scrolled within `scrollHold` ms:
     // they're looking ahead, and the view mustn't snatch the list from under them.
     property int scrollHold: 4000
     property double scrolledAt: 0
     onMovementStarted: scrolledAt = Date.now()
     onMovementEnded: scrolledAt = Date.now()
-    onLiveItemChanged: followLive()
-    onLiveSlideChanged: followLive()
-    function followLive() {
+    onLiveItemChanged: scrollToLive()
+    onLiveSlideChanged: scrollToLive()
+    function scrollToLive() {
         if (liveItem < 0 || moving || Date.now() - scrolledAt < scrollHold)
             return
         reveal(liveItem, liveSlide)

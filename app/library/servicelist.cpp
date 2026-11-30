@@ -146,7 +146,6 @@ void ServiceList::libraryChanged()
     m_liveItems.clear();
     m_problems.clear();
     m_selected = -1;
-    m_inGrid = false;
     m_libraryShown = false;
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_store = library ? std::make_unique<ServiceStore>(*library) : nullptr;
@@ -203,7 +202,6 @@ bool ServiceList::open(const QString &id, QString *warning)
         return false;
     m_open = std::move(s);
     m_selected = -1;
-    m_inGrid = false;
     m_libraryShown = false;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
         !saved.ok()) {
@@ -218,7 +216,7 @@ bool ServiceList::open(const QString &id, QString *warning)
     startPreflight();
     // Opening the service that's live (a recovery) shows the live item.
     if (m_live && m_live->itemIndex() >= 0)
-        select(m_live->itemIndex());
+        setSelection(m_live->itemIndex());
     return true;
 }
 
@@ -262,7 +260,6 @@ bool ServiceList::removeService(const QString &serviceId)
     m_problems.clear();
     closePreflight();
     m_selected = -1;
-    m_inGrid = false;
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
     announceService();
@@ -649,8 +646,6 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
             break;
         }
     }
-    if (m_selected < 0)
-        m_inGrid = false;
     refresh();
     return true;
 }
@@ -723,17 +718,21 @@ bool ServiceList::moveItem(int from, int to)
 
 void ServiceList::select(int index)
 {
+    setSelection(index);
+    emit itemPicked(m_selected);
+}
+
+void ServiceList::setSelection(int index)
+{
     m_selected = m_open && index >= 0 && index < m_open->items.size() ? index : -1;
-    m_inGrid = m_selected >= 0;
     m_libraryShown = false;
     emit selectionChanged();
 }
 
 void ServiceList::showLibrarySong()
 {
-    if (!m_inGrid && m_libraryShown)
+    if (m_libraryShown)
         return;
-    m_inGrid = false;
     m_libraryShown = true;
     emit selectionChanged();
 }
@@ -819,7 +818,6 @@ QStringList ServiceList::logNewWarnings(const ServiceItem &item, const QStringLi
 
 void ServiceList::followLive()
 {
-    trackLiveService();
     // When what's live moves to another item (Next past an item's end), the grid follows,
     // so the operator sees the slides that are on screen.
     const QUuid item = m_live->itemId();
@@ -827,20 +825,7 @@ void ServiceList::followLive()
         return;
     m_lastLiveItem = item;
     if (const int index = m_live->itemIndex(); index >= 0 && m_open && m_live->serviceId() == m_open->id)
-        select(index);
-}
-
-void ServiceList::trackLiveService()
-{
-    // Opening a service hands LiveState its items, so the live item's own service is only
-    // known while it's among the open service's; once another is open it stays as it was.
-    QString id;
-    if (!m_live->itemId().isNull())
-        id = m_live->itemIndex() >= 0 ? braceless(m_live->serviceId()) : m_liveServiceId;
-    if (id == m_liveServiceId)
-        return;
-    m_liveServiceId = id;
-    emit liveServiceChanged();
+        setSelection(index);
 }
 
 void ServiceList::importServices(const QUrl &folder)

@@ -39,7 +39,7 @@ Rectangle {
     // Opening a service makes it the one Next steps through, but what's on screen may still
     // be another's item until something here goes live.
     readonly property string liveServiceTitle: {
-        const id = ServiceList.liveServiceId
+        const id = LiveState.liveServiceId
         if (id === "" || id === ServiceList.openId)
             return ""
         const service = ServiceList.services.find(s => s.id === id)

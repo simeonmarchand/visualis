@@ -17,30 +17,21 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // The service whose item is on screen: the open one once its item goes live, still the
-    // old one after another is opened, none when a library song replaces it.
-    void theLiveServiceIsTheOneWhoseItemIsShowing()
+    // Opening another service while an item is on screen leaves that item's service live.
+    void openingAnotherServiceKeepsTheLiveOnesName()
     {
         const QStringList songs = makeSongs({"Song 1"});
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
         QVERIFY(m_services->addSong(songs[0]));
-        QSignalSpy changed(m_services, &ServiceList::liveServiceChanged);
-        QCOMPARE(m_services->liveServiceId(), QString());
-
         QVERIFY(m_live->goToItem(0));
-        QCOMPARE(m_services->liveServiceId(), sunday);
-        QCOMPARE(changed.size(), 1);
-        QVERIFY(m_live->next());
-        QCOMPARE(changed.size(), 1);   // the same service
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
 
         QVERIFY(m_services->createService("Evening"));
-        QVERIFY(m_services->openId() != sunday);
-        QCOMPARE(m_services->liveServiceId(), sunday);   // Sunday's song is still on screen
-
-        QVERIFY(m_songs->goLive(0));
-        QCOMPARE(m_services->liveServiceId(), QString());
-        QCOMPARE(changed.size(), 2);
+        QCOMPARE(m_live->liveServiceIdString(), sunday);   // Sunday's song is still on screen
+        QVERIFY(m_services->openService(sunday));
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
+        QCOMPARE(m_live->itemIndex(), 0);
     }
 
     // Show shows the whole open service until the operator picks a library song, and again
@@ -90,6 +81,7 @@ private slots:
     void nextCrossesItemBoundaries()
     {
         QQuickWindow *window = serviceOperatorWindow();
+        QTRY_VERIFY(serviceTile(window, 0, 0)->property("isNext").toBool());   // Next starts the service
         click(window, serviceTile(window, 1, 2));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0)->property("isNext").toBool());   // Song 3, past Offering
@@ -133,6 +125,14 @@ private slots:
         QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
         m_services->select(0);
         QTRY_VERIFY(inView(grid, item(window, "itemHeader0")));
+
+        // Picking the selected item again, back from a library song, still brings it into view.
+        m_services->select(11);
+        QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        m_services->showLibrarySong();
+        m_services->select(11);
+        QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
     }
 
     // What goes live comes into view, but not while the operator has just scrolled away.

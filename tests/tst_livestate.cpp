@@ -553,6 +553,59 @@ private slots:
         QCOMPARE(live.itemIndex(), 4);
     }
 
+    // Where Next goes, for the grid's NEXT mark (#156): on in the live item, then the next
+    // item with slides; with nothing live, the service's first.
+    void nextSaysWhereNextGoes()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), service());
+        QCOMPARE(live.nextItemIndex(), 1);   // nothing live: past the header
+        QCOMPARE(live.nextSlideIndex(), 0);
+        QVERIFY(live.goToItem(1));
+        QCOMPARE(live.nextItemIndex(), 1);
+        QCOMPARE(live.nextSlideIndex(), 1);
+        QVERIFY(live.goToSlide(4));
+        QCOMPARE(live.nextItemIndex(), 3);   // past the placeholder
+        QCOMPARE(live.nextSlideIndex(), 0);
+        QVERIFY(live.goToItem(4));
+        QCOMPARE(live.nextItemIndex(), -1);   // the end of the service
+        QCOMPARE(live.nextSlideIndex(), -1);
+
+        live.show(libraryItem(arranged()), 5);
+        QCOMPARE(live.nextItemIndex(), -1);   // not a service item
+        QCOMPARE(live.nextSlideIndex(), 6);
+        QVERIFY(live.next());
+        QCOMPARE(live.nextSlideIndex(), -1);   // the song's end
+    }
+
+    // The service the live item came from, which another service opened afterwards doesn't
+    // change while that item is still on screen (#156).
+    void theLiveItemKeepsItsService()
+    {
+        LiveState live;
+        const QUuid sunday = QUuid::createUuid();
+        const QUuid evening = QUuid::createUuid();
+        live.setService(sunday, service());
+        QCOMPARE(live.liveServiceIdString(), QString());
+        QVERIFY(live.goToItem(1));
+        QCOMPARE(live.liveServiceIdString(), sunday.toString(QUuid::WithoutBraces));
+
+        live.setService(evening, service());   // other items
+        QCOMPARE(live.serviceIdString(), evening.toString(QUuid::WithoutBraces));
+        QCOMPARE(live.liveServiceIdString(), sunday.toString(QUuid::WithoutBraces));
+        QVERIFY(live.goToItem(1));
+        QCOMPARE(live.liveServiceIdString(), evening.toString(QUuid::WithoutBraces));
+
+        live.show(libraryItem(sample()));
+        QCOMPARE(live.liveServiceIdString(), QString());
+
+        // A recovery names the service the item came from.
+        const QList<LiveItem> items = service();
+        LiveState restored;
+        QVERIFY(restored.restore(items[1], 0, false, {}, sunday));
+        QCOMPARE(restored.liveServiceIdString(), sunday.toString(QUuid::WithoutBraces));
+    }
+
     void aSongFromTheLibraryIsNotAServiceItem()
     {
         LiveState live;

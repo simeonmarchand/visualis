@@ -41,6 +41,13 @@ class LiveState : public QObject
     Q_PROPERTY(QString serviceId READ serviceIdString NOTIFY changed)
     Q_PROPERTY(QString itemId READ itemIdString NOTIFY changed)
     Q_PROPERTY(int itemIndex READ itemIndex NOTIFY changed)
+    // The service the live item came from (#156): unlike serviceId, opening another service
+    // doesn't change it while that item is on screen. Empty for a library song or nothing.
+    Q_PROPERTY(QString liveServiceId READ liveServiceIdString NOTIFY changed)
+    // Where next() goes: the service item (-1 when Next stays in a live item that isn't in
+    // the service, or goes nowhere) and its slide (-1 when it goes nowhere).
+    Q_PROPERTY(int nextItemIndex READ nextItemIndex NOTIFY changed)
+    Q_PROPERTY(int nextSlideIndex READ nextSlideIndex NOTIFY changed)
     // The text layer on screen, even while cleared; empty with no slide. A slide that carries
     // no content (a media item) leaves the one before it up.
     Q_PROPERTY(visualis::Content content READ content NOTIFY changed)
@@ -174,6 +181,9 @@ public:
     QString serviceIdString() const { return braceless(m_serviceId); }
     QString itemIdString() const { return braceless(m_live.id()); }
     int itemIndex() const;
+    QString liveServiceIdString() const { return braceless(m_liveService); }
+    int nextItemIndex() const;
+    int nextSlideIndex() const;
     QString heldBack() const { return m_heldBack; }
 
 signals:
@@ -182,6 +192,14 @@ signals:
     void refused(const QString &reason);
 
 private:
+    // A step next() takes: within the live item, or to item `item` of the service.
+    struct Step {
+        bool inLiveItem;
+        int item;
+        int slide;
+    };
+    // Where next() goes; none at the end.
+    std::optional<Step> nextStep() const;
     bool moveTo(int n);
     // False, after refused(), when the item can't be shown.
     bool acceptable(const LiveItem &item);
@@ -215,6 +233,7 @@ private:
     MediaCheckFn m_check;
     QString m_heldBack;
     QUuid m_serviceId;
+    QUuid m_liveService;   // the service m_live came from; null for a library song
     QList<LiveItem> m_items;
 };
 
