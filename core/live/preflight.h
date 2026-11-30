@@ -40,8 +40,12 @@ QList<MediaUse> mediaUses(const LiveItem &item);
 QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceDefault);
 
 struct ItemPreflight {
+    enum class OwnMedia { None, Media, Background };
+
     QStringList problems;     // one line per broken asset, for the operator
     bool canRelink = false;   // the broken one is the item's own, so the service list can relink it
+    QUuid brokenAsset;        // when canRelink: the item's own asset that failed verification
+    OwnMedia brokenTarget = OwnMedia::None;   // when canRelink: whether brokenAsset is a media ref or an item background
 
     bool operator==(const ItemPreflight &) const = default;
 };

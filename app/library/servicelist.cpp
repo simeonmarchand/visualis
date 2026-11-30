@@ -45,6 +45,21 @@ bool canHaveBackground(const ServiceItem &item)
     return item.kind == ServiceItem::Kind::Song || item.kind == ServiceItem::Kind::Text;
 }
 
+bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem)
+{
+    if (!problem.canRelink || problem.brokenAsset.isNull())
+        return false;
+    switch (problem.brokenTarget) {
+    case ItemPreflight::OwnMedia::Media:
+        return item.kind == ServiceItem::Kind::Media && item.ref == problem.brokenAsset;
+    case ItemPreflight::OwnMedia::Background:
+        return canHaveBackground(item) && overrideBackgroundId(item.overrides) == problem.brokenAsset;
+    case ItemPreflight::OwnMedia::None:
+        return false;
+    }
+    return false;
+}
+
 // Insertion index in `items`: beside `anchor` when it is still present, else `fallback` clamped.
 qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, bool afterAnchor, qsizetype fallback)
 {
@@ -434,22 +449,22 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
     const QUuid asset = QUuid::fromString(assetId);
     if (itemUuid.isNull() || asset.isNull())
         return false;
-    if (!m_problems.value(itemUuid).canRelink) {
+    const ItemPreflight problem = m_problems.value(itemUuid);
+    if (!problem.canRelink || problem.brokenAsset.isNull()) {
         setReport(tr("Nothing was changed: that item has no missing media of its own."));
         return false;
     }
     return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
-            if (s.items[i].kind == ServiceItem::Kind::Media) {
+            if (!matchesBrokenOwnMedia(s.items[i], problem))
+                return tr("Nothing was changed: that item no longer has that missing media.");
+            if (problem.brokenTarget == ItemPreflight::OwnMedia::Media) {
                 s.items[i].ref = asset;
                 return QString();
             }
-            if (canHaveBackground(s.items[i])) {
-                overrides::setBackground(s.items[i].overrides, asset);
-                return QString();
-            }
-            return tr("Nothing was changed: that item can't relink media.");
+            overrides::setBackground(s.items[i].overrides, asset);
+            return QString();
         },
         tr("The media wasn't relinked: the library is in use by another program. Try again."));
 }
@@ -459,22 +474,22 @@ bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &it
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    if (!m_problems.value(itemUuid).canRelink) {
+    const ItemPreflight problem = m_problems.value(itemUuid);
+    if (!problem.canRelink || problem.brokenAsset.isNull()) {
         setReport(tr("Nothing was changed: that item has no missing media of its own."));
         return false;
     }
     return applyToOpenItem(
         itemUuid,
-        [](Service &s, qsizetype i) {
-            if (s.items[i].kind == ServiceItem::Kind::Media) {
+        [&](Service &s, qsizetype i) {
+            if (!matchesBrokenOwnMedia(s.items[i], problem))
+                return tr("Nothing was changed: that item no longer has that missing media.");
+            if (problem.brokenTarget == ItemPreflight::OwnMedia::Media) {
                 s.items.removeAt(i);
                 return QString();
             }
-            if (canHaveBackground(s.items[i])) {
-                overrides::setBackground(s.items[i].overrides, {});
-                return QString();
-            }
-            return tr("Nothing was changed: that item has no missing media of its own.");
+            overrides::setBackground(s.items[i].overrides, {});
+            return QString();
         },
         tr("The missing media wasn't removed: the library is in use by another program. Try again."));
 }

@@ -71,6 +71,10 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
         case MediaUse::Owner::Item:
             out.problems << why;
             out.canRelink = true;
+            out.brokenAsset = use.asset;
+            out.brokenTarget = item.source && item.source->kind == ServiceItem::Kind::Media
+                                   ? ItemPreflight::OwnMedia::Media
+                                   : ItemPreflight::OwnMedia::Background;
             break;
         case MediaUse::Owner::Group:
             out.problems << QStringLiteral("The song's background for \"%1\": %2 Change it in the song editor.")

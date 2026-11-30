@@ -4,6 +4,7 @@
 #include "live/livestate.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
+#include "template/overrides.h"
 
 #include <QElapsedTimer>
 #include <QImage>
@@ -496,6 +497,155 @@ private slots:
         QCOMPARE(after.items.size(), 2);
         QCOMPARE(after.items[1].id, QUuid::fromString(songId));
         QCOMPARE(item(1).value("backgroundId").toString(), QString());
+    }
+
+    // #130 round 3: another program repairs an item's media ref or background on disk while
+    // itemMenu is open. removeMissingMedia and relinkItem both check the stored item under
+    // the lock against what the preflight flagged, refuse with a report, and leave the
+    // repaired item untouched.
+    void repairsRefuseWhenAnotherProgramRepairedItemOnDisk()
+    {
+        const QStringList ids = importImages({"Cross.png", "Sunrise.png", "Dove.png", "Other.png"});
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Cross", -1));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
+        const QString crossId = itemId(0);
+        const QString songId = itemId(1);
+        QVERIFY(m_services->setItemBackground(service, songId, ids[1]));
+
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(item(0).value("canRelink").toBool());
+        QVERIFY(item(1).value("canRelink").toBool());
+
+        QQuickWindow *window = loadOperatorWindow();
+        auto *menu = window->findChild<QObject *>("itemMenu");
+        auto *relink = window->findChild<QObject *>("relinkMedia");
+        auto *removeMissing = window->findChild<QObject *>("removeMissingMedia");
+        auto *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(menu && relink && removeMissing && picker);
+
+        ServiceStore store(*m_songs->library());
+        const QUuid serviceUuid = QUuid::fromString(service);
+        const QUuid doveUuid = QUuid::fromString(ids[2]);
+
+        // 1. Media item: open itemMenu, then another program repairs its ref to Dove on disk.
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(relink->property("enabled").toBool());
+        QVERIFY(removeMissing->property("enabled").toBool());
+
+        {
+            Service onDisk = *store.load(serviceUuid);
+            onDisk.items[0].ref = doveUuid;
+            QVERIFY(store.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(removeMissing, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(relink, "triggered"));
+            QTRY_VERIFY(picker->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, ids[3])));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *store.load(serviceUuid);
+            QCOMPARE(stored.items.size(), 2);
+            QCOMPARE(stored.items[0].id, QUuid::fromString(crossId));
+            QCOMPARE(stored.items[0].ref, doveUuid);
+        }
+
+        // 2. Song item: open itemMenu, then another program repairs its background to Dove on disk.
+        m_services->select(1);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(relink->property("enabled").toBool());
+        QVERIFY(removeMissing->property("enabled").toBool());
+
+        {
+            Service onDisk = *store.load(serviceUuid);
+            overrides::setBackground(onDisk.items[1].overrides, doveUuid);
+            QVERIFY(store.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(removeMissing, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->relinkItem(service, songId, ids[3]));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *store.load(serviceUuid);
+            QCOMPARE(stored.items.size(), 2);
+            QCOMPARE(stored.items[1].id, QUuid::fromString(songId));
+            QCOMPARE(overrideBackgroundId(stored.items[1].overrides), doveUuid);
+        }
+
+        // 3. Another program clears the song's broken background on disk: both repairs still refuse.
+        {
+            Service onDisk = *store.load(serviceUuid);
+            overrides::setBackground(onDisk.items[1].overrides, {});
+            QVERIFY(store.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->removeMissingMedia(service, songId));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->relinkItem(service, songId, ids[3]));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        QVERIFY(overrideBackgroundId(store.load(serviceUuid)->items[1].overrides).isNull());
+
+        // 4. Another program changes the Media item's kind to Text carrying the same broken asset
+        // as its background: the flagged media target no longer matches, so both repairs refuse.
+        {
+            Service onDisk = *store.load(serviceUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Text;
+            onDisk.items[0].ref = {};
+            onDisk.items[0].body = QStringLiteral("Keep me");
+            overrides::setBackground(onDisk.items[0].overrides, QUuid::fromString(ids[0]));
+            QVERIFY(store.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->removeMissingMedia(service, crossId));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->relinkItem(service, crossId, ids[3]));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *store.load(serviceUuid);
+            QCOMPARE(stored.items.size(), 2);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
+            QCOMPARE(stored.items[0].body, QStringLiteral("Keep me"));
+            QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(ids[0]));
+        }
     }
 
     // The issue's last test: verifying runs on a worker, so the window keeps going while a
