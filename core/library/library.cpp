@@ -382,12 +382,16 @@ QString Library::setting(const QString &key, const QString &fallback) const
 
 bool Library::setSetting(const QString &key, const QString &value)
 {
-    QSqlQuery q(database());
+    QSqlDatabase db = database();
+    QSqlQuery q(db);
     q.prepare("INSERT INTO setting (key, value) VALUES (?, ?) "
               "ON CONFLICT(key) DO UPDATE SET value = excluded.value");
     q.addBindValue(key);
     q.addBindValue(value.isNull() ? QStringLiteral("") : value);   // Qt binds a null QString as NULL
-    return q.exec();
+    const WriteNow w = writeNow(db, q);
+    if (!w.ok())
+        qCInfo(lcLibrary).noquote() << "couldn't save setting" << key << ":" << w.error;
+    return w.ok();
 }
 
 Library::WriteNow Library::writeNow(QSqlDatabase db, QSqlQuery &query)

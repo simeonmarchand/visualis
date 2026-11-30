@@ -834,7 +834,8 @@ void ServiceList::importServices(const QUrl &folder)
             continue;
         }
         if (const ServiceStore::Result saved = m_store->save(*r.service); !saved.ok) {
-            lines << QStringLiteral("Couldn't save %1: %2").arg(file.fileName(), saved.error);
+            lines << (saved.busy ? busyReport(tr("Couldn't save %1").arg(file.fileName()))
+                                 : QStringLiteral("Couldn't save %1: %2").arg(file.fileName(), saved.error));
             continue;
         }
         for (const QString &w : std::as_const(r.warnings))
@@ -844,7 +845,8 @@ void ServiceList::importServices(const QUrl &folder)
     }
     lines.prepend(QStringLiteral("Imported %1 services.").arg(imported));
     setReport(lines.join('\n'));
-    emit servicesChanged();
+    if (imported > 0)
+        emit servicesChanged();
     if (!last.isEmpty())
         openService(last);
 }

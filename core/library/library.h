@@ -87,7 +87,8 @@ public:
     int schemaVersion() const;
     QSqlDatabase database() const;
 
-    // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at once.
+    // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at
+    // once without waiting on another program's lock.
     QString setting(const QString &key, const QString &fallback = {}) const;
     bool setSetting(const QString &key, const QString &value);
 

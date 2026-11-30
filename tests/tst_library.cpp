@@ -485,6 +485,30 @@ private slots:
         QVERIFY(!w.error.isEmpty());
     }
 
+    // #133: setSetting runs on the GUI thread (e.g. ServiceList::openService), so it never
+    // waits on another program's write lock.
+    void setSettingDoesNotWaitForALockHeldElsewhere()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        QVERIFY(r.library->setSetting("church.name", "Grace Church"));
+        {
+            OtherProgram other(tmp.path());
+            QSqlQuery hold(other.database());
+            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!r.library->setSetting("church.name", "Changed"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(r.library->setting("church.name"), QStringLiteral("Grace Church"));
+            QVERIFY(hold.exec("ROLLBACK"));
+        }
+        QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
+        QVERIFY(r.library->setSetting("church.name", "Changed"));
+        QCOMPARE(r.library->setting("church.name"), QStringLiteral("Changed"));
+    }
+
     void openingTwiceSkipsTheBackup()
     {
         QTemporaryDir tmp;

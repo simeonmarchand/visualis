@@ -2214,6 +2214,96 @@ private slots:
         QCOMPARE(m_services->services().size(), 1);
     }
 
+    // #133: importing services from the GUI thread never waits on another program's lock,
+    // changes nothing for unsaved files, and names every file that couldn't be saved.
+    void importingServicesWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Existing"));
+        const QString existingId = m_services->openId();
+        const Service existing = *ServiceStore(*m_songs->library()).load(QUuid::fromString(existingId));
+
+        QDir folder(m_dir.filePath(QStringLiteral("exports-busy-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        const auto writeService = [&](const QString &name, const Service &s) {
+            QFile f(folder.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(serviceToJson(s));
+            f.close();
+        };
+        writeService("01-already.visualis-service.json", existing);
+
+        Service first;
+        first.id = QUuid::createUuid();
+        first.title = "First";
+        first.items = {ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Header, "Welcome", {}, {}, {}, {}, {}, {}, {}, {}},
+                       ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Text, "Prayer", {}, {}, {}, "Amen", {}, {}, {}, {}}};
+        writeService("02-first.visualis-service.json", first);
+
+        Service second;
+        second.id = QUuid::createUuid();
+        second.title = "Second";
+        second.items = {ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Header, "Closing", {}, {}, {}, {}, {}, {}, {}, {}}};
+        writeService("03-second.visualis-service.json", second);
+
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            m_services->importServices(QUrl::fromLocalFile(folder.path()));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            const QString report = m_services->report();
+            QVERIFY2(report.startsWith("Imported 0 services."), qPrintable(report));
+            QVERIFY2(report.contains("01-already.visualis-service.json") && report.contains("already in the library"),
+                     qPrintable(report));
+            QVERIFY2(report.contains("02-first.visualis-service.json"), qPrintable(report));
+            QVERIFY2(report.contains("03-second.visualis-service.json"), qPrintable(report));
+            QCOMPARE(report.count("in use by another program. Try again."), 2);
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(m_services->openId(), existingId);
+            ServiceStore store(*m_songs->library());
+            QVERIFY(!store.load(first.id).has_value());
+            QVERIFY(!store.load(second.id).has_value());
+            QSqlQuery itemsCount(m_songs->library()->database());
+            QVERIFY(itemsCount.exec("SELECT COUNT(*) FROM service_item") && itemsCount.next());
+            QCOMPARE(itemsCount.value(0).toInt(), 0);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        QVERIFY2(m_services->report().startsWith("Imported 2 services."), qPrintable(m_services->report()));
+        QCOMPARE(m_services->services().size(), 3);
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
+        ServiceStore store(*m_songs->library());
+        const std::optional<Service> savedFirst = store.load(first.id);
+        QVERIFY(savedFirst.has_value());
+        QCOMPARE(savedFirst->items.size(), 2);
+        const std::optional<Service> savedSecond = store.load(second.id);
+        QVERIFY(savedSecond.has_value());
+        QCOMPARE(savedSecond->items.size(), 1);
+    }
+
+    // #133: opening a service writes the last-open setting without waiting on a lock.
+    void openingAServiceWhileTheLibraryIsBusyDoesNotWait()
+    {
+        QVERIFY(m_services->createService("First"));
+        const QString firstId = m_services->openId();
+        QVERIFY(m_services->createService("Second"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(m_services->openService(firstId));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_services->openId(), firstId);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+    }
+
     // #69: imports run on a worker; the operator window keeps going.
     void aBigImportKeepsTheEventLoopRunningAndMatchesTheSynchronousOne()
     {
