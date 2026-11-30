@@ -187,10 +187,13 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             s.warnings << QStringLiteral("template isn't an object; skipped");
         } else {
             const TemplateJsonResult tmpl = templateFromJson(QJsonDocument(o.value("template").toObject()).toJson());
-            if (tmpl.tmpl)
+            if (tmpl.tmpl) {
                 s.tmpl = tmpl.tmpl;
-            else
+                for (const QString &w : tmpl.warnings)
+                    s.warnings << QStringLiteral("template: %1").arg(w);
+            } else {
                 s.warnings << QStringLiteral("template couldn't be read (%1); skipped").arg(tmpl.error);
+            }
         }
     }
     if (o.contains("heldContent"))

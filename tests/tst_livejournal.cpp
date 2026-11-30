@@ -225,6 +225,36 @@ private slots:
         QVERIFY(!r.snapshot->warnings.isEmpty());
     }
 
+    void repairedTemplateRestoresAndForwardsWarnings()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.name = QStringLiteral("Custom");
+        t.regions[0].style.fontFamily = QStringLiteral("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+
+        LiveSnapshot s;
+        s.song = sample();
+        s.tmpl = t;
+        s.slideIndex = 0;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+
+        QByteArray json = snapshotToJson(s);
+        QVERIFY(json.contains("#ffcc00"));
+        json.replace("#ffcc00", "not-a-color");
+
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->tmpl.has_value());
+        QCOMPARE(r.snapshot->tmpl->regions[0].style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(r.snapshot->tmpl->regions[0].style.color, QStringLiteral("#ffffff"));
+        QCOMPARE(r.snapshot->warnings.size(), 1);
+        QVERIFY2(r.snapshot->warnings[0].startsWith(QStringLiteral("template: ")),
+                 qPrintable(r.snapshot->warnings[0]));
+        QVERIFY2(r.snapshot->warnings[0].contains(QStringLiteral("color")),
+                 qPrintable(r.snapshot->warnings[0]));
+    }
+
     void roundTripsTheLiveState()
     {
         LiveSnapshot s;

@@ -498,6 +498,51 @@ private slots:
         }
     }
 
+    // A journal whose template parses with a repair still restores the item, forwards the
+    // repair warning into the snapshot, and logs it with the "journal:" prefix.
+    void aRepairedJournalTemplateRestoresAndLogsItsWarning()
+    {
+        Template t = stored("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        const LiveItem shown = liveSong(song, {}, templateSet({t}));
+
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.show(shown, 1);
+        }   // crash
+
+        QFile f(m_path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray json = f.readAll();
+        f.close();
+        QVERIFY(json.contains("#ffcc00"));
+        json.replace("#ffcc00", "not-a-color");
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(json) == json.size());
+        f.close();
+
+        const SnapshotResult parsed = readJournal(m_path);
+        QVERIFY2(parsed.snapshot, qPrintable(parsed.error));
+        QVERIFY(parsed.snapshot->tmpl.has_value());
+        QVERIFY2(!parsed.snapshot->warnings.isEmpty()
+                     && parsed.snapshot->warnings[0].startsWith(QStringLiteral("template: "))
+                     && parsed.snapshot->warnings[0].contains(QStringLiteral("color")),
+                 qPrintable(parsed.snapshot->warnings.join('\n')));
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^journal: template:.*color"));
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.songTitle(), QStringLiteral("Joy to the World"));
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffffff"));
+    }
+
     // A journal from before #98 held the video's file URL. Its background isn't restored; the
     // rest is.
     void aJournalWithABackgroundUrlRestoresTheRest()
