@@ -211,7 +211,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
         fr.number("h", 0, 1, h, true);
         s.frame = QRectF(x, y, w, h);
     }
-    r.text("fontFamily", s.fontFamily);
+    r.text("fontFamily", s.fontFamily, true);   // "" is the platform's font
     r.number("maxSize", 0, 1, s.maxSize, true);
     r.number("minSize", 0, 1, s.minSize, true);
     r.integer("weight", 1, 1000, s.weight);
@@ -268,6 +268,9 @@ QByteArray templateToJson(const Template &t)
         QJsonObject known = regionStyleToJson(region.style);
         known["id"] = region.id;
         known["name"] = region.name;
+        // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
+        if (region.source != RegionSource::Unknown)
+            known["source"] = regionSourceName(region.source);
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -382,6 +385,12 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         ids.insert(region.id);
         Reader rr(ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         rr.text("name", region.name, true);
+        if (const QJsonValue source = ro.value("source"); !source.isUndefined()) {
+            region.source = regionSourceFromName(source.toString());
+            if (region.source == RegionSource::Unknown)
+                result.kept << QStringLiteral("%1 is %2, which this version doesn't know; it draws nothing")
+                                   .arg(rr.where("source"), show(source));
+        }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         region.extra = ro;
         t.regions << region;

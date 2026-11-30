@@ -70,7 +70,7 @@ struct RegionStyle {
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
-    QString fontFamily = QStringLiteral("Helvetica Neue");
+    QString fontFamily = QStringLiteral("Helvetica Neue");   // "" is the platform's font
     double maxSize = 0.085;         // of the output's height: the size short text gets
     double minSize = 0.035;         // shrink-to-fit stops here, then the last line elides
     int weight = 400;               // 1–1000, as QFont::Weight (600 is DemiBold)
@@ -87,11 +87,22 @@ public:
     int verticalAlignment() const;
 };
 
+// What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
+// slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
+// position ("Amazing Grace   3 / 8"). A source Visualis doesn't know reads as Unknown, is
+// reported, and draws nothing, so later sources (countdown, service-item timer) don't break
+// older files.
+enum class RegionSource { CurrentSlide, NextSlide, ItemTitle, GroupName, Clock, Notes, Message, Unknown };
+
+QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unknown
+RegionSource regionSourceFromName(const QString &name);
+
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
     QString name;                   // for the editor
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
+    RegionSource source = RegionSource::CurrentSlide;
 
     bool operator==(const TextRegion &) const = default;
 };
@@ -151,6 +162,11 @@ QUuid builtInLyricsTemplateId();
 // The Lyrics template: one region, "main", filling the safe area, with the look Phase 1
 // shipped (Helvetica Neue DemiBold, white, a soft black shadow, cut between slides).
 Template builtInLyricsTemplate();
+// The id of the built-in Default stage template (#140), the same in every library.
+QUuid builtInStageTemplateId();
+// The Default stage template: the stage layout from before stage templates (#140). Song,
+// group and position on top with a clock, the current slide large, the next slide below.
+Template builtInStageTemplate();
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
@@ -166,6 +182,17 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta);
 using TemplateSet = QHash<QUuid, Template>;
 // `stored` and the built-ins; a stored template can't replace a built-in.
 TemplateSet templateSet(const QList<Template> &stored);
+
+// A template to draw with, and why it isn't the one asked for ("" when it is).
+struct TemplateChoice {
+    Template tmpl;
+    QString problem;
+};
+// The template a stage output whose saved choice is `saved` draws (#140): "" is the built-in
+// Default. A choice that isn't an id, isn't in `templates`, or isn't a stage template draws
+// Default too, with `problem` saying why, as does one with no region this version can draw.
+// Never nothing, so a bad setting can't blank the stage.
+TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &saved);
 
 // Overrides (ServiceItem::overrides, Group::slideOverrides): the format, and the only code
 // that edits them, are in overrides.h.

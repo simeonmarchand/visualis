@@ -119,7 +119,7 @@ std::optional<Template> TemplateStore::load(const QUuid &id, QStringList *warnin
         return std::nullopt;
     }
     if (warnings)
-        *warnings << r.warnings;
+        *warnings << r.warnings << r.kept;
     r.tmpl->id = id;   // the row's id is the one everything refers to
     return r.tmpl;
 }

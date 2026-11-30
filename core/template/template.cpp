@@ -8,6 +8,26 @@ namespace visualis {
 namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
+const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
+
+// What StageView draws from LiveState. Notes and the message line aren't in LiveState yet
+// (plan 3.3), so a region showing them draws nothing for now, like an unknown source.
+bool stageDraws(RegionSource source)
+{
+    switch (source) {
+    case RegionSource::CurrentSlide:
+    case RegionSource::NextSlide:
+    case RegionSource::ItemTitle:
+    case RegionSource::GroupName:
+    case RegionSource::Clock:
+        return true;
+    case RegionSource::Notes:
+    case RegionSource::Message:
+    case RegionSource::Unknown:
+        break;
+    }
+    return false;
+}
 
 } // namespace
 
@@ -61,6 +81,17 @@ QString templateKindName(TemplateKind kind)
     return kKindNames.value(int(kind));
 }
 
+QString regionSourceName(RegionSource source)
+{
+    return kSourceNames.value(int(source));
+}
+
+RegionSource regionSourceFromName(const QString &name)
+{
+    const qsizetype i = kSourceNames.indexOf(name);
+    return i < 0 ? RegionSource::Unknown : RegionSource(i);
+}
+
 std::optional<TemplateKind> templateKindFromName(const QString &name)
 {
     const qsizetype i = kKindNames.indexOf(name);
@@ -104,9 +135,62 @@ Template builtInLyricsTemplate()
     return t;
 }
 
+QUuid builtInStageTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("0d5f3a52-8c1e-4b7a-9f26-3e4c8a1b7d90"));
+}
+
+Template builtInStageTemplate()
+{
+    // Frames measured from the fixed layout it replaces, at 1920x1080 (#140). Its 3% margin is
+    // of the height, so 0.016875 of a 16:9 width.
+    Template t;
+    t.id = builtInStageTemplateId();
+    t.name = QStringLiteral("Default");
+    t.kind = TemplateKind::Stage;
+    t.revision = 1;
+    const double margin = 0.016875;
+    t.safeAreaX = margin;
+    t.safeAreaY = 0.03;
+
+    auto region = [&t](const QString &id, const QString &name, RegionSource source, QRectF frame, double maxSize,
+                       double minSize, int weight, const QString &color, HAlign hAlign, VAlign vAlign) {
+        RegionStyle s;
+        s.frame = frame;
+        s.maxSize = maxSize;
+        s.minSize = minSize;
+        s.weight = weight;
+        s.color = color;
+        s.hAlign = hAlign;
+        s.vAlign = vAlign;
+        TextRegion r{id, name, s, {}};
+        r.source = source;
+        t.regions << r;
+        return &t.regions.last().style;
+    };
+    const double width = 1 - 2 * margin;
+    // The old header was one row: the title followed the group's pill. Frames can't follow a
+    // label's width, so the title starts where it did after "Verse 1", and a longer label
+    // shrinks to fit its frame. Group and title keep the platform's font, as they had.
+    region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.115, 0.0743}, 0.05, 0.03, 700, "#ffffff",
+           HAlign::Left, VAlign::Center)
+        ->fontFamily.clear();
+    region("title", "Title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}, 0.045, 0.03, 400,
+           "#9aa4b2", HAlign::Left, VAlign::Center)
+        ->fontFamily.clear();
+    region("clock", "Clock", RegionSource::Clock, {0.81, 0.03, 1 - margin - 0.81, 0.0743}, 0.06, 0.04, 400, "#ffffff",
+           HAlign::Right, VAlign::Center)
+        ->fontFamily = QStringLiteral("Menlo");
+    region("current", "Current slide", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
+           "#ffffff", HAlign::Left, VAlign::Top);
+    region("next", "Next slide", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
+           "#e8b04a", HAlign::Left, VAlign::Top);
+    return t;
+}
+
 QList<Template> builtInTemplates()
 {
-    return {builtInLyricsTemplate()};
+    return {builtInLyricsTemplate(), builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)
@@ -131,6 +215,29 @@ TemplateSet templateSet(const QList<Template> &stored)
     for (const Template &t : builtInTemplates())
         set.insert(t.id, t);
     return set;
+}
+
+TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &saved)
+{
+    const Template builtIn = builtInStageTemplate();
+    if (saved.isEmpty())
+        return {builtIn, {}};
+    auto fallBack = [&builtIn](const QString &why) {
+        return TemplateChoice{builtIn, QStringLiteral("The stage's template %1, so it shows the built-in \"%2\" layout.")
+                                           .arg(why, builtIn.name)};
+    };
+    const QUuid id = QUuid::fromString(saved);
+    if (id.isNull())
+        return fallBack(QStringLiteral("\"%1\" isn't a template id").arg(saved.left(40)));
+    const auto found = templates.constFind(id);
+    if (found == templates.cend())
+        return fallBack(QStringLiteral("isn't in the library"));
+    if (found->kind != TemplateKind::Stage)
+        return fallBack(QStringLiteral("\"%1\" isn't a stage template").arg(found->name));
+    if (std::none_of(found->regions.cbegin(), found->regions.cend(),
+                     [](const TextRegion &r) { return stageDraws(r.source); }))
+        return fallBack(QStringLiteral("\"%1\" has nothing this version can draw").arg(found->name));
+    return {*found, {}};
 }
 
 QUuid overrideTemplateId(const QJsonObject &overrides)

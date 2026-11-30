@@ -173,6 +173,38 @@ ColumnLayout {
                 text: OutputController.status[row.modelData.role] ?? ""
                 color: "#8b8f96"
             }
+            // The stage's template (#140): it shows what's drawn, and why when that isn't the choice.
+            Loader {
+                active: row.modelData.role === "stage"
+                sourceComponent: ColumnLayout {
+                    spacing: 2
+                    ComboBox {
+                        id: stageTemplate
+                        objectName: "stageTemplateChoice"
+                        Layout.preferredWidth: 220
+                        focusPolicy: Qt.NoFocus   // arrow keys belong to the slides
+                        model: TemplateLibrary.stageEntries
+                        textRole: "name"
+                        valueRole: "id"
+                        currentIndex: drawnIndex()
+                        // Reads count so it runs again once the model is in.
+                        function drawnIndex() { return count > 0 ? indexOfValue(StageLayout.drawnId) : -1 }
+                        onActivated: {
+                            StageLayout.choose(currentValue)
+                            currentIndex = Qt.binding(stageTemplate.drawnIndex)
+                        }
+                    }
+                    Label {
+                        objectName: "stageTemplateProblem"
+                        visible: text !== ""
+                        text: StageLayout.problem
+                        color: "#e0b040"
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                        Layout.maximumWidth: 320
+                    }
+                }
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ qt_add_qml_module(visualis_ui
         qml/BackgroundPicker.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
+        qml/StageView.qml
         qml/OutputSettings.qml
         qml/PlanningCenterDialog.qml
         qml/PlanPickerDialog.qml
@@ -36,6 +37,7 @@ qt_add_qml_module(visualis_ui
         output/outputcontroller.h output/outputcontroller.cpp
         output/platformdisplay.h
         output/latencyprobe.h output/latencyprobe.cpp
+        output/stagelayout.h output/stagelayout.cpp
         video/videoengine.h video/videoengine.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
         background/backgroundsource.h background/backgroundsource.cpp

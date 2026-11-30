@@ -108,7 +108,7 @@ private slots:
         m_editor->rename("Mine");
         QVERIFY(!m_editor->remove());
         m_editor->flush();
-        QCOMPARE(m_templates->templates().size(), 1);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size());
         QCOMPARE(stored(), builtInLyricsTemplate());
     }
 
@@ -319,7 +319,7 @@ private slots:
         QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
         QTest::qWait(300);
         m_editor->flush();
-        QCOMPARE(m_templates->templates().size(), 1);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size());
     }
 
     // Deleted elsewhere (another editor window, a later import): the editor lets it go.
@@ -453,7 +453,7 @@ private slots:
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
-        QCOMPARE(m_templates->templates().size(), 2);
+        QCOMPARE(m_templates->templates().size(), builtInTemplates().size() + 1);
     }
 
     // #122 review (3): a refused name leaves the style edits made before it.

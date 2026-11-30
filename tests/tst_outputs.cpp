@@ -1,15 +1,21 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
+#include "output/stagelayout.h"
 #include "background/backgroundplayer.h"
+#include "library/songlibrary.h"
+#include "library/templatelibrary.h"
 
 #include <QElapsedTimer>
 #include <QFont>
+#include <QFontInfo>
+#include <QGuiApplication>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
@@ -72,6 +78,11 @@ int pixelSize(const QObject *text)
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
 }
 
+QString fontFamily(const QObject *text)
+{
+    return text->property("fontInfo").value<QJSValue>().property("family").toString();
+}
+
 } // namespace
 
 // Renders real output windows offscreen at 1920x1080 and checks what they show. Set
@@ -81,7 +92,16 @@ class OutputsTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
+    void initTestCase()
+    {
+        useTestKeychainEntry();
+        // The stage's template is an output setting: keep it out of the user's settings.
+        QVERIFY(m_settings.isValid());
+        QCoreApplication::setOrganizationName("VisualisTests");
+        QCoreApplication::setApplicationName("OutputsTest");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
+    }
 
     void init()
     {
@@ -103,6 +123,7 @@ private slots:
         m_windows.clear();
         m_engine.reset();
         m_media.clear();
+        QSettings().clear();
     }
 
     void audienceShowsTheCurrentSlide()
@@ -263,9 +284,9 @@ private slots:
         m_live->show(libraryItem(sample()), 1);
         m_live->clearText();
         QTRY_COMPARE(shownLyrics(audience), QString());
-        QCOMPARE(stage->findChild<QObject *>("stageCurrent")->property("text").toString(),
-                 QStringLiteral("Joy to the world\nThe Lord is come"));
-        QVERIFY(stage->findChild<QQuickItem *>("stageCleared")->isVisible());
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QCOMPARE(findItem(stage, "stageText_current")->opacity(), 0.35);   // dimmed
+        QVERIFY(findItem(stage, "stageCleared_current")->isVisible());
         snapshot(stage, "stage-cleared");
     }
 
@@ -302,14 +323,18 @@ private slots:
     {
         QQuickWindow *stage = output("stage");
         m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageNext"), QStringLiteral("Let earth receive her King"));
-        QCOMPARE(text(stage, "stageTitle"), QStringLiteral("Joy to the World   2 / 4"));
-        QCOMPARE(stage->findChild<QQuickItem *>("stageGroup")->property("color").value<QColor>(), QColor("#0078cc"));
-        QVERIFY(!text(stage, "stageClock").isEmpty());
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QCOMPARE(findItem(stage, "stageText_current")->opacity(), 1.0);
+        QVERIFY(!findItem(stage, "stageCleared_current")->isVisible());
+        QCOMPARE(text(stage, "stageText_title"), QStringLiteral("Joy to the World   2 / 4"));
+        QCOMPARE(text(stage, "stageText_group"), QStringLiteral("Verse 1"));
+        QCOMPARE(findItem(stage, "stagePill_group")->property("color").value<QColor>(), QColor("#0078cc"));
+        QVERIFY(QTime::fromString(text(stage, "stageText_clock"), "h:mm:ss").isValid());
         snapshot(stage, "stage");
 
         m_live->goToSlide(3);
-        QTRY_COMPARE(text(stage, "stageNext"), QStringLiteral("(end of song)"));
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
     void stageSaysNextIsBlankNotTheEnd()
@@ -319,7 +344,126 @@ private slots:
         s.arrangements[0].sequence = {s.groups[1].id, s.groups[0].id, s.groups[2].id};
         QQuickWindow *stage = output("stage");
         m_live->show(libraryItem(s), 1);
-        QTRY_COMPARE(text(stage, "stageNext"), QString());
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(text(stage, "stageText_next"), QString());
+    }
+
+    // The Default stage template (#140) draws the slides where the fixed layout before it did,
+    // measured from that layout at 1920x1080.
+    void theDefaultStageKeepsTheOldLayout()
+    {
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        auto near = [](const QRectF &a, const QRectF &b) {
+            return std::abs(a.x() - b.x()) <= 1 && std::abs(a.y() - b.y()) <= 1 && std::abs(a.width() - b.width()) <= 1
+                && std::abs(a.height() - b.height()) <= 1;
+        };
+        const QRectF current = sceneRect(stage, "stageText_current");
+        QVERIFY2(near(current, {32.4, 135.4, 1855, 576}), qPrintable(QDebug::toString(current)));
+        const QRectF next = sceneRect(stage, "stageText_next");
+        QVERIFY2(near(next, {32.4, 759.4, 1855, 288}), qPrintable(QDebug::toString(next)));
+        QCOMPARE(pixelSize(findItem(stage, "stageText_current")), 108);   // 10% of the height
+        const QRectF pill = sceneRect(stage, "stagePill_group");   // sized to "Verse 1"
+        QVERIFY2(near(pill, {32.4, 32.4, 215, 80.2}), qPrintable(QDebug::toString(pill)));
+        const QRectF title = sceneRect(stage, "stageText_title");
+        QVERIFY2(std::abs(title.x() - 269.4) <= 1 && std::abs(title.width() - 1283) <= 1, qPrintable(QDebug::toString(title)));
+        const QString platformFont = QFontInfo(QGuiApplication::font()).family();
+        QCOMPARE(fontFamily(findItem(stage, "stageText_title")), platformFont);
+        QCOMPARE(fontFamily(findItem(stage, "stageText_group")), platformFont);
+    }
+
+    // A stage template from the library, chosen for the stage output, draws its regions in its
+    // own frames, and the choice is saved with the output settings.
+    void aChosenStageTemplateDrawsItsRegions()
+    {
+        const Template t = saveStageTemplate();
+        QQuickWindow *stage = output("stage");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(sceneRect(stage, "stageText_big"), QRectF(960, 540, 768, 432));
+        QCOMPARE(pixelSize(findItem(stage, "stageText_big")), 54);
+        QVERIFY(!findItem(stage, "stageText_current"));   // Default's regions are gone
+        QVERIFY(stageLayout()->problem().isEmpty());
+
+        // A new session (a restart) draws the same template.
+        m_windows.clear();
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        openLibrary();
+        stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(stageLayout()->templateId(), t.id.toString(QUuid::WithoutBraces));
+    }
+
+    void anUnknownSourceDrawsNothing()
+    {
+        const Template t = saveStageTemplate();
+        QQuickWindow *stage = output("stage");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
+        auto *later = findItem(stage, "stageText_later");
+        QVERIFY(!later || !later->isVisible());
+    }
+
+    void aMissingStageTemplateFallsBackToTheDefaultAndSaysWhy()
+    {
+        QSettings().setValue("outputs/stage-template", QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY2(stageLayout()->problem().contains("isn't in the library"), qPrintable(stageLayout()->problem()));
+        QCOMPARE(stageLayout()->name(), QStringLiteral("Default"));
+    }
+
+    // The stage output's row in the output settings picks its template and says why it isn't
+    // the one showing.
+    void theStageTemplateIsPickedInTheOutputSettings()
+    {
+        const Template t = saveStageTemplate();
+        const QString id = t.id.toString(QUuid::WithoutBraces);
+        std::unique_ptr<QObject> settings = outputSettings();
+        QQuickItem *combo = findItem(qobject_cast<QQuickItem *>(settings.get()), QLatin1String("stageTemplateChoice"));
+        QVERIFY(combo);
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Default"));
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(combo, "indexOfValue", Q_RETURN_ARG(int, index), Q_ARG(QVariant, id)));
+        QVERIFY(index > 0);   // after Default
+        combo->setProperty("currentIndex", index);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
+        QCOMPARE(stageLayout()->templateId(), id);
+        QCOMPARE(QSettings().value("outputs/stage-template").toString(), id);
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Band"));
+    }
+
+    void aBadStageChoiceShowsWhyInTheOutputSettings()
+    {
+        QSettings().setValue("outputs/stage-template", QUuid::createUuid().toString(QUuid::WithoutBraces));
+        std::unique_ptr<QObject> settings = outputSettings();
+        auto *root = qobject_cast<QQuickItem *>(settings.get());
+        QQuickItem *problem = findItem(root, QLatin1String("stageTemplateProblem"));
+        QVERIFY(problem && problem->isVisible());
+        QVERIFY2(problem->property("text").toString().contains("isn't in the library"),
+                 qPrintable(problem->property("text").toString()));
+        // It shows what's drawn: Default.
+        QCOMPARE(findItem(root, QLatin1String("stageTemplateChoice"))->property("currentText").toString(),
+                 QStringLiteral("Default"));
+    }
+
+    void removingTheChosenStageTemplateFallsBack()
+    {
+        const Template t = saveStageTemplate();
+        QQuickWindow *stage = output("stage");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->remove(t.id).ok);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(!findItem(stage, "stageText_big"));
+        QVERIFY(!stageLayout()->problem().isEmpty());
     }
 
     // #98: a still from the media library reaches the audience's pixels, stays through slide
@@ -519,6 +663,70 @@ private:
         return total > 0 && matching > total * 9 / 10;
     }
 
+    StageLayout *stageLayout() const
+    {
+        return m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+    }
+
+    void openLibrary()
+    {
+        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        if (!songs->openLibrary(m_files.path() + "/library"))
+            qFatal("library didn't open");
+    }
+
+    // Saved to a library opened for the test: the next slide large in the lower right, and a
+    // region with a source from a later version.
+    Template saveStageTemplate()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Band";
+        t.kind = TemplateKind::Stage;
+        RegionStyle big;
+        big.frame = QRectF(0.5, 0.5, 0.4, 0.4);
+        big.maxSize = 0.05;
+        big.minSize = 0.02;
+        TextRegion next{"big", "Next", big, {}};
+        next.source = RegionSource::NextSlide;
+        TextRegion later{"later", "Countdown", RegionStyle{}, {{"source", "countdown"}}};
+        later.source = RegionSource::Unknown;
+        t.regions << next << later;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        const TemplateStore::Result r = templates->save(t);
+        if (!r.ok)
+            qFatal("%s", qPrintable(r.error));
+        return t;
+    }
+
+    // By the item tree: a Repeater's delegates aren't QObject children of the window.
+    static QQuickItem *findItem(QQuickWindow *w, const char *name) { return findItem(w->contentItem(), QLatin1String(name)); }
+    static QQuickItem *findItem(QQuickItem *item, QLatin1String name)
+    {
+        if (item->objectName() == name)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findItem(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
+    std::unique_ptr<QObject> outputSettings()
+    {
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputSettings");
+        std::unique_ptr<QObject> obj(component.create());
+        if (!obj)
+            qFatal("%s", qPrintable(component.errorString()));
+        return obj;
+    }
+
+    static QRectF sceneRect(QQuickWindow *w, const char *name)
+    {
+        auto *i = findItem(w, name);
+        return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
+    }
+
     QQuickWindow *output(const QString &role)
     {
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
@@ -568,7 +776,7 @@ private:
 
     static QString text(QQuickWindow *w, const char *name)
     {
-        auto *o = w->findChild<QObject *>(name);
+        auto *o = findItem(w, name);
         return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
     }
 
@@ -588,6 +796,7 @@ private:
     LiveState *m_live = nullptr;
     std::vector<std::unique_ptr<QObject>> m_windows;
     QTemporaryDir m_files;
+    QTemporaryDir m_settings;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
 };
 
