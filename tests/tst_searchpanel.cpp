@@ -84,7 +84,8 @@ private slots:
     }
 
     // Results come grouped as Songs, Media, Services and Items, with a group's total when
-    // the panel shows only the first 50. A song found by its lyrics shows the line.
+    // the panel shows only the first 50. A song found by its lyrics shows the line, and a
+    // search that finds nothing says so.
     void resultsAreGroupedWithTotalsAndLyricSnippets()
     {
         for (int i = 1; i <= 55; ++i)
@@ -103,6 +104,9 @@ private slots:
         field->setProperty("text", "hymn");
         QTRY_COMPARE(item(window, "searchCount_songs")->property("text").toString(), QStringLiteral("50 of 55"));
         QVERIFY(!findItem(window->contentItem(), "searchGroup_media"));
+
+        field->setProperty("text", "nothing like this");
+        QTRY_VERIFY(item(window, "searchEmpty")->isVisible());
 
         field->setProperty("text", "chains are");
         QTRY_COMPARE(snippet(window, "searchSong0"), QStringLiteral("My chains are gone / I've been set free"));

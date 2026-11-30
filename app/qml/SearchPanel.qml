@@ -22,7 +22,9 @@ Popup {
     x: field.width - width
     y: field.height + Theme.xs
     width: 440
-    height: Math.min(list.contentHeight, 480) + topPadding + bottomPadding
+    height: (rows.length > 0 ? Math.min(list.contentHeight, 480) : emptyLabel.implicitHeight)
+            + topPadding + bottomPadding
+    margins: Theme.sm   // inside the window
     padding: Theme.xs
     modal: false
     focus: false
@@ -200,6 +202,18 @@ Popup {
         model: panel.rows
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
+
+        Label {
+            id: emptyLabel
+            objectName: "searchEmpty"
+            width: parent.width
+            visible: panel.rows.length === 0
+            padding: Theme.sm
+            horizontalAlignment: Text.AlignHCenter
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            text: "No matches"
+        }
 
         delegate: Item {
             id: row
