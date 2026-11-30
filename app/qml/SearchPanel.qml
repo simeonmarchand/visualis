@@ -94,6 +94,15 @@ Popup {
         }
     }
 
+    // Into the open service, after the selected item, as the sidebar adds them. The panel
+    // stays up for the next one.
+    function add(row: var) {
+        if (row.group === "songs")
+            ServiceList.addSong(row.data.id)
+        else if (row.group === "media")
+            ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
+    }
+
     // Every Open of a service comes through here (#163 will make opening only view it).
     function openService(serviceId: string): bool {
         return ServiceList.openService(serviceId)
@@ -241,6 +250,19 @@ Popup {
                             color: Theme.textSecondary
                             elide: Text.ElideRight
                         }
+                    }
+
+                    VIconButton {
+                        objectName: "searchAdd"
+                        visible: row.modelData.group === "songs" || row.modelData.group === "media"
+                        enabled: ServiceList.openId !== ""
+                        iconName: "plus"
+                        iconSize: 14
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        focusPolicy: Qt.NoFocus
+                        tooltipText: "Add to service"
+                        onClicked: panel.add(row.modelData)
                     }
                 }
             }

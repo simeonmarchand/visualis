@@ -150,6 +150,32 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // Songs and media go into the open service from the panel, which stays up for the next.
+    // With no service open there's nowhere to add them.
+    void songsAndMediaAreAddedToTheOpenService()
+    {
+        makeSongs({"Amazing Grace"});
+        importImage("Grace");
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = searchFor(window, "grace");
+        QQuickItem *addSong = findItem(item(window, "searchSong0"), "searchAdd");
+        QQuickItem *addMedia = findItem(item(window, "searchMedia0"), "searchAdd");
+        QVERIFY(addSong && addMedia);
+        QVERIFY(!addSong->isEnabled());
+
+        QVERIFY(m_services->createService("Sunday"));
+        QTRY_VERIFY(addSong->isEnabled());
+        click(window, addSong);
+        click(window, addMedia);
+        QStringList titles;
+        for (const QVariant &it : m_services->items())
+            titles << it.toMap().value("kind").toString() + ":" + it.toMap().value("title").toString();
+        QCOMPARE(titles, QStringList({"song:Amazing Grace", "media:Grace"}));
+        QVERIFY(field->hasActiveFocus());
+        QVERIFY(panel(window)->property("visible").toBool());
+        QVERIFY(!m_live->hasSlide());
+    }
+
 private:
     QQuickWindow *activeOperatorWindow()
     {
