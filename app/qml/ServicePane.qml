@@ -334,7 +334,7 @@ ColumnLayout {
                 text: "The song's own"
                 checkable: true
                 checked: templateMenu.chosen === ""
-                onTriggered: ServiceList.setItemTemplate(ServiceList.selectedIndex, "")
+                onTriggered: ServiceList.setItemTemplate(ServiceList.openId, pane.selectedItem?.id ?? "", "")
             }
             MenuSeparator {}
             Instantiator {
@@ -344,7 +344,7 @@ ColumnLayout {
                     text: modelData.name
                     checkable: true
                     checked: templateMenu.chosen === modelData.id
-                    onTriggered: ServiceList.setItemTemplate(ServiceList.selectedIndex, modelData.id)
+                    onTriggered: ServiceList.setItemTemplate(ServiceList.openId, pane.selectedItem?.id ?? "", modelData.id)
                 }
                 onObjectAdded: (index, object) => templateMenu.insertItem(index + 2, object)
                 onObjectRemoved: (index, object) => templateMenu.removeItem(object)
@@ -359,7 +359,7 @@ ColumnLayout {
                 const serviceId = ServiceList.openId
                 const itemId = pane.selectedItem.id
                 backgroundPicker.pick(pane.selectedItem.backgroundId,
-                                      id => ServiceList.setItemBackgroundById(serviceId, itemId, id))
+                                      id => ServiceList.setItemBackground(serviceId, itemId, id))
             }
         }
         // The item's own media is missing or damaged (#100). A song's or group's own background
@@ -382,7 +382,7 @@ ColumnLayout {
             onTriggered: ServiceList.removeMissingMedia(ServiceList.openId, pane.selectedItem.id)
         }
         MenuSeparator {}
-        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.selectedIndex) }
+        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.openId, pane.selectedItem?.id ?? "") }
     }
 
     // An imported song with no library song yet: confirm a suggestion, link the song picked
@@ -394,7 +394,7 @@ ColumnLayout {
             delegate: MenuItem {
                 required property var modelData
                 text: "Use \u201c" + modelData.title + "\u201d"
-                onTriggered: ServiceList.linkSong(ServiceList.selectedIndex, modelData.id)
+                onTriggered: ServiceList.linkSong(ServiceList.openId, pane.selectedItem?.id ?? "", modelData.id)
             }
             onObjectAdded: (index, object) => resolveMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => resolveMenu.removeItem(object)
@@ -403,25 +403,27 @@ ColumnLayout {
             text: SongLibrary.selectedTitle !== "" ? "Use library song \u201c" + SongLibrary.selectedTitle + "\u201d"
                                                    : "Use library song (pick one in the library first)"
             enabled: SongLibrary.selectedId !== ""
-            onTriggered: ServiceList.linkSong(ServiceList.selectedIndex, SongLibrary.selectedId)
+            onTriggered: ServiceList.linkSong(ServiceList.openId, pane.selectedItem?.id ?? "", SongLibrary.selectedId)
         }
         MenuItem {
             text: "New song from pasted lyrics…"
             onTriggered: {
-                pasteDialog.forIndex = ServiceList.selectedIndex
+                pasteDialog.forServiceId = ServiceList.openId
+                pasteDialog.forItemId = pane.selectedItem?.id ?? ""
                 pasteDialog.initialTitle = pane.selectedPlaceholder ? pane.selectedPlaceholder.title : ""
                 pasteDialog.open()
             }
         }
-        MenuItem { text: "Leave as a blank slide"; onTriggered: ServiceList.leaveBlank(ServiceList.selectedIndex) }
+        MenuItem { text: "Leave as a blank slide"; onTriggered: ServiceList.leaveBlank(ServiceList.openId, pane.selectedItem?.id ?? "") }
         MenuSeparator {}
-        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.selectedIndex) }
+        MenuItem { text: "Remove from service"; onTriggered: ServiceList.removeItem(ServiceList.openId, pane.selectedItem?.id ?? "") }
     }
 
     PasteSongDialog {
         id: pasteDialog
-        property int forIndex: -1
-        onCreated: songId => ServiceList.linkSong(forIndex, songId)
+        property string forServiceId: ""
+        property string forItemId: ""
+        onCreated: songId => ServiceList.linkSong(pasteDialog.forServiceId, pasteDialog.forItemId, songId)
     }
 
     property var pendingChoice: null

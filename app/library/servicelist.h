@@ -94,19 +94,19 @@ public:
     // A media item showing the asset (#99), at index `at` (where it was dropped; -1: after
     // the selection, as the others).
     Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
-    Q_INVOKABLE bool removeItem(int index);
+    Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // Resolving a placeholder (#55). Linking an imported song remembers its Planning Center
     // id on the library song, so it matches at once next time.
-    Q_INVOKABLE bool linkSong(int index, const QString &songId);
+    Q_INVOKABLE bool linkSong(const QString &serviceId, const QString &itemId, const QString &songId);
     // Keeps the item's place as one blank slide.
-    Q_INVOKABLE bool leaveBlank(int index);
+    Q_INVOKABLE bool leaveBlank(const QString &serviceId, const QString &itemId);
     // The template the item shows with in this service (#95); "" for the song's own. Never
     // waits on another program's lock: if one holds it, nothing changes and `report` says so.
-    Q_INVOKABLE bool setItemTemplate(int index, const QString &templateId);
-    // The item's background in this service (#99), "" for none of its own; and the service's
-    // default. Neither waits on another program's lock, as setItemTemplate. What's live
-    // changes on the next slide, not at once.
-    Q_INVOKABLE bool setItemBackground(int index, const QString &assetId);
+    Q_INVOKABLE bool setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId);
+    // The item's background in this service (#99), "" for none of its own (songs and text
+    // only); and the service's default. Neither waits on another program's lock, as
+    // setItemTemplate. What's live changes on the next slide, not at once.
+    Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &assetId);
     // For media the preflight found broken (#100): points the item's own media (a media
     // item's asset, or its background in this service) at another asset, or removes it (a
@@ -119,7 +119,6 @@ public:
     // item that isn't there.
     Q_INVOKABLE bool relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
-    Q_INVOKABLE bool setItemBackgroundById(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
     Q_INVOKABLE bool removeServiceBackground(const QString &serviceId);
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
@@ -173,11 +172,14 @@ private:
     // The index of item `itemId` in the open service `serviceId`; -1 and a report when either
     // is gone.
     int indexOfItem(const QString &serviceId, const QString &itemId);
+    bool removeItemAt(int index);
+    bool setItemBackgroundAt(int index, const QString &assetId);
     // Saves `edit` to the open service's item `index` through applyToOpenItem.
     bool editItem(int index, const std::function<void(visualis::ServiceItem &)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, passing the stored index of the item at
-    // `index`; reports and saves nothing if another program already removed it.
-    bool applyToOpenItem(int index, const std::function<void(visualis::Service &, qsizetype)> &edit, const QString &busy);
+    // `index`; reports and saves nothing if another program already removed it. `edit` returns
+    // false to save nothing.
+    bool applyToOpenItem(int index, const std::function<bool(visualis::Service &, qsizetype)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, without waiting on another program's
     // lock (`busy` is the report then). `edit` returns false to save nothing.
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);

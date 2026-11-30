@@ -165,7 +165,7 @@ private slots:
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(m_services->addSong(m_songs->selectedId()));
-        QVERIFY(m_services->setItemBackground(1, ids[0]));
+        QVERIFY(m_services->setItemBackground(service, itemId(1), ids[0]));
         QVERIFY(m_services->setServiceBackground(service, ids[3]));
         for (int i : {0, 1, 3})
             QVERIFY(QFile::remove(pathOf(ids[i])));
@@ -202,7 +202,7 @@ private slots:
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(m_services->addSong(m_songs->selectedId()));
-        QVERIFY(m_services->setItemBackground(1, ids[0]));
+        QVERIFY(m_services->setItemBackground(service, itemId(1), ids[0]));
         QVERIFY(m_services->setServiceBackground(service, ids[2]));
         for (const QString &id : ids)
             QVERIFY(QFile::remove(pathOf(id)));
@@ -281,7 +281,7 @@ private slots:
         QVERIFY(m_services->addSong(m_songs->selectedId()));
         QVERIFY(m_services->setServiceBackground(service, ids[2]));
         const QString gone = itemId(0);
-        QVERIFY(m_services->removeItem(0));
+        QVERIFY(m_services->removeItem(service, gone));
 
         QVERIFY(!m_services->relinkItem(service, gone, ids[1]));
         QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
@@ -291,7 +291,7 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
         QCOMPARE(m_services->items().size(), 1);
 
-        QVERIFY(!m_services->setItemBackgroundById(service, gone, ids[1]));
+        QVERIFY(!m_services->setItemBackground(service, gone, ids[1]));
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
         QCOMPARE(item(0).value("backgroundId").toString(), QString());
     }
@@ -325,7 +325,7 @@ private slots:
         QVERIFY(!m_services->removeServiceBackground(easter));
         QVERIFY(!m_services->relinkItem(easter, cross, ids[1]));
         QVERIFY(!m_services->removeMissingMedia(easter, cross));
-        QVERIFY(!m_services->setItemBackgroundById(easter, song, ids[1]));
+        QVERIFY(!m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
         QCOMPARE(m_services->items().size(), 2);
         QCOMPARE(item(0).value("backgroundId").toString(), QString());
@@ -333,7 +333,7 @@ private slots:
         // Back in the service it was chosen in, the same choice works.
         QVERIFY(m_services->openService(easter));
         QVERIFY(m_services->relinkItem(easter, cross, ids[1]));
-        QVERIFY(m_services->setItemBackgroundById(easter, song, ids[1]));
+        QVERIFY(m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(item(1).value("backgroundId").toString(), ids[1]);
     }
 
