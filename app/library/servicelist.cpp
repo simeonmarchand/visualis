@@ -843,7 +843,7 @@ void ServiceList::importServices(const QUrl &folder)
         }
         if (const ServiceStore::Result saved = m_store->save(*r.service); !saved.ok) {
             lines << (saved.busy ? busyReport(tr("Couldn't save %1").arg(file.fileName()))
-                                 : QStringLiteral("Couldn't save %1: %2").arg(file.fileName(), saved.error));
+                                 : QStringLiteral("%1: %2").arg(file.fileName(), saved.error));
             continue;
         }
         for (const QString &w : std::as_const(r.warnings))

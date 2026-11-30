@@ -2323,6 +2323,34 @@ private slots:
         QCOMPARE(savedSecond->items.size(), 1);
     }
 
+    // #133 review: a non-busy ServiceStore::save error already starts with "Couldn't save",
+    // so importServices reports the file name plus saved.error once.
+    void importingServicesDoesNotDuplicateSavePrefixOnStoreFailure()
+    {
+        QDir folder(m_dir.filePath(QStringLiteral("exports-fail-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        Service s;
+        s.id = QUuid::createUuid();
+        s.title = "Sunday";
+        QFile f(folder.filePath("sunday.visualis-service.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(serviceToJson(s));
+        f.close();
+
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_service_import BEFORE INSERT ON service "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Imported 0 services.\nsunday.visualis-service.json: "
+                                                  "Couldn't save \"Sunday\": ")),
+                 qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QCOMPARE(report.count(QStringLiteral("Couldn't save")), 1);
+        QVERIFY(m_services->services().isEmpty());
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_service_import"));
+    }
+
     // #133: opening a service writes the last-open setting without waiting on a lock, leaves the
     // service open when that write fails, logs a warning, and tells the operator via the report.
     void openingAServiceWhileTheLibraryIsBusyDoesNotWait()
