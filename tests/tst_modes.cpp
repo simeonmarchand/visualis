@@ -1,4 +1,10 @@
+#include "library/songeditor.h"
 #include "operatorharness.h"
+#include "otherprogram.h"
+#include "song/songtext.h"
+
+#include <QElapsedTimer>
+#include <QSqlQuery>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -20,6 +26,7 @@ private slots:
     void disabledModesCantBeChosen()
     {
         QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(makeAvailable(window, {"editView"}, false));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         QQuickItem *editButton = item(window, "modeEditButton");
         QVERIFY(!editButton->isEnabled());
@@ -33,6 +40,7 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         QVERIFY(makeAvailable(window, {"editView", "themeView"}));
+        QVERIFY(makeAvailable(window, {"reflowView"}, false));
         click(window, item(window, "modeEditButton"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QTest::keyClick(window, Qt::Key_4, Qt::ControlModifier);
@@ -96,39 +104,96 @@ private slots:
         QCOMPARE(search->property("text").toString(), QString());
     }
 
-    // Typing the song editor hasn't taken yet (a title before Return) is saved when the
-    // operator leaves Edit, and when the operator window closes.
-    void leavingEditSavesPendingTyping_data()
+    // Typing the song editor hasn't taken yet (a title before Return, lyrics before the typing
+    // pause) is saved on every way out of Edit and Reflow (#158): another mode, closing the
+    // operator window, another song picked in the sidebar.
+    void leavingAModeSavesPendingTyping_data()
     {
-        QTest::addColumn<bool>("closeWindow");
-        QTest::newRow("switch to Show") << false;
-        QTest::newRow("close the window") << true;
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("leave");
+        for (const char *leave : {"switch", "close", "pick"}) {
+            QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
+            QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
+            QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
+        }
     }
 
-    void leavingEditSavesPendingTyping()
+    void leavingAModeSavesPendingTyping()
     {
-        QFETCH(bool, closeWindow);
+        QFETCH(QString, mode);
+        QFETCH(QString, field);
+        QFETCH(QString, leave);
+        const QString other = makeSongs({"Other"}).first();
         QQuickWindow *window = liveOperatorWindow();
-        QVERIFY(makeAvailable(window, {"editView"}));
-        QVERIFY(setMode(window, "edit"));
-        QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songs->selectedId())));
-        auto *editorWindow = window->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow && QTest::qWaitForWindowActive(editorWindow));
-        QQuickItem *title = findItem(editorWindow->contentItem(), "songTitle");
-        title->forceActiveFocus();
-        for (const char ch : QByteArray(" Renamed"))
-            QTest::keyClick(editorWindow, ch);
-        QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace Renamed"));
+        const QString song = m_songs->selectedId();
+        QQuickItem *typedIn = editIn(window, song, mode, field);
+        typeInto(window, typedIn, " Renamed");
 
-        if (closeWindow) {
+        if (leave == "close") {
             // Closing quits the app; a test has nothing to quit.
             QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
             window->close();
+        } else if (leave == "pick") {
+            m_songs->select(other);
+            QCOMPARE(session(window)->songId(), other);
         } else {
             QVERIFY(setMode(window, "show"));
         }
-        QCOMPARE(m_songs->songs().value(0).toMap().value("title").toString(),
-                 QStringLiteral("Amazing Grace Renamed"));
+        const QString saved = savedField(song, field);
+        QVERIFY2(saved.contains("Renamed"), qPrintable(saved));
+    }
+
+    // Another program holding the library never holds up leaving a mode: the switch and the
+    // keys work at once, and the typing saves once the library is free.
+    void aBusyLibraryDoesntHoldUpLeavingAMode()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        const QString song = m_songs->selectedId();
+        QQuickItem *lyrics = editIn(window, song, "reflow", "lyricsText");
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            typeInto(window, lyrics, "Typed ");
+            QElapsedTimer switching;
+            switching.start();
+            QVERIFY(setMode(window, "show"));
+            QVERIFY2(switching.elapsed() < 500, qPrintable(QString::number(switching.elapsed())));
+            QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+            QTest::keyClick(window, Qt::Key_Space);
+            QCOMPARE(m_live->slideIndex(), 1);
+            QVERIFY(!savedField(song, "lyricsText").contains("Typed"));
+            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+        }
+        QTRY_VERIFY(savedField(song, "lyricsText").contains("Typed"));
+    }
+
+    // Back in Show after typing in Reflow, Space drives the slides again and isn't typed.
+    void spaceDrivesTheSlidesAfterReflow()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *lyrics = editIn(window, m_songs->selectedId(), "reflow", "lyricsText");
+        typeInto(window, lyrics, "x");
+        const QString typed = lyrics->property("text").toString();
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(lyrics->property("text").toString(), typed);
+    }
+
+    // With no song picked, Edit asks for one; picking one in the sidebar opens it there.
+    void editWithNoSongAsksForOne()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(setMode(window, "edit"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QQuickItem *ask = findItem(item(window, "editView"), "pickASong");
+        QVERIFY(ask && ask->isVisible());
+        const QString song = makeSongs({"Amazing Grace"}).first();
+        QCOMPARE(session(window)->songId(), song);
+        QVERIFY(!ask->isVisible());
+        QVERIFY(findItem(item(window, "editView"), "songTitle")->isVisible());
     }
 
     // Reordering the service doesn't touch the live output, and the service stays on screen
@@ -144,17 +209,45 @@ private slots:
     }
 
 private:
+    // `songId` open through Main's editSong, in `mode`, and its `field` there.
+    static QQuickItem *editIn(QQuickWindow *window, const QString &songId, const QString &mode, const QString &field)
+    {
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, songId));
+        if (!setMode(window, mode))
+            qFatal("no mode %s", qPrintable(mode));
+        return findItem(item(window, mode + "View"), field);
+    }
+
+    static void typeInto(QQuickWindow *window, QQuickItem *field, const QByteArray &text)
+    {
+        field->forceActiveFocus();
+        for (const char ch : text)
+            QTest::keyClick(window, ch);
+    }
+
+    static SongEditor *session(QQuickWindow *window)
+    {
+        return item(window, "editView")->property("session").value<SongEditor *>();
+    }
+
+    // What the library has for the song's title, authors or lyrics.
+    QString savedField(const QString &songId, const QString &field) const
+    {
+        const visualis::Song song = *m_songs->loadSong(QUuid::fromString(songId));
+        return field == "songTitle" ? song.title : field == "songAuthors" ? song.credits.authors : lyricsText(song);
+    }
+
     [[nodiscard]] static bool setMode(QQuickWindow *window, const QString &mode)
     {
         return QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode));
     }
 
-    // The Edit, Reflow and Theme views are stubs until their issues land; these tests stand
-    // in for a ready view.
-    [[nodiscard]] static bool makeAvailable(QQuickWindow *window, const QStringList &views)
+    // Views that are stubs until their issues land, or one made unavailable to see a mode
+    // that isn't ready can't be chosen.
+    [[nodiscard]] static bool makeAvailable(QQuickWindow *window, const QStringList &views, bool available = true)
     {
         for (const QString &name : views) {
-            if (!item(window, name)->setProperty("available", true))
+            if (!item(window, name)->setProperty("available", available))
                 return false;
         }
         return true;

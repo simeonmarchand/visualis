@@ -56,7 +56,8 @@ Window {
     }
 
     function editSong(songId: string) {
-        editView.edit(songId)
+        songSession.songId = songId
+        setMode("edit")
     }
 
     readonly property bool textLive: LiveState.hasSlide && !LiveState.textCleared
@@ -164,8 +165,12 @@ Window {
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
 
-    // The song being edited, shared by the Edit and Reflow modes.
-    SongEditor { id: songSession }
+    // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
+    // nothing to edit: back to Show.
+    SongEditor {
+        id: songSession
+        onEmptied: root.setMode("show")
+    }
 
     Component.onCompleted: {
         OutputController.setOperatorWindow(root)
@@ -229,6 +234,7 @@ Window {
                 }
                 ReflowView {
                     id: reflowView
+                    session: songSession
                 }
                 ThemeView {
                     id: themeView
