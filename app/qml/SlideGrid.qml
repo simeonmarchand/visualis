@@ -6,11 +6,11 @@ import Visualis.Ui
 
 // Slides in play order: the library's selected song, or the selected service item (#51).
 // Each tile renders the slide's content, as the audience output does, under its group's
-// label and color. Click a tile to take it live; the live slide and the next one
-// are outlined.
-ColumnLayout {
+// color accent and label. Click a tile to take it live; live and cued slides are highlighted.
+Rectangle {
     id: pane
-    spacing: 8
+    color: Theme.bgPanel
+    clip: true
 
     property string title: ""
     property var slides: []
@@ -21,51 +21,277 @@ ColumnLayout {
     signal tileClicked(int index)
     signal editRequested(string songId)
 
-    RowLayout {
-        Layout.fillWidth: true
-        Label {
-            Layout.fillWidth: true
-            text: pane.title !== "" ? pane.title : "Choose a song"
-            color: "#d0d3d8"
-            font.pixelSize: 20
-            elide: Text.ElideRight
-        }
-        Button {
-            objectName: "editSong"
-            text: "Edit…"
-            focusPolicy: Qt.NoFocus
-            visible: pane.songId !== ""
-            onClicked: pane.editRequested(pane.songId)
-        }
+    implicitWidth: contentLayout.implicitWidth
+    implicitHeight: contentLayout.implicitHeight
+
+    component ZoomButton: VIconButton {
+        Layout.preferredWidth: 24
+        Layout.preferredHeight: 24
+        Layout.alignment: Qt.AlignVCenter
+        iconSize: 14
+        focusPolicy: Qt.NoFocus
     }
 
-    GridView {
-        id: grid
-        objectName: "slideGrid"
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        model: pane.slides
-        // As many 16:9 tiles of at least 220 px as fit across.
-        readonly property int columns: Math.max(1, Math.floor(width / 230))
-        cellWidth: Math.floor(width / columns)
-        cellHeight: Math.round((cellWidth - 12) * 9 / 16) + 36
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+    ColumnLayout {
+        id: contentLayout
+        anchors.fill: parent
+        spacing: 0
 
-        delegate: SlideTile {
-            required property int index
-            required property var modelData
-            objectName: "slideTile" + index
-            width: grid.cellWidth - 12
-            content: modelData.content
-            groupLabel: modelData.groupLabel
-            groupColor: modelData.groupColor
-            isCurrent: pane.showingLive && index === LiveState.slideIndex
-            isNext: pane.showingLive && index === LiveState.slideIndex + 1
-            onClicked: {
-                pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                pane.tileClicked(index)
+        // Presentation header strip (spec §6.3).
+        Rectangle {
+            id: headerBar
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+            color: Theme.bgPanel
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.md
+                anchors.rightMargin: Theme.md
+                spacing: Theme.sm
+
+                // Active song/item title: always keeps at least 72px so narrow panes never collapse it.
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 72
+                    Layout.alignment: Qt.AlignVCenter
+                    text: pane.title !== "" ? pane.title : "Slides"
+                    font: Theme.fontTitle
+                    color: pane.title !== "" ? Theme.textPrimary : Theme.textTertiary
+                    elide: Text.ElideRight
+                }
+
+                // Secondary slide count pill: hides on narrow panes so primary controls stay clear.
+                VBadge {
+                    visible: pane.slides.length > 0 && headerBar.width >= 390
+                    Layout.alignment: Qt.AlignVCenter
+                    tone: "neutral"
+                    monospace: true
+                    text: pane.slides.length === 1 ? "1 slide" : pane.slides.length + " slides"
+                }
+
+                // Compact thumbnail zoom controls: hides only below 290px so title + Edit never overlap.
+                RowLayout {
+                    id: zoomControls
+                    visible: pane.slides.length > 0 && headerBar.width >= 290
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 2
+
+                    ZoomButton {
+                        iconName: "zoom-out"
+                        tooltipText: "Smaller thumbnails"
+                        enabled: zoomSlider.value > zoomSlider.from
+                        onClicked: zoomSlider.value = Math.max(zoomSlider.from, zoomSlider.value - 30)
+                    }
+
+                    Slider {
+                        id: zoomSlider
+                        objectName: "slideZoomSlider"
+                        Layout.preferredWidth: 72
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitHeight: 24
+                        from: 160
+                        to: 340
+                        value: 220
+                        focusPolicy: Qt.NoFocus
+                        hoverEnabled: true
+
+                        background: Rectangle {
+                            x: zoomSlider.leftPadding
+                            y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 72
+                            implicitHeight: 4
+                            width: zoomSlider.availableWidth
+                            height: implicitHeight
+                            radius: Theme.radiusPill
+                            color: Theme.bgSurface
+                            border.width: 1
+                            border.color: Theme.borderSubtle
+
+                            Rectangle {
+                                width: zoomSlider.visualPosition * parent.width
+                                height: parent.height
+                                radius: Theme.radiusPill
+                                color: zoomSlider.pressed || zoomSlider.hovered ? Theme.accent : Theme.borderStrong
+
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Theme.durationFast
+                                        easing.type: Theme.easingType
+                                    }
+                                }
+                            }
+                        }
+
+                        handle: Rectangle {
+                            x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
+                            y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 12
+                            implicitHeight: 12
+                            width: implicitWidth
+                            height: implicitHeight
+                            radius: Theme.radiusPill
+                            color: zoomSlider.pressed ? Theme.accent : Theme.textPrimary
+                            border.width: 1
+                            border.color: zoomSlider.pressed || zoomSlider.hovered ? Theme.borderStrong : Theme.borderDefault
+                            scale: zoomSlider.pressed ? 1.12 : (zoomSlider.hovered ? 1.06 : 1.0)
+
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: Theme.durationFast
+                                    easing.type: Theme.easingType
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.durationFast
+                                    easing.type: Theme.easingType
+                                }
+                            }
+                        }
+
+                        VTooltip {
+                            visible: zoomSlider.hovered && !zoomSlider.pressed
+                            text: "Thumbnail size"
+                        }
+                    }
+
+                    ZoomButton {
+                        iconName: "zoom-in"
+                        tooltipText: "Larger thumbnails"
+                        enabled: zoomSlider.value < zoomSlider.to
+                        onClicked: zoomSlider.value = Math.min(zoomSlider.to, zoomSlider.value + 30)
+                    }
+                }
+
+                Rectangle {
+                    visible: zoomControls.visible && pane.songId !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: Theme.borderSubtle
+                }
+
+                VButton {
+                    objectName: "editSong"
+                    text: "Edit…"
+                    variant: "ghost"
+                    compact: true
+                    iconName: "edit"
+                    focusPolicy: Qt.NoFocus
+                    visible: pane.songId !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    onClicked: pane.editRequested(pane.songId)
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.borderSubtle
+            }
+        }
+
+        // Responsive 16:9 slide grid and calm empty state.
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            GridView {
+                id: grid
+                objectName: "slideGrid"
+                anchors.fill: parent
+                anchors.leftMargin: Theme.md
+                topMargin: Theme.md
+                bottomMargin: Theme.xs
+                clip: true
+                model: pane.slides
+
+                readonly property int gutter: Theme.md
+                readonly property int minTileWidth: Math.round(zoomSlider.value)
+                readonly property int columns: Math.max(1, Math.floor(width / (minTileWidth + gutter)))
+                cellWidth: Math.max(1, Math.floor(width / columns))
+                // 28px matches SlideTile's constant headerHeight.
+                cellHeight: Math.round(Math.max(1, cellWidth - gutter) * 9 / 16) + 28 + gutter
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: VScrollBar {}
+
+                delegate: SlideTile {
+                    required property int index
+                    required property var modelData
+                    objectName: "slideTile" + index
+                    width: Math.max(1, grid.cellWidth - grid.gutter)
+                    content: modelData.content
+                    groupLabel: modelData.groupLabel
+                    groupColor: modelData.groupColor
+                    slideNumber: index + 1
+                    isCurrent: pane.showingLive && index === LiveState.slideIndex
+                    isNext: pane.showingLive && index === LiveState.slideIndex + 1
+                    onClicked: {
+                        pane.forceActiveFocus()   // out of the search field, so keys drive slides again
+                        pane.tileClicked(index)
+                    }
+                }
+            }
+
+            // Calm, centered Apple-style empty state when no slides are displayed.
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.max(0, Math.min(parent.width - Theme.xl * 2, 320))
+                spacing: Theme.sm
+                visible: pane.slides.length === 0
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 60
+                    Layout.preferredHeight: 60
+                    radius: Theme.radiusLg
+                    color: Theme.bgSurface
+                    border.width: 1
+                    border.color: Theme.borderSubtle
+
+                    VIcon {
+                        anchors.centerIn: parent
+                        name: pane.title !== "" ? "show" : "music"
+                        size: 32
+                        color: Theme.textTertiary
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.xs
+                    horizontalAlignment: Text.AlignHCenter
+                    text: pane.title !== "" ? "No slides in this item" : "No Song Selected"
+                    font: Theme.fontTitle
+                    color: Theme.textSecondary
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: pane.title !== ""
+                          ? "This item has no slides yet."
+                          : "Select a song from the library or an item from the service to view its slides."
+                    font: Theme.fontBody
+                    color: Theme.textTertiary
+                    wrapMode: Text.WordWrap
+                }
+
+                VButton {
+                    visible: pane.songId !== ""
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Theme.xs
+                    text: "Edit Song…"
+                    variant: "primary"
+                    compact: true
+                    iconName: "edit"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: pane.editRequested(pane.songId)
+                }
             }
         }
     }
