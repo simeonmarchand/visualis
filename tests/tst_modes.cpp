@@ -104,8 +104,8 @@ private slots:
         QCOMPARE(search->property("text").toString(), QString());
     }
 
-    // Typing the song editor hasn't taken yet (a title before Return, lyrics before the typing
-    // pause) is saved on every way out of Edit and Reflow (#158): another mode, closing the
+    // Typing the song editor hasn't taken yet (a title, group or arrangement name before Return,
+    // lyrics before the typing pause) is saved on every way out of Edit and Reflow (#158): another mode, closing the
     // operator window, another song picked in the sidebar.
     void leavingAModeSavesPendingTyping_data()
     {
@@ -116,6 +116,8 @@ private slots:
             QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
             QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
             QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
+            QTest::addRow("edit group label, %s", leave) << "edit" << "groupLabel0" << leave;
+            QTest::addRow("edit arrangement name, %s", leave) << "edit" << "arrangementName" << leave;
         }
     }
 
@@ -128,6 +130,9 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         const QString song = m_songs->selectedId();
         QQuickItem *typedIn = editIn(window, song, mode, field);
+        if (field == "arrangementName")   // the song has none yet
+            session(window)->selectArrangement(session(window)->addArrangement("Band"));
+        QTRY_VERIFY(typedIn->isVisible());
         typeInto(window, typedIn, " Renamed");
 
         if (leave == "close") {
@@ -250,11 +255,20 @@ private:
         return item(window, "editView")->property("session").value<SongEditor *>();
     }
 
-    // What the library has for the song's title, authors or lyrics.
+    // What the library has for the song's title, authors, first group's label, first
+    // arrangement's name, or lyrics.
     QString savedField(const QString &songId, const QString &field) const
     {
         const visualis::Song song = *m_songs->loadSong(QUuid::fromString(songId));
-        return field == "songTitle" ? song.title : field == "songAuthors" ? song.credits.authors : lyricsText(song);
+        if (field == "songTitle")
+            return song.title;
+        if (field == "songAuthors")
+            return song.credits.authors;
+        if (field == "groupLabel0")
+            return song.groups.value(0).label;
+        if (field == "arrangementName")
+            return song.arrangements.value(0).name;
+        return lyricsText(song);
     }
 
     [[nodiscard]] static bool setMode(QQuickWindow *window, const QString &mode)

@@ -21,10 +21,22 @@ SongSessionView {
         view.session.flush()
     }
 
-    // A title or credit still being typed. Read first: applying the title resets the credit
-    // fields to what the song has.
+    // A title, credit, group label or arrangement name still being typed. All read first: each
+    // save resets the fields to what the song has, and a rename rebuilds the lists.
     function applyPendingFields() {
         const t = titleField.text, c = ccli.text, a = authors.text, r = copyright.text
+        const groups = []
+        for (let i = 0; i < groupList.count; ++i) {
+            const row = groupList.itemAtIndex(i) as GroupRow
+            if (row && row.labelField.text !== row.modelData.label)
+                groups.push({ id: row.modelData.id, label: row.labelField.text })
+        }
+        const arrangement = arrangementName.visible && arrangementName.text !== arrangementName.saved
+            ? { id: view.session.arrangementId, name: arrangementName.text } : null
+        for (const g of groups)
+            view.session.renameGroup(g.id, g.label)
+        if (arrangement)
+            view.session.renameArrangement(arrangement.id, arrangement.name)
         view.session.setTitle(t)
         view.session.setCredits(c, a, r)
     }
@@ -49,6 +61,7 @@ SongSessionView {
         onAccepted: view.session.setGroupColor(groupId, selectedColor.toString())
     }
 
+    // Styled like MediaDeleteDialog.
     Dialog {
         id: confirmDelete
         objectName: "confirmDelete"
@@ -56,9 +69,67 @@ SongSessionView {
         modal: true
         parent: Overlay.overlay
         anchors.centerIn: parent
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        Label { text: "The song and its arrangements are removed from the library. What's on screen now stays." }
+        width: parent ? Math.min(440, parent.width - 48) : 440
+        padding: 20
         onAccepted: view.session.deleteSong()
+
+        Overlay.modal: Rectangle { color: Theme.scrim }
+        background: Rectangle {
+            radius: Theme.radiusLg
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
+        }
+        header: RowLayout {
+            spacing: Theme.sm + 2
+            VIcon {
+                Layout.leftMargin: 20
+                Layout.topMargin: Theme.lg
+                name: "trash"
+                size: 18
+                color: Theme.live
+            }
+            Label {
+                Layout.fillWidth: true
+                Layout.rightMargin: 20
+                Layout.topMargin: Theme.lg
+                text: confirmDelete.title
+                font: Theme.fontTitle
+                color: Theme.textPrimary
+                elide: Text.ElideMiddle
+            }
+        }
+        contentItem: Label {
+            text: "The song and its arrangements are removed from the library. What's on screen now stays."
+            wrapMode: Text.WordWrap
+            font: Theme.fontBody
+            color: Theme.textSecondary
+        }
+        footer: RowLayout {
+            spacing: Theme.sm
+            VButton {
+                Layout.leftMargin: 20
+                Layout.bottomMargin: Theme.lg
+                text: "Cancel"
+                onClicked: confirmDelete.reject()
+            }
+            Item { Layout.fillWidth: true }
+            VButton {
+                Layout.rightMargin: 20
+                Layout.bottomMargin: Theme.lg
+                text: "Delete"
+                iconName: "trash"
+                variant: "danger"
+                onClicked: confirmDelete.accept()
+            }
+        }
+    }
+
+    // A group's row, with the field its label is typed in.
+    component GroupRow: RowLayout {
+        required property var modelData
+        required property int index
+        property TextField labelField
     }
 
     component SectionLabel: Label {
@@ -166,6 +237,7 @@ SongSessionView {
 
                     SectionLabel { text: "Groups" }
                     ListView {
+                        id: groupList
                         objectName: "groupList"
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(contentHeight, 240)
@@ -173,10 +245,10 @@ SongSessionView {
                         boundsBehavior: Flickable.StopAtBounds
                         model: view.session.groups
                         spacing: Theme.xs
-                        delegate: RowLayout {
+                        delegate: GroupRow {
                             id: groupRow
-                            required property var modelData
                             width: ListView.view.width
+                            labelField: groupLabelField
                             spacing: Theme.xs + 2
                             VColorSwatch {
                                 color: groupRow.modelData.color !== "" ? groupRow.modelData.color : Theme.groupMisc
@@ -188,6 +260,8 @@ SongSessionView {
                                 }
                             }
                             TextField {
+                                id: groupLabelField
+                                objectName: "groupLabel" + groupRow.index
                                 Layout.fillWidth: true
                                 text: groupRow.modelData.label
                                 onEditingFinished: view.session.renameGroup(groupRow.modelData.id, text)
@@ -239,10 +313,13 @@ SongSessionView {
                         VButton { text: "Delete"; compact: true; enabled: arrangementChoice.currentIndex >= 0; onClicked: view.session.removeArrangement(view.session.arrangementId) }
                     }
                     TextField {
+                        id: arrangementName
+                        objectName: "arrangementName"
                         Layout.fillWidth: true
+                        readonly property string saved: arrangementChoice.currentIndex >= 0 ? view.session.arrangements[arrangementChoice.currentIndex].name : ""
                         visible: arrangementChoice.currentIndex >= 0
                         placeholderText: "Arrangement name"
-                        text: arrangementChoice.currentIndex >= 0 ? view.session.arrangements[arrangementChoice.currentIndex].name : ""
+                        text: saved
                         onEditingFinished: view.session.renameArrangement(view.session.arrangementId, text)
                     }
 
@@ -254,7 +331,7 @@ SongSessionView {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: view.session.sequence
-                        spacing: 3
+                        spacing: Theme.xs
                         delegate: Rectangle {
                             id: step
                             required property var modelData
