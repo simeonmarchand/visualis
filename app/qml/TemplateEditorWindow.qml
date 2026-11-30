@@ -213,14 +213,38 @@ Window {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: "Sample text"; color: "#d0d3d8" }
-                TextArea {
-                    objectName: "sampleText"
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    topPadding: sampleText.topPadding
+                    text: "Sample text"
+                    color: "#d0d3d8"
+                }
+                ScrollView {
+                    // A zero preferred width leaves the size to fillWidth alone; otherwise the
+                    // text's width resizes the row on every keystroke and long text pushes into
+                    // the template list (#152).
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     Layout.preferredHeight: 70
-                    wrapMode: TextArea.Wrap
-                    text: editor.sampleText
-                    onTextChanged: editor.sampleText = text
+                    ScrollBar.vertical: VScrollBar {}
+
+                    TextArea {
+                        id: sampleText
+                        objectName: "sampleText"
+                        wrapMode: TextArea.Wrap
+                        color: Theme.textPrimary
+                        selectionColor: Theme.accentMuted
+                        selectedTextColor: Theme.textPrimary
+                        selectByMouse: true
+                        text: editor.sampleText
+                        onTextChanged: editor.sampleText = text
+                        background: Rectangle {
+                            radius: Theme.radiusSm
+                            color: Theme.bgSurface
+                            border.width: sampleText.activeFocus ? 1.5 : 1
+                            border.color: sampleText.activeFocus ? Theme.accent : Theme.borderDefault
+                        }
+                    }
                 }
                 Button {
                     text: "Long lines"

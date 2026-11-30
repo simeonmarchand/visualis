@@ -534,6 +534,45 @@ private slots:
         }
     }
 
+    void theSampleTextFieldKeepsItsPlaceWhateverItHolds()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(main);
+        auto *window = main->findChild<QQuickWindow *>("templateEditorWindow");
+        QVERIFY(window);
+        QMetaObject::invokeMethod(window, "open");
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *sample = window->findChild<QQuickItem *>("sampleText");
+        auto *name = window->findChild<QQuickItem *>("templateName");
+        QVERIFY(sample);
+        QVERIFY(name);
+        // A grab runs the layouts' polish, so every geometry read below is settled. The height
+        // isn't compared: long text grows the field inside its scroll view.
+        const auto place = [&] {
+            window->grabWindow();
+            const QPointF topLeft = sample->mapToScene(QPointF(0, 0));
+            return QList<qreal>{topLeft.x(), topLeft.y(), sample->width()};
+        };
+        const QList<qreal> before = place();
+        const qreal nameRight = name->mapToScene(QPointF(name->width(), 0)).x();
+        QVERIFY(before[2] > 0);
+        QVERIFY(before[0] > nameRight);
+
+        sample->forceActiveFocus();
+        for (const QChar c : QStringLiteral("Amazing grace"))
+            QTest::keyClick(window, c.toLatin1());
+        QVERIFY(sample->property("text").toString().contains(QStringLiteral("Amazing grace")));
+        QCOMPARE(place(), before);
+
+        sample->setProperty("text", QStringLiteral("How sweet the sound ").repeated(40));
+        QCOMPARE(place(), before);
+        QCOMPARE(name->mapToScene(QPointF(name->width(), 0)).x(), nameRight);
+
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/template-editor-sample.png");
+    }
+
 private:
     // The stored copy of the template being edited.
     Template stored() const { return m_templates->templates().value(QUuid::fromString(m_editor->templateId())); }
