@@ -213,16 +213,60 @@ Window {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: "Sample text"; color: "#d0d3d8" }
-                TextArea {
-                    objectName: "sampleText"
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    topPadding: sampleText.topPadding + 1   // the frame's border
+                    text: "Sample text"
+                    color: "#d0d3d8"
+                }
+                // The frame is the layout item, not the text: its implicit width is zero, so
+                // fillWidth alone sizes it and typing never moves it or pushes it into the
+                // template list (#152).
+                Rectangle {
+                    objectName: "sampleTextFrame"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 70
-                    wrapMode: TextArea.Wrap
-                    text: editor.sampleText
-                    onTextChanged: editor.sampleText = text
+                    radius: Theme.radiusSm
+                    color: Theme.bgSurface
+                    border.width: sampleText.activeFocus ? 1.5 : 1
+                    border.color: sampleText.activeFocus
+                                  ? Theme.accent
+                                  : (sampleText.hovered ? Theme.borderStrong : Theme.borderDefault)
+
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Theme.easingType
+                        }
+                    }
+
+                    ScrollView {
+                        objectName: "sampleTextScroll"
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: VScrollBar {}
+
+                        TextArea {
+                            id: sampleText
+                            objectName: "sampleText"
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                            selectionColor: Theme.accentMuted
+                            selectedTextColor: Theme.textPrimary
+                            selectByMouse: true
+                            padding: Theme.md - 2
+                            wrapMode: TextArea.Wrap
+                            background: Item {}
+                            text: editor.sampleText
+                            onTextChanged: editor.sampleText = text
+                        }
+                    }
                 }
                 Button {
+                    objectName: "longLinesButton"
+                    Layout.alignment: Qt.AlignTop
                     text: "Long lines"
                     onClicked: editor.sampleText = "Through many dangers, toils and snares, I have already come\n"
                                                    + "'Tis grace hath brought me safe thus far, and grace will lead me home\n"
