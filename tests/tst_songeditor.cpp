@@ -224,7 +224,7 @@ private slots:
         const QString first = m_songs->selectedId();
         QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, first));
         QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->findChild<SongEditor *>();
+        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
         auto *typedIn = findItem(editorWindow->contentItem(), qPrintable(field));
         QVERIFY(windowEditor && typedIn);
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
@@ -299,7 +299,7 @@ private slots:
         QVERIFY(editorWindow);
         QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
         QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->findChild<SongEditor *>();
+        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
         QVERIFY(windowEditor);
         QSignalSpy emptied(windowEditor, &SongEditor::emptied);
         QVERIFY(windowEditor->deleteSong());
@@ -557,7 +557,7 @@ private slots:
         QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
         auto *picker = editorWindow->findChild<QQuickItem *>("songTemplate");
         QVERIFY(picker);
-        auto *windowEditor = editorWindow->findChild<SongEditor *>();
+        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
         windowEditor->setTemplateId(idText(d.id));
         QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("D"));
 
@@ -905,7 +905,7 @@ private slots:
         QVERIFY(editorWindow);
         QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
         QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->findChild<SongEditor *>();
+        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
         auto *controls = findItem(editorWindow->contentItem(), "slideStyle");
         QVERIFY(controls);
         QVERIFY(!controls->isVisible());   // nothing selected
