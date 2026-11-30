@@ -30,7 +30,7 @@ Item {
         spacing: Theme.sm
 
         VIconButton {
-            objectName: "itemCollapse" + header.itemIndex
+            objectName: "gridCollapse" + header.itemIndex
             Layout.preferredWidth: 24
             Layout.preferredHeight: 24
             iconSize: 14
@@ -65,7 +65,7 @@ Item {
         }
 
         VButton {
-            objectName: "itemEdit" + header.itemIndex
+            objectName: "gridEdit" + header.itemIndex
             visible: header.songId !== ""
             text: "Edit…"
             variant: "ghost"

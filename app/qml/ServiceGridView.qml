@@ -96,7 +96,7 @@ ListView {
         DelegateChoice {
             roleValue: "header"
             ItemHeaderRow {
-                objectName: "itemHeader" + itemIndex
+                objectName: "gridHeader" + itemIndex
                 width: list.width - list.leftMargin - list.rightMargin
                 live: itemIndex === list.liveItem
                 onEditRequested: songId => list.editRequested(songId)

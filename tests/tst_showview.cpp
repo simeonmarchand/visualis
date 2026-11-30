@@ -107,12 +107,12 @@ private slots:
     {
         QQuickWindow *window = serviceOperatorWindow();
         QVERIFY(serviceTile(window, 1, 0)->isVisible());
-        click(window, item(window, "itemCollapse1"));
+        click(window, item(window, "gridCollapse1"));
         QTRY_COMPARE(shownTiles(window, 1), 0);
         QCOMPARE(m_services->collapsed(), QStringList{m_services->items()[1].toMap().value("id").toString()});
         QCOMPARE(shownTiles(window, 0), 3);
 
-        click(window, item(window, "itemCollapse1"));
+        click(window, item(window, "gridCollapse1"));
         QTRY_COMPARE(shownTiles(window, 1), 3);
     }
 
@@ -122,17 +122,17 @@ private slots:
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         m_services->select(11);
-        QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
         m_services->select(0);
-        QTRY_VERIFY(inView(grid, item(window, "itemHeader0")));
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader0")));
 
         // Picking the selected item again, back from a library song, still brings it into view.
         m_services->select(11);
-        QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
         QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
         m_services->showLibrarySong();
         m_services->select(11);
-        QTRY_VERIFY(inView(grid, item(window, "itemHeader11")));
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
     }
 
     // What goes live comes into view, but not while the operator has just scrolled away.
@@ -202,8 +202,8 @@ private slots:
     void editOnAHeaderEditsItsSong()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        QVERIFY(!item(window, "itemEdit2")->isVisible());   // the Offering header has no song
-        click(window, item(window, "itemEdit1"));
+        QVERIFY(!item(window, "gridEdit2")->isVisible());   // the Offering header has no song
+        click(window, item(window, "gridEdit1"));
         auto *editorWindow = window->findChild<QQuickWindow *>("songEditorWindow");
         QVERIFY(editorWindow);
         QTRY_VERIFY(editorWindow->isVisible());
@@ -259,11 +259,11 @@ private slots:
         QVERIFY(m_live->goToItem(0, 0));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
         m_services->select(7);
-        QTRY_VERIFY(inView(grid, item(window, "itemHeader7")));
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
         QTest::qWait(100);
-        QVERIFY(inView(grid, item(window, "itemHeader7")));
+        QVERIFY(inView(grid, item(window, "gridHeader7")));
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.
