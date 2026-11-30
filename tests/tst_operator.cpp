@@ -53,7 +53,7 @@ class OperatorTest : public OperatorHarness
 private slots:
     void initTestCase() { useTestKeychainEntry(); }
 
-    void init() { initHarness(); }
+    void init() { QVERIFY(initHarness()); }
 
     void cleanup() { m_engine.reset(); }
 

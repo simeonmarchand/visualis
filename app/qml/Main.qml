@@ -19,32 +19,40 @@ Window {
     color: Theme.bgWindow
 
     onClosing: {
-        for (const m in views)
-            views[m].commitPending()   // typing not yet saved
+        for (const entry of modes)
+            entry.view.commitPending()   // typing not yet saved
         Qt.quit()   // visible output windows would otherwise keep the app running
     }
 
     property bool rightRailVisible: true
 
-    // The mode is which view fills the center: "show", "edit", "reflow" or "theme".
+    // The mode is which view fills the center. One entry per mode, in toolbar, Cmd+N and
+    // stack order; each view keeps the contract `available`, `dialogOpen`, `commitPending()`.
     property string mode: "show"
-    readonly property var views: ({ show: showView, edit: editView, reflow: reflowView, theme: themeView })
-    readonly property var modeAvailable: ({
-        show: showView.available, edit: editView.available,
-        reflow: reflowView.available, theme: themeView.available
-    })
+    readonly property var modes: [
+        { name: "show", label: "Show", icon: "show", view: showView },
+        { name: "edit", label: "Edit", icon: "edit", view: editView },
+        { name: "reflow", label: "Reflow", icon: "reflow", view: reflowView },
+        { name: "theme", label: "Theme", icon: "palette", view: themeView }
+    ]
+
+    function viewFor(m: string): var {
+        const entry = modes.find(e => e.name === m)
+        return entry ? entry.view : null
+    }
 
     function setMode(m: string) {
-        if (m === mode || modeAvailable[m] !== true)
+        const next = viewFor(m)
+        if (m === mode || !next || !next.available)
             return
-        views[mode].commitPending()
+        viewFor(mode).commitPending()
         mode = m
         leaveTextFields()
     }
 
     // Focus on the current view, out of any text field, so the keys drive it again.
     function leaveTextFields() {
-        views[mode].forceActiveFocus()
+        viewFor(mode).forceActiveFocus()
     }
 
     function editSong(songId: string) {
@@ -63,41 +71,42 @@ Window {
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
     // test, row 8). While typing in a text field the keys type instead, and while a dialog
-    // or an editor window is in front even Esc belongs to it. Only Show drives the live output:
-    // in the other modes the keys edit.
+    // or an editor window is in front even Esc belongs to it. Only Show drives the live output
+    // (liveKeysEnabled): in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
-    readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen || showView.dialogOpen
-                                       || editView.dialogOpen || reflowView.dialogOpen || themeView.dialogOpen
-    readonly property bool keysEnabled: mode === "show" && !editingText && !dialogOpen
+    readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen
+                                       || modes.some(e => e.view.dialogOpen)
+    readonly property bool keysEnabled: !editingText && !dialogOpen
+    readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
 
     Shortcut {
         sequences: ["Right", "Down", "Space", "PgDown"]   // clickers send Page Down / Page Up
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled
+        enabled: root.liveKeysEnabled
         onActivated: Commands.run("next_slide")
     }
     Shortcut {
         sequences: ["Left", "Up", "PgUp"]
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled
+        enabled: root.liveKeysEnabled
         onActivated: Commands.run("prev_slide")
     }
     Shortcut {
         sequence: "C"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled
+        enabled: root.liveKeysEnabled
         onActivated: Commands.run("clear_text")
     }
     Shortcut {
         sequence: "B"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled
+        enabled: root.liveKeysEnabled
         onActivated: Commands.run("clear_background")
     }
     Shortcut {
         sequence: "Esc"   // the panic key
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled
+        enabled: root.liveKeysEnabled
         onActivated: Commands.run("clear_all")
     }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
@@ -111,7 +120,7 @@ Window {
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && ServiceList.inGrid
+        enabled: root.liveKeysEnabled && ServiceList.inGrid
         onActivated: Commands.run("goto_item", ServiceList.selectedIndex)
     }
     Shortcut {
@@ -134,21 +143,21 @@ Window {
             readonly property string letter: String.fromCharCode(65 + index)
             sequence: "Shift+" + letter
             context: Qt.ApplicationShortcut
-            enabled: root.keysEnabled
+            enabled: root.liveKeysEnabled
             onActivated: Commands.run("goto_group", letter)
         }
     }
 
     // Cmd+1..4 choose a mode, even while typing. Cmd+F is kept for search.
     Instantiator {
-        model: ["show", "edit", "reflow", "theme"]
+        model: root.modes
         delegate: Shortcut {
-            required property string modelData
+            required property var modelData
             required property int index
             sequence: "Ctrl+" + (index + 1)
             context: Qt.ApplicationShortcut
             enabled: !root.dialogOpen
-            onActivated: root.setMode(modelData)
+            onActivated: root.setMode(modelData.name)
         }
     }
 
@@ -170,7 +179,7 @@ Window {
 
         Toolbar {
             mode: root.mode
-            modeAvailable: root.modeAvailable
+            modes: root.modes
             title: showView.title
             subtitle: showView.subtitle
             anyLive: root.anyLive
@@ -208,7 +217,7 @@ Window {
             StackLayout {
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 360
-                currentIndex: ["show", "edit", "reflow", "theme"].indexOf(root.mode)
+                currentIndex: root.modes.findIndex(e => e.name === root.mode)
 
                 ShowView {
                     id: showView

@@ -14,7 +14,7 @@ class ModesTest : public OperatorHarness
 
 private slots:
     void initTestCase() { useTestKeychainEntry(); }
-    void init() { initHarness(); }
+    void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
     void disabledModesCantBeChosen()
@@ -25,14 +25,14 @@ private slots:
         QVERIFY(!editButton->isEnabled());
         click(window, editButton);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        setMode(window, "edit");
+        QVERIFY(setMode(window, "edit"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
     }
 
     void anAvailableModeIsChosenByItsButtonOrCommandNumber()
     {
         QQuickWindow *window = liveOperatorWindow();
-        makeAvailable(window, {"editView", "themeView"});
+        QVERIFY(makeAvailable(window, {"editView", "themeView"}));
         click(window, item(window, "modeEditButton"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QTest::keyClick(window, Qt::Key_4, Qt::ControlModifier);
@@ -47,10 +47,10 @@ private slots:
     void liveKeysAreInertOutsideShow()
     {
         QQuickWindow *window = liveOperatorWindow();
-        makeAvailable(window, {"editView"});
+        QVERIFY(makeAvailable(window, {"editView"}));
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 1);
-        setMode(window, "edit");
+        QVERIFY(setMode(window, "edit"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         for (const Qt::Key key : {Qt::Key_Right, Qt::Key_Down, Qt::Key_Space, Qt::Key_PageDown,
                                   Qt::Key_Left, Qt::Key_Up, Qt::Key_PageUp, Qt::Key_Return,
@@ -84,7 +84,7 @@ private slots:
     void switchingModesLeavesTextFields()
     {
         QQuickWindow *window = liveOperatorWindow();
-        makeAvailable(window, {"editView"});
+        QVERIFY(makeAvailable(window, {"editView"}));
         QQuickItem *search = item(window, "songSearch");
         click(window, search);
         QTRY_VERIFY(search->hasActiveFocus());
@@ -109,8 +109,8 @@ private slots:
     {
         QFETCH(bool, closeWindow);
         QQuickWindow *window = liveOperatorWindow();
-        makeAvailable(window, {"editView"});
-        setMode(window, "edit");
+        QVERIFY(makeAvailable(window, {"editView"}));
+        QVERIFY(setMode(window, "edit"));
         QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songs->selectedId())));
         auto *editorWindow = window->findChild<QQuickWindow *>("songEditorWindow");
         QVERIFY(editorWindow && QTest::qWaitForWindowActive(editorWindow));
@@ -125,24 +125,39 @@ private slots:
             QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
             window->close();
         } else {
-            setMode(window, "show");
+            QVERIFY(setMode(window, "show"));
         }
         QCOMPARE(m_songs->songs().value(0).toMap().value("title").toString(),
                  QStringLiteral("Amazing Grace Renamed"));
     }
 
-private:
-    static void setMode(QQuickWindow *window, const QString &mode)
+    // Reordering the service doesn't touch the live output, and the service stays on screen
+    // in every mode, so Option+Up/Down works outside Show too.
+    void serviceReorderKeysWorkInEveryMode()
     {
-        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode)));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(makeAvailable(window, {"editView"}));
+        QVERIFY(setMode(window, "edit"));
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Song 1"));
+    }
+
+private:
+    [[nodiscard]] static bool setMode(QQuickWindow *window, const QString &mode)
+    {
+        return QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode));
     }
 
     // The Edit, Reflow and Theme views are stubs until their issues land; these tests stand
     // in for a ready view.
-    static void makeAvailable(QQuickWindow *window, const QStringList &views)
+    [[nodiscard]] static bool makeAvailable(QQuickWindow *window, const QStringList &views)
     {
-        for (const QString &name : views)
-            QVERIFY(item(window, name)->setProperty("available", true));
+        for (const QString &name : views) {
+            if (!item(window, name)->setProperty("available", true))
+                return false;
+        }
+        return true;
     }
 };
 

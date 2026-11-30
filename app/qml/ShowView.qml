@@ -1,7 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode: the slides of the selected service item or library song.

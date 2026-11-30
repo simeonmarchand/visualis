@@ -14,7 +14,7 @@
 
 // Shared setup for the tests that load the operator window: a new library per test, the
 // engine, the singletons, and helpers to open the window and find its items. A test class
-// derives from it and calls initHarness() from init() and m_engine.reset() from cleanup().
+// derives from it and calls QVERIFY(initHarness()) from init() and m_engine.reset() from cleanup().
 class OperatorHarness : public QObject
 {
 protected:
@@ -23,15 +23,16 @@ protected:
         "I once was lost but now am found\nWas blind but now I see\n\n"
         "Chorus\nMy chains are gone\nI've been set free\n";
 
-    void initHarness()
+    [[nodiscard]] bool initHarness()
     {
-        QVERIFY(m_dir.isValid());
+        if (!m_dir.isValid())
+            return false;
         m_engine = std::make_unique<QQmlApplicationEngine>();
         m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
         m_live = m_engine->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
         m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
-        QVERIFY(m_songs && m_live && m_services);
-        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        return m_songs && m_live && m_services
+               && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
     }
 
     QStringList makeSongs(const QStringList &names)

@@ -13,7 +13,7 @@ Rectangle {
     color: Theme.bgWindow
 
     property string mode: "show"
-    property var modeAvailable: ({})   // mode name -> whether its view can be shown
+    property var modes: []   // Main's modes: name, label, icon, view
     property string title: ""
     property string subtitle: ""
     property bool anyLive: false
@@ -26,12 +26,6 @@ Rectangle {
     signal outputsRequested()
     signal rightRailToggled()
 
-    readonly property var modes: [
-        { mode: "show", label: "Show", icon: "show" },
-        { mode: "edit", label: "Edit", icon: "edit" },
-        { mode: "reflow", label: "Reflow", icon: "reflow" },
-        { mode: "theme", label: "Theme", icon: "palette" }
-    ]
 
     SearchPanel {}
 
@@ -73,13 +67,13 @@ Rectangle {
                     required property int index
                     objectName: "mode" + modelData.label + "Button"
                     iconName: modelData.icon
-                    active: toolbar.mode === modelData.mode
-                    enabled: toolbar.modeAvailable[modelData.mode] === true
+                    active: toolbar.mode === modelData.name
+                    enabled: modelData.view.available
                     compact: true
                     focusPolicy: Qt.NoFocus
                     tooltipText: modelData.label
                     shortcutText: "\u2318" + (index + 1)
-                    onClicked: toolbar.modeRequested(modelData.mode)
+                    onClicked: toolbar.modeRequested(modelData.name)
                 }
             }
 
