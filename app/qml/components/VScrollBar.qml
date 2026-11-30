@@ -15,31 +15,42 @@ ScrollBar {
     implicitWidth: isVertical ? 10 : 0
     implicitHeight: isVertical ? 0 : 10
 
-    contentItem: Rectangle {
-        implicitWidth: control.isVertical ? (control.expanded ? 6 : 4) : 28
-        implicitHeight: control.isVertical ? 28 : (control.expanded ? 6 : 4)
-        radius: Theme.radiusPill
-        color: control.pressed ? Theme.borderStrong : (control.hovered ? Theme.borderStrong : Theme.borderDefault)
-        opacity: control.size < 1.0 && (control.active || control.hovered || control.pressed) ? 1.0 : 0.0
+    contentItem: Item {
+        implicitWidth: control.isVertical ? 6 : 28
+        implicitHeight: control.isVertical ? 28 : 6
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Theme.durationNormal
-                easing.type: Theme.easingType
+        Rectangle {
+            objectName: "scrollThumb"
+            anchors.centerIn: parent
+            width: control.isVertical ? (control.expanded ? 6 : 4) : parent.width
+            height: control.isVertical ? parent.height : (control.expanded ? 6 : 4)
+            radius: Theme.radiusPill
+            color: control.pressed || control.hovered ? Theme.borderStrong : Theme.borderDefault
+            opacity: control.size < 1.0
+                && (control.policy === ScrollBar.AlwaysOn || control.active || control.hovered || control.pressed)
+                ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.durationNormal
+                    easing.type: Theme.easing
+                }
             }
-        }
 
-        Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.durationFast
-                easing.type: Theme.easingType
+            Behavior on width {
+                enabled: control.isVertical
+                NumberAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easing
+                }
             }
-        }
 
-        Behavior on implicitHeight {
-            NumberAnimation {
-                duration: Theme.durationFast
-                easing.type: Theme.easingType
+            Behavior on height {
+                enabled: !control.isVertical
+                NumberAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easing
+                }
             }
         }
     }

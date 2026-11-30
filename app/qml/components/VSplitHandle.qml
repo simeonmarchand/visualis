@@ -6,13 +6,14 @@ import QtQuick.Controls
 Item {
     id: root
 
+    // Matches SplitView.orientation semantics:
     // 0 = auto-detect from geometry (SplitView stretches along the divider axis);
-    // Qt.Horizontal = horizontal hairline (between top/bottom panes);
-    // Qt.Vertical = vertical hairline (between left/right panes).
-    property int orientation: 0
+    // Qt.Horizontal = horizontal SplitView (left/right panes -> vertical hairline);
+    // Qt.Vertical = vertical SplitView (top/bottom panes -> horizontal hairline).
+    property int splitOrientation: 0
 
-    readonly property bool isHorizontalDivider: orientation === Qt.Horizontal
-        || (orientation === 0 && width > height)
+    readonly property bool isHorizontalDivider: splitOrientation === Qt.Vertical
+        || (splitOrientation === 0 && width > height)
     readonly property bool isHovered: SplitHandle.hovered || hoverHandler.hovered
     readonly property bool isPressed: SplitHandle.pressed
 

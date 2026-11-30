@@ -11,9 +11,11 @@ Item {
     property var model: []
     property int currentIndex: 0
     property bool compact: false
+    property int segmentFocusPolicy: Qt.TabFocus
     property color containerColor: Theme.bgWindow
 
-    focusPolicy: Qt.TabFocus
+    focusPolicy: Qt.NoFocus
+    activeFocusOnTab: false
 
     readonly property int count: Array.isArray(model) ? model.length : 0
     readonly property var currentValue: {
@@ -133,17 +135,14 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         hoverEnabled: true
-                        focusPolicy: root.focusPolicy
+                        focusPolicy: root.segmentFocusPolicy
                         leftPadding: labelText !== "" ? (root.compact ? Theme.sm : Theme.sm + 2) : Theme.xs + 2
                         rightPadding: leftPadding
                         topPadding: 0
                         bottomPadding: 0
                         implicitWidth: segContent.implicitWidth + leftPadding + rightPadding
 
-                        onClicked: {
-                            root.currentIndex = segButton.index
-                            root.activated(segButton.index)
-                        }
+                        onClicked: root.activated(segButton.index)
 
                         contentItem: RowLayout {
                             id: segContent

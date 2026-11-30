@@ -112,5 +112,6 @@ QtObject {
     // Motion (§3.4)
     readonly property int durationFast: 100
     readonly property int durationNormal: 180
-    readonly property int easingType: Easing.OutCubic
+    readonly property int easing: Easing.OutCubic
+    readonly property int easingType: easing
 }

@@ -3,7 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Tabular-numeral numeric stepper with clamped -/+ buttons and optional direct text entry (spec §5).
+// Controlled tabular-numeral numeric stepper with clamped -/+ buttons and optional text entry (spec §5).
+// Emits valueEdited(next) without mutating `value`, preserving declarative caller bindings.
 Rectangle {
     id: root
 
@@ -32,26 +33,55 @@ Rectangle {
         return value.toFixed(Math.max(0, decimals)) + suffix
     }
 
+    function _rebindDisplay(): void {
+        valueInput.text = Qt.binding(() => root.formattedValue())
+    }
+
     function stepBy(delta: real): void {
+        _rebindDisplay()
         const next = clampAndRound(value + delta)
-        if (Math.abs(next - value) > _epsilon) {
-            value = next
+        if (Math.abs(next - value) > _epsilon)
             valueEdited(next)
-        }
     }
 
     function commitText(rawText: string): void {
         const parsed = parseFloat(rawText)
-        if (isNaN(parsed)) {
-            valueInput.text = Qt.binding(() => root.formattedValue())
+        _rebindDisplay()
+        if (isNaN(parsed))
             return
-        }
         const next = clampAndRound(parsed)
-        const changed = Math.abs(next - value) > _epsilon
-        value = next
-        valueInput.text = Qt.binding(() => root.formattedValue())
-        if (changed)
+        if (Math.abs(next - value) > _epsilon)
             valueEdited(next)
+    }
+
+    component StepButton: AbstractButton {
+        id: stepBtn
+        required property string glyph
+
+        Layout.preferredWidth: 26
+        Layout.fillHeight: true
+        hoverEnabled: true
+        autoRepeat: true
+        focusPolicy: root.buttonFocusPolicy
+        padding: 0
+
+        contentItem: Item {
+            VIcon {
+                anchors.centerIn: parent
+                name: stepBtn.glyph
+                size: 12
+                color: stepBtn.enabled
+                    ? (stepBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                    : Theme.textTertiary
+            }
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusSm - 1
+            color: stepBtn.down
+                ? Theme.bgSurfacePressed
+                : (stepBtn.hovered ? Theme.bgSurfaceHover : "transparent")
+        }
     }
 
     implicitHeight: 28
@@ -65,7 +95,7 @@ Rectangle {
     Behavior on border.color {
         ColorAnimation {
             duration: Theme.durationFast
-            easing.type: Theme.easingType
+            easing.type: Theme.easing
         }
     }
 
@@ -74,31 +104,11 @@ Rectangle {
         anchors.margins: 1
         spacing: 0
 
-        AbstractButton {
-            id: decBtn
+        StepButton {
             objectName: "decrementButton"
-            Layout.preferredWidth: 26
-            Layout.fillHeight: true
+            glyph: "minus"
             enabled: root.enabled && root.canDecrement
-            hoverEnabled: true
-            autoRepeat: true
-            focusPolicy: root.buttonFocusPolicy
-            padding: 0
             onClicked: root.stepBy(-root.stepSize)
-
-            contentItem: Item {
-                VIcon {
-                    anchors.centerIn: parent
-                    name: "minus"
-                    size: 12
-                    color: decBtn.enabled ? (decBtn.hovered ? Theme.textPrimary : Theme.textSecondary) : Theme.textTertiary
-                }
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSm - 1
-                color: decBtn.down ? Theme.bgSurfacePressed : (decBtn.hovered ? Theme.bgSurfaceHover : "transparent")
-            }
         }
 
         Rectangle {
@@ -115,21 +125,23 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             readOnly: !root.editable
+            activeFocusOnPress: root.editable
+            activeFocusOnTab: root.editable
+            selectByMouse: root.editable
             font: Theme.fontMono
             color: Theme.textPrimary
             selectionColor: Theme.accentMuted
             selectedTextColor: Theme.textPrimary
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
-            selectByMouse: true
             clip: true
             text: root.formattedValue()
 
             onActiveFocusChanged: {
-                if (activeFocus && !readOnly)
+                if (activeFocus && root.editable)
                     selectAll()
                 else if (!activeFocus)
-                    text = Qt.binding(() => root.formattedValue())
+                    root._rebindDisplay()
             }
 
             onEditingFinished: root.commitText(text)
@@ -146,31 +158,11 @@ Rectangle {
             color: Theme.borderSubtle
         }
 
-        AbstractButton {
-            id: incBtn
+        StepButton {
             objectName: "incrementButton"
-            Layout.preferredWidth: 26
-            Layout.fillHeight: true
+            glyph: "plus"
             enabled: root.enabled && root.canIncrement
-            hoverEnabled: true
-            autoRepeat: true
-            focusPolicy: root.buttonFocusPolicy
-            padding: 0
             onClicked: root.stepBy(root.stepSize)
-
-            contentItem: Item {
-                VIcon {
-                    anchors.centerIn: parent
-                    name: "plus"
-                    size: 12
-                    color: incBtn.enabled ? (incBtn.hovered ? Theme.textPrimary : Theme.textSecondary) : Theme.textTertiary
-                }
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSm - 1
-                color: incBtn.down ? Theme.bgSurfacePressed : (incBtn.hovered ? Theme.bgSurfaceHover : "transparent")
-            }
         }
     }
 }

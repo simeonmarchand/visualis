@@ -113,6 +113,7 @@ private slots:
 
         QCOMPARE(theme->property("durationFast").toInt(), 100);
         QCOMPARE(theme->property("durationNormal").toInt(), 180);
+        QCOMPARE(theme->property("easing").toInt(), int(QEasingCurve::OutCubic));
         QCOMPARE(theme->property("easingType").toInt(), int(QEasingCurve::OutCubic));
     }
 
@@ -199,6 +200,7 @@ private slots:
             "    id: win\n"
             "    width: 480; height: 320; visible: true\n"
             "    property int buttonClicks: 0\n"
+            "    property string mode: 'show'\n"
             "    property int activatedIndex: -1\n"
             "    property int searchClears: 0\n"
             "    ColumnLayout {\n"
@@ -230,12 +232,16 @@ private slots:
             "        }\n"
             "        VSegmentedControl {\n"
             "            objectName: 'modeSwitch'\n"
-            "            focusPolicy: Qt.NoFocus\n"
+            "            segmentFocusPolicy: Qt.NoFocus\n"
+            "            currentIndex: win.mode === 'edit' ? 1 : 0\n"
             "            model: [\n"
             "                { text: 'Show', icon: 'show', value: 'show' },\n"
             "                { text: 'Edit', icon: 'edit', value: 'edit' }\n"
             "            ]\n"
-            "            onActivated: idx => { win.activatedIndex = idx }\n"
+            "            onActivated: idx => {\n"
+            "                win.activatedIndex = idx\n"
+            "                win.mode = idx === 1 ? 'edit' : 'show'\n"
+            "            }\n"
             "        }\n"
             "        VSearchField {\n"
             "            objectName: 'searchField'\n"
@@ -279,9 +285,11 @@ private slots:
         QCOMPARE(iconBtn->property("checked").toBool(), true);
         QCOMPARE(iconBtn->property("isActive").toBool(), true);
 
-        // VSegmentedControl selection + activated signal
+        // VSegmentedControl selection + activated signal + declarative binding preservation
         auto *seg = window->findChild<QQuickItem *>("modeSwitch");
         QVERIFY(seg);
+        QCOMPARE(seg->property("focusPolicy").toInt(), int(Qt::NoFocus));
+        QCOMPARE(seg->property("activeFocusOnTab").toBool(), false);
         QCOMPARE(seg->property("currentIndex").toInt(), 0);
         QCOMPARE(seg->property("currentValue").toString(), QStringLiteral("show"));
         // Click second segment (right half)
@@ -290,6 +298,10 @@ private slots:
         QCOMPARE(seg->property("currentIndex").toInt(), 1);
         QCOMPARE(seg->property("currentValue").toString(), QStringLiteral("edit"));
         QCOMPARE(rootObj->property("activatedIndex").toInt(), 1);
+        // External model change still updates currentIndex (binding survived the click).
+        rootObj->setProperty("mode", QStringLiteral("show"));
+        QCOMPARE(seg->property("currentIndex").toInt(), 0);
+        QCOMPARE(seg->property("currentValue").toString(), QStringLiteral("show"));
 
         // VSearchField typing + clear button
         auto *search = window->findChild<QQuickItem *>("searchField");
@@ -365,9 +377,14 @@ private slots:
             "            Item {\n"
             "                SplitView.fillWidth: true\n"
             "                VSplitHandle {\n"
-            "                    objectName: 'standaloneHHandle'\n"
+            "                    objectName: 'standaloneVHandle'\n"
             "                    width: 120\n"
-            "                    orientation: Qt.Horizontal\n"
+            "                    splitOrientation: Qt.Vertical\n"
+            "                }\n"
+            "                VSplitHandle {\n"
+            "                    objectName: 'standaloneHHandle'\n"
+            "                    height: 120\n"
+            "                    splitOrientation: Qt.Horizontal\n"
             "                }\n"
             "            }\n"
             "        }\n"
@@ -401,9 +418,14 @@ private slots:
 
         auto *vScrollBar = window->findChild<QQuickItem *>("vScrollBar");
         QVERIFY(vScrollBar);
-        auto *standaloneHandle = window->findChild<QQuickItem *>("standaloneHHandle");
-        QVERIFY(standaloneHandle);
-        QCOMPARE(standaloneHandle->implicitHeight(), 6.0);
+        auto *standaloneVHandle = window->findChild<QQuickItem *>("standaloneVHandle");
+        QVERIFY(standaloneVHandle);
+        QCOMPARE(standaloneVHandle->implicitHeight(), 6.0);
+        QCOMPARE(standaloneVHandle->property("isHorizontalDivider").toBool(), true);
+        auto *standaloneHHandle = window->findChild<QQuickItem *>("standaloneHHandle");
+        QVERIFY(standaloneHHandle);
+        QCOMPARE(standaloneHHandle->implicitWidth(), 6.0);
+        QCOMPARE(standaloneHHandle->property("isHorizontalDivider").toBool(), false);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
     }
@@ -423,6 +445,7 @@ private slots:
             "    id: win\n"
             "    width: 480; height: 320; visible: true\n"
             "    property int resetCount: 0\n"
+            "    property real stepperVal: 10\n"
             "    property real editedValue: -1\n"
             "    property int swatchClicks: 0\n"
             "    ColumnLayout {\n"
@@ -451,12 +474,12 @@ private slots:
             "            resetObjectName: 'reset_fontSize'\n"
             "            VStepper {\n"
             "                objectName: 'sizeStepper'\n"
-            "                value: 10\n"
+            "                value: win.stepperVal\n"
             "                from: 8\n"
             "                to: 12\n"
             "                stepSize: 2\n"
             "                suffix: 'px'\n"
-            "                onValueEdited: v => { win.editedValue = v }\n"
+            "                onValueEdited: v => { win.editedValue = v; win.stepperVal = v }\n"
             "            }\n"
             "        }\n"
             "    }\n"
@@ -530,6 +553,134 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, decCenter);
         QCOMPARE(stepper->property("value").toReal(), 10.0);
         QCOMPARE(valueInput->property("text").toString(), QStringLiteral("10px"));
+
+        // External model update still drives bound VStepper.value after user edits.
+        rootObj->setProperty("stepperVal", 8.0);
+        QCOMPARE(stepper->property("value").toReal(), 8.0);
+        QCOMPARE(valueInput->property("text").toString(), QStringLiteral("8px"));
+
+        // Manual text entry followed directly by +/- stepping clears stale typed text.
+        valueInput->setProperty("text", QStringLiteral("999stale"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, incCenter);
+        QCOMPARE(stepper->property("value").toReal(), 10.0);
+        QCOMPARE(valueInput->property("text").toString(), QStringLiteral("10px"));
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+    }
+
+    void reviewRegressionsForFocusBindingsScrollBarAndButton()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import QtQuick.Controls\n"
+            "import QtQuick.Layouts\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    id: win\n"
+            "    width: 480; height: 360; visible: true\n"
+            "    property int externalIndex: 0\n"
+            "    property real externalValue: 50\n"
+            "    ColumnLayout {\n"
+            "        anchors.fill: parent\n"
+            "        anchors.margins: Theme.md\n"
+            "        spacing: Theme.sm\n"
+            "        VStepper {\n"
+            "            objectName: 'readOnlyStepper'\n"
+            "            editable: false\n"
+            "            value: win.externalValue\n"
+            "            from: 0; to: 100; stepSize: 10\n"
+            "        }\n"
+            "        VSegmentedControl {\n"
+            "            objectName: 'readOnlySeg'\n"
+            "            currentIndex: win.externalIndex\n"
+            "            model: ['Show', 'Edit']\n"
+            "        }\n"
+            "        VButton {\n"
+            "            objectName: 'narrowPrimary'\n"
+            "            Layout.preferredWidth: 72\n"
+            "            variant: 'primary'\n"
+            "            iconName: 'check'\n"
+            "            text: 'Very Long Primary Button Label'\n"
+            "        }\n"
+            "        ListView {\n"
+            "            Layout.fillWidth: true\n"
+            "            Layout.preferredHeight: 120\n"
+            "            clip: true\n"
+            "            model: 40\n"
+            "            delegate: Item { width: 200; height: 24 }\n"
+            "            ScrollBar.vertical: VScrollBar {\n"
+            "                objectName: 'alwaysOnBar'\n"
+            "                policy: ScrollBar.AlwaysOn\n"
+            "            }\n"
+            "        }\n"
+            "    }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/regressions.qml"));
+        std::unique_ptr<QObject> rootObj(component.create());
+        QVERIFY2(rootObj, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(rootObj.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        // 1. Read-only VStepper must never focus valueInput on click.
+        auto *roStepper = window->findChild<QQuickItem *>("readOnlyStepper");
+        QVERIFY(roStepper);
+        auto *roInput = roStepper->findChild<QQuickItem *>("valueInput");
+        QVERIFY(roInput);
+        QCOMPARE(roInput->property("activeFocusOnPress").toBool(), false);
+        QCOMPARE(roInput->property("activeFocusOnTab").toBool(), false);
+        const QPoint inputCenter = roInput->mapToScene(QPointF(roInput->width() / 2, roInput->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, inputCenter);
+        QCOMPARE(roInput->hasActiveFocus(), false);
+        QVERIFY(window->activeFocusItem() != roInput);
+
+        // 2. Clicking VStepper / VSegmentedControl when caller doesn't update model preserves binding.
+        auto *roInc = roStepper->findChild<QQuickItem *>("incrementButton");
+        QVERIFY(roInc);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          roInc->mapToScene(QPointF(roInc->width() / 2, roInc->height() / 2)).toPoint());
+        QCOMPARE(roStepper->property("value").toReal(), 50.0);
+        rootObj->setProperty("externalValue", 70.0);
+        QCOMPARE(roStepper->property("value").toReal(), 70.0);
+
+        auto *roSeg = window->findChild<QQuickItem *>("readOnlySeg");
+        QVERIFY(roSeg);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          roSeg->mapToScene(QPointF(roSeg->width() * 0.75, roSeg->height() / 2)).toPoint());
+        QCOMPARE(roSeg->property("currentIndex").toInt(), 0);
+        rootObj->setProperty("externalIndex", 1);
+        QCOMPARE(roSeg->property("currentIndex").toInt(), 1);
+
+        // 3. VButton elides long label inside constrained width and primary has distinct focus ring.
+        auto *narrowBtn = window->findChild<QQuickItem *>("narrowPrimary");
+        QVERIFY(narrowBtn);
+        auto *btnLabel = narrowBtn->findChild<QQuickItem *>("buttonLabel");
+        QVERIFY(btnLabel);
+        QCOMPARE(btnLabel->property("truncated").toBool(), true);
+        narrowBtn->forceActiveFocus(Qt::TabFocusReason);
+        QCOMPARE(narrowBtn->property("visualFocus").toBool(), true);
+        const QColor fillColor = narrowBtn->property("fillColor").value<QColor>();
+        const QColor strokeColor = narrowBtn->property("strokeColor").value<QColor>();
+        QVERIFY2(strokeColor != fillColor && strokeColor.alpha() > 0,
+                 qPrintable(QString("Expected distinct primary focus border, got fill=%1 stroke=%2")
+                                .arg(fillColor.name(QColor::HexArgb), strokeColor.name(QColor::HexArgb))));
+
+        // 4. VScrollBar inner thumb stays visible under AlwaysOn and expands on hover (4px -> 6px).
+        auto *bar = window->findChild<QQuickItem *>("alwaysOnBar");
+        QVERIFY(bar);
+        auto *thumb = bar->findChild<QQuickItem *>("scrollThumb");
+        QVERIFY(thumb);
+        QTRY_COMPARE(thumb->opacity(), 1.0);
+        QCOMPARE(thumb->width(), 4.0);
+        const QPoint barCenter = bar->mapToScene(QPointF(bar->width() / 2, bar->height() / 2)).toPoint();
+        QTest::mouseMove(window, barCenter);
+        QTRY_COMPARE(bar->property("hovered").toBool(), true);
+        QTRY_COMPARE(thumb->width(), 6.0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
     }

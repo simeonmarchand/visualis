@@ -40,7 +40,7 @@ Button {
 
     readonly property color strokeColor: {
         if (control.visualFocus)
-            return Theme.accent
+            return isPrimary || isDanger ? Theme.textOnAccent : Theme.accent
         if (isPrimary || isDanger)
             return "transparent"
         if (isGhost)
@@ -74,6 +74,7 @@ Button {
             id: row
             anchors.centerIn: parent
             anchors.verticalCenterOffset: control.down ? 0.5 : 0
+            width: Math.min(implicitWidth, parent.width)
             spacing: Theme.xs + 2
 
             VIcon {
@@ -81,14 +82,19 @@ Button {
                 name: control.iconName
                 size: control.iconSize
                 color: control.foregroundColor
+                Layout.alignment: Qt.AlignVCenter
             }
 
             Text {
+                objectName: "buttonLabel"
                 visible: control.text !== ""
                 text: control.text
                 font: control.font
                 color: control.foregroundColor
                 elide: Text.ElideRight
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
             }
         }
     }
