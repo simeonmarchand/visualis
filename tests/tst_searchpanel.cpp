@@ -123,6 +123,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
 
         QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QVERIFY(!field->hasActiveFocus());
         QVERIFY(!m_live->hasSlide());
     }
@@ -213,6 +214,7 @@ private slots:
         QCOMPARE(m_live->songId(), grace);
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(m_live->itemIndex(), -1);   // from the library, not a service item
+        QVERIFY(!item(window, "showView")->property("showsService").toBool());
     }
 
     // Show takes an item of the open service live; an item of another service can't be
@@ -236,6 +238,7 @@ private slots:
         QCOMPARE(m_live->itemIndex(), 1);
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(item(window, "showView")->property("showsService").toBool());
     }
 
 private:
