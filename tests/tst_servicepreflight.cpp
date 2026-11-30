@@ -622,7 +622,7 @@ private slots:
         {
             Service onDisk = *store.load(serviceUuid);
             onDisk.items[0].kind = ServiceItem::Kind::Text;
-            onDisk.items[0].ref = {};
+            onDisk.items[0].ref = QUuid();
             onDisk.items[0].body = QStringLiteral("Keep me");
             overrides::setBackground(onDisk.items[0].overrides, QUuid::fromString(ids[0]));
             QVERIFY(store.save(onDisk).ok);
