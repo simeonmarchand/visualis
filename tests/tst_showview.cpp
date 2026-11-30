@@ -380,9 +380,19 @@ private slots:
         QCOMPARE(stageText("current_slide"), QStringLiteral("Sunday two a"));
         QCOMPARE(m_services->openId(), evening);
 
-        // Clicking Evening's first song makes Evening the live service on audience and stage,
-        // with its default background, and Next then steps through Evening.
+        // Previous also steps back within Sunday, not Evening.
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(m_services->openId(), evening);
+
+        // Clicking Evening's first song makes Evening the live service on audience and stage
+        // in one LiveState transition, with its default background, and Next then steps through Evening.
+        QSignalSpy liveChanges(m_live, &LiveState::changed);
         click(window, serviceTile(window, 0, 0));
+        QCOMPARE(liveChanges.count(), 1);
         QCOMPARE(m_live->serviceIdString(), evening);
         QCOMPARE(m_live->liveServiceIdString(), evening);
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 3"));

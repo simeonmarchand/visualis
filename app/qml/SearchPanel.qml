@@ -90,10 +90,10 @@ Popup {
             songEditRequested(row.data.id)
             break
         case "services":
-            openService(row.data.id)
+            ServiceList.openService(row.data.id)
             break
         case "items":
-            if (row.data.serviceId === ServiceList.openId || openService(row.data.serviceId))
+            if (row.data.serviceId === ServiceList.openId || ServiceList.openService(row.data.serviceId))
                 ServiceList.select(openItemIndex(row.data))
             break
         }
@@ -138,11 +138,6 @@ Popup {
             ServiceList.addSong(row.data.id)
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
-    }
-
-    // Opening a service only views it (#163); what's live stays untouched.
-    function openService(serviceId: string): bool {
-        return ServiceList.openService(serviceId)
     }
 
     // Up while the field is typed in and has something to search for.

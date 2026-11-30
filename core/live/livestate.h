@@ -102,6 +102,10 @@ public:
     // Takes item n of the service live at slide `slide` (-1: its last slide). False, with
     // nothing changed, when there's no such item or slide; headers have no slides.
     bool goToItem(int n, int slide = 0);
+    // Switches to `id` and takes item `n` live at `slide` (-1: its last slide) in one
+    // transition (#163). False, with nothing changed, when there's no such item or slide.
+    bool goToServiceItem(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground,
+                         int n, int slide = 0);
 
     // Step through the slides, crossing groups. In a service, Next at an item's last slide
     // goes to the first slide of the next item that has slides, and Previous at an item's

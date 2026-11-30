@@ -129,12 +129,9 @@ int main(int argc, char *argv[])
             const QString name = c.section('=', 0, 0);
             const QVariant arg = c.contains('=') ? QVariant(c.section('=', 1)) : QVariant();
             if (name == "goto_item" && services && live && live->serviceId().isNull()) {
-                const QString s = arg.toString();
-                bool itemOk = false, slideOk = true;
-                const int item = s.section(',', 0, 0).toInt(&itemOk);
-                const int slide = s.contains(',') ? s.section(',', 1).toInt(&slideOk) : 0;
-                if (itemOk && slideOk)
-                    services->goLive(item, slide);
+                bool ok = false;
+                if (const int item = arg.toInt(&ok); ok)
+                    services->goLive(item, 0);
             } else {
                 commands->run(name, arg);
             }

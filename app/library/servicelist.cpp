@@ -730,15 +730,11 @@ void ServiceList::select(int index)
 
 bool ServiceList::goLive(int index, int slide)
 {
-    if (!m_open || !m_live || index < 0 || index >= m_liveItems.size())
+    if (!m_open || !m_live)
         return false;
-    const int count = int(m_liveItems[index].slides.size());
-    const int targetSlide = slide == -1 ? count - 1 : slide;
-    if (targetSlide < 0 || targetSlide >= count)
-        return false;
-    if (m_live->serviceId() != m_open->id)
-        m_live->setService(m_open->id, m_liveItems, m_open->defaultBackground);
-    return m_live->goToItem(index, slide);
+    if (m_live->serviceId() == m_open->id)
+        return m_live->goToItem(index, slide);
+    return m_live->goToServiceItem(m_open->id, m_liveItems, m_open->defaultBackground, index, slide);
 }
 
 void ServiceList::syncLiveService()
@@ -814,13 +810,12 @@ void ServiceList::rebuild()
     m_suggestions.clear();
     QHash<QUuid, QStringList> logged;   // only the open items', so the map doesn't grow
     if (m_open) {
+        m_liveItems = buildLiveItems(*m_open);
         QList<SongCandidate> candidates;
         bool haveCandidates = false;
-        const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
-        for (const ServiceItem &item : std::as_const(m_open->items)) {
-            const bool isSong = item.kind == ServiceItem::Kind::Song;
-            m_liveItems << liveItem(item, isSong && m_songs ? m_songs->loadSong(item.ref) : std::nullopt, templates);
-            logged[item.id] = logNewWarnings(item, m_liveItems.last().warnings);
+        for (int i = 0; i < m_open->items.size(); ++i) {
+            const ServiceItem &item = m_open->items[i];
+            logged[item.id] = logNewWarnings(item, m_liveItems[i].warnings);
             // What an unlinked imported song may be, for the operator to pick (#55).
             QVariantList suggestions;
             const std::optional<PcoSong> pco = snapshotSong(item.importSnapshot);
