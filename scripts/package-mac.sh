@@ -1,0 +1,218 @@
+#!/bin/zsh
+# package-mac.sh [--with-spike]: build a self-contained Visualis.app that runs on a Mac without
+# Homebrew or Qt, and zip it into build/package/. With --with-spike, also package the P1 output
+# spike, the test clips and church-p1-run.sh for the hardware checks in #1 (see
+# docs/church-visit-checklist.md).
+#
+# Homebrew's Qt is arm64-only and needs macOS 14.4+, so the result runs only on an Apple Silicon
+# Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's Phase 7), so
+# the first launch has to go through right-click > Open.
+set -euo pipefail
+cd "${0:A:h}/.."
+root=$PWD
+qtbin=/opt/homebrew/opt/qt/bin
+with_spike=0
+[[ ${1:-} == --with-spike ]] && with_spike=1
+
+version=$(sed -nE 's/^project\(visualis VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+rev=$(git rev-parse --short HEAD)
+name="Visualis-$version-$rev-macos-arm64"
+out=build/package
+rm -rf "$out/$name" && mkdir -p "$out/$name"
+
+fail() { echo "package-mac: $*" >&2; exit 1; }
+
+# The checks below must fail closed. zsh's errexit doesn't see a failure inside `for x in $(...)`,
+# so every listing is captured by an assignment first, which does stop the script when it fails.
+
+# The Mach-O files in bundle $1 (executables and dylibs), one per line.
+macho_files() {
+    local f kind listing
+    listing=$(find "$1/Contents" -type f \( -perm -u+x -o -name '*.dylib' \))
+    for f in ${(f)listing}; do
+        [[ -r $f ]] || fail "can't read $f"
+        kind=$(file -b "$f")
+        [[ $kind == *"cannot open"* || $kind == *ERROR* ]] && fail "file can't classify $f: $kind"
+        [[ $kind == *Mach-O* ]] && print -r -- "$f"
+    done
+    return 0
+}
+
+# A file's load-command dependencies.
+deps() {
+    local listing
+    listing=$(otool -L "$1") || fail "otool can't read $1"
+    print -r -- "$listing" | tail -n +2 | awk '{print $1}'
+}
+
+# Where a dependency of file $2 resolves inside bundle $1, after following symlinks and `..`, or
+# nothing if it can't. @rpath means Contents/Frameworks (macdeployqt sets every rpath there).
+resolve() {
+    local bundle=$1 file=$2 dep=$3 target
+    case $dep in
+        /System/*|/usr/lib/*) print -r -- "$dep"; return ;;
+        @rpath/*) target=$bundle/Contents/Frameworks/${dep#@rpath/} ;;
+        @loader_path/*) target=${file:h}/${dep#@loader_path/} ;;
+        @executable_path/*) target=$bundle/Contents/MacOS/${dep#@executable_path/} ;;
+        *) return ;;
+    esac
+    [[ -e $target ]] && print -r -- "${target:A}"
+    return 0
+}
+
+# Fails unless every dependency of every Mach-O file in the bundle is macOS's own or resolves to a
+# real file inside the bundle (a symlink out of the bundle doesn't count).
+check_self_contained() {
+    local bundle=${1:A} f dep target files listing bad=()
+    files=$(macho_files "$bundle")
+    [[ -n $files ]] || fail "no Mach-O files found in $bundle"
+    for f in ${(f)files}; do
+        listing=$(deps "$f")
+        for dep in ${(f)listing}; do
+            target=$(resolve "$bundle" "$f" "$dep")
+            case $target in
+                /System/*|/usr/lib/*|"$bundle"/*) ;;
+                *) bad+=("${f#$bundle/}: $dep") ;;
+            esac
+        done
+    done
+    (( ${#bad} == 0 )) || { printf '  %s\n' "${bad[@]:0:20}" >&2; fail "$bundle isn't self-contained"; }
+}
+
+# Launches the deployed app for a few seconds with no Qt or QML paths from outside, and fails if
+# it exits early or reports a QML module or plugin it couldn't load. A static check can't see
+# what QML loads at runtime (Controls picks its style when the app starts, and styles import
+# other modules).
+smoke_pid=
+stop_smoke() {
+    [[ -n $smoke_pid ]] || return 0
+    kill $smoke_pid 2> /dev/null || true
+    local i
+    for i in {1..20}; do kill -0 $smoke_pid 2> /dev/null || break; sleep 0.25; done
+    kill -9 $smoke_pid 2> /dev/null || true
+    wait $smoke_pid 2> /dev/null || true
+    smoke_pid=
+}
+# Cleanup on every exit; an interrupt also stops packaging (a handler that returns would let zsh carry on).
+trap stop_smoke EXIT
+trap 'stop_smoke; exit 130' INT
+trap 'stop_smoke; exit 143' TERM
+
+smoke_launch() {
+    local exe=$1 log=$2 found
+    shift 2
+    env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH \
+        "$exe" "$@" > "$log" 2>&1 &
+    smoke_pid=$!
+    sleep 8
+    kill -0 $smoke_pid 2> /dev/null || { smoke_pid=; tail -20 "$log" >&2; fail "${exe:t} exited within 8 s"; }
+    stop_smoke
+    # grep: 0 means an error line was found, 1 means none, anything else means the log couldn't be read.
+    found=0
+    grep -nE 'is not installed|module .* plugin .* not found|Cannot load library|Could not load the Qt platform|failed to load component|QQmlApplicationEngine failed' "$log" >&2 || found=$?
+    case $found in
+        0) fail "${exe:t} couldn't load part of its QML or plugins (see $log)" ;;
+        1) ;;
+        *) fail "couldn't read the launch log $log" ;;
+    esac
+}
+
+# macdeployqt copies every plugin Qt has, including some (3D, timeline, virtual keyboard, PDF)
+# without the frameworks they need, and nothing here uses those. A plugin with an @rpath
+# dependency the bundle lacks is removed, and listed, with the Resources/qml symlinks to it.
+# check_required then fails the package if anything the app does need was among them.
+prune_unresolved_plugins() {
+    local bundle=$1 f dep plugins listing removed=()
+    plugins=$(find "$bundle/Contents/PlugIns" -name '*.dylib')
+    for f in ${(f)plugins}; do
+        listing=$(deps "$f")
+        for dep in ${(M)${(f)listing}:#@rpath/*}; do
+            if [[ ! -e $bundle/Contents/Frameworks/${dep#@rpath/} ]]; then
+                removed+=("${f:t}")
+                rm -f "$f"
+                break
+            fi
+        done
+    done
+    find "$bundle/Contents/Resources/qml" -type l ! -exec test -e {} \; -delete
+    (( ${#removed} == 0 )) || echo "removed ${#removed} plugins Qt shipped without their libraries: ${removed[*]}"
+}
+
+# Fails unless the plugins the app loads at runtime are in the bundle, and every QML module
+# imported from $2 has its qmldir and its plugin.
+check_required() {
+    local bundle=$1 qmldir=$2 p module modules dir plugin plugins
+    shift 2
+    for p in platforms/libqcocoa.dylib multimedia/libdarwinmediaplugin.dylib "$@"; do
+        [[ -e $bundle/Contents/PlugIns/$p ]] || fail "$bundle is missing PlugIns/$p"
+    done
+    modules=$(sed -nE 's/^import (Qt[A-Za-z0-9.]*).*/\1/p' "$qmldir"/*.qml | sort -u)
+    [[ -n $modules ]] || fail "no Qt imports found in $qmldir"
+    for module in ${(f)modules}; do
+        dir=$bundle/Contents/Resources/qml/${module//.//}
+        [[ -f $dir/qmldir ]] || fail "$bundle is missing the QML module $module"
+        plugins=$(sed -nE 's/^(optional )?plugin ([A-Za-z0-9_]+).*/\2/p' "$dir/qmldir")
+        for plugin in ${(f)plugins}; do
+            [[ -e $dir/lib$plugin.dylib ]] || fail "$bundle is missing $module's plugin lib$plugin.dylib"
+        done
+    done
+}
+
+# macdeployqt copies Qt's frameworks, plugins and the QML modules the app imports into the bundle.
+# Copying breaks the build's signatures, and arm64 code won't run unsigned, so the bundle is
+# signed again (ad hoc). The rpath warnings it prints are for the plugins pruned below.
+deploy() {
+    local bundle=$1 qmldir=$2
+    shift 2
+    "$qtbin/macdeployqt" "$bundle" -qmldir="$qmldir" -libpath=/opt/homebrew/opt/qt/lib > "$out/macdeployqt.log" 2>&1 \
+        || { tail -20 "$out/macdeployqt.log" >&2; fail "macdeployqt failed on $bundle"; }
+    prune_unresolved_plugins "$bundle"
+    check_required "$bundle" "$qmldir" "$@"
+    codesign --force --deep --sign - "$bundle"
+    codesign --verify --deep --strict "$bundle"
+    check_self_contained "$bundle"
+}
+
+echo "== Visualis $version ($rev)"
+cmake --preset release > /dev/null
+cmake --build --preset release
+ctest --preset release --output-on-failure > "$out/ctest.log" 2>&1 \
+    || { tail -30 "$out/ctest.log" >&2; fail "tests failed; not packaging a red tree"; }
+tail -1 "$out/ctest.log"
+cp -R build/release/app/Visualis.app "$out/$name/"
+deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
+smoke=$out/smoke && rm -rf "$smoke" && mkdir -p "$smoke/app"
+smoke_launch "$out/$name/Visualis.app/Contents/MacOS/Visualis" "$smoke/app.log" \
+    --library "$smoke/app/library" --journal "$smoke/app/journal.json" --settings-dir "$smoke/app/settings"
+echo "Visualis.app launched from the bundle with no QML or plugin errors"
+
+if (( with_spike )); then
+    echo "== P1 output spike"
+    spike=spikes/output
+    clips=(1080p30-h264.mp4 4k30-hevc.mp4)
+    cmake -S $spike -B build/spike-output -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt > /dev/null
+    cmake --build build/spike-output
+    kit="$out/$name/p1-spike"
+    mkdir -p "$kit/media" "$kit/spike-logs"
+    cp -R build/spike-output/visualis-output-spike.app "$kit/"
+    deploy "$kit/visualis-output-spike.app" $spike/qml
+    cp scripts/church-p1-run.sh "$kit/run.sh"
+    cp $spike/scripts/summarize.py "$kit/"
+    # The clips are generated (ffmpeg testsrc), never church media. make-test-media.sh writes
+    # them into the spike's git-ignored media/ folder.
+    for c in $clips; do
+        [[ -f $spike/media/$c ]] || { (cd $spike && ./scripts/make-test-media.sh > /dev/null); break; }
+    done
+    for c in $clips; do
+        [[ -f $spike/media/$c ]] || fail "no test clip $spike/media/$c"
+        cp $spike/media/$c "$kit/media/"
+    done
+    mkdir -p "$smoke/spike"
+    smoke_launch "$kit/visualis-output-spike.app/Contents/MacOS/visualis-output-spike" "$smoke/spike.log" \
+        --video "$kit/media/${clips[1]}" --stage-video --backend darwin --log-dir "$smoke/spike" --settings-dir "$smoke/spike/settings"
+    echo "the spike launched from the bundle with no QML or plugin errors"
+fi
+
+cp docs/church-visit-checklist.md "$out/$name/"
+(cd "$out" && rm -f "$name.zip" && ditto -c -k --keepParent "$name" "$name.zip")
+echo "== $root/$out/$name.zip ($(du -h "$out/$name.zip" | cut -f1))"
