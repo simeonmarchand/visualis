@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Show mode: the slides of the selected service item or library song.
+// Show mode: the whole open service (#156), or the library song the operator picked.
 Rectangle {
     id: view
     objectName: "showView"
@@ -30,8 +30,19 @@ Rectangle {
         return parts.join("  \u00b7  ")
     }
 
+    readonly property bool showsService: ServiceList.openId !== "" && !ServiceList.showsLibrarySong
+
+    ServiceGridView {
+        id: serviceGrid
+        anchors.fill: parent
+        anchors.topMargin: Theme.md
+        visible: view.showsService
+        onEditRequested: songId => view.editRequested(songId)
+    }
+
     SlideGrid {
         id: slideGrid
+        visible: !view.showsService
         readonly property bool showsItem: ServiceList.inGrid
         anchors.fill: parent
         anchors.margins: Theme.md
