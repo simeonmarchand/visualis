@@ -848,10 +848,16 @@ private slots:
         const QString textId = itemId(3);
         const QString songId = itemId(4);
 
-        // Only songs and text items can carry a background override.
-        QVERIFY(!m_services->setItemBackground(easter, placeholderId, asset));
-        QVERIFY(!m_services->setItemBackground(easter, headerId, asset));
-        QVERIFY(!m_services->setItemBackground(easter, mediaId, asset));
+        // Only songs and text items can carry a background override; refusing any other kind
+        // explains why instead of leaving an earlier report on screen.
+        QVERIFY(!m_services->removeItem(easter, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        for (const QString &unsupported : {placeholderId, headerId, mediaId}) {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->setItemBackground(easter, unsupported, asset));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
+        }
         QVERIFY(m_services->setItemBackground(easter, textId, asset));
         QVERIFY(m_services->setItemBackground(easter, songId, asset));
         ServiceStore store(*m_songs->library());
@@ -862,6 +868,24 @@ private slots:
             QVERIFY(overrideBackgroundId(stored.items[2].overrides).isNull());
             QCOMPARE(overrideBackgroundId(stored.items[3].overrides), QUuid::fromString(asset));
             QCOMPARE(overrideBackgroundId(stored.items[4].overrides), QUuid::fromString(asset));
+        }
+
+        // Same report under the lock if another program turned the item into a header on disk.
+        {
+            Service onDisk = *store.load(QUuid::fromString(easter));
+            onDisk.items[3].kind = ServiceItem::Kind::Header;
+            onDisk.items[3].overrides = {};
+            QVERIFY(store.save(onDisk).ok);
+            QVERIFY(!m_services->removeItem(easter, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->setItemBackground(easter, textId, asset));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
+            const Service after = *store.load(QUuid::fromString(easter));
+            QVERIFY(overrideBackgroundId(after.items[3].overrides).isNull());
+            // Restore text item for the rest of the test.
+            onDisk.items[3].kind = ServiceItem::Kind::Text;
+            QVERIFY(store.save(onDisk).ok);
         }
 
         // Another service opens: every item mutator targeting Easter is refused and changes neither.

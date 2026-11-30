@@ -411,18 +411,29 @@ int ServiceList::indexOfItem(const QString &serviceId, const QString &itemId)
 
 bool ServiceList::setItemBackgroundAt(int index, const QString &assetId)
 {
-    if (!m_open || index < 0 || index >= m_open->items.size() || !canHaveBackground(m_open->items[index]))
+    if (!m_open || index < 0 || index >= m_open->items.size())
         return false;
+    const QString cantHave = tr("Nothing was changed: that item can't have a background.");
+    if (!canHaveBackground(m_open->items[index])) {
+        setReport(cantHave);
+        return false;
+    }
     const QUuid chosen = QUuid::fromString(assetId);
-    return applyToOpenItem(
+    bool refused = false;
+    const bool saved = applyToOpenItem(
         index,
         [&](Service &s, qsizetype i) {
-            if (!canHaveBackground(s.items[i]))
+            if (!canHaveBackground(s.items[i])) {
+                refused = true;
                 return false;
+            }
             overrides::setBackground(s.items[i].overrides, chosen);
             return true;
         },
         tr("The background wasn't changed: the library is in use by another program. Try again."));
+    if (!saved && refused)
+        setReport(cantHave);
+    return saved;
 }
 
 bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId)
