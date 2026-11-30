@@ -380,7 +380,7 @@ QString Library::setting(const QString &key, const QString &fallback) const
     return q.exec() && q.next() ? q.value(0).toString() : fallback;
 }
 
-bool Library::setSetting(const QString &key, const QString &value)
+Library::WriteNow Library::setSetting(const QString &key, const QString &value)
 {
     QSqlDatabase db = database();
     QSqlQuery q(db);
@@ -390,8 +390,8 @@ bool Library::setSetting(const QString &key, const QString &value)
     q.addBindValue(value.isNull() ? QStringLiteral("") : value);   // Qt binds a null QString as NULL
     const WriteNow w = writeNow(db, q);
     if (!w.ok())
-        qCInfo(lcLibrary).noquote() << "couldn't save setting" << key << ":" << w.error;
-    return w.ok();
+        qCWarning(lcLibrary).noquote() << "couldn't save setting" << key << ":" << w.error;
+    return w;
 }
 
 Library::WriteNow Library::writeNow(QSqlDatabase db, QSqlQuery &query)

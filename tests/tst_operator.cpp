@@ -2323,23 +2323,51 @@ private slots:
         QCOMPARE(savedSecond->items.size(), 1);
     }
 
-    // #133: opening a service writes the last-open setting without waiting on a lock.
+    // #133: opening a service writes the last-open setting without waiting on a lock, leaves the
+    // service open when that write fails, logs a warning, and tells the operator via the report.
     void openingAServiceWhileTheLibraryIsBusyDoesNotWait()
     {
         QVERIFY(m_services->createService("First"));
         const QString firstId = m_services->openId();
         QVERIFY(m_services->createService("Second"));
+        const QString secondId = m_services->openId();
         QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QElapsedTimer t;
             t.start();
             QVERIFY(m_services->openService(firstId));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QCOMPARE(m_services->openId(), firstId);
+            QCOMPARE(reported.count(), 1);
+            QCOMPARE(m_services->report(),
+                     QStringLiteral("Opened \"First\", but it won't reopen next time: "
+                                    "the library is in use by another program."));
+            QCOMPARE(m_songs->library()->setting("operator.lastService"), secondId);
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
+
+        // A non-busy write error also keeps the service open and reports the store error instead
+        // of claiming the library is busy.
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_setting BEFORE INSERT ON setting "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+        QVERIFY(m_services->openService(firstId));
+        QCOMPARE(m_services->openId(), firstId);
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Opened \"First\", but it won't reopen next time: ")),
+                 qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QVERIFY2(!report.contains(QStringLiteral("in use by another program")), qPrintable(report));
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_setting"));
+
+        // Once writable again, opening updates the resume setting without setting an error report.
+        QVERIFY(m_services->openService(firstId));
+        QCOMPARE(m_songs->library()->setting("operator.lastService"), firstId);
     }
 
     // #69: imports run on a worker; the operator window keeps going.

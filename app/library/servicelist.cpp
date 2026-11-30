@@ -194,7 +194,15 @@ bool ServiceList::openService(const QString &id)
     m_open = std::move(s);
     m_selected = -1;
     m_inGrid = false;
-    m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
+    if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
+        !saved.ok()) {
+        setReport(saved.busy()
+                      ? tr("Opened \"%1\", but it won't reopen next time: "
+                           "the library is in use by another program.")
+                            .arg(m_open->title)
+                      : tr("Opened \"%1\", but it won't reopen next time: %2")
+                            .arg(m_open->title, saved.error));
+    }
     rebuild();
     startPreflight();
     // Opening the service that's live (a recovery) shows the live item.
