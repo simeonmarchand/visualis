@@ -1,0 +1,74 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+
+// Compact semantic status / group / metadata pill (spec §5).
+Rectangle {
+    id: root
+
+    property string text: ""
+    // "neutral" | "accent" | "live" | "cued" | "success" | "custom"
+    property string tone: "neutral"
+    property color customColor: Theme.groupMisc
+    property bool showDot: false
+    property bool filled: false
+    property bool monospace: false
+
+    readonly property color semanticColor: {
+        switch (tone) {
+        case "accent": return Theme.accent
+        case "live": return Theme.live
+        case "cued": return Theme.cued
+        case "success": return Theme.success
+        case "custom": return customColor
+        default: return Theme.textSecondary
+        }
+    }
+
+    readonly property color mutedFill: {
+        switch (tone) {
+        case "accent": return Theme.accentMuted
+        case "live": return Theme.liveMuted
+        case "cued": return Theme.cuedMuted
+        case "success": return Theme.successMuted
+        case "custom": return Qt.rgba(customColor.r, customColor.g, customColor.b, 0.18)
+        default: return Theme.bgSurface
+        }
+    }
+
+    readonly property color outlineColor: {
+        if (filled)
+            return "transparent"
+        if (tone === "neutral")
+            return Theme.borderDefault
+        return Qt.rgba(semanticColor.r, semanticColor.g, semanticColor.b, 0.35)
+    }
+
+    implicitHeight: 20
+    implicitWidth: contentRow.implicitWidth + Theme.sm * 2
+    radius: Theme.radiusPill
+    color: filled ? semanticColor : mutedFill
+    border.width: 1
+    border.color: outlineColor
+
+    RowLayout {
+        id: contentRow
+        anchors.centerIn: parent
+        spacing: Theme.xs + 1
+
+        Rectangle {
+            visible: root.showDot
+            Layout.preferredWidth: 6
+            Layout.preferredHeight: 6
+            radius: Theme.radiusPill
+            color: root.filled ? Theme.textOnAccent : root.semanticColor
+        }
+
+        Text {
+            visible: root.text !== ""
+            text: root.text
+            font: root.monospace ? Theme.fontMonoCaption : Theme.fontCaption
+            color: root.filled ? Theme.textOnAccent : (root.tone === "neutral" ? Theme.textSecondary : root.semanticColor)
+        }
+    }
+}

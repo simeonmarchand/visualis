@@ -1,0 +1,168 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Controlled tabular-numeral numeric stepper with clamped -/+ buttons and optional text entry (spec §5).
+// Emits valueEdited(next) without mutating `value`, preserving declarative caller bindings.
+Rectangle {
+    id: root
+
+    property real value: 0
+    property real from: 0
+    property real to: 100
+    property real stepSize: 1
+    property int decimals: 0
+    property string suffix: ""
+    property bool editable: true
+    property int buttonFocusPolicy: Qt.NoFocus
+
+    signal valueEdited(real value)
+
+    readonly property real _epsilon: Math.pow(10, -(Math.max(0, decimals) + 3))
+    readonly property bool canDecrement: value > from + _epsilon
+    readonly property bool canIncrement: value < to - _epsilon
+
+    function clampAndRound(rawValue: real): real {
+        const clamped = Math.max(from, Math.min(to, rawValue))
+        const factor = Math.pow(10, Math.max(0, decimals))
+        return Math.round(clamped * factor) / factor
+    }
+
+    function formattedValue(): string {
+        return value.toFixed(Math.max(0, decimals)) + suffix
+    }
+
+    function _rebindDisplay(): void {
+        valueInput.text = Qt.binding(() => root.formattedValue())
+    }
+
+    function stepBy(delta: real): void {
+        _rebindDisplay()
+        const next = clampAndRound(value + delta)
+        if (Math.abs(next - value) > _epsilon)
+            valueEdited(next)
+    }
+
+    function commitText(rawText: string): void {
+        const parsed = parseFloat(rawText)
+        _rebindDisplay()
+        if (isNaN(parsed))
+            return
+        const next = clampAndRound(parsed)
+        if (Math.abs(next - value) > _epsilon)
+            valueEdited(next)
+    }
+
+    component StepButton: AbstractButton {
+        id: stepBtn
+        required property string glyph
+
+        Layout.preferredWidth: 26
+        Layout.fillHeight: true
+        hoverEnabled: true
+        autoRepeat: true
+        focusPolicy: root.buttonFocusPolicy
+        padding: 0
+
+        contentItem: Item {
+            VIcon {
+                anchors.centerIn: parent
+                name: stepBtn.glyph
+                size: 12
+                color: stepBtn.enabled
+                    ? (stepBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                    : Theme.textTertiary
+            }
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusSm - 1
+            color: stepBtn.down
+                ? Theme.bgSurfacePressed
+                : (stepBtn.hovered ? Theme.bgSurfaceHover : "transparent")
+        }
+    }
+
+    implicitHeight: 28
+    implicitWidth: 118
+    radius: Theme.radiusSm
+    color: Theme.bgSurface
+    border.width: valueInput.activeFocus ? 1.5 : 1
+    border.color: valueInput.activeFocus ? Theme.accent : Theme.borderDefault
+    opacity: enabled ? 1.0 : 0.45
+
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.durationFast
+            easing.type: Theme.easing
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 1
+        spacing: 0
+
+        StepButton {
+            objectName: "decrementButton"
+            glyph: "minus"
+            enabled: root.enabled && root.canDecrement
+            onClicked: root.stepBy(-root.stepSize)
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.fillHeight: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            color: Theme.borderSubtle
+        }
+
+        TextInput {
+            id: valueInput
+            objectName: "valueInput"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            readOnly: !root.editable
+            activeFocusOnPress: root.editable
+            activeFocusOnTab: root.editable
+            selectByMouse: root.editable
+            font: Theme.fontMono
+            color: Theme.textPrimary
+            selectionColor: Theme.accentMuted
+            selectedTextColor: Theme.textPrimary
+            horizontalAlignment: TextInput.AlignHCenter
+            verticalAlignment: TextInput.AlignVCenter
+            clip: true
+            text: root.formattedValue()
+
+            onActiveFocusChanged: {
+                if (activeFocus && root.editable)
+                    selectAll()
+                else if (!activeFocus)
+                    root._rebindDisplay()
+            }
+
+            onEditingFinished: root.commitText(text)
+
+            Keys.onUpPressed: root.stepBy(root.stepSize)
+            Keys.onDownPressed: root.stepBy(-root.stepSize)
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.fillHeight: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            color: Theme.borderSubtle
+        }
+
+        StepButton {
+            objectName: "incrementButton"
+            glyph: "plus"
+            enabled: root.enabled && root.canIncrement
+            onClicked: root.stepBy(root.stepSize)
+        }
+    }
+}

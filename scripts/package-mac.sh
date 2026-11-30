@@ -141,13 +141,20 @@ prune_unresolved_plugins() {
 # Fails unless the plugins the app loads at runtime are in the bundle, and every QML module
 # imported from $2 has its qmldir and its plugin.
 check_required() {
-    local bundle=$1 qmldir=$2 p module modules dir plugin plugins
+    local bundle=$1 qmldir=$2 p module modules dir plugin plugins qmlfiles
     shift 2
     for p in platforms/libqcocoa.dylib multimedia/libdarwinmediaplugin.dylib "$@"; do
         [[ -e $bundle/Contents/PlugIns/$p ]] || fail "$bundle is missing PlugIns/$p"
     done
-    modules=$(sed -nE 's/^import (Qt[A-Za-z0-9.]*).*/\1/p' "$qmldir"/*.qml | sort -u)
+    qmlfiles=("$qmldir"/**/*.qml(N))
+    (( ${#qmlfiles} > 0 )) || fail "no QML files found in $qmldir"
+    modules=$(sed -nE 's/^import (Qt[A-Za-z0-9.]*).*/\1/p' "${qmlfiles[@]}" | sort -u)
     [[ -n $modules ]] || fail "no Qt imports found in $qmldir"
+    # The app configures Qt Quick Controls to use the Basic style at runtime via
+    # QQuickStyle::setStyle("Basic") and :/qtquickcontrols2.conf.
+    if print -r -- "$modules" | grep -qx 'QtQuick\.Controls'; then
+        modules=$(printf '%s\nQtQuick.Controls.Basic\n' "$modules" | sort -u)
+    fi
     for module in ${(f)modules}; do
         dir=$bundle/Contents/Resources/qml/${module//.//}
         [[ -f $dir/qmldir ]] || fail "$bundle is missing the QML module $module"

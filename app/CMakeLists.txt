@@ -1,3 +1,9 @@
+set_source_files_properties(
+    qml/components/Theme.qml
+    qml/components/Icons.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE
+)
+
 # The UI is a QML module library so tests can load it without the app executable.
 qt_add_library(visualis_ui STATIC)
 qt_add_qml_module(visualis_ui
@@ -6,6 +12,21 @@ qt_add_qml_module(visualis_ui
     # Qt's QML tooling (qmllint) expects the build folder to match the module name.
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Visualis/Ui
     QML_FILES
+        qml/components/Theme.qml
+        qml/components/Icons.qml
+        qml/components/VIcon.qml
+        qml/components/VTooltip.qml
+        qml/components/VButton.qml
+        qml/components/VIconButton.qml
+        qml/components/VSegmentedControl.qml
+        qml/components/VSearchField.qml
+        qml/components/VScrollBar.qml
+        qml/components/VSplitHandle.qml
+        qml/components/VSectionHeader.qml
+        qml/components/VBadge.qml
+        qml/components/VInspectorRow.qml
+        qml/components/VStepper.qml
+        qml/components/VColorSwatch.qml
         qml/Main.qml
         qml/OutputWindow.qml
         qml/AudienceLyrics.qml
@@ -62,13 +83,20 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.cpp
         media/mediaprobe.h
 )
+# Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
+# deterministically run with the Basic style across macOS, Linux, and Windows.
+qt_add_resources(visualis_ui "visualis_quickcontrols_conf"
+    PREFIX "/"
+    FILES qtquickcontrols2.conf
+)
+
 # The generated QML type registrations include headers by file name alone.
 target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/output
     ${CMAKE_CURRENT_SOURCE_DIR}/video ${CMAKE_CURRENT_SOURCE_DIR}/live
     ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco
     ${CMAKE_CURRENT_SOURCE_DIR}/background)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
-target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
+target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(visualis_ui PRIVATE
@@ -100,5 +128,5 @@ set_target_properties(Visualis PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
-target_link_libraries(Visualis PRIVATE Qt6::Quick Qt6::Multimedia visualis_ui visualis_uiplugin visualis_core)
+target_link_libraries(Visualis PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(Visualis PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
