@@ -78,11 +78,13 @@ private:
     void buildSome();
     void findSongs(const QString &queryKey);
     void findMedia(const QString &queryKey);
-    // Services and their items, read from the library each time: there are few.
+    // Services as ServiceList lists them, and items from the library, read each time: there
+    // are few.
     void findServices(const QString &queryKey);
 
     QPointer<SongLibrary> m_songs;
     QPointer<MediaLibrary> m_media;
+    QPointer<ServiceList> m_services;
     QString m_query;
     QTimer m_debounce;
     QList<CachedSong> m_songCache;   // by title
@@ -92,7 +94,6 @@ private:
     QList<CachedSong> m_built;
     QUuid m_builtUpTo;
     QTimer m_buildStep;
-    QString m_sidebarFilter;   // SongLibrary::search as last seen
     QVariantList m_songResults;
     QVariantList m_mediaResults;
     QVariantList m_serviceResults;

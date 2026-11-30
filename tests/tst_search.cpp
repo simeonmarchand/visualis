@@ -140,9 +140,9 @@ private slots:
         QVERIFY(store.save(older, Library::Transaction::Lock::Wait).ok);
         QVERIFY(store.save(newer, Library::Transaction::Lock::Wait).ok);
 
-        int total = -1;
-        const QList<ItemMatch> welcome = store.searchItems("welcome", 50, &total);
-        QCOMPARE(total, 2);
+        const ServiceStore::ItemSearch found = store.searchItems("welcome", 50);
+        const QList<ItemMatch> &welcome = found.matches;
+        QCOMPARE(found.total, 2);
         QCOMPARE(welcome.size(), 2);
         QCOMPARE(welcome[0].title, QStringLiteral("Welcome back"));   // the newer service first
         QCOMPARE(welcome[0].service.id, newer.id);
@@ -152,13 +152,13 @@ private slots:
         QCOMPARE(welcome[0].kind, ServiceItem::Kind::Header);
         QCOMPARE(welcome[1].title, QStringLiteral("WELCOME"));
 
-        const QList<ItemMatch> cafe = store.searchItems("CAFE apres", 50);
+        const QList<ItemMatch> cafe = store.searchItems("CAFE apres", 50).matches;
         QCOMPARE(cafe.size(), 1);
         QCOMPARE(cafe[0].title, QStringLiteral("Announcements"));
 
-        QVERIFY(store.searchItems("", 50, &total).isEmpty());
-        QCOMPARE(total, 0);
-        QVERIFY(store.searchItems("welcome easter", 50).isEmpty());
+        QVERIFY(store.searchItems("", 50).matches.isEmpty());
+        QCOMPARE(store.searchItems("", 50).total, 0);
+        QVERIFY(store.searchItems("welcome easter", 50).matches.isEmpty());
     }
 
     void serviceItemSearchStopsAtTheLimitButCountsEveryMatch()
@@ -171,11 +171,10 @@ private slots:
         Service s = service("Prayer night", QDate(2026, 11, 1), items);
         QVERIFY(store.save(s, Library::Transaction::Lock::Wait).ok);
 
-        int total = 0;
-        const QList<ItemMatch> found = store.searchItems("prayer", 3, &total);
-        QCOMPARE(total, 5);
-        QCOMPARE(found.size(), 3);
-        QCOMPARE(found[2].title, QStringLiteral("Prayer 3"));
+        const ServiceStore::ItemSearch found = store.searchItems("prayer", 3);
+        QCOMPARE(found.total, 5);
+        QCOMPARE(found.matches.size(), 3);
+        QCOMPARE(found.matches[2].title, QStringLiteral("Prayer 3"));
     }
 
     // A remembered lyric line finds its song whatever the case, accents, punctuation, or
@@ -226,10 +225,12 @@ private slots:
         QTRY_COMPARE(titles(m_search->songs()), QStringList());
     }
 
-    // Typing in the sidebar's song filter changes no song, so it doesn't search again.
+    // Typing in the sidebar's song filter changes no song, so the results don't change, even
+    // with a service open (whose list refreshes on every keystroke).
     void theSidebarFilterDoesNotSearchAgain()
     {
         addSong("Holy Forever", {{"Holy forever"}});
+        QVERIFY(m_services->createService("Holy Week"));
         m_search->setQuery("holy");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
         QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
@@ -240,6 +241,7 @@ private slots:
 
         addSong("Holy Spirit", {{"Holy Spirit you are welcome here"}});   // still follows real changes
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever", "Holy Spirit"}));
+        QCOMPARE(changed.count(), 1);
     }
 
     // Typing runs one search, after the operator pauses; clearing the field clears at once,
@@ -422,7 +424,9 @@ private slots:
         ticker.start();
 
         // From asking (without the typing pause) to results, building the cache if it must.
+        // Cleared first, so results that happen to be the same still announce themselves.
         auto timed = [&](const QString &query) {
+            m_search->setQuery({});
             m_search->setQuery(query);
             QSignalSpy results(m_search, &GlobalSearch::resultsChanged);
             QElapsedTimer timer;

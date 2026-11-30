@@ -72,9 +72,13 @@ public:
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
     // Items, in every service, whose title or text has every word of `query` (searchKey):
-    // newest service first, then in service order. At most `limit`; `total` gets how many
-    // matched. Nothing for an empty query.
-    QList<ItemMatch> searchItems(const QString &query, int limit, int *total = nullptr) const;
+    // newest service first, then in service order. At most `limit` of them, and how many
+    // matched in all. Nothing for an empty query.
+    struct ItemSearch {
+        QList<ItemMatch> matches;
+        int total = 0;
+    };
+    ItemSearch searchItems(const QString &query, int limit) const;
     // The service imported from this Planning Center plan, if any (the first, if several).
     std::optional<ServiceSummary> findByPcoPlan(const QString &pcoPlanId) const;
 

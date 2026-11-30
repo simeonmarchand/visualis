@@ -311,10 +311,9 @@ QList<ServiceSummary> ServiceStore::list() const
     return out;
 }
 
-QList<ItemMatch> ServiceStore::searchItems(const QString &query, int limit, int *total) const
+ServiceStore::ItemSearch ServiceStore::searchItems(const QString &query, int limit) const
 {
-    QList<ItemMatch> out;
-    int matched = 0;
+    ItemSearch out;
     // Every item is read and matched here, not with LIKE, which folds only ASCII.
     if (const QString queryKey = searchKey(query); !queryKey.isEmpty()) {
         QSqlQuery q(m_library.database());
@@ -326,15 +325,14 @@ QList<ItemMatch> ServiceStore::searchItems(const QString &query, int limit, int 
             const QString title = q.value(4).toString();
             if (!hasEveryWord(searchKey(title + u' ' + q.value(6).toString()), queryKey))
                 continue;
-            if (++matched > limit)
+            if (++out.total > limit)
                 continue;
-            out << ItemMatch{{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)},
-                             uuid(q.value(3)), title,
-                             kindFromName(q.value(5).toString()).value_or(ServiceItem::Kind::Placeholder)};
+            // An unknown kind reads as a placeholder, as load() reads it.
+            out.matches << ItemMatch{{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)},
+                                     uuid(q.value(3)), title,
+                                     kindFromName(q.value(5).toString()).value_or(ServiceItem::Kind::Placeholder)};
         }
     }
-    if (total)
-        *total = matched;
     return out;
 }
 

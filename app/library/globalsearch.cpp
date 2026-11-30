@@ -16,13 +16,11 @@ using namespace visualis;
 namespace {
 
 QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
-// As ServiceList.services shows it.
-QString dateText(QDate date) { return date.isValid() ? date.toString("d MMM yyyy") : QString(); }
 
 } // namespace
 
 GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList *services, QObject *parent)
-    : QObject(parent), m_songs(songs), m_media(media)
+    : QObject(parent), m_songs(songs), m_media(media), m_services(services)
 {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kDebounceMs);
@@ -30,15 +28,7 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList 
     m_buildStep.setSingleShot(true);
     connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
     if (m_songs) {
-        // Also after another library opens: openLibrary emits songsChanged. So does the
-        // sidebar's filter (SongLibrary::setSearch), which changes no song; nothing else
-        // changes the filter, so a different filter means that's all it was.
-        m_sidebarFilter = m_songs->search();
-        connect(m_songs, &SongLibrary::songsChanged, this, [this] {
-            if (m_songs->search() != m_sidebarFilter) {
-                m_sidebarFilter = m_songs->search();
-                return;
-            }
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             m_songCacheStale = true;
             if (m_building)
                 startBuild();   // what it has read so far may be out of date
@@ -47,9 +37,11 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList 
     }
     if (m_media)
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
-    if (services) {
-        connect(services, &ServiceList::servicesChanged, this, &GlobalSearch::refreshSoon);
-        connect(services, &ServiceList::serviceChanged, this, &GlobalSearch::refreshSoon);
+    if (m_services) {
+        connect(m_services, &ServiceList::servicesChanged, this, &GlobalSearch::refreshSoon);
+        // Also on every sidebar keystroke, when the service list refreshes; that search
+        // finds the same and changes nothing.
+        connect(m_services, &ServiceList::serviceChanged, this, &GlobalSearch::refreshSoon);
     }
 }
 
@@ -101,11 +93,16 @@ void GlobalSearch::run()
             startBuild();
         return;
     }
+    const QVariantList songs = m_songResults, media = m_mediaResults, services = m_serviceResults, items = m_itemResults;
+    const QVariantMap totals = m_totals;
     const QString queryKey = searchKey(m_query);
     findSongs(queryKey);
     findMedia(queryKey);
     findServices(queryKey);
-    emit resultsChanged();
+    // The same results again (another service edit, say) aren't news to the panel.
+    if (songs != m_songResults || media != m_mediaResults || services != m_serviceResults
+        || items != m_itemResults || totals != m_totals)
+        emit resultsChanged();
 }
 
 void GlobalSearch::startBuild()
@@ -191,24 +188,26 @@ void GlobalSearch::findServices(const QString &queryKey)
 {
     m_serviceResults.clear();
     m_itemResults.clear();
-    if (!m_songs || !m_songs->library()) {
-        m_totals.insert("services", 0);
-        m_totals.insert("items", 0);
-        return;
-    }
-    const ServiceStore store(*m_songs->library());
+    QHash<QString, QString> dates;   // by service id, as ServiceList shows them
     int services = 0;
-    for (const ServiceSummary &s : store.list()) {
-        if (hasEveryWord(searchKey(s.title), queryKey) && ++services <= kGroupLimit)
-            m_serviceResults << QVariantMap{{"id", braceless(s.id)}, {"title", s.title}, {"date", dateText(s.date)}};
+    if (m_services) {
+        for (const QVariant &v : m_services->services()) {
+            const QVariantMap service = v.toMap();
+            dates.insert(service.value("id").toString(), service.value("date").toString());
+            if (hasEveryWord(searchKey(service.value("title").toString()), queryKey) && ++services <= kGroupLimit)
+                m_serviceResults << service;
+        }
     }
     m_totals.insert("services", services);
 
-    int items = 0;
-    for (const ItemMatch &m : store.searchItems(m_query, kGroupLimit, &items)) {
-        m_itemResults << QVariantMap{{"serviceId", braceless(m.service.id)}, {"serviceTitle", m.service.title},
-                                     {"serviceDate", dateText(m.service.date)}, {"itemId", braceless(m.itemId)},
+    ServiceStore::ItemSearch found;
+    if (m_songs && m_songs->library())
+        found = ServiceStore(*m_songs->library()).searchItems(m_query, kGroupLimit);
+    for (const ItemMatch &m : std::as_const(found.matches)) {
+        const QString serviceId = braceless(m.service.id);
+        m_itemResults << QVariantMap{{"serviceId", serviceId}, {"serviceTitle", m.service.title},
+                                     {"serviceDate", dates.value(serviceId)}, {"itemId", braceless(m.itemId)},
                                      {"title", m.title}, {"kind", kindName(m.kind)}};
     }
-    m_totals.insert("items", items);
+    m_totals.insert("items", found.total);
 }
