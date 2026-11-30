@@ -543,33 +543,58 @@ private slots:
         QVERIFY(window);
         QMetaObject::invokeMethod(window, "open");
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *frame = window->findChild<QQuickItem *>("sampleTextFrame");
+        auto *scroll = window->findChild<QQuickItem *>("sampleTextScroll");
         auto *sample = window->findChild<QQuickItem *>("sampleText");
+        auto *longLines = window->findChild<QQuickItem *>("longLinesButton");
         auto *name = window->findChild<QQuickItem *>("templateName");
-        QVERIFY(sample);
-        QVERIFY(name);
-        // A grab runs the layouts' polish, so every geometry read below is settled. The height
-        // isn't compared: long text grows the field inside its scroll view.
+        QVERIFY(editor && frame && scroll && sample && longLines && name);
+        // A grab runs the layouts' polish, so every geometry read below is settled. The frame is
+        // measured, not the text inside it, which moves when it scrolls.
         const auto place = [&] {
             window->grabWindow();
-            const QPointF topLeft = sample->mapToScene(QPointF(0, 0));
-            return QList<qreal>{topLeft.x(), topLeft.y(), sample->width()};
+            return QRectF(frame->mapToScene(QPointF(0, 0)), frame->size());
         };
-        const QList<qreal> before = place();
+        const QRectF before = place();
         const qreal nameRight = name->mapToScene(QPointF(name->width(), 0)).x();
-        QVERIFY(before[2] > 0);
-        QVERIFY(before[0] > nameRight);
+        QVERIFY(before.width() > 0);
+        QVERIFY(before.left() > nameRight);
 
         sample->setProperty("text", QString());
+        QCOMPARE(place(), before);
+
         sample->forceActiveFocus();
         QVERIFY(sample->hasActiveFocus());
         for (const QChar c : QStringLiteral("Amazing grace"))
             QTest::keyClick(window, c.toLatin1());
         QCOMPARE(sample->property("text").toString(), QStringLiteral("Amazing grace"));
+        QCOMPARE(editor->sampleText(), QStringLiteral("Amazing grace"));   // what the preview shows
         QCOMPARE(place(), before);
 
         sample->setProperty("text", QStringLiteral("How sweet the sound ").repeated(40));
         QCOMPARE(place(), before);
+        sample->setProperty("text", QString(600, QLatin1Char('w')));   // one word, no break
+        QCOMPARE(place(), before);
+
+        QTest::mouseClick(window, Qt::LeftButton, {}, longLines->mapToScene(QPointF(10, 10)).toPoint());
+        QVERIFY(sample->property("text").toString().endsWith(QStringLiteral("as long as life endures")));
+        QCOMPARE(place(), before);
         QCOMPARE(name->mapToScene(QPointF(name->width(), 0)).x(), nameRight);
+
+        // The last line is below the frame until the field scrolls to it.
+        const auto lastLineInFrame = [&] {
+            window->grabWindow();
+            QRectF cursor;
+            QMetaObject::invokeMethod(sample, "positionToRectangle", Q_RETURN_ARG(QRectF, cursor),
+                                      Q_ARG(int, sample->property("length").toInt()));
+            return place().contains(sample->mapRectToScene(cursor));
+        };
+        QVERIFY(!lastLineInFrame());
+        auto *flickable = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(flickable);
+        flickable->setProperty("contentY", flickable->property("contentHeight").toReal() - flickable->height());
+        QVERIFY(lastLineInFrame());
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
             window->grabWindow().save(dir + "/template-editor-sample.png");

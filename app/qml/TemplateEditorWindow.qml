@@ -223,6 +223,7 @@ Window {
                 // fillWidth alone sizes it and typing never moves it or pushes it into the
                 // template list (#152).
                 Rectangle {
+                    objectName: "sampleTextFrame"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 70
                     radius: Theme.radiusSm
@@ -240,6 +241,7 @@ Window {
                     }
 
                     ScrollView {
+                        objectName: "sampleTextScroll"
                         anchors.fill: parent
                         anchors.margins: 1
                         clip: true
@@ -263,6 +265,7 @@ Window {
                     }
                 }
                 Button {
+                    objectName: "longLinesButton"
                     Layout.alignment: Qt.AlignTop
                     text: "Long lines"
                     onClicked: editor.sampleText = "Through many dangers, toils and snares, I have already come\n"
