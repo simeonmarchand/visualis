@@ -7,6 +7,8 @@
 
 #include <QElapsedTimer>
 #include <QFont>
+#include <QFontInfo>
+#include <QGuiApplication>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -74,6 +76,11 @@ LiveItem throughTemplate(Song song, Edit edit)
 int pixelSize(const QObject *text)
 {
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
+}
+
+QString fontFamily(const QObject *text)
+{
+    return text->property("fontInfo").value<QJSValue>().property("family").toString();
 }
 
 } // namespace
@@ -357,6 +364,13 @@ private slots:
         const QRectF next = sceneRect(stage, "stageText_next");
         QVERIFY2(near(next, {32.4, 759.4, 1855, 288}), qPrintable(QDebug::toString(next)));
         QCOMPARE(pixelSize(findItem(stage, "stageText_current")), 108);   // 10% of the height
+        const QRectF pill = sceneRect(stage, "stagePill_group");   // sized to "Verse 1"
+        QVERIFY2(near(pill, {32.4, 32.4, 215, 80.2}), qPrintable(QDebug::toString(pill)));
+        const QRectF title = sceneRect(stage, "stageText_title");
+        QVERIFY2(std::abs(title.x() - 269.4) <= 1 && std::abs(title.width() - 1283) <= 1, qPrintable(QDebug::toString(title)));
+        const QString platformFont = QFontInfo(QGuiApplication::font()).family();
+        QCOMPARE(fontFamily(findItem(stage, "stageText_title")), platformFont);
+        QCOMPARE(fontFamily(findItem(stage, "stageText_group")), platformFont);
     }
 
     // A stage template from the library, chosen for the stage output, draws its regions in its

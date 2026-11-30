@@ -70,7 +70,7 @@ struct RegionStyle {
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
-    QString fontFamily = QStringLiteral("Helvetica Neue");
+    QString fontFamily = QStringLiteral("Helvetica Neue");   // "" is the platform's font
     double maxSize = 0.085;         // of the output's height: the size short text gets
     double minSize = 0.035;         // shrink-to-fit stops here, then the last line elides
     int weight = 400;               // 1–1000, as QFont::Weight (600 is DemiBold)

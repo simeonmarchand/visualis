@@ -233,9 +233,10 @@ private slots:
             QRectF frame;
         };
         const QList<Expected> expected = {
-            {"group", RegionSource::GroupName, {0.016875, 0.03, 0.18, 0.0743}},
-            {"title", RegionSource::ItemTitle, {0.21, 0.03, 0.58, 0.0743}},
-            {"clock", RegionSource::Clock, {0.8, 0.03, 0.183125, 0.0743}},
+            // The title starts where it did after a "Verse 1" pill; a longer label shrinks to fit.
+            {"group", RegionSource::GroupName, {0.016875, 0.03, 0.115, 0.0743}},
+            {"title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}},
+            {"clock", RegionSource::Clock, {0.81, 0.03, 0.173125, 0.0743}},
             {"current", RegionSource::CurrentSlide, {0.016875, 0.12537, 0.96625, 0.533333}},
             {"next", RegionSource::NextSlide, {0.016875, 0.703148, 0.96625, 0.266667}},
         };
@@ -253,6 +254,9 @@ private slots:
         QCOMPARE(t.region("next")->style.color, QStringLiteral("#e8b04a"));
         QCOMPARE(t.region("title")->style.color, QStringLiteral("#9aa4b2"));
         QCOMPARE(t.region("clock")->style.fontFamily, QStringLiteral("Menlo"));
+        // The old header left the family unset: the platform's font.
+        QCOMPARE(t.region("group")->style.fontFamily, QString());
+        QCOMPARE(t.region("title")->style.fontFamily, QString());
         QCOMPARE(t.region("clock")->style.hAlign, HAlign::Right);
 
         const TemplateJsonResult r = templateFromJson(templateToJson(t));

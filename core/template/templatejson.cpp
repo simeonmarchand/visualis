@@ -211,7 +211,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
         fr.number("h", 0, 1, h, true);
         s.frame = QRectF(x, y, w, h);
     }
-    r.text("fontFamily", s.fontFamily);
+    r.text("fontFamily", s.fontFamily, true);   // "" is the platform's font
     r.number("maxSize", 0, 1, s.maxSize, true);
     r.number("minSize", 0, 1, s.minSize, true);
     r.integer("weight", 1, 1000, s.weight);

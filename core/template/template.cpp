@@ -169,11 +169,16 @@ Template builtInStageTemplate()
         return &t.regions.last().style;
     };
     const double width = 1 - 2 * margin;
-    region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.18, 0.0743}, 0.05, 0.03, 700, "#ffffff",
-           HAlign::Left, VAlign::Center);
-    region("title", "Title", RegionSource::ItemTitle, {0.21, 0.03, 0.58, 0.0743}, 0.045, 0.03, 400, "#9aa4b2",
-           HAlign::Left, VAlign::Center);
-    region("clock", "Clock", RegionSource::Clock, {0.8, 0.03, 1 - margin - 0.8, 0.0743}, 0.06, 0.04, 400, "#ffffff",
+    // The old header was one row: the title followed the group's pill. Frames can't follow a
+    // label's width, so the title starts where it did after "Verse 1", and a longer label
+    // shrinks to fit its frame. Group and title keep the platform's font, as they had.
+    region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.115, 0.0743}, 0.05, 0.03, 700, "#ffffff",
+           HAlign::Left, VAlign::Center)
+        ->fontFamily.clear();
+    region("title", "Title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}, 0.045, 0.03, 400,
+           "#9aa4b2", HAlign::Left, VAlign::Center)
+        ->fontFamily.clear();
+    region("clock", "Clock", RegionSource::Clock, {0.81, 0.03, 1 - margin - 0.81, 0.0743}, 0.06, 0.04, 400, "#ffffff",
            HAlign::Right, VAlign::Center)
         ->fontFamily = QStringLiteral("Menlo");
     region("current", "Current slide", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
