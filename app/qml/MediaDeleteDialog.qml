@@ -26,12 +26,13 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: parent ? Math.min(440, parent.width - 48) : 440
+    height: parent ? Math.min(implicitHeight, Math.max(200, parent.height - 48)) : implicitHeight
     padding: 20
 
     onAccepted: MediaLibrary.removeAsset(assetId)
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -45,12 +46,11 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -108,28 +108,27 @@ Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
-        spacing: Theme.md
+    contentItem: Rectangle {
+        radius: Theme.radiusMd
+        color: deleteDialog.users.length > 0 ? Theme.liveMuted : Theme.bgSurface
+        border.width: 1
+        border.color: deleteDialog.users.length > 0
+                      ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
+                      : Theme.borderSubtle
+        implicitHeight: warningRow.implicitHeight + Theme.md * 2
 
-        Rectangle {
-            Layout.fillWidth: true
-            radius: Theme.radiusMd
-            color: deleteDialog.users.length > 0 ? Theme.liveMuted : Theme.bgSurface
-            border.width: 1
-            border.color: deleteDialog.users.length > 0
-                          ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
-                          : Theme.borderSubtle
-            implicitHeight: warningRow.implicitHeight + Theme.md * 2
+        ScrollView {
+            id: deleteScroll
+            anchors.fill: parent
+            anchors.margins: Theme.md
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: VScrollBar {}
 
             RowLayout {
                 id: warningRow
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: Theme.md
-                    rightMargin: Theme.md
-                }
+                width: deleteScroll.availableWidth
                 spacing: Theme.sm + 2
 
                 VIcon {

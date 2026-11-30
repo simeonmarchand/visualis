@@ -15,6 +15,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: parent ? Math.min(580, parent.width - 48) : 580
+    height: parent ? Math.min(implicitHeight, Math.max(280, parent.height - 48)) : implicitHeight
     padding: 20
 
     readonly property bool ready: PlanImporter.reimportServiceId !== ""
@@ -22,38 +23,39 @@ Dialog {
     onRejected: PlanImporter.cancelReimport()   // Cancel, Escape, or a click outside
     onAccepted: PlanImporter.applyReimport()
 
-    function line(c) {
+    function describeChange(c) {
         switch (c.kind) {
-        case "added": return (c.pcoItemId !== "" ? "Adding back: " : "Added: ") + c.title
-        case "removed": return "Removed in Planning Center: " + c.title + " (kept here, marked removed)"
-        case "restored": return "Back in the plan: " + c.title
-        case "moved": return "Moved: " + c.title
+        case "added":
+            return { text: (c.pcoItemId !== "" ? "Adding back: " : "Added: ") + c.title, color: Theme.success, muted: false }
+        case "removed":
+            return { text: "Removed in Planning Center: " + c.title + " (kept here, marked removed)", color: Theme.cued, muted: false }
+        case "restored":
+            return { text: "Back in the plan: " + c.title, color: Theme.success, muted: false }
+        case "moved":
+            return { text: "Moved: " + c.title, color: Theme.accent, muted: false }
         case "changed":
-        case "keptEdit": return c.title + ": " + c.field + " " + c.detail
-        case "keptPosition": return c.title + ": kept where you put it; Planning Center moved it"
-        case "relink": return c.title + ": Planning Center has another song here, so it needs a song again"
+            return { text: c.title + ": " + c.field + " " + c.detail, color: Theme.accent, muted: false }
+        case "keptEdit":
+            return { text: c.title + ": " + c.field + " " + c.detail, color: Theme.textTertiary, muted: true }
+        case "keptPosition":
+            return { text: c.title + ": kept where you put it; Planning Center moved it", color: Theme.textTertiary, muted: true }
+        case "relink":
+            return { text: c.title + ": Planning Center has another song here, so it needs a song again", color: Theme.cued, muted: false }
         case "changedButDeleted":
-        case "linked": return c.title + ": " + c.detail
-        case "unreadable": return c.title !== "" ? c.title + ": " + c.detail : c.detail.charAt(0).toUpperCase() + c.detail.slice(1)
+        case "linked":
+            return { text: c.title + ": " + c.detail, color: Theme.accent, muted: false }
+        case "unreadable":
+            return {
+                text: c.title !== "" ? c.title + ": " + c.detail : c.detail.charAt(0).toUpperCase() + c.detail.slice(1),
+                color: Theme.cued,
+                muted: false
+            }
         }
-        return c.title
+        return { text: c.title, color: Theme.accent, muted: false }
     }
 
-    function kindColor(kind: string): color {
-        switch (kind) {
-        case "added":
-        case "restored":
-            return Theme.success
-        case "removed":
-        case "relink":
-        case "unreadable":
-            return Theme.cued
-        case "keptEdit":
-        case "keptPosition":
-            return Theme.textTertiary
-        default:
-            return Theme.accent
-        }
+    function line(c) {
+        return describeChange(c).text
     }
 
     function toggleAddBack(pcoItemId, on) {
@@ -68,7 +70,7 @@ Dialog {
     }
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -82,12 +84,11 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -199,8 +200,10 @@ Dialog {
 
         Rectangle {
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 80
             visible: dialog.ready && PlanImporter.reimportChanges.length > 0
-            Layout.preferredHeight: Math.min(changesList.contentHeight + Theme.sm, 328)
+            Layout.preferredHeight: Math.min(changesList.contentHeight + Theme.sm, 280)
             radius: Theme.radiusMd
             color: Theme.bgSurface
             border.width: 1
@@ -219,6 +222,7 @@ Dialog {
                     id: row
                     required property var modelData
                     required property int index
+                    readonly property var info: dialog.describeChange(row.modelData)
                     width: ListView.view ? ListView.view.width : 0
                     implicitHeight: rowLayout.implicitHeight + Theme.sm * 2
 
@@ -238,16 +242,15 @@ Dialog {
                             Layout.preferredHeight: 6
                             Layout.alignment: Qt.AlignVCenter
                             radius: Theme.radiusPill
-                            color: dialog.kindColor(row.modelData.kind)
+                            color: row.info.color
                         }
 
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             font: Theme.fontBody
-                            text: dialog.line(row.modelData)
-                            color: row.modelData.kind === "keptEdit" || row.modelData.kind === "keptPosition"
-                                   ? Theme.textSecondary : Theme.textPrimary
+                            text: row.info.text
+                            color: row.info.muted ? Theme.textSecondary : Theme.textPrimary
                         }
 
                         // Ticking it works the diff out again, so what's shown is what Apply does.
@@ -268,12 +271,14 @@ Dialog {
                                 implicitHeight: 16
                                 x: addBackBox.leftPadding
                                 y: (addBackBox.height - height) / 2
-                                radius: 4
+                                radius: Theme.radiusSm
                                 color: addBackBox.checked ? Theme.accent : Theme.bgPanel
-                                border.width: 1
-                                border.color: addBackBox.checked
+                                border.width: addBackBox.visualFocus ? 2 : 1
+                                border.color: addBackBox.visualFocus
                                               ? Theme.accent
-                                              : (addBackBox.hovered ? Theme.borderStrong : Theme.borderDefault)
+                                              : (addBackBox.checked
+                                                 ? Theme.accent
+                                                 : (addBackBox.hovered ? Theme.borderStrong : Theme.borderDefault))
 
                                 VIcon {
                                     anchors.centerIn: parent
@@ -316,27 +321,32 @@ Dialog {
         Rectangle {
             Layout.fillWidth: true
             visible: dialog.ready && PlanImporter.reimportNotes.length > 0
+            Layout.preferredHeight: Math.min(notesLabel.implicitHeight + Theme.sm * 2, 110)
+            Layout.maximumHeight: 110
             radius: Theme.radiusSm
             color: Theme.bgPanel
             border.width: 1
             border.color: Theme.borderSubtle
-            implicitHeight: notesLabel.implicitHeight + Theme.sm * 2
 
-            Label {
-                id: notesLabel
-                objectName: "reimportNotes"
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: Theme.md
-                    rightMargin: Theme.md
+            ScrollView {
+                id: notesScroll
+                anchors.fill: parent
+                anchors.margins: Theme.sm
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: VScrollBar {}
+
+                Label {
+                    id: notesLabel
+                    objectName: "reimportNotes"
+                    width: notesScroll.availableWidth
+                    visible: dialog.ready && PlanImporter.reimportNotes.length > 0
+                    wrapMode: Text.Wrap
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                    text: PlanImporter.reimportNotes.join("\n")
                 }
-                visible: dialog.ready && PlanImporter.reimportNotes.length > 0
-                wrapMode: Text.Wrap
-                font: Theme.fontCaption
-                color: Theme.textSecondary
-                text: PlanImporter.reimportNotes.join("\n")
             }
         }
     }

@@ -12,6 +12,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: parent ? Math.min(440, parent.width - 48) : 440
+    height: parent ? Math.min(implicitHeight, Math.max(200, parent.height - 48)) : implicitHeight
     padding: 20
 
     property string placeholder: "Name"
@@ -29,7 +30,7 @@ Dialog {
     onAccepted: chosen(nameField.text, bodyArea.text)
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -43,12 +44,11 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -114,7 +114,7 @@ Dialog {
             spacing: Theme.xs + 2
 
             Label {
-                text: dialog.placeholder
+                text: dialog.withBody ? "Title" : "Name"
                 font: Theme.fontSection
                 color: Theme.textTertiary
             }
@@ -157,6 +157,7 @@ Dialog {
 
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: dialog.withBody
             visible: dialog.withBody
             spacing: Theme.xs + 2
 
@@ -168,6 +169,8 @@ Dialog {
 
             Rectangle {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 80
                 Layout.preferredHeight: 132
                 radius: Theme.radiusSm
                 color: Theme.bgSurface

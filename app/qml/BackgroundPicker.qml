@@ -39,7 +39,7 @@ Popup {
     }
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -53,12 +53,11 @@ Popup {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -217,8 +216,8 @@ Popup {
                                         bottom: parent.bottom
                                         margins: 4
                                     }
-                                    width: videoBadgeRow.implicitWidth + Theme.sm
-                                    height: 18
+                                    width: videoBadgeRow.implicitWidth + Theme.sm + 2
+                                    height: 20
                                     radius: Theme.radiusPill
                                     color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.72)
                                     border.width: 1
@@ -227,19 +226,18 @@ Popup {
                                     RowLayout {
                                         id: videoBadgeRow
                                         anchors.centerIn: parent
-                                        spacing: 3
+                                        spacing: Theme.xs
 
                                         VIcon {
                                             name: "play"
-                                            size: 9
+                                            size: 10
                                             filled: true
                                             color: Theme.textPrimary
                                         }
 
                                         Text {
-                                            text: "VIDEO"
-                                            font.pixelSize: 9
-                                            font.weight: Font.Bold
+                                            text: "Video"
+                                            font: Theme.fontCaption
                                             color: Theme.textPrimary
                                         }
                                     }

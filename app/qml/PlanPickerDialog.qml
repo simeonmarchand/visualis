@@ -15,6 +15,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: parent ? Math.min(580, parent.width - 48) : 580
+    height: parent ? Math.min(implicitHeight, Math.max(320, parent.height - 48)) : implicitHeight
     padding: 20
 
     readonly property string serviceTypeId: types.currentIndex >= 0 && types.currentIndex < PlanImporter.serviceTypes.length
@@ -26,7 +27,7 @@ Dialog {
     onServiceTypeIdChanged: if (serviceTypeId !== "") PlanImporter.loadPlans(serviceTypeId)
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -40,12 +41,11 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -213,6 +213,7 @@ Dialog {
 
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: true
             spacing: Theme.xs + 2
 
             Label {
@@ -223,6 +224,8 @@ Dialog {
 
             Rectangle {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 120
                 Layout.preferredHeight: 248
                 radius: Theme.radiusMd
                 color: Theme.bgSurface
@@ -314,14 +317,27 @@ Dialog {
             }
         }
 
-        Label {
-            objectName: "planImportStatus"
+        ScrollView {
+            id: statusScroll
             Layout.fillWidth: true
-            visible: text !== ""
-            text: PlanImporter.status
-            font: Theme.fontCaption
-            wrapMode: Text.WordWrap
-            color: Theme.textSecondary
+            visible: PlanImporter.status !== ""
+            Layout.preferredHeight: Math.min(statusLabel.implicitHeight, 84)
+            Layout.maximumHeight: 84
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: VScrollBar {}
+
+            Label {
+                id: statusLabel
+                objectName: "planImportStatus"
+                width: statusScroll.availableWidth
+                visible: text !== ""
+                text: PlanImporter.status
+                font: Theme.fontCaption
+                wrapMode: Text.WordWrap
+                color: Theme.textSecondary
+            }
         }
     }
 

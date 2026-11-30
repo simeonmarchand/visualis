@@ -46,7 +46,7 @@ Dialog {
     onClosed: if (problem !== "") open()
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(Theme.canvasBlack.r, Theme.canvasBlack.g, Theme.canvasBlack.b, 0.55)
+        color: Theme.scrim
     }
 
     background: Rectangle {
@@ -60,12 +60,11 @@ Dialog {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                leftMargin: 1
-                rightMargin: 1
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
                 topMargin: 1
             }
             height: 1
-            radius: Theme.radiusLg
             color: Theme.innerHighlight
         }
     }
@@ -133,35 +132,40 @@ Dialog {
             color: Theme.cuedMuted
             border.width: 1
             border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
-            implicitHeight: problemRow.implicitHeight + Theme.md * 2
+            Layout.preferredHeight: Math.min(problemRow.implicitHeight + Theme.md * 2, 110)
+            Layout.maximumHeight: 110
 
-            RowLayout {
-                id: problemRow
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: Theme.md
-                    rightMargin: Theme.md
-                }
-                spacing: Theme.sm
+            ScrollView {
+                id: problemScroll
+                anchors.fill: parent
+                anchors.margins: Theme.md
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: VScrollBar {}
 
-                VIcon {
-                    name: "alert-triangle"
-                    size: 16
-                    color: Theme.cued
-                    Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: 1
-                }
+                RowLayout {
+                    id: problemRow
+                    width: problemScroll.availableWidth
+                    spacing: Theme.sm
 
-                Label {
-                    objectName: "pasteProblem"
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: dialog.problem
-                    font: Theme.fontBody
-                    wrapMode: Text.WordWrap
-                    color: Theme.cued
+                    VIcon {
+                        name: "alert-triangle"
+                        size: 16
+                        color: Theme.cued
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                    }
+
+                    Label {
+                        objectName: "pasteProblem"
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: dialog.problem
+                        font: Theme.fontBody
+                        wrapMode: Text.WordWrap
+                        color: Theme.cued
+                    }
                 }
             }
         }
