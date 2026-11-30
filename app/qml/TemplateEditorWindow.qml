@@ -215,38 +215,55 @@ Window {
                 spacing: 8
                 Label {
                     Layout.alignment: Qt.AlignTop
-                    topPadding: sampleText.topPadding
+                    topPadding: sampleText.topPadding + 1   // the frame's border
                     text: "Sample text"
                     color: "#d0d3d8"
                 }
-                ScrollView {
-                    // A zero preferred width leaves the size to fillWidth alone; otherwise the
-                    // text's width resizes the row on every keystroke and long text pushes into
-                    // the template list (#152).
+                // The frame is the layout item, not the text: its implicit width is zero, so
+                // fillWidth alone sizes it and typing never moves it or pushes it into the
+                // template list (#152).
+                Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     Layout.preferredHeight: 70
-                    ScrollBar.vertical: VScrollBar {}
+                    radius: Theme.radiusSm
+                    color: Theme.bgSurface
+                    border.width: sampleText.activeFocus ? 1.5 : 1
+                    border.color: sampleText.activeFocus
+                                  ? Theme.accent
+                                  : (sampleText.hovered ? Theme.borderStrong : Theme.borderDefault)
 
-                    TextArea {
-                        id: sampleText
-                        objectName: "sampleText"
-                        wrapMode: TextArea.Wrap
-                        color: Theme.textPrimary
-                        selectionColor: Theme.accentMuted
-                        selectedTextColor: Theme.textPrimary
-                        selectByMouse: true
-                        text: editor.sampleText
-                        onTextChanged: editor.sampleText = text
-                        background: Rectangle {
-                            radius: Theme.radiusSm
-                            color: Theme.bgSurface
-                            border.width: sampleText.activeFocus ? 1.5 : 1
-                            border.color: sampleText.activeFocus ? Theme.accent : Theme.borderDefault
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Theme.easingType
+                        }
+                    }
+
+                    ScrollView {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: VScrollBar {}
+
+                        TextArea {
+                            id: sampleText
+                            objectName: "sampleText"
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                            selectionColor: Theme.accentMuted
+                            selectedTextColor: Theme.textPrimary
+                            selectByMouse: true
+                            padding: Theme.md - 2
+                            wrapMode: TextArea.Wrap
+                            background: Item {}
+                            text: editor.sampleText
+                            onTextChanged: editor.sampleText = text
                         }
                     }
                 }
                 Button {
+                    Layout.alignment: Qt.AlignTop
                     text: "Long lines"
                     onClicked: editor.sampleText = "Through many dangers, toils and snares, I have already come\n"
                                                    + "'Tis grace hath brought me safe thus far, and grace will lead me home\n"

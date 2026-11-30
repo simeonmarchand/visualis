@@ -559,10 +559,12 @@ private slots:
         QVERIFY(before[2] > 0);
         QVERIFY(before[0] > nameRight);
 
+        sample->setProperty("text", QString());
         sample->forceActiveFocus();
+        QVERIFY(sample->hasActiveFocus());
         for (const QChar c : QStringLiteral("Amazing grace"))
             QTest::keyClick(window, c.toLatin1());
-        QVERIFY(sample->property("text").toString().contains(QStringLiteral("Amazing grace")));
+        QCOMPARE(sample->property("text").toString(), QStringLiteral("Amazing grace"));
         QCOMPARE(place(), before);
 
         sample->setProperty("text", QStringLiteral("How sweet the sound ").repeated(40));
