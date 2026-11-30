@@ -373,6 +373,8 @@ bool ServiceList::leaveBlank(const QString &serviceId, const QString &itemId)
         itemUuid,
         [](Service &s, qsizetype i) {
             ServiceItem &item = s.items[i];
+            if (item.kind != ServiceItem::Kind::Placeholder)
+                return tr("Nothing was changed: that item can't be left blank.");
             item.kind = ServiceItem::Kind::Text;   // an empty text item is one blank slide
             item.ref = QUuid();
             item.arrangement = QUuid();

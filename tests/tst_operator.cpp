@@ -1571,6 +1571,92 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
     }
 
+    // #130 round 3: leaveBlank checks the stored item's kind inside the transaction. If
+    // another program turned the placeholder into populated text (or a song) while the
+    // resolve menu was open, leaving it blank refuses with a report and the content survives.
+    void leavingAnItemBlankRefusesWhenStoredItemIsNoLongerAPlaceholder()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        const QString service = openImportedService({"Not In The Library"});
+        const QString placeholderId = itemId(0);
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        const QString headerId = itemId(1);
+        const QString asset = importImage("Sunrise");
+        QVERIFY(m_services->addMedia(service, asset, "Sunrise", -1));
+        const QString mediaId = itemId(2);
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolveLeaveBlank = window->findChild<QObject *>("resolveLeaveBlank");
+        QVERIFY(resolveMenu && resolveLeaveBlank);
+
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+
+        ServiceStore other(*m_songs->library());
+        const QUuid serviceUuid = QUuid::fromString(service);
+        const QUuid placeholderUuid = QUuid::fromString(placeholderId);
+
+        // 1. Another program turns the placeholder into populated text while resolveMenu is open.
+        {
+            Service onDisk = *other.load(serviceUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Text;
+            onDisk.items[0].body = QStringLiteral("Sermon notes written elsewhere");
+            QVERIFY(other.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(resolveLeaveBlank, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[0].id, placeholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
+            QCOMPARE(stored.items[0].body, QStringLiteral("Sermon notes written elsewhere"));
+        }
+
+        // 2. Another program turns the placeholder into a linked song on disk.
+        const QUuid songUuid = QUuid::fromString(songs[0]);
+        const QUuid arrUuid = QUuid::createUuid();
+        {
+            Service onDisk = *other.load(serviceUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Song;
+            onDisk.items[0].ref = songUuid;
+            onDisk.items[0].arrangement = arrUuid;
+            onDisk.items[0].body.clear();
+            QVERIFY(other.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->leaveBlank(service, placeholderId));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, songUuid);
+            QCOMPARE(stored.items[0].arrangement, arrUuid);
+        }
+
+        // 3. Direct calls on Header and Media items also refuse with a report.
+        for (const QString &id : {headerId, mediaId}) {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->leaveBlank(service, id));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[1].kind, ServiceItem::Kind::Header);
+            QCOMPARE(stored.items[2].kind, ServiceItem::Kind::Media);
+            QCOMPARE(stored.items[2].ref, QUuid::fromString(asset));
+        }
+    }
+
     // #131: moving an item reorders the service as stored, without waiting.
     void movingAnItemKeepsWhatAnotherProgramChanged()
     {
