@@ -2693,6 +2693,157 @@ private slots:
         QVERIFY(SongLibrary::importReport(s).startsWith("The import was stopped before its files were counted.\n"));
     }
 
+    // #145: the live output preview switches between Audience and Stage, shows an empty
+    // state when nothing is on-air, and never steals keyboard focus from Show Mode.
+    void livePreviewSwitchesBetweenAudienceAndStage()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QQuickItem *audiencePreview = item(window, "audiencePreview");
+        QQuickItem *stageLoader = item(window, "stagePreviewLoader");
+        QQuickItem *clearOverlay = item(window, "outputClearOverlay");
+        QQuickItem *liveBadge = item(window, "livePreviewBadge");
+        QQuickItem *toggle = item(window, "previewModeToggle");
+
+        QVERIFY(audiencePreview->isVisible());
+        QVERIFY(!stageLoader->isVisible());
+        QVERIFY(!stageLoader->property("active").toBool());
+        QVERIFY(clearOverlay->isVisible());
+        QVERIFY(!liveBadge->isVisible());
+
+        // Going live hides the Output Clear overlay and lights the LIVE badge.
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        QVERIFY(m_songs->goLive(0));
+        QTRY_VERIFY(!clearOverlay->isVisible());
+        QTRY_VERIFY(liveBadge->isVisible());
+
+        // Clicking the Stage half of the segmented control activates StageDisplay.
+        const QPoint stagePt = toggle->mapToScene(QPointF(toggle->width() * 0.75, toggle->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, stagePt);
+        QTRY_COMPARE(toggle->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(!audiencePreview->isVisible());
+        QTRY_VERIFY(stageLoader->isVisible());
+        QTRY_VERIFY(stageLoader->property("active").toBool());
+        QTRY_VERIFY(findItem(stageLoader, "stageText_current") != nullptr);
+
+        // Keys still drive slides after clicking the toggle (segmentFocusPolicy: Qt.NoFocus).
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        // Switching back to Audience restores the Audience preview and deactivates StageDisplay.
+        const QPoint audiencePt = toggle->mapToScene(QPointF(toggle->width() * 0.25, toggle->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, audiencePt);
+        QTRY_COMPARE(toggle->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(audiencePreview->isVisible());
+        QTRY_VERIFY(!stageLoader->property("active").toBool());
+    }
+
+    // #145: tactile layer clear pills reflect live layer state, clear/restore layers on
+    // click, and keep focus off themselves so Space still drives slides.
+    void layerClearButtonsClearAndRestoreWithoutStealingFocus()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+
+        QQuickItem *clearAll = item(window, "clearAllButton");
+        QQuickItem *clearText = item(window, "clearTextButton");
+        QQuickItem *clearBg = item(window, "clearBackgroundButton");
+
+        QTRY_VERIFY(clearAll->property("layerActive").toBool());
+        QTRY_VERIFY(clearText->property("layerActive").toBool());
+        QTRY_VERIFY(clearBg->property("layerActive").toBool());
+
+        click(window, clearText);
+        QTRY_VERIFY(m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+        QTRY_VERIFY(!clearText->property("layerActive").toBool());
+        QVERIFY(clearAll->property("layerActive").toBool());   // background is still live
+
+        // Space still advances to the next slide (which also restores text).
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_live->textCleared());
+        QTRY_VERIFY(clearText->property("layerActive").toBool());
+
+        // Clicking Clear Bg clears the background; clicking again restores it (Show Bg).
+        click(window, clearBg);
+        QTRY_VERIFY(m_live->backgroundCleared());
+        QTRY_VERIFY(!clearBg->property("layerActive").toBool());
+        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Show Bg"));
+
+        click(window, clearBg);
+        QTRY_VERIFY(!m_live->backgroundCleared());
+        QTRY_VERIFY(clearBg->property("layerActive").toBool());
+        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
+
+        // Clear All clears both text and background.
+        click(window, clearAll);
+        QTRY_VERIFY(m_live->textCleared() && m_live->backgroundCleared());
+        QTRY_VERIFY(!clearAll->property("layerActive").toBool());
+        QTRY_VERIFY(item(window, "outputClearOverlay")->isVisible());
+    }
+
+    // #145: toggling the right rail collapses and restores it, and clicking the toolbar's
+    // output status pill re-opens it without stealing keyboard focus.
+    void rightRailTogglesAndOutputPillRestoresIt()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *rail = item(window, "rightRail");
+        QQuickItem *toggleBtn = item(window, "toggleRightRail");
+        QQuickItem *statusPill = item(window, "outputStatusPill");
+
+        QVERIFY(rail->isVisible());
+        click(window, toggleBtn);
+        QTRY_VERIFY(!rail->isVisible());
+
+        // Show Mode shortcuts still work after clicking toolbar buttons.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        click(window, statusPill);
+        QTRY_VERIFY(rail->isVisible());
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    // #145: dialogs opened from OutputSettings (e.g. BackgroundPicker) set dialogOpen on
+    // Main so Show Mode shortcuts—including Esc—don't fire while a dialog is up.
+    void outputSettingsDialogBlocksShowModeShortcuts()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+
+        QVERIFY(!window->property("dialogOpen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_C);
+        QTest::keyClick(window, Qt::Key_B);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+
+        // Even Esc belongs to the dialog rather than clearing the live output.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+
+        QVERIFY(QMetaObject::invokeMethod(picker, "close"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTRY_VERIFY(!window->property("dialogOpen").toBool());
+
+        // Once closed, shortcuts resume immediately.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
 private:
     bool waitForImport()
     {
