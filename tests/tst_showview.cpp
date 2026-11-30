@@ -204,10 +204,8 @@ private slots:
         QQuickWindow *window = serviceOperatorWindow();
         QVERIFY(!item(window, "gridEdit2")->isVisible());   // the Offering header has no song
         click(window, item(window, "gridEdit1"));
-        auto *editorWindow = window->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
-        QTRY_VERIFY(editorWindow->isVisible());
-        QTRY_COMPARE(findItem(editorWindow->contentItem(), "songTitle")->property("text").toString(),
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QTRY_COMPARE(findItem(item(window, "editView"), "songTitle")->property("text").toString(),
                      QStringLiteral("Song 2"));
     }
 
