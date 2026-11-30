@@ -1751,6 +1751,188 @@ private slots:
         }
     }
 
+    // #130 round 4: Resolve's suggestions, "Use library song", and "New song from pasted
+    // lyrics…" only resolve an unresolved placeholder. If another program links the item to
+    // a song (with an arrangement and the Planning Center id) while Resolve or the paste
+    // dialog stays open, confirming refuses with a report, the other program's link,
+    // arrangement and Planning Center id survive, and for the paste case the newly saved
+    // song is kept in the library and reported as kept.
+    void resolveMenuAndPasteRefuseWhenAnotherProgramAlreadyLinkedThePlaceholder()
+    {
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        const QUuid wrongId = QUuid::fromString(m_songs->selectedId());
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        const QUuid rightId = QUuid::fromString(m_songs->selectedId());
+        // Give the right song an arrangement so we verify the arrangement survives untouched.
+        QUuid rightArrId;
+        {
+            SongStore songs(*m_songs->library());
+            Song right = *songs.load(rightId);
+            Arrangement arr;
+            arr.id = QUuid::createUuid();
+            arr.name = QStringLiteral("Sunday");
+            for (const Group &g : right.groups)
+                arr.sequence << g.id;
+            right.arrangements << arr;
+            QVERIFY(songs.save(right).ok);
+            rightArrId = arr.id;
+        }
+        QVERIFY(m_songs->createFromPaste("Selected Library Song", kLyrics));
+        const QUuid libraryId = QUuid::fromString(m_songs->selectedId());
+
+        const QString service = openImportedService({"Amazing Grace"});
+        const QUuid serviceUuid = QUuid::fromString(service);
+        const QString placeholderId = itemId(0);
+        const QUuid placeholderUuid = QUuid::fromString(placeholderId);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
+        const QVariantList suggestions = item(0)["suggestions"].toList();
+        QCOMPARE(suggestions.size(), 2);
+        int wrongSuggestionIndex = -1;
+        for (int i = 0; i < suggestions.size(); ++i) {
+            if (suggestions[i].toMap()["id"].toString() == wrongId.toString(QUuid::WithoutBraces))
+                wrongSuggestionIndex = i;
+        }
+        QVERIFY(wrongSuggestionIndex >= 0);
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolveUseLibrary = window->findChild<QObject *>("resolveUseLibrarySong");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QVERIFY(resolveMenu && resolveUseLibrary && resolvePaste && pasteDialog);
+
+        // 1. Open Resolve while the placeholder is still unresolved.
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QObject *wrongSuggestion = nullptr;
+        QTRY_VERIFY((wrongSuggestion = window->findChild<QObject *>(
+                         QStringLiteral("resolveSuggestion%1").arg(wrongSuggestionIndex))) != nullptr);
+
+        // Another program links the placeholder to the right song with its arrangement and PCO id.
+        ServiceStore otherServices(*m_songs->library());
+        SongStore otherSongs(*m_songs->library());
+        auto externallyLink = [&](const QUuid &svcId, int index, const QString &pcoId) {
+            Song right = *otherSongs.load(rightId);
+            right.pcoSongId = pcoId;
+            QVERIFY(otherSongs.updatePcoLink(right).ok);
+            Service onDisk = *otherServices.load(svcId);
+            onDisk.items[index].kind = ServiceItem::Kind::Song;
+            onDisk.items[index].ref = rightId;
+            onDisk.items[index].arrangement = rightArrId;
+            onDisk.items[index].title = right.title;
+            QVERIFY(otherServices.save(onDisk).ok);
+        };
+        externallyLink(serviceUuid, 0, QStringLiteral("p1"));
+
+        // Choosing the wrong suggestion refuses; the other program's link, arrangement, and PCO id survive.
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(wrongSuggestion, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(serviceUuid);
+            QCOMPARE(stored.items[0].id, placeholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            QVERIFY(otherSongs.load(wrongId)->pcoSongId.isEmpty());
+        }
+
+        // 2. "Use library song" while Resolve is open also refuses and preserves the external link.
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(resolveUseLibrary, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(serviceUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            QVERIFY(otherSongs.load(libraryId)->pcoSongId.isEmpty());
+        }
+
+        // 3. Open the paste dialog from Resolve on a fresh unresolved placeholder; another program
+        // links the placeholder while the dialog stays open; confirming the paste refuses to
+        // overwrite the service, keeps the pasted song in the library, and reports what was kept.
+        const QString pasteService = openImportedService({"Unmatched Song"});
+        const QUuid pasteServiceUuid = QUuid::fromString(pasteService);
+        const QUuid pastePlaceholderUuid = QUuid::fromString(itemId(0));
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+
+        externallyLink(pasteServiceUuid, 0, QStringLiteral("p1"));
+
+        QObject *pasteTitle = pasteDialog->findChild<QObject *>("pasteTitle");
+        QObject *pasteLyrics = pasteDialog->findChild<QObject *>("pasteLyrics");
+        QVERIFY(pasteTitle && pasteLyrics);
+        pasteTitle->setProperty("text", QStringLiteral("Pasted Hymn"));
+        pasteLyrics->setProperty("text", QStringLiteral("Verse 1\nPasted lyrics that must not be lost\n"));
+
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("Pasted Hymn"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("kept in the song library"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(pasteServiceUuid);
+            QCOMPARE(stored.items[0].id, pastePlaceholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            const QUuid pastedId = QUuid::fromString(m_songs->selectedId());
+            QVERIFY(!pastedId.isNull() && pastedId != rightId);
+            const std::optional<Song> pasted = otherSongs.load(pastedId);
+            QVERIFY(pasted.has_value());
+            QCOMPARE(pasted->title, QStringLiteral("Pasted Hymn"));
+            QVERIFY(pasted->pcoSongId.isEmpty());
+            QVERIFY(!pasted->groups.isEmpty());
+            QCOMPARE(pasted->groups[0].slides.value(0), QStringLiteral("Pasted lyrics that must not be lost"));
+        }
+
+        // 4. Confirming the paste dialog after a different service opens also refuses without
+        // touching either service and reports that the newly saved song was kept in the library.
+        const QString thirdService = openImportedService({"Another Unmatched"});
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+        QVERIFY(m_services->createService("Different Service"));
+        pasteTitle->setProperty("text", QStringLiteral("Kept Across Switch"));
+        pasteLyrics->setProperty("text", QStringLiteral("Verse 1\nStill saved in the library\n"));
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("Kept Across Switch"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("kept in the song library"), qPrintable(m_services->report()));
+        }
+        QCOMPARE(otherServices.load(QUuid::fromString(thirdService))->items[0].kind, ServiceItem::Kind::Placeholder);
+        const std::optional<Song> kept = otherSongs.load(QUuid::fromString(m_songs->selectedId()));
+        QVERIFY(kept.has_value());
+        QCOMPARE(kept->title, QStringLiteral("Kept Across Switch"));
+    }
+
     // #131: moving an item reorders the service as stored, without waiting.
     void movingAnItemKeepsWhatAnotherProgramChanged()
     {
@@ -2302,7 +2484,7 @@ private slots:
         const QString service = m_services->openId();
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
-        QVERIFY(!m_services->linkSong(service, itemId(0), QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(!m_services->relinkSong(service, itemId(0), QUuid::createUuid().toString(QUuid::WithoutBraces)));
         const QString prior = m_services->report();
         QVERIFY2(prior.contains("no longer in the library"), qPrintable(prior));
 
@@ -2351,7 +2533,7 @@ private slots:
                                       "BEGIN SELECT RAISE(ABORT, 'refused'); END")
                            .arg(right.toString(QUuid::WithoutBraces))));
 
-        QVERIFY(!m_services->linkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
+        QVERIFY(!m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY2(m_services->report().contains("refused"), qPrintable(m_services->report()));
         m_services->select(0);
         QCOMPARE(m_services->selectedSongId(), wrong.toString(QUuid::WithoutBraces));
@@ -2377,7 +2559,7 @@ private slots:
         q.addBindValue(m_songs->loadSong(wrong)->groups[0].id.toString(QUuid::WithoutBraces));
         QVERIFY(q.exec());
 
-        QVERIFY(m_services->linkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
+        QVERIFY(m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY(m_songs->loadSong(wrong)->pcoSongId.isEmpty());
         QCOMPARE(m_songs->loadSong(right)->pcoSongId, QStringLiteral("p1"));
     }
@@ -2395,7 +2577,7 @@ private slots:
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
         QCOMPARE(m_songs->loadSong(wrong)->pcoSongId, QStringLiteral("p1"));
 
-        QVERIFY(m_services->linkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
+        QVERIFY(m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY(m_songs->loadSong(wrong)->pcoSongId.isEmpty());
         QCOMPARE(m_songs->loadSong(right)->pcoSongId, QStringLiteral("p1"));
 

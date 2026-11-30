@@ -493,7 +493,7 @@ ColumnLayout {
         objectName: "resolvePasteDialog"
         property string forServiceId: ""
         property string forItemId: ""
-        onCreated: songId => ServiceList.linkSong(pasteDialog.forServiceId, pasteDialog.forItemId, songId)
+        onCreated: songId => ServiceList.linkPastedSong(pasteDialog.forServiceId, pasteDialog.forItemId, songId)
     }
 
     property var pendingChoice: null

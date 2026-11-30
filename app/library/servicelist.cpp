@@ -293,12 +293,51 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
 {
-    const QUuid itemUuid = requireItem(serviceId, itemId);
-    if (itemUuid.isNull() || !m_songs || !m_songs->library())
-        return false;
+    return linkSongImpl(serviceId, itemId, songId, /*allowRelink=*/false, /*keptInLibrary=*/false);
+}
+
+bool ServiceList::linkPastedSong(const QString &serviceId, const QString &itemId, const QString &songId)
+{
+    return linkSongImpl(serviceId, itemId, songId, /*allowRelink=*/false, /*keptInLibrary=*/true);
+}
+
+bool ServiceList::relinkSong(const QString &serviceId, const QString &itemId, const QString &songId)
+{
+    return linkSongImpl(serviceId, itemId, songId, /*allowRelink=*/true, /*keptInLibrary=*/false);
+}
+
+bool ServiceList::linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
+                               bool allowRelink, bool keptInLibrary)
+{
     const QUuid songUuid = QUuid::fromString(songId);
+    QString pastedTitle;
+    if (keptInLibrary && m_songs) {
+        if (m_songs->selectedId() == songId && !m_songs->selectedTitle().isEmpty())
+            pastedTitle = m_songs->selectedTitle();
+        else if (const std::optional<Song> pasted = m_songs->loadSong(songUuid))
+            pastedTitle = pasted->title;
+    }
+    const QString keptNote = pastedTitle.isEmpty()
+        ? QString()
+        : tr(" \"%1\" was kept in the song library.").arg(pastedTitle);
+    auto refuse = [&](const QString &reason) {
+        if (!reason.isEmpty())
+            setReport(reason + keptNote);
+        return false;
+    };
+
+    if (!m_open || braceless(m_open->id) != serviceId) {
+        return refuse(m_open ? tr("Nothing was changed: a different service is open now.")
+                             : tr("Nothing was changed: no service is open now."));
+    }
+    const QUuid itemUuid = QUuid::fromString(itemId);
+    if (findItem(m_open->items, itemUuid) < 0)
+        return refuse(tr("Nothing was changed: that item is no longer in the service."));
+    if (!m_songs || !m_songs->library())
+        return false;
     Library *library = m_songs->library();
     QString refusal;
+    bool songGone = false;
     QString title;
     QStringList missing;
     QList<QUuid> relinked;
@@ -312,6 +351,10 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
                 refusal = tr("That item was taken out of the service by another program.");
                 return std::nullopt;
             }
+            if (!allowRelink && item->kind == ServiceItem::Kind::Song) {
+                refusal = tr("Nothing was changed: that item is already linked to a song.");
+                return std::nullopt;
+            }
             if (item->kind != ServiceItem::Kind::Placeholder && item->kind != ServiceItem::Kind::Song) {
                 refusal = tr("Nothing was changed: that item can't be linked to a song.");
                 return std::nullopt;
@@ -320,6 +363,7 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
             const std::optional<Song> song = songs.load(songUuid);
             if (!song) {
                 refusal = tr("That song is no longer in the library.");
+                songGone = true;
                 return std::nullopt;
             }
             // The Planning Center id moves to the chosen song, so a wrong link (by title, last
@@ -337,21 +381,23 @@ bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, cons
                 relinked << c.id;
             ServiceStore::AlsoWrite also;
             if (!changes.isEmpty()) {
-                also = [library, changes] {
+                also = [library, changes, keptNote] {
                     SongStore songs(*library);
                     for (const Song &c : changes) {   // the holders first, then the chosen song
                         if (const SongStore::Result r = songs.updatePcoLink(c); !r.ok)
-                            return r.error;
+                            return r.error + keptNote;
                     }
                     return QString();
                 };
             }
             return ServiceStore::Decision{s, also};
         },
-        tr("The song wasn't linked: the library is in use by another program. Try again."));
+        tr("The song wasn't linked: the library is in use by another program. Try again.") + keptNote);
     if (!linked) {
         if (!refusal.isEmpty())
-            setReport(refusal);
+            setReport(songGone ? refusal : refusal + keptNote);
+        else if (!keptNote.isEmpty() && !m_report.isEmpty() && !m_report.endsWith(keptNote))
+            setReport(m_report + keptNote);
         return false;
     }
     m_songs->songsWritten(relinked);

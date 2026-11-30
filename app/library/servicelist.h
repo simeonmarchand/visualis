@@ -95,9 +95,14 @@ public:
     // the selection, as the others).
     Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
-    // Resolving a placeholder (#55). Linking an imported song remembers its Planning Center
-    // id on the library song, so it matches at once next time.
+    // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
+    // placeholder inside the transaction so an external link is never overwritten. Linking an
+    // imported song remembers its Planning Center id on the library song, so it matches at
+    // once next time.
     Q_INVOKABLE bool linkSong(const QString &serviceId, const QString &itemId, const QString &songId);
+    // Same as linkSong, for a song just saved from pasted lyrics: if linking refuses for any
+    // reason, the report also tells the operator the new song was kept in the song library.
+    Q_INVOKABLE bool linkPastedSong(const QString &serviceId, const QString &itemId, const QString &songId);
     // Keeps the item's place as one blank slide.
     Q_INVOKABLE bool leaveBlank(const QString &serviceId, const QString &itemId);
     // The template the item shows with in this service (#95); "" for the song's own. Never
@@ -137,6 +142,9 @@ public:
     // A service another part of the app saved to the library (a Planning Center import,
     // #54): lists it and opens it, as creating one does.
     bool openAdded(const QString &id);
+    // Deliberate re-link of an already-linked Song item (or Placeholder), moving the Planning
+    // Center id to the chosen song in the same transaction. Not offered by Resolve.
+    bool relinkSong(const QString &serviceId, const QString &itemId, const QString &songId);
 
     // For tests: how the preflight decodes a file (probeMedia otherwise).
     void setMediaDecode(visualis::MediaDecode decode);
@@ -167,6 +175,8 @@ private:
     void libraryChanged();
     // At `at`, or after the selection when it's -1.
     bool insert(visualis::ServiceItem item, int at = -1);
+    bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
+                      bool allowRelink, bool keptInLibrary);
     // Whether `serviceId` is the open service; says so in `report` when not.
     bool isOpen(const QString &serviceId);
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
