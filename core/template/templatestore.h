@@ -44,7 +44,7 @@ public:
     // the timestamps; on failure the caller's template is left as it was.
     Result save(Template &tmpl, Lock lock = Lock::NowOrBusy);
     // A stored template, or a built-in one. A stored one that reads with problems still loads,
-    // with them in `warnings`.
+    // with them (and what it keeps but can't use) in `warnings`.
     std::optional<Template> load(const QUuid &id, QStringList *warnings = nullptr) const;
     // Not ok for a built-in template, or if there was no such template.
     Result remove(const QUuid &id);

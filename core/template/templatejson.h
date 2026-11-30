@@ -50,6 +50,7 @@ struct TemplateJsonResult {
     std::optional<Template> tmpl;
     QString error;           // set when it can't be read as a template at all
     QStringList warnings;    // values that fell back to defaults
+    QStringList kept;        // values this version doesn't know, kept as they are for a save
 };
 TemplateJsonResult templateFromJson(const QByteArray &json);
 

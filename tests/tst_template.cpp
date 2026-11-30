@@ -194,14 +194,25 @@ private slots:
         QCOMPARE(r.tmpl->regions.size(), 2);
         QCOMPARE(r.tmpl->regions[0].source, RegionSource::Unknown);
         QCOMPARE(r.tmpl->regions[1].source, RegionSource::Unknown);
-        QCOMPARE(r.warnings.size(), 2);
-        QVERIFY2(r.warnings[0].contains("\"countdown\""), qPrintable(r.warnings[0]));
+        // Kept as they are, not replaced, so they don't stop a save (below).
+        QVERIFY2(r.warnings.isEmpty(), qPrintable(r.warnings.join('\n')));
+        QCOMPARE(r.kept.size(), 2);
+        QVERIFY2(r.kept[0].contains("\"countdown\""), qPrintable(r.kept[0]));
 
         r.tmpl->regions[0].style.color = "#000000";   // an edit, then a save
         const QJsonArray out = object(templateToJson(*r.tmpl))["regions"].toArray();
         QCOMPARE(out[0]["source"].toString(), QStringLiteral("countdown"));
         QCOMPARE(out[1]["source"].toInt(), 5);
         QCOMPARE(out[0]["color"].toString(), QStringLiteral("#000000"));
+
+        TemplateStore store(*m_library);
+        QVERIFY2(store.save(*r.tmpl).ok, qPrintable(store.save(*r.tmpl).error));
+        QStringList warnings;
+        const std::optional<Template> loaded = store.load(r.tmpl->id, &warnings);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->regions[0].source, RegionSource::Unknown);
+        QCOMPARE(loaded->regions[0].extra["source"].toString(), QStringLiteral("countdown"));
+        QCOMPARE(warnings.size(), 2);   // the library logs what it can't draw
     }
 
     // The frames are the old fixed stage layout's, measured at 1920x1080 (to within its pixel
