@@ -21,6 +21,9 @@ Rectangle {
     signal serviceMenuRequested(string serviceId)
     signal newServiceRequested()
 
+    // A right-click or "…" doesn't press the row, so its menu leaves the filter here.
+    onServiceMenuRequested: sources.forceActiveFocus()
+
     component SourceRow: AbstractButton {
         id: sourceRow
         property string iconName: ""
@@ -29,6 +32,9 @@ Rectangle {
         default property alias trailing: trailingRow.data
 
         signal rightClicked()
+
+        // Out of the filter, so the keys drive the output again, as a click on a song does.
+        onPressed: sources.forceActiveFocus()
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus

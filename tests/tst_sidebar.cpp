@@ -225,6 +225,29 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
+    // A click on any source row leaves the filter, so the live keys work at once: Page Down
+    // advances and one Esc clears, as after a click on a song or an item.
+    void clickingASourceRowGivesTheKeysBackToTheOutput()
+    {
+        QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
+        QVERIFY(m_services->createService("Sunday"));
+        QQuickItem *filter = item(window, "songSearch");
+
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        click(window, serviceRow(window, m_services->openId()));
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        click(window, item(window, "mediaTab"));
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared());
+    }
+
 private:
     // Whether the service list shows a row named `name` now.
     static bool shown(QQuickWindow *window, const QString &name)
