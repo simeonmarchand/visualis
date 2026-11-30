@@ -305,6 +305,27 @@ private slots:
         QVERIFY(store.saveSlideOverrides(s).ok);
     }
 
+    // #133: saveAlone with NowOrBusy never waits on another program's write lock.
+    void saveAloneIsBusyAtOnceWhileAnotherProgramWrites()
+    {
+        SongStore store(*m_lib);
+        Song s = sampleSong();
+        {
+            OtherProgram other(m_lib->folder());
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            const SongStore::Result r = store.saveAlone(s, Library::Transaction::Lock::NowOrBusy);
+            QVERIFY(!r.ok && r.busy);
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY(s.id.isNull());
+            QVERIFY(store.list().isEmpty());
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(store.saveAlone(s, Library::Transaction::Lock::NowOrBusy).ok);
+        QCOMPARE(store.list().size(), 1);
+    }
+
     void saveSlideOverridesRefusesWhatSaveWould()
     {
         SongStore store(*m_lib);

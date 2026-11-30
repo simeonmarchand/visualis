@@ -2475,6 +2475,74 @@ private slots:
         QVERIFY(!dialog->property("visible").toBool());
     }
 
+    // #133 / #138 review: pasting a new song never waits on another program's lock; it says
+    // so, changes nothing, and the paste dialog keeps the lyrics so the operator can retry.
+    void pastingASongWhileTheLibraryIsBusyFailsAtOnceAndKeepsText()
+    {
+        const QString lyrics = QStringLiteral("Verse 1\nPasted lyrics that must survive\n");
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_songs, &SongLibrary::songsChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_songs->createFromPaste("Pasted Hymn", lyrics));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_songs->report().contains("in use by another program"), qPrintable(m_songs->report()));
+            QCOMPARE(changed.count(), 0);
+            QVERIFY(m_songs->songs().isEmpty());
+            QVERIFY(m_songs->selectedId().isEmpty());
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        // Through ServicePane's resolve paste dialog: a busy library keeps the dialog open with
+        // the typed title and lyrics, links nothing, and lets the operator retry once free.
+        const QString service = openImportedService({"Unmatched Song"});
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QVERIFY(resolveMenu && resolvePaste && pasteDialog);
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("opened").toBool());
+
+        QObject *pasteTitle = pasteDialog->findChild<QObject *>("pasteTitle");
+        QObject *pasteLyrics = pasteDialog->findChild<QObject *>("pasteLyrics");
+        QObject *pasteProblem = pasteDialog->findChild<QObject *>("pasteProblem");
+        QVERIFY(pasteTitle && pasteLyrics && pasteProblem);
+        pasteTitle->setProperty("text", QStringLiteral("Pasted Hymn"));
+        pasteLyrics->setProperty("text", lyrics);
+
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QTRY_VERIFY(pasteDialog->property("opened").toBool());
+            QVERIFY2(pasteProblem->property("text").toString().contains("in use by another program"),
+                     qPrintable(pasteProblem->property("text").toString()));
+            QCOMPARE(pasteTitle->property("text").toString(), QStringLiteral("Pasted Hymn"));
+            QCOMPARE(pasteLyrics->property("text").toString(), lyrics);
+            QVERIFY(m_songs->songs().isEmpty());
+            QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        // Retry without retyping: saves the song and links it into the service.
+        QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+        QTRY_VERIFY(!pasteDialog->property("visible").toBool());
+        QCOMPARE(m_songs->songs().size(), 1);
+        QCOMPARE(m_songs->selectedTitle(), QStringLiteral("Pasted Hymn"));
+        QCOMPARE(m_services->openId(), service);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(item(0)["title"].toString(), QStringLiteral("Pasted Hymn"));
+    }
+
     // #83: an oversized file in a GUI import is skipped by the worker with its reason and
     // warnings; the valid one beside it imports.
     void anOversizedFileInAnImportIsSkippedAndTheRestImports()

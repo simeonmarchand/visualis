@@ -396,8 +396,9 @@ bool SongLibrary::createFromPaste(const QString &title, const QString &lyrics)
     }
     QStringList warnings;
     Song song = songFromPastedLyrics(title.trimmed(), lyrics, {}, &warnings);
-    if (const SongStore::Result saved = m_store->save(song); !saved.ok) {
-        setReport(QStringLiteral("Couldn't save \"%1\": %2").arg(song.title, saved.error));
+    if (const SongStore::Result saved = m_store->saveAlone(song, Library::Transaction::Lock::NowOrBusy); !saved.ok) {
+        setReport(QStringLiteral("Couldn't save \"%1\": %2").arg(song.title, saved.error)
+                  + (saved.busy ? QStringLiteral(" Try again.") : QString()));
         return false;
     }
     QStringList lines{QStringLiteral("Created \"%1\".").arg(song.title)};
