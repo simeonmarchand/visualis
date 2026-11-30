@@ -63,6 +63,7 @@ qt_add_qml_module(visualis_ui
         qml/ServiceGridView.qml
         qml/ShowView.qml
         qml/Sidebar.qml
+        qml/SourceList.qml
         qml/ThemeView.qml
         qml/Toolbar.qml
     SOURCES
@@ -80,6 +81,8 @@ qt_add_qml_module(visualis_ui
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
+        library/globalsearch.cpp
+        library/globalsearch.h
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

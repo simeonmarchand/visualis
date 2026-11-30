@@ -82,6 +82,11 @@ public:
     // (mediaresolve.h). Changes with snapshotChanged.
     visualis::MediaSnapshot snapshot() const { return m_snapshot; }
 
+    // Every asset, whatever the search, in the order `assets` lists them; and one asset as
+    // `assets` shows it. For global search (#160).
+    QList<visualis::MediaAsset> allAssets() const { return m_assets; }
+    QVariantMap assetMap(const visualis::MediaAsset &asset) const;
+
     QString search() const { return m_search; }
     void setSearch(const QString &search);
     QVariantList assets() const;

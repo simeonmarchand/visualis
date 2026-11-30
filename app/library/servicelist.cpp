@@ -109,8 +109,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, &ServiceList::refresh);
-        // A song edited or deleted changes the items that use it.
-        connect(m_songs, &SongLibrary::songsChanged, this, [this] {
+        // A song edited or deleted changes the items that use it; the song list's filter doesn't.
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             if (m_open)
                 refresh();
         });

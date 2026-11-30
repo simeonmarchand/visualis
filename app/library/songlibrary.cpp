@@ -114,6 +114,7 @@ bool SongLibrary::openLibrary(const QString &folder)
         qCWarning(lcLibrary).noquote() << "library not opened:" << folder << "-" << result.message;
     }
     emit libraryChanged();
+    emit storedSongsChanged();
     emit songsChanged();
     emit selectionChanged();
     return m_library != nullptr;
@@ -331,6 +332,7 @@ void SongLibrary::finishImport()
         qCInfo(lcLibrary) << "import stopped after" << summary.filesDone << "of" << summary.filesTotal << "files";
     emit importingChanged();
     emit importProgressChanged();
+    emit storedSongsChanged();
     emit songsChanged();
     emit importFinished();
 }
@@ -406,6 +408,7 @@ bool SongLibrary::createFromPaste(const QString &title, const QString &lyrics)
     QStringList lines{QStringLiteral("Created \"%1\".").arg(song.title)};
     lines += warnings;
     setReport(lines.join('\n'));
+    emit storedSongsChanged();
     emit songsChanged();
     m_selected = song;
     emit selectionChanged();
@@ -420,6 +423,7 @@ bool SongLibrary::removeSong(const QString &id)
         m_selected.reset();
         emit selectionChanged();
     }
+    emit storedSongsChanged();
     emit songsChanged();
     return true;
 }
@@ -436,6 +440,7 @@ SongStore::Result SongLibrary::saveSong(Song &song, Library::Transaction::Lock l
     const SongStore::Result r = m_store->saveAlone(song, lock);
     if (!r.ok)
         return r;
+    emit storedSongsChanged();
     emit songsChanged();   // the title may have changed
     if (m_selected && m_selected->id == song.id) {
         m_selected = song;
@@ -448,6 +453,7 @@ void SongLibrary::songsWritten(const QList<QUuid> &ids)
 {
     if (!m_store || ids.isEmpty())
         return;
+    emit storedSongsChanged();
     emit songsChanged();
     if (m_selected && ids.contains(m_selected->id)) {
         m_selected = m_store->load(m_selected->id);

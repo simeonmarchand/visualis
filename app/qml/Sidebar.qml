@@ -4,126 +4,40 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The left rail: the library (Songs | Media) above the service.
-SplitView {
+// The left rail: the sources (library and services), the library tab's songs or media, the
+// open service's items, and one filter for all three.
+ColumnLayout {
     id: leftRail
-    orientation: Qt.Vertical
+    spacing: 0
 
-    property int libraryTab: 0        // 0 = Songs, 1 = Media
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
 
-    component LibraryTabButton: AbstractButton {
-        id: tabBtn
-        property string iconName: ""
-        property bool activeTab: false
+    SplitView {
+        orientation: Qt.Vertical
+        Layout.fillWidth: true
+        Layout.fillHeight: true
 
-        hoverEnabled: true
-        focusPolicy: Qt.NoFocus
-        implicitHeight: 26
-        implicitWidth: tabContent.implicitWidth + Theme.md
-        padding: 0
-
-        contentItem: Item {
-            implicitWidth: tabContent.implicitWidth
-            implicitHeight: tabContent.implicitHeight
-
-            RowLayout {
-                id: tabContent
-                anchors.centerIn: parent
-                spacing: Theme.xs + 1
-
-                VIcon {
-                    visible: tabBtn.iconName !== ""
-                    name: tabBtn.iconName
-                    size: 13
-                    color: tabBtn.activeTab ? Theme.textPrimary : (tabBtn.hovered ? Theme.textSecondary : Theme.textTertiary)
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                Text {
-                    text: tabBtn.text
-                    font: Theme.fontBodyMedium
-                    color: tabBtn.activeTab || tabBtn.hovered ? Theme.textPrimary : Theme.textSecondary
-                    Layout.alignment: Qt.AlignVCenter
-                }
-            }
+        handle: VSplitHandle {
+            splitOrientation: Qt.Vertical
         }
 
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: tabBtn.activeTab ? Theme.bgSurfaceHover
-                 : (tabBtn.down ? Theme.bgSurfacePressed
-                 : (tabBtn.hovered ? Theme.bgSurface : "transparent"))
-            border.width: tabBtn.activeTab ? 1 : 0
-            border.color: tabBtn.activeTab ? Theme.borderDefault : "transparent"
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
+        SourceList {
+            id: sourceList
+            SplitView.preferredHeight: 190
+            SplitView.minimumHeight: 120
+            onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+            onNewServiceRequested: servicePane.newService()
         }
-    }
 
-    handle: VSplitHandle {
-        splitOrientation: Qt.Vertical
-    }
-
-    // Top Pane — Library (Songs | Media)
-    Rectangle {
-        color: Theme.bgPanel
-        SplitView.preferredHeight: 280
-        SplitView.minimumHeight: 180
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            // Library header with Songs | Media tab strip
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 34
-                color: Theme.bgPanel
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Theme.sm
-                    anchors.rightMargin: Theme.sm
-                    spacing: Theme.xs
-
-                    LibraryTabButton {
-                        objectName: "songsTab"
-                        text: "Songs"
-                        iconName: "music"
-                        activeTab: leftRail.libraryTab === 0
-                        onClicked: leftRail.libraryTab = 0
-                    }
-
-                    LibraryTabButton {
-                        objectName: "mediaTab"
-                        text: "Media"
-                        iconName: "image"
-                        activeTab: leftRail.libraryTab === 1
-                        onClicked: leftRail.libraryTab = 1
-                    }
-
-                    Item { Layout.fillWidth: true }
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 1
-                    color: Theme.borderSubtle
-                }
-            }
+        // The library tab's songs or media, beside the service so media can be dragged onto it.
+        Rectangle {
+            color: Theme.bgPanel
+            SplitView.preferredHeight: 200
+            SplitView.minimumHeight: 140
 
             StackLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: leftRail.libraryTab
+                anchors.fill: parent
+                currentIndex: sourceList.libraryTab
 
                 SongListPane {
                     id: songList
@@ -133,29 +47,73 @@ SplitView {
                 }
             }
         }
+
+        // Bottom Pane — Service
+        Rectangle {
+            color: Theme.bgPanel
+            SplitView.fillHeight: true
+            SplitView.minimumHeight: 220
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                VSectionHeader {
+                    Layout.fillWidth: true
+                    title: ServiceList.openTitle !== "" ? ServiceList.openTitle : "Service"
+                    iconName: "list"
+                }
+
+                ServicePane {
+                    id: servicePane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    itemFilter: filterField.text
+                }
+            }
+        }
     }
 
-    // Bottom Pane — Service
     Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: filterField.implicitHeight + Theme.sm * 2
         color: Theme.bgPanel
-        SplitView.fillHeight: true
-        SplitView.minimumHeight: 220
 
-        ColumnLayout {
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: Theme.borderSubtle
+        }
+
+        VSearchField {
+            id: filterField
+            objectName: "songSearch"   // the name tests have always found the song search by
             anchors.fill: parent
-            spacing: 0
+            anchors.margins: Theme.sm
+            placeholderText: "Filter songs, media and items"
+            text: SongLibrary.search
+            onTextEdited: leftRail.setFilter(text)
+            onCleared: leftRail.setFilter("")
+        }
+    }
 
-            VSectionHeader {
-                Layout.fillWidth: true
-                title: "Service"
-                iconName: "list"
-            }
+    function setFilter(text: string) {
+        SongLibrary.search = text
+        MediaLibrary.search = text
+    }
 
-            ServicePane {
-                id: servicePane
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
+    // The background picker searches the media pane's text (MediaLibrary.search), so what
+    // it types is the filter too. Only a new search counts: assetsChanged also means an import.
+    property string mediaSearchSeen: ""
+    Connections {
+        target: MediaLibrary
+        function onAssetsChanged() {
+            if (MediaLibrary.search === leftRail.mediaSearchSeen)
+                return
+            leftRail.mediaSearchSeen = MediaLibrary.search
+            SongLibrary.search = MediaLibrary.search
         }
     }
 }

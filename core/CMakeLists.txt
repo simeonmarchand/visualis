@@ -2,6 +2,7 @@
 # testable on its own.
 qt_add_library(visualis_core STATIC
     library/library.h library/library.cpp
+    library/searchtext.h library/searchtext.cpp
     song/song.h song/song.cpp
     song/labels.h song/labels.cpp
     song/lyricspaste.h song/lyricspaste.cpp

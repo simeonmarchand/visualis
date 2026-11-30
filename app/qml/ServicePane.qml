@@ -4,16 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The open service's items (#51): pick, create, rename, and delete services; add the
-// library's selected song, headers, and text or blank slides; drag items to reorder
-// (Option+Up/Down moves the selected one). Click an item to see its slides. Drop media from
-// the media pane to add it where it lands (#99); the item and service menus set backgrounds.
+// The open service's items (#51): add the library's selected song, headers, and text or
+// blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
+// to see its slides. Drop media from the media pane to add it where it lands (#99); the item
+// and service menus set backgrounds. The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
     spacing: Theme.sm
 
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible
+                                       || backgroundPicker.visible || planPicker.visible
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -21,9 +21,71 @@ ColumnLayout {
         return i >= 0 && i < items.length && items[i].songPlaceholder ? items[i] : null
     }
     readonly property int rowHeight: 30
+    // The sidebar's filter (#157): items whose title has it, with their headers.
+    property string itemFilter: ""
+    // What the list shows, each a ServiceList.items entry plus `itemIndex`, its index there:
+    // every item but those a collapsed header folds (up to the next header); while filtering,
+    // the matching items and their headers, folded or not.
+    readonly property var rows: {
+        const items = ServiceList.items
+        const collapsed = ServiceList.collapsed
+        // Every word, in any order, as SongLibrary::matches does for songs and media.
+        const words = pane.itemFilter.toLowerCase().split(" ").filter(w => w !== "")
+        const shown = []
+        const show = i => shown.push(Object.assign({}, items[i], {itemIndex: i}))
+        let header = -1
+        let headerShown = false
+        let folded = false
+        for (let i = 0; i < items.length; ++i) {
+            const title = items[i].title.toLowerCase()
+            const matches = words.every(w => title.includes(w))
+            if (items[i].kind === "header") {
+                header = i
+                folded = collapsed.includes(items[i].id)
+                headerShown = matches
+                if (matches)
+                    show(i)
+            } else if (words.length === 0 ? !folded : matches) {
+                if (header >= 0 && !headerShown) {
+                    show(header)
+                    headerShown = true
+                }
+                show(i)
+            }
+        }
+        return shown
+    }
+    // Rows of the list, not item indexes.
     property int dragFrom: -1
     property int dropAt: -1
-    property int mediaDropAt: -1   // where dragged media will go in, between rows
+    property int mediaDropAt: -1   // the row dragged media will go in before
+
+    // The item index a drop before list row `row` goes in at; past the last row, the end.
+    function itemIndexAt(row: int): int {
+        return row < pane.rows.length ? pane.rows[row].itemIndex : ServiceList.items.length
+    }
+
+    // The item index moveItem takes for a drag from list row `from` dropped on row `to`: where
+    // the line shows, so after any hidden items above the next row. Down, moveItem puts the
+    // item after `to`'s item, so it's the item before the next row's.
+    function moveTarget(from: int, to: int): int {
+        return to <= from ? pane.rows[to].itemIndex : pane.itemIndexAt(to + 1) - 1
+    }
+
+    // An item dropped just above a header lands in the section before it. If that section is
+    // folded, unfold it, so the item doesn't vanish.
+    function unfoldAround(index: int) {
+        const items = ServiceList.items
+        if (index < 0 || index >= items.length || items[index].kind === "header")
+            return
+        for (let i = index - 1; i >= 0; --i) {
+            if (items[i].kind === "header") {
+                if (ServiceList.collapsed.includes(items[i].id))
+                    ServiceList.setCollapsed(items[i].id, false)
+                return
+            }
+        }
+    }
 
     function iconForKind(kind: string): string {
         switch (kind) {
@@ -81,163 +143,6 @@ ColumnLayout {
         }
     }
 
-    component DarkComboBox: ComboBox {
-        id: combo
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: 26
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBodyMedium
-        hoverEnabled: true
-        opacity: enabled ? 1.0 : 0.45
-
-        indicator: VIcon {
-            x: combo.width - width - Theme.sm
-            y: (combo.height - height) / 2
-            name: "chevron-down"
-            size: 14
-            color: combo.hovered || combo.pressed ? Theme.textPrimary : Theme.textSecondary
-        }
-
-        contentItem: Text {
-            text: combo.displayText
-            font: combo.font
-            color: combo.currentIndex >= 0 ? Theme.textPrimary : Theme.textSecondary
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: combo.down ? Theme.bgSurfacePressed : (combo.hovered ? Theme.bgSurfaceHover : Theme.bgSurface)
-            border.width: 1
-            border.color: combo.pressed ? Theme.accent : (combo.hovered ? Theme.borderStrong : Theme.borderDefault)
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-        }
-
-        delegate: ItemDelegate {
-            id: comboItem
-            required property var modelData
-            required property int index
-            readonly property bool selected: combo.currentIndex === index
-            readonly property string labelText: combo.textRole !== "" && modelData && typeof modelData === "object"
-                ? String(modelData[combo.textRole] ?? "") : String(modelData ?? "")
-
-            width: ListView.view ? ListView.view.width : combo.width - Theme.sm
-            height: 28
-            padding: 0
-            hoverEnabled: true
-            highlighted: combo.highlightedIndex === index
-
-            contentItem: RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.sm
-                anchors.rightMargin: Theme.sm
-                spacing: Theme.xs + 2
-
-                VIcon {
-                    visible: comboItem.selected
-                    name: "check"
-                    size: 13
-                    color: Theme.accent
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: comboItem.labelText
-                    font: comboItem.selected ? Theme.fontBodyMedium : Theme.fontBody
-                    color: comboItem.selected || comboItem.highlighted ? Theme.textPrimary : Theme.textSecondary
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSm
-                color: comboItem.selected ? Theme.accentMuted
-                     : (comboItem.highlighted ? Theme.bgSurfaceHover : "transparent")
-            }
-        }
-
-        popup: Popup {
-            id: popupBox
-            x: Math.min(0, combo.width - width)
-            y: combo.height + 2
-            width: Math.max(combo.width, 180)
-            implicitHeight: Math.min(260, popupList.contentHeight + topPadding + bottomPadding)
-            margins: Theme.sm
-            padding: Theme.xs
-
-            contentItem: ListView {
-                id: popupList
-                clip: true
-                implicitHeight: contentHeight
-                model: popupBox.visible ? combo.delegateModel : null
-                currentIndex: combo.highlightedIndex
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: VScrollBar {}
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusMd
-                color: Theme.bgElevated
-                border.width: 1
-                border.color: Theme.borderDefault
-            }
-        }
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.sm
-        Layout.rightMargin: Theme.sm
-        Layout.topMargin: Theme.sm
-        spacing: Theme.xs + 2
-
-        DarkComboBox {
-            id: picker
-            objectName: "servicePicker"
-            Layout.fillWidth: true
-            focusPolicy: Qt.NoFocus
-            enabled: SongLibrary.error === ""
-            model: ServiceList.services
-            textRole: "title"
-            valueRole: "id"
-            function openServiceIndex(): int {
-                const items = ServiceList.services
-                for (let i = 0; i < items.length; ++i) {
-                    if (items[i].id === ServiceList.openId)
-                        return i
-                }
-                return -1
-            }
-            currentIndex: openServiceIndex()
-            displayText: ServiceList.openTitle !== "" ? ServiceList.openTitle : "No service open"
-            onActivated: {
-                ServiceList.openService(currentValue)
-                currentIndex = Qt.binding(picker.openServiceIndex)
-            }
-        }
-
-        VIconButton {
-            id: serviceButton
-            iconName: "more-horizontal"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            enabled: SongLibrary.error === ""
-            tooltipText: "Service options"
-            onClicked: serviceMenu.popup(serviceButton, 0, serviceButton.height + 2)
-        }
-    }
-
     // The preflight (#100): what's missing or damaged, before the service.
     Rectangle {
         id: preflightCard
@@ -289,18 +194,20 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        model: ServiceList.items
+        model: pane.rows
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
         delegate: Item {
             id: row
             required property var modelData
-            required property int index
+            required property int index   // the list row
+            readonly property int itemIndex: modelData.itemIndex
             readonly property bool isHeader: modelData.kind === "header"
+            readonly property bool isCollapsed: isHeader && ServiceList.collapsed.includes(modelData.id)
             readonly property bool isLive: modelData.id === LiveState.itemId
-            readonly property bool isSelected: index === ServiceList.selectedIndex
-            objectName: "serviceItem" + index
+            readonly property bool isSelected: itemIndex === ServiceList.selectedIndex
+            objectName: "serviceItem" + itemIndex
             width: list.width
             height: pane.rowHeight
             opacity: pane.dragFrom === index ? 0.45 : 1.0
@@ -357,10 +264,34 @@ ColumnLayout {
                      : (rowHover.hovered ? Theme.textSecondary : Theme.textTertiary)))
             }
 
-            // Direct child of serviceItem<index> (expected by tst_operator's removed-item check).
+            // A header folds the items under it (#157); Show folds with it.
+            Item {
+                id: collapseToggle
+                objectName: "itemCollapse" + row.itemIndex
+                visible: row.isHeader
+                anchors.left: rowBg.left
+                anchors.leftMargin: Theme.xs + 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 18
+                height: 18
+                z: 1   // over the row's MouseArea, so a click reaches it
+
+                VIcon {
+                    anchors.centerIn: parent
+                    name: row.isCollapsed ? "chevron-right" : "chevron-down"
+                    size: 13
+                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textTertiary
+                }
+                HoverHandler { id: collapseHover }
+                TapHandler {
+                    onTapped: ServiceList.setCollapsed(row.modelData.id, !row.isCollapsed)
+                }
+            }
+
+            // Direct child of serviceItem<itemIndex> (expected by tst_operator's removed-item check).
             Label {
-                anchors.left: row.isHeader ? rowBg.left : kindIcon.right
-                anchors.leftMargin: row.isHeader ? Theme.sm + 2 : Theme.xs + 3
+                anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
+                anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
                 anchors.right: warning.visible ? warning.left : rowBg.right
                 anchors.rightMargin: Theme.sm
                 anchors.verticalCenter: parent.verticalCenter
@@ -385,7 +316,7 @@ ColumnLayout {
             // the preflight found its media missing or damaged (#100); click it to fix that.
             Rectangle {
                 id: warning
-                objectName: "itemWarning" + row.index
+                objectName: "itemWarning" + row.itemIndex
                 readonly property bool media: row.modelData.mediaWarnings !== ""
                 readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
                                                       .filter(w => w !== "").join("\n")
@@ -409,7 +340,7 @@ ColumnLayout {
                 HoverHandler { id: warningHover }
                 TapHandler {
                     onTapped: {
-                        ServiceList.select(row.index)
+                        ServiceList.select(row.itemIndex)
                         itemMenu.popup()
                     }
                 }
@@ -438,11 +369,13 @@ ColumnLayout {
                 }
                 onReleased: mouse => {
                     if (pane.dragFrom >= 0) {
-                        ServiceList.moveItem(pane.dragFrom, pane.dropAt)
+                        const to = pane.moveTarget(pane.dragFrom, pane.dropAt)
+                        if (ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, to))
+                            pane.unfoldAround(to)
                         pane.dragFrom = -1
                         pane.dropAt = -1
                     } else {
-                        ServiceList.select(row.index)
+                        ServiceList.select(row.itemIndex)
                         if (mouse.button === Qt.RightButton)
                             (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
@@ -524,8 +457,9 @@ ColumnLayout {
             onExited: pane.mediaDropAt = -1
             onDropped: drop => {
                 const media = drop.source as MediaDrag
-                if (media)
-                    ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, rowAt(drop.y))
+                const at = pane.itemIndexAt(rowAt(drop.y))
+                if (media && ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, at))
+                    pane.unfoldAround(at)
                 pane.mediaDropAt = -1
                 drop.accept()
             }
@@ -550,7 +484,8 @@ ColumnLayout {
                 wrapMode: Text.WordWrap
                 font: Theme.fontCaption
                 color: Theme.textSecondary
-                text: ServiceList.openId === "" ? "Open or create a service." : "Add songs from the library."
+                text: ServiceList.openId === "" ? "Open or create a service."
+                      : ServiceList.items.length > 0 ? "No items match." : "Add songs from the library."
             }
         }
     }
@@ -609,14 +544,37 @@ ColumnLayout {
         color: Theme.textSecondary
     }
 
+    // The sidebar's service rows (#157) open this menu for their service.
+    function popupServiceMenu(serviceId: string) {
+        serviceMenu.forServiceId = serviceId
+        serviceMenu.popup()
+    }
+
+    function newService() {
+        pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
+    }
+
     ServiceMenu {
         id: serviceMenu
         objectName: "serviceMenu"
-        DarkMenuItem { text: "New service…"; onTriggered: pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name)) }
+        DarkMenuItem {
+            objectName: "openService"
+            text: "Open"
+            enabled: serviceMenu.serviceId !== "" && !serviceMenu.serviceIsOpen
+            onTriggered: ServiceList.openService(serviceMenu.serviceId)
+        }
+        DarkMenuItem { text: "New service…"; onTriggered: pane.newService() }
+        DarkMenuItem {
+            objectName: "importFromPlanningCenter"
+            text: "Import from Planning Center…"
+            enabled: PlanningCenter.signedIn
+            onTriggered: planPicker.open()
+        }
+        DarkMenuSeparator {}
         DarkMenuItem {
             objectName: "renameService"
             text: "Rename…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 pane.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
@@ -637,13 +595,13 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "checkMedia"
             text: "Check media"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
         DarkMenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 backgroundPicker.pick(serviceMenu.serviceBackgroundId,
@@ -654,7 +612,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "deleteService"
             text: "Delete…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 deleteDialog.forServiceId = serviceMenu.serviceId
                 deleteDialog.forServiceTitle = serviceMenu.serviceTitle
@@ -675,6 +633,10 @@ ColumnLayout {
     }
 
     ReimportDialog { id: reimportDialog }
+    PlanPickerDialog {
+        id: planPicker
+        objectName: "servicePlanPicker"
+    }
     // Also when the plan picker re-imports a plan that's already a service.
     Connections {
         target: PlanImporter
