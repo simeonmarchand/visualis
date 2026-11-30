@@ -30,7 +30,9 @@ macho_files() {
     local f kind listing
     listing=$(find "$1/Contents" -type f \( -perm -u+x -o -name '*.dylib' \))
     for f in ${(f)listing}; do
+        [[ -r $f ]] || fail "can't read $f"
         kind=$(file -b "$f")
+        [[ $kind == *"cannot open"* || $kind == *ERROR* ]] && fail "file can't classify $f: $kind"
         [[ $kind == *Mach-O* ]] && print -r -- "$f"
     done
     return 0
@@ -81,18 +83,35 @@ check_self_contained() {
 # it exits early or reports a QML module or plugin it couldn't load. A static check can't see
 # what QML loads at runtime (Controls picks its style when the app starts, and styles import
 # other modules).
+smoke_pid=
+stop_smoke() {
+    [[ -n $smoke_pid ]] || return 0
+    kill $smoke_pid 2> /dev/null || true
+    local i
+    for i in {1..20}; do kill -0 $smoke_pid 2> /dev/null || break; sleep 0.25; done
+    kill -9 $smoke_pid 2> /dev/null || true
+    wait $smoke_pid 2> /dev/null || true
+    smoke_pid=
+}
+trap stop_smoke EXIT INT TERM
+
 smoke_launch() {
-    local exe=$1 log=$2 pid
+    local exe=$1 log=$2 found
     shift 2
     env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH \
-        QT_DEBUG_PLUGINS=0 "$exe" "$@" > "$log" 2>&1 &
-    pid=$!
+        "$exe" "$@" > "$log" 2>&1 &
+    smoke_pid=$!
     sleep 8
-    kill -0 $pid 2> /dev/null || { tail -20 "$log" >&2; fail "${exe:t} exited within 8 s"; }
-    kill $pid; wait $pid 2> /dev/null || true
-    if grep -nE 'is not installed|module .* plugin .* not found|Cannot load library|Could not load the Qt platform|failed to load component|QQmlApplicationEngine failed' "$log" >&2; then
-        fail "${exe:t} couldn't load part of its QML or plugins (see $log)"
-    fi
+    kill -0 $smoke_pid 2> /dev/null || { smoke_pid=; tail -20 "$log" >&2; fail "${exe:t} exited within 8 s"; }
+    stop_smoke
+    # grep: 0 means an error line was found, 1 means none, anything else means the log couldn't be read.
+    found=0
+    grep -nE 'is not installed|module .* plugin .* not found|Cannot load library|Could not load the Qt platform|failed to load component|QQmlApplicationEngine failed' "$log" >&2 || found=$?
+    case $found in
+        0) fail "${exe:t} couldn't load part of its QML or plugins (see $log)" ;;
+        1) ;;
+        *) fail "couldn't read the launch log $log" ;;
+    esac
 }
 
 # macdeployqt copies every plugin Qt has, including some (3D, timeline, virtual keyboard, PDF)

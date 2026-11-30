@@ -15,11 +15,20 @@ app=./visualis-output-spike.app/Contents/MacOS/visualis-output-spike
 settings=spike-logs/settings
 stamp=$(date +%Y%m%d-%H%M%S)
 
-# True when setup saved a display for both outputs (the spike's QSettings INI, [assign] group).
-assigned() {
+# The display name setup saved for an output (the spike's QSettings INI, [assign] group; a value
+# is the name followed by ||key details), or nothing.
+saved_display() {
     local ini
-    ini=$(grep -rlsE '^\[assign\]' "$settings" | head -1)
-    [[ -n $ini ]] && grep -qE '^audience=.+' "$ini" && grep -qE '^stage=.+' "$ini"
+    ini=$(grep -rlsE '^\[assign\]' "$settings" | head -1) || true
+    [[ -n $ini ]] || return 0
+    sed -nE "s/^$1=([^|]+).*/\1/p" "$ini" | head -1
+}
+
+# True when setup saved two different displays for audience and stage.
+assigned() {
+    local a s
+    a=$(saved_display audience) s=$(saved_display stage)
+    [[ -n $a && -n $s && $a != "$s" ]]
 }
 
 case ${1:-} in
@@ -33,7 +42,7 @@ setup)
     echo "Displays this Mac reported (copy these into the results):"
     grep -h 'display present:' "$log_dir"/events.log 2> /dev/null | sort -u || echo "  (none logged; see $log_dir/app.out)"
     (( rc == 0 )) || { echo "the spike exited with $rc; see $log_dir/app.out" >&2; exit $rc; }
-    assigned || { echo "no display was saved for both audience and stage; run setup again" >&2; exit 1; }
+    assigned || { echo "audience and stage weren't saved on two different displays; run setup again" >&2; exit 1; }
     echo "Saved: audience and stage displays."
     ;;
 *.mp4|*.mov)
@@ -41,8 +50,20 @@ setup)
     [[ -f $clip ]] || { echo "no such clip: $clip" >&2; exit 2; }
     assigned || { echo "run ./run.sh setup first to pick the displays" >&2; exit 2; }
     log_dir=spike-logs/real-${1%.*}-${seconds}s-$stamp
-    mkdir -p "$log_dir"
+    mkdir -p "$log_dir/placement"
+    # The spike carries on past a failed check, so check the displays in a short run first rather
+    # than find out after two hours.
+    placement="wait-for placement.audience has on $(saved_display audience) 10000
+wait-for placement.stage has on $(saved_display stage) 10000"
+    print -r -- "$placement" > "$log_dir/placement/script.txt"
+    if ! "$app" --video "$clip" --stage-video --backend darwin --script "$log_dir/placement/script.txt" \
+        --log-dir "$log_dir/placement" --settings-dir "$settings" > "$log_dir/placement/app.out" 2>&1; then
+        grep -h 'FAIL' "$log_dir/placement/app.out" >&2 || true
+        echo "the outputs aren't on the displays chosen in setup; check the cables, or run ./run.sh setup again" >&2
+        exit 1
+    fi
     cat > "$log_dir/script.txt" <<EOF
+$placement
 wait-for video-status ~ playing 10000
 mark measuring
 wait $((seconds * 1000))

@@ -12,13 +12,13 @@ These are the live checks that need the church's presentation Mac, projector, st
 
 ## Install (about 5 minutes)
 
-1. Unzip the kit, for example onto the Desktop.
-2. The build is signed ad hoc, not notarized, so macOS blocks it at first. Clear the download flag:
-   `xattr -dr com.apple.quarantine ~/Desktop/Visualis-*-macos-arm64`
-   Or right-click `Visualis.app`, choose Open, and confirm.
+1. Unzip the kit onto the Desktop. Delete any older kit there first, so you can't test the wrong build.
+2. In Terminal, `cd` into the unzipped folder (`cd ~/Desktop/Visualis-` and press Tab), then run:
+   `xattr -dr com.apple.quarantine . && V="$PWD/Visualis.app/Contents/MacOS/Visualis"`
+   The build is signed ad hoc, not notarized, and that clears the flag macOS blocks it with. `$V` is this kit's app for the rest of the visit; keep this Terminal window open.
 3. Quit ProPresenter so the two apps don't fight over the displays. Visualis only ever reads ProPresenter's files.
 4. Everything on this visit uses a separate test library on the Desktop, so nothing you try lands in a library the church might use later. In Terminal, start Visualis like this, and start it the same way every time it's quit or killed below:
-   `~/Desktop/Visualis-*-macos-arm64/Visualis.app/Contents/MacOS/Visualis --library ~/Desktop/visualis-test &`
+   `"$V" --library ~/Desktop/visualis-test &`
    Delete `~/Desktop/visualis-test` when the visit is over.
 5. In its output settings, assign the audience output to the projector and the stage output to the stage screen.
 
@@ -46,7 +46,7 @@ This needs the church token from "Before you go", and the church's ProPresenter 
 
 Quit Visualis first. In Terminal, `cd` into the kit's `p1-spike` folder. `run.sh` puts the spike's outputs on the real projector and stage screen, and writes its logs to `spike-logs/`.
 
-- [ ] **Pick the displays.** Run `./run.sh setup`. In the spike's operator window, under Displays, choose the projector for audience and the stage screen for stage, then quit it (Cmd-Q). Setup fails, and says so, unless both were saved. It prints the `display present:` lines, which are what Qt reports as each real display's identity. Copy them into your notes.
+- [ ] **Pick the displays.** Run `./run.sh setup`. In the spike's operator window, under Displays, choose the projector for audience and the stage screen for stage, then quit it (Cmd-Q). Setup fails, and says so, unless they were saved on two different displays. Each timed run then waits until both outputs are really on those displays before it starts measuring, and fails if they aren't. It prints the `display present:` lines, which are what Qt reports as each real display's identity. Copy them into your notes.
 - [ ] **Stage cable.** Start a 10-minute run with `./run.sh 1080p30-h264.mp4 600`. While it runs, unplug the stage cable, wait 10 s, and plug it back in. Note what the projector shows meanwhile, and how long the stage takes to come back.
 - [ ] **Sleep and wake.** In another 10-minute run, choose Apple menu > Sleep. Wake the Mac after about 15 s. The video and lyrics come back on both screens.
 - [ ] **Phone checks**, during any run: visible dropped frames, whether the video holds at its loop point, and cue-to-photon time.
