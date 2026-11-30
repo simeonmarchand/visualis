@@ -20,6 +20,8 @@ SplitView {
         id: sourceList
         SplitView.preferredHeight: 190
         SplitView.minimumHeight: 120
+        onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+        onNewServiceRequested: servicePane.newService()
     }
 
     // The library tab's songs or media, beside the service so media can be dragged onto it.

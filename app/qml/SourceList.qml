@@ -20,6 +20,10 @@ Rectangle {
         id: sourceRow
         property string iconName: ""
         property bool current: false
+        // Badges and buttons at the row's end.
+        default property alias trailing: trailingRow.data
+
+        signal rightClicked()
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
@@ -34,6 +38,12 @@ Rectangle {
             anchors.leftMargin: Theme.xs
             anchors.rightMargin: Theme.xs
             radius: Theme.radiusSm
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: sourceRow.rightClicked()
+            }
+
             color: sourceRow.current ? Theme.accentMuted
                  : (sourceRow.down ? Theme.bgSurfacePressed
                  : (sourceRow.hovered ? Theme.bgSurfaceHover : "transparent"))
@@ -63,6 +73,12 @@ Rectangle {
                 color: sourceRow.current || sourceRow.hovered ? Theme.textPrimary : Theme.textSecondary
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
+            }
+
+            RowLayout {
+                id: trailingRow
+                spacing: Theme.xs
+                Layout.alignment: Qt.AlignVCenter
             }
         }
     }
@@ -136,6 +152,20 @@ Rectangle {
                 current: isOpen
                 enabled: SongLibrary.error === ""
                 onClicked: ServiceList.openService(serviceRow.serviceId)
+                onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
+
+                VIconButton {
+                    objectName: "serviceRowMenu" + serviceRow.index
+                    visible: serviceRow.hovered || serviceRow.isOpen
+                    iconName: "more-horizontal"
+                    iconSize: 14
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    implicitWidth: 20
+                    implicitHeight: 20
+                    tooltipText: "Service options"
+                    onClicked: sources.serviceMenuRequested(serviceRow.serviceId)
+                }
             }
 
             Label {

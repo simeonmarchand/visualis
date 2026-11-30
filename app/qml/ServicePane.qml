@@ -452,14 +452,31 @@ ColumnLayout {
         color: Theme.textSecondary
     }
 
+    // The sidebar's service rows (#157) open this menu for their service.
+    function popupServiceMenu(serviceId: string) {
+        serviceMenu.forServiceId = serviceId
+        serviceMenu.popup()
+    }
+
+    function newService() {
+        pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
+    }
+
     ServiceMenu {
         id: serviceMenu
         objectName: "serviceMenu"
-        DarkMenuItem { text: "New service…"; onTriggered: pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name)) }
+        DarkMenuItem {
+            objectName: "openService"
+            text: "Open"
+            enabled: serviceMenu.serviceId !== "" && !serviceMenu.serviceIsOpen
+            onTriggered: ServiceList.openService(serviceMenu.serviceId)
+        }
+        DarkMenuItem { text: "New service…"; onTriggered: pane.newService() }
+        DarkMenuSeparator {}
         DarkMenuItem {
             objectName: "renameService"
             text: "Rename…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 pane.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
@@ -480,13 +497,13 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "checkMedia"
             text: "Check media"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
         DarkMenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 backgroundPicker.pick(serviceMenu.serviceBackgroundId,
@@ -497,7 +514,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "deleteService"
             text: "Delete…"
-            enabled: serviceMenu.serviceId !== ""
+            enabled: serviceMenu.serviceIsOpen
             onTriggered: {
                 deleteDialog.forServiceId = serviceMenu.serviceId
                 deleteDialog.forServiceTitle = serviceMenu.serviceTitle

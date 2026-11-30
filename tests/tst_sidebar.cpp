@@ -41,7 +41,72 @@ private slots:
         QVERIFY(!serviceRow(window, third)->property("isOpen").toBool());
     }
 
+    // The service menu moved onto the rows: it acts on the row's service. The C++ edits only
+    // the open service (#130), so on another row the edits are off and Open opens it.
+    void aServiceRowsMenuActsOnThatService()
+    {
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *rename = window->findChild<QObject *>("renameService");
+        QObject *open = window->findChild<QObject *>("openService");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(menu && rename && open && nameDialog);
+
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), easter);
+        QVERIFY(!rename->property("enabled").toBool());
+        QVERIFY(open->property("enabled").toBool());
+        QVERIFY(m_services->addHeader(christmas, "Welcome"));   // the open service changes
+        QTest::qWait(50);
+        QVERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(open, "triggered"));
+        QCOMPARE(m_services->openId(), easter);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(rename->property("enabled").toBool());
+        QVERIFY(!open->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(rename, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Easter Sunday");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter Sunday"));
+        QTRY_COMPARE(serviceRow(window, easter)->property("text").toString(), QStringLiteral("Easter Sunday"));
+
+        // Opened directly (as tst_operator's #130 tests do), the menu is the open service's.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), christmas);
+    }
+
+    void theNewServiceButtonCreatesAndOpensAService()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(nameDialog);
+        click(window, item(window, "newService"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Pentecost");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Pentecost"));
+        QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
+    }
+
 private:
+    static void rightClick(QQuickWindow *window, QQuickItem *item)
+    {
+        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QTest::mouseClick(window, Qt::RightButton, {}, centre.toPoint());
+    }
+
     QQuickWindow *activeOperatorWindow()
     {
         QQuickWindow *window = loadOperatorWindow();
