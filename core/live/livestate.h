@@ -74,8 +74,11 @@ public:
     // is missing leaves the layer as it was, and says so in backgroundAlert().
     // `heldContent` puts back the text layer held under a slide that carries none (a media
     // item, #128); a slide with its own content replaces it, and no slide clears it.
+    // `service` is the one being run; `liveService` the one the item came from, when another
+    // has been opened since (null: `service`).
     bool restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background = {},
-                 const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt);
+                 const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt,
+                 const QUuid &liveService = {});
 
     // Swaps in a new rendering of the live item (after its song or template changed), keeping
     // the slide index, clamped to the slides it has now. The live item is the one with the
@@ -181,6 +184,7 @@ public:
     QString serviceIdString() const { return braceless(m_serviceId); }
     QString itemIdString() const { return braceless(m_live.id()); }
     int itemIndex() const;
+    QUuid liveServiceId() const { return m_liveService; }
     QString liveServiceIdString() const { return braceless(m_liveService); }
     int nextItemIndex() const;
     int nextSlideIndex() const;

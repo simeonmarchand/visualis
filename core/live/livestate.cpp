@@ -36,7 +36,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
-                        const QUuid &service, const std::optional<Content> &heldContent)
+                        const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService)
 {
     if (!acceptable(item))
         return false;
@@ -47,7 +47,7 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     }
     m_serviceId = service;
     m_live = item;
-    m_liveService = item.source ? service : QUuid();
+    m_liveService = item.source ? (liveService.isNull() ? service : liveService) : QUuid();
     m_heldBack.clear();
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
