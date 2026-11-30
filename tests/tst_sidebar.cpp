@@ -1,5 +1,9 @@
 #include "operatorharness.h"
 
+#include "library/medialibrary.h"
+
+#include <QImage>
+
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -175,19 +179,56 @@ private slots:
         m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
         QTRY_VERIFY(!shown(window, "serviceItem3"));
 
-        QQuickItem *from = item(window, "serviceItem5");
-        QQuickItem *onto = item(window, "serviceItem0");
-        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
-        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 10; ++step)
-            QTest::mouseMove(window, start + (end - start) * step / 10);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        dragRow(window, "serviceItem5", "serviceItem0");
+        QCOMPARE(titles(), (QStringList{"Sending", "Song 1", "Song 2", "Offering", "Song 3", "Song 4"}));
+    }
 
-        QStringList titles;
-        for (const QVariant &i : m_services->items())
-            titles << i.toMap()["title"].toString();
-        QCOMPARE(titles, (QStringList{"Sending", "Song 1", "Song 2", "Offering", "Song 3", "Song 4"}));
+    // Dragged down onto a folded header, an item goes where the line shows: after the
+    // section, before the next header. That's in the section, so it unfolds to show it.
+    void draggingDownOntoAFoldedHeaderLandsAfterItsSection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        dragRow(window, "serviceItem0", "serviceItem2");
+        QCOMPARE(titles(), (QStringList{"Song 2", "Offering", "Song 3", "Song 4", "Song 1", "Sending"}));
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // Dragged down with the filter hiding the item under the target, an item goes after
+    // the hidden one, where the line shows (before the next row shown).
+    void draggingDownPastAFilteredOutItemLandsWhereTheLineShows()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(1);
+        QVERIFY(m_services->addText(m_services->openId(), "Notices", "Welcome"));   // after Song 2
+        m_songs->setSearch("song");
+        QTRY_VERIFY(!shown(window, "serviceItem2"));
+
+        dragRow(window, "serviceItem0", "serviceItem1");
+        QCOMPARE(titles(), (QStringList{"Song 2", "Notices", "Song 1", "Offering", "Song 3", "Song 4"}));
+    }
+
+    // Media dropped just below a folded header goes in before the next header, which is in
+    // the folded section, so the section unfolds and the new item shows.
+    void mediaDroppedBelowAFoldedSectionUnfoldsIt()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        QQuickItem *onto = item(window, "serviceItem2");
+        dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
+        QTRY_COMPARE(m_services->items().size(), 7);
+        QCOMPARE(titles(), (QStringList{"Song 1", "Song 2", "Offering", "Song 3", "Song 4", "Countdown", "Sending"}));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QTRY_VERIFY(shown(window, "serviceItem5"));
     }
 
     // One filter at the bottom of the sidebar filters the songs, the media and the open
@@ -249,6 +290,54 @@ private slots:
     }
 
 private:
+    QStringList titles() const
+    {
+        QStringList list;
+        for (const QVariant &i : m_services->items())
+            list << i.toMap()["title"].toString();
+        return list;
+    }
+
+    // Drags service row `from` onto the middle of row `onto`.
+    static void dragRow(QQuickWindow *window, const QString &from, const QString &onto)
+    {
+        QQuickItem *a = item(window, from);
+        QQuickItem *b = item(window, onto);
+        const QPoint start = a->mapToScene(QPointF(a->width() / 2, a->height() / 2)).toPoint();
+        const QPoint end = b->mapToScene(QPointF(b->width() / 2, b->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    }
+
+    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
+    static void dragMediaTile(QQuickWindow *window, QPoint end)
+    {
+        click(window, item(window, "mediaTab"));
+        QQuickItem *from = item(window, "mediaTile0");
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 20; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 20);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    }
+
+    // Imports a one-color image as `title`.
+    void importImage(const QString &title)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const QString file = in.filePath(title + ".png");
+        if (!image.save(file))
+            qFatal("couldn't write the test image");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("the test image didn't import");
+    }
+
     // Whether the service list shows a row named `name` now.
     static bool shown(QQuickWindow *window, const QString &name)
     {

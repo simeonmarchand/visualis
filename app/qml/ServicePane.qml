@@ -65,6 +65,28 @@ ColumnLayout {
         return row < pane.rows.length ? pane.rows[row].itemIndex : ServiceList.items.length
     }
 
+    // The item index moveItem takes for a drag from list row `from` dropped on row `to`: where
+    // the line shows, so after any hidden items above the next row. Down, moveItem puts the
+    // item after `to`'s item, so it's the item before the next row's.
+    function moveTarget(from: int, to: int): int {
+        return to <= from ? pane.rows[to].itemIndex : pane.itemIndexAt(to + 1) - 1
+    }
+
+    // An item dropped just above a header lands in the section before it. If that section is
+    // folded, unfold it, so the item doesn't vanish.
+    function unfoldAround(index: int) {
+        const items = ServiceList.items
+        if (index < 0 || index >= items.length || items[index].kind === "header")
+            return
+        for (let i = index - 1; i >= 0; --i) {
+            if (items[i].kind === "header") {
+                if (ServiceList.collapsed.includes(items[i].id))
+                    ServiceList.setCollapsed(items[i].id, false)
+                return
+            }
+        }
+    }
+
     function iconForKind(kind: string): string {
         switch (kind) {
         case "song": return "music"
@@ -347,7 +369,9 @@ ColumnLayout {
                 }
                 onReleased: mouse => {
                     if (pane.dragFrom >= 0) {
-                        ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, pane.rows[pane.dropAt].itemIndex)
+                        const to = pane.moveTarget(pane.dragFrom, pane.dropAt)
+                        if (ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, to))
+                            pane.unfoldAround(to)
                         pane.dragFrom = -1
                         pane.dropAt = -1
                     } else {
@@ -433,8 +457,9 @@ ColumnLayout {
             onExited: pane.mediaDropAt = -1
             onDropped: drop => {
                 const media = drop.source as MediaDrag
-                if (media)
-                    ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, pane.itemIndexAt(rowAt(drop.y)))
+                const at = pane.itemIndexAt(rowAt(drop.y))
+                if (media && ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, at))
+                    pane.unfoldAround(at)
                 pane.mediaDropAt = -1
                 drop.accept()
             }
