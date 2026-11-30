@@ -2072,6 +2072,94 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
     }
 
+    // #133: creating a service from the GUI thread never waits on another program's lock.
+    void creatingAServiceWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString firstId = m_services->openId();
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->createService("Easter"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(m_services->openId(), firstId);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->createService("Easter"));
+        QCOMPARE(m_services->services().size(), 2);
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
+    }
+
+    // #133: removing a service from the GUI thread never waits on another program's lock.
+    void removingAServiceWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->removeService(service));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->openId(), service);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->removeService(service));
+        QVERIFY(m_services->openId().isEmpty());
+        QVERIFY(m_services->services().isEmpty());
+    }
+
+    // #133 review: a reader holding a shared lock must also fail removeService at once and
+    // report busy through busyReport (not wait for busy_timeout and surface raw driver text).
+    void removingAServiceWhileAReaderHoldsASharedLockFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        {
+            QSqlQuery mode(m_songs->library()->database());
+            QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+            QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
+            mode.finish();
+
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QSqlQuery reader(other.database());
+            QVERIFY(reader.exec("BEGIN"));
+            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->removeService(service));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_services->report(),
+                     QStringLiteral("The service wasn't deleted: the library is in use by another program. Try again."));
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->openId(), service);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
+
+            reader.finish();
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->removeService(service));
+        QVERIFY(m_services->openId().isEmpty());
+        QVERIFY(m_services->services().isEmpty());
+    }
+
     // Thermo: a drop below the last row appends, even after another program appended.
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {
@@ -2162,6 +2250,191 @@ private slots:
         m_services->importServices(QUrl::fromLocalFile(folder.path()));
         QVERIFY(m_services->report().contains("already in the library"));
         QCOMPARE(m_services->services().size(), 1);
+    }
+
+    // #133: importing services from the GUI thread never waits on another program's lock,
+    // changes nothing for unsaved files, and names every file that couldn't be saved.
+    void importingServicesWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Existing"));
+        const QString existingId = m_services->openId();
+        const Service existing = *ServiceStore(*m_songs->library()).load(QUuid::fromString(existingId));
+
+        QDir folder(m_dir.filePath(QStringLiteral("exports-busy-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        const auto writeService = [&](const QString &name, const Service &s) {
+            QFile f(folder.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(serviceToJson(s));
+            f.close();
+        };
+        writeService("01-already.visualis-service.json", existing);
+
+        Service first;
+        first.id = QUuid::createUuid();
+        first.title = "First";
+        first.items = {ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Header, "Welcome", {}, {}, {}, {}, {}, {}, {}, {}},
+                       ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Text, "Prayer", {}, {}, {}, "Amen", {}, {}, {}, {}}};
+        writeService("02-first.visualis-service.json", first);
+
+        Service second;
+        second.id = QUuid::createUuid();
+        second.title = "Second";
+        second.items = {ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Header, "Closing", {}, {}, {}, {}, {}, {}, {}, {}}};
+        writeService("03-second.visualis-service.json", second);
+
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            m_services->importServices(QUrl::fromLocalFile(folder.path()));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            const QString report = m_services->report();
+            QVERIFY2(report.startsWith("Imported 0 services."), qPrintable(report));
+            QVERIFY2(report.contains("01-already.visualis-service.json") && report.contains("already in the library"),
+                     qPrintable(report));
+            QVERIFY2(report.contains("02-first.visualis-service.json"), qPrintable(report));
+            QVERIFY2(report.contains("03-second.visualis-service.json"), qPrintable(report));
+            QCOMPARE(report.count("in use by another program. Try again."), 2);
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(m_services->openId(), existingId);
+            ServiceStore store(*m_songs->library());
+            QVERIFY(!store.load(first.id).has_value());
+            QVERIFY(!store.load(second.id).has_value());
+            QSqlQuery itemsCount(m_songs->library()->database());
+            QVERIFY(itemsCount.exec("SELECT COUNT(*) FROM service_item") && itemsCount.next());
+            QCOMPARE(itemsCount.value(0).toInt(), 0);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        QVERIFY2(m_services->report().startsWith("Imported 2 services."), qPrintable(m_services->report()));
+        QCOMPARE(m_services->services().size(), 3);
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
+        ServiceStore store(*m_songs->library());
+        const std::optional<Service> savedFirst = store.load(first.id);
+        QVERIFY(savedFirst.has_value());
+        QCOMPARE(savedFirst->items.size(), 2);
+        const std::optional<Service> savedSecond = store.load(second.id);
+        QVERIFY(savedSecond.has_value());
+        QCOMPARE(savedSecond->items.size(), 1);
+    }
+
+    // #133 review: a non-busy ServiceStore::save error already starts with "Couldn't save",
+    // so importServices reports the file name plus saved.error once.
+    void importingServicesDoesNotDuplicateSavePrefixOnStoreFailure()
+    {
+        QDir folder(m_dir.filePath(QStringLiteral("exports-fail-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        Service s;
+        s.id = QUuid::createUuid();
+        s.title = "Sunday";
+        QFile f(folder.filePath("sunday.visualis-service.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(serviceToJson(s));
+        f.close();
+
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_service_import BEFORE INSERT ON service "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Imported 0 services.\nsunday.visualis-service.json: "
+                                                  "Couldn't save \"Sunday\": ")),
+                 qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QCOMPARE(report.count(QStringLiteral("Couldn't save")), 1);
+        QVERIFY(m_services->services().isEmpty());
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_service_import"));
+    }
+
+    // #133 review: when the import opens the last service and can't save the resume setting, the
+    // report keeps the import summary (count and refused files) and adds the warning after it.
+    void importingServicesKeepsTheSummaryWhenTheResumeSettingFails()
+    {
+        QDir folder(m_dir.filePath(QStringLiteral("exports-setting-%1").arg(++m_folders)));
+        QVERIFY(folder.mkpath("."));
+        const auto writeService = [&](const QString &name, const QString &title) {
+            Service s;
+            s.id = QUuid::createUuid();
+            s.title = title;
+            QFile f(folder.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(serviceToJson(s));
+        };
+        writeService("01-first.visualis-service.json", "First");
+        writeService("02-second.visualis-service.json", "Second");
+        writeService("03-third.visualis-service.json", "Third");
+
+        // The first file saves; the others are refused; so is the resume setting.
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_later_services BEFORE INSERT ON service "
+                             "WHEN NEW.title <> 'First' BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_setting BEFORE INSERT ON setting "
+                             "BEGIN SELECT RAISE(ABORT, 'setting refused'); END"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+        QSignalSpy reported(m_services, &ServiceList::reportChanged);
+        m_services->importServices(QUrl::fromLocalFile(folder.path()));
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Imported 1 services.")), qPrintable(report));
+        QVERIFY2(report.contains("02-second.visualis-service.json"), qPrintable(report));
+        QVERIFY2(report.contains("03-third.visualis-service.json"), qPrintable(report));
+        QVERIFY2(report.contains("Opened \"First\", but it won't reopen next time"), qPrintable(report));
+        QVERIFY2(report.indexOf("03-third") < report.indexOf("won't reopen"), qPrintable(report));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("First"));
+        QCOMPARE(reported.count(), 1);
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_later_services"));
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_setting"));
+    }
+
+    // #133: opening a service writes the last-open setting without waiting on a lock, leaves the
+    // service open when that write fails, logs a warning, and tells the operator via the report.
+    void openingAServiceWhileTheLibraryIsBusyDoesNotWait()
+    {
+        QVERIFY(m_services->createService("First"));
+        const QString firstId = m_services->openId();
+        QVERIFY(m_services->createService("Second"));
+        const QString secondId = m_services->openId();
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(m_services->openService(firstId));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_services->openId(), firstId);
+            QCOMPARE(reported.count(), 1);
+            QCOMPARE(m_services->report(),
+                     QStringLiteral("Opened \"First\", but it won't reopen next time: "
+                                    "the library is in use by another program."));
+            QCOMPARE(m_songs->library()->setting("operator.lastService"), secondId);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        // A non-busy write error also keeps the service open and reports the store error instead
+        // of claiming the library is busy.
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_setting BEFORE INSERT ON setting "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
+        QVERIFY(m_services->openService(firstId));
+        QCOMPARE(m_services->openId(), firstId);
+        const QString report = m_services->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Opened \"First\", but it won't reopen next time: ")),
+                 qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QVERIFY2(!report.contains(QStringLiteral("in use by another program")), qPrintable(report));
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_setting"));
+
+        // Once writable again, opening updates the resume setting without setting an error report.
+        QVERIFY(m_services->openService(firstId));
+        QCOMPARE(m_songs->library()->setting("operator.lastService"), firstId);
     }
 
     // #69: imports run on a worker; the operator window keeps going.
@@ -2333,6 +2606,91 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTest::qWait(300);
         QVERIFY(!dialog->property("visible").toBool());
+    }
+
+    // #133 / #138 review: pasting a new song never waits on another program's lock; it says
+    // so, changes nothing, and the paste dialog keeps the lyrics so the operator can retry.
+    void pastingASongWhileTheLibraryIsBusyFailsAtOnceAndKeepsText()
+    {
+        const QString lyrics = QStringLiteral("Verse 1\nPasted lyrics that must survive\n");
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_songs, &SongLibrary::songsChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_songs->createFromPaste("Pasted Hymn", lyrics));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_songs->report(),
+                     QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));
+            QCOMPARE(changed.count(), 0);
+            QVERIFY(m_songs->songs().isEmpty());
+            QVERIFY(m_songs->selectedId().isEmpty());
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        // Through ServicePane's resolve paste dialog: a busy library keeps the dialog open with
+        // the typed title and lyrics, links nothing, and lets the operator retry once free.
+        const QString service = openImportedService({"Unmatched Song"});
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QVERIFY(resolveMenu && resolvePaste && pasteDialog);
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("opened").toBool());
+
+        QObject *pasteTitle = pasteDialog->findChild<QObject *>("pasteTitle");
+        QObject *pasteLyrics = pasteDialog->findChild<QObject *>("pasteLyrics");
+        QObject *pasteProblem = pasteDialog->findChild<QObject *>("pasteProblem");
+        QVERIFY(pasteTitle && pasteLyrics && pasteProblem);
+        pasteTitle->setProperty("text", QStringLiteral("Pasted Hymn"));
+        pasteLyrics->setProperty("text", lyrics);
+
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QTRY_VERIFY(pasteDialog->property("opened").toBool());
+            QCOMPARE(pasteProblem->property("text").toString(),
+                     QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));
+            QCOMPARE(pasteTitle->property("text").toString(), QStringLiteral("Pasted Hymn"));
+            QCOMPARE(pasteLyrics->property("text").toString(), lyrics);
+            QVERIFY(m_songs->songs().isEmpty());
+            QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        // Retry without retyping: saves the song and links it into the service.
+        QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+        QTRY_VERIFY(!pasteDialog->property("visible").toBool());
+        QCOMPARE(m_songs->songs().size(), 1);
+        QCOMPARE(m_songs->selectedTitle(), QStringLiteral("Pasted Hymn"));
+        QCOMPARE(m_services->openId(), service);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(item(0)["title"].toString(), QStringLiteral("Pasted Hymn"));
+    }
+
+    // #133 review: a non-busy store failure from SongStore::save already carries "Couldn't save",
+    // so createFromPaste must not wrap it in a second "Couldn't save" prefix.
+    void pastingASongDoesNotDuplicateSavePrefixOnStoreFailure()
+    {
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_paste BEFORE INSERT ON song "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QVERIFY(!m_songs->createFromPaste("Pasted Hymn", "Verse 1\nLine one\n"));
+        const QString report = m_songs->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Couldn't save \"Pasted Hymn\": ")), qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QCOMPARE(report.count(QStringLiteral("Couldn't save")), 1);
+        QVERIFY(m_songs->songs().isEmpty());
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_paste"));
     }
 
     // #83: an oversized file in a GUI import is skipped by the worker with its reason and

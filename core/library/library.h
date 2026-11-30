@@ -87,9 +87,10 @@ public:
     int schemaVersion() const;
     QSqlDatabase database() const;
 
-    // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at once.
+    // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at
+    // once without waiting on another program's lock and report busy/error via WriteNow.
     QString setting(const QString &key, const QString &fallback = {}) const;
-    bool setSetting(const QString &key, const QString &value);
+    WriteNow setSetting(const QString &key, const QString &value);
 
     // A transaction on the library's connection that rolls back unless commit() is called, so
     // every early return leaves the library as it was. With Lock::NowOrBusy it takes the write

@@ -67,6 +67,11 @@ qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, b
         return afterAnchor ? i + 1 : i;
     return std::min(fallback, items.size());
 }
+
+QString busyReport(const QString &what)
+{
+    return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
+}
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -172,7 +177,7 @@ bool ServiceList::createService(const QString &title)
     s.title = title.trimmed();
     s.date = QDate::currentDate();
     if (const ServiceStore::Result r = m_store->save(s); !r.ok) {
-        setReport(r.error);
+        setReport(r.busy ? busyReport(tr("The service wasn't created")) : r.error);
         return false;
     }
     emit servicesChanged();
@@ -180,6 +185,15 @@ bool ServiceList::createService(const QString &title)
 }
 
 bool ServiceList::openService(const QString &id)
+{
+    QString warning;
+    const bool opened = open(id, &warning);
+    if (!warning.isEmpty())
+        setReport(warning);
+    return opened;
+}
+
+bool ServiceList::open(const QString &id, QString *warning)
 {
     if (!m_store || id.isEmpty())
         return false;
@@ -189,7 +203,15 @@ bool ServiceList::openService(const QString &id)
     m_open = std::move(s);
     m_selected = -1;
     m_inGrid = false;
-    m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
+    if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
+        !saved.ok()) {
+        *warning = saved.busy()
+                      ? tr("Opened \"%1\", but it won't reopen next time: "
+                           "the library is in use by another program.")
+                            .arg(m_open->title)
+                      : tr("Opened \"%1\", but it won't reopen next time: %2")
+                            .arg(m_open->title, saved.error);
+    }
     rebuild();
     startPreflight();
     // Opening the service that's live (a recovery) shows the live item.
@@ -226,9 +248,13 @@ bool ServiceList::removeService(const QString &serviceId)
 {
     if (!isOpen(serviceId))
         return false;
-    const QUuid uuid = m_open->id;
-    if (!m_store || !m_store->remove(uuid))
+    if (!m_store)
         return false;
+    const QUuid uuid = m_open->id;
+    if (const ServiceStore::Result r = m_store->remove(uuid); !r.ok) {
+        setReport(r.busy ? busyReport(tr("The service wasn't deleted")) : r.error);
+        return false;
+    }
     m_open.reset();
     m_liveItems.clear();
     m_problems.clear();
@@ -825,7 +851,8 @@ void ServiceList::importServices(const QUrl &folder)
             continue;
         }
         if (const ServiceStore::Result saved = m_store->save(*r.service); !saved.ok) {
-            lines << QStringLiteral("Couldn't save %1: %2").arg(file.fileName(), saved.error);
+            lines << (saved.busy ? busyReport(tr("Couldn't save %1").arg(file.fileName()))
+                                 : QStringLiteral("%1: %2").arg(file.fileName(), saved.error));
             continue;
         }
         for (const QString &w : std::as_const(r.warnings))
@@ -834,10 +861,15 @@ void ServiceList::importServices(const QUrl &folder)
         last = braceless(r.service->id);
     }
     lines.prepend(QStringLiteral("Imported %1 services.").arg(imported));
-    setReport(lines.join('\n'));
-    emit servicesChanged();
+    if (imported > 0)
+        emit servicesChanged();
+    // The opening warning goes after the summary instead of replacing it.
+    QString warning;
     if (!last.isEmpty())
-        openService(last);
+        open(last, &warning);
+    if (!warning.isEmpty())
+        lines << warning;
+    setReport(lines.join('\n'));
 }
 
 QString ServiceList::openId() const

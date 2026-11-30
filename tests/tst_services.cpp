@@ -185,8 +185,8 @@ private slots:
         QCOMPARE(list.size(), 3);
         QCOMPARE(list[0].title, QStringLiteral("Newer"));
         QCOMPARE(list[1].title, QStringLiteral("Older"));
-        QVERIFY(m_services->remove(list[0].id));
-        QVERIFY(!m_services->remove(list[0].id));
+        QVERIFY(m_services->remove(list[0].id).ok);
+        QVERIFY(!m_services->remove(list[0].id).ok);
         QCOMPARE(m_services->list().size(), 2);
     }
 
@@ -220,7 +220,7 @@ private slots:
         s.title = "Gone";
         s.items = {item(Kind::Text, "x"), item(Kind::Header, "y")};
         QVERIFY(m_services->save(s).ok);
-        QVERIFY(m_services->remove(s.id));
+        QVERIFY(m_services->remove(s.id).ok);
         QSqlQuery q(m_library->database());
         QVERIFY(q.exec("SELECT COUNT(*) FROM service_item") && q.next());
         QCOMPARE(q.value(0).toInt(), 0);
@@ -301,6 +301,97 @@ private slots:
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         QVERIFY(m_services->saveNewPlan(s).ok);
         // The connection's usual busy timeout is back for other saves.
+        QSqlQuery timeout(m_library->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
+    // #133: ServiceStore::save never waits on another program's write lock by default.
+    void saveDoesNotWaitForALockHeldElsewhere()
+    {
+        OtherProgram other(m_library->folder());
+        QSqlQuery lock(other.database());
+        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        Service s;
+        s.title = "Sunday";
+        QElapsedTimer took;
+        took.start();
+        const ServiceStore::Result r = m_services->save(s);
+        QVERIFY(!r.ok);
+        QVERIFY(r.busy);
+        QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+        QVERIFY(s.id.isNull());
+        QVERIFY(m_services->list().isEmpty());
+        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(m_services->save(s).ok);
+        QCOMPARE(m_services->list().size(), 1);
+        QSqlQuery timeout(m_library->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
+    // #133: ServiceStore::remove uses Library::writeNow and never waits on a lock.
+    void removeDoesNotWaitForALockHeldElsewhere()
+    {
+        Service s;
+        s.title = "Sunday";
+        s.items = {item(Kind::Header, "Welcome")};
+        QVERIFY(m_services->save(s).ok);
+        {
+            OtherProgram other(m_library->folder());
+            QSqlQuery lock(other.database());
+            QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+            QElapsedTimer took;
+            took.start();
+            const ServiceStore::Result r = m_services->remove(s.id);
+            QVERIFY(!r.ok);
+            QVERIFY(r.busy);
+            QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+            QVERIFY(m_services->load(s.id).has_value());
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->remove(s.id).ok);
+        QVERIFY(!m_services->load(s.id).has_value());
+        const ServiceStore::Result gone = m_services->remove(s.id);
+        QVERIFY(!gone.ok && !gone.busy);
+        QSqlQuery timeout(m_library->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
+    // #133 review: a reader holding a shared lock (in rollback journal mode) lets BEGIN IMMEDIATE
+    // acquire a reserved lock, so wrapping DELETE in a NowOrBusy transaction waits out the busy
+    // timeout at commit instead of failing fast with busy = true.
+    void removeDoesNotWaitForAReaderHoldingASharedLock()
+    {
+        Service s;
+        s.title = "Sunday";
+        s.items = {item(Kind::Header, "Welcome")};
+        QVERIFY(m_services->save(s).ok);
+        {
+            QSqlQuery mode(m_library->database());
+            QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+            QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
+            mode.finish();
+
+            OtherProgram other(m_library->folder());
+            QSqlQuery reader(other.database());
+            QVERIFY(reader.exec("BEGIN"));
+            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+
+            QElapsedTimer took;
+            took.start();
+            const ServiceStore::Result r = m_services->remove(s.id);
+            QVERIFY(!r.ok);
+            QVERIFY2(r.busy, qPrintable(r.error));
+            QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+            QVERIFY(m_services->load(s.id).has_value());
+
+            reader.finish();
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->remove(s.id).ok);
+        QVERIFY(!m_services->load(s.id).has_value());
         QSqlQuery timeout(m_library->database());
         QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
         QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);

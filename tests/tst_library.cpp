@@ -5,6 +5,7 @@
 #include <QProcess>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -99,10 +100,10 @@ private slots:
         QTemporaryDir tmp;
         {
             auto r = Library::open(tmp.path());
-            QVERIFY(r.library->setSetting("church.name", "Grace Fellowship"));
-            QVERIFY(r.library->setSetting("church.name", "Grace Church"));   // overwrite
+            QVERIFY(r.library->setSetting("church.name", "Grace Fellowship").ok());
+            QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());   // overwrite
             QCOMPARE(r.library->setting("missing", "fallback"), QStringLiteral("fallback"));
-            QVERIFY(r.library->setSetting("empty", QString()));   // a null QString is stored as ""
+            QVERIFY(r.library->setSetting("empty", QString()).ok());   // a null QString is stored as ""
             QCOMPARE(r.library->setting("empty", "fallback"), QString(""));
         }
         auto r = Library::open(tmp.path());
@@ -483,6 +484,33 @@ private slots:
         const Library::WriteNow w = Library::writeNow(db, q);
         QCOMPARE(w.outcome, Library::WriteNow::Outcome::Failed);
         QVERIFY(!w.error.isEmpty());
+    }
+
+    // #133: setSetting runs on the GUI thread (e.g. ServiceList::openService), so it never
+    // waits on another program's write lock.
+    void setSettingDoesNotWaitForALockHeldElsewhere()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
+        {
+            OtherProgram other(tmp.path());
+            QSqlQuery hold(other.database());
+            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting church\\.name"));
+            QElapsedTimer t;
+            t.start();
+            const Library::WriteNow w = r.library->setSetting("church.name", "Changed");
+            QVERIFY(!w.ok());
+            QVERIFY(w.busy());
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(r.library->setting("church.name"), QStringLiteral("Grace Church"));
+            QVERIFY(hold.exec("ROLLBACK"));
+        }
+        QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
+        QVERIFY(r.library->setSetting("church.name", "Changed").ok());
+        QCOMPARE(r.library->setting("church.name"), QStringLiteral("Changed"));
     }
 
     void openingTwiceSkipsTheBackup()

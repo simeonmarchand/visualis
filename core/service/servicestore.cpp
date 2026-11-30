@@ -55,14 +55,14 @@ ServiceStore::ServiceStore(Library &library)
 {
 }
 
-ServiceStore::Result ServiceStore::save(Service &service)
+ServiceStore::Result ServiceStore::save(Service &service, Library::Transaction::Lock lock)
 {
     Service s = service;   // a failed save leaves the caller's service as it was
+    Library::Transaction tx(m_library, lock);
+    if (!tx.ok())
+        return {false, tx.error(), tx.busy()};
     if (Result r = prepare(s); !r.ok)
         return r;
-    Library::Transaction tx(m_library);
-    if (!tx.ok())
-        return {false, tx.error()};
     if (Result r = finish(s, tx, {}); !r.ok)
         return r;
     service = s;
@@ -287,12 +287,17 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     return s;
 }
 
-bool ServiceStore::remove(const QUuid &id)
+ServiceStore::Result ServiceStore::remove(const QUuid &id)
 {
     QSqlQuery q(m_library.database());
     q.prepare("DELETE FROM service WHERE id = ?");
     q.addBindValue(key(id));
-    return q.exec() && q.numRowsAffected() > 0;
+    const Library::WriteNow w = Library::writeNow(m_library.database(), q);
+    if (!w.ok())
+        return {false, w.busy() ? QStringLiteral("The library is in use by another program.") : w.error, w.busy()};
+    if (w.rowsAffected == 0)
+        return {false, QStringLiteral("That service is no longer in the library.")};
+    return {};
 }
 
 QList<ServiceSummary> ServiceStore::list() const
