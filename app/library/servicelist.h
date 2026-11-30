@@ -171,14 +171,16 @@ private:
     // The index of item `itemId` in the open service `serviceId`; -1 and a report when either
     // is gone.
     int indexOfItem(const QString &serviceId, const QString &itemId);
-    // Saves `edit` to the open service's item `index` through applyToOpen.
+    // Saves `edit` to the open service's item `index` through applyToOpenItem.
     bool editItem(int index, const std::function<void(visualis::ServiceItem &)> &edit, const QString &busy);
+    // Applies `edit` to the open service as stored, passing the stored index of the item at
+    // `index`; reports and saves nothing if another program already removed it.
+    bool applyToOpenItem(int index, const std::function<void(visualis::Service &, qsizetype)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, without waiting on another program's
     // lock (`busy` is the report then). `edit` returns false to save nothing.
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
-    bool save();
     // Rebuilds the items' slides from the library and hands the service to LiveState, then
     // verifies any media they bring in that the preflight hasn't seen.
     void refresh();
