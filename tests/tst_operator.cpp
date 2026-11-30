@@ -26,6 +26,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include "operatorharness.h"
 #include "otherprogram.h"
 #include "testkeychain.h"
 
@@ -34,11 +35,6 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 using namespace visualis;
 
 namespace {
-
-const char *kLyrics =
-    "Verse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n"
-    "I once was lost but now am found\nWas blind but now I see\n\n"
-    "Chorus\nMy chains are gone\nI've been set free\n";
 
 QStringList titles(const QVariantList &list)
 {
@@ -50,23 +46,14 @@ QStringList titles(const QVariantList &list)
 
 } // namespace
 
-class OperatorTest : public QObject
+class OperatorTest : public OperatorHarness
 {
     Q_OBJECT
 
 private slots:
     void initTestCase() { useTestKeychainEntry(); }
 
-    void init()
-    {
-        QVERIFY(m_dir.isValid());
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
-        QVERIFY(m_songs && m_live && m_services);
-        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
-    }
+    void init() { QVERIFY(initHarness()); }
 
     void cleanup() { m_engine.reset(); }
 
@@ -375,7 +362,9 @@ private slots:
         QVERIFY(!m_live->textCleared() && !m_live->backgroundCleared());
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 0);
-        QTest::keyClick(window, Qt::Key_Escape);   // the panic key still works
+        QTest::keyClick(window, Qt::Key_Escape);   // leaves the field (#154), then it's the panic key
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(m_live->textCleared());
     }
 
@@ -3267,6 +3256,8 @@ private slots:
     }
 
 private:
+    using OperatorHarness::item;   // beside item(int) above
+
     bool waitForImport()
     {
         if (!m_songs->importing())
@@ -3291,37 +3282,6 @@ private:
             f.write(songToJson(s));
         }
         return folder;
-    }
-
-    QStringList makeSongs(const QStringList &names)
-    {
-        QStringList ids;
-        for (const QString &name : names) {
-            if (!m_songs->createFromPaste(name, kLyrics))
-                qFatal("couldn't create a test song");
-            ids << m_songs->selectedId();
-        }
-        return ids;
-    }
-
-    // Song 1, Song 2, an Offering header, Song 3, Song 4 (3 slides each), the first song
-    // selected, nothing live, the window active.
-    QQuickWindow *serviceOperatorWindow()
-    {
-        const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
-        if (!m_services->createService("Sunday"))
-            qFatal("couldn't create the test service");
-        for (int i = 0; i < 4; ++i) {
-            m_services->addSong(songs[i]);
-            if (i == 1)
-                m_services->addHeader(m_services->openId(), "Offering");
-        }
-        m_services->select(0);
-        QQuickWindow *window = loadOperatorWindow();
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            qFatal("operator window didn't activate");
-        return window;
     }
 
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
@@ -3356,81 +3316,13 @@ private:
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
     }
 
-    static QQuickItem *item(QQuickWindow *window, const QString &name)
-    {
-        for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *found = findItem(window->contentItem(), name))
-                return found;
-            QTest::qWait(20);
-        }
-        qFatal("no item %s", qPrintable(name));
-    }
-
-    // The operator window with the 3-slide song live at its first slide, focus on nothing.
-    QQuickWindow *liveOperatorWindow()
-    {
-        if (!m_songs->createFromPaste("Amazing Grace", kLyrics))
-            qFatal("couldn't create the test song");
-        QQuickWindow *window = loadOperatorWindow();
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            qFatal("operator window didn't activate");
-        m_songs->goLive(0);
-        return window;
-    }
-
-    QQuickWindow *loadOperatorWindow()
-    {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        if (!window || !QTest::qWaitForWindowExposed(window))
-            qFatal("operator window didn't open");
-        return window;
-    }
-
-    static QQuickItem *tile(QQuickWindow *window, int index)
-    {
-        // The grid creates its tiles after the model changes. Delegates have no QObject
-        // parent, so search the visual item tree rather than findChild.
-        const QString name = QStringLiteral("slideTile%1").arg(index);
-        for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *found = findItem(window->contentItem(), name))
-                return found;
-            QTest::qWait(20);
-        }
-        return nullptr;
-    }
-
-    static QQuickItem *findItem(QQuickItem *item, const QString &name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
-                return found;
-        }
-        return nullptr;
-    }
-
-    static void click(QQuickWindow *window, QQuickItem *item)
-    {
-        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-        QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
-    }
-
-    QTemporaryDir m_dir;
     // Wall-clock bounds loose enough for a slow CI runner; they catch a wait on the 5 s busy
     // timeout. The measured numbers are in
     // docs/benchmarks/2026-11-22-import-gui-latency.md; the checks that the worker never
     // writes and that saves interleave with an import are the exact ones.
     static constexpr qint64 kMaxStallMs = 1000;
     static constexpr qint64 kMaxSaveMs = 1000;
-    int m_libraries = 0;
     int m_folders = 0;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    SongLibrary *m_songs = nullptr;
-    LiveState *m_live = nullptr;
-    ServiceList *m_services = nullptr;
 };
 
 QTEST_MAIN(OperatorTest)

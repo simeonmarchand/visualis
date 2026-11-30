@@ -54,6 +54,15 @@ qt_add_qml_module(visualis_ui
         qml/SongEditorWindow.qml
         qml/TemplateEditorWindow.qml
         qml/TransitionControls.qml
+        qml/Banners.qml
+        qml/EditView.qml
+        qml/ReflowView.qml
+        qml/RightRail.qml
+        qml/SearchPanel.qml
+        qml/ShowView.qml
+        qml/Sidebar.qml
+        qml/ThemeView.qml
+        qml/Toolbar.qml
     SOURCES
         output/outputcontroller.h output/outputcontroller.cpp
         output/platformdisplay.h

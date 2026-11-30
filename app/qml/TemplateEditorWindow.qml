@@ -27,7 +27,11 @@ Window {
         requestActivate()
     }
 
-    onClosing: editor.flush()
+    onClosing: commitPending()
+
+    function commitPending() {
+        editor.flush()
+    }
 
     TemplateEditor { id: editor }
 
