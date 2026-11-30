@@ -2526,7 +2526,8 @@ private slots:
             t.start();
             QVERIFY(!m_songs->createFromPaste("Pasted Hymn", lyrics));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
-            QVERIFY2(m_songs->report().contains("in use by another program"), qPrintable(m_songs->report()));
+            QCOMPARE(m_songs->report(),
+                     QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));
             QCOMPARE(changed.count(), 0);
             QVERIFY(m_songs->songs().isEmpty());
             QVERIFY(m_songs->selectedId().isEmpty());
@@ -2562,8 +2563,8 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QTRY_VERIFY(pasteDialog->property("opened").toBool());
-            QVERIFY2(pasteProblem->property("text").toString().contains("in use by another program"),
-                     qPrintable(pasteProblem->property("text").toString()));
+            QCOMPARE(pasteProblem->property("text").toString(),
+                     QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));
             QCOMPARE(pasteTitle->property("text").toString(), QStringLiteral("Pasted Hymn"));
             QCOMPARE(pasteLyrics->property("text").toString(), lyrics);
             QVERIFY(m_songs->songs().isEmpty());
@@ -2579,6 +2580,22 @@ private slots:
         QCOMPARE(m_services->openId(), service);
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
         QCOMPARE(item(0)["title"].toString(), QStringLiteral("Pasted Hymn"));
+    }
+
+    // #133 review: a non-busy store failure from SongStore::save already carries "Couldn't save",
+    // so createFromPaste must not wrap it in a second "Couldn't save" prefix.
+    void pastingASongDoesNotDuplicateSavePrefixOnStoreFailure()
+    {
+        QSqlQuery trigger(m_songs->library()->database());
+        QVERIFY(trigger.exec("CREATE TEMP TRIGGER refuse_paste BEFORE INSERT ON song "
+                             "BEGIN SELECT RAISE(ABORT, 'disk refused'); END"));
+        QVERIFY(!m_songs->createFromPaste("Pasted Hymn", "Verse 1\nLine one\n"));
+        const QString report = m_songs->report();
+        QVERIFY2(report.startsWith(QStringLiteral("Couldn't save \"Pasted Hymn\": ")), qPrintable(report));
+        QVERIFY2(report.contains(QStringLiteral("disk refused")), qPrintable(report));
+        QCOMPARE(report.count(QStringLiteral("Couldn't save")), 1);
+        QVERIFY(m_songs->songs().isEmpty());
+        QVERIFY(trigger.exec("DROP TRIGGER temp.refuse_paste"));
     }
 
     // #83: an oversized file in a GUI import is skipped by the worker with its reason and
