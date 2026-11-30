@@ -22,32 +22,54 @@ rm -rf "$out/$name" && mkdir -p "$out/$name"
 
 fail() { echo "package-mac: $*" >&2; exit 1; }
 
-# A file's load-command dependencies.
-deps() { otool -L "$1" | tail -n +2 | awk '{print $1}'; }
+# The checks below must fail closed. zsh's errexit doesn't see a failure inside `for x in $(...)`,
+# so every listing is captured by an assignment first, which does stop the script when it fails.
 
-# Where a dependency of file $2 resolves inside bundle $1, or nothing if it can't. @rpath means
-# Contents/Frameworks (macdeployqt sets every rpath there).
+# The Mach-O files in bundle $1 (executables and dylibs), one per line.
+macho_files() {
+    local f kind listing
+    listing=$(find "$1/Contents" -type f \( -perm -u+x -o -name '*.dylib' \))
+    for f in ${(f)listing}; do
+        kind=$(file -b "$f")
+        [[ $kind == *Mach-O* ]] && print -r -- "$f"
+    done
+    return 0
+}
+
+# A file's load-command dependencies.
+deps() {
+    local listing
+    listing=$(otool -L "$1") || fail "otool can't read $1"
+    print -r -- "$listing" | tail -n +2 | awk '{print $1}'
+}
+
+# Where a dependency of file $2 resolves inside bundle $1, after following symlinks and `..`, or
+# nothing if it can't. @rpath means Contents/Frameworks (macdeployqt sets every rpath there).
 resolve() {
-    local bundle=$1 file=$2 dep=$3
+    local bundle=$1 file=$2 dep=$3 target
     case $dep in
-        @rpath/*) print -r -- "$bundle/Contents/Frameworks/${dep#@rpath/}" ;;
-        @loader_path/*) print -r -- "${file:h}/${dep#@loader_path/}" ;;
-        @executable_path/*) print -r -- "$bundle/Contents/MacOS/${dep#@executable_path/}" ;;
-        /System/*|/usr/lib/*) print -r -- "$dep" ;;
+        /System/*|/usr/lib/*) print -r -- "$dep"; return ;;
+        @rpath/*) target=$bundle/Contents/Frameworks/${dep#@rpath/} ;;
+        @loader_path/*) target=${file:h}/${dep#@loader_path/} ;;
+        @executable_path/*) target=$bundle/Contents/MacOS/${dep#@executable_path/} ;;
+        *) return ;;
     esac
+    [[ -e $target ]] && print -r -- "${target:A}"
+    return 0
 }
 
 # Fails unless every dependency of every Mach-O file in the bundle is macOS's own or resolves to a
-# file inside the bundle.
+# real file inside the bundle (a symlink out of the bundle doesn't count).
 check_self_contained() {
-    local bundle=$1 f dep target bad=()
-    for f in $(find "$bundle/Contents" -type f \( -perm -u+x -o -name '*.dylib' \)); do
-        file -b "$f" | grep -q Mach-O || continue
-        for dep in $(deps "$f"); do
+    local bundle=${1:A} f dep target files listing bad=()
+    files=$(macho_files "$bundle")
+    [[ -n $files ]] || fail "no Mach-O files found in $bundle"
+    for f in ${(f)files}; do
+        listing=$(deps "$f")
+        for dep in ${(f)listing}; do
             target=$(resolve "$bundle" "$f" "$dep")
             case $target in
-                /System/*|/usr/lib/*) ;;
-                "$bundle"/*) [[ -e $target ]] || bad+=("${f#$bundle/}: $dep") ;;
+                /System/*|/usr/lib/*|"$bundle"/*) ;;
                 *) bad+=("${f#$bundle/}: $dep") ;;
             esac
         done
@@ -55,14 +77,34 @@ check_self_contained() {
     (( ${#bad} == 0 )) || { printf '  %s\n' "${bad[@]:0:20}" >&2; fail "$bundle isn't self-contained"; }
 }
 
+# Launches the deployed app for a few seconds with no Qt or QML paths from outside, and fails if
+# it exits early or reports a QML module or plugin it couldn't load. A static check can't see
+# what QML loads at runtime (Controls picks its style when the app starts, and styles import
+# other modules).
+smoke_launch() {
+    local exe=$1 log=$2 pid
+    shift 2
+    env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH \
+        QT_DEBUG_PLUGINS=0 "$exe" "$@" > "$log" 2>&1 &
+    pid=$!
+    sleep 8
+    kill -0 $pid 2> /dev/null || { tail -20 "$log" >&2; fail "${exe:t} exited within 8 s"; }
+    kill $pid; wait $pid 2> /dev/null || true
+    if grep -nE 'is not installed|module .* plugin .* not found|Cannot load library|Could not load the Qt platform|failed to load component|QQmlApplicationEngine failed' "$log" >&2; then
+        fail "${exe:t} couldn't load part of its QML or plugins (see $log)"
+    fi
+}
+
 # macdeployqt copies every plugin Qt has, including some (3D, timeline, virtual keyboard, PDF)
 # without the frameworks they need, and nothing here uses those. A plugin with an @rpath
 # dependency the bundle lacks is removed, and listed, with the Resources/qml symlinks to it.
 # check_required then fails the package if anything the app does need was among them.
 prune_unresolved_plugins() {
-    local bundle=$1 f dep removed=()
-    for f in $(find "$bundle/Contents/PlugIns" -name '*.dylib'); do
-        for dep in $(deps "$f" | grep '^@rpath/'); do
+    local bundle=$1 f dep plugins listing removed=()
+    plugins=$(find "$bundle/Contents/PlugIns" -name '*.dylib')
+    for f in ${(f)plugins}; do
+        listing=$(deps "$f")
+        for dep in ${(M)${(f)listing}:#@rpath/*}; do
             if [[ ! -e $bundle/Contents/Frameworks/${dep#@rpath/} ]]; then
                 removed+=("${f:t}")
                 rm -f "$f"
@@ -77,15 +119,18 @@ prune_unresolved_plugins() {
 # Fails unless the plugins the app loads at runtime are in the bundle, and every QML module
 # imported from $2 has its qmldir and its plugin.
 check_required() {
-    local bundle=$1 qmldir=$2 p module dir plugin
+    local bundle=$1 qmldir=$2 p module modules dir plugin plugins
     shift 2
     for p in platforms/libqcocoa.dylib multimedia/libdarwinmediaplugin.dylib "$@"; do
         [[ -e $bundle/Contents/PlugIns/$p ]] || fail "$bundle is missing PlugIns/$p"
     done
-    for module in $(sed -nE 's/^import (Qt[A-Za-z0-9.]*).*/\1/p' "$qmldir"/*.qml | sort -u); do
+    modules=$(sed -nE 's/^import (Qt[A-Za-z0-9.]*).*/\1/p' "$qmldir"/*.qml | sort -u)
+    [[ -n $modules ]] || fail "no Qt imports found in $qmldir"
+    for module in ${(f)modules}; do
         dir=$bundle/Contents/Resources/qml/${module//.//}
         [[ -f $dir/qmldir ]] || fail "$bundle is missing the QML module $module"
-        for plugin in $(sed -nE 's/^(optional )?plugin ([A-Za-z0-9_]+).*/\2/p' "$dir/qmldir"); do
+        plugins=$(sed -nE 's/^(optional )?plugin ([A-Za-z0-9_]+).*/\2/p' "$dir/qmldir")
+        for plugin in ${(f)plugins}; do
             [[ -e $dir/lib$plugin.dylib ]] || fail "$bundle is missing $module's plugin lib$plugin.dylib"
         done
     done
@@ -114,6 +159,10 @@ ctest --preset release --output-on-failure > "$out/ctest.log" 2>&1 \
 tail -1 "$out/ctest.log"
 cp -R build/release/app/Visualis.app "$out/$name/"
 deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
+smoke=$out/smoke && rm -rf "$smoke" && mkdir -p "$smoke/app"
+smoke_launch "$out/$name/Visualis.app/Contents/MacOS/Visualis" "$smoke/app.log" \
+    --library "$smoke/app/library" --journal "$smoke/app/journal.json" --settings-dir "$smoke/app/settings"
+echo "Visualis.app launched from the bundle with no QML or plugin errors"
 
 if (( with_spike )); then
     echo "== P1 output spike"
@@ -136,6 +185,10 @@ if (( with_spike )); then
         [[ -f $spike/media/$c ]] || fail "no test clip $spike/media/$c"
         cp $spike/media/$c "$kit/media/"
     done
+    mkdir -p "$smoke/spike"
+    smoke_launch "$kit/visualis-output-spike.app/Contents/MacOS/visualis-output-spike" "$smoke/spike.log" \
+        --video "$kit/media/${clips[1]}" --stage-video --backend darwin --log-dir "$smoke/spike" --settings-dir "$smoke/spike/settings"
+    echo "the spike launched from the bundle with no QML or plugin errors"
 fi
 
 cp docs/church-visit-checklist.md "$out/$name/"
