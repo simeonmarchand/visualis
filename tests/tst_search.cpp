@@ -1,12 +1,27 @@
+#include "library/globalsearch.h"
+#include "library/medialibrary.h"
 #include "library/searchtext.h"
+#include "library/servicelist.h"
+#include "library/songlibrary.h"
 #include "service/servicestore.h"
 #include "song/songstore.h"
 
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QRandomGenerator>
+#include <QTimer>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
 #include <memory>
+
+#include "testkeychain.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
@@ -17,6 +32,22 @@ class SearchTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        m_media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        m_search = m_engine->singletonInstance<GlobalSearch *>("Visualis.Ui", "GlobalSearch");
+        QVERIFY(m_songs && m_services && m_media && m_search);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+    }
+
+    void cleanup() { m_engine.reset(); }
+
     void searchKeyFoldsWhatAnOperatorWouldNotType_data()
     {
         QTest::addColumn<QString>("text");
@@ -47,13 +78,39 @@ private slots:
         QVERIFY(store.saveAlone(grace, Library::Transaction::Lock::Wait).ok);
         QVERIFY(store.saveAlone(still, Library::Transaction::Lock::Wait).ok);
 
-        QList<SongText> texts = store.texts();
+        QList<SongText> texts = store.texts({}, 10);
         std::sort(texts.begin(), texts.end(), [](const SongText &a, const SongText &b) { return a.title < b.title; });
         QCOMPARE(texts.size(), 2);
         QCOMPARE(texts[0].id, grace.id);
         QCOMPARE(texts[0].title, QStringLiteral("Amazing Grace"));
         QCOMPARE(texts[0].slides, QStringList({"Amazing grace\nHow sweet", "That saved", "'Twas grace"}));
         QCOMPARE(texts[1].slides, QStringList({"Be still my soul"}));
+    }
+
+    // Read a few songs at a time, in id order, each after the last one read.
+    void songTextsComeInPages()
+    {
+        const auto library = openLibrary();
+        SongStore store(*library);
+        QList<QUuid> ids;
+        for (const QString &title : {"One", "Two", "Three"}) {
+            Song s = song(title, {{title + " verse"}, {title + " chorus"}});
+            QVERIFY(store.saveAlone(s, Library::Transaction::Lock::Wait).ok);
+            ids << s.id;
+        }
+        std::sort(ids.begin(), ids.end(), [](const QUuid &a, const QUuid &b) {
+            return a.toString(QUuid::WithoutBraces) < b.toString(QUuid::WithoutBraces);
+        });
+
+        const QList<SongText> first = store.texts({}, 2);
+        QCOMPARE(first.size(), 2);
+        QCOMPARE(first[0].id, ids[0]);
+        QCOMPARE(first[1].id, ids[1]);
+        QCOMPARE(first[1].slides.size(), 2);
+        const QList<SongText> rest = store.texts(first.last().id, 2);
+        QCOMPARE(rest.size(), 1);
+        QCOMPARE(rest[0].id, ids[2]);
+        QVERIFY(store.texts(rest.last().id, 2).isEmpty());
     }
 
     // A group whose stored slides another program mangled costs only its own slides.
@@ -66,7 +123,7 @@ private slots:
         QSqlQuery q(library->database());
         QVERIFY(q.exec(QStringLiteral("UPDATE song_group SET slides = 'not json' WHERE position = 0")));
 
-        const QList<SongText> texts = store.texts();
+        const QList<SongText> texts = store.texts({}, 10);
         QCOMPARE(texts.size(), 1);
         QCOMPARE(texts[0].slides, QStringList({"Early in the morning"}));
     }
@@ -121,7 +178,329 @@ private slots:
         QCOMPARE(found[2].title, QStringLiteral("Prayer 3"));
     }
 
+    // A remembered lyric line finds its song whatever the case, accents, punctuation, or
+    // line breaks, and says where; songs with the words in their title come first.
+    void aLyricLineFindsItsSongWithASnippet()
+    {
+        addSong("Amazing Grace", {{"Amazing grace, how sweet\nThe sound that saved", "A wretch like me"}});
+        addSong("Graceful", {{"Nothing here"}});
+        addSong("Cornerstone", {{"My hope is built", "Christ alone; CORNERSTONE"}, {"Weak made strong\nIn the Saviour's love"}});
+
+        m_search->setQuery("saviours LOVE");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Cornerstone"}));
+        QCOMPARE(m_search->songs()[0].toMap().value("snippet").toString(), QStringLiteral("Weak made strong / In the Saviour's love"));
+
+        m_search->setQuery("Sweet the SOUND");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Amazing Grace"}));
+        QCOMPARE(m_search->songs()[0].toMap().value("snippet").toString(),
+                 QStringLiteral("Amazing grace, how sweet / The sound that saved"));
+
+        m_search->setQuery("grace");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Amazing Grace", "Graceful"}));
+        m_search->setQuery("cornerstone");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Cornerstone"}));
+        QCOMPARE(m_search->songs()[0].toMap().value("id").toString(), m_songs->songs()[1].toMap().value("id").toString());
+    }
+
+    // The cached lyrics follow the library: what the results show changes with an edit, a
+    // new song, a deleted one, or another library, without typing again.
+    void resultsFollowSongEditsWhileShowing()
+    {
+        const QString holy = addSong("Holy", {{"Early in the morning"}});
+        m_search->setQuery("the morning");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy"}));
+
+        Song edited = *m_songs->loadSong(QUuid::fromString(holy));
+        edited.groups[0].slides = {"Late at night"};
+        QVERIFY(m_songs->saveSong(edited, Library::Transaction::Lock::Wait).ok);
+        QTRY_COMPARE(titles(m_search->songs()), QStringList());
+
+        const QString broken = addSong("Morning Has Broken", {{"Praise for the morning"}});
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Morning Has Broken"}));
+        QVERIFY(m_songs->removeSong(broken));
+        QTRY_COMPARE(titles(m_search->songs()), QStringList());
+
+        addSong("Morning Has Broken", {{"Praise for the morning"}});
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Morning Has Broken"}));
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QTRY_COMPARE(titles(m_search->songs()), QStringList());
+    }
+
+    // Typing in the sidebar's song filter changes no song, so it doesn't search again.
+    void theSidebarFilterDoesNotSearchAgain()
+    {
+        addSong("Holy Forever", {{"Holy forever"}});
+        m_search->setQuery("holy");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_songs->setSearch("h");
+        m_songs->setSearch("ho");
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QCOMPARE(changed.count(), 0);
+
+        addSong("Holy Spirit", {{"Holy Spirit you are welcome here"}});   // still follows real changes
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever", "Holy Spirit"}));
+    }
+
+    // Typing runs one search, after the operator pauses; clearing the field clears at once,
+    // and a search still waiting doesn't bring results back.
+    void typingSearchesOnceAfterAPauseAndClearingIsImmediate()
+    {
+        addSong("Holy Forever", {{"Holy forever"}});
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_search->setQuery("h");
+        m_search->setQuery("ho");
+        m_search->setQuery("holy");
+        QCOMPARE(changed.count(), 0);
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
+        QCOMPARE(changed.count(), 1);
+
+        m_search->setQuery("holy f");
+        m_search->setQuery("");
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(m_search->songs().isEmpty());
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(m_search->songs().isEmpty());
+
+        // Punctuation alone searches for nothing.
+        m_search->setQuery(" - ");
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QVERIFY(m_search->songs().isEmpty());
+    }
+
+    // Enter searches without waiting, and the search that was waiting doesn't run again.
+    void searchingNowSkipsThePause()
+    {
+        addSong("Holy Forever", {{"Holy forever"}});
+        m_search->setQuery("holy");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
+        m_search->setQuery("nothing");
+        QTRY_VERIFY(m_search->songs().isEmpty());
+
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_search->setQuery("forever");
+        m_search->searchNow();
+        QCOMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QCOMPARE(changed.count(), 1);
+    }
+
+    // A common word stops at 50 songs, title matches first, and says how many there were.
+    void aCommonWordShowsFiftySongsAndCountsTheRest()
+    {
+        for (int i = 1; i <= 55; ++i)
+            addSong(QStringLiteral("Psalm %1").arg(i, 2, 10, QChar('0')), {{"Sing"}});
+        for (int i = 1; i <= 5; ++i)
+            addSong(QStringLiteral("Hymn %1").arg(i), {{"A psalm of praise"}});
+
+        m_search->setQuery("psalm");
+        QTRY_COMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
+        QCOMPARE(m_search->totals().value("songs").toInt(), 60);
+        QCOMPARE(titles(m_search->songs()).first(), QStringLiteral("Psalm 01"));
+        QCOMPARE(titles(m_search->songs()).last(), QStringLiteral("Psalm 50"));
+
+        m_search->setQuery("praise");
+        QTRY_COMPARE(m_search->songs().size(), 5);
+        QCOMPARE(m_search->totals().value("songs").toInt(), 5);
+        m_search->setQuery("");
+        QCOMPARE(m_search->totals().value("songs").toInt(), 0);
+    }
+
+    // Services by title and items by title, with the service they're in; both follow edits.
+    void servicesAndTheirItemsAreFound()
+    {
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addHeader(easter, "Welcome to Easter"));
+        QVERIFY(m_services->createService("Christmas Eve"));
+        const QString christmas = m_services->openId();
+
+        m_search->setQuery("EASTER");
+        QTRY_COMPARE(titles(m_search->services()), QStringList({"Easter Sunday"}));
+        QCOMPARE(m_search->services()[0].toMap().value("id").toString(), easter);
+        QCOMPARE(m_search->services()[0].toMap().value("date").toString(), m_services->services()[0].toMap().value("date").toString());
+        QCOMPARE(titles(m_search->items()), QStringList({"Welcome to Easter"}));
+        const QVariantMap welcome = m_search->items()[0].toMap();
+        QCOMPARE(welcome.value("serviceId").toString(), easter);
+        QCOMPARE(welcome.value("serviceTitle").toString(), QStringLiteral("Easter Sunday"));
+        QVERIFY(!welcome.value("itemId").toString().isEmpty());
+        QCOMPARE(welcome.value("kind").toString(), QStringLiteral("header"));
+        QCOMPARE(m_search->totals().value("services").toInt(), 1);
+        QCOMPARE(m_search->totals().value("items").toInt(), 1);
+
+        QVERIFY(m_services->renameService(christmas, "Easter Vigil"));
+        QTRY_COMPARE(m_search->services().size(), 2);
+        QVERIFY(m_services->addHeader(christmas, "Light the Easter fire"));
+        QTRY_COMPARE(m_search->items().size(), 2);
+    }
+
+    // Media by file name, as the media pane lists it; a deleted asset drops out.
+    void mediaIsFoundByName()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Café Bokeh.png"});
+        m_search->setQuery("cafe");
+        QTRY_COMPARE(m_search->media().size(), 1);
+        const QVariantMap cafe = m_search->media()[0].toMap();
+        QCOMPARE(cafe.value("id").toString(), ids[1]);
+        QCOMPARE(cafe.value("name").toString(), QStringLiteral("Café Bokeh.png"));
+        QCOMPARE(cafe.value("kind").toString(), QStringLiteral("image"));
+        QVERIFY(cafe.value("thumbnail").toUrl().isLocalFile());
+        QCOMPARE(m_search->totals().value("media").toInt(), 1);
+
+        QVERIFY(m_media->removeAsset(ids[1]));
+        QTRY_COMPARE(m_search->media().size(), 0);
+    }
+
+    // A library that won't open leaves nothing to find, and the search keeps working.
+    void aLibraryThatWontOpenFindsNothing()
+    {
+        addSong("Holy", {{"Holy holy holy"}});
+        QVERIFY(m_services->createService("Holy Week"));
+        m_search->setQuery("holy");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy"}));
+
+        QFile blocker(m_dir.filePath("not-a-folder"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        QVERIFY(!m_songs->openLibrary(blocker.fileName() + "/library"));
+        QTRY_VERIFY(m_search->songs().isEmpty());
+        QVERIFY(m_search->services().isEmpty());
+        QVERIFY(m_search->items().isEmpty());
+        QCOMPARE(m_search->totals().value("songs").toInt(), 0);
+
+        m_search->setQuery("holy week");
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QVERIFY(m_search->services().isEmpty());
+    }
+
+    // docs/benchmarks/2026-11-30-global-search.md: a 2000-song synthetic library, six groups
+    // of three four-line slides each. The bounds are loose so a slow CI runner doesn't flake;
+    // the log has the numbers.
+    void searchingTwoThousandSongs()
+    {
+        const int songCount = 2000;
+        QStringList vocabulary = {"grace", "glory", "holy", "lamb", "throne", "mercy", "river", "praise",
+                                  "light", "king", "worthy", "name", "heart", "sing", "rise", "love",
+                                  "forever", "faithful", "cross", "jesús", "señor", "alleluia", "my", "the",
+                                  "of", "and", "you", "we", "your", "is", "in", "will"};
+        QRandomGenerator random(160);
+        auto line = [&] {
+            QStringList words;
+            for (int w = 0; w < 7; ++w)
+                words << vocabulary[random.bounded(vocabulary.size())];
+            words[0][0] = words[0][0].toUpper();
+            return words.join(' ');
+        };
+        {
+            SongStore store(*m_songs->library());
+            SongStore::Batch batch(store);
+            for (int i = 0; i < songCount; ++i) {
+                QList<QStringList> groups;
+                for (int g = 0; g < 6; ++g) {
+                    QStringList slides;
+                    for (int sl = 0; sl < 3; ++sl)
+                        slides << QStringList{line(), line(), line(), line()}.join('\n');
+                    groups << slides;
+                }
+                Song s = song(QStringLiteral("%1 %2 %3").arg(line().section(' ', 0, 2)).arg(i), groups);
+                QVERIFY(store.save(s).ok);
+            }
+            QVERIFY(batch.commit().ok);
+        }
+        Song needle = song("Needle", {{"Somewhere in the haystack\nA line nobody else sings"}});
+        QVERIFY(m_songs->saveSong(needle, Library::Transaction::Lock::Wait).ok);
+
+        // How long the GUI thread is held at a time: the longest gap between ticks of a 1 ms timer.
+        QElapsedTimer sinceTick;
+        qint64 longestGapMs = 0;
+        QTimer ticker;
+        ticker.setInterval(1);
+        ticker.setTimerType(Qt::PreciseTimer);
+        connect(&ticker, &QTimer::timeout, this, [&] { longestGapMs = std::max(longestGapMs, sinceTick.restart()); });
+        sinceTick.start();
+        ticker.start();
+
+        // From asking (without the typing pause) to results, building the cache if it must.
+        auto timed = [&](const QString &query) {
+            m_search->setQuery(query);
+            QSignalSpy results(m_search, &GlobalSearch::resultsChanged);
+            QElapsedTimer timer;
+            timer.start();
+            m_search->searchNow();
+            if (results.isEmpty() && !results.wait(10'000))
+                qFatal("the search never finished");
+            const qint64 ms = timer.elapsed();
+            // Lets the ticker see the gap a search that didn't return to the event loop made. Not
+            // qWait, which sleeps between passes and so makes gaps of its own.
+            QEventLoop settle;
+            QTimer::singleShot(10, &settle, &QEventLoop::quit);
+            settle.exec();
+            return ms;
+        };
+        const qint64 firstMs = timed("nobody else");   // builds the cache
+        QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
+        const qint64 rareMs = timed("a line nobody");
+        QCOMPARE(m_search->totals().value("songs").toInt(), 1);
+        const qint64 commonMs = timed("grace");
+        QCOMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
+        const int commonTotal = m_search->totals().value("songs").toInt();
+        m_songs->songsWritten({needle.id});   // the songs changed: the next search rebuilds
+        const qint64 rebuiltMs = timed("haystack");
+        QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
+
+        qInfo().noquote() << QStringLiteral("%1 songs: first search (builds the cache) %2 ms, rare phrase %3 ms, "
+                                            "common word %4 ms (%5 songs matched), after a change %6 ms; "
+                                            "longest the GUI thread was held %7 ms")
+                                 .arg(songCount + 1).arg(firstMs).arg(rareMs).arg(commonMs).arg(commonTotal)
+                                 .arg(rebuiltMs).arg(longestGapMs);
+        QVERIFY2(firstMs < 10'000 && rebuiltMs < 10'000, "building the cache took over 10 s");
+        QVERIFY2(rareMs < 1000 && commonMs < 1000, "a search over a built cache took over 1 s");
+        QVERIFY2(longestGapMs < 100, "the search held the GUI thread for over 100 ms");
+    }
+
 private:
+    // Imports solid-colour images by these names; their asset ids, in the same order.
+    QStringList importImages(const QStringList &names)
+    {
+        QTemporaryDir in;
+        for (int i = 0; i < names.size(); ++i) {
+            QImage image(64, 36, QImage::Format_RGB32);
+            image.fill(QColor::fromHsv(i * 40 % 360, 200, 200));
+            if (!image.save(in.filePath(names[i])))
+                qFatal("couldn't write a test image");
+        }
+        QSignalSpy finished(m_media, &MediaLibrary::importFinished);
+        if (!m_media->importFiles({QUrl::fromLocalFile(in.path())}) || !finished.wait(10'000))
+            qFatal("the import didn't finish");
+        QStringList ids;
+        for (const QString &name : names) {
+            for (const QVariant &a : m_media->assets()) {
+                if (a.toMap().value("name").toString() == name)
+                    ids << a.toMap().value("id").toString();
+            }
+        }
+        if (ids.size() != names.size())
+            qFatal("an image wasn't imported");
+        return ids;
+    }
+
+    QString addSong(const QString &title, const QList<QStringList> &groups)
+    {
+        Song s = song(title, groups);
+        if (!m_songs->saveSong(s, Library::Transaction::Lock::Wait).ok)
+            qFatal("couldn't save a test song");
+        return s.id.toString(QUuid::WithoutBraces);
+    }
+
+    static QStringList titles(const QVariantList &results)
+    {
+        QStringList out;
+        for (const QVariant &r : results)
+            out << r.toMap().value("title").toString();
+        return out;
+    }
+
     static ServiceItem item(ServiceItem::Kind kind, const QString &title, const QString &body = {})
     {
         ServiceItem it;
@@ -160,6 +539,11 @@ private:
 
     QTemporaryDir m_dir;
     int m_libraries = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    ServiceList *m_services = nullptr;
+    MediaLibrary *m_media = nullptr;
+    GlobalSearch *m_search = nullptr;
 };
 
 QTEST_MAIN(SearchTest)

@@ -69,6 +69,8 @@ qt_add_qml_module(visualis_ui
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
+        library/globalsearch.cpp
+        library/globalsearch.h
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

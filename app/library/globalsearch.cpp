@@ -1,0 +1,214 @@
+#include "globalsearch.h"
+
+#include "medialibrary.h"
+#include "servicelist.h"
+#include "songlibrary.h"
+
+#include "library/searchtext.h"
+#include "service/servicestore.h"
+#include "song/songstore.h"
+
+#include <QElapsedTimer>
+#include <QQmlEngine>
+
+using namespace visualis;
+
+namespace {
+
+QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
+// As ServiceList.services shows it.
+QString dateText(QDate date) { return date.isValid() ? date.toString("d MMM yyyy") : QString(); }
+
+} // namespace
+
+GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList *services, QObject *parent)
+    : QObject(parent), m_songs(songs), m_media(media)
+{
+    m_debounce.setSingleShot(true);
+    m_debounce.setInterval(kDebounceMs);
+    connect(&m_debounce, &QTimer::timeout, this, &GlobalSearch::run);
+    m_buildStep.setSingleShot(true);
+    connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
+    if (m_songs) {
+        // Also after another library opens: openLibrary emits songsChanged. So does the
+        // sidebar's filter (SongLibrary::setSearch), which changes no song; nothing else
+        // changes the filter, so a different filter means that's all it was.
+        m_sidebarFilter = m_songs->search();
+        connect(m_songs, &SongLibrary::songsChanged, this, [this] {
+            if (m_songs->search() != m_sidebarFilter) {
+                m_sidebarFilter = m_songs->search();
+                return;
+            }
+            m_songCacheStale = true;
+            if (m_building)
+                startBuild();   // what it has read so far may be out of date
+            refreshSoon();
+        });
+    }
+    if (m_media)
+        connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
+    if (services) {
+        connect(services, &ServiceList::servicesChanged, this, &GlobalSearch::refreshSoon);
+        connect(services, &ServiceList::serviceChanged, this, &GlobalSearch::refreshSoon);
+    }
+}
+
+GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
+{
+    return new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"),
+                            qml->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList"));
+}
+
+void GlobalSearch::setQuery(const QString &query)
+{
+    if (query == m_query)
+        return;
+    m_query = query;
+    emit queryChanged();
+    if (!searchKey(m_query).isEmpty()) {
+        m_debounce.start();
+        return;
+    }
+    m_debounce.stop();
+    m_songResults.clear();
+    m_mediaResults.clear();
+    m_serviceResults.clear();
+    m_itemResults.clear();
+    m_totals.clear();
+    emit resultsChanged();
+}
+
+void GlobalSearch::searchNow()
+{
+    m_debounce.stop();
+    if (!searchKey(m_query).isEmpty())
+        run();
+}
+
+// Runs the search again after the debounce, if there's one showing.
+void GlobalSearch::refreshSoon()
+{
+    if (!searchKey(m_query).isEmpty())
+        m_debounce.start();
+}
+
+void GlobalSearch::run()
+{
+    if (m_songCacheStale) {
+        // Searches once the cache is built; until then the results stay as they were.
+        if (!m_building)
+            startBuild();
+        return;
+    }
+    const QString queryKey = searchKey(m_query);
+    findSongs(queryKey);
+    findMedia(queryKey);
+    findServices(queryKey);
+    emit resultsChanged();
+}
+
+void GlobalSearch::startBuild()
+{
+    m_building = true;
+    m_built.clear();
+    m_builtUpTo = QUuid();
+    m_buildStep.start(0);
+}
+
+void GlobalSearch::buildSome()
+{
+    QElapsedTimer budget;
+    budget.start();
+    // Fetched each step: another library may have opened since the last one.
+    visualis::Library *library = m_songs ? m_songs->library() : nullptr;
+    while (library) {
+        const QList<SongText> texts = SongStore(*library).texts(m_builtUpTo, kBuildBatch);
+        for (const SongText &t : texts) {
+            CachedSong song{t.id, t.title, searchKey(t.title), t.slides, {}};
+            song.slideKeys.reserve(t.slides.size());
+            for (const QString &slide : t.slides)
+                song.slideKeys << searchKey(slide);
+            m_built << std::move(song);
+        }
+        if (texts.size() < kBuildBatch)
+            break;
+        m_builtUpTo = texts.last().id;
+        if (budget.elapsed() >= kBuildBudgetMs) {
+            m_buildStep.start(0);
+            return;
+        }
+    }
+    std::sort(m_built.begin(), m_built.end(), [](const CachedSong &a, const CachedSong &b) {
+        const int byTitle = a.title.compare(b.title, Qt::CaseInsensitive);
+        return byTitle != 0 ? byTitle < 0 : a.id < b.id;
+    });
+    m_songCache = std::move(m_built);
+    m_built.clear();
+    m_building = false;
+    m_songCacheStale = false;
+    if (!searchKey(m_query).isEmpty())
+        run();
+}
+
+void GlobalSearch::findSongs(const QString &queryKey)
+{
+    QVariantList byTitle;
+    QVariantList byLyric;
+    for (const CachedSong &song : std::as_const(m_songCache)) {
+        const bool titleMatches = hasEveryWord(song.titleKey, queryKey);
+        // Lyrics match on the whole query, as a phrase within one slide: a remembered line,
+        // not words scattered through the song.
+        qsizetype found = -1;
+        for (qsizetype i = 0; i < song.slideKeys.size() && found < 0; ++i) {
+            if (song.slideKeys[i].contains(queryKey))
+                found = i;
+        }
+        if (!titleMatches && found < 0)
+            continue;
+        const QString snippet = found < 0 ? QString() : song.slides[found].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
+        (titleMatches ? byTitle : byLyric)
+            << QVariantMap{{"id", braceless(song.id)}, {"title", song.title}, {"snippet", snippet}};
+    }
+    m_totals.insert("songs", byTitle.size() + byLyric.size());
+    m_songResults = (byTitle + byLyric).mid(0, kGroupLimit);
+}
+
+void GlobalSearch::findMedia(const QString &queryKey)
+{
+    m_mediaResults.clear();
+    int media = 0;
+    if (m_media) {
+        for (const MediaAsset &a : m_media->allAssets()) {
+            if (hasEveryWord(searchKey(a.originalName), queryKey) && ++media <= kGroupLimit)
+                m_mediaResults << m_media->assetMap(a);
+        }
+    }
+    m_totals.insert("media", media);
+}
+
+void GlobalSearch::findServices(const QString &queryKey)
+{
+    m_serviceResults.clear();
+    m_itemResults.clear();
+    if (!m_songs || !m_songs->library()) {
+        m_totals.insert("services", 0);
+        m_totals.insert("items", 0);
+        return;
+    }
+    const ServiceStore store(*m_songs->library());
+    int services = 0;
+    for (const ServiceSummary &s : store.list()) {
+        if (hasEveryWord(searchKey(s.title), queryKey) && ++services <= kGroupLimit)
+            m_serviceResults << QVariantMap{{"id", braceless(s.id)}, {"title", s.title}, {"date", dateText(s.date)}};
+    }
+    m_totals.insert("services", services);
+
+    int items = 0;
+    for (const ItemMatch &m : store.searchItems(m_query, kGroupLimit, &items)) {
+        m_itemResults << QVariantMap{{"serviceId", braceless(m.service.id)}, {"serviceTitle", m.service.title},
+                                     {"serviceDate", dateText(m.service.date)}, {"itemId", braceless(m.itemId)},
+                                     {"title", m.title}, {"kind", kindName(m.kind)}};
+    }
+    m_totals.insert("items", items);
+}

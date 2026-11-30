@@ -447,13 +447,17 @@ QStringList SongStore::titles() const
     return out;
 }
 
-QList<SongText> SongStore::texts() const
+QList<SongText> SongStore::texts(const QUuid &after, int limit) const
 {
     QList<SongText> out;
     QSqlQuery q(m_library.database());
     q.setForwardOnly(true);
-    q.exec("SELECT s.id, s.title, g.slides FROM song s LEFT JOIN song_group g ON g.song_id = s.id "
-           "ORDER BY s.id, g.position");
+    q.prepare("SELECT s.id, s.title, g.slides "
+              "FROM (SELECT id, title FROM song WHERE id > ? ORDER BY id LIMIT ?) s "
+              "LEFT JOIN song_group g ON g.song_id = s.id ORDER BY s.id, g.position");
+    q.addBindValue(after.isNull() ? QStringLiteral("") : key(after));
+    q.addBindValue(limit);
+    q.exec();
     while (q.next()) {
         const QUuid id = uuid(q.value(0));
         if (out.isEmpty() || out.last().id != id)
