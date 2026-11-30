@@ -15,6 +15,7 @@ Popup {
     required property TextField field
 
     signal leaveRequested()   // out of the field, so the keys drive the output again
+    signal songEditRequested(string songId)
 
     parent: field
     x: field.width - width
@@ -45,6 +46,57 @@ Popup {
             g.list.forEach((data, index) => out.push({ group: g.group, index: index, data: data }))
         }
         return out
+    }
+
+    // The highlighted result: the first after each search, then where Down and Up move it.
+    property int current: -1
+    onRowsChanged: current = step(-1, 1)
+
+    // The next result row from `from` in direction `by` (skipping headers), or `from`.
+    function step(from: int, by: int): int {
+        for (let i = from + by; i >= 0 && i < rows.length; i += by) {
+            if (rows[i].label === undefined)
+                return i
+        }
+        return from
+    }
+
+    function move(by: int) {
+        current = step(current, by)
+        list.positionViewAtIndex(current, ListView.Contain)
+    }
+
+    // Return: the default action on the highlighted result, for the query as typed now.
+    function activateCurrent() {
+        GlobalSearch.searchNow()
+        if (current >= 0)
+            openResult(rows[current])
+    }
+
+    // Opens a result without taking it live: a song in Edit, a service as the sidebar opens
+    // it, an item selected in its service. Media has no Open yet: #164 decides what a click
+    // on library media does.
+    function openResult(row: var) {
+        if (row.group === "media")
+            return
+        leaveRequested()
+        switch (row.group) {
+        case "songs":
+            songEditRequested(row.data.id)
+            break
+        case "services":
+            openService(row.data.id)
+            break
+        case "items":
+            if (row.data.serviceId === ServiceList.openId || openService(row.data.serviceId))
+                ServiceList.select(ServiceList.items.findIndex(i => i.id === row.data.itemId))
+            break
+        }
+    }
+
+    // Every Open of a service comes through here (#163 will make opening only view it).
+    function openService(serviceId: string): bool {
+        return ServiceList.openService(serviceId)
     }
 
     // Up while the field is typed in and has something to search for.
@@ -150,9 +202,12 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 hoverEnabled: true
 
+                onClicked: panel.openResult(row.modelData)
+
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: result.hovered ? Theme.bgSurfaceHover : "transparent"
+                    color: row.index === panel.current ? Theme.accentMuted
+                         : (result.hovered ? Theme.bgSurfaceHover : "transparent")
                 }
 
                 contentItem: RowLayout {

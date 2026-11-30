@@ -26,6 +26,7 @@ Rectangle {
     signal outputsRequested()
     signal rightRailToggled()
     signal searchLeft()
+    signal songEditRequested(string songId)
 
     // Cmd+F: into the search field, its text selected so typing replaces the last search.
     function focusSearch() {
@@ -37,6 +38,7 @@ Rectangle {
         id: searchPanel
         field: searchField
         onLeaveRequested: toolbar.searchLeft()
+        onSongEditRequested: songId => toolbar.songEditRequested(songId)
     }
 
     RowLayout {
@@ -140,6 +142,9 @@ Rectangle {
                 Layout.preferredWidth: 220
                 placeholderText: "Search  \u2318F"
                 onTextChanged: GlobalSearch.query = text
+                onAccepted: searchPanel.activateCurrent()
+                Keys.onDownPressed: searchPanel.move(1)
+                Keys.onUpPressed: searchPanel.move(-1)
             }
 
             AbstractButton {

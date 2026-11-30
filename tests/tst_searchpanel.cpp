@@ -2,6 +2,7 @@
 
 #include "library/globalsearch.h"
 #include "library/medialibrary.h"
+#include "library/songeditor.h"
 
 #include <QImage>
 
@@ -39,6 +40,9 @@ private slots:
         QCOMPARE(m_search->query(), QStringLiteral("grace"));
         QTRY_VERIFY(panel(window)->property("visible").toBool());
         QVERIFY(!window->property("dialogOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Down);   // walks the results, not the slides
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 0);
 
         QTest::keyClick(window, Qt::Key_Escape);
         item(window, "editView")->setProperty("available", true);
@@ -102,6 +106,48 @@ private slots:
 
         field->setProperty("text", "chains are");
         QTRY_COMPARE(snippet(window, "searchSong0"), QStringLiteral("My chains are gone / I've been set free"));
+    }
+
+    // Return opens the first result: a song opens in the editor. Nothing goes live.
+    void returnOpensASongForEditingWithoutGoingLive()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = searchFor(window, "amazing");
+        item(window, "searchSong0");
+        QTest::keyClick(window, Qt::Key_Return);
+
+        QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);
+        QVERIFY(!field->hasActiveFocus());
+        QVERIFY(!m_live->hasSlide());
+    }
+
+    // Down moves to the next result; Return on an item opens its service and selects it.
+    // A click on a service opens it. Nothing goes live.
+    void openingAnItemOrServiceSelectsWithoutGoingLive()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Welcome"));
+        QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+
+        QQuickItem *field = searchFor(window, "amazing");
+        item(window, "searchItem0");
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_services->openId(), sunday);
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(!field->hasActiveFocus());
+
+        searchFor(window, "evening");
+        click(window, item(window, "searchService0"));
+        QCOMPARE(m_services->openId(), evening);
+        QVERIFY(!field->hasActiveFocus());
+        QVERIFY(!m_live->hasSlide());
     }
 
 private:
