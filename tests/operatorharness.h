@@ -1,0 +1,137 @@
+#pragma once
+
+#include "library/servicelist.h"
+#include "library/songlibrary.h"
+#include "live/livestate.h"
+
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "testkeychain.h"
+
+// Shared setup for the tests that load the operator window: a new library per test, the
+// engine, the singletons, and helpers to open the window and find its items. A test class
+// derives from it and calls QVERIFY(initHarness()) from init() and m_engine.reset() from cleanup().
+class OperatorHarness : public QObject
+{
+protected:
+    static constexpr const char *kLyrics =
+        "Verse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n"
+        "I once was lost but now am found\nWas blind but now I see\n\n"
+        "Chorus\nMy chains are gone\nI've been set free\n";
+
+    [[nodiscard]] bool initHarness()
+    {
+        if (!m_dir.isValid())
+            return false;
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_live = m_engine->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        return m_songs && m_live && m_services
+               && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
+    }
+
+    QStringList makeSongs(const QStringList &names)
+    {
+        QStringList ids;
+        for (const QString &name : names) {
+            if (!m_songs->createFromPaste(name, kLyrics))
+                qFatal("couldn't create a test song");
+            ids << m_songs->selectedId();
+        }
+        return ids;
+    }
+
+    // Song 1, Song 2, an Offering header, Song 3, Song 4 (3 slides each), the first song
+    // selected, nothing live, the window active.
+    QQuickWindow *serviceOperatorWindow()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
+        if (!m_services->createService("Sunday"))
+            qFatal("couldn't create the test service");
+        for (int i = 0; i < 4; ++i) {
+            m_services->addSong(songs[i]);
+            if (i == 1)
+                m_services->addHeader(m_services->openId(), "Offering");
+        }
+        m_services->select(0);
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
+    // The operator window with the 3-slide song live at its first slide, focus on nothing.
+    QQuickWindow *liveOperatorWindow()
+    {
+        if (!m_songs->createFromPaste("Amazing Grace", kLyrics))
+            qFatal("couldn't create the test song");
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        m_songs->goLive(0);
+        return window;
+    }
+
+    QQuickWindow *loadOperatorWindow()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        if (!window || !QTest::qWaitForWindowExposed(window))
+            qFatal("operator window didn't open");
+        return window;
+    }
+
+    static QQuickItem *item(QQuickWindow *window, const QString &name)
+    {
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *found = findItem(window->contentItem(), name))
+                return found;
+            QTest::qWait(20);
+        }
+        qFatal("no item %s", qPrintable(name));
+    }
+
+    static QQuickItem *tile(QQuickWindow *window, int index)
+    {
+        // The grid creates its tiles after the model changes. Delegates have no QObject
+        // parent, so search the visual item tree rather than findChild.
+        const QString name = QStringLiteral("slideTile%1").arg(index);
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *found = findItem(window->contentItem(), name))
+                return found;
+            QTest::qWait(20);
+        }
+        return nullptr;
+    }
+
+    static QQuickItem *findItem(QQuickItem *item, const QString &name)
+    {
+        if (item->objectName() == name)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findItem(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
+    static void click(QQuickWindow *window, QQuickItem *item)
+    {
+        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
+    }
+
+    QTemporaryDir m_dir;
+    int m_libraries = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    visualis::LiveState *m_live = nullptr;
+    ServiceList *m_services = nullptr;
+};

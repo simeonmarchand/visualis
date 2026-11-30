@@ -152,7 +152,7 @@ void ServiceList::libraryChanged()
     emit servicesChanged();
     // Back to the service the operator had open last time.
     if (!library || !openService(library->setting(kLastServiceSetting))) {
-        emit serviceChanged();
+        announceService();
         emit selectionChanged();
     }
 }
@@ -263,7 +263,7 @@ bool ServiceList::removeService(const QString &serviceId)
     m_inGrid = false;
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
-    emit serviceChanged();
+    announceService();
     emit selectionChanged();
     emit servicesChanged();
     return true;
@@ -793,7 +793,7 @@ void ServiceList::rebuild()
     updateItemProblems();
     if (m_live)
         m_live->setService(m_open ? m_open->id : QUuid(), m_liveItems, m_open ? m_open->defaultBackground : QUuid());
-    emit serviceChanged();
+    announceService();
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
     // still changed.
@@ -926,9 +926,51 @@ QString ServiceList::selectedSongId() const
 
 QVariantList ServiceList::selectedSlides() const
 {
-    if (m_selected < 0 || m_selected >= m_liveItems.size())
+    return slidesFor(m_selected);
+}
+
+QVariantList ServiceList::slidesFor(int index) const
+{
+    if (index < 0 || index >= m_liveItems.size())
         return {};
-    return slideMaps(m_liveItems[m_selected].slides);
+    return slideMaps(m_liveItems[index].slides);
+}
+
+// After serviceChanged's listeners have the new items: another service opened, or an item
+// went, may change which are collapsed.
+void ServiceList::announceService()
+{
+    emit serviceChanged();
+    if (const QStringList ids = collapsed(); ids != m_collapsedShown) {
+        m_collapsedShown = ids;
+        emit collapsedChanged();
+    }
+}
+
+void ServiceList::setCollapsed(const QString &itemId, bool collapsed)
+{
+    const QUuid id = QUuid::fromString(itemId);
+    if (!m_open || id.isNull() || findItem(m_open->items, id) < 0 || m_collapsed.contains(id) == collapsed)
+        return;
+    if (collapsed)
+        m_collapsed.insert(id);
+    else
+        m_collapsed.remove(id);
+    m_collapsedShown = this->collapsed();
+    emit collapsedChanged();
+}
+
+// In service order.
+QStringList ServiceList::collapsed() const
+{
+    QStringList ids;
+    if (m_open) {
+        for (const ServiceItem &item : std::as_const(m_open->items)) {
+            if (m_collapsed.contains(item.id))
+                ids << braceless(item.id);
+        }
+    }
+    return ids;
 }
 
 bool ServiceList::runPreflight(const QString &serviceId)

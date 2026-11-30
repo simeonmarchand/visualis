@@ -54,6 +54,15 @@ qt_add_qml_module(visualis_ui
         qml/SongEditorWindow.qml
         qml/TemplateEditorWindow.qml
         qml/TransitionControls.qml
+        qml/Banners.qml
+        qml/EditView.qml
+        qml/ReflowView.qml
+        qml/RightRail.qml
+        qml/SearchPanel.qml
+        qml/ShowView.qml
+        qml/Sidebar.qml
+        qml/ThemeView.qml
+        qml/Toolbar.qml
     SOURCES
         output/outputcontroller.h output/outputcontroller.cpp
         output/platformdisplay.h
@@ -75,6 +84,8 @@ qt_add_qml_module(visualis_ui
         library/medialibrary.h
         library/mediapreflight.cpp
         library/mediapreflight.h
+        library/servicegridmodel.cpp
+        library/servicegridmodel.h
         library/songlibrary.h library/songlibrary.cpp
         library/songeditor.h library/songeditor.cpp
         library/servicelist.h library/servicelist.cpp
