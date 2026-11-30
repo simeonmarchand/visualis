@@ -78,9 +78,12 @@ void TemplateEditor::follow()
         load(builtInLyricsTemplate());
     } else if (!m_pending) {   // an edit waiting here wins over the copy just read
         const QString regionId = m_regionId;
+        const QString name = m_tmpl.name;
         m_tmpl = *it;
         m_regionId = m_tmpl.region(regionId) ? regionId : m_tmpl.regions.value(0).id;
         emit templateChanged();
+        if (m_tmpl.name != name)
+            emit nameChanged();
     }
 }
 
@@ -89,6 +92,7 @@ void TemplateEditor::load(const Template &tmpl)
     m_tmpl = tmpl;
     m_regionId = m_tmpl.regions.value(0).id;
     emit templateChanged();
+    emit nameChanged();
 }
 
 void TemplateEditor::setProblems(const QStringList &warnings, const QString &error)
@@ -331,13 +335,18 @@ QString TemplateEditor::duplicate()
 
 void TemplateEditor::rename(const QString &name)
 {
-    if (!requireEditable() || name.trimmed().isEmpty() || name.trimmed() == m_tmpl.name)
+    if (!requireEditable() || name.trimmed().isEmpty() || name.trimmed() == m_tmpl.name) {
+        emit nameChanged();   // the field shows the name kept
         return;
+    }
     // Style edits first, so a name that's refused doesn't take them with it.
     const bool saved = flush();
-    if (!saved && !m_pending)
+    if (!saved && !m_pending) {
+        emit nameChanged();
         return;   // refused, and back to what's stored
+    }
     m_tmpl.name = name.trimmed();
+    emit nameChanged();
     if (saved)
         commit();
     else

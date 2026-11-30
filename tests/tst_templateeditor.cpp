@@ -735,6 +735,73 @@ private slots:
         const Template saved = m_templates->templates().value(QUuid::fromString(ours));
         QCOMPARE(saved.name, QStringLiteral("Ours Christmas"));
         QCOMPARE(saved.regions.value(0).style.color, QStringLiteral("#ffcc00"));
+        // Out of the field, so the next key doesn't rename the template just picked.
+        QVERIFY(!name->hasActiveFocus());
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Other"));
+    }
+
+    // New and Duplicate save a name still being typed before they move to the new template.
+    void duplicatingSavesTheNameBeingTyped()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *duplicate = window->findChild<QQuickItem *>("duplicateTemplateButton");
+        auto *create = window->findChild<QQuickItem *>("newTemplateButton");
+        QVERIFY(editor && name && duplicate && create);
+        const QString ours = editor->create("Ours");
+        const auto typeAfterTheName = [&](const QString &suffix) {
+            name->forceActiveFocus();
+            QTRY_VERIFY(name->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_End);
+            for (const QChar c : suffix)
+                QTest::keyClick(window, c.toLatin1());
+        };
+        const auto clickOn = [&](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+
+        typeAfterTheName(" Christmas");
+        clickOn(duplicate);
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(ours)).name, QStringLiteral("Ours Christmas"));
+        QCOMPARE(editor->name(), QStringLiteral("Ours Christmas copy"));
+        QVERIFY(!name->hasActiveFocus());
+
+        const QString copy = editor->templateId();
+        typeAfterTheName(" Eve");
+        clickOn(create);
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(copy)).name, QStringLiteral("Ours Christmas copy Eve"));
+        QVERIFY(!name->hasActiveFocus());
+    }
+
+    // An edit made while the name is being typed (a drag, a colour, the save that follows)
+    // doesn't put the old name back in the field.
+    void editingTheStyleKeepsTheNameBeingTyped()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = window->findChild<QQuickItem *>("templateName");
+        QVERIFY(editor && name);
+        const QString id = editor->create("Ours");
+        name->forceActiveFocus();
+        QTRY_VERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        for (const QChar c : QStringLiteral(" Christmas"))
+            QTest::keyClick(window, c.toLatin1());
+
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).name, QStringLiteral("Ours Christmas"));
     }
 
     // Stage templates are listed under their own heading but can't be edited here yet (#161).

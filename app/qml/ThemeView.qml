@@ -25,10 +25,16 @@ Item {
         editor.flush()
     }
 
-    // Another template, once this one's edits are saved; a busy library keeps this one
-    // selected with its edits (TemplateEditor::select).
-    function pick(templateId: string) {
+    // Before moving to another template: out of the name field, so the next key doesn't rename
+    // that one (the list and its buttons don't take focus), and this one's edits saved.
+    function leaveTemplate() {
+        view.forceActiveFocus()
         commitPending()
+    }
+
+    // A busy library keeps this template selected with its edits (TemplateEditor::select).
+    function pick(templateId: string) {
+        leaveTemplate()
         editor.templateId = templateId
     }
 
@@ -116,13 +122,19 @@ Item {
                         objectName: "newTemplateButton"
                         iconName: "plus"
                         tooltipText: "New template"
-                        onClicked: editor.create("New template")
+                        onClicked: {
+                            view.leaveTemplate()
+                            editor.create("New template")
+                        }
                     }
                     VIconButton {
                         objectName: "duplicateTemplateButton"
                         iconName: "copy"
                         tooltipText: "Duplicate"
-                        onClicked: editor.duplicate()
+                        onClicked: {
+                            view.leaveTemplate()
+                            editor.duplicate()
+                        }
                     }
                     VIconButton {
                         objectName: "deleteTemplateButton"
