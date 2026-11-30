@@ -1359,6 +1359,100 @@ private slots:
         QCOMPARE(m_services->items().size(), 2);
     }
 
+    // #130 round 3: activating ServiceMenu items via real mouse clicks (not direct triggered
+    // emission) exercises Qt Quick Controls' press/release activation and menu dismissal for
+    // immediate mutations, submenu actions, and dialog-opening actions.
+    void clickingServiceMenuItemsActivatesAndDismisses()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha"});
+        const QString sunrise = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Unlinked Song"});
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addMedia(easter, sunrise, "Sunrise", -1));
+        QVERIFY(m_services->setItemTemplate(easter, itemId(1), tid));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto clickQuickItem = [](QQuickItem *target) -> bool {
+            if (!target || !target->window() || target->width() <= 0 || target->height() <= 0)
+                return false;
+            const QPoint pt = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
+            QTest::mouseClick(target->window(), Qt::LeftButton, {}, pt);
+            return true;
+        };
+
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        auto *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
+        auto *templateOwn = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemTemplateOwn"));
+        auto *itemBackground = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemBackground"));
+        auto *removeItem = qobject_cast<QQuickItem *>(window->findChild<QObject *>("removeServiceItem"));
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        auto *resolveLeaveBlank = qobject_cast<QQuickItem *>(window->findChild<QObject *>("resolveLeaveBlank"));
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(itemMenu && templateMenu && templateOwn && itemBackground && removeItem);
+        QVERIFY(resolveMenu && resolveLeaveBlank && picker);
+
+        // 1. Immediate mutation via real right-click -> click in resolveMenu ("Leave as a blank slide").
+        QQuickItem *row0 = item(window, "serviceItem0");
+        QVERIFY(row0);
+        const QPoint row0Centre = row0->mapToScene(QPointF(row0->width() / 2, row0->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::RightButton, {}, row0Centre);
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QTRY_VERIFY(resolveLeaveBlank->window() && resolveLeaveBlank->width() > 0 && resolveLeaveBlank->height() > 0);
+        QVERIFY(clickQuickItem(resolveLeaveBlank));
+        QTRY_VERIFY(!resolveMenu->property("visible").toBool());
+        QTRY_COMPARE(item(0)["kind"].toString(), QStringLiteral("text"));
+
+        // 2. Dialog-opening action via real right-click -> click in itemMenu ("Background…").
+        QQuickItem *row1 = item(window, "serviceItem1");
+        QVERIFY(row1);
+        const QPoint row1Centre = row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::RightButton, {}, row1Centre);
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QTRY_VERIFY(itemBackground->window() && itemBackground->width() > 0 && itemBackground->height() > 0);
+        QVERIFY(clickQuickItem(itemBackground));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, sunrise)));
+        QCOMPARE(item(1)["backgroundId"].toString(), sunrise);
+
+        // 3. Submenu action via real right-click -> click "Template" -> click "The song's own".
+        row1 = item(window, "serviceItem1");
+        QVERIFY(row1);
+        QTest::mouseClick(window, Qt::RightButton, {}, row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint());
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QQuickItem *submenuEntry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, submenuEntry), Q_ARG(int, 0)));
+        QVERIFY(submenuEntry);
+        QTRY_VERIFY(submenuEntry->window() && submenuEntry->width() > 0 && submenuEntry->height() > 0);
+        QVERIFY(clickQuickItem(submenuEntry));
+        QTRY_VERIFY(templateMenu->property("visible").toBool());
+        QTRY_VERIFY(templateOwn->window() && templateOwn->width() > 0 && templateOwn->height() > 0);
+        QVERIFY(clickQuickItem(templateOwn));
+        QTRY_VERIFY(!templateMenu->property("visible").toBool());
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(item(1)["templateId"].toString(), QString());
+
+        // 4. Immediate destructive mutation via real right-click -> click ("Remove from service").
+        QQuickItem *row2 = item(window, "serviceItem2");
+        QVERIFY(row2);
+        QTest::mouseClick(window, Qt::RightButton, {}, row2->mapToScene(QPointF(row2->width() / 2, row2->height() / 2)).toPoint());
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QTRY_VERIFY(removeItem->window() && removeItem->width() > 0 && removeItem->height() > 0);
+        QVERIFY(clickQuickItem(removeItem));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(m_services->items().size(), 2);
+    }
+
     // An edit reloads the list another program shortened: the selection follows its item by id.
     void theSelectionFollowsItsItemThroughAnotherProgramsChanges()
     {
