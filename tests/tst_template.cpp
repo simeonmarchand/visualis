@@ -206,7 +206,8 @@ private slots:
         QCOMPARE(out[0]["color"].toString(), QStringLiteral("#000000"));
 
         TemplateStore store(*m_library);
-        QVERIFY2(store.save(*r.tmpl).ok, qPrintable(store.save(*r.tmpl).error));
+        const TemplateStore::Result saved = store.save(*r.tmpl);
+        QVERIFY2(saved.ok, qPrintable(saved.error));
         QStringList warnings;
         const std::optional<Template> loaded = store.load(r.tmpl->id, &warnings);
         QVERIFY(loaded);
