@@ -30,50 +30,52 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
-    // Headers and results in one list, for the keys to walk: {group, label, count} for a
-    // header, {group, index, data} for a result.
+    readonly property var groups: [
+        { group: "songs", label: "Songs", list: GlobalSearch.songs },
+        { group: "media", label: "Media", list: GlobalSearch.media },
+        { group: "services", label: "Services", list: GlobalSearch.services },
+        { group: "items", label: "Items", list: GlobalSearch.items }
+    ]
+
+    // Every result, group by group: {group, index, data}. The list's sections draw the
+    // group headers.
     readonly property var rows: {
-        const groups = [
-            { group: "songs", label: "Songs", list: GlobalSearch.songs },
-            { group: "media", label: "Media", list: GlobalSearch.media },
-            { group: "services", label: "Services", list: GlobalSearch.services },
-            { group: "items", label: "Items", list: GlobalSearch.items }
-        ]
         const out = []
-        for (const g of groups) {
-            if (g.list.length === 0)
-                continue
-            const total = GlobalSearch.totals[g.group] ?? g.list.length
-            out.push({ group: g.group, label: g.label,
-                       count: total > g.list.length ? g.list.length + " of " + total : "" })
+        for (const g of groups)
             g.list.forEach((data, index) => out.push({ group: g.group, index: index, data: data }))
-        }
         return out
     }
 
     // The highlighted result: the first after each search, then where Down and Up move it.
     property int current: -1
-    onRowsChanged: current = step(-1, 1)
-
-    // The next result row from `from` in direction `by` (skipping headers), or `from`.
-    function step(from: int, by: int): int {
-        for (let i = from + by; i >= 0 && i < rows.length; i += by) {
-            if (rows[i].label === undefined)
-                return i
-        }
-        return from
-    }
+    onRowsChanged: current = rows.length > 0 ? 0 : -1
 
     function move(by: int) {
-        current = step(current, by)
+        current = Math.max(0, Math.min(rows.length - 1, current + by))
         list.positionViewAtIndex(current, ListView.Contain)
     }
 
-    // Return: the default action on the highlighted result, for the query as typed now.
+    // Return: the default action on the highlighted result, for the query as typed now. If
+    // the search brings new results, the same result is opened if it's still there.
     function activateCurrent() {
+        const highlighted = rows[current]
         GlobalSearch.searchNow()
-        if (current >= 0)
-            openResult(rows[current])
+        const again = highlighted ? rows.findIndex(r => r.group === highlighted.group
+                                                        && sameResult(r.data, highlighted.data)) : -1
+        const row = rows[again >= 0 ? again : current]
+        if (row)
+            openResult(row)
+    }
+
+    function sameResult(a: var, b: var): bool {
+        return a.itemId !== undefined ? a.itemId === b.itemId : a.id === b.id
+    }
+
+    // "50 of 132" for a group the cap cut short, else empty.
+    function countOf(group: string): string {
+        const shown = groups.find(g => g.group === group).list.length
+        const total = GlobalSearch.totals[group] ?? shown
+        return total > shown ? shown + " of " + total : ""
     }
 
     // Opens a result without taking it live: a song in Edit, a service as the sidebar opens
@@ -215,44 +217,43 @@ Popup {
             text: "No matches"
         }
 
+        section.property: "group"
+        section.delegate: RowLayout {
+            id: header
+            required property string section
+            objectName: "searchGroup_" + section
+            width: ListView.view.width
+            implicitHeight: 24
+
+            Text {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.sm
+                text: panel.groups.find(g => g.group === header.section).label
+                font: Theme.fontSection
+                color: Theme.textSecondary
+            }
+            Text {
+                objectName: "searchCount_" + header.section
+                Layout.rightMargin: Theme.sm
+                text: panel.countOf(header.section)
+                font: Theme.fontCaption
+                color: Theme.textTertiary
+            }
+        }
+
         delegate: Item {
             id: row
             required property var modelData
             required property int index
-            readonly property bool isHeader: modelData.label !== undefined
             readonly property string objectPrefix: ({ songs: "searchSong", media: "searchMedia",
                                                       services: "searchService", items: "searchItem" })[modelData.group]
 
             width: ListView.view.width
-            implicitHeight: isHeader ? header.implicitHeight : result.implicitHeight
-
-            RowLayout {
-                id: header
-                visible: row.isHeader
-                objectName: row.isHeader ? "searchGroup_" + row.modelData.group : ""
-                anchors.fill: parent
-                anchors.leftMargin: Theme.sm
-                anchors.rightMargin: Theme.sm
-                implicitHeight: 24
-
-                Text {
-                    Layout.fillWidth: true
-                    text: row.modelData.label ?? ""
-                    font: Theme.fontSection
-                    color: Theme.textSecondary
-                }
-                Text {
-                    objectName: row.isHeader ? "searchCount_" + row.modelData.group : ""
-                    text: row.modelData.count ?? ""
-                    font: Theme.fontCaption
-                    color: Theme.textTertiary
-                }
-            }
+            implicitHeight: result.implicitHeight
 
             AbstractButton {
                 id: result
-                visible: !row.isHeader
-                objectName: row.isHeader ? "" : row.objectPrefix + row.modelData.index
+                objectName: row.objectPrefix + row.modelData.index
                 anchors.fill: parent
                 implicitHeight: resultRow.implicitHeight + Theme.xs * 2
                 focusPolicy: Qt.NoFocus
@@ -272,7 +273,7 @@ Popup {
 
                     VIcon {
                         Layout.leftMargin: Theme.xs
-                        name: row.isHeader ? "" : panel.iconFor(row.modelData)
+                        name: panel.iconFor(row.modelData)
                         size: 14
                         color: Theme.textSecondary
                     }
@@ -283,7 +284,7 @@ Popup {
 
                         Text {
                             Layout.fillWidth: true
-                            text: row.isHeader ? "" : panel.titleOf(row.modelData)
+                            text: panel.titleOf(row.modelData)
                             font: Theme.fontBody
                             color: Theme.textPrimary
                             elide: Text.ElideRight
@@ -292,7 +293,7 @@ Popup {
                             objectName: "searchSnippet"
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: row.isHeader ? "" : panel.detailOf(row.modelData) ?? ""
+                            text: panel.detailOf(row.modelData) ?? ""
                             font: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
@@ -315,7 +316,7 @@ Popup {
                     VIconButton {
                         objectName: "searchShow"
                         visible: row.modelData.group === "songs" || row.modelData.group === "items"
-                        enabled: !row.isHeader && panel.canShow(row.modelData)
+                        enabled: panel.canShow(row.modelData)
                         iconName: "play"
                         iconSize: 14
                         implicitWidth: 22

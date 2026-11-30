@@ -103,7 +103,8 @@ private slots:
 
         field->setProperty("text", "hymn");
         QTRY_COMPARE(item(window, "searchCount_songs")->property("text").toString(), QStringLiteral("50 of 55"));
-        QVERIFY(!findItem(window->contentItem(), "searchGroup_media"));
+        QQuickItem *media = findItem(window->contentItem(), "searchGroup_media");   // may be pooled
+        QVERIFY(!media || !media->isVisible());
 
         field->setProperty("text", "nothing like this");
         QTRY_VERIFY(item(window, "searchEmpty")->isVisible());
@@ -124,6 +125,22 @@ private slots:
         QCOMPARE(window->findChild<SongEditor *>()->songId(), grace);
         QVERIFY(!field->hasActiveFocus());
         QVERIFY(!m_live->hasSlide());
+    }
+
+    // Return before the typing pause is over searches first; the highlighted result is the
+    // one opened if the new search still has it.
+    void returnOpensTheHighlightedResultAfterSearchingAgain()
+    {
+        const QStringList ids = makeSongs({"Hymn One", "Hymn Two", "Psalm Two"});
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = searchFor(window, "o");
+        item(window, "searchSong2");
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);   // Psalm Two
+        field->setProperty("text", "two");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_search->songs().size(), 2);
+        QCOMPARE(window->findChild<SongEditor *>()->songId(), ids[2]);
     }
 
     // Down moves to the next result; Return on an item opens its service and selects it.
