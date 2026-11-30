@@ -6,7 +6,7 @@ These are the live checks that need the church's presentation Mac, projector, st
 
 - [ ] **Check the Mac.** Apple menu > About This Mac must show an Apple chip (M1 or later) and macOS 14.4 or later. This build doesn't run on an Intel Mac or on older macOS. If that's what's there, stop and say so on #136.
 - [ ] **Get a church Planning Center token (#6).** Switch to the church's organization in Planning Center and create a Personal Access Token (it has an Application ID and a Secret). Put it in `~/.config/visualis/pco.env` on the dev Mac. Then run `spikes/planning-center/dump_plan.py` and `spikes/propresenter/match.py` at home, since neither needs the church Mac. Update the P3 README from what they show.
-- [ ] **Build the kit:** `./scripts/package-mac.sh --with-spike`. It writes `build/package/Visualis-<version>-<commit>-macos-arm64.zip`, which holds the app, the P1 spike with its scripts and generated test clips, and this checklist. Copy it to a USB stick or AirDrop it.
+- [ ] **Build the kit:** `./scripts/package-mac.sh --with-spike`. It runs the tests first, then writes `build/package/Visualis-<version>-<commit>-macos-arm64.zip`, which holds the app, the P1 spike with `run.sh` and generated test clips, and this checklist. Copy it to a USB stick or AirDrop it.
 - [ ] Bring a phone that films slow motion (240 fps), the church's clicker, and a stage cable you can unplug. Allow about 4 hours if you want both 2-hour runs.
 - [ ] Find a time when a planner can reorder next Sunday's plan in Planning Center while you watch (section B).
 
@@ -41,20 +41,21 @@ This needs the church token from "Before you go", and the church's ProPresenter 
 
 ## C. Display hardware with the P1 spike (#1, about 30 minutes)
 
-In Terminal, `cd` into the kit's `p1-spike` folder. Each script writes its logs to `spike-logs/` there.
+Quit Visualis first. In Terminal, `cd` into the kit's `p1-spike` folder. `run.sh` puts the spike's outputs on the real projector and stage screen, and writes its logs to `spike-logs/`.
 
-- [ ] **Display identity and a real unplug.** Run `./scripts/run-hotplug-test.sh`. While it runs, unplug the stage cable and plug it back in, and note what the projector shows. Afterwards, copy the `display present:` lines from `spike-logs/hotplug-*/events.log`. They're what Qt reports as each real display's identity.
-- [ ] **Sleep and wake.** Run `./scripts/run-sleep-test.sh system`. After about 15 s, press a key to wake the Mac.
-- [ ] **Phone checks**, during any of these runs: visible dropped frames, whether the video holds at its loop point, and cue-to-photon time.
+- [ ] **Pick the displays.** Run `./run.sh setup`. In the spike's operator window, under Displays, choose the projector for audience and the stage screen for stage, then quit it (Cmd-Q). It prints the `display present:` lines, which are what Qt reports as each real display's identity. Copy them into your notes.
+- [ ] **Stage cable.** Start a 10-minute run with `./run.sh 1080p30-h264.mp4 600`. While it runs, unplug the stage cable, wait 10 s, and plug it back in. Note what the projector shows meanwhile, and how long the stage takes to come back.
+- [ ] **Sleep and wake.** In another 10-minute run, choose Apple menu > Sleep. Wake the Mac after about 15 s. The video and lyrics come back on both screens.
+- [ ] **Phone checks**, during any run: visible dropped frames, whether the video holds at its loop point, and cue-to-photon time.
 
 ## D. Long runs (#1, 2 hours each)
 
 Keep the machine quiet: quit every other app. Wi-Fi can stay on.
 
-- [ ] `./scripts/run-bench.sh media/1080p30-h264.mp4 7200 --backend darwin`
-- [ ] `./scripts/run-bench.sh media/4k30-hevc.mp4 7200 --backend darwin`
+- [ ] `./run.sh 1080p30-h264.mp4 7200`
+- [ ] `./run.sh 4k30-hevc.mp4 7200`
 
-Each prints a summary when it ends. Any video freeze or dropped frame fails the run.
+Each run ends with a summary of dropped frames and stalls. Without the developer tools there's no `python3`, and it tells you to summarize the logs at home instead. Any video freeze or visible drop fails the run.
 
 ## E. If there's time
 
