@@ -144,7 +144,60 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // A header item folds the items under it, up to the next header. The state is
+    // ServiceList's (#155), so Show and the sidebar fold together; rows keep their item's index.
+    void collapsingAHeaderHidesItsItemsUntilTheNextHeader()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));   // item 5
+        const QString offering = m_services->items()[2].toMap()["id"].toString();
+
+        click(window, item(window, "itemCollapse2"));
+        QCOMPARE(m_services->collapsed(), QStringList{offering});
+        QTRY_VERIFY(!shown(window, "serviceItem3") && !shown(window, "serviceItem4"));
+        QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem5"));
+
+        click(window, item(window, "serviceItem5"));
+        QCOMPARE(m_services->selectedIndex(), 5);
+
+        m_services->setCollapsed(offering, false);
+        QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
+    }
+
+    // Rows and items differ once a section folds: a drag moves the item it started on to
+    // where the row it ended on is.
+    void draggingPastAFoldedSectionMovesTheRightItem()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));   // item 5
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        QQuickItem *from = item(window, "serviceItem5");
+        QQuickItem *onto = item(window, "serviceItem0");
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+
+        QStringList titles;
+        for (const QVariant &i : m_services->items())
+            titles << i.toMap()["title"].toString();
+        QCOMPARE(titles, (QStringList{"Sending", "Song 1", "Song 2", "Offering", "Song 3", "Song 4"}));
+    }
+
 private:
+    // Whether the service list shows a row named `name` now.
+    static bool shown(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *row = findItem(window->contentItem(), name);
+        return row && row->isVisible();
+    }
+
     static void rightClick(QQuickWindow *window, QQuickItem *item)
     {
         const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));

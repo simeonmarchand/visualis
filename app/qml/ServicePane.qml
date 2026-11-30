@@ -21,9 +21,47 @@ ColumnLayout {
         return i >= 0 && i < items.length && items[i].songPlaceholder ? items[i] : null
     }
     readonly property int rowHeight: 30
+    // The sidebar's filter (#157): items whose title has it, with their headers.
+    property string itemFilter: ""
+    // What the list shows, each a ServiceList.items entry plus `itemIndex`, its index there:
+    // every item but those a collapsed header folds (up to the next header); while filtering,
+    // the matching items and their headers, folded or not.
+    readonly property var rows: {
+        const items = ServiceList.items
+        const collapsed = ServiceList.collapsed
+        const filter = pane.itemFilter.trim().toLowerCase()
+        const shown = []
+        const show = i => shown.push(Object.assign({}, items[i], {itemIndex: i}))
+        let header = -1
+        let headerShown = false
+        let folded = false
+        for (let i = 0; i < items.length; ++i) {
+            const matches = filter === "" || items[i].title.toLowerCase().includes(filter)
+            if (items[i].kind === "header") {
+                header = i
+                folded = collapsed.includes(items[i].id)
+                headerShown = matches
+                if (matches)
+                    show(i)
+            } else if (filter === "" ? !folded : matches) {
+                if (header >= 0 && !headerShown) {
+                    show(header)
+                    headerShown = true
+                }
+                show(i)
+            }
+        }
+        return shown
+    }
+    // Rows of the list, not item indexes.
     property int dragFrom: -1
     property int dropAt: -1
-    property int mediaDropAt: -1   // where dragged media will go in, between rows
+    property int mediaDropAt: -1   // the row dragged media will go in before
+
+    // The item index a drop before list row `row` goes in at; past the last row, the end.
+    function itemIndexAt(row: int): int {
+        return row < pane.rows.length ? pane.rows[row].itemIndex : ServiceList.items.length
+    }
 
     function iconForKind(kind: string): string {
         switch (kind) {
@@ -132,18 +170,20 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        model: ServiceList.items
+        model: pane.rows
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
         delegate: Item {
             id: row
             required property var modelData
-            required property int index
+            required property int index   // the list row
+            readonly property int itemIndex: modelData.itemIndex
             readonly property bool isHeader: modelData.kind === "header"
+            readonly property bool isCollapsed: isHeader && ServiceList.collapsed.includes(modelData.id)
             readonly property bool isLive: modelData.id === LiveState.itemId
-            readonly property bool isSelected: index === ServiceList.selectedIndex
-            objectName: "serviceItem" + index
+            readonly property bool isSelected: itemIndex === ServiceList.selectedIndex
+            objectName: "serviceItem" + itemIndex
             width: list.width
             height: pane.rowHeight
             opacity: pane.dragFrom === index ? 0.45 : 1.0
@@ -200,10 +240,34 @@ ColumnLayout {
                      : (rowHover.hovered ? Theme.textSecondary : Theme.textTertiary)))
             }
 
-            // Direct child of serviceItem<index> (expected by tst_operator's removed-item check).
+            // A header folds the items under it (#157); Show folds with it.
+            Item {
+                id: collapseToggle
+                objectName: "itemCollapse" + row.itemIndex
+                visible: row.isHeader
+                anchors.left: rowBg.left
+                anchors.leftMargin: Theme.xs + 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 18
+                height: 18
+                z: 1   // over the row's MouseArea, so a click reaches it
+
+                VIcon {
+                    anchors.centerIn: parent
+                    name: row.isCollapsed ? "chevron-right" : "chevron-down"
+                    size: 13
+                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textTertiary
+                }
+                HoverHandler { id: collapseHover }
+                TapHandler {
+                    onTapped: ServiceList.setCollapsed(row.modelData.id, !row.isCollapsed)
+                }
+            }
+
+            // Direct child of serviceItem<itemIndex> (expected by tst_operator's removed-item check).
             Label {
-                anchors.left: row.isHeader ? rowBg.left : kindIcon.right
-                anchors.leftMargin: row.isHeader ? Theme.sm + 2 : Theme.xs + 3
+                anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
+                anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
                 anchors.right: warning.visible ? warning.left : rowBg.right
                 anchors.rightMargin: Theme.sm
                 anchors.verticalCenter: parent.verticalCenter
@@ -228,7 +292,7 @@ ColumnLayout {
             // the preflight found its media missing or damaged (#100); click it to fix that.
             Rectangle {
                 id: warning
-                objectName: "itemWarning" + row.index
+                objectName: "itemWarning" + row.itemIndex
                 readonly property bool media: row.modelData.mediaWarnings !== ""
                 readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
                                                       .filter(w => w !== "").join("\n")
@@ -252,7 +316,7 @@ ColumnLayout {
                 HoverHandler { id: warningHover }
                 TapHandler {
                     onTapped: {
-                        ServiceList.select(row.index)
+                        ServiceList.select(row.itemIndex)
                         itemMenu.popup()
                     }
                 }
@@ -281,11 +345,11 @@ ColumnLayout {
                 }
                 onReleased: mouse => {
                     if (pane.dragFrom >= 0) {
-                        ServiceList.moveItem(pane.dragFrom, pane.dropAt)
+                        ServiceList.moveItem(pane.rows[pane.dragFrom].itemIndex, pane.rows[pane.dropAt].itemIndex)
                         pane.dragFrom = -1
                         pane.dropAt = -1
                     } else {
-                        ServiceList.select(row.index)
+                        ServiceList.select(row.itemIndex)
                         if (mouse.button === Qt.RightButton)
                             (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
@@ -368,7 +432,7 @@ ColumnLayout {
             onDropped: drop => {
                 const media = drop.source as MediaDrag
                 if (media)
-                    ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, rowAt(drop.y))
+                    ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, pane.itemIndexAt(rowAt(drop.y)))
                 pane.mediaDropAt = -1
                 drop.accept()
             }
