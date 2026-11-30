@@ -124,6 +124,7 @@ void ServiceList::libraryChanged()
     closePreflight();
     m_open.reset();
     m_liveItems.clear();
+    m_problems.clear();
     m_selected = -1;
     m_inGrid = false;
     Library *library = m_songs ? m_songs->library() : nullptr;
@@ -215,6 +216,7 @@ bool ServiceList::removeService(const QString &serviceId)
         return false;
     m_open.reset();
     m_liveItems.clear();
+    m_problems.clear();
     closePreflight();
     m_selected = -1;
     m_inGrid = false;
@@ -432,6 +434,10 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
     const QUuid asset = QUuid::fromString(assetId);
     if (itemUuid.isNull() || asset.isNull())
         return false;
+    if (!m_problems.value(itemUuid).canRelink) {
+        setReport(tr("Nothing was changed: that item has no missing media of its own."));
+        return false;
+    }
     return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
@@ -453,6 +459,10 @@ bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &it
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
+    if (!m_problems.value(itemUuid).canRelink) {
+        setReport(tr("Nothing was changed: that item has no missing media of its own."));
+        return false;
+    }
     return applyToOpenItem(
         itemUuid,
         [](Service &s, qsizetype i) {
@@ -647,11 +657,11 @@ QList<QUuid> ServiceList::serviceAssets() const
 
 bool ServiceList::updateItemProblems()
 {
-    QList<ItemPreflight> problems;
+    QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
-        problems << (m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{});
+        problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
     const bool changed = problems != m_problems;
-    m_problems = problems;
+    m_problems = std::move(problems);
     return changed;
 }
 
@@ -787,12 +797,13 @@ QVariantList ServiceList::items() const
         return list;
     for (int i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &it = m_open->items[i];
+        const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
-                                {"mediaWarnings", m_problems.value(i).problems.join('\n')},
-                                {"canRelink", m_problems.value(i).canRelink},
+                                {"mediaWarnings", problem.problems.join('\n')},
+                                {"canRelink", problem.canRelink},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},

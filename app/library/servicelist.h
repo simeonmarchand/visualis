@@ -204,7 +204,7 @@ private:
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged
     QList<QVariantList> m_suggestions;       // one per item of m_open
-    QList<visualis::ItemPreflight> m_problems;   // one per item of m_open, as the preflight last found
+    QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet

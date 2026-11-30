@@ -1281,13 +1281,21 @@ private slots:
         QCOMPARE(store.load(QUuid::fromString(easter))->items[0].kind, ServiceItem::Kind::Placeholder);
         QCOMPARE(m_songs->selectedTitle(), QStringLiteral("Pasted Song"));   // lyrics were still saved
 
-        // 2. Same service, item moved and selection moved to another item: menu closes,
-        // display stays bound to the snapshot, and a stale action targets the moved item by id.
+        // 2. Same service, item updated while menu is open refreshes its checkmark for that
+        // item id; then item moved and selection moved to another item: menu closes, display
+        // stays bound to the snapshot, and a stale action targets the moved item by id.
         QVERIFY(m_services->openService(easter));
         m_services->select(2);   // easterSong (has custom template, canHaveBackground == true)
         QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QVERIFY(itemBackground->property("enabled").toBool());
+        QVERIFY(!templateOwn->property("checked").toBool());
+
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, ""));
+        QVERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(templateOwn->property("checked").toBool());
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, tid));
+        QVERIFY(itemMenu->property("visible").toBool());
         QVERIFY(!templateOwn->property("checked").toBool());
 
         QVERIFY(m_services->moveItem(2, 3));   // easterSong moves from 2 -> 3, media moves to 2
