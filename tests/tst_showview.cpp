@@ -1,5 +1,10 @@
 #include "operatorharness.h"
 
+#include "library/medialibrary.h"
+#include "library/songeditor.h"
+#include "live/recovery.h"
+
+#include <QImage>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -24,11 +29,12 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
         QVERIFY(m_services->addSong(songs[0]));
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->liveServiceIdString(), sunday);
 
         QVERIFY(m_services->createService("Evening"));
         QCOMPARE(m_live->liveServiceIdString(), sunday);   // Sunday's song is still on screen
+        QCOMPARE(m_live->serviceIdString(), sunday);
         QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_live->liveServiceIdString(), sunday);
         QCOMPARE(m_live->itemIndex(), 0);
@@ -81,7 +87,7 @@ private slots:
     void nextCrossesItemBoundaries()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        QTRY_VERIFY(serviceTile(window, 0, 0)->property("isNext").toBool());   // Next starts the service
+        QVERIFY(!serviceTile(window, 0, 0)->property("isNext").toBool());   // viewing alone doesn't arm Next
         click(window, serviceTile(window, 1, 2));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0)->property("isNext").toBool());   // Song 3, past Offering
@@ -140,18 +146,18 @@ private slots:
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        QVERIFY(m_live->goToItem(11, 5));
+        QVERIFY(m_services->goLive(11, 5));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
 
         QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, 1500)));
         QTRY_VERIFY(!grid->property("moving").toBool());
         const qreal scrolled = grid->property("contentY").toReal();
-        QVERIFY(m_live->goToItem(0, 0));
+        QVERIFY(m_services->goLive(0, 0));
         QTest::qWait(100);
         QCOMPARE(grid->property("contentY").toReal(), scrolled);   // left where the operator put it
 
         grid->setProperty("scrollHold", 0);
-        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(m_services->goLive(0, 1));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_1")));
     }
 
@@ -185,7 +191,7 @@ private slots:
     {
         QQuickWindow *window = serviceOperatorWindow();
         QQuickItem *banner = item(window, "liveElsewhere");
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QVERIFY(!banner->isVisible());
 
         QVERIFY(m_services->createService("Evening"));
@@ -194,7 +200,7 @@ private slots:
                  qPrintable(banner->property("text").toString()));
 
         QVERIFY(m_services->addSong(m_songs->selectedId()));
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QTRY_VERIFY(!banner->isVisible());
     }
 
@@ -238,7 +244,7 @@ private slots:
         QQuickWindow *window = longServiceWindow(12, 6);
         const QString sunday = m_services->openId();
         QQuickItem *grid = item(window, "serviceGrid");
-        QVERIFY(m_live->goToItem(11, 5));
+        QVERIFY(m_services->goLive(11, 5));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
 
         QVERIFY(m_services->createService("Evening"));
@@ -254,7 +260,7 @@ private slots:
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        QVERIFY(m_live->goToItem(0, 0));
+        QVERIFY(m_services->goLive(0, 0));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
         m_services->select(7);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
@@ -275,11 +281,291 @@ private slots:
         QVERIFY2(banner->property("text").toString().contains("Live: Song 4"),
                  qPrintable(banner->property("text").toString()));
 
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QTRY_VERIFY(!banner->isVisible());
     }
 
+    // #163: browsing service B while A is live must not change A's outputs, background, or
+    // what Next does. Clicking an item in B takes it live on audience and stage, and Next
+    // then steps through B.
+    void browsingAnotherServiceDoesNotChangeLiveBackgroundOrNext()
+    {
+        QVERIFY(m_songs->createFromPaste("Song 1", "Verse 1\nSunday one a\n\nSunday one b\n\nChorus\nSunday one c\n"));
+        const QString song1 = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Song 2", "Verse 1\nSunday two a\n\nSunday two b\n"));
+        const QString song2 = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Song 3", "Verse 1\nEvening three a\n\nEvening three b\n\nChorus\nEvening three c\n"));
+        const QString song3 = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Song 4", "Verse 1\nEvening four a\n\nEvening four b\n"));
+        const QString song4 = m_songs->selectedId();
+        const QString eveningBg = importImage("EveningBg");
+
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        QVERIFY(m_services->addSong(song3));
+        QVERIFY(m_services->addSong(song4));
+        QVERIFY(m_services->setServiceBackground(evening, eveningBg));
+
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addSong(song1));
+        QVERIFY(m_services->addSong(song2));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *audience = window->findChild<QQuickWindow *>("audienceOutput");
+        auto *stage = window->findChild<QQuickWindow *>("stageOutput");
+        QVERIFY(audience && stage);
+        QQuickItem *audienceLyrics = findItem(audience->contentItem(), "audienceLyrics");
+        QVERIFY(audienceLyrics);
+        auto stageText = [&](const QString &source) {
+            QString out;
+            QQuickItem *stageView = stage->contentItem()->childItems().last();
+            QMetaObject::invokeMethod(stageView, "textFor", Q_RETURN_ARG(QString, out), Q_ARG(QString, source));
+            return out;
+        };
+
+        // Take Sunday's Song 1 live by clicking its first slide tile.
+        click(window, serviceTile(window, 0, 0));
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Sunday one a"));
+        QCOMPARE(stageText("current_slide"), QStringLiteral("Sunday one a"));
+        QCOMPARE(stageText("next_slide"), QStringLiteral("Sunday one b"));
+
+        // Browse Evening via the sidebar: UI switches to Evening, nothing live changes.
+        QQuickItem *eveningRow = serviceRow(window, evening);
+        QVERIFY(eveningRow);
+        click(window, eveningRow);
+        QCOMPARE(m_services->openId(), evening);
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->liveServiceIdString(), sunday);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Sunday one a"));
+        QCOMPARE(stageText("current_slide"), QStringLiteral("Sunday one a"));
+
+        QQuickItem *banner = item(window, "liveElsewhere");
+        QTRY_VERIFY(banner->isVisible());
+        QVERIFY2(banner->property("text").toString().contains("Live: Sunday"),
+                 qPrintable(banner->property("text").toString()));
+
+        QQuickItem *eveningTile0 = serviceTile(window, 0, 0);
+        QVERIFY(!eveningTile0->property("isCurrent").toBool());
+        QVERIFY(!eveningTile0->property("isNext").toBool());
+
+        // Advancing within Sunday's Song 1 keeps no background (never picks up Evening's default).
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Sunday one b"));
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->backgroundId(), QString());
+
+        // From Sunday's Song 1's last slide, Next continues into Sunday's Song 2, while Evening stays viewed.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Sunday two a"));
+        QCOMPARE(stageText("current_slide"), QStringLiteral("Sunday two a"));
+        QCOMPARE(m_services->openId(), evening);
+
+        // Previous also steps back within Sunday, not Evening.
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(m_services->openId(), evening);
+
+        // Clicking Evening's first song makes Evening the live service on audience and stage
+        // in one LiveState transition, with its default background, and Next then steps through Evening.
+        QSignalSpy liveChanges(m_live, &LiveState::changed);
+        click(window, serviceTile(window, 0, 0));
+        QCOMPARE(liveChanges.count(), 1);
+        QCOMPARE(m_live->serviceIdString(), evening);
+        QCOMPARE(m_live->liveServiceIdString(), evening);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 3"));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->backgroundId(), eveningBg);
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Evening three a"));
+        QCOMPARE(stageText("current_slide"), QStringLiteral("Evening three a"));
+        QCOMPARE(stageText("next_slide"), QStringLiteral("Evening three b"));
+        QTRY_VERIFY(!banner->isVisible());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(audienceLyrics->property("text").toString(), QStringLiteral("Evening four a"));
+    }
+
+    // #163: pressing Return on a non-slide item (a header) in a viewed service leaves the
+    // live service untouched; pressing Return on a song item takes the viewed service live.
+    void returnOnAHeaderInAViewedServiceDoesNotDisturbWhatsLive()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        QVERIFY(m_services->addHeader(evening, "Worship"));
+        QVERIFY(m_services->addSong(songs[1]));
+
+        QVERIFY(m_services->openService(sunday));
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QVERIFY(m_services->goLive(0, 0));
+        QCOMPARE(m_live->serviceIdString(), sunday);
+
+        QVERIFY(m_services->openService(evening));
+        m_services->select(0);   // "Worship" header
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+
+        m_services->select(1);   // Song 2
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->serviceIdString(), evening);
+        QCOMPARE(m_live->liveServiceIdString(), evening);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+    }
+
+    // #163: editing a song used by the live service updates what's live even while another
+    // service is open for viewing.
+    void editsToTheLiveServicesSongReachLiveWhileViewingAnotherService()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0, 0));
+
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        QVERIFY(m_services->addSong(songs[1]));
+        QCOMPARE(m_services->openId(), evening);
+
+        QQuickWindow *window = loadOperatorWindow();
+        auto *editor = window->findChild<SongEditor *>();
+        QVERIFY(editor);
+        editor->setSongId(songs[0]);
+        editor->applyLyrics(QStringLiteral("Verse 1\nUpdated live lyric\n"));
+        QVERIFY(editor->flush());
+
+        QCOMPARE(m_services->openId(), evening);
+        QCOMPARE(m_live->serviceIdString(), sunday);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
+    }
+
+    // #163: crash recovery restores the live service's item (with Next continuing in that
+    // service) while keeping the service that was being viewed open.
+    void crashRecoveryRestoresTheLiveServiceAndReopensTheViewedOne()
+    {
+        const QString folder = m_dir.filePath(QStringLiteral("recover-%1").arg(++m_libraries));
+        const QString journal = m_dir.filePath(QStringLiteral("recover-%1.json").arg(m_libraries));
+        QString sunday;
+        QString evening;
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            QVERIFY(songs.createFromPaste("Song 1", kLyrics));
+            const QString song1 = songs.selectedId();
+            QVERIFY(songs.createFromPaste("Song 2", kLyrics));
+            const QString song2 = songs.selectedId();
+            QVERIFY(songs.createFromPaste("Song 3", kLyrics));
+            const QString song3 = songs.selectedId();
+
+            LiveState live;
+            Recovery recovery;
+            recovery.start(journal, &live);
+            ServiceList services(&songs, &live);
+
+            QVERIFY(services.createService("Sunday"));
+            sunday = services.openId();
+            QVERIFY(services.addSong(song1));
+            QVERIFY(services.addSong(song2));
+            QVERIFY(services.goLive(0, 1));
+
+            QVERIFY(services.createService("Evening"));
+            evening = services.openId();
+            QVERIFY(services.addSong(song3));
+            QCOMPARE(services.openId(), evening);
+            QCOMPARE(live.serviceIdString(), sunday);
+            // Process dies here without recovery.finish().
+        }
+
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(folder));
+        LiveState live;
+        ServiceList services(&songs, &live);
+        QCOMPARE(services.openId(), evening);   // reopened the viewed service
+
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.syncLiveService();
+
+        QCOMPARE(services.openId(), evening);
+        QCOMPARE(live.serviceIdString(), sunday);
+        QCOMPARE(live.liveServiceIdString(), sunday);
+        QCOMPARE(live.itemIndex(), 0);
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(live.songTitle(), QStringLiteral("Song 1"));
+
+        QVERIFY(live.next());
+        QCOMPARE(live.slideIndex(), 2);
+        QVERIFY(live.next());
+        QCOMPARE(live.itemIndex(), 1);
+        QCOMPARE(live.songTitle(), QStringLiteral("Song 2"));
+        QCOMPARE(services.openId(), evening);
+    }
+
 private:
+    QString importImage(const QString &title)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        const QString file = in.filePath(title + ".png");
+        if (!image.save(file))
+            qFatal("couldn't write the test image");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("the test image didn't import");
+        for (const QVariant &a : media->assets())
+            if (a.toMap().value("name").toString() == title + ".png")
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(title));
+    }
+
+    QQuickItem *serviceRow(QQuickWindow *window, const QString &id) const
+    {
+        const QVariantList services = m_services->services();
+        for (int i = 0; i < services.size(); ++i) {
+            if (services[i].toMap().value("id").toString() == id)
+                return item(window, QStringLiteral("serviceRow%1").arg(i));
+        }
+        return nullptr;
+    }
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.
     static int tileCount(QQuickItem *grid)

@@ -96,12 +96,15 @@ int main(int argc, char *argv[])
     if (auto *recovery = engine.singletonInstance<Recovery *>("Visualis.Ui", "Recovery"); recovery && live) {
         const QString journal = parser.isSet(journalOpt) ? parser.value(journalOpt) : Recovery::defaultJournalPath();
         if (recovery->start(journal, live)) {
-            // The operator sees its slides: the service item it was, else the library's song.
-            if (!live->serviceIdString().isEmpty() && services && services->openId() != live->serviceIdString())
-                services->openService(live->serviceIdString());
-            if (services && live->itemIndex() >= 0)
-                services->select(live->itemIndex());
-            else if (songs && !live->songId().isEmpty())
+            if (services) {
+                // Reload the live service into LiveState without changing the viewed service (#163).
+                services->syncLiveService();
+                if (services->openId().isEmpty() && !live->liveServiceIdString().isEmpty())
+                    services->openService(live->liveServiceIdString());
+                if (services->openId() == live->serviceIdString() && live->itemIndex() >= 0)
+                    services->select(live->itemIndex());
+            }
+            if (songs && live->itemId().isNull() && !live->songId().isEmpty())
                 songs->select(live->songId());
         }
     }
@@ -122,8 +125,17 @@ int main(int argc, char *argv[])
         }
     }
     if (auto *commands = engine.singletonInstance<Commands *>("Visualis.Ui", "Commands")) {
-        for (const QString &c : parser.values(commandOpt))
-            commands->run(c.section('=', 0, 0), c.contains('=') ? QVariant(c.section('=', 1)) : QVariant());
+        for (const QString &c : parser.values(commandOpt)) {
+            const QString name = c.section('=', 0, 0);
+            const QVariant arg = c.contains('=') ? QVariant(c.section('=', 1)) : QVariant();
+            if (name == "goto_item" && services && live && live->serviceId().isNull()) {
+                bool ok = false;
+                if (const int item = arg.toInt(&ok); ok)
+                    services->goLive(item, 0);
+            } else {
+                commands->run(name, arg);
+            }
+        }
     }
     return app.exec();
 }

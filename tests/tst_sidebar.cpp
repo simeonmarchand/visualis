@@ -104,25 +104,39 @@ private slots:
         QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
     }
 
-    // The service whose item is on screen is badged LIVE; a library song live badges none.
+    // The service whose item is on screen is badged LIVE even while another is viewed;
+    // a library song live badges none.
     void theLiveServicesRowIsBadged()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Christmas"));
         const QString christmas = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->createService("Easter"));
         const QString easter = m_services->openId();
         QVERIFY(m_services->addSong(songs[0]));
         QQuickWindow *window = activeOperatorWindow();
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
 
-        QVERIFY(m_live->goToItem(0, 0));
+        QVERIFY(m_services->goLive(0, 0));
         QTRY_VERIFY(serviceRow(window, easter)->property("isLive").toBool());
         QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
 
+        // Viewing Christmas leaves LIVE on Easter until an item in Christmas goes live.
+        click(window, serviceRow(window, christmas));
+        QCOMPARE(m_services->openId(), christmas);
+        QTRY_VERIFY(serviceRow(window, christmas)->property("isOpen").toBool());
+        QVERIFY(serviceRow(window, easter)->property("isLive").toBool());
+        QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
+
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(serviceRow(window, christmas)->property("isLive").toBool());
+        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+
         m_songs->select(songs[0]);
         QVERIFY(m_songs->goLive(0));
-        QTRY_VERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+        QTRY_VERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
+        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
     // Importing a plan starts from the service menu too. Signed out, it's off; its dialog

@@ -28,9 +28,10 @@ class LiveState;
 }
 
 // The operator window's services (#51, W9): the list of services, the open one's items,
-// and the selected item's slides for the grid. The open service is the one LiveState runs,
-// so Next at an item's last slide carries on into the next item. Every edit saves to the
-// library at once, as songs do, and is handed to LiveState without moving what's live.
+// and the selected item's slides for the grid. Opening a service only views it (#163);
+// taking one of its items live makes it the service LiveState runs, so Next at an item's
+// last slide carries on into that service's next item. Every edit saves to the library at
+// once, as songs do, and updates LiveState without moving what's live.
 class ServiceList : public QObject
 {
     Q_OBJECT
@@ -141,6 +142,13 @@ public:
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
+    // Takes item `index` of the open service live at `slide` (-1: its last slide), making
+    // the open service the live one (#163). Returns false without changing what's live when
+    // the item has no slides or `slide` is out of range.
+    Q_INVOKABLE bool goLive(int index, int slide = 0);
+    // Refreshes LiveState's running service from the library without changing which service
+    // is open (used after crash recovery and library edits).
+    void syncLiveService();
     // {text, groupLabel, groupColor, content} per slide of item `index`, as LiveState steps
     // them; empty when there's no such item. For Show mode's whole-service grid (#155).
     Q_INVOKABLE QVariantList slidesFor(int index) const;
@@ -213,10 +221,11 @@ private:
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
-    // Rebuilds the items' slides from the library and hands the service to LiveState, then
-    // verifies any media they bring in that the preflight hasn't seen.
-    void refresh();
+    // Rebuilds the open service's slides from the library (and verifies any new media), then
+    // keeps LiveState's running service in sync without changing which service is live.
+    void refresh(bool syncOtherLive = true);
     void rebuild();
+    QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
     void closePreflight();
     // Every asset the open service shows, for the preflight.

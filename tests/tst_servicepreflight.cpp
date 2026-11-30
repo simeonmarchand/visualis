@@ -101,11 +101,11 @@ private slots:
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
         QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
-        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->backgroundId(), ids[0]);
         QVERIFY(QFile::remove(pathOf(ids[1])));   // gone after the preflight said it was fine
 
-        m_live->goToItem(1);
+        m_services->goLive(1);
         QCOMPARE(m_live->backgroundId(), ids[0]);
         QVERIFY(!m_live->backgroundCleared());
         QVERIFY2(m_live->backgroundAlert().contains("Cross.png"), qPrintable(m_live->backgroundAlert()));
@@ -119,7 +119,7 @@ private slots:
         QVERIFY(m_services->addMedia(m_services->openId(), ids[0], "Cross", -1));
         QVERIFY(QFile::remove(pathOf(ids[0])));
 
-        m_live->goToItem(0);
+        m_services->goLive(0);
         QCOMPARE(m_live->backgroundId(), QString());
         QVERIFY2(m_live->backgroundAlert().contains("Cross.png"), qPrintable(m_live->backgroundAlert()));
     }
@@ -186,7 +186,7 @@ private slots:
         QCOMPARE(item(0).value("title").toString(), QStringLiteral("Cross"));   // the operator's name stays
         QCOMPARE(item(1).value("backgroundId").toString(), ids[2]);
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
-        QVERIFY(m_live->goToItem(0));   // and it's what goes live
+        QVERIFY(m_services->goLive(0));   // and it's what goes live
         QCOMPARE(m_live->backgroundId(), ids[2]);
         QVERIFY(m_live->backgroundAlert().isEmpty());
 
