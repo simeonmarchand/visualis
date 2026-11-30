@@ -17,6 +17,7 @@ qt_add_qml_module(visualis_ui
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml
+        qml/ServiceMenu.qml
         qml/ServicePane.qml
         qml/NameDialog.qml
         qml/PasteSongDialog.qml

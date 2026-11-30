@@ -400,31 +400,36 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
         QCOMPARE(m_live->serviceIdString(), m_services->openId());
         QVERIFY(m_services->createService("Christmas Eve"));
-        QVERIFY(m_services->renameService("Christmas Eve 2026"));
+        QVERIFY(m_services->renameService(m_services->openId(), "Christmas Eve 2026"));
         QCOMPARE(titles(m_services->services()), (QStringList{"Christmas Eve 2026", "Sunday AM"}));
 
         const QString christmas = m_services->openId();
-        QVERIFY(m_services->openService(m_services->services()[1].toMap().value("id").toString()));
+        const QString sunday = m_services->services()[1].toMap().value("id").toString();
+        QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
-        QVERIFY(m_services->removeService(christmas));
-        QCOMPARE(titles(m_services->services()), QStringList{"Sunday AM"});
-        QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));   // another service: still open
-        QVERIFY(m_services->removeService(m_services->openId()));
+        QVERIFY(!m_services->removeService(christmas));   // not the open service
+        QVERIFY(m_services->removeService(sunday));
+        QCOMPARE(titles(m_services->services()), QStringList{"Christmas Eve 2026"});
         QVERIFY(m_services->openId().isEmpty());
         QVERIFY(m_live->serviceIdString().isEmpty());
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(m_services->removeService(christmas));
+        QVERIFY(m_services->services().isEmpty());
+        QVERIFY(m_services->openId().isEmpty());
     }
 
     void itemsGoAfterTheSelectionAndSaveAsTheyChange()
     {
         const QStringList songs = makeSongs({"Amazing Grace", "Holy Spirit"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->addSong(songs[1]));
         m_services->select(0);
-        QVERIFY(m_services->addHeader("Welcome"));   // after Amazing Grace, and selected
+        QVERIFY(m_services->addHeader(service, "Welcome"));   // after Amazing Grace, and selected
         QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(m_services->addText("", ""));
-        QVERIFY(!m_services->addHeader(" "));
+        QVERIFY(m_services->addText(service, "", ""));
+        QVERIFY(!m_services->addHeader(service, " "));
         QVERIFY(!m_services->addSong("not-a-song"));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Welcome", "Blank", "Holy Spirit"}));
 
@@ -433,7 +438,7 @@ private slots:
         QVERIFY(m_services->moveItem(3, 1));
         QCOMPARE(m_services->selectedIndex(), 1);   // the moved item stays selected
         QVERIFY(!m_services->moveItem(0, 4));
-        QVERIFY(m_services->removeItem(2));         // Amazing Grace
+        QVERIFY(m_services->removeItem(service, itemId(2)));   // Amazing Grace
         QCOMPARE(titles(m_services->items()), (QStringList{"Holy Spirit", "Blank", "Welcome"}));
 
         // Saved as it went, and the open service comes back with the library.
@@ -451,7 +456,7 @@ private slots:
         const QStringList songs = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(songs[0]));
-        QVERIFY(m_services->addText("Notices", "Coffee after the service"));
+        QVERIFY(m_services->addText(m_services->openId(), "Notices", "Coffee after the service"));
         QQuickWindow *window = loadOperatorWindow();
         auto *grid = window->findChild<QQuickItem *>("slideGrid");
         QTRY_COMPARE(grid->property("count").toInt(), 1);   // the text item, selected last
@@ -683,11 +688,12 @@ private slots:
         QVERIFY(templates->save(t).ok);
         const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         const QString tid = t.id.toString(QUuid::WithoutBraces);
 
-        QVERIFY(m_services->setItemTemplate(0, tid));
+        QVERIFY(m_services->setItemTemplate(service, itemId(0), tid));
         QCOMPARE(m_services->items()[0].toMap()["templateId"].toString(), tid);
         QCOMPARE(m_services->items()[1].toMap()["templateId"].toString(), QString());
         QVERIFY(m_live->goToItem(0, 1));
@@ -697,10 +703,10 @@ private slots:
         QCOMPARE(overrideTemplateId(stored.items[0].overrides), t.id);
         QVERIFY(m_songs->loadSong(QUuid::fromString(ids[0]))->defaultTemplate.isNull());
 
-        QVERIFY(m_services->setItemTemplate(0, ""));   // back to the song's
+        QVERIFY(m_services->setItemTemplate(service, itemId(0), ""));   // back to the song's
         QCOMPARE(m_services->items()[0].toMap()["templateId"].toString(), QString());
         QCOMPARE(m_live->content().regions.value("main").style.color, builtInLyricsTemplate().regions[0].style.color);
-        QVERIFY(!m_services->setItemTemplate(5, tid));
+        QVERIFY(!m_services->setItemTemplate(service, QUuid::createUuid().toString(QUuid::WithoutBraces), tid));
     }
 
     // #99: media goes into a service where it's dropped, or after the selection.
@@ -708,16 +714,17 @@ private slots:
     {
         const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         const QUuid asset = QUuid::createUuid();
-        QVERIFY(m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Countdown", 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Countdown", "Holy Spirit"}));
         QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Announcements", -1));
+        QVERIFY(m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Announcements", -1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Countdown", "Announcements", "Holy Spirit"}));
-        QVERIFY(!m_services->addMedia("", "Nothing", -1));
-        QVERIFY(!m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Too far", 9));
+        QVERIFY(!m_services->addMedia(service, "", "Nothing", -1));
+        QVERIFY(!m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Too far", 9));
 
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
         QCOMPARE(stored.items[1].kind, ServiceItem::Kind::Media);
@@ -752,12 +759,13 @@ private slots:
         const QString own = media->assets()[0].toMap().value("id").toString();
         const QString fallback = media->assets()[1].toMap().value("id").toString();
 
-        QVERIFY(m_services->setItemBackground(0, own));
-        QVERIFY(m_services->setServiceBackground(fallback));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->setItemBackground(service, itemId(0), own));
+        QVERIFY(m_services->setServiceBackground(service, fallback));
         QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), own);
         QCOMPARE(m_services->items()[1].toMap()["backgroundId"].toString(), QString());
         QCOMPARE(m_services->serviceBackgroundId(), fallback);
-        QVERIFY(!m_services->setItemBackground(5, own));
+        QVERIFY(!m_services->setItemBackground(service, QUuid::createUuid().toString(QUuid::WithoutBraces), own));
 
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
         QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(own));
@@ -769,34 +777,703 @@ private slots:
         QVERIFY(m_live->goToItem(1));
         QCOMPARE(m_live->backgroundId(), fallback);   // the default fills the empty layer
 
-        QVERIFY(m_services->setItemBackground(0, ""));
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setItemBackground(service, itemId(0), ""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         const Service cleared = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
         QVERIFY(overrideBackgroundId(cleared.items[0].overrides).isNull());
         QVERIFY(cleared.defaultBackground.isNull());
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
+    // #130: service-level mutators require the open service's id; a non-open id is refused
+    // with a report and changes neither service.
+    void serviceMutatorsRefuseANonOpenService()
+    {
+        const QString asset = importImage("Sunrise");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(christmas != easter);
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(!m_services->renameService(easter, "Wrong Name"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->removeService(easter));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addHeader(easter, "Welcome"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addText(easter, "Notes", "Body"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addMedia(easter, asset, "Sunrise", -1));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->setServiceBackground(easter, asset));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->runPreflight(easter));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+
+        ServiceStore store(*m_songs->library());
+        const auto storedEaster = store.load(QUuid::fromString(easter));
+        const auto storedChristmas = store.load(QUuid::fromString(christmas));
+        QVERIFY(storedEaster.has_value() && storedChristmas.has_value());
+        QCOMPARE(storedEaster->title, QStringLiteral("Easter Sunday"));
+        QCOMPARE(storedChristmas->title, QStringLiteral("Christmas"));
+        QVERIFY(storedEaster->items.isEmpty());
+        QVERIFY(storedChristmas->items.isEmpty());
+        QVERIFY(storedEaster->defaultBackground.isNull());
+        QVERIFY(storedChristmas->defaultBackground.isNull());
+    }
+
+    // #130: item-level mutators check the open service and item id inside ServiceList,
+    // follow moved items by id, refuse removed items, and guard setItemBackground by kind.
+    void itemMutatorsCheckServiceItemAndBackgroundKind()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        const QString asset = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Unknown Song"});
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QVERIFY(m_services->addMedia(easter, asset, "Countdown", -1));
+        QVERIFY(m_services->addText(easter, "Notes", "Body"));
+        QVERIFY(m_services->addSong(songs[0]));
+        const QString placeholderId = itemId(0);
+        const QString headerId = itemId(1);
+        const QString mediaId = itemId(2);
+        const QString textId = itemId(3);
+        const QString songId = itemId(4);
+
+        // Only songs and text items can carry a background override; refusing any other kind
+        // explains why instead of leaving an earlier report on screen.
+        QVERIFY(!m_services->removeItem(easter, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        for (const QString &unsupported : {placeholderId, headerId, mediaId}) {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->setItemBackground(easter, unsupported, asset));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
+        }
+        QVERIFY(m_services->setItemBackground(easter, textId, asset));
+        QVERIFY(m_services->setItemBackground(easter, songId, asset));
+        ServiceStore store(*m_songs->library());
+        {
+            const Service stored = *store.load(QUuid::fromString(easter));
+            QVERIFY(overrideBackgroundId(stored.items[0].overrides).isNull());
+            QVERIFY(overrideBackgroundId(stored.items[1].overrides).isNull());
+            QVERIFY(overrideBackgroundId(stored.items[2].overrides).isNull());
+            QCOMPARE(overrideBackgroundId(stored.items[3].overrides), QUuid::fromString(asset));
+            QCOMPARE(overrideBackgroundId(stored.items[4].overrides), QUuid::fromString(asset));
+        }
+
+        // Same report under the lock if another program turned the item into a header on disk.
+        {
+            Service onDisk = *store.load(QUuid::fromString(easter));
+            onDisk.items[3].kind = ServiceItem::Kind::Header;
+            onDisk.items[3].overrides = {};
+            QVERIFY(store.save(onDisk).ok);
+            QVERIFY(!m_services->removeItem(easter, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->setItemBackground(easter, textId, asset));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
+            const Service after = *store.load(QUuid::fromString(easter));
+            QVERIFY(overrideBackgroundId(after.items[3].overrides).isNull());
+            // Restore text item for the rest of the test.
+            onDisk.items[3].kind = ServiceItem::Kind::Text;
+            QVERIFY(store.save(onDisk).ok);
+        }
+
+        // Another service opens: every item mutator targeting Easter is refused and changes neither.
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(!m_services->setItemTemplate(easter, songId, tid));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->setItemBackground(easter, songId, ""));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->linkSong(easter, placeholderId, songs[0]));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->leaveBlank(easter, placeholderId));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->removeItem(easter, headerId));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->items.size(), 1);
+        QCOMPARE(store.load(QUuid::fromString(easter))->items.size(), 5);
+
+        // Back in Easter: moving an item still addresses it by id, and removing it makes all
+        // item mutators refuse with a report and touch nothing else.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(m_services->moveItem(4, 0));   // song moves from 4 to 0
+        QVERIFY(m_services->setItemTemplate(easter, songId, tid));
+        QCOMPARE(item(0)["templateId"].toString(), tid);
+        QCOMPARE(item(4)["templateId"].toString(), QString());
+
+        QVERIFY(m_services->removeItem(easter, headerId));
+        QVERIFY(!m_services->setItemTemplate(easter, headerId, tid));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->setItemBackground(easter, headerId, asset));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->linkSong(easter, headerId, songs[0]));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->leaveBlank(easter, headerId));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->removeItem(easter, headerId));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->items().size(), 4);
+    }
+
+    // #130 review: every id-addressed item mutator resolves the item by QUuid directly inside
+    // the locked edit (no index round-trip, no stale pre-lock kind check), so edits still
+    // land on the right item after another program reorders or updates the service on disk.
+    void idMutatorsFollowItemsAfterExternalReorder()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha", "Amazing Grace"});
+        const QString asset = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Grace Alpha", "Grace Beta"});
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QVERIFY(m_services->addSong(songs[1]));
+        QVERIFY(m_services->addText(easter, "Notes", "Body"));
+        const QString placeholderAId = itemId(0);
+        const QString placeholderBId = itemId(1);
+        const QString headerId = itemId(2);
+        const QString songId = itemId(3);
+        const QString textId = itemId(4);
+
+        ServiceStore store(*m_songs->library());
+        auto reverseOnDisk = [&] {
+            Service s = *store.load(QUuid::fromString(easter));
+            std::reverse(s.items.begin(), s.items.end());
+            QVERIFY(store.save(s).ok);
+        };
+        auto findById = [&](const QString &id) -> QVariantMap {
+            for (const QVariant &v : m_services->items()) {
+                const QVariantMap m = v.toMap();
+                if (m.value("id").toString() == id)
+                    return m;
+            }
+            return {};
+        };
+
+        // Template edit lands on songId even though another program reversed the list on disk.
+        reverseOnDisk();
+        QVERIFY(m_services->setItemTemplate(easter, songId, tid));
+        QCOMPARE(findById(songId)["templateId"].toString(), tid);
+        QCOMPARE(findById(textId)["templateId"].toString(), QString());
+
+        // Background edit lands on textId after another external reorder.
+        reverseOnDisk();
+        QVERIFY(m_services->setItemBackground(easter, textId, asset));
+        QCOMPARE(findById(textId)["backgroundId"].toString(), asset);
+        QCOMPARE(findById(songId)["backgroundId"].toString(), QString());
+
+        // linkSong and leaveBlank each hit their target placeholder after external reorders.
+        reverseOnDisk();
+        QVERIFY(m_services->linkSong(easter, placeholderAId, songs[0]));
+        QCOMPARE(findById(placeholderAId)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(findById(placeholderBId)["kind"].toString(), QStringLiteral("placeholder"));
+
+        reverseOnDisk();
+        QVERIFY(m_services->leaveBlank(easter, placeholderBId));
+        QCOMPARE(findById(placeholderBId)["kind"].toString(), QStringLiteral("text"));
+
+        // Kind check runs under the lock on the stored item: if another program turned the
+        // item into a text slide while reordering, setItemBackground accepts it instead of
+        // rejecting on a stale pre-lock index lookup.
+        {
+            Service s = *store.load(QUuid::fromString(easter));
+            std::reverse(s.items.begin(), s.items.end());
+            for (ServiceItem &it : s.items) {
+                if (it.id == QUuid::fromString(headerId))
+                    it.kind = ServiceItem::Kind::Text;
+            }
+            QVERIFY(store.save(s).ok);
+        }
+        QVERIFY(m_services->setItemBackground(easter, headerId, asset));
+        QCOMPARE(findById(headerId)["backgroundId"].toString(), asset);
+
+        // removeItem removes only headerId after another external reorder.
+        reverseOnDisk();
+        QVERIFY(m_services->removeItem(easter, headerId));
+        QCOMPARE(m_services->items().size(), 4);
+        QVERIFY(findById(headerId).isEmpty());
+        QVERIFY(!findById(songId).isEmpty());
+        QVERIFY(!findById(textId).isEmpty());
+        QVERIFY(!findById(placeholderAId).isEmpty());
+        QVERIFY(!findById(placeholderBId).isEmpty());
+    }
+
+    // #130: the "Default background…" picker captures the service it was opened for; if
+    // another service opens while it's up, choosing an asset or "None" is refused and
+    // changes neither service.
+    void defaultBackgroundChosenAfterAnotherServiceOpenedIsRefused()
+    {
+        const QString first = importImage("First");
+        const QString second = importImage("Second");
+        const QString third = importImage("Third");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->setServiceBackground(easter, first));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->setServiceBackground(christmas, second));
+        QVERIFY(m_services->openService(easter));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *action = window->findChild<QObject *>("serviceBackground");
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(serviceMenu && action && picker);
+
+        auto openDefaultPicker = [&] {
+            QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+            QTRY_VERIFY(serviceMenu->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+            QTRY_VERIFY(picker->property("visible").toBool());
+        };
+
+        // Choosing a new asset after another service opened is refused.
+        openDefaultPicker();
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->serviceBackgroundId(), second);
+        ServiceStore store(*m_songs->library());
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+
+        // Choosing "None" after another service opened is also refused.
+        QVERIFY(m_services->openService(easter));
+        openDefaultPicker();
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->serviceBackgroundId(), second);
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+
+        // Happy path: with the same service still open, picking an asset and "None" both work.
+        QVERIFY(m_services->openService(easter));
+        openDefaultPicker();
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
+        QCOMPARE(m_services->serviceBackgroundId(), third);
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(third));
+
+        openDefaultPicker();
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
+        QCOMPARE(m_services->serviceBackgroundId(), QString());
+        QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+    }
+
+    // #130: service, add, and media tile menus close when another service opens, and neither
+    // stale menu triggers nor already-open dialogs can touch the newly opened service.
+    void serviceMenusAndDialogsRefuseAfterAnotherServiceOpens()
+    {
+        const QString cross = importImage("Cross");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->openService(easter));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *addMenu = window->findChild<QObject *>("addMenu");
+        QObject *renameAction = window->findChild<QObject *>("renameService");
+        QObject *checkMediaAction = window->findChild<QObject *>("checkMedia");
+        QObject *deleteAction = window->findChild<QObject *>("deleteService");
+        QObject *addHeaderAction = window->findChild<QObject *>("addHeader");
+        QObject *addBlankAction = window->findChild<QObject *>("addBlank");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QObject *deleteDialog = window->findChild<QObject *>("deleteServiceDialog");
+        QObject *tileMenu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *addMediaAction = window->findChild<QObject *>("addMediaToService");
+        QVERIFY(serviceMenu && addMenu && renameAction && checkMediaAction && deleteAction);
+        QVERIFY(addHeaderAction && addBlankAction && nameDialog && deleteDialog && tileMenu && addMediaAction);
+
+        ServiceStore store(*m_songs->library());
+
+        // serviceMenu closes when Christmas opens, and a stale Check media is refused.
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!serviceMenu->property("visible").toBool());
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QMetaObject::invokeMethod(checkMediaAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+
+        // Rename dialog opened for Easter, accepted after Christmas opens -> refused.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(renameAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Wrong Name");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Sunday"));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->title, QStringLiteral("Christmas"));
+
+        // Delete dialog opened for Easter keeps Easter's title and refuses after Christmas opens.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Easter Sunday\"?"));
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
+        QVERIFY(store.load(QUuid::fromString(christmas)).has_value());
+
+        // addMenu closes when Christmas opens, and stale blank / add-header dialog are refused.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addBlankAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addHeaderAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Stale Header");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        // Media tile menu closes when Christmas opens, and stale Add to service is refused.
+        QVERIFY(m_services->openService(easter));
+        tileMenu->setProperty("assetId", cross);
+        tileMenu->setProperty("mediaTitle", "Cross");
+        QVERIFY(QMetaObject::invokeMethod(tileMenu, "open"));
+        QTRY_VERIFY(tileMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!tileMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMediaAction, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
+        QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
+
+        // Happy path: opening each menu before triggering edits the open service (Christmas).
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(renameAction, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Christmas Eve");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas Eve"));
+
+        QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+        QTRY_VERIFY(addMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addBlankAction, "triggered"));
+        QCOMPARE(m_services->items().size(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(tileMenu, "open"));
+        QTRY_VERIFY(tileMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMediaAction, "triggered"));
+        QCOMPARE(m_services->items().size(), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Christmas Eve\"?"));
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QVERIFY(!store.load(QUuid::fromString(christmas)).has_value());
+        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
+    }
+
+    // #130: item and resolve menus bind both display and actions to their snapshot, close
+    // when the open service or selected item changes, follow moved items by id, and refuse
+    // when another service opens or the target item was removed.
+    void itemAndResolveMenusFollowTheirSnapshot()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha", "Grace Beta"});
+        const QString sunrise = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Grace Alpha", "Grace Beta"});
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addMedia(easter, sunrise, "Sunrise", -1));
+        const QString easterPlaceholderA = itemId(0);
+        const QString easterPlaceholderB = itemId(1);
+        const QString easterSong = itemId(2);
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, tid));
+
+        const QString christmas = openImportedService({"Christmas Song"});
+        QVERIFY(m_services->addSong(songs[1]));
+        const QString christmasSong = itemId(1);
+        QVERIFY(m_services->setItemTemplate(christmas, christmasSong, tid));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *templateOwn = window->findChild<QObject *>("itemTemplateOwn");
+        QObject *itemBackground = window->findChild<QObject *>("itemBackground");
+        QObject *removeItem = window->findChild<QObject *>("removeServiceItem");
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *resolveLeaveBlank = window->findChild<QObject *>("resolveLeaveBlank");
+        QObject *removePlaceholder = window->findChild<QObject *>("removePlaceholderItem");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(itemMenu && templateOwn && itemBackground && removeItem);
+        QVERIFY(resolveMenu && resolvePaste && resolveLeaveBlank && removePlaceholder && pasteDialog && picker);
+
+        ServiceStore store(*m_songs->library());
+
+        // 1. Another service opens while itemMenu, backgroundPicker, or pasteDialog is up.
+        QVERIFY(m_services->openService(easter));
+        m_services->select(2);   // easterSong
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        m_services->select(1);
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(QMetaObject::invokeMethod(templateOwn, "triggered"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->items.size(), 2);
+        QCOMPARE(overrideTemplateId(store.load(QUuid::fromString(christmas))->items[1].overrides), custom.id);
+        QCOMPARE(store.load(QUuid::fromString(easter))->items.size(), 4);
+
+        QVERIFY(m_services->openService(easter));
+        m_services->select(0);   // easterPlaceholderA
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        m_services->select(0);
+        pasteDialog->findChild<QObject *>("pasteTitle")->setProperty("text", "Pasted Song");
+        pasteDialog->findChild<QObject *>("pasteLyrics")->setProperty("text", "Verse 1\nHello world\n");
+        QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->items[0].kind, ServiceItem::Kind::Placeholder);
+        QCOMPARE(store.load(QUuid::fromString(easter))->items[0].kind, ServiceItem::Kind::Placeholder);
+        QCOMPARE(m_songs->selectedTitle(), QStringLiteral("Pasted Song"));   // lyrics were still saved
+
+        // 2. Same service, item updated while menu is open refreshes its checkmark for that
+        // item id; then item moved and selection moved to another item: menu closes, display
+        // stays bound to the snapshot, and a stale action targets the moved item by id.
+        QVERIFY(m_services->openService(easter));
+        m_services->select(2);   // easterSong (has custom template, canHaveBackground == true)
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(itemBackground->property("enabled").toBool());
+        QVERIFY(!templateOwn->property("checked").toBool());
+
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, ""));
+        QVERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(templateOwn->property("checked").toBool());
+        QVERIFY(m_services->setItemTemplate(easter, easterSong, tid));
+        QVERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(!templateOwn->property("checked").toBool());
+
+        QVERIFY(m_services->moveItem(2, 3));   // easterSong moves from 2 -> 3, media moves to 2
+        m_services->select(2);                 // select media (canHaveBackground == false, no template)
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QVERIFY(itemBackground->property("enabled").toBool());   // snapshot, not live media item
+        QVERIFY(!templateOwn->property("checked").toBool());     // snapshot, not live media item
+        QVERIFY(QMetaObject::invokeMethod(templateOwn, "triggered"));
+        QCOMPARE(item(3)["templateId"].toString(), QString());   // cleared on moved easterSong
+
+        // Resolve menu: selection moves from Placeholder A to Placeholder B -> menu closes,
+        // suggestion row stays bound to Placeholder A's suggestion, and linking hits A with Song A.
+        m_services->select(0);   // easterPlaceholderA ("Grace Alpha")
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QObject *suggestion0 = window->findChild<QObject *>("resolveSuggestion0");
+        QVERIFY(suggestion0);
+        QCOMPARE(suggestion0->property("text").toString(), QStringLiteral("Use \u201cGrace Alpha\u201d"));
+
+        m_services->select(1);   // easterPlaceholderB ("Grace Beta")
+        QTRY_VERIFY(!resolveMenu->property("visible").toBool());
+        QCOMPARE(suggestion0->property("text").toString(), QStringLiteral("Use \u201cGrace Alpha\u201d"));
+        QVERIFY(QMetaObject::invokeMethod(suggestion0, "triggered"));
+        QCOMPARE(item(0)["id"].toString(), easterPlaceholderA);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
+        QCOMPARE(item(0)["title"].toString(), QStringLiteral("Grace Alpha"));
+        QCOMPARE(item(1)["id"].toString(), easterPlaceholderB);
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
+
+        // 3. Same service, target item removed -> menu closes and stale action refuses without
+        // touching the item that slid into its index.
+        m_services->select(3);   // easterSong
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(m_services->removeItem(easter, easterSong));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->items().size(), 3);
+
+        // 4. Happy path: open menu (aboutToShow) before triggering item & resolve actions.
+        m_services->select(0);   // linked Grace Alpha song
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(itemBackground, "triggered"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, sunrise)));
+        QCOMPARE(item(0)["backgroundId"].toString(), sunrise);
+
+        m_services->select(1);   // easterPlaceholderB
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolveLeaveBlank, "triggered"));
+        QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
+
+        m_services->select(2);   // Sunrise media item
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QVERIFY(!itemBackground->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(removeItem, "triggered"));
+        QCOMPARE(m_services->items().size(), 2);
+    }
+
+    // #130 round 3: activating ServiceMenu items via real mouse clicks (not direct triggered
+    // emission) exercises Qt Quick Controls' press/release activation and menu dismissal for
+    // immediate mutations, submenu actions, and dialog-opening actions.
+    void clickingServiceMenuItemsActivatesAndDismisses()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template custom = builtInLyricsTemplate();
+        custom.id = QUuid();
+        custom.name = "Festive";
+        QVERIFY(templates->save(custom).ok);
+        const QString tid = custom.id.toString(QUuid::WithoutBraces);
+        const QStringList songs = makeSongs({"Grace Alpha"});
+        const QString sunrise = importImage("Sunrise");
+
+        const QString easter = openImportedService({"Unlinked Song"});
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addMedia(easter, sunrise, "Sunrise", -1));
+        QVERIFY(m_services->setItemTemplate(easter, itemId(1), tid));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto clickQuickItem = [](QQuickItem *target) -> bool {
+            if (!target || !target->window() || target->width() <= 0 || target->height() <= 0)
+                return false;
+            const QPoint pt = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
+            QTest::mouseClick(target->window(), Qt::LeftButton, {}, pt);
+            return true;
+        };
+
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        auto *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
+        auto *templateOwn = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemTemplateOwn"));
+        auto *itemBackground = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemBackground"));
+        auto *removeItem = qobject_cast<QQuickItem *>(window->findChild<QObject *>("removeServiceItem"));
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        auto *resolveLeaveBlank = qobject_cast<QQuickItem *>(window->findChild<QObject *>("resolveLeaveBlank"));
+        QObject *picker = window->findChild<QObject *>("serviceBackgroundPicker");
+        QVERIFY(itemMenu && templateMenu && templateOwn && itemBackground && removeItem);
+        QVERIFY(resolveMenu && resolveLeaveBlank && picker);
+
+        // 1. Immediate mutation via real right-click -> click in resolveMenu ("Leave as a blank slide").
+        QQuickItem *row0 = item(window, "serviceItem0");
+        QVERIFY(row0);
+        const QPoint row0Centre = row0->mapToScene(QPointF(row0->width() / 2, row0->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::RightButton, {}, row0Centre);
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QTRY_VERIFY(resolveLeaveBlank->window() && resolveLeaveBlank->width() > 0 && resolveLeaveBlank->height() > 0);
+        QVERIFY(clickQuickItem(resolveLeaveBlank));
+        QTRY_VERIFY(!resolveMenu->property("visible").toBool());
+        QTRY_COMPARE(item(0)["kind"].toString(), QStringLiteral("text"));
+
+        // 2. Dialog-opening action via real right-click -> click in itemMenu ("Background…").
+        QQuickItem *row1 = item(window, "serviceItem1");
+        QVERIFY(row1);
+        const QPoint row1Centre = row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::RightButton, {}, row1Centre);
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QTRY_VERIFY(itemBackground->window() && itemBackground->width() > 0 && itemBackground->height() > 0);
+        QVERIFY(clickQuickItem(itemBackground));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, sunrise)));
+        QCOMPARE(item(1)["backgroundId"].toString(), sunrise);
+
+        // 3. Submenu action via real right-click -> click "Template" -> click "The song's own".
+        row1 = item(window, "serviceItem1");
+        QVERIFY(row1);
+        QTest::mouseClick(window, Qt::RightButton, {}, row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint());
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QQuickItem *submenuEntry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, submenuEntry), Q_ARG(int, 0)));
+        QVERIFY(submenuEntry);
+        QTRY_VERIFY(submenuEntry->window() && submenuEntry->width() > 0 && submenuEntry->height() > 0);
+        QVERIFY(clickQuickItem(submenuEntry));
+        QTRY_VERIFY(templateMenu->property("visible").toBool());
+        QTRY_VERIFY(templateOwn->window() && templateOwn->width() > 0 && templateOwn->height() > 0);
+        QVERIFY(clickQuickItem(templateOwn));
+        QTRY_VERIFY(!templateMenu->property("visible").toBool());
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(item(1)["templateId"].toString(), QString());
+
+        // 4. Immediate destructive mutation via real right-click -> click ("Remove from service").
+        QQuickItem *row2 = item(window, "serviceItem2");
+        QVERIFY(row2);
+        QTest::mouseClick(window, Qt::RightButton, {}, row2->mapToScene(QPointF(row2->width() / 2, row2->height() / 2)).toPoint());
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QTRY_VERIFY(removeItem->window() && removeItem->width() > 0 && removeItem->height() > 0);
+        QVERIFY(clickQuickItem(removeItem));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(m_services->items().size(), 2);
+    }
+
     // An edit reloads the list another program shortened: the selection follows its item by id.
     void theSelectionFollowsItsItemThroughAnotherProgramsChanges()
     {
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (const char *title : {"A", "B", "C", "D", "E"})
-            QVERIFY(m_services->addHeader(title));
+            QVERIFY(m_services->addHeader(service, title));
         m_services->select(3);
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         changed.items.remove(0, 2);   // D moves to 1
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         QCOMPARE(m_services->selectedIndex(), 1);
         QCOMPARE(m_services->selectedTitle(), QStringLiteral("D"));
 
         changed = *other.load(QUuid::fromString(m_services->openId()));
         changed.items.remove(1, 2);   // D and E go: the old index is past the end
         QVERIFY(other.save(changed).ok);
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         QCOMPARE(m_services->selectedIndex(), -1);
         QCOMPARE(m_services->selectedTitle(), QString());
         QCOMPARE(m_services->selectedSongId(), QString());
@@ -833,8 +1510,9 @@ private slots:
     {
         importImage("Countdown");
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (int i = 0; i < 60; ++i)
-            QVERIFY(m_services->addHeader(QStringLiteral("Header %1").arg(i)));
+            QVERIFY(m_services->addHeader(service, QStringLiteral("Header %1").arg(i)));
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -853,21 +1531,22 @@ private slots:
     void addingToAServiceWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->addMedia(asset, "Countdown", 0));
-            QVERIFY(!m_services->addHeader("Offering"));
+            QVERIFY(!m_services->addMedia(service, asset, "Countdown", 0));
+            QVERIFY(!m_services->addHeader(service, "Offering"));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->addMedia(asset, "Countdown", 0));
+        QVERIFY(m_services->addMedia(service, asset, "Countdown", 0));
         QCOMPARE(titles(m_services->items()), (QStringList{"Countdown", "Welcome"}));
         QCOMPARE(m_services->selectedIndex(), 0);
     }
@@ -877,8 +1556,9 @@ private slots:
     void removingAnItemKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         ServiceItem theirs = changed.items[0];
@@ -887,7 +1567,7 @@ private slots:
         changed.items << theirs;
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->removeItem(0));
+        QVERIFY(m_services->removeItem(service, itemId(0)));
         QCOMPARE(titles(m_services->items()), (QStringList{"Offering", "Theirs"}));
         const Service stored = *other.load(QUuid::fromString(m_services->openId()));
         QCOMPARE(stored.items.size(), 2);
@@ -897,27 +1577,31 @@ private slots:
     void removingAnItemWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
+        const QString welcomeId = itemId(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->removeItem(0));
+            QVERIFY(!m_services->removeItem(service, welcomeId));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->removeItem(0));
+        QVERIFY(m_services->removeItem(service, welcomeId));
         QCOMPARE(titles(m_services->items()), QStringList{"Offering"});
     }
 
     // #131: leaving an item blank edits the service as stored, without waiting.
     void leavingAnItemBlankKeepsWhatAnotherProgramChanged()
     {
-        openImportedService({"Not In The Library", "Another"});
+        const QString service = openImportedService({"Not In The Library", "Another"});
+        const QString firstPlaceholder = itemId(0);
+        const QString secondPlaceholder = itemId(1);
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         ServiceItem first;
@@ -932,7 +1616,7 @@ private slots:
         changed.items.append(last);
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->leaveBlank(1));   // "Another", now at 2 in the library
+        QVERIFY(m_services->leaveBlank(service, secondPlaceholder));   // "Another", now at 2 in the library
         QCOMPARE(titles(m_services->items()), (QStringList{"Prepended", "Not In The Library", "Another", "Appended"}));
         QCOMPARE(item(2)["kind"].toString(), QStringLiteral("text"));
         QVERIFY(item(2)["hasSlides"].toBool());
@@ -953,7 +1637,7 @@ private slots:
         changed.items.removeAt(1);
         QVERIFY(other.save(changed).ok);
         QSignalSpy reported(m_services, &ServiceList::reportChanged);
-        QVERIFY(!m_services->leaveBlank(1));
+        QVERIFY(!m_services->leaveBlank(service, firstPlaceholder));
         QCOMPARE(other.load(QUuid::fromString(m_services->openId()))->items.size(), 3);
         QCOMPARE(reported.count(), 1);
         QVERIFY2(m_services->report().contains("no longer in the service"), qPrintable(m_services->report()));
@@ -961,31 +1645,301 @@ private slots:
 
     void leavingAnItemBlankWhileTheLibraryIsBusyFailsAtOnce()
     {
-        openImportedService({"Not In The Library", "Another"});
+        const QString service = openImportedService({"Not In The Library", "Another"});
+        const QString secondPlaceholder = itemId(1);
         m_services->select(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->leaveBlank(1));
+            QVERIFY(!m_services->leaveBlank(service, secondPlaceholder));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
             QCOMPARE(m_services->selectedIndex(), 0);
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->leaveBlank(1));
+        QVERIFY(m_services->leaveBlank(service, secondPlaceholder));
         QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
         QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
+    // #130 round 3: leaveBlank checks the stored item's kind inside the transaction. If
+    // another program turned the placeholder into populated text (or a song) while the
+    // resolve menu was open, leaving it blank refuses with a report and the content survives.
+    void leavingAnItemBlankRefusesWhenStoredItemIsNoLongerAPlaceholder()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        const QString service = openImportedService({"Not In The Library"});
+        const QString placeholderId = itemId(0);
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        const QString headerId = itemId(1);
+        const QString asset = importImage("Sunrise");
+        QVERIFY(m_services->addMedia(service, asset, "Sunrise", -1));
+        const QString mediaId = itemId(2);
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolveLeaveBlank = window->findChild<QObject *>("resolveLeaveBlank");
+        QVERIFY(resolveMenu && resolveLeaveBlank);
+
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+
+        ServiceStore other(*m_songs->library());
+        const QUuid serviceUuid = QUuid::fromString(service);
+        const QUuid placeholderUuid = QUuid::fromString(placeholderId);
+
+        // 1. Another program turns the placeholder into populated text while resolveMenu is open.
+        {
+            Service onDisk = *other.load(serviceUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Text;
+            onDisk.items[0].body = QStringLiteral("Sermon notes written elsewhere");
+            QVERIFY(other.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(resolveLeaveBlank, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[0].id, placeholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
+            QCOMPARE(stored.items[0].body, QStringLiteral("Sermon notes written elsewhere"));
+        }
+
+        // 2. Another program turns the placeholder into a linked song on disk.
+        const QUuid songUuid = QUuid::fromString(songs[0]);
+        const QUuid arrUuid = QUuid::createUuid();
+        {
+            Service onDisk = *other.load(serviceUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Song;
+            onDisk.items[0].ref = songUuid;
+            onDisk.items[0].arrangement = arrUuid;
+            onDisk.items[0].body.clear();
+            QVERIFY(other.save(onDisk).ok);
+        }
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->leaveBlank(service, placeholderId));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, songUuid);
+            QCOMPARE(stored.items[0].arrangement, arrUuid);
+        }
+
+        // 3. Direct calls on Header and Media items also refuse with a report.
+        for (const QString &id : {headerId, mediaId}) {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(!m_services->leaveBlank(service, id));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *other.load(serviceUuid);
+            QCOMPARE(stored.items[1].kind, ServiceItem::Kind::Header);
+            QCOMPARE(stored.items[2].kind, ServiceItem::Kind::Media);
+            QCOMPARE(stored.items[2].ref, QUuid::fromString(asset));
+        }
+    }
+
+    // #130 round 4: Resolve's suggestions, "Use library song", and "New song from pasted
+    // lyrics…" only resolve an unresolved placeholder. If another program links the item to
+    // a song (with an arrangement and the Planning Center id) while Resolve or the paste
+    // dialog stays open, confirming refuses with a report, the other program's link,
+    // arrangement and Planning Center id survive, and for the paste case the newly saved
+    // song is kept in the library and reported as kept.
+    void resolveMenuAndPasteRefuseWhenAnotherProgramAlreadyLinkedThePlaceholder()
+    {
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        const QUuid wrongId = QUuid::fromString(m_songs->selectedId());
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        const QUuid rightId = QUuid::fromString(m_songs->selectedId());
+        // Give the right song an arrangement so we verify the arrangement survives untouched.
+        QUuid rightArrId;
+        {
+            SongStore songs(*m_songs->library());
+            Song right = *songs.load(rightId);
+            Arrangement arr;
+            arr.id = QUuid::createUuid();
+            arr.name = QStringLiteral("Sunday");
+            for (const Group &g : right.groups)
+                arr.sequence << g.id;
+            right.arrangements << arr;
+            QVERIFY(songs.save(right).ok);
+            rightArrId = arr.id;
+        }
+        QVERIFY(m_songs->createFromPaste("Selected Library Song", kLyrics));
+        const QUuid libraryId = QUuid::fromString(m_songs->selectedId());
+
+        const QString service = openImportedService({"Amazing Grace"});
+        const QUuid serviceUuid = QUuid::fromString(service);
+        const QString placeholderId = itemId(0);
+        const QUuid placeholderUuid = QUuid::fromString(placeholderId);
+        QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
+        const QVariantList suggestions = item(0)["suggestions"].toList();
+        QCOMPARE(suggestions.size(), 2);
+        int wrongSuggestionIndex = -1;
+        for (int i = 0; i < suggestions.size(); ++i) {
+            if (suggestions[i].toMap()["id"].toString() == wrongId.toString(QUuid::WithoutBraces))
+                wrongSuggestionIndex = i;
+        }
+        QVERIFY(wrongSuggestionIndex >= 0);
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *resolveMenu = window->findChild<QObject *>("resolveMenu");
+        QObject *resolveUseLibrary = window->findChild<QObject *>("resolveUseLibrarySong");
+        QObject *resolvePaste = window->findChild<QObject *>("resolvePaste");
+        QObject *pasteDialog = window->findChild<QObject *>("resolvePasteDialog");
+        QVERIFY(resolveMenu && resolveUseLibrary && resolvePaste && pasteDialog);
+
+        // 1. Open Resolve while the placeholder is still unresolved.
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QObject *wrongSuggestion = nullptr;
+        QTRY_VERIFY((wrongSuggestion = window->findChild<QObject *>(
+                         QStringLiteral("resolveSuggestion%1").arg(wrongSuggestionIndex))) != nullptr);
+
+        // Another program links the placeholder to the right song with its arrangement and PCO id.
+        ServiceStore otherServices(*m_songs->library());
+        SongStore otherSongs(*m_songs->library());
+        auto externallyLink = [&](const QUuid &svcId, int index, const QString &pcoId) {
+            Song right = *otherSongs.load(rightId);
+            right.pcoSongId = pcoId;
+            QVERIFY(otherSongs.updatePcoLink(right).ok);
+            Service onDisk = *otherServices.load(svcId);
+            onDisk.items[index].kind = ServiceItem::Kind::Song;
+            onDisk.items[index].ref = rightId;
+            onDisk.items[index].arrangement = rightArrId;
+            onDisk.items[index].title = right.title;
+            QVERIFY(otherServices.save(onDisk).ok);
+        };
+        externallyLink(serviceUuid, 0, QStringLiteral("p1"));
+
+        // Choosing the wrong suggestion refuses; the other program's link, arrangement, and PCO id survive.
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(wrongSuggestion, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(serviceUuid);
+            QCOMPARE(stored.items[0].id, placeholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            QVERIFY(otherSongs.load(wrongId)->pcoSongId.isEmpty());
+        }
+
+        // 2. "Use library song" while Resolve is open also refuses and preserves the external link.
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(resolveUseLibrary, "triggered"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(serviceUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            QVERIFY(otherSongs.load(libraryId)->pcoSongId.isEmpty());
+        }
+
+        // 3. Open the paste dialog from Resolve on a fresh unresolved placeholder; another program
+        // links the placeholder while the dialog stays open; confirming the paste refuses to
+        // overwrite the service, keeps the pasted song in the library, and reports what was kept.
+        const QString pasteService = openImportedService({"Unmatched Song"});
+        const QUuid pasteServiceUuid = QUuid::fromString(pasteService);
+        const QUuid pastePlaceholderUuid = QUuid::fromString(itemId(0));
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+
+        externallyLink(pasteServiceUuid, 0, QStringLiteral("p1"));
+
+        QObject *pasteTitle = pasteDialog->findChild<QObject *>("pasteTitle");
+        QObject *pasteLyrics = pasteDialog->findChild<QObject *>("pasteLyrics");
+        QVERIFY(pasteTitle && pasteLyrics);
+        pasteTitle->setProperty("text", QStringLiteral("Pasted Hymn"));
+        pasteLyrics->setProperty("text", QStringLiteral("Verse 1\nPasted lyrics that must not be lost\n"));
+
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("Nothing was changed"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("already linked"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("Pasted Hymn"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("kept in the song library"), qPrintable(m_services->report()));
+        }
+        {
+            const Service stored = *otherServices.load(pasteServiceUuid);
+            QCOMPARE(stored.items[0].id, pastePlaceholderUuid);
+            QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Song);
+            QCOMPARE(stored.items[0].ref, rightId);
+            QCOMPARE(stored.items[0].arrangement, rightArrId);
+            QCOMPARE(otherSongs.load(rightId)->pcoSongId, QStringLiteral("p1"));
+            const QUuid pastedId = QUuid::fromString(m_songs->selectedId());
+            QVERIFY(!pastedId.isNull() && pastedId != rightId);
+            const std::optional<Song> pasted = otherSongs.load(pastedId);
+            QVERIFY(pasted.has_value());
+            QCOMPARE(pasted->title, QStringLiteral("Pasted Hymn"));
+            QVERIFY(pasted->pcoSongId.isEmpty());
+            QVERIFY(!pasted->groups.isEmpty());
+            QCOMPARE(pasted->groups[0].slides.value(0), QStringLiteral("Pasted lyrics that must not be lost"));
+        }
+
+        // 4. Confirming the paste dialog after a different service opens also refuses without
+        // touching either service and reports that the newly saved song was kept in the library.
+        const QString thirdService = openImportedService({"Another Unmatched"});
+        m_services->select(0);
+        QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
+        QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(resolvePaste, "triggered"));
+        QTRY_VERIFY(pasteDialog->property("visible").toBool());
+        QVERIFY(m_services->createService("Different Service"));
+        pasteTitle->setProperty("text", QStringLiteral("Kept Across Switch"));
+        pasteLyrics->setProperty("text", QStringLiteral("Verse 1\nStill saved in the library\n"));
+        {
+            QSignalSpy reported(m_services, &ServiceList::reportChanged);
+            QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
+            QCOMPARE(reported.count(), 1);
+            QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("Kept Across Switch"), qPrintable(m_services->report()));
+            QVERIFY2(m_services->report().contains("kept in the song library"), qPrintable(m_services->report()));
+        }
+        QCOMPARE(otherServices.load(QUuid::fromString(thirdService))->items[0].kind, ServiceItem::Kind::Placeholder);
+        const std::optional<Song> kept = otherSongs.load(QUuid::fromString(m_songs->selectedId()));
+        QVERIFY(kept.has_value());
+        QCOMPARE(kept->title, QStringLiteral("Kept Across Switch"));
     }
 
     // #131: moving an item reorders the service as stored, without waiting.
     void movingAnItemKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (const char *title : {"A", "B", "C"})
-            QVERIFY(m_services->addHeader(title));
+            QVERIFY(m_services->addHeader(service, title));
         m_services->select(2);   // "C"
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
@@ -1049,8 +2003,9 @@ private slots:
     void movingAnItemWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
         m_services->select(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
@@ -1073,7 +2028,8 @@ private slots:
     void renamingAServiceKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         m_services->select(0);
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
@@ -1084,7 +2040,7 @@ private slots:
         changed.items.prepend(theirs);
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->renameService("Easter"));
+        QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
         QCOMPARE(titles(m_services->services()), QStringList{"Easter"});
         QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "Welcome"}));
@@ -1099,19 +2055,20 @@ private slots:
     void renamingAServiceWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->renameService("Easter"));
+            QVERIFY(!m_services->renameService(service, "Easter"));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->renameService("Easter"));
+        QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
     }
 
@@ -1119,7 +2076,8 @@ private slots:
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         ServiceItem theirs = changed.items[0];
@@ -1128,7 +2086,7 @@ private slots:
         changed.items << theirs;
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->addMedia(QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Theirs", "Countdown"}));
         QCOMPARE(m_services->selectedIndex(), 2);
     }
@@ -1474,19 +2432,20 @@ private slots:
     }
 
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
+    QString itemId(int index) const { return item(index).value("id").toString(); }
 
     void anImportedSongIsResolvedByASuggestion()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));   // two: never picked for the operator
-        openImportedService({"Amazing Grace"});
+        const QString service = openImportedService({"Amazing Grace"});
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
         QVERIFY(item(0)["songPlaceholder"].toBool());
         const QVariantList suggestions = item(0)["suggestions"].toList();
         QCOMPARE(suggestions.size(), 2);
 
         const QString chosen = suggestions[1].toMap()["id"].toString();
-        QVERIFY(m_services->linkSong(0, chosen));
+        QVERIFY(m_services->linkSong(service, itemId(0), chosen));
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
         QVERIFY(!item(0)["songPlaceholder"].toBool());
         QVERIFY(item(0)["hasSlides"].toBool());
@@ -1509,28 +2468,54 @@ private slots:
         const QJsonObject big = m_songs->loadSong(song.id)->groups[1].slideOverride(0);
         QVERIFY(!big.isEmpty());
 
-        openImportedService({"Amazing Grace"});
-        QVERIFY(m_services->linkSong(0, id));
+        const QString service = openImportedService({"Amazing Grace"});
+        QVERIFY(m_services->linkSong(service, itemId(0), id));
         QCOMPARE(m_songs->loadSong(song.id)->pcoSongId, QStringLiteral("p1"));   // it saved
         QCOMPARE(m_songs->loadSong(song.id)->groups[1].slideOverride(0), big);
     }
 
-    // Thermo: a link that declines without a message (the item isn't a song) leaves the report
-    // the operator is reading alone.
-    void aDeclinedLinkLeavesTheReportAlone()
+    // #130 round 3: every refusal says why. Linking a song to an item whose stored kind
+    // doesn't allow linking (e.g. a media item, or a placeholder another program turned into
+    // text on disk) replaces any prior report with an explicit refusal and changes nothing.
+    void linkingAnIncompatibleItemReportsWhy()
     {
         const QStringList ids = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(ids[0]));
-        QVERIFY(m_services->addMedia(QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
-        QVERIFY(!m_services->linkSong(0, QUuid::createUuid().toString(QUuid::WithoutBraces)));
-        const QString shown = m_services->report();
-        QVERIFY2(shown.contains("no longer in the library"), qPrintable(shown));   // a message to keep
+        QVERIFY(m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(!m_services->relinkSong(service, itemId(0), QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        const QString prior = m_services->report();
+        QVERIFY2(prior.contains("no longer in the library"), qPrintable(prior));
 
         QSignalSpy changed(m_services, &ServiceList::reportChanged);
-        QVERIFY(!m_services->linkSong(1, ids[0]));
-        QCOMPARE(m_services->report(), shown);
-        QCOMPARE(changed.count(), 0);
+        QVERIFY(!m_services->linkSong(service, itemId(1), ids[0]));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(m_services->report() != prior);
+        QVERIFY2(m_services->report().contains("can't be linked to a song"), qPrintable(m_services->report()));
+
+        // Same under the lock when another program turns a placeholder into text on disk.
+        const QString imported = openImportedService({"Amazing Grace"});
+        const QString placeholderId = itemId(0);
+        ServiceStore store(*m_songs->library());
+        const QUuid importedUuid = QUuid::fromString(imported);
+        {
+            Service onDisk = *store.load(importedUuid);
+            onDisk.items[0].kind = ServiceItem::Kind::Text;
+            onDisk.items[0].body = QStringLiteral("Keep this text");
+            QVERIFY(store.save(onDisk).ok);
+        }
+        QVERIFY(!m_services->removeItem(imported, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        const QString priorImported = m_services->report();
+        QVERIFY2(priorImported.contains("no longer in the service"), qPrintable(priorImported));
+        changed.clear();
+        QVERIFY(!m_services->linkSong(imported, placeholderId, ids[0]));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(m_services->report() != priorImported);
+        QVERIFY2(m_services->report().contains("can't be linked to a song"), qPrintable(m_services->report()));
+        const Service stored = *store.load(importedUuid);
+        QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
+        QCOMPARE(stored.items[0].body, QStringLiteral("Keep this text"));
     }
 
     // Thermo: relinking is all or nothing. If the chosen song can't take the Planning Center
@@ -1541,14 +2526,14 @@ private slots:
         const QUuid wrong = QUuid::fromString(m_songs->selectedId());
         QVERIFY(m_songs->createFromPaste("Amazing Grace Hymn", kLyrics));
         const QUuid right = QUuid::fromString(m_songs->selectedId());
-        openImportedService({"Amazing Grace"}, true);
+        const QString service = openImportedService({"Amazing Grace"}, true);
         QCOMPARE(m_songs->loadSong(wrong)->pcoSongId, QStringLiteral("p1"));
         QSqlQuery q(m_songs->library()->database());
         QVERIFY(q.exec(QStringLiteral("CREATE TRIGGER refuse BEFORE UPDATE ON song WHEN NEW.id = '%1' "
                                       "BEGIN SELECT RAISE(ABORT, 'refused'); END")
                            .arg(right.toString(QUuid::WithoutBraces))));
 
-        QVERIFY(!m_services->linkSong(0, right.toString(QUuid::WithoutBraces)));
+        QVERIFY(!m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY2(m_services->report().contains("refused"), qPrintable(m_services->report()));
         m_services->select(0);
         QCOMPARE(m_services->selectedSongId(), wrong.toString(QUuid::WithoutBraces));
@@ -1566,7 +2551,7 @@ private slots:
         const QUuid wrong = QUuid::fromString(m_songs->selectedId());
         QVERIFY(m_songs->createFromPaste("Amazing Grace Hymn", kLyrics));
         const QUuid right = QUuid::fromString(m_songs->selectedId());
-        openImportedService({"Amazing Grace"}, true);
+        const QString service = openImportedService({"Amazing Grace"}, true);
         QCOMPARE(m_songs->loadSong(wrong)->pcoSongId, QStringLiteral("p1"));
         QSqlQuery q(m_songs->library()->database());
         q.prepare("UPDATE song_group SET slides = ? WHERE id = ?");
@@ -1574,7 +2559,7 @@ private slots:
         q.addBindValue(m_songs->loadSong(wrong)->groups[0].id.toString(QUuid::WithoutBraces));
         QVERIFY(q.exec());
 
-        QVERIFY(m_services->linkSong(0, right.toString(QUuid::WithoutBraces)));
+        QVERIFY(m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY(m_songs->loadSong(wrong)->pcoSongId.isEmpty());
         QCOMPARE(m_songs->loadSong(right)->pcoSongId, QStringLiteral("p1"));
     }
@@ -1588,11 +2573,11 @@ private slots:
         QVERIFY(m_songs->createFromPaste("Amazing Grace Hymn", kLyrics));
         const QUuid right = QUuid::fromString(m_songs->selectedId());
 
-        openImportedService({"Amazing Grace"}, true);   // links to "Amazing Grace" by title
+        const QString service = openImportedService({"Amazing Grace"}, true);   // links to "Amazing Grace" by title
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
         QCOMPARE(m_songs->loadSong(wrong)->pcoSongId, QStringLiteral("p1"));
 
-        QVERIFY(m_services->linkSong(0, right.toString(QUuid::WithoutBraces)));
+        QVERIFY(m_services->relinkSong(service, itemId(0), right.toString(QUuid::WithoutBraces)));
         QVERIFY(m_songs->loadSong(wrong)->pcoSongId.isEmpty());
         QCOMPARE(m_songs->loadSong(right)->pcoSongId, QStringLiteral("p1"));
 
@@ -1606,9 +2591,9 @@ private slots:
     {
         QVERIFY(m_songs->createFromPaste("Grace Hymn", kLyrics));
         const QString id = m_songs->selectedId();
-        openImportedService({"Something Else Entirely"});
+        const QString service = openImportedService({"Something Else Entirely"});
         QVERIFY(item(0)["suggestions"].toList().isEmpty());
-        QVERIFY(m_services->linkSong(0, id));
+        QVERIFY(m_services->linkSong(service, itemId(0), id));
         QCOMPARE(item(0)["title"].toString(), QStringLiteral("Grace Hymn"));
         // The link survives reopening the service.
         m_services->openService(m_services->openId());
@@ -1617,36 +2602,36 @@ private slots:
 
     void anImportedSongCanBeLeftBlank()
     {
-        openImportedService({"Not In The Library", "Another"});
-        QVERIFY(m_services->leaveBlank(1));
+        const QString service = openImportedService({"Not In The Library", "Another"});
+        QVERIFY(m_services->leaveBlank(service, itemId(1)));
         QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
         QVERIFY(item(1)["hasSlides"].toBool());   // one blank slide to land on
         QVERIFY(!item(1)["songPlaceholder"].toBool());
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
-        QVERIFY(!m_services->linkSong(0, QUuid::createUuid().toString()));   // no such song
-        QVERIFY(!m_services->linkSong(5, m_songs->selectedId()));
+        QVERIFY(!m_services->linkSong(service, itemId(0), QUuid::createUuid().toString()));   // no such song
+        QVERIFY(!m_services->linkSong(service, QUuid::createUuid().toString(QUuid::WithoutBraces), m_songs->selectedId()));
     }
 
     void aSongAddedAfterTheImportIsSuggested()
     {
-        openImportedService({"Amazing Grace"});
+        const QString service = openImportedService({"Amazing Grace"});
         QVERIFY(item(0)["suggestions"].toList().isEmpty());
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));   // pasted in from the library pane
         QTRY_COMPARE(item(0)["suggestions"].toList().size(), 1);
-        QVERIFY(m_services->linkSong(0, m_songs->selectedId()));
+        QVERIFY(m_services->linkSong(service, itemId(0), m_songs->selectedId()));
     }
 
     void theResolveButtonShowsForAnUnlinkedSong()
     {
         QQuickWindow *window = loadOperatorWindow();
-        openImportedService({"Not In The Library"});
-        m_services->addHeader("Worship");   // after the song, selected
+        const QString service = openImportedService({"Not In The Library"});
+        m_services->addHeader(service, "Worship");   // after the song, selected
         auto *resolve = findItem(window->contentItem(), "resolvePlaceholder");
         QVERIFY(resolve);
         QVERIFY(!resolve->isVisible());
         m_services->select(0);
         QTRY_VERIFY(resolve->isVisible());
-        m_services->leaveBlank(0);
+        QVERIFY(m_services->leaveBlank(service, itemId(0)));
         QTRY_VERIFY(!resolve->isVisible());
     }
 
@@ -1674,13 +2659,19 @@ private slots:
             return false;
         };
         QTRY_VERIFY(marked(row));
+        auto *serviceMenu = window->findChild<QObject *>("serviceMenu");
         auto *update = window->findChild<QObject *>("reimportService");
-        QVERIFY(update);
+        QVERIFY(serviceMenu && update);
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(update->property("enabled").toBool());
 
         QVERIFY(m_services->createService("Local only"));
         QVERIFY(!m_services->openImported());
-        QTRY_VERIFY(!update->property("enabled").toBool());
+        QTRY_VERIFY(!serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(!update->property("enabled").toBool());
     }
 
     void importReportNamesSkippedFilesByReason()
@@ -1750,7 +2741,7 @@ private:
         for (int i = 0; i < 4; ++i) {
             m_services->addSong(songs[i]);
             if (i == 1)
-                m_services->addHeader("Offering");
+                m_services->addHeader(m_services->openId(), "Offering");
         }
         m_services->select(0);
         QQuickWindow *window = loadOperatorWindow();

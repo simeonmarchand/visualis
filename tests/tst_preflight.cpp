@@ -87,6 +87,9 @@ private slots:
         const ItemPreflight d = itemPreflight(items[0], checks);
         QCOMPARE(d.problems.size(), 1);
         QVERIFY2(d.problems[0].contains("Deleted.mp4") && d.problems[0].contains("missing"), qPrintable(d.problems[0]));
+        QVERIFY(d.canRelink);
+        QCOMPARE(d.brokenAsset, deleted.id);
+        QCOMPARE(d.brokenTarget, ItemPreflight::OwnMedia::Media);
         const ItemPreflight c = itemPreflight(items[1], checks);
         QCOMPARE(c.problems.size(), 1);
         QVERIFY2(c.problems[0].contains("Corrupt.jpg") && c.problems[0].contains("the image is damaged"),
@@ -119,12 +122,17 @@ private slots:
         QVERIFY2(p.problems[0].contains("Song.jpg") && p.problems[0].contains("song editor"), qPrintable(p.problems[0]));
         QVERIFY2(p.problems[1].contains("Chorus.jpg") && p.problems[1].contains("\"Chorus\""), qPrintable(p.problems[1]));
         QVERIFY(!p.canRelink);
+        QVERIFY(p.brokenAsset.isNull());
+        QCOMPARE(p.brokenTarget, ItemPreflight::OwnMedia::None);
 
         ServiceItem withOwn = songItem(song);
         overrides::setBackground(withOwn.overrides, forItem.id);
         const LiveItem fromItem = live(withOwn, song);
         QCOMPARE(mediaUses(fromItem), (QList<MediaUse>{{forItem.id, MediaUse::Owner::Item, {}}}));
-        QVERIFY(itemPreflight(fromItem, checks).canRelink);
+        const ItemPreflight own = itemPreflight(fromItem, checks);
+        QVERIFY(own.canRelink);
+        QCOMPARE(own.brokenAsset, forItem.id);
+        QCOMPARE(own.brokenTarget, ItemPreflight::OwnMedia::Background);
     }
 
     void theSummaryCountsTheItemsAndNamesTheDefault()
