@@ -70,7 +70,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         m_recheck->setInterval(500);
         connect(m_recheck, &QTimer::timeout, this, [this] {
             if (m_open)
-                runPreflight();
+                startPreflight();
         });
         connect(media, &MediaLibrary::snapshotChanged, this, [this] {
             if (!m_open)
@@ -170,7 +170,7 @@ bool ServiceList::openService(const QString &id)
     m_inGrid = false;
     m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
     rebuild();
-    runPreflight();
+    startPreflight();
     // Opening the service that's live (a recovery) shows the live item.
     if (m_live && m_live->itemIndex() >= 0)
         select(m_live->itemIndex());
@@ -183,10 +183,12 @@ bool ServiceList::openAdded(const QString &id)
     return openService(id);
 }
 
-bool ServiceList::renameService(const QString &title)
+bool ServiceList::renameService(const QString &serviceId, const QString &title)
 {
+    if (!isOpen(serviceId))
+        return false;
     const QString trimmed = title.trimmed();
-    if (!m_open || trimmed.isEmpty())
+    if (trimmed.isEmpty())
         return false;
     if (!applyToOpen(
             [&](Service &s) {
@@ -199,22 +201,22 @@ bool ServiceList::renameService(const QString &title)
     return true;
 }
 
-bool ServiceList::removeService(const QString &id)
+bool ServiceList::removeService(const QString &serviceId)
 {
-    const QUuid uuid = QUuid::fromString(id);
+    if (!isOpen(serviceId))
+        return false;
+    const QUuid uuid = m_open->id;
     if (!m_store || !m_store->remove(uuid))
         return false;
-    if (m_open && m_open->id == uuid) {
-        m_open.reset();
-        m_liveItems.clear();
-        closePreflight();
-        m_selected = -1;
-        m_inGrid = false;
-        if (m_live && m_live->serviceId() == uuid)
-            m_live->clearService();
-        emit serviceChanged();
-        emit selectionChanged();
-    }
+    m_open.reset();
+    m_liveItems.clear();
+    closePreflight();
+    m_selected = -1;
+    m_inGrid = false;
+    if (m_live && m_live->serviceId() == uuid)
+        m_live->clearService();
+    emit serviceChanged();
+    emit selectionChanged();
     emit servicesChanged();
     return true;
 }
@@ -231,9 +233,9 @@ bool ServiceList::addSong(const QString &songId)
     return insert(item);
 }
 
-bool ServiceList::addHeader(const QString &title)
+bool ServiceList::addHeader(const QString &serviceId, const QString &title)
 {
-    if (title.trimmed().isEmpty())
+    if (!isOpen(serviceId) || title.trimmed().isEmpty())
         return false;
     ServiceItem item;
     item.kind = ServiceItem::Kind::Header;
@@ -241,8 +243,10 @@ bool ServiceList::addHeader(const QString &title)
     return insert(item);
 }
 
-bool ServiceList::addText(const QString &title, const QString &body)
+bool ServiceList::addText(const QString &serviceId, const QString &title, const QString &body)
 {
+    if (!isOpen(serviceId))
+        return false;
     ServiceItem item;
     item.kind = ServiceItem::Kind::Text;
     item.title = title.trimmed().isEmpty() ? (body.trimmed().isEmpty() ? QStringLiteral("Blank") : QStringLiteral("Text"))
@@ -251,10 +255,12 @@ bool ServiceList::addText(const QString &title, const QString &body)
     return insert(item);
 }
 
-bool ServiceList::addMedia(const QString &assetId, const QString &title, int at)
+bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at)
 {
+    if (!isOpen(serviceId))
+        return false;
     const QUuid asset = QUuid::fromString(assetId);
-    if (asset.isNull() || !m_open || at < -1 || at > m_open->items.size())
+    if (asset.isNull() || at < -1 || at > m_open->items.size())
         return false;
     ServiceItem item;
     item.kind = ServiceItem::Kind::Media;
@@ -379,7 +385,8 @@ bool ServiceList::isOpen(const QString &serviceId)
 {
     if (m_open && braceless(m_open->id) == serviceId)
         return true;
-    setReport(tr("Nothing was changed: a different service is open now."));
+    setReport(m_open ? tr("Nothing was changed: a different service is open now.")
+                     : tr("Nothing was changed: no service is open now."));
     return false;
 }
 
@@ -435,12 +442,12 @@ bool ServiceList::removeMissingMedia(const QString &serviceId, const QString &it
 
 bool ServiceList::relinkServiceBackground(const QString &serviceId, const QString &assetId)
 {
-    return !QUuid::fromString(assetId).isNull() && isOpen(serviceId) && setServiceBackground(assetId);
+    return !QUuid::fromString(assetId).isNull() && setServiceBackground(serviceId, assetId);
 }
 
 bool ServiceList::removeServiceBackground(const QString &serviceId)
 {
-    return isOpen(serviceId) && setServiceBackground({});
+    return setServiceBackground(serviceId, {});
 }
 
 bool ServiceList::editItem(int index, const std::function<void(ServiceItem &)> &edit, const QString &busy)
@@ -471,9 +478,9 @@ bool ServiceList::applyToOpenItem(int index, const std::function<void(Service &,
     return saved;
 }
 
-bool ServiceList::setServiceBackground(const QString &assetId)
+bool ServiceList::setServiceBackground(const QString &serviceId, const QString &assetId)
 {
-    if (!m_open)
+    if (!isOpen(serviceId))
         return false;
     const QUuid chosen = QUuid::fromString(assetId);
     return applyToOpen(
@@ -788,7 +795,15 @@ QVariantList ServiceList::selectedSlides() const
     return slideMaps(m_liveItems[m_selected].slides);
 }
 
-void ServiceList::runPreflight()
+bool ServiceList::runPreflight(const QString &serviceId)
+{
+    if (!isOpen(serviceId))
+        return false;
+    startPreflight();
+    return true;
+}
+
+void ServiceList::startPreflight()
 {
     if (m_preflight)
         m_preflight->verify(serviceAssets());

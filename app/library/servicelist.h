@@ -78,20 +78,22 @@ public:
 
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
-    Q_INVOKABLE bool renameService(const QString &title);
-    // Deletes a service. What's live keeps showing; if it was this service, Next stops at
-    // the end of the live item.
-    Q_INVOKABLE bool removeService(const QString &id);
+    // Service-level edits take the service id they were opened for; if another service is
+    // open now, nothing changes and `report` says so.
+    Q_INVOKABLE bool renameService(const QString &serviceId, const QString &title);
+    // Deletes the open service. What's live keeps showing; if it was this service, Next stops
+    // at the end of the live item.
+    Q_INVOKABLE bool removeService(const QString &serviceId);
 
     // New items go after the selected one (at the end when nothing is selected) and are
     // selected.
     Q_INVOKABLE bool addSong(const QString &songId);
-    Q_INVOKABLE bool addHeader(const QString &title);
+    Q_INVOKABLE bool addHeader(const QString &serviceId, const QString &title);
     // A text item; an empty body is a blank slide.
-    Q_INVOKABLE bool addText(const QString &title, const QString &body);
+    Q_INVOKABLE bool addText(const QString &serviceId, const QString &title, const QString &body);
     // A media item showing the asset (#99), at index `at` (where it was dropped; -1: after
     // the selection, as the others).
-    Q_INVOKABLE bool addMedia(const QString &assetId, const QString &title, int at);
+    Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
     Q_INVOKABLE bool removeItem(int index);
     // Resolving a placeholder (#55). Linking an imported song remembers its Planning Center
     // id on the library song, so it matches at once next time.
@@ -105,7 +107,7 @@ public:
     // default. Neither waits on another program's lock, as setItemTemplate. What's live
     // changes on the next slide, not at once.
     Q_INVOKABLE bool setItemBackground(int index, const QString &assetId);
-    Q_INVOKABLE bool setServiceBackground(const QString &assetId);
+    Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &assetId);
     // For media the preflight found broken (#100): points the item's own media (a media
     // item's asset, or its background in this service) at another asset, or removes it (a
     // media item leaves the service; a background goes, so the song's own show). A song's or
@@ -124,7 +126,7 @@ public:
     // selected if it was.
     Q_INVOKABLE bool moveItem(int from, int to);
     // Verifies the open service's media again (#100), as opening it does.
-    Q_INVOKABLE void runPreflight();
+    Q_INVOKABLE bool runPreflight(const QString &serviceId);
     Q_INVOKABLE void select(int index);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
@@ -185,6 +187,7 @@ private:
     // verifies any media they bring in that the preflight hasn't seen.
     void refresh();
     void rebuild();
+    void startPreflight();
     void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;

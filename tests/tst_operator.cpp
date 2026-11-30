@@ -400,31 +400,36 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
         QCOMPARE(m_live->serviceIdString(), m_services->openId());
         QVERIFY(m_services->createService("Christmas Eve"));
-        QVERIFY(m_services->renameService("Christmas Eve 2026"));
+        QVERIFY(m_services->renameService(m_services->openId(), "Christmas Eve 2026"));
         QCOMPARE(titles(m_services->services()), (QStringList{"Christmas Eve 2026", "Sunday AM"}));
 
         const QString christmas = m_services->openId();
-        QVERIFY(m_services->openService(m_services->services()[1].toMap().value("id").toString()));
+        const QString sunday = m_services->services()[1].toMap().value("id").toString();
+        QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
-        QVERIFY(m_services->removeService(christmas));
-        QCOMPARE(titles(m_services->services()), QStringList{"Sunday AM"});
-        QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));   // another service: still open
-        QVERIFY(m_services->removeService(m_services->openId()));
+        QVERIFY(!m_services->removeService(christmas));   // not the open service
+        QVERIFY(m_services->removeService(sunday));
+        QCOMPARE(titles(m_services->services()), QStringList{"Christmas Eve 2026"});
         QVERIFY(m_services->openId().isEmpty());
         QVERIFY(m_live->serviceIdString().isEmpty());
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(m_services->removeService(christmas));
+        QVERIFY(m_services->services().isEmpty());
+        QVERIFY(m_services->openId().isEmpty());
     }
 
     void itemsGoAfterTheSelectionAndSaveAsTheyChange()
     {
         const QStringList songs = makeSongs({"Amazing Grace", "Holy Spirit"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->addSong(songs[1]));
         m_services->select(0);
-        QVERIFY(m_services->addHeader("Welcome"));   // after Amazing Grace, and selected
+        QVERIFY(m_services->addHeader(service, "Welcome"));   // after Amazing Grace, and selected
         QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(m_services->addText("", ""));
-        QVERIFY(!m_services->addHeader(" "));
+        QVERIFY(m_services->addText(service, "", ""));
+        QVERIFY(!m_services->addHeader(service, " "));
         QVERIFY(!m_services->addSong("not-a-song"));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Welcome", "Blank", "Holy Spirit"}));
 
@@ -451,7 +456,7 @@ private slots:
         const QStringList songs = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(songs[0]));
-        QVERIFY(m_services->addText("Notices", "Coffee after the service"));
+        QVERIFY(m_services->addText(m_services->openId(), "Notices", "Coffee after the service"));
         QQuickWindow *window = loadOperatorWindow();
         auto *grid = window->findChild<QQuickItem *>("slideGrid");
         QTRY_COMPARE(grid->property("count").toInt(), 1);   // the text item, selected last
@@ -708,16 +713,17 @@ private slots:
     {
         const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit"});
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         const QUuid asset = QUuid::createUuid();
-        QVERIFY(m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Countdown", 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Countdown", "Holy Spirit"}));
         QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Announcements", -1));
+        QVERIFY(m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Announcements", -1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Countdown", "Announcements", "Holy Spirit"}));
-        QVERIFY(!m_services->addMedia("", "Nothing", -1));
-        QVERIFY(!m_services->addMedia(asset.toString(QUuid::WithoutBraces), "Too far", 9));
+        QVERIFY(!m_services->addMedia(service, "", "Nothing", -1));
+        QVERIFY(!m_services->addMedia(service, asset.toString(QUuid::WithoutBraces), "Too far", 9));
 
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
         QCOMPARE(stored.items[1].kind, ServiceItem::Kind::Media);
@@ -752,8 +758,9 @@ private slots:
         const QString own = media->assets()[0].toMap().value("id").toString();
         const QString fallback = media->assets()[1].toMap().value("id").toString();
 
+        const QString service = m_services->openId();
         QVERIFY(m_services->setItemBackground(0, own));
-        QVERIFY(m_services->setServiceBackground(fallback));
+        QVERIFY(m_services->setServiceBackground(service, fallback));
         QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), own);
         QCOMPARE(m_services->items()[1].toMap()["backgroundId"].toString(), QString());
         QCOMPARE(m_services->serviceBackgroundId(), fallback);
@@ -770,33 +777,73 @@ private slots:
         QCOMPARE(m_live->backgroundId(), fallback);   // the default fills the empty layer
 
         QVERIFY(m_services->setItemBackground(0, ""));
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         const Service cleared = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
         QVERIFY(overrideBackgroundId(cleared.items[0].overrides).isNull());
         QVERIFY(cleared.defaultBackground.isNull());
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
+    // #130: service-level mutators require the open service's id; a non-open id is refused
+    // with a report and changes neither service.
+    void serviceMutatorsRefuseANonOpenService()
+    {
+        const QString asset = importImage("Sunrise");
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(christmas != easter);
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(!m_services->renameService(easter, "Wrong Name"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->removeService(easter));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addHeader(easter, "Welcome"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addText(easter, "Notes", "Body"));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->addMedia(easter, asset, "Sunrise", -1));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->setServiceBackground(easter, asset));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->runPreflight(easter));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+
+        ServiceStore store(*m_songs->library());
+        const auto storedEaster = store.load(QUuid::fromString(easter));
+        const auto storedChristmas = store.load(QUuid::fromString(christmas));
+        QVERIFY(storedEaster.has_value() && storedChristmas.has_value());
+        QCOMPARE(storedEaster->title, QStringLiteral("Easter Sunday"));
+        QCOMPARE(storedChristmas->title, QStringLiteral("Christmas"));
+        QVERIFY(storedEaster->items.isEmpty());
+        QVERIFY(storedChristmas->items.isEmpty());
+        QVERIFY(storedEaster->defaultBackground.isNull());
+        QVERIFY(storedChristmas->defaultBackground.isNull());
+    }
+
     // An edit reloads the list another program shortened: the selection follows its item by id.
     void theSelectionFollowsItsItemThroughAnotherProgramsChanges()
     {
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (const char *title : {"A", "B", "C", "D", "E"})
-            QVERIFY(m_services->addHeader(title));
+            QVERIFY(m_services->addHeader(service, title));
         m_services->select(3);
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         changed.items.remove(0, 2);   // D moves to 1
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         QCOMPARE(m_services->selectedIndex(), 1);
         QCOMPARE(m_services->selectedTitle(), QStringLiteral("D"));
 
         changed = *other.load(QUuid::fromString(m_services->openId()));
         changed.items.remove(1, 2);   // D and E go: the old index is past the end
         QVERIFY(other.save(changed).ok);
-        QVERIFY(m_services->setServiceBackground(""));
+        QVERIFY(m_services->setServiceBackground(service, ""));
         QCOMPARE(m_services->selectedIndex(), -1);
         QCOMPARE(m_services->selectedTitle(), QString());
         QCOMPARE(m_services->selectedSongId(), QString());
@@ -833,8 +880,9 @@ private slots:
     {
         importImage("Countdown");
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (int i = 0; i < 60; ++i)
-            QVERIFY(m_services->addHeader(QStringLiteral("Header %1").arg(i)));
+            QVERIFY(m_services->addHeader(service, QStringLiteral("Header %1").arg(i)));
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -853,21 +901,22 @@ private slots:
     void addingToAServiceWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->addMedia(asset, "Countdown", 0));
-            QVERIFY(!m_services->addHeader("Offering"));
+            QVERIFY(!m_services->addMedia(service, asset, "Countdown", 0));
+            QVERIFY(!m_services->addHeader(service, "Offering"));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->addMedia(asset, "Countdown", 0));
+        QVERIFY(m_services->addMedia(service, asset, "Countdown", 0));
         QCOMPARE(titles(m_services->items()), (QStringList{"Countdown", "Welcome"}));
         QCOMPARE(m_services->selectedIndex(), 0);
     }
@@ -877,8 +926,9 @@ private slots:
     void removingAnItemKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         ServiceItem theirs = changed.items[0];
@@ -897,8 +947,9 @@ private slots:
     void removingAnItemWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
@@ -984,8 +1035,9 @@ private slots:
     void movingAnItemKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
         for (const char *title : {"A", "B", "C"})
-            QVERIFY(m_services->addHeader(title));
+            QVERIFY(m_services->addHeader(service, title));
         m_services->select(2);   // "C"
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
@@ -1049,8 +1101,9 @@ private slots:
     void movingAnItemWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
-        QVERIFY(m_services->addHeader("Offering"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addHeader(service, "Offering"));
         m_services->select(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
@@ -1073,7 +1126,8 @@ private slots:
     void renamingAServiceKeepsWhatAnotherProgramChanged()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         m_services->select(0);
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
@@ -1084,7 +1138,7 @@ private slots:
         changed.items.prepend(theirs);
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->renameService("Easter"));
+        QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
         QCOMPARE(titles(m_services->services()), QStringList{"Easter"});
         QCOMPARE(titles(m_services->items()), (QStringList{"Theirs", "Welcome"}));
@@ -1099,19 +1153,20 @@ private slots:
     void renamingAServiceWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
             QElapsedTimer t;
             t.start();
-            QVERIFY(!m_services->renameService("Easter"));
+            QVERIFY(!m_services->renameService(service, "Easter"));
             QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
-        QVERIFY(m_services->renameService("Easter"));
+        QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
     }
 
@@ -1119,7 +1174,8 @@ private slots:
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {
         QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader("Welcome"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
         ServiceStore other(*m_songs->library());
         Service changed = *other.load(QUuid::fromString(m_services->openId()));
         ServiceItem theirs = changed.items[0];
@@ -1128,7 +1184,7 @@ private slots:
         changed.items << theirs;
         QVERIFY(other.save(changed).ok);
 
-        QVERIFY(m_services->addMedia(QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Theirs", "Countdown"}));
         QCOMPARE(m_services->selectedIndex(), 2);
     }
@@ -1522,7 +1578,7 @@ private slots:
         const QStringList ids = makeSongs({"Amazing Grace"});
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(ids[0]));
-        QVERIFY(m_services->addMedia(QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
+        QVERIFY(m_services->addMedia(m_services->openId(), QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", 1));
         QVERIFY(!m_services->linkSong(0, QUuid::createUuid().toString(QUuid::WithoutBraces)));
         const QString shown = m_services->report();
         QVERIFY2(shown.contains("no longer in the library"), qPrintable(shown));   // a message to keep
@@ -1640,7 +1696,7 @@ private slots:
     {
         QQuickWindow *window = loadOperatorWindow();
         openImportedService({"Not In The Library"});
-        m_services->addHeader("Worship");   // after the song, selected
+        m_services->addHeader(m_services->openId(), "Worship");   // after the song, selected
         auto *resolve = findItem(window->contentItem(), "resolvePlaceholder");
         QVERIFY(resolve);
         QVERIFY(!resolve->isVisible());
@@ -1750,7 +1806,7 @@ private:
         for (int i = 0; i < 4; ++i) {
             m_services->addSong(songs[i]);
             if (i == 1)
-                m_services->addHeader("Offering");
+                m_services->addHeader(m_services->openId(), "Offering");
         }
         m_services->select(0);
         QQuickWindow *window = loadOperatorWindow();

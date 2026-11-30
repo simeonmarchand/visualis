@@ -47,8 +47,9 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
-        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(QFile::remove(pathOf(ids[1])));
 
         QVERIFY(m_services->openService(m_services->openId()));
@@ -65,12 +66,13 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
         QTRY_VERIFY(!m_services->preflightChecking());
         QCOMPARE(m_services->preflightSummary(), QString());
 
         QVERIFY(QFile::remove(pathOf(ids[0])));
-        m_services->runPreflight();
+        QVERIFY(m_services->runPreflight(service));
         QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
@@ -79,7 +81,7 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(m_services->openId(), ids[0], "Sunrise", -1));
         QTRY_VERIFY(!m_services->preflightChecking());
 
         QVERIFY(m_media->removeAsset(ids[0]));
@@ -94,8 +96,9 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
-        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(m_live->goToItem(0));
         QCOMPARE(m_live->backgroundId(), ids[0]);
         QVERIFY(QFile::remove(pathOf(ids[1])));   // gone after the preflight said it was fine
@@ -111,7 +114,7 @@ private slots:
     {
         const QStringList ids = importImages({"Cross.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        QVERIFY(m_services->addMedia(m_services->openId(), ids[0], "Cross", -1));
         QVERIFY(QFile::remove(pathOf(ids[0])));
 
         m_live->goToItem(0);
@@ -124,11 +127,12 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
-        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(QFile::remove(pathOf(ids[1])));
         QQuickWindow *window = loadOperatorWindow();
-        m_services->runPreflight();
+        QVERIFY(m_services->runPreflight(service));
 
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
@@ -158,10 +162,11 @@ private slots:
         const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Dove.png", "Default.png"});
         QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(m_services->addSong(m_songs->selectedId()));
         QVERIFY(m_services->setItemBackground(1, ids[0]));
-        QVERIFY(m_services->setServiceBackground(ids[3]));
+        QVERIFY(m_services->setServiceBackground(service, ids[3]));
         for (int i : {0, 1, 3})
             QVERIFY(QFile::remove(pathOf(ids[i])));
         QVERIFY(m_services->openService(m_services->openId()));
@@ -170,7 +175,6 @@ private slots:
                  qPrintable(m_services->preflightSummary()));
         QVERIFY(m_services->preflightSummary().contains("Default.png"));
 
-        const QString service = m_services->openId();
         QVERIFY(m_services->relinkItem(service, itemId(0), ids[2]));
         QVERIFY(m_services->relinkItem(service, itemId(1), ids[2]));
         QVERIFY(m_services->relinkServiceBackground(service, ids[2]));
@@ -195,17 +199,17 @@ private slots:
         const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Default.png"});
         QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[1], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
         QVERIFY(m_services->addSong(m_songs->selectedId()));
         QVERIFY(m_services->setItemBackground(1, ids[0]));
-        QVERIFY(m_services->setServiceBackground(ids[2]));
+        QVERIFY(m_services->setServiceBackground(service, ids[2]));
         for (const QString &id : ids)
             QVERIFY(QFile::remove(pathOf(id)));
         QVERIFY(m_services->openService(m_services->openId()));
         QTRY_VERIFY(!m_services->preflightChecking());
         QVERIFY(!m_services->preflightSummary().isEmpty());
 
-        const QString service = m_services->openId();
         QVERIFY(m_services->removeMissingMedia(service, itemId(1)));
         QCOMPARE(item(1).value("backgroundId").toString(), QString());
         QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
@@ -224,11 +228,12 @@ private slots:
     {
         const QStringList ids = importImages({"Cross.png", "Dove.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
-        QVERIFY(m_services->addMedia(ids[1], "Dove", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Cross", -1));
+        QVERIFY(m_services->addMedia(service, ids[1], "Dove", -1));
         QVERIFY(QFile::remove(pathOf(ids[0])));
         QQuickWindow *window = loadOperatorWindow();
-        m_services->runPreflight();
+        QVERIFY(m_services->runPreflight(service));
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
         QTRY_VERIFY(!m_services->preflightChecking());
@@ -245,18 +250,18 @@ private slots:
     {
         const QStringList ids = importImages({"Cross.png", "Default.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
-        QVERIFY(m_services->setServiceBackground(ids[1]));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Cross", -1));
+        QVERIFY(m_services->setServiceBackground(service, ids[1]));
         QVERIFY(QFile::remove(pathOf(ids[0])));
         QVERIFY(QFile::remove(pathOf(ids[1])));
         QQuickWindow *window = loadOperatorWindow();
-        m_services->runPreflight();
+        QVERIFY(m_services->runPreflight(service));
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
         QTRY_VERIFY(!m_services->preflightChecking());
         QVERIFY(summary->property("text").toString().contains("Default.png"));
 
-        const QString service = m_services->openId();
         QVERIFY(m_services->removeMissingMedia(service, itemId(0)));
         QTRY_VERIFY(!summary->property("text").toString().contains("Cross.png"));
         QVERIFY(m_services->removeServiceBackground(service));
@@ -270,11 +275,11 @@ private slots:
     {
         const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Cross", -1));
         QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
         QVERIFY(m_services->addSong(m_songs->selectedId()));
-        QVERIFY(m_services->setServiceBackground(ids[2]));
-        const QString service = m_services->openId();
+        QVERIFY(m_services->setServiceBackground(service, ids[2]));
         const QString gone = itemId(0);
         QVERIFY(m_services->removeItem(0));
 
@@ -297,17 +302,23 @@ private slots:
         const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
         QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nAmazing grace how sweet the sound\n"));
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
-        QVERIFY(m_services->addSong(m_songs->selectedId()));
         const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Cross", -1));
+        QVERIFY(m_services->addSong(m_songs->selectedId()));
         const QString cross = itemId(0);
         const QString song = itemId(1);
 
         QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
         QVERIFY(m_services->addSong(m_songs->selectedId()));
-        QVERIFY(m_services->setServiceBackground(ids[2]));
-        QVERIFY(m_services->addMedia(ids[0], "Cross", -1));
-        QVERIFY(m_services->openId() != easter);
+        QVERIFY(m_services->setServiceBackground(christmas, ids[2]));
+        QVERIFY(m_services->addMedia(christmas, ids[0], "Cross", -1));
+        QVERIFY(christmas != easter);
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(!m_services->runPreflight(easter));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->preflightChecking());
 
         QVERIFY(!m_services->relinkServiceBackground(easter, ids[1]));
         QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
@@ -332,8 +343,9 @@ private slots:
     {
         const QStringList ids = importImages({"A.png", "B.png", "C.png"});
         QVERIFY(m_services->createService("Big Sunday"));
+        const QString service = m_services->openId();
         for (int i = 0; i < 150; ++i)
-            QVERIFY(m_services->addMedia(ids[i % ids.size()], QStringLiteral("Item %1").arg(i), -1));
+            QVERIFY(m_services->addMedia(service, ids[i % ids.size()], QStringLiteral("Item %1").arg(i), -1));
         QTRY_VERIFY(!m_services->preflightChecking());
 
         // Each decode waits to be let go (5 s at most, so a decode on this thread fails the
@@ -364,11 +376,12 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
         QTRY_VERIFY(!m_services->preflightChecking());
 
         QSignalSpy changes(m_services, &ServiceList::preflightChanged);
-        m_services->runPreflight();
+        QVERIFY(m_services->runPreflight(service));
         QTRY_VERIFY(!m_services->preflightChecking());
         const qsizetype oneRun = changes.size();
         QVERIFY(oneRun > 0);
@@ -386,7 +399,7 @@ private slots:
     {
         const QStringList ids = importImages({"Sunrise.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
-        QVERIFY(m_services->addMedia(ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(m_services->openId(), ids[0], "Sunrise", -1));
         QTRY_VERIFY(!m_services->preflightChecking());
 
         auto gate = std::make_shared<QSemaphore>();

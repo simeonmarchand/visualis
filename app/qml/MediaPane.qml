@@ -186,7 +186,7 @@ ColumnLayout {
             objectName: "addMediaToService"
             text: "Add to service"
             enabled: ServiceList.openId !== ""
-            onTriggered: ServiceList.addMedia(tileMenu.assetId, tileMenu.mediaTitle, -1)
+            onTriggered: ServiceList.addMedia(ServiceList.openId, tileMenu.assetId, tileMenu.mediaTitle, -1)
         }
         MenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }

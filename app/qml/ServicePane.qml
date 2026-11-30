@@ -210,7 +210,7 @@ ColumnLayout {
             onDropped: drop => {
                 const media = drop.source as MediaDrag
                 if (media)
-                    ServiceList.addMedia(media.assetId, media.mediaTitle, rowAt(drop.y))
+                    ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, rowAt(drop.y))
                 pane.mediaDropAt = -1
                 drop.accept()
             }
@@ -270,7 +270,7 @@ ColumnLayout {
         MenuItem {
             text: "Rename…"
             enabled: ServiceList.openId !== ""
-            onTriggered: pane.ask("Rename service", "Service name", false, ServiceList.openTitle, name => ServiceList.renameService(name))
+            onTriggered: pane.ask("Rename service", "Service name", false, ServiceList.openTitle, name => ServiceList.renameService(ServiceList.openId, name))
         }
         MenuItem {
             objectName: "reimportService"
@@ -286,13 +286,13 @@ ColumnLayout {
             objectName: "checkMedia"
             text: "Check media"
             enabled: ServiceList.openId !== ""
-            onTriggered: ServiceList.runPreflight()
+            onTriggered: ServiceList.runPreflight(ServiceList.openId)
         }
         MenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
             enabled: ServiceList.openId !== ""
-            onTriggered: backgroundPicker.pick(ServiceList.serviceBackgroundId, id => ServiceList.setServiceBackground(id))
+            onTriggered: backgroundPicker.pick(ServiceList.serviceBackgroundId, id => ServiceList.setServiceBackground(ServiceList.openId, id))
         }
         MenuSeparator {}
         MenuItem { text: "Delete…"; enabled: ServiceList.openId !== ""; onTriggered: deleteDialog.open() }
@@ -316,9 +316,9 @@ ColumnLayout {
 
     Menu {
         id: addMenu
-        MenuItem { text: "Header…"; onTriggered: pane.ask("New header", "Header, e.g. Worship", false, "", name => ServiceList.addHeader(name)) }
-        MenuItem { text: "Text…"; onTriggered: pane.ask("New text slide", "Title", true, "", (name, body) => ServiceList.addText(name, body)) }
-        MenuItem { text: "Blank slide"; onTriggered: ServiceList.addText("Blank", "") }
+        MenuItem { text: "Header…"; onTriggered: pane.ask("New header", "Header, e.g. Worship", false, "", name => ServiceList.addHeader(ServiceList.openId, name)) }
+        MenuItem { text: "Text…"; onTriggered: pane.ask("New text slide", "Title", true, "", (name, body) => ServiceList.addText(ServiceList.openId, name, body)) }
+        MenuItem { text: "Blank slide"; onTriggered: ServiceList.addText(ServiceList.openId, "Blank", "") }
     }
 
     Menu {
