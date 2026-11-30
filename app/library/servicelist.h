@@ -187,8 +187,9 @@ signals:
     void reportChanged();
     void preflightChanged();
     void collapsedChanged();
-    // The operator picked item `index`, or acted on it (added, linked...), even when it was
-    // already selected; Show brings it into view. Not when the selection follows what's live.
+    // The operator picked item `index`, acted on it (added, linked...), or opened its service
+    // while it's live, even when it was already selected; Show brings it into view. Not when
+    // the selection follows what's live.
     void itemPicked(int index);
 
 private:

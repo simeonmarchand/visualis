@@ -225,6 +225,39 @@ private slots:
         QTRY_VERIFY(serviceGrid->isVisible());
     }
 
+    // Opening the live service again comes back to its live slide, not the top, so a click
+    // there doesn't take another song live.
+    void reopeningTheLiveServiceShowsItsLiveSlide()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        const QString sunday = m_services->openId();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_live->goToItem(11, 5));
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
+
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->openService(sunday));
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
+        click(window, item(window, "serviceTile11_4"));
+        QCOMPARE(m_live->itemIndex(), 11);
+        QCOMPARE(m_live->slideIndex(), 4);
+    }
+
+    // A pick holds the view on what was picked: Next right after doesn't pull it back.
+    void aPickHoldsTheViewAgainstNext()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_live->goToItem(0, 0));
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
+        m_services->select(7);
+        QTRY_VERIFY(inView(grid, item(window, "itemHeader7")));
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::qWait(100);
+        QVERIFY(inView(grid, item(window, "itemHeader7")));
+    }
+
 private:
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.

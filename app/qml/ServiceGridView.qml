@@ -46,14 +46,17 @@ ListView {
     }
 
     // An item the operator picks comes into view: its header, or the live slide when it's the
-    // live item. A pick always counts, even of the item already selected.
+    // live item. A pick always counts, even of the item already selected. A pick elsewhere
+    // holds the view there as a scroll does, so the next Next doesn't pull it back.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
-            if (index >= 0 && index === list.liveItem)
+            if (index >= 0 && index === list.liveItem) {
                 list.reveal(list.liveItem, list.liveSlide)
-            else if (index >= 0)
+            } else if (index >= 0) {
                 list.reveal(index, -1)
+                list.scrolledAt = Date.now()
+            }
         }
     }
 

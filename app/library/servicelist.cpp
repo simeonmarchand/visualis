@@ -214,9 +214,10 @@ bool ServiceList::open(const QString &id, QString *warning)
     }
     rebuild();
     startPreflight();
-    // Opening the service that's live (a recovery) shows the live item.
+    // Opening the service that's live (again, or after a recovery) shows the live item, and
+    // Show scrolls to its slide now the rows are there.
     if (m_live && m_live->itemIndex() >= 0)
-        setSelection(m_live->itemIndex());
+        select(m_live->itemIndex());
     return true;
 }
 
