@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QUrl>
 #include <QHash>
+#include <QSet>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -69,6 +70,9 @@ class ServiceList : public QObject
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
     Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
     Q_PROPERTY(QString preflightSummary READ preflightSummary NOTIFY preflightChanged)
+    // The ids of the open service's items whose slides Show mode hides under their header
+    // (#155). Kept for the session only and never saved, so collapsing can't wait on the lock.
+    Q_PROPERTY(QStringList collapsed READ collapsed NOTIFY collapsedChanged)
 
 public:
     // `media`, for the preflight; without it nothing is verified.
@@ -132,6 +136,11 @@ public:
     // Verifies the open service's media again (#100), as opening it does.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     Q_INVOKABLE void select(int index);
+    // {text, groupLabel, groupColor, content} per slide of item `index`, as LiveState steps
+    // them; empty when there's no such item. For Show mode's whole-service grid (#155).
+    Q_INVOKABLE QVariantList slidesFor(int index) const;
+    // Ignores an id the open service doesn't have.
+    Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
 
@@ -163,6 +172,7 @@ public:
     QString report() const { return m_report; }
     bool preflightChecking() const;
     QString preflightSummary() const;
+    QStringList collapsed() const;
 
 signals:
     void servicesChanged();
@@ -170,6 +180,7 @@ signals:
     void selectionChanged();
     void reportChanged();
     void preflightChanged();
+    void collapsedChanged();
 
 private:
     void libraryChanged();
@@ -206,6 +217,8 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void setReport(const QString &report);
+    // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
+    void announceService();
     // Opens a service; `warning` gets what the caller should tell the operator, if anything.
     bool open(const QString &id, QString *warning);
 
@@ -216,6 +229,8 @@ private:
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged
     QList<QVariantList> m_suggestions;       // one per item of m_open
+    QSet<QUuid> m_collapsed;   // item ids, kept by id so a move keeps them
+    QStringList m_collapsedShown;   // collapsed() as last announced by collapsedChanged
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged

@@ -1,0 +1,446 @@
+#include "library/library.h"
+#include "library/servicegridmodel.h"
+#include "library/servicelist.h"
+#include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "song/song.h"
+
+#include <QAbstractItemModelTester>
+#include <QElapsedTimer>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
+#include <QtTest>
+
+#include "otherprogram.h"
+#include "testkeychain.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// The whole service in Show mode (#155): every item's slides under its header, packed into
+// rows of tiles, with headers the operator can collapse for the session.
+class ServiceGridTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(m_songs && m_live && m_services);
+        ++m_libraries;
+        QVERIFY(m_songs->openLibrary(libraryFolder()));
+    }
+
+    void cleanup() { m_engine.reset(); }
+
+    // Each item's slides, as LiveState steps them, whichever item is selected.
+    void slidesForGivesEachItemsSlides()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Amazing Grace", {"Amazing grace", "How sweet the sound"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        m_services->select(1);
+
+        QCOMPARE(texts(m_services->slidesFor(0)), (QStringList{"Amazing grace", "How sweet the sound"}));
+        QCOMPARE(texts(m_services->slidesFor(1)), QStringList{"Good morning"});
+        QCOMPARE(m_services->slidesFor(0).first().toMap().value("groupLabel").toString(), QStringLiteral("Verse 1"));
+        QVERIFY(m_services->slidesFor(2).isEmpty());
+        QVERIFY(m_services->slidesFor(-1).isEmpty());
+    }
+
+    void collapsingAnItemListsIt()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        QVERIFY(m_services->addText(m_services->openId(), "Offering", "Give"));
+        const QString welcome = itemId(0);
+        QSignalSpy changed(m_services, &ServiceList::collapsedChanged);
+
+        m_services->setCollapsed(welcome, true);
+        QCOMPARE(m_services->collapsed(), QStringList{welcome});
+        QCOMPARE(changed.size(), 1);
+
+        m_services->setCollapsed(welcome, true);   // already collapsed
+        QCOMPARE(changed.size(), 1);
+
+        m_services->setCollapsed(welcome, false);
+        QVERIFY(m_services->collapsed().isEmpty());
+        QCOMPARE(changed.size(), 2);
+    }
+
+    // An id the open service doesn't have (gone, or another service's) changes nothing.
+    void collapsingAnItemNotInTheServiceDoesNothing()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        QSignalSpy changed(m_services, &ServiceList::collapsedChanged);
+
+        m_services->setCollapsed(QUuid::createUuid().toString(QUuid::WithoutBraces), true);
+        m_services->setCollapsed("not-an-id", true);
+        QVERIFY(m_services->collapsed().isEmpty());
+        QCOMPARE(changed.size(), 0);
+    }
+
+    // The list is the open service's: opening another shows that one's, and coming back
+    // finds the first as it was left, for the rest of the session.
+    void eachServiceKeepsItsOwnCollapsedItems()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        const QString welcome = itemId(0);
+        m_services->setCollapsed(welcome, true);
+        QSignalSpy changed(m_services, &ServiceList::collapsedChanged);
+
+        QVERIFY(m_services->createService("Wednesday"));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QCOMPARE(changed.size(), 1);
+
+        QVERIFY(m_services->openService(sunday));
+        QCOMPARE(m_services->collapsed(), QStringList{welcome});
+        QCOMPARE(changed.size(), 2);
+    }
+
+    void aMovedItemStaysCollapsed()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        QVERIFY(m_services->addText(m_services->openId(), "Offering", "Give"));
+        const QString welcome = itemId(0);
+        m_services->setCollapsed(welcome, true);
+
+        QVERIFY(m_services->moveItem(0, 1));
+        QCOMPARE(itemId(1), welcome);
+        QCOMPARE(m_services->collapsed(), QStringList{welcome});
+    }
+
+    // Collapsing is never saved: it works while another program holds the library, and the
+    // next session starts with everything open.
+    void collapsingIsNeverSaved()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        const QString welcome = itemId(0);
+        {
+            OtherProgram other(libraryFolder());
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            m_services->setCollapsed(welcome, true);
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(m_services->collapsed(), QStringList{welcome});
+            QVERIFY(m_services->report().isEmpty());
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+
+        m_engine.reset();   // quit
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(m_songs->openLibrary(libraryFolder()));
+        QCOMPARE(m_services->openId(), sunday);
+        QCOMPARE(itemId(0), welcome);
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // A header row per item, then its slides in rows of `columns` tiles; an item with no
+    // slides is just its header.
+    void rowsPackEachItemsSlidesUnderItsHeader()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3", "g4", "g5"})));
+        QVERIFY(m_services->addText(service, "Welcome", "Good morning"));
+        QVERIFY(m_services->addHeader(service, "Sermon"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+
+        QCOMPARE(layout(grid), (QStringList{"# Grace (5)", "0: g1|g2", "2: g3|g4", "4: g5",
+                                            "# Welcome (1)", "0: Good morning", "# Sermon (0)"}));
+        QCOMPARE(value(grid, 1, "itemIndex").toInt(), 0);
+        QCOMPARE(value(grid, 5, "itemIndex").toInt(), 1);
+        QCOMPARE(value(grid, 6, "item").toMap().value("kind").toString(), QStringLiteral("header"));
+
+        grid.setColumns(3);
+        QCOMPARE(layout(grid), (QStringList{"# Grace (5)", "0: g1|g2|g3", "3: g4|g5",
+                                            "# Welcome (1)", "0: Good morning", "# Sermon (0)"}));
+    }
+
+    // Collapsing takes the item's slide rows out and expanding puts them back, without
+    // resetting the model, so the view keeps its place.
+    void collapsingAHeaderHidesItsSlides()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        QSignalSpy reset(&grid, &QAbstractItemModel::modelAboutToBeReset);
+        QSignalSpy removed(&grid, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy inserted(&grid, &QAbstractItemModel::rowsInserted);
+
+        m_services->setCollapsed(itemId(0), true);
+        QCOMPARE(layout(grid), (QStringList{"# Grace (3)", "# Welcome (1)", "0: Good morning"}));
+        QVERIFY(value(grid, 0, "collapsed").toBool());
+        QVERIFY(!value(grid, 1, "collapsed").toBool());
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(removed[0][1].toInt(), 1);
+        QCOMPARE(removed[0][2].toInt(), 2);
+
+        m_services->setCollapsed(itemId(0), false);
+        QCOMPARE(layout(grid), (QStringList{"# Grace (3)", "0: g1|g2", "2: g3", "# Welcome (1)", "0: Good morning"}));
+        QVERIFY(!value(grid, 0, "collapsed").toBool());
+        QCOMPARE(inserted.size(), 1);
+        QCOMPARE(inserted[0][1].toInt(), 1);
+        QCOMPARE(inserted[0][2].toInt(), 2);
+        QCOMPARE(reset.size(), 0);
+    }
+
+    // Where a slide is, for following the live one: its row, or its header's when collapsed.
+    void rowOfFindsTheRowShowingASlide()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3", "g4", "g5"})));
+        QVERIFY(m_services->addText(service, "Welcome", "Good morning"));
+        QVERIFY(m_services->addHeader(service, "Sermon"));
+        ServiceGridModel grid;
+        grid.setColumns(2);
+        grid.setServices(m_services);
+
+        QCOMPARE(grid.rowOf(0, -1), 0);
+        QCOMPARE(grid.rowOf(0, 0), 1);
+        QCOMPARE(grid.rowOf(0, 1), 1);
+        QCOMPARE(grid.rowOf(0, 3), 2);
+        QCOMPARE(grid.rowOf(0, 4), 3);
+        QCOMPARE(grid.rowOf(1, 0), 5);
+        QCOMPARE(grid.rowOf(2, -1), 6);
+        QCOMPARE(grid.rowOf(2, 0), -1);   // a header item has no slides
+        QCOMPARE(grid.rowOf(0, 5), -1);
+        QCOMPARE(grid.rowOf(3, 0), -1);
+        QCOMPARE(grid.rowOf(-1, 0), -1);
+
+        m_services->setCollapsed(itemId(0), true);
+        QCOMPARE(grid.rowOf(0, 3), 0);
+        QCOMPARE(grid.rowOf(1, 0), 2);
+    }
+
+    // Moving an item moves its rows, collapsed or not, and the indexes follow.
+    void rowsFollowAMove()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        m_services->setCollapsed(itemId(1), true);
+        QSignalSpy reset(&grid, &QAbstractItemModel::modelAboutToBeReset);
+
+        QVERIFY(m_services->moveItem(1, 0));
+        QCOMPARE(layout(grid), (QStringList{"# Welcome (1)", "# Grace (3)", "0: g1|g2", "2: g3"}));
+        QCOMPARE(value(grid, 0, "itemIndex").toInt(), 0);
+        QCOMPARE(value(grid, 3, "itemIndex").toInt(), 1);
+        QCOMPARE(grid.rowOf(1, 2), 3);
+        QCOMPARE(reset.size(), 0);
+    }
+
+    // Removing a collapsed item only takes its header out, and the rows on their way out
+    // still say what they were while the view lets them go.
+    void removingACollapsedItemOnlyRemovesItsRows()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        m_services->setCollapsed(itemId(0), true);
+        const RowRecorder recorder(grid);
+
+        QVERIFY(m_services->removeItem(m_services->openId(), itemId(0)));
+        QCOMPARE(layout(grid), (QStringList{"# Welcome (1)", "0: Good morning"}));
+        QCOMPARE(recorder.removed, QStringList{"Grace"});
+        QCOMPARE(recorder.inserted, QStringList{});
+    }
+
+    // Opening another service takes the old one's rows out as they were (collapsed items
+    // stay collapsed) and puts the new one's in.
+    void openingAnotherServiceSwapsItsRows()
+    {
+        QVERIFY(m_services->createService("Wednesday"));
+        const QString wednesday = m_services->openId();
+        QVERIFY(m_services->addText(wednesday, "Offering", "Give"));
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        m_services->setCollapsed(itemId(0), true);
+        const RowRecorder recorder(grid);
+
+        QVERIFY(m_services->openService(wednesday));
+        QCOMPARE(layout(grid), (QStringList{"# Offering (1)", "0: Give"}));
+        QCOMPARE(recorder.removed, (QStringList{"Grace", "Welcome", "Welcome"}));
+        QCOMPARE(recorder.inserted, (QStringList{"Offering", "Offering"}));
+    }
+
+    // A song edited in the library shows in its rows.
+    void rowsShowAnEditedSong()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString grace = makeSong("Grace", {"g1", "g2", "g3"});
+        QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        QSignalSpy changed(&grid, &QAbstractItemModel::dataChanged);
+
+        Song song = *m_songs->loadSong(QUuid::fromString(grace));
+        song.groups[0].slides = QStringList{"G1", "g2", "g3", "g4", "g5"};
+        QVERIFY(m_songs->saveSong(song).ok);
+        QCOMPARE(layout(grid), (QStringList{"# Grace (5)", "0: G1|g2", "2: g3|g4", "4: g5", "# Welcome (1)", "0: Good morning"}));
+        QVERIFY(!changed.isEmpty());
+    }
+
+    // A long service: 50 songs of 10 slides. The time is logged to watch; the bound only
+    // catches something gone badly wrong, as CI machines are slow.
+    void buildingFiveHundredSlidesIsQuick()
+    {
+        QVERIFY(m_services->createService("Conference"));
+        for (int song = 0; song < 50; ++song) {
+            QStringList slides;
+            for (int slide = 0; slide < 10; ++slide)
+                slides << QStringLiteral("Song %1 line %2").arg(song).arg(slide);
+            QVERIFY(m_services->addSong(makeSong(QStringLiteral("Song %1").arg(song), slides)));
+        }
+        ServiceGridModel grid;
+        grid.setColumns(4);
+
+        QElapsedTimer t;
+        t.start();
+        grid.setServices(m_services);
+        const qint64 build = t.elapsed();
+        t.restart();
+        m_services->setCollapsed(itemId(0), true);
+        const qint64 collapse = t.elapsed();
+        qInfo("500 slides: built %d rows in %lld ms; collapsing the first item took %lld ms",
+              grid.rowCount(), build, collapse);
+
+        QCOMPARE(grid.rowCount(), 50 + 49 * 3);
+        QVERIFY2(build < 1000, qPrintable(QString::number(build)));
+        QVERIFY2(collapse < 1000, qPrintable(QString::number(collapse)));
+    }
+
+    // How Show mode makes it (#156): in QML, over the ServiceList singleton.
+    void qmlMakesOneOverTheServiceList()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nServiceGridModel { services: ServiceList; columns: 3 }", QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *grid = qobject_cast<ServiceGridModel *>(object.get());
+        QVERIFY(grid);
+        QCOMPARE(grid->services(), m_services);
+        QCOMPARE(grid->columns(), 3);
+        QCOMPARE(layout(*grid), (QStringList{"# Welcome (1)", "0: Good morning"}));
+    }
+
+private:
+    QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
+    QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
+
+    // A song with one group, "Verse 1", holding `slides`; returns its id.
+    QString makeSong(const QString &title, const QStringList &slides)
+    {
+        Song song;
+        song.title = title;
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", "", slides}};
+        const SongStore::Result saved = m_songs->saveSong(song);
+        if (!saved.ok)
+            qWarning() << "couldn't save" << title << saved.error;
+        return song.id.toString(QUuid::WithoutBraces);
+    }
+
+    // The item title of each row the grid takes out (as it goes) and puts in.
+    struct RowRecorder {
+        explicit RowRecorder(ServiceGridModel &grid)
+        {
+            const auto titles = [&grid](int first, int last, QStringList &out) {
+                for (int row = first; row <= last; ++row)
+                    out << value(grid, row, "item").toMap().value("title").toString();
+            };
+            QObject::connect(&grid, &QAbstractItemModel::rowsAboutToBeRemoved, &grid,
+                             [this, titles](const QModelIndex &, int first, int last) { titles(first, last, removed); });
+            QObject::connect(&grid, &QAbstractItemModel::rowsInserted, &grid,
+                             [this, titles](const QModelIndex &, int first, int last) { titles(first, last, inserted); });
+        }
+        QStringList removed;
+        QStringList inserted;
+    };
+
+    static QVariant value(const ServiceGridModel &grid, int row, const QByteArray &role)
+    {
+        return grid.data(grid.index(row), grid.roleNames().key(role, -1));
+    }
+
+    // One line per row: "# Title (slides)" for a header, "first: text|text" for tiles.
+    static QStringList layout(const ServiceGridModel &grid)
+    {
+        QStringList out;
+        for (int row = 0; row < grid.rowCount(); ++row) {
+            if (value(grid, row, "rowType").toString() == "header") {
+                out << QStringLiteral("# %1 (%2)")
+                           .arg(value(grid, row, "item").toMap().value("title").toString())
+                           .arg(value(grid, row, "slideCount").toInt());
+            } else {
+                out << QStringLiteral("%1: %2")
+                           .arg(value(grid, row, "firstSlide").toInt())
+                           .arg(texts(value(grid, row, "slides").toList()).join('|'));
+            }
+        }
+        return out;
+    }
+
+    static QStringList texts(const QVariantList &slides)
+    {
+        QStringList out;
+        for (const QVariant &s : slides)
+            out << s.toMap().value("text").toString();
+        return out;
+    }
+
+    QTemporaryDir m_dir;
+    int m_libraries = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    LiveState *m_live = nullptr;
+    ServiceList *m_services = nullptr;
+};
+
+QTEST_MAIN(ServiceGridTest)
+#include "tst_servicegrid.moc"
