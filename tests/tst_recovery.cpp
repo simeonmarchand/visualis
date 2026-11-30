@@ -172,6 +172,34 @@ private slots:
         QCOMPARE(readJournal(m_path).snapshot->item, b.id);
     }
 
+    // #156: a crash after another service was opened brings back the live item's own service
+    // as the live one, though the open one is the other: the banner still names it.
+    void afterACrashTheLiveItemKeepsItsService()
+    {
+        const ServiceItem a{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
+        const ServiceItem other{QUuid::createUuid(), ServiceItem::Kind::Song, "Other", {}, {}, {}, {}, {}, {}, {}, {}};
+        const QUuid sunday = QUuid::createUuid();
+        const QUuid evening = QUuid::createUuid();
+        const QList<LiveItem> eveningItems{liveItem(other, sample(), templateSet({}))};
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(sunday, {liveItem(a, sample(), templateSet({}))});
+            QVERIFY(live.goToItem(0, 1));
+            live.setService(evening, eveningItems);   // the operator opens Evening
+            QVERIFY(live.goToSlide(2));   // and steps Sunday's song on
+        }   // no finish(): the process died
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        live.setService(evening, eveningItems);   // the operator window opens Evening again
+        QCOMPARE(live.itemId(), a.id);
+        QCOMPARE(live.slideIndex(), 2);
+        QCOMPARE(live.liveServiceIdString(), sunday.toString(QUuid::WithoutBraces));
+    }
+
     // #109 with #25: a Visualis that's killed mid-service leaves its library lock behind. The
     // restart still opens the library, as main.cpp does, and the live song comes back from it.
     void afterAKillTheLibraryOpensAndTheLiveSongComesBack()

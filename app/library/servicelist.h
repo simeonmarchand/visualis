@@ -45,7 +45,7 @@ class ServiceList : public QObject
     Q_PROPERTY(QString serviceBackgroundId READ serviceBackgroundId NOTIFY serviceChanged)
     // Whether the open service came from a Planning Center plan, so it can be re-imported.
     Q_PROPERTY(bool openImported READ openImported NOTIFY serviceChanged)
-    // {id, kind, title, hasSlides, warnings, mediaWarnings, canRelink, songPlaceholder,
+    // {id, kind, title, songId, hasSlides, warnings, mediaWarnings, canRelink, songPlaceholder,
     // suggestions, pcoRemoved, templateId, backgroundId, canHaveBackground} per item of the
     // open service, in order. `mediaWarnings`: what the preflight found wrong with the media
     // it shows (#100), one line each, or ""; `canRelink`: the broken one is the item's own. `templateId`:
@@ -53,7 +53,7 @@ class ServiceList : public QObject
     // ""; `canHaveBackground`: whether one shows (songs and text; a media item is its asset).
     // `songPlaceholder`: an imported song not linked to the library yet; `suggestions`:
     // [{id, title}] of library songs it may be (#55); `pcoRemoved`: taken out of the plan in
-    // Planning Center (#56).
+    // Planning Center (#56). `songId`: a song item's library song, for Edit…; "" for others.
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
     Q_PROPERTY(int selectedIndex READ selectedIndex NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)
@@ -61,9 +61,13 @@ class ServiceList : public QObject
     Q_PROPERTY(QString selectedSongId READ selectedSongId NOTIFY selectionChanged)
     // {text, groupLabel, groupColor} per slide of the selected item, as LiveState steps them.
     Q_PROPERTY(QVariantList selectedSlides READ selectedSlides NOTIFY selectionChanged)
-    // Whether the slide grid shows the selected item (true) or the library's song (false):
-    // whichever the operator picked last, or the item that just went live.
+    // Whether an item is selected and the operator hasn't picked a library song since: what
+    // Return takes live.
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
+    // Whether Show mode shows the library's song (true) or the whole open service (#156):
+    // the song once the operator picks one, the service again once they pick an item or
+    // open a service.
+    Q_PROPERTY(bool showsLibrarySong READ showsLibrarySong NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The missing-media preflight (#100): whether it's checking, and what it found for the
@@ -135,6 +139,7 @@ public:
     Q_INVOKABLE bool moveItem(int from, int to);
     // Verifies the open service's media again (#100), as opening it does.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
+    // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
     // {text, groupLabel, groupColor, content} per slide of item `index`, as LiveState steps
     // them; empty when there's no such item. For Show mode's whole-service grid (#155).
@@ -168,7 +173,8 @@ public:
     QString selectedTitle() const;
     QString selectedSongId() const;
     QVariantList selectedSlides() const;
-    bool inGrid() const { return m_inGrid; }
+    bool inGrid() const { return m_selected >= 0 && !m_libraryShown; }
+    bool showsLibrarySong() const { return m_libraryShown; }
     QString report() const { return m_report; }
     bool preflightChecking() const;
     QString preflightSummary() const;
@@ -181,6 +187,10 @@ signals:
     void reportChanged();
     void preflightChanged();
     void collapsedChanged();
+    // The operator picked item `index`, acted on it (added, linked...), or opened its service
+    // while it's live, even when it was already selected; Show brings it into view. Not when
+    // the selection follows what's live.
+    void itemPicked(int index);
 
 private:
     void libraryChanged();
@@ -216,6 +226,8 @@ private:
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
+    // select() without itemPicked: the selection following the live item.
+    void setSelection(int index);
     void setReport(const QString &report);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
@@ -236,7 +248,7 @@ private:
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
-    bool m_inGrid = false;
+    bool m_libraryShown = false;
     QUuid m_lastLiveItem;
     QString m_report;
 };

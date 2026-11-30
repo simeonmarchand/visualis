@@ -447,11 +447,11 @@ private slots:
         QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->addText(m_services->openId(), "Notices", "Coffee after the service"));
         QQuickWindow *window = loadOperatorWindow();
-        auto *grid = window->findChild<QQuickItem *>("slideGrid");
-        QTRY_COMPARE(grid->property("count").toInt(), 1);   // the text item, selected last
+        // Show lists the whole service (#156): both items' slides, under their headers.
+        QVERIFY(serviceTile(window, 0, 2)->isVisible());
+        QVERIFY(serviceTile(window, 1, 0)->isVisible());
         click(window, item(window, "serviceItem0"));
         QCOMPARE(m_services->selectedIndex(), 0);
-        QTRY_COMPARE(grid->property("count").toInt(), 3);
         QCOMPARE(m_services->selectedSongId(), songs[0]);
     }
 
@@ -477,7 +477,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
         // The grid followed the live item.
         QCOMPARE(m_services->selectedIndex(), 4);
-        QTRY_VERIFY(tile(window, 2)->property("isCurrent").toBool());
+        QTRY_VERIFY(serviceTile(window, 4, 2)->property("isCurrent").toBool());
 
         for (int i = 0; i < 3; ++i)
             QTest::keyClick(window, Qt::Key_Left);
@@ -2173,11 +2173,11 @@ private slots:
     {
         QQuickWindow *window = serviceOperatorWindow();
         click(window, item(window, "serviceItem1"));
-        click(window, tile(window, 2));
+        click(window, serviceTile(window, 1, 2));
         QCOMPARE(m_live->itemIndex(), 1);
         QCOMPARE(m_live->slideIndex(), 2);
-        QTRY_VERIFY(tile(window, 2)->property("isCurrent").toBool());
-        click(window, tile(window, 0));   // the live item: goto_slide
+        QTRY_VERIFY(serviceTile(window, 1, 2)->property("isCurrent").toBool());
+        click(window, serviceTile(window, 1, 0));   // the live item: goto_slide
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(m_live->itemIndex(), 1);
         QTest::keyClick(window, Qt::Key_Left);

@@ -55,7 +55,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     item.source = ServiceItem{.id = s.item, .kind = ServiceItem::Kind::Song, .arrangement = s.arrangement};
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
-                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent);
+                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService);
             } else {
                 live->restore(LiveItem{}, -1, false, s.background, s.service);
             }
@@ -101,6 +101,8 @@ void Recovery::write()
     s.background = m_live->background();
     s.service = m_live->serviceId();
     s.item = m_live->itemId();
+    if (m_live->liveServiceId() != m_live->serviceId())
+        s.liveService = m_live->liveServiceId();
     s.serviceItem = m_live->item().source;
     if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
         s.tmpl = m_live->item().tmpl;

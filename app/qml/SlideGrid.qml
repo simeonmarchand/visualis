@@ -4,7 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Slides in play order: the library's selected song, or the selected service item (#51).
+// Slides in play order: the library's selected song (Show mode lists a service's items in
+// ServiceGridView, #156).
 // Each tile renders the slide's content, as the audience output does, under its group's
 // color accent and label. Click a tile to take it live; live and cued slides are highlighted.
 Rectangle {

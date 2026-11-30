@@ -27,6 +27,9 @@ struct LiveSnapshot
     bool skippedBackgroundUrl = false;
     QUuid service;              // the live service, if one is being run (#51)
     QUuid item;                 // the service item the song is, if it came from one
+    // The service that item came from (#156), when another has been opened since. Older
+    // journals don't have it: it's `service` then.
+    QUuid liveService;
     // What recovery renders the song with again (#93): the service item, overrides and all,
     // and the template, unless it's a built-in. Older journals have neither.
     std::optional<ServiceItem> serviceItem;
