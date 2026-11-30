@@ -447,9 +447,8 @@ QStringList SongStore::titles() const
     return out;
 }
 
-QList<SongText> SongStore::texts(const QUuid &after, int limit) const
+std::optional<QList<SongText>> SongStore::texts(const QUuid &after, int limit) const
 {
-    QList<SongText> out;
     QSqlQuery q(m_library.database());
     q.setForwardOnly(true);
     q.prepare("SELECT s.id, s.title, g.slides "
@@ -457,7 +456,10 @@ QList<SongText> SongStore::texts(const QUuid &after, int limit) const
               "LEFT JOIN song_group g ON g.song_id = s.id ORDER BY s.id, g.position");
     q.addBindValue(after.isNull() ? QStringLiteral("") : key(after));
     q.addBindValue(limit);
-    q.exec();
+    // From the GUI thread, mid-service: a read mustn't wait out the busy timeout either.
+    if (!Library::writeNow(m_library.database(), q).ok())
+        return std::nullopt;
+    QList<SongText> out;
     while (q.next()) {
         const QUuid id = uuid(q.value(0));
         if (out.isEmpty() || out.last().id != id)
@@ -465,6 +467,8 @@ QList<SongText> SongStore::texts(const QUuid &after, int limit) const
         if (!q.isNull(2))
             out.last().slides += slidesFromJson(q.value(2));
     }
+    if (q.lastError().isValid())
+        return std::nullopt;
     return out;
 }
 

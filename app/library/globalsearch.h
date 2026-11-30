@@ -44,6 +44,7 @@ public:
     static constexpr int kDebounceMs = 120;
     static constexpr int kBuildBudgetMs = 5;
     static constexpr int kBuildBatch = 25;   // songs read per query
+    static constexpr int kBuildRetryMs = 500;   // after a read failed
 
     // Searches for the query now, without the pause (Enter in the search field).
     Q_INVOKABLE void searchNow();
@@ -72,6 +73,7 @@ private:
 
     void refreshSoon();
     void run();
+    void clearResults();
     // The song cache is read and folded a batch at a time, for at most kBuildBudgetMs per
     // event, so a big library never holds the GUI thread (docs/benchmarks/2026-11-30-global-search.md).
     void startBuild();
@@ -99,4 +101,5 @@ private:
     QVariantList m_serviceResults;
     QVariantList m_itemResults;
     QVariantMap m_totals;
+    QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };

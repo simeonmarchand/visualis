@@ -39,8 +39,6 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList 
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
     if (m_services) {
         connect(m_services, &ServiceList::servicesChanged, this, &GlobalSearch::refreshSoon);
-        // Also on every sidebar keystroke, when the service list refreshes; that search
-        // finds the same and changes nothing.
         connect(m_services, &ServiceList::serviceChanged, this, &GlobalSearch::refreshSoon);
     }
 }
@@ -63,6 +61,12 @@ void GlobalSearch::setQuery(const QString &query)
         return;
     }
     m_debounce.stop();
+    clearResults();
+}
+
+void GlobalSearch::clearResults()
+{
+    m_resultsKey.clear();
     m_songResults.clear();
     m_mediaResults.clear();
     m_serviceResults.clear();
@@ -87,15 +91,19 @@ void GlobalSearch::refreshSoon()
 
 void GlobalSearch::run()
 {
+    const QString queryKey = searchKey(m_query);
     if (m_songCacheStale) {
-        // Searches once the cache is built; until then the results stay as they were.
+        // Searches once the cache is built. Until then the results stay, if they're this
+        // query's: another query's would be wrong.
         if (!m_building)
             startBuild();
+        if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey)
+            clearResults();
         return;
     }
     const QVariantList songs = m_songResults, media = m_mediaResults, services = m_serviceResults, items = m_itemResults;
     const QVariantMap totals = m_totals;
-    const QString queryKey = searchKey(m_query);
+    m_resultsKey = queryKey;
     findSongs(queryKey);
     findMedia(queryKey);
     findServices(queryKey);
@@ -120,7 +128,17 @@ void GlobalSearch::buildSome()
     // Fetched each step: another library may have opened since the last one.
     visualis::Library *library = m_songs ? m_songs->library() : nullptr;
     while (library) {
-        const QList<SongText> texts = SongStore(*library).texts(m_builtUpTo, kBuildBatch);
+        const std::optional<QList<SongText>> read = SongStore(*library).texts(m_builtUpTo, kBuildBatch);
+        if (!read) {
+            // Not the end of the library: try this batch again, while a search wants it. The
+            // old cache and results stay until a build finishes.
+            if (searchKey(m_query).isEmpty())
+                m_building = false;
+            else
+                m_buildStep.start(kBuildRetryMs);
+            return;
+        }
+        const QList<SongText> &texts = *read;
         for (const SongText &t : texts) {
             CachedSong song{t.id, t.title, searchKey(t.title), t.slides, {}};
             song.slideKeys.reserve(t.slides.size());
@@ -188,22 +206,27 @@ void GlobalSearch::findServices(const QString &queryKey)
 {
     m_serviceResults.clear();
     m_itemResults.clear();
+    m_totals.insert("services", 0);
+    m_totals.insert("items", 0);
+    if (!m_songs || !m_songs->library() || !m_services)
+        return;
+    // Items first: their read never waits on another program's lock. When it fails, the
+    // service list's read (which would wait) is skipped too.
+    const ServiceStore::ItemSearch found = ServiceStore(*m_songs->library()).searchItems(m_query, kGroupLimit);
+    if (!found.ok)
+        return;
+
     QHash<QString, QString> dates;   // by service id, as ServiceList shows them
     int services = 0;
-    if (m_services) {
-        for (const QVariant &v : m_services->services()) {
-            const QVariantMap service = v.toMap();
-            dates.insert(service.value("id").toString(), service.value("date").toString());
-            if (hasEveryWord(searchKey(service.value("title").toString()), queryKey) && ++services <= kGroupLimit)
-                m_serviceResults << service;
-        }
+    for (const QVariant &v : m_services->services()) {
+        const QVariantMap service = v.toMap();
+        dates.insert(service.value("id").toString(), service.value("date").toString());
+        if (hasEveryWord(searchKey(service.value("title").toString()), queryKey) && ++services <= kGroupLimit)
+            m_serviceResults << service;
     }
     m_totals.insert("services", services);
 
-    ServiceStore::ItemSearch found;
-    if (m_songs && m_songs->library())
-        found = ServiceStore(*m_songs->library()).searchItems(m_query, kGroupLimit);
-    for (const ItemMatch &m : std::as_const(found.matches)) {
+    for (const ItemMatch &m : found.matches) {
         const QString serviceId = braceless(m.service.id);
         m_itemResults << QVariantMap{{"serviceId", serviceId}, {"serviceTitle", m.service.title},
                                      {"serviceDate", dates.value(serviceId)}, {"itemId", braceless(m.itemId)},

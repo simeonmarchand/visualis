@@ -2,6 +2,16 @@
 
 namespace visualis {
 
+namespace {
+
+// Dropped, so "I'm" and "Im" are one word however the apostrophe was typed.
+bool isApostrophe(QChar c)
+{
+    return c == u'\'' || c == u'’' || c == u'‘' || c == u'ʼ';
+}
+
+} // namespace
+
 QString searchKey(const QString &text)
 {
     // Compatibility decomposition splits accents off their letters (é is e + U+0301) so they
@@ -11,7 +21,7 @@ QString searchKey(const QString &text)
     key.reserve(folded.size());
     bool gap = false;
     for (const QChar c : folded) {
-        if (c.category() == QChar::Mark_NonSpacing || c == u'\'' || c == u'’')
+        if (c.category() == QChar::Mark_NonSpacing || isApostrophe(c))
             continue;
         if (!c.isLetterOrNumber()) {
             gap = true;

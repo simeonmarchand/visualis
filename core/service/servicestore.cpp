@@ -318,9 +318,11 @@ ServiceStore::ItemSearch ServiceStore::searchItems(const QString &query, int lim
     if (const QString queryKey = searchKey(query); !queryKey.isEmpty()) {
         QSqlQuery q(m_library.database());
         q.setForwardOnly(true);
-        q.exec("SELECT s.id, s.title, s.date, i.id, i.title, i.kind, i.body FROM service_item i "
-               "JOIN service s ON s.id = i.service_id "
-               "ORDER BY s.date DESC, s.title COLLATE NOCASE, s.id, i.position");
+        q.prepare("SELECT s.id, s.title, s.date, i.id, i.title, i.kind, i.body FROM service_item i "
+                  "JOIN service s ON s.id = i.service_id "
+                  "ORDER BY s.date DESC, s.title COLLATE NOCASE, s.id, i.position");
+        if (!Library::writeNow(m_library.database(), q).ok())
+            return {{}, 0, false};
         while (q.next()) {
             const QString title = q.value(4).toString();
             if (!hasEveryWord(searchKey(title + u' ' + q.value(6).toString()), queryKey))
@@ -332,6 +334,8 @@ ServiceStore::ItemSearch ServiceStore::searchItems(const QString &query, int lim
                                      uuid(q.value(3)), title,
                                      kindFromName(q.value(5).toString()).value_or(ServiceItem::Kind::Placeholder)};
         }
+        if (q.lastError().isValid())
+            return {{}, 0, false};
     }
     return out;
 }

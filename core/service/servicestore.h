@@ -73,10 +73,12 @@ public:
     QList<ServiceSummary> list() const;
     // Items, in every service, whose title or text has every word of `query` (searchKey):
     // newest service first, then in service order. At most `limit` of them, and how many
-    // matched in all. Nothing for an empty query.
+    // matched in all. Nothing for an empty query. Never waits on another program's lock
+    // (Library::writeNow); not ok, with nothing, if the read fails.
     struct ItemSearch {
         QList<ItemMatch> matches;
         int total = 0;
+        bool ok = true;
     };
     ItemSearch searchItems(const QString &query, int limit) const;
     // The service imported from this Planning Center plan, if any (the first, if several).

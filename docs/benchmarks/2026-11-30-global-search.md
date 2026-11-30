@@ -1,6 +1,6 @@
 # Global search over a 2000-song library
 
-Date: 2026-11-30. Issue #160. Measured by `SearchTest::searchingTwoThousandSongs` in `tests/tst_search.cpp`, which asserts only loose bounds (10 s to build the cache, 1 s per search, 100 ms held on the GUI thread) so it doesn't flake on a slow CI runner. These are the numbers it logged on the development machine.
+Date: 2026-11-30. Issue #160. Measured by `SearchTest::searchingTwoThousandSongs` in `tests/tst_search.cpp`, which asserts only that a search over the built cache takes under 1 s and that the event loop gets a turn between batches while the cache is built (a 1 ms timer ticks at least 10 times). Wall-clock bounds on the build flaked under asan and parallel test runs. These are the numbers it logged on the development machine, before the reads went through `Library::writeNow` (PR #168 review); that adds two `PRAGMA busy_timeout` statements per 25-song batch.
 
 ## Setup
 

@@ -70,8 +70,9 @@ public:
     QStringList titles() const;
     // Up to `limit` songs' titles and slide texts, in id order, starting after `after` (null:
     // from the first), so global search (#160) can read them a few at a time between events.
-    // A group whose slides aren't readable JSON adds none.
-    QList<SongText> texts(const QUuid &after, int limit) const;
+    // A group whose slides aren't readable JSON adds none. Never waits on another program's
+    // lock (Library::writeNow); nothing if the read fails.
+    std::optional<QList<SongText>> texts(const QUuid &after, int limit) const;
 
     // Several saves in one transaction, so they cost one disk sync (imports, #77). Each
     // save() inside it still lands or fails whole, but none is durable until commit(). Rolled
