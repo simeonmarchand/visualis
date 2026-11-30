@@ -61,6 +61,7 @@ qt_add_qml_module(visualis_ui
         qml/SearchPanel.qml
         qml/ShowView.qml
         qml/Sidebar.qml
+        qml/SourceList.qml
         qml/ThemeView.qml
         qml/Toolbar.qml
     SOURCES

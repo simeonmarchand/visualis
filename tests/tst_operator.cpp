@@ -1509,10 +1509,11 @@ private slots:
         const qreal tenRows = 10 * item(window, "serviceItem0")->height();
         QVERIFY(list->property("contentHeight").toReal() > list->height() + tenRows);
         list->setProperty("contentY", tenRows);
-        QQuickItem *onto = item(window, "serviceItem20");
+        // A few rows under the top of the scrolled list, so it's in view however tall the list is.
+        QQuickItem *onto = item(window, "serviceItem13");
         dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
         QTRY_COMPARE(m_services->items().size(), 61);
-        QCOMPARE(m_services->items()[21].toMap()["title"].toString(), QStringLiteral("Countdown"));
+        QCOMPARE(m_services->items()[14].toMap()["title"].toString(), QStringLiteral("Countdown"));
     }
 
     // PR #127 review: adding to a service from the GUI thread never waits on another
@@ -3209,19 +3210,13 @@ private slots:
     }
 
     // #145: live safety banners (background failure alerts) remain visible in the top strip
-    // even when the right rail is collapsed, and servicePicker keeps tracking service switches
-    // after user activation.
+    // even when the right rail is collapsed. (Its servicePicker check is tst_sidebar's now.)
     void safetyBannersStayVisibleWhenRightRailCollapsed()
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QVERIFY(media);
         const QString broken = importImage("MissingBg");
         QVERIFY(QFile::remove(checkMedia(media->snapshot(), QUuid::fromString(broken)).path));
-
-        QVERIFY(m_services->createService("First Service"));
-        const QString firstId = m_services->openId();
-        QVERIFY(m_services->createService("Second Service"));
-        const QString secondId = m_services->openId();
 
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
@@ -3238,21 +3233,6 @@ private slots:
         QTRY_VERIFY(alert->isVisible());
         QVERIFY2(alert->property("text").toString().contains("MissingBg.png"),
                  qPrintable(alert->property("text").toString()));
-
-        // Activating servicePicker must preserve its declarative binding to ServiceList.openId.
-        QQuickItem *picker = item(window, "servicePicker");
-        int firstIdx = -1;
-        QVERIFY(QMetaObject::invokeMethod(picker, "indexOfValue", Q_RETURN_ARG(int, firstIdx), Q_ARG(QVariant, firstId)));
-        QVERIFY(firstIdx >= 0);
-        picker->setProperty("currentIndex", firstIdx);
-        QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, firstIdx)));
-        QCOMPARE(m_services->openId(), firstId);
-
-        // Creating a third service afterwards still updates servicePicker.currentIndex automatically.
-        QVERIFY(m_services->createService("Third Service"));
-        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Third Service"));
-        QVERIFY(m_services->openService(secondId));
-        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Second Service"));
     }
 
 private:
