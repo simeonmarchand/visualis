@@ -36,6 +36,11 @@ Window {
         mode = m
     }
 
+    // Focus on the current view, out of any text field, so the keys drive it again.
+    function leaveTextFields() {
+        views[mode].forceActiveFocus()
+    }
+
     function editSong(songId: string) {
         editView.edit(songId)
     }
@@ -52,11 +57,12 @@ Window {
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
     // test, row 8). While typing in a text field the keys type instead, and while a dialog
-    // or an editor window is in front even Esc belongs to it.
+    // or an editor window is in front even Esc belongs to it. Only Show drives the live output:
+    // in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen || showView.dialogOpen
                                        || editView.dialogOpen || reflowView.dialogOpen || themeView.dialogOpen
-    readonly property bool keysEnabled: !editingText && !dialogOpen
+    readonly property bool keysEnabled: mode === "show" && !editingText && !dialogOpen
 
     Shortcut {
         sequences: ["Right", "Down", "Space", "PgDown"]   // clickers send Page Down / Page Up
@@ -83,10 +89,17 @@ Window {
         onActivated: Commands.run("clear_background")
     }
     Shortcut {
-        sequence: "Esc"   // the panic key: works even while typing in search
+        sequence: "Esc"   // the panic key
         context: Qt.ApplicationShortcut
-        enabled: !root.dialogOpen
+        enabled: root.keysEnabled
         onActivated: Commands.run("clear_all")
+    }
+    // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
+    Shortcut {
+        sequence: "Esc"
+        context: Qt.ApplicationShortcut
+        enabled: root.editingText && !root.dialogOpen
+        onActivated: root.leaveTextFields()
     }
     // The service (#51): Return takes the selected item live; Option+Up/Down moves it.
     Shortcut {
@@ -117,6 +130,19 @@ Window {
             context: Qt.ApplicationShortcut
             enabled: root.keysEnabled
             onActivated: Commands.run("goto_group", letter)
+        }
+    }
+
+    // Cmd+1..4 choose a mode, even while typing. Cmd+F is kept for search.
+    Instantiator {
+        model: ["show", "edit", "reflow", "theme"]
+        delegate: Shortcut {
+            required property string modelData
+            required property int index
+            sequence: "Ctrl+" + (index + 1)
+            context: Qt.ApplicationShortcut
+            enabled: !root.dialogOpen
+            onActivated: root.setMode(modelData)
         }
     }
 

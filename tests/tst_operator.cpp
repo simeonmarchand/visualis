@@ -362,7 +362,9 @@ private slots:
         QVERIFY(!m_live->textCleared() && !m_live->backgroundCleared());
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 0);
-        QTest::keyClick(window, Qt::Key_Escape);   // the panic key still works
+        QTest::keyClick(window, Qt::Key_Escape);   // leaves the field (#154), then it's the panic key
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(m_live->textCleared());
     }
 
