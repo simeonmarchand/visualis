@@ -23,7 +23,7 @@ Item {
             // Not nextText === "": a blank slide (an intro) is empty too.
             return !LiveState.hasSlide ? ""
                  : LiveState.slideIndex + 1 < LiveState.slideCount ? LiveState.nextText : "(end of song)"
-        case "item_title":
+        case "item_title":   // the header line: the title and where in it the slide is
             return LiveState.hasSlide
                    ? LiveState.songTitle + "   " + (LiveState.slideIndex + 1) + " / " + LiveState.slideCount
                    : LiveState.songTitle

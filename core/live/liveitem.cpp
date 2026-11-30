@@ -109,21 +109,6 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted)
                                .arg(found->name, builtIn.name)};
 }
 
-TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QUuid &wanted)
-{
-    const Template builtIn = builtInStageTemplate();
-    if (wanted.isNull())
-        return {builtIn, {}};
-    const auto found = templates.constFind(wanted);
-    if (found == templates.cend())
-        return {builtIn, QStringLiteral("The stage's template isn't in the library, so it shows the built-in \"%1\" layout.")
-                             .arg(builtIn.name)};
-    if (found->kind != TemplateKind::Stage)
-        return {builtIn, QStringLiteral("The stage's template \"%1\" isn't a stage template, so it shows the built-in \"%2\" layout.")
-                             .arg(found->name, builtIn.name)};
-    return {*found, {}};
-}
-
 QVariantMap Content::regionMap() const
 {
     QVariantMap out;

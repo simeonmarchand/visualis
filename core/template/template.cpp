@@ -130,6 +130,9 @@ Template builtInStageTemplate()
     t.name = QStringLiteral("Default");
     t.kind = TemplateKind::Stage;
     t.revision = 1;
+    const double margin = 0.016875;
+    t.safeAreaX = margin;
+    t.safeAreaY = 0.03;
 
     auto region = [&t](const QString &id, const QString &name, RegionSource source, QRectF frame, double maxSize,
                        double minSize, int weight, const QString &color, HAlign hAlign, VAlign vAlign) {
@@ -146,7 +149,7 @@ Template builtInStageTemplate()
         t.regions << r;
         return &t.regions.last().style;
     };
-    const double margin = 0.016875, width = 1 - 2 * margin;
+    const double width = 1 - 2 * margin;
     region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.18, 0.0743}, 0.05, 0.03, 700, "#ffffff",
            HAlign::Left, VAlign::Center);
     region("title", "Title", RegionSource::ItemTitle, {0.21, 0.03, 0.58, 0.0743}, 0.045, 0.03, 400, "#9aa4b2",
@@ -188,6 +191,26 @@ TemplateSet templateSet(const QList<Template> &stored)
     for (const Template &t : builtInTemplates())
         set.insert(t.id, t);
     return set;
+}
+
+TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &saved)
+{
+    const Template builtIn = builtInStageTemplate();
+    if (saved.isEmpty())
+        return {builtIn, {}};
+    auto fallBack = [&builtIn](const QString &why) {
+        return TemplateChoice{builtIn, QStringLiteral("The stage's template %1, so it shows the built-in \"%2\" layout.")
+                                           .arg(why, builtIn.name)};
+    };
+    const QUuid id = QUuid::fromString(saved);
+    if (id.isNull())
+        return fallBack(QStringLiteral("\"%1\" isn't a template id").arg(saved.left(40)));
+    const auto found = templates.constFind(id);
+    if (found == templates.cend())
+        return fallBack(QStringLiteral("isn't in the library"));
+    if (found->kind != TemplateKind::Stage)
+        return fallBack(QStringLiteral("\"%1\" isn't a stage template").arg(found->name));
+    return {*found, {}};
 }
 
 QUuid overrideTemplateId(const QJsonObject &overrides)

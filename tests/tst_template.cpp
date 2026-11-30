@@ -223,6 +223,9 @@ private slots:
         QCOMPARE(t.id, builtInStageTemplateId());
         QCOMPARE(t.kind, TemplateKind::Stage);
         QCOMPARE(t.name, QStringLiteral("Default"));
+        // The editor's guide sits on the frames' margin, not the lyrics' wider one.
+        QCOMPARE(t.safeAreaX, 0.016875);
+        QCOMPARE(t.safeAreaY, 0.03);
         struct Expected {
             QString id;
             RegionSource source;
@@ -254,6 +257,40 @@ private slots:
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         compareTemplates(*r.tmpl, t);
+    }
+
+    // #140: a stage output's setting never leaves it without a layout.
+    void aStageOutputFallsBackToTheDefaultAndSaysWhy()
+    {
+        Template mine = builtInStageTemplate();
+        mine.id = QUuid::createUuid();
+        mine.name = "Band";
+        mine.regions.removeLast();
+        Template lyrics = builtInLyricsTemplate();
+        lyrics.id = QUuid::createUuid();
+        lyrics.name = "Big words";
+        const TemplateSet set = templateSet({mine, lyrics});
+
+        const TemplateChoice unset = chooseStageTemplate(set, QString());
+        QCOMPARE(unset.tmpl.id, builtInStageTemplateId());
+        QVERIFY(unset.problem.isEmpty());
+
+        const TemplateChoice chosen = chooseStageTemplate(set, mine.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(chosen.tmpl, mine);
+        QVERIFY(chosen.problem.isEmpty());
+
+        const TemplateChoice missing = chooseStageTemplate(set, QUuid::createUuid().toString());
+        QCOMPARE(missing.tmpl, builtInStageTemplate());
+        QVERIFY2(missing.problem.contains("isn't in the library"), qPrintable(missing.problem));
+
+        const TemplateChoice notStage = chooseStageTemplate(set, lyrics.id.toString());
+        QCOMPARE(notStage.tmpl, builtInStageTemplate());
+        QVERIFY2(notStage.problem.contains("\"Big words\" isn't a stage template"), qPrintable(notStage.problem));
+
+        // A saved value that isn't an id at all is a problem too, not a quiet "use Default".
+        const TemplateChoice garbled = chooseStageTemplate(set, "not-an-id");
+        QCOMPARE(garbled.tmpl, builtInStageTemplate());
+        QVERIFY2(garbled.problem.contains("\"not-an-id\" isn't a template id"), qPrintable(garbled.problem));
     }
 
     void badValuesFallBackAndAreReported()

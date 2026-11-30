@@ -1,7 +1,6 @@
 #include "stagelayout.h"
 
 #include "library/templatelibrary.h"
-#include "live/liveitem.h"
 #include "outputcontroller.h"
 
 #include <QQmlEngine>
@@ -41,20 +40,15 @@ void StageLayout::choose(const QString &templateId)
         settings.remove(kSettingsKey);
     else
         settings.setValue(kSettingsKey, templateId);
-    refresh();
-    emit changed();   // the choice itself, even when the same template is drawn
+    if (!refresh())
+        emit changed();   // the choice itself changed even when the drawing didn't
 }
 
-void StageLayout::refresh()
+bool StageLayout::refresh()
 {
-    const TemplateSet templates = m_templates ? m_templates->templates() : templateSet({});
-    TemplateChoice choice = chooseStageTemplate(templates, QUuid::fromString(m_chosen));
-    // A saved id that isn't one at all reads as null, which would quietly mean Default.
-    if (!m_chosen.isEmpty() && QUuid::fromString(m_chosen).isNull())
-        choice.problem = QStringLiteral("The stage's template \"%1\" isn't a template id, so it shows the built-in \"%2\" layout.")
-                             .arg(m_chosen.left(40), choice.tmpl.name);
+    const TemplateChoice choice = chooseStageTemplate(m_templates ? m_templates->templates() : templateSet({}), m_chosen);
     if (choice.tmpl == m_drawn && choice.problem == m_problem)
-        return;
+        return false;
     if (!choice.problem.isEmpty() && choice.problem != m_problem)
         qCWarning(lcOutput).noquote() << choice.problem;
     m_drawn = choice.tmpl;
@@ -65,4 +59,5 @@ void StageLayout::refresh()
                                      {"style", QVariant::fromValue(r.style)}});
     }
     emit changed();
+    return true;
 }

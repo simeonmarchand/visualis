@@ -46,7 +46,8 @@ signals:
     void changed();
 
 private:
-    void refresh();
+    // Draws what's chosen now; true if anything drawn (or `problem`) changed, and signalled.
+    bool refresh();
 
     QPointer<TemplateLibrary> m_templates;
     QString m_chosen;

@@ -88,8 +88,10 @@ public:
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
-// slide's text and ignore it. A source Visualis doesn't know reads as Unknown, with a warning,
-// and draws nothing, so later sources (countdown, service-item timer) don't break older files.
+// slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
+// position ("Amazing Grace   3 / 8"). A source Visualis doesn't know reads as Unknown, is
+// reported, and draws nothing, so later sources (countdown, service-item timer) don't break
+// older files.
 enum class RegionSource { CurrentSlide, NextSlide, ItemTitle, GroupName, Clock, Notes, Message, Unknown };
 
 QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unknown
@@ -180,6 +182,16 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta);
 using TemplateSet = QHash<QUuid, Template>;
 // `stored` and the built-ins; a stored template can't replace a built-in.
 TemplateSet templateSet(const QList<Template> &stored);
+
+// A template to draw with, and why it isn't the one asked for ("" when it is).
+struct TemplateChoice {
+    Template tmpl;
+    QString problem;
+};
+// The template a stage output whose saved choice is `saved` draws (#140): "" is the built-in
+// Default. A choice that isn't an id, isn't in `templates`, or isn't a stage template draws
+// Default too, with `problem` saying why. Never nothing, so a bad setting can't blank the stage.
+TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &saved);
 
 // Overrides (ServiceItem::overrides, Group::slideOverrides): the format, and the only code
 // that edits them, are in overrides.h.

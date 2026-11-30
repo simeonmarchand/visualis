@@ -111,15 +111,7 @@ QVariantList slideMaps(const QList<LiveSlide> &slides);
 // The template an item with template `wanted` (null: the built-in) renders with: that one, or
 // the built-in when it isn't in `templates` or has no "main" region to hold the text, with
 // `problem` saying why for the operator.
-struct TemplateChoice {
-    Template tmpl;
-    QString problem;
-};
 TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted);
-// The template a stage output set to `wanted` (null: the built-in Default) draws (#140): that
-// one, or Default when it isn't in `templates` or isn't a stage template, with `problem` saying
-// why. Never nothing, so a bad setting can't blank the stage.
-TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QUuid &wanted);
 
 // `song` is the item's song from the library, for song items; without it a song item has
 // no slides. `templates` must include the built-ins (templateSet()).
