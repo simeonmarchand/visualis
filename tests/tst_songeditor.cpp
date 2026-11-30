@@ -207,28 +207,26 @@ private slots:
     // and is saved before the picked song opens on its own.
     void typingWhileAPickWaitsIsSavedFirst_data()
     {
+        QTest::addColumn<QString>("mode");
         QTest::addColumn<QString>("field");
-        QTest::newRow("lyrics, before the typing pause") << QStringLiteral("lyricsText");
-        QTest::newRow("title, before editing finishes") << QStringLiteral("songTitle");
-        QTest::newRow("authors, before editing finishes") << QStringLiteral("songAuthors");
+        QTest::newRow("lyrics, before the typing pause") << QStringLiteral("reflow") << QStringLiteral("lyricsText");
+        QTest::newRow("title, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songTitle");
+        QTest::newRow("authors, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAuthors");
     }
 
     void typingWhileAPickWaitsIsSavedFirst()
     {
+        QFETCH(QString, mode);
         QFETCH(QString, field);
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
         const QString first = m_songs->selectedId();
-        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, first));
-        QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
-        auto *typedIn = findItem(editorWindow->contentItem(), qPrintable(field));
-        QVERIFY(windowEditor && typedIn);
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
         const QString other = m_songs->selectedId();
+        m_songs->select(first);
+        QQuickWindow *main = editInMain(first);
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, mode)));
+        SongEditor *windowEditor = session(main);
+        auto *typedIn = findItem(view(main, qPrintable(mode + "View")), field);
+        QVERIFY(windowEditor && typedIn);
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
             QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
@@ -238,7 +236,7 @@ private slots:
             typedIn->forceActiveFocus();
             QVERIFY(typedIn->hasActiveFocus());
             for (const char key : {'T', 'y', 'p', 'e', 'd'})
-                QTest::keyClick(editorWindow, key);
+                QTest::keyClick(main, key);
             QVERIFY(typedIn->property("text").toString().contains("Typed"));
             QTest::qWait(5 * SongEditor::kSaveDelayMs);   // past the backed-off retry
             QVERIFY2(typedIn->property("text").toString().contains("Typed"), qPrintable(typedIn->property("text").toString()));
@@ -289,22 +287,17 @@ private slots:
         QVERIFY(m_editor->songId().isEmpty());
     }
 
-    // Thermo: with no song picked meanwhile, deleting empties the editor and its window closes.
-    void deletingTheOnlySongClosesTheWindow()
+    // Thermo: with no song picked meanwhile, deleting empties the editor; with nothing left to
+    // edit, the operator window goes back to Show (#158).
+    void deletingTheOnlySongGoesBackToShow()
     {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
-        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
-        QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
         QVERIFY(windowEditor);
         QSignalSpy emptied(windowEditor, &SongEditor::emptied);
         QVERIFY(windowEditor->deleteSong());
         QCOMPARE(emptied.count(), 1);
-        QTRY_VERIFY(!editorWindow->isVisible());
+        QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
     }
 
     // Thermo: a whole save the busy library hasn't taken holds any style edit too, so flush
@@ -455,30 +448,24 @@ private slots:
         QVERIFY(!m_editor->error().isEmpty());
     }
 
-    // While the editor window is in front, operator keys don't fire: Esc in the editor
-    // must never clear the screen.
+    // While editing, operator keys don't fire: Esc in the editor must never clear the screen.
     void operatorKeysAreOffWhileEditing()
     {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
         QVERIFY(m_songs->goLive(0));
-        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
-        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
-        QVERIFY(QTest::qWaitForWindowActive(editorWindow));
-        QTest::keyClick(editorWindow, Qt::Key_Escape);
-        QTest::keyClick(editorWindow, Qt::Key_Right);
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTest::keyClick(main, Qt::Key_Right);
         QVERIFY(!m_live->textCleared());
         QCOMPARE(m_live->slideIndex(), 0);
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
             QTest::qWait(300);
-            editorWindow->grabWindow().save(dir + "/song-editor.png");
+            main->grabWindow().save(dir + "/song-editor.png");
+            QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));
+            QTest::qWait(300);
+            main->grabWindow().save(dir + "/song-reflow.png");
         }
-        editorWindow->close();
-        main->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(main));
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "show")));
         QTest::keyClick(main, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 1);
     }
@@ -549,15 +536,10 @@ private slots:
         };
         add("B");
         Template d = add("D");
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
-        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
-        auto *picker = editorWindow->findChild<QQuickItem *>("songTemplate");
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        auto *picker = main->findChild<QQuickItem *>("songTemplate");
         QVERIFY(picker);
-        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
+        SongEditor *windowEditor = session(main);
         windowEditor->setTemplateId(idText(d.id));
         QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("D"));
 
@@ -895,34 +877,29 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
     }
 
-    // The controls in the window: select a tile, see its marker and the highlighted field, reset it.
-    void theWindowStylesASlide()
+    // The controls in Edit mode: select a tile, see its marker and the highlighted field, reset it.
+    void editModeStylesASlide()
     {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *editorWindow = main->findChild<QQuickWindow *>("songEditorWindow");
-        QVERIFY(editorWindow);
-        QMetaObject::invokeMethod(editorWindow, "edit", Q_ARG(QVariant, m_songs->selectedId()));
-        QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
-        auto *windowEditor = editorWindow->property("editor").value<SongEditor *>();
-        auto *controls = findItem(editorWindow->contentItem(), "slideStyle");
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        auto *controls = findItem(editView, "slideStyle");
         QVERIFY(controls);
         QVERIFY(!controls->isVisible());   // nothing selected
 
         // Looked up each time: the grid makes new tiles whenever the slides change.
         auto item = [&](QQuickItem *in, const char *name) { return in ? findItem(in, name) : nullptr; };
-        auto tile = [&] { return item(editorWindow->contentItem(), "previewTile1"); };
+        auto tile = [&] { return item(editView, "previewTile1"); };
         auto centre = [](QQuickItem *i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); };
         QTRY_VERIFY(tile());
-        QTest::mouseClick(editorWindow, Qt::LeftButton, {}, centre(tile()));
+        QTest::mouseClick(main, Qt::LeftButton, {}, centre(tile()));
         QCOMPARE(windowEditor->selectedKeys().size(), 1);
         QTRY_VERIFY(controls->isVisible());
 
         windowEditor->setSlideProperty("color", "#ffcc00");
         QTRY_VERIFY(item(tile(), "overrideMarker") && item(tile(), "overrideMarker")->isVisible());
         QTRY_VERIFY(item(controls, "reset_color") && item(controls, "reset_color")->isVisible());
-        QTest::mouseClick(editorWindow, Qt::LeftButton, {}, centre(item(controls, "reset_color")));
+        QTest::mouseClick(main, Qt::LeftButton, {}, centre(item(controls, "reset_color")));
         QTRY_VERIFY(windowEditor->overriddenProperties().isEmpty());
         QTRY_VERIFY(item(tile(), "overrideMarker") && !item(tile(), "overrideMarker")->isVisible());
 
@@ -933,17 +910,51 @@ private slots:
         QMetaObject::invokeMethod(transition, "edited", Q_ARG(QVariant, fadeKind));
         QCOMPARE(windowEditor->slideTransition()["kind"].toString(), QStringLiteral("fade"));
         QTRY_VERIFY(item(transition, "resetTransition") && item(transition, "resetTransition")->isVisible());
-        QTest::mouseClick(editorWindow, Qt::LeftButton, {}, centre(item(transition, "resetTransition")));
+        QTest::mouseClick(main, Qt::LeftButton, {}, centre(item(transition, "resetTransition")));
         QTRY_VERIFY(!windowEditor->slideTransitionOverridden());
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
             windowEditor->setSlideProperty("weight", 800);
             QTest::qWait(300);
-            editorWindow->grabWindow().save(dir + "/song-editor-slide-style.png");
+            main->grabWindow().save(dir + "/song-editor-slide-style.png");
         }
     }
 
+    // #158: Edit opens the song in the operator window's Edit mode, not in a window of its own.
+    void editingASongOpensEditMode()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QCOMPARE(main->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session(main)->songId(), m_songs->selectedId());
+        QQuickItem *title = findItem(view(main, "editView"), "songTitle");
+        QVERIFY(title && title->isVisible());
+        QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
+    }
+
 private:
+    // The operator window, active, with `songId` open in Edit mode.
+    QQuickWindow *editInMain(const QString &songId)
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        if (!main)
+            qFatal("operator window didn't load");
+        main->requestActivate();
+        if (!QTest::qWaitForWindowActive(main))
+            qFatal("operator window didn't activate");
+        QMetaObject::invokeMethod(main, "editSong", Q_ARG(QString, songId));
+        return main;
+    }
+
+    static QQuickItem *view(QQuickWindow *main, const char *name) { return findItem(main->contentItem(), name); }
+
+    // The song editing session Main's Edit and Reflow views share.
+    static SongEditor *session(QQuickWindow *main)
+    {
+        QQuickItem *edit = view(main, "editView");
+        return edit ? edit->property("session").value<SongEditor *>() : nullptr;
+    }
+
     // In the visual tree: a view's delegates have no QObject parent to find them by.
     static QQuickItem *findItem(QQuickItem *item, const QString &name)
     {

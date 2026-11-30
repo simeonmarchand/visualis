@@ -146,7 +146,7 @@ void ServiceList::libraryChanged()
     m_liveItems.clear();
     m_problems.clear();
     m_selected = -1;
-    m_inGrid = false;
+    m_libraryShown = false;
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_store = library ? std::make_unique<ServiceStore>(*library) : nullptr;
     emit servicesChanged();
@@ -202,7 +202,7 @@ bool ServiceList::open(const QString &id, QString *warning)
         return false;
     m_open = std::move(s);
     m_selected = -1;
-    m_inGrid = false;
+    m_libraryShown = false;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
         !saved.ok()) {
         *warning = saved.busy()
@@ -214,7 +214,8 @@ bool ServiceList::open(const QString &id, QString *warning)
     }
     rebuild();
     startPreflight();
-    // Opening the service that's live (a recovery) shows the live item.
+    // Opening the service that's live (again, or after a recovery) shows the live item, and
+    // Show scrolls to its slide now the rows are there.
     if (m_live && m_live->itemIndex() >= 0)
         select(m_live->itemIndex());
     return true;
@@ -260,7 +261,6 @@ bool ServiceList::removeService(const QString &serviceId)
     m_problems.clear();
     closePreflight();
     m_selected = -1;
-    m_inGrid = false;
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
     announceService();
@@ -647,8 +647,6 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
             break;
         }
     }
-    if (m_selected < 0)
-        m_inGrid = false;
     refresh();
     return true;
 }
@@ -721,16 +719,22 @@ bool ServiceList::moveItem(int from, int to)
 
 void ServiceList::select(int index)
 {
+    setSelection(index);
+    emit itemPicked(m_selected);
+}
+
+void ServiceList::setSelection(int index)
+{
     m_selected = m_open && index >= 0 && index < m_open->items.size() ? index : -1;
-    m_inGrid = m_selected >= 0;
+    m_libraryShown = false;
     emit selectionChanged();
 }
 
 void ServiceList::showLibrarySong()
 {
-    if (!m_inGrid)
+    if (m_libraryShown)
         return;
-    m_inGrid = false;
+    m_libraryShown = true;
     emit selectionChanged();
 }
 
@@ -822,7 +826,7 @@ void ServiceList::followLive()
         return;
     m_lastLiveItem = item;
     if (const int index = m_live->itemIndex(); index >= 0 && m_open && m_live->serviceId() == m_open->id)
-        select(index);
+        setSelection(index);
 }
 
 void ServiceList::importServices(const QUrl &folder)
@@ -897,6 +901,7 @@ QVariantList ServiceList::items() const
         const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
+                                {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
                                 {"mediaWarnings", problem.problems.join('\n')},
