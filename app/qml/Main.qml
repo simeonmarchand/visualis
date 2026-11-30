@@ -204,6 +204,7 @@ Window {
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()
             onSongEditRequested: songId => root.editSong(songId)
+            onShowRequested: root.setMode("show")
         }
 
         Banners {}

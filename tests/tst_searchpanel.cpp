@@ -158,9 +158,8 @@ private slots:
         importImage("Grace");
         QQuickWindow *window = activeOperatorWindow();
         QQuickItem *field = searchFor(window, "grace");
-        QQuickItem *addSong = findItem(item(window, "searchSong0"), "searchAdd");
-        QQuickItem *addMedia = findItem(item(window, "searchMedia0"), "searchAdd");
-        QVERIFY(addSong && addMedia);
+        QQuickItem *addSong = action(window, "searchSong0", "searchAdd");
+        QQuickItem *addMedia = action(window, "searchMedia0", "searchAdd");
         QVERIFY(!addSong->isEnabled());
 
         QVERIFY(m_services->createService("Sunday"));
@@ -176,6 +175,48 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // Show switches to Show mode and takes a song live from its first slide, as a click on
+    // its first tile would.
+    void showTakesASongLiveInShowMode()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        makeSongs({"Other"});   // selected in the library, so Show has to pick Grace
+        QQuickWindow *window = activeOperatorWindow();
+        item(window, "editView")->setProperty("available", true);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "edit")));
+
+        QQuickItem *field = searchFor(window, "amazing");
+        click(window, action(window, "searchSong0", "searchShow"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(!field->hasActiveFocus());
+        QCOMPARE(m_live->songId(), grace);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->itemIndex(), -1);   // from the library, not a service item
+    }
+
+    // Show takes an item of the open service live; an item of another service can't be
+    // shown from here (open it first).
+    void showTakesAnOpenServiceItemLive()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Welcome"));
+        QVERIFY(m_services->addSong(grace));
+        QQuickWindow *window = activeOperatorWindow();
+
+        searchFor(window, "amazing");
+        item(window, "searchItem1");
+        const QVariantList items = m_search->items();
+        const int sundayRow = items[0].toMap().value("serviceTitle") == "Sunday" ? 0 : 1;
+        QVERIFY(!action(window, QStringLiteral("searchItem%1").arg(1 - sundayRow), "searchShow")->isEnabled());
+        click(window, action(window, QStringLiteral("searchItem%1").arg(sundayRow), "searchShow"));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
 private:
     QQuickWindow *activeOperatorWindow()
     {
@@ -184,6 +225,15 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // A result row's button, such as searchShow.
+    static QQuickItem *action(QQuickWindow *window, const QString &row, const char *name)
+    {
+        QQuickItem *button = findItem(item(window, row), QString::fromLatin1(name));
+        if (!button)
+            qFatal("no %s on %s", name, qPrintable(row));
+        return button;
     }
 
     static QString snippet(QQuickWindow *window, const QString &row)

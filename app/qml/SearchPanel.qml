@@ -16,6 +16,7 @@ Popup {
 
     signal leaveRequested()   // out of the field, so the keys drive the output again
     signal songEditRequested(string songId)
+    signal showRequested()   // Show mode, before Show takes a result live
 
     parent: field
     x: field.width - width
@@ -89,8 +90,40 @@ Popup {
             break
         case "items":
             if (row.data.serviceId === ServiceList.openId || openService(row.data.serviceId))
-                ServiceList.select(ServiceList.items.findIndex(i => i.id === row.data.itemId))
+                ServiceList.select(openItemIndex(row.data))
             break
+        }
+    }
+
+    // Where a found item is in the open service, or -1.
+    function openItemIndex(data: var): int {
+        if (data.serviceId !== ServiceList.openId)
+            return -1
+        return ServiceList.items.findIndex(i => i.id === data.itemId)
+    }
+
+    function canShow(row: var): bool {
+        if (row.group === "songs")
+            return true
+        if (row.group !== "items")
+            return false
+        const index = openItemIndex(row.data)
+        return index >= 0 && ServiceList.items[index].hasSlides
+    }
+
+    // Show mode, then live from the first slide, the way a click on that slide in Show
+    // takes it: a library song through SongLibrary, a service item through goto_item.
+    function show(row: var) {
+        leaveRequested()
+        showRequested()
+        if (row.group === "songs") {
+            SongLibrary.select(row.data.id)
+            ServiceList.showLibrarySong()
+            SongLibrary.goLive(0)
+        } else if (canShow(row)) {
+            const index = openItemIndex(row.data)
+            ServiceList.select(index)
+            Commands.run("goto_item", [index, 0])
         }
     }
 
@@ -263,6 +296,19 @@ Popup {
                         focusPolicy: Qt.NoFocus
                         tooltipText: "Add to service"
                         onClicked: panel.add(row.modelData)
+                    }
+
+                    VIconButton {
+                        objectName: "searchShow"
+                        visible: row.modelData.group === "songs" || row.modelData.group === "items"
+                        enabled: !row.isHeader && panel.canShow(row.modelData)
+                        iconName: "play"
+                        iconSize: 14
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        focusPolicy: Qt.NoFocus
+                        tooltipText: "Show"
+                        onClicked: panel.show(row.modelData)
                     }
                 }
             }

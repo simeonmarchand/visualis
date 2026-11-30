@@ -27,6 +27,7 @@ Rectangle {
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
+    signal showRequested()
 
     // Cmd+F: into the search field, its text selected so typing replaces the last search.
     function focusSearch() {
@@ -39,6 +40,7 @@ Rectangle {
         field: searchField
         onLeaveRequested: toolbar.searchLeft()
         onSongEditRequested: songId => toolbar.songEditRequested(songId)
+        onShowRequested: toolbar.showRequested()
     }
 
     RowLayout {
