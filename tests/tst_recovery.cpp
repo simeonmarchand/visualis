@@ -245,6 +245,47 @@ private slots:
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Avenir"));
     }
 
+    // A ServiceItem::Kind::Text item carries its own content slide: its body text and style
+    // come back from the journal alone, and the journal writes no heldContent.
+    void aTextItemComesBackWithItsBodyAndStyleAndNoHeldContent()
+    {
+        const Template t = stored("Georgia");
+        ServiceItem item{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {},
+                         QStringLiteral("Welcome to church!\nGlad you're here."), {}, {}, {}, {}};
+        item.overrides = {{"template", t.id.toString(QUuid::WithoutBraces)},
+                          {"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}, {"color", "#ffcc00"}}}}}};
+        const LiveItem shown = liveItem(item, std::nullopt, templateSet({t}));
+        const QUuid service = QUuid::createUuid();
+
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(service, {shown});
+            QVERIFY(live.goToItem(0));
+            const SnapshotResult journal = readJournal(m_path);
+            QVERIFY(journal.snapshot && !journal.snapshot->heldContent);
+            QFile f(m_path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QVERIFY(!f.readAll().contains("heldContent"));
+        }   // no finish(): crash
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.serviceId(), service);
+        QCOMPARE(live.itemId(), item.id);
+        QCOMPARE(live.songTitle(), QStringLiteral("Welcome"));
+        QCOMPARE(live.slideIndex(), 0);
+        QCOMPARE(live.currentText(), QStringLiteral("Welcome to church!\nGlad you're here."));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(live.content().regions["main"].style.weight, 800);
+        QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(live.content().transition, (Transition{TransitionKind::Fade, 250}));
+        QVERIFY(!readJournal(m_path).snapshot->heldContent);
+    }
+
     // #98: the background layer is an asset id in LiveState, so it comes back with the rest.
     void theBackgroundComesBackToo()
     {
