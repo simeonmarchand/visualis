@@ -7,7 +7,7 @@ namespace {
 // Dropped, so "I'm" and "Im" are one word however the apostrophe was typed.
 bool isApostrophe(QChar c)
 {
-    return c == u'\'' || c == u'’' || c == u'‘' || c == u'ʼ';
+    return c == u'\'' || c == u'\u2019' || c == u'\u2018' || c == u'\u02BC';   // ' ’ ‘ ʼ
 }
 
 } // namespace

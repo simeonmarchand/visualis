@@ -44,7 +44,7 @@ public:
     static constexpr int kDebounceMs = 120;
     static constexpr int kBuildBudgetMs = 5;
     static constexpr int kBuildBatch = 25;   // songs read per query
-    static constexpr int kBuildRetryMs = 500;   // after a read failed
+    static constexpr int kRetryMs = 500;   // after a read failed
 
     // Searches for the query now, without the pause (Enter in the search field).
     Q_INVOKABLE void searchNow();
@@ -82,7 +82,8 @@ private:
     void findMedia(const QString &queryKey);
     // Services as ServiceList lists them, and items from the library, read each time: there
     // are few.
-    void findServices(const QString &queryKey);
+    // `sameQuery`: the results shown are this query's, so a failed read can leave them.
+    void findServices(const QString &queryKey, bool sameQuery);
 
     QPointer<SongLibrary> m_songs;
     QPointer<MediaLibrary> m_media;
@@ -96,6 +97,7 @@ private:
     QList<CachedSong> m_built;
     QUuid m_builtUpTo;
     QTimer m_buildStep;
+    QTimer m_readRetry;   // runs the search again after the item read failed
     QVariantList m_songResults;
     QVariantList m_mediaResults;
     QVariantList m_serviceResults;

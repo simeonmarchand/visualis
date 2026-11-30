@@ -57,7 +57,7 @@ private slots:
         QTest::newRow("beyond ASCII") << "ÉGLISE Straße" << "eglise strasse";
         QTest::newRow("accents") << "Jesús, mi Señor" << "jesus mi senor";
         QTest::newRow("apostrophes") << "I'm Yours, Lord’s" << "im yours lords";
-        QTest::newRow("other apostrophes") << QString::fromUtf8("‘Tis Lordʼs") << "tis lords";
+        QTest::newRow("other apostrophes") << QString::fromUtf8("Rock‘n Lordʼs") << "rockn lords";
         QTest::newRow("dotted capital I") << QString::fromUtf8("İzmir") << "izmir";
         QTest::newRow("I with a combining dot") << QString::fromUtf8("I\u0307zmir") << "izmir";
         QTest::newRow("dotless i stays") << QString::fromUtf8("ılık") << QString::fromUtf8("ılık");
@@ -339,6 +339,35 @@ private slots:
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
         m_search->setQuery("communion");
         QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
+    }
+
+    // A refresh whose item read fails keeps the services and items already shown, and tries
+    // again by itself: what changed meanwhile shows up without another edit or keystroke.
+    void aFailedItemReadKeepsServicesAndItemsAndRetries()
+    {
+        const QString holy = addSong("Holy Forever", {{"Holy forever"}});
+        QVERIFY(m_services->createService("Holy Week"));
+        const QString week = m_services->openId();
+        QVERIFY(m_services->addHeader(week, "Holy Communion"));
+        m_search->setQuery("holy");
+        QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
+        QCOMPARE(titles(m_search->services()), QStringList({"Holy Week"}));
+
+        OtherProgram other(m_songs->folder());
+        QSqlQuery q(other.database());
+        QVERIFY(q.exec("ALTER TABLE service_item RENAME TO service_item_away"));
+        m_songs->songsWritten({QUuid::fromString(holy)});   // a refresh, with the item read failing
+        QTest::qWait(GlobalSearch::kDebounceMs * 3);
+        QCOMPARE(titles(m_search->services()), QStringList({"Holy Week"}));
+        QCOMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
+        QCOMPARE(m_search->totals().value("items").toInt(), 1);
+
+        // Another program adds an item and lets go: the retry finds it, with no signal.
+        QVERIFY(q.exec(QStringLiteral("INSERT INTO service_item_away (id, service_id, position, kind, title) "
+                                      "VALUES ('%1', '%2', 1, 'header', 'Holy vigil')")
+                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), week)));
+        QVERIFY(q.exec("ALTER TABLE service_item_away RENAME TO service_item"));
+        QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion", "Holy vigil"}));
     }
 
     // While the cache rebuilds, results for another query aren't shown as this one's.

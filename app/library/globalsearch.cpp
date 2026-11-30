@@ -25,11 +25,15 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList 
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kDebounceMs);
     connect(&m_debounce, &QTimer::timeout, this, &GlobalSearch::run);
+    m_readRetry.setSingleShot(true);
+    m_readRetry.setInterval(kRetryMs);
+    connect(&m_readRetry, &QTimer::timeout, this, &GlobalSearch::run);
     m_buildStep.setSingleShot(true);
     connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
     if (m_songs) {
         connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             m_songCacheStale = true;
+            m_readRetry.stop();   // the search runs again anyway
             if (m_building)
                 startBuild();   // what it has read so far may be out of date
             refreshSoon();
@@ -66,6 +70,7 @@ void GlobalSearch::setQuery(const QString &query)
 
 void GlobalSearch::clearResults()
 {
+    m_readRetry.stop();
     m_resultsKey.clear();
     m_songResults.clear();
     m_mediaResults.clear();
@@ -103,10 +108,11 @@ void GlobalSearch::run()
     }
     const QVariantList songs = m_songResults, media = m_mediaResults, services = m_serviceResults, items = m_itemResults;
     const QVariantMap totals = m_totals;
+    const bool sameQuery = queryKey == m_resultsKey;
     m_resultsKey = queryKey;
     findSongs(queryKey);
     findMedia(queryKey);
-    findServices(queryKey);
+    findServices(queryKey, sameQuery);
     // The same results again (another service edit, say) aren't news to the panel.
     if (songs != m_songResults || media != m_mediaResults || services != m_serviceResults
         || items != m_itemResults || totals != m_totals)
@@ -135,7 +141,7 @@ void GlobalSearch::buildSome()
             if (searchKey(m_query).isEmpty())
                 m_building = false;
             else
-                m_buildStep.start(kBuildRetryMs);
+                m_buildStep.start(kRetryMs);
             return;
         }
         const QList<SongText> &texts = *read;
@@ -202,19 +208,30 @@ void GlobalSearch::findMedia(const QString &queryKey)
     m_totals.insert("media", media);
 }
 
-void GlobalSearch::findServices(const QString &queryKey)
+void GlobalSearch::findServices(const QString &queryKey, bool sameQuery)
 {
-    m_serviceResults.clear();
-    m_itemResults.clear();
-    m_totals.insert("services", 0);
-    m_totals.insert("items", 0);
-    if (!m_songs || !m_songs->library() || !m_services)
+    const auto clear = [this] {
+        m_serviceResults.clear();
+        m_itemResults.clear();
+        m_totals.insert("services", 0);
+        m_totals.insert("items", 0);
+    };
+    if (!m_songs || !m_songs->library() || !m_services) {
+        clear();
         return;
+    }
     // Items first: their read never waits on another program's lock. When it fails, the
-    // service list's read (which would wait) is skipped too.
+    // service list's read (which would wait) is skipped too, what this query found last
+    // time stays, and the search runs again shortly.
     const ServiceStore::ItemSearch found = ServiceStore(*m_songs->library()).searchItems(m_query, kGroupLimit);
-    if (!found.ok)
+    if (!found.ok) {
+        if (!sameQuery)
+            clear();
+        m_readRetry.start();
         return;
+    }
+    m_readRetry.stop();
+    clear();
 
     QHash<QString, QString> dates;   // by service id, as ServiceList shows them
     int services = 0;
