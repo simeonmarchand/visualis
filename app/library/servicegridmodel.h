@@ -37,7 +37,7 @@ public:
 
     ServiceList *services() const { return m_services; }
     void setServices(ServiceList *services);
-    int columns() const { return m_columns; }
+    int columns() const { return m_shown.columns; }
     void setColumns(int columns);
 
     // The row showing item `itemIndex`'s slide `slideIndex`: its header's when the item is
@@ -53,23 +53,29 @@ signals:
     void columnsChanged();
 
 private:
+    // What the rows show. Rows read only the one shown, so while a change takes rows out
+    // they still say what they were.
+    struct Snapshot {
+        QVariantList items;           // ServiceList::items()
+        QList<QVariantList> slides;   // ServiceList::slidesFor, per item
+        QSet<QString> collapsed;      // item ids
+        int columns = 1;
+    };
     struct Row {
-        QString itemId;   // with firstSlide, which row this is across a repack
+        QString itemId;   // with firstSlide, which row this is from one snapshot to the next
         int item;
         int firstSlide;   // -1 on a header
     };
 
-    // Reads the open service's items and slides again, then repacks.
-    void reload();
-    // Replaces only the rows that changed, so a view keeps its place: what's the same at the
-    // start and the end stays, and the rest in between is removed and inserted.
-    void repack();
+    // The open service as ServiceList has it now.
+    Snapshot read() const;
+    static QList<Row> pack(const Snapshot &snapshot);
+    // Shows `next`, replacing only the rows that changed so a view keeps its place: the rows
+    // the same at the start and the end stay, and those in between are taken out and the new
+    // ones put in. A reorder usually replaces most rows.
+    void show(Snapshot next);
 
     QPointer<ServiceList> m_services;
-    int m_columns = 1;
-    QVariantList m_items;             // ServiceList::items()
-    QList<QVariantList> m_slides;     // ServiceList::slidesFor, per item
-    QSet<QString> m_collapsed;        // item ids
+    Snapshot m_shown;
     QList<Row> m_rows;
-    QList<int> m_headerRows;          // per item
 };

@@ -79,13 +79,6 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     , m_songs(songs)
     , m_live(live)
 {
-    // Another service opened, or an item went: the list is the open service's.
-    connect(this, &ServiceList::serviceChanged, this, [this] {
-        if (collapsed() != m_collapsedShown) {
-            m_collapsedShown = collapsed();
-            emit collapsedChanged();
-        }
-    });
     if (media) {
         QPointer<MediaLibrary> library = media;
         m_preflight = new MediaPreflight([library] { return library ? library->snapshot() : MediaSnapshot{}; }, this);
@@ -159,7 +152,7 @@ void ServiceList::libraryChanged()
     emit servicesChanged();
     // Back to the service the operator had open last time.
     if (!library || !openService(library->setting(kLastServiceSetting))) {
-        emit serviceChanged();
+        announceService();
         emit selectionChanged();
     }
 }
@@ -270,7 +263,7 @@ bool ServiceList::removeService(const QString &serviceId)
     m_inGrid = false;
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
-    emit serviceChanged();
+    announceService();
     emit selectionChanged();
     emit servicesChanged();
     return true;
@@ -800,7 +793,7 @@ void ServiceList::rebuild()
     updateItemProblems();
     if (m_live)
         m_live->setService(m_open ? m_open->id : QUuid(), m_liveItems, m_open ? m_open->defaultBackground : QUuid());
-    emit serviceChanged();
+    announceService();
     emit selectionChanged();
     // A repair may leave nothing new to verify, so the preflight says nothing; the summary
     // still changed.
@@ -941,6 +934,17 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     return slideMaps(m_liveItems[index].slides);
+}
+
+// After serviceChanged's listeners have the new items: another service opened, or an item
+// went, may change which are collapsed.
+void ServiceList::announceService()
+{
+    emit serviceChanged();
+    if (const QStringList ids = collapsed(); ids != m_collapsedShown) {
+        m_collapsedShown = ids;
+        emit collapsedChanged();
+    }
 }
 
 void ServiceList::setCollapsed(const QString &itemId, bool collapsed)

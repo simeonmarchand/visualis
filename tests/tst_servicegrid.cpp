@@ -262,6 +262,49 @@ private slots:
         QCOMPARE(reset.size(), 0);
     }
 
+    // Removing a collapsed item only takes its header out, and the rows on their way out
+    // still say what they were while the view lets them go.
+    void removingACollapsedItemOnlyRemovesItsRows()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        m_services->setCollapsed(itemId(0), true);
+        const RowRecorder recorder(grid);
+
+        QVERIFY(m_services->removeItem(m_services->openId(), itemId(0)));
+        QCOMPARE(layout(grid), (QStringList{"# Welcome (1)", "0: Good morning"}));
+        QCOMPARE(recorder.removed, QStringList{"Grace"});
+        QCOMPARE(recorder.inserted, QStringList{});
+    }
+
+    // Opening another service takes the old one's rows out as they were (collapsed items
+    // stay collapsed) and puts the new one's in.
+    void openingAnotherServiceSwapsItsRows()
+    {
+        QVERIFY(m_services->createService("Wednesday"));
+        const QString wednesday = m_services->openId();
+        QVERIFY(m_services->addText(wednesday, "Offering", "Give"));
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"})));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        ServiceGridModel grid;
+        QAbstractItemModelTester tester(&grid);
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        m_services->setCollapsed(itemId(0), true);
+        const RowRecorder recorder(grid);
+
+        QVERIFY(m_services->openService(wednesday));
+        QCOMPARE(layout(grid), (QStringList{"# Offering (1)", "0: Give"}));
+        QCOMPARE(recorder.removed, (QStringList{"Grace", "Welcome", "Welcome"}));
+        QCOMPARE(recorder.inserted, (QStringList{"Offering", "Offering"}));
+    }
+
     // A song edited in the library shows in its rows.
     void rowsShowAnEditedSong()
     {
@@ -342,6 +385,23 @@ private:
             qWarning() << "couldn't save" << title << saved.error;
         return song.id.toString(QUuid::WithoutBraces);
     }
+
+    // The item title of each row the grid takes out (as it goes) and puts in.
+    struct RowRecorder {
+        explicit RowRecorder(ServiceGridModel &grid)
+        {
+            const auto titles = [&grid](int first, int last, QStringList &out) {
+                for (int row = first; row <= last; ++row)
+                    out << value(grid, row, "item").toMap().value("title").toString();
+            };
+            QObject::connect(&grid, &QAbstractItemModel::rowsAboutToBeRemoved, &grid,
+                             [this, titles](const QModelIndex &, int first, int last) { titles(first, last, removed); });
+            QObject::connect(&grid, &QAbstractItemModel::rowsInserted, &grid,
+                             [this, titles](const QModelIndex &, int first, int last) { titles(first, last, inserted); });
+        }
+        QStringList removed;
+        QStringList inserted;
+    };
 
     static QVariant value(const ServiceGridModel &grid, int row, const QByteArray &role)
     {

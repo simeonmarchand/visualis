@@ -217,6 +217,8 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void setReport(const QString &report);
+    // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
+    void announceService();
     // Opens a service; `warning` gets what the caller should tell the operator, if anything.
     bool open(const QString &id, QString *warning);
 
