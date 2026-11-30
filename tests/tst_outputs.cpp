@@ -419,6 +419,40 @@ private slots:
         QCOMPARE(stageLayout()->name(), QStringLiteral("Default"));
     }
 
+    // The stage output's row in the output settings picks its template and says why it isn't
+    // the one showing.
+    void theStageTemplateIsPickedInTheOutputSettings()
+    {
+        const Template t = saveStageTemplate();
+        const QString id = t.id.toString(QUuid::WithoutBraces);
+        std::unique_ptr<QObject> settings = outputSettings();
+        QQuickItem *combo = findItem(qobject_cast<QQuickItem *>(settings.get()), QLatin1String("stageTemplateChoice"));
+        QVERIFY(combo);
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Default"));
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(combo, "indexOfValue", Q_RETURN_ARG(int, index), Q_ARG(QVariant, id)));
+        QVERIFY(index > 0);   // after Default
+        combo->setProperty("currentIndex", index);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
+        QCOMPARE(stageLayout()->templateId(), id);
+        QCOMPARE(QSettings().value("outputs/stage-template").toString(), id);
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Band"));
+    }
+
+    void aBadStageChoiceShowsWhyInTheOutputSettings()
+    {
+        QSettings().setValue("outputs/stage-template", QUuid::createUuid().toString(QUuid::WithoutBraces));
+        std::unique_ptr<QObject> settings = outputSettings();
+        auto *root = qobject_cast<QQuickItem *>(settings.get());
+        QQuickItem *problem = findItem(root, QLatin1String("stageTemplateProblem"));
+        QVERIFY(problem && problem->isVisible());
+        QVERIFY2(problem->property("text").toString().contains("isn't in the library"),
+                 qPrintable(problem->property("text").toString()));
+        // It shows what's drawn: Default.
+        QCOMPARE(findItem(root, QLatin1String("stageTemplateChoice"))->property("currentText").toString(),
+                 QStringLiteral("Default"));
+    }
+
     void removingTheChosenStageTemplateFallsBack()
     {
         const Template t = saveStageTemplate();
@@ -676,6 +710,15 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    std::unique_ptr<QObject> outputSettings()
+    {
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputSettings");
+        std::unique_ptr<QObject> obj(component.create());
+        if (!obj)
+            qFatal("%s", qPrintable(component.errorString()));
+        return obj;
     }
 
     static QRectF sceneRect(QQuickWindow *w, const char *name)

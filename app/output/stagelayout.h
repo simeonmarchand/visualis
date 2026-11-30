@@ -24,6 +24,7 @@ class StageLayout : public QObject
     // The template chosen, as saved; "" draws the built-in Default.
     Q_PROPERTY(QString templateId READ templateId NOTIFY changed)
     // The template drawn: the chosen one or, failing that, Default.
+    Q_PROPERTY(QString drawnId READ drawnId NOTIFY changed)
     Q_PROPERTY(QString name READ name NOTIFY changed)
     // Its regions in order, as {id, source, style}: what StageView draws.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
@@ -38,6 +39,7 @@ public:
     Q_INVOKABLE void choose(const QString &templateId);
 
     QString templateId() const { return m_chosen; }
+    QString drawnId() const { return m_drawn.id.toString(QUuid::WithoutBraces); }
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
     QString problem() const { return m_problem; }
