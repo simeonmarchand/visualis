@@ -13,7 +13,7 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible
+                                       || backgroundPicker.visible || planPicker.visible
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -472,6 +472,12 @@ ColumnLayout {
             onTriggered: ServiceList.openService(serviceMenu.serviceId)
         }
         DarkMenuItem { text: "New service…"; onTriggered: pane.newService() }
+        DarkMenuItem {
+            objectName: "importFromPlanningCenter"
+            text: "Import from Planning Center…"
+            enabled: PlanningCenter.signedIn
+            onTriggered: planPicker.open()
+        }
         DarkMenuSeparator {}
         DarkMenuItem {
             objectName: "renameService"
@@ -535,6 +541,10 @@ ColumnLayout {
     }
 
     ReimportDialog { id: reimportDialog }
+    PlanPickerDialog {
+        id: planPicker
+        objectName: "servicePlanPicker"
+    }
     // Also when the plan picker re-imports a plan that's already a service.
     Connections {
         target: PlanImporter

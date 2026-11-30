@@ -121,6 +121,29 @@ private slots:
         QTRY_VERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
+    // Importing a plan starts from the service menu too. Signed out, it's off; its dialog
+    // stops the keys driving the output while it's up, as every dialog does.
+    void planningCenterImportIsOnTheServiceMenu()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *import = window->findChild<QObject *>("importFromPlanningCenter");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(menu && import && picker);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!import->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(import, "triggered"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(QMetaObject::invokeMethod(picker, "reject"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
 private:
     static void rightClick(QQuickWindow *window, QQuickItem *item)
     {
