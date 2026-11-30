@@ -65,7 +65,8 @@ public:
     static int latestVersion();
 
     // One prepared statement run without waiting on another program's lock (#88), so a write
-    // from the GUI thread can't hold up the operator window for the busy timeout. The timeout
+    // from the GUI thread (or global search's reads, #160) can't hold up the operator window
+    // for the busy timeout. The timeout
     // is 0 while it runs and kBusyTimeoutMs again after. The SQLite codes are read only here.
     struct WriteNow {
         enum class Outcome { Ok, Busy, UniqueViolation, Failed };

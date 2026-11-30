@@ -5,8 +5,8 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The library's images and videos (#97): a thumbnail grid with search, import, and delete.
-// Drag a tile into the service, or right-click it to add it there (#99).
+// The library's images and videos (#97): a thumbnail grid, filtered by the sidebar's
+// filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
 ColumnLayout {
     id: pane
     spacing: Theme.sm
@@ -35,24 +35,6 @@ ColumnLayout {
         background: Rectangle {
             radius: Theme.radiusSm
             color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
-
-    Item {
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.sm
-        Layout.rightMargin: Theme.sm
-        Layout.topMargin: Theme.sm
-        implicitHeight: searchField.implicitHeight
-
-        VSearchField {
-            id: searchField
-            objectName: "mediaSearch"
-            anchors.fill: parent
-            placeholderText: "Search media"
-            text: MediaLibrary.search
-            onTextEdited: MediaLibrary.search = text
-            onCleared: MediaLibrary.search = ""
         }
     }
 

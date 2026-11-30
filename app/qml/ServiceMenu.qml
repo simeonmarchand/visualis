@@ -4,13 +4,16 @@ import QtQuick.Controls
 import Visualis.Ui
 
 // A menu whose actions target the service (and, when `forItem` is set, the selected item)
-// that was open when it opened (#130). Target ids come only from `onAboutToShow`; while the
-// menu is up, `serviceChanged` refreshes the captured item's row by id so `canRelink` and
-// checkmarks stay current, and the menu closes if the open service or selected item changes.
+// that was open when it opened (#130), or the service `forServiceId` names, for a sidebar row
+// (#157). Target ids come only from `onAboutToShow`; while the menu is up, `serviceChanged`
+// refreshes the captured item's row by id so `canRelink` and checkmarks stay current, and the
+// menu closes if the open service or selected item changes.
 Menu {
     id: menu
 
     property bool forItem: false
+    // Set just before popping up for a service row; cleared when the menu closes.
+    property string forServiceId: ""
 
     property string serviceId: ""
     property string serviceTitle: ""
@@ -18,6 +21,9 @@ Menu {
     property string serviceBackgroundId: ""
     property string itemId: ""
     property var item: null
+    property bool shownForOpen: false
+    // ServiceList edits only the open service, so most actions need this.
+    readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
 
     padding: Theme.xs
 
@@ -90,11 +96,23 @@ Menu {
         return null
     }
 
+    function serviceTitleOf(id: string): string {
+        const services = ServiceList.services
+        for (let i = 0; i < services.length; ++i) {
+            if (services[i].id === id)
+                return services[i].title
+        }
+        return ""
+    }
+
     onAboutToShow: {
-        menu.serviceId = ServiceList.openId
-        menu.serviceTitle = ServiceList.openTitle
-        menu.serviceImported = ServiceList.openImported
-        menu.serviceBackgroundId = ServiceList.serviceBackgroundId
+        const id = menu.forServiceId !== "" ? menu.forServiceId : ServiceList.openId
+        const open = id === ServiceList.openId
+        menu.serviceId = id
+        menu.shownForOpen = open
+        menu.serviceTitle = open ? ServiceList.openTitle : menu.serviceTitleOf(id)
+        menu.serviceImported = open && ServiceList.openImported
+        menu.serviceBackgroundId = open ? ServiceList.serviceBackgroundId : ""
         if (menu.forItem) {
             const current = ServiceList.items[ServiceList.selectedIndex] ?? null
             menu.item = current
@@ -105,11 +123,20 @@ Menu {
         }
     }
 
+    onClosed: menu.forServiceId = ""
+
     Connections {
         target: ServiceList
         function onServiceChanged() {
             if (!menu.visible)
                 return
+            // A row's menu for a service that wasn't open ignores changes to the open one,
+            // until its own service opens: then what it captured is stale.
+            if (!menu.shownForOpen) {
+                if (ServiceList.openId === menu.serviceId)
+                    menu.dismiss()
+                return
+            }
             if (ServiceList.openId !== menu.serviceId) {
                 menu.dismiss()
                 return

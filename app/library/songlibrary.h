@@ -120,6 +120,9 @@ public:
 signals:
     void libraryChanged();
     void songsChanged();
+    // The stored songs changed (another library, an import, a save, a delete), not just the
+    // search; always followed by songsChanged.
+    void storedSongsChanged();
     void selectionChanged();
     void templatesChanged();
     void reportChanged();

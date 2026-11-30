@@ -1,0 +1,381 @@
+#include "operatorharness.h"
+
+#include "library/medialibrary.h"
+
+#include <QImage>
+
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// The sidebar's source list (#157): the library (Songs, Media), every service with the live
+// one badged, and the open service's items with collapsible headers and one filter.
+class SidebarTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+    void init() { QVERIFY(initHarness()); }
+    void cleanup() { m_engine.reset(); }
+
+    // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
+    // the open row follows ServiceList.openId however the service was opened.
+    void clickingAServiceRowOpensItAndTheOpenRowFollows()
+    {
+        QVERIFY(m_services->createService("First Service"));
+        const QString first = m_services->openId();
+        QVERIFY(m_services->createService("Second Service"));
+        const QString second = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+
+        click(window, serviceRow(window, first));
+        QCOMPARE(m_services->openId(), first);
+        QVERIFY(serviceRow(window, first)->property("isOpen").toBool());
+        QVERIFY(!serviceRow(window, second)->property("isOpen").toBool());
+
+        QVERIFY(m_services->createService("Third Service"));
+        const QString third = m_services->openId();
+        QTRY_VERIFY(serviceRow(window, third)->property("isOpen").toBool());
+        QVERIFY(!serviceRow(window, first)->property("isOpen").toBool());
+        QVERIFY(m_services->openService(second));
+        QTRY_VERIFY(serviceRow(window, second)->property("isOpen").toBool());
+        QVERIFY(!serviceRow(window, third)->property("isOpen").toBool());
+    }
+
+    // The service menu moved onto the rows: it acts on the row's service. The C++ edits only
+    // the open service (#130), so on another row the edits are off and Open opens it.
+    void aServiceRowsMenuActsOnThatService()
+    {
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *rename = window->findChild<QObject *>("renameService");
+        QObject *open = window->findChild<QObject *>("openService");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(menu && rename && open && nameDialog);
+
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), easter);
+        QVERIFY(!rename->property("enabled").toBool());
+        QVERIFY(open->property("enabled").toBool());
+        QVERIFY(m_services->addHeader(christmas, "Welcome"));   // the open service changes
+        QTest::qWait(50);
+        QVERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(open, "triggered"));
+        QCOMPARE(m_services->openId(), easter);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(rename->property("enabled").toBool());
+        QVERIFY(!open->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(rename, "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Easter Sunday");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter Sunday"));
+        QTRY_COMPARE(serviceRow(window, easter)->property("text").toString(), QStringLiteral("Easter Sunday"));
+
+        // Opened directly (as tst_operator's #130 tests do), the menu is the open service's.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), christmas);
+    }
+
+    void theNewServiceButtonCreatesAndOpensAService()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(nameDialog);
+        click(window, item(window, "newService"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Pentecost");
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Pentecost"));
+        QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
+    }
+
+    // The service whose item is on screen is badged LIVE; a library song live badges none.
+    void theLiveServicesRowIsBadged()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+
+        QVERIFY(m_live->goToItem(0, 0));
+        QTRY_VERIFY(serviceRow(window, easter)->property("isLive").toBool());
+        QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
+
+        m_songs->select(songs[0]);
+        QVERIFY(m_songs->goLive(0));
+        QTRY_VERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+    }
+
+    // Importing a plan starts from the service menu too. Signed out, it's off; its dialog
+    // stops the keys driving the output while it's up, as every dialog does.
+    void planningCenterImportIsOnTheServiceMenu()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *import = window->findChild<QObject *>("importFromPlanningCenter");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(menu && import && picker);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!import->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(import, "triggered"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(QMetaObject::invokeMethod(picker, "reject"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // A header item folds the items under it, up to the next header. The state is
+    // ServiceList's (#155), so Show and the sidebar fold together; rows keep their item's index.
+    void collapsingAHeaderHidesItsItemsUntilTheNextHeader()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));   // item 5
+        const QString offering = m_services->items()[2].toMap()["id"].toString();
+
+        click(window, item(window, "itemCollapse2"));
+        QCOMPARE(m_services->collapsed(), QStringList{offering});
+        QTRY_VERIFY(!shown(window, "serviceItem3") && !shown(window, "serviceItem4"));
+        QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem5"));
+
+        click(window, item(window, "serviceItem5"));
+        QCOMPARE(m_services->selectedIndex(), 5);
+
+        m_services->setCollapsed(offering, false);
+        QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
+    }
+
+    // Rows and items differ once a section folds: a drag moves the item it started on to
+    // where the row it ended on is.
+    void draggingPastAFoldedSectionMovesTheRightItem()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));   // item 5
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        dragRow(window, "serviceItem5", "serviceItem0");
+        QCOMPARE(titles(), (QStringList{"Sending", "Song 1", "Song 2", "Offering", "Song 3", "Song 4"}));
+    }
+
+    // Dragged down onto a folded header, an item goes where the line shows: after the
+    // section, before the next header. That's in the section, so it unfolds to show it.
+    void draggingDownOntoAFoldedHeaderLandsAfterItsSection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        dragRow(window, "serviceItem0", "serviceItem2");
+        QCOMPARE(titles(), (QStringList{"Song 2", "Offering", "Song 3", "Song 4", "Song 1", "Sending"}));
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // Dragged down with the filter hiding the item under the target, an item goes after
+    // the hidden one, where the line shows (before the next row shown).
+    void draggingDownPastAFilteredOutItemLandsWhereTheLineShows()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(1);
+        QVERIFY(m_services->addText(m_services->openId(), "Notices", "Welcome"));   // after Song 2
+        m_songs->setSearch("song");
+        QTRY_VERIFY(!shown(window, "serviceItem2"));
+
+        dragRow(window, "serviceItem0", "serviceItem1");
+        QCOMPARE(titles(), (QStringList{"Song 2", "Notices", "Song 1", "Offering", "Song 3", "Song 4"}));
+    }
+
+    // Media dropped just below a folded header goes in before the next header, which is in
+    // the folded section, so the section unfolds and the new item shows.
+    void mediaDroppedBelowAFoldedSectionUnfoldsIt()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sending"));
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        QQuickItem *onto = item(window, "serviceItem2");
+        dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
+        QTRY_COMPARE(m_services->items().size(), 7);
+        QCOMPARE(titles(), (QStringList{"Song 1", "Song 2", "Offering", "Song 3", "Song 4", "Countdown", "Sending"}));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QTRY_VERIFY(shown(window, "serviceItem5"));
+    }
+
+    // One filter at the bottom of the sidebar filters the songs, the media and the open
+    // service's items together; the panes have no search fields of their own.
+    void oneFilterFiltersSongsMediaAndItems()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QVERIFY(!findItem(window->contentItem(), "mediaSearch"));
+        auto *media = m_engine->singletonInstance<QObject *>("Visualis.Ui", "MediaLibrary");
+        QQuickItem *filter = item(window, "songSearch");
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        QTest::keyClick(window, '3');
+
+        QCOMPARE(m_songs->search(), QStringLiteral("3"));
+        QCOMPARE(media->property("search").toString(), QStringLiteral("3"));
+        QTRY_VERIFY(!shown(window, "serviceItem0"));
+        QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem3"));   // Offering, Song 3
+        QVERIFY(!shown(window, "serviceItem4"));
+
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(m_songs->search(), QString());
+        QTRY_VERIFY(shown(window, "serviceItem0") && shown(window, "serviceItem4"));
+
+        // Items match as the library does: every word, in any order.
+        for (const char ch : QByteArrayView("4 SONG"))
+            QTest::keyClick(window, ch);
+        QTRY_VERIFY(!shown(window, "serviceItem0"));
+        QVERIFY(shown(window, "serviceItem4"));
+
+        // The background picker searches the media pane's text, so it's the filter too.
+        media->setProperty("search", "Song 1");
+        QTRY_COMPARE(filter->property("text").toString(), QStringLiteral("Song 1"));
+        QCOMPARE(m_songs->search(), QStringLiteral("Song 1"));
+        QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
+    }
+
+    // A click on any source row leaves the filter, so the live keys work at once: Page Down
+    // advances and one Esc clears, as after a click on a song or an item.
+    void clickingASourceRowGivesTheKeysBackToTheOutput()
+    {
+        QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
+        QVERIFY(m_services->createService("Sunday"));
+        QQuickItem *filter = item(window, "songSearch");
+
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        click(window, serviceRow(window, m_services->openId()));
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        click(window, item(window, "mediaTab"));
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(m_live->textCleared());
+    }
+
+private:
+    QStringList titles() const
+    {
+        QStringList list;
+        for (const QVariant &i : m_services->items())
+            list << i.toMap()["title"].toString();
+        return list;
+    }
+
+    // Drags service row `from` onto the middle of row `onto`.
+    static void dragRow(QQuickWindow *window, const QString &from, const QString &onto)
+    {
+        QQuickItem *a = item(window, from);
+        QQuickItem *b = item(window, onto);
+        const QPoint start = a->mapToScene(QPointF(a->width() / 2, a->height() / 2)).toPoint();
+        const QPoint end = b->mapToScene(QPointF(b->width() / 2, b->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    }
+
+    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
+    static void dragMediaTile(QQuickWindow *window, QPoint end)
+    {
+        click(window, item(window, "mediaTab"));
+        QQuickItem *from = item(window, "mediaTile0");
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 20; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 20);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    }
+
+    // Imports a one-color image as `title`.
+    void importImage(const QString &title)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const QString file = in.filePath(title + ".png");
+        if (!image.save(file))
+            qFatal("couldn't write the test image");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("the test image didn't import");
+    }
+
+    // Whether the service list shows a row named `name` now.
+    static bool shown(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *row = findItem(window->contentItem(), name);
+        return row && row->isVisible();
+    }
+
+    static void rightClick(QQuickWindow *window, QQuickItem *item)
+    {
+        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QTest::mouseClick(window, Qt::RightButton, {}, centre.toPoint());
+    }
+
+    QQuickWindow *activeOperatorWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
+    // The source list's row for service `id`; null when there's none within 2 s.
+    static QQuickItem *serviceRow(QQuickWindow *window, const QString &id)
+    {
+        for (int waited = 0; waited < 2000; waited += 20) {
+            for (int i = 0;; ++i) {
+                QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));
+                if (!row)
+                    break;
+                if (row->property("serviceId").toString() == id)
+                    return row;
+            }
+            QTest::qWait(20);
+        }
+        qFatal("no service row for %s", qPrintable(id));
+    }
+};
+
+QTEST_MAIN(SidebarTest)
+#include "tst_sidebar.moc"
