@@ -1,6 +1,9 @@
 #include "operatorharness.h"
 
 #include "library/globalsearch.h"
+#include "library/medialibrary.h"
+
+#include <QImage>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -76,7 +79,63 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // Results come grouped as Songs, Media, Services and Items, with a group's total when
+    // the panel shows only the first 50. A song found by its lyrics shows the line.
+    void resultsAreGroupedWithTotalsAndLyricSnippets()
+    {
+        for (int i = 1; i <= 55; ++i)
+            QVERIFY(m_songs->createFromPaste(QStringLiteral("Hymn %1").arg(i), "Verse 1\nHoly holy holy\n"));
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        QVERIFY(m_services->createService("Grace Sunday"));
+        QVERIFY(m_services->addSong(grace));
+        importImage("Grace");
+        QQuickWindow *window = activeOperatorWindow();
+
+        QQuickItem *field = searchFor(window, "grace");
+        for (const char *group : {"songs", "media", "services", "items"})
+            QVERIFY2(item(window, QStringLiteral("searchGroup_%1").arg(group)), group);
+        QCOMPARE(item(window, "searchCount_songs")->property("text").toString(), QString());
+
+        field->setProperty("text", "hymn");
+        QTRY_COMPARE(item(window, "searchCount_songs")->property("text").toString(), QStringLiteral("50 of 55"));
+        QVERIFY(!findItem(window->contentItem(), "searchGroup_media"));
+
+        field->setProperty("text", "chains are");
+        QTRY_COMPARE(snippet(window, "searchSong0"), QStringLiteral("My chains are gone / I've been set free"));
+    }
+
 private:
+    QQuickWindow *activeOperatorWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
+    static QString snippet(QQuickWindow *window, const QString &row)
+    {
+        QQuickItem *found = findItem(window->contentItem(), row);
+        QQuickItem *text = found ? findItem(found, "searchSnippet") : nullptr;
+        return text ? text->property("text").toString() : QString();
+    }
+
+    // Imports a one-colour image as `title`.png.
+    void importImage(const QString &title)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const QString file = in.filePath(title + ".png");
+        if (!image.save(file))
+            qFatal("couldn't write the test image");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("the test image didn't import");
+    }
+
     // Cmd+F and `text` typed into the toolbar search.
     static QQuickItem *searchFor(QQuickWindow *window, const QString &text)
     {
