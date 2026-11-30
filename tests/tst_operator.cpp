@@ -2072,6 +2072,30 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
     }
 
+    // #133: creating a service from the GUI thread never waits on another program's lock.
+    void creatingAServiceWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString firstId = m_services->openId();
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QSignalSpy changed(m_services, &ServiceList::servicesChanged);
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->createService("Easter"));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(m_services->services().size(), 1);
+            QCOMPARE(m_services->openId(), firstId);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QVERIFY(m_services->createService("Easter"));
+        QCOMPARE(m_services->services().size(), 2);
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
+    }
+
     // Thermo: a drop below the last row appends, even after another program appended.
     void mediaAddedAtTheEndGoesBelowWhatAnotherProgramAdded()
     {

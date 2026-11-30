@@ -55,14 +55,14 @@ ServiceStore::ServiceStore(Library &library)
 {
 }
 
-ServiceStore::Result ServiceStore::save(Service &service)
+ServiceStore::Result ServiceStore::save(Service &service, Library::Transaction::Lock lock)
 {
     Service s = service;   // a failed save leaves the caller's service as it was
+    Library::Transaction tx(m_library, lock);
+    if (!tx.ok())
+        return {false, tx.error(), tx.busy()};
     if (Result r = prepare(s); !r.ok)
         return r;
-    Library::Transaction tx(m_library);
-    if (!tx.ok())
-        return {false, tx.error()};
     if (Result r = finish(s, tx, {}); !r.ok)
         return r;
     service = s;

@@ -306,6 +306,30 @@ private slots:
         QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
     }
 
+    // #133: ServiceStore::save never waits on another program's write lock by default.
+    void saveDoesNotWaitForALockHeldElsewhere()
+    {
+        OtherProgram other(m_library->folder());
+        QSqlQuery lock(other.database());
+        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        Service s;
+        s.title = "Sunday";
+        QElapsedTimer took;
+        took.start();
+        const ServiceStore::Result r = m_services->save(s);
+        QVERIFY(!r.ok);
+        QVERIFY(r.busy);
+        QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+        QVERIFY(s.id.isNull());
+        QVERIFY(m_services->list().isEmpty());
+        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(m_services->save(s).ok);
+        QCOMPARE(m_services->list().size(), 1);
+        QSqlQuery timeout(m_library->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
     // Review of #103 (M6): a song's Planning Center link is saved with the service, or not at all.
     void writesInTheSameTransactionLandOrRollBackWithTheService()
     {

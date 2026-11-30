@@ -67,6 +67,11 @@ qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, b
         return afterAnchor ? i + 1 : i;
     return std::min(fallback, items.size());
 }
+
+QString busyReport(const QString &what)
+{
+    return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
+}
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -172,7 +177,7 @@ bool ServiceList::createService(const QString &title)
     s.title = title.trimmed();
     s.date = QDate::currentDate();
     if (const ServiceStore::Result r = m_store->save(s); !r.ok) {
-        setReport(r.error);
+        setReport(r.busy ? busyReport(tr("The service wasn't created")) : r.error);
         return false;
     }
     emit servicesChanged();

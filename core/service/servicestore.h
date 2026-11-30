@@ -25,14 +25,16 @@ public:
     struct Result {
         bool ok = true;
         QString error;          // for the operator
-        bool busy = false;      // saveNewPlan, applyWithoutWaiting: another program holds the write lock
+        bool busy = false;      // NowOrBusy: another program holds the write lock; try again
         QString existing;       // saveNewPlan: the title of the service already made from the plan
     };
 
     // Saves the service and its items in their current order (reorder by reordering
     // `items` and saving). Gives new services and items ids and sets the timestamps. Items
-    // no longer in the list are deleted.
-    Result save(Service &service);
+    // no longer in the list are deleted. With NowOrBusy (the default, for the GUI thread) it
+    // never waits for the write lock: if another program holds it, it fails at once with
+    // `busy` set.
+    Result save(Service &service, Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
     // Saves a service imported from a Planning Center plan, unless the library already has
     // one from that plan (then `existing` names it). The check and the save are one
     // transaction. It never waits for the write lock: if another program holds it, it fails
