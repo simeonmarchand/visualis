@@ -498,11 +498,11 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Ours");
-        auto *frame = window->findChild<QQuickItem *>("regionFrame");
+        auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
         QTRY_VERIFY(frame->width() > 0);
         const QPointF centre = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2));
-        auto *stage = window->findChild<QQuickItem *>("templatePreview");
+        auto *stage = themeItem(window, "templatePreview");
         QVERIFY(stage);
         const QPoint from = centre.toPoint();
         const QPoint to = from + QPoint(int(stage->width() / 4), 0);
@@ -517,7 +517,7 @@ private slots:
         QVERIFY(qAbs(f.right() - 1) < 1e-6);
         QCOMPARE(f.y(), builtInLyricsTemplate().regions[0].style.frame.y());   // a level drag
 
-        auto *background = window->findChild<QQuickItem *>("backgroundTransition");
+        auto *background = themeItem(window, "backgroundTransition");
         QVERIFY(background);
         const QVariant fadeKind = QVariantMap{{"kind", "fade"}};
         QMetaObject::invokeMethod(background, "edited", Q_ARG(QVariant, fadeKind));
@@ -534,11 +534,11 @@ private slots:
         QQuickWindow *window = themeMode();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *frame = window->findChild<QQuickItem *>("sampleTextFrame");
-        auto *scroll = window->findChild<QQuickItem *>("sampleTextScroll");
-        auto *sample = window->findChild<QQuickItem *>("sampleText");
-        auto *longLines = window->findChild<QQuickItem *>("longLinesButton");
-        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *frame = themeItem(window, "sampleTextFrame");
+        auto *scroll = themeItem(window, "sampleTextScroll");
+        auto *sample = themeItem(window, "sampleText");
+        auto *longLines = themeItem(window, "longLinesButton");
+        auto *name = themeItem(window, "templateName");
         QVERIFY(editor && frame && scroll && sample && longLines && name);
         // A grab runs the layouts' polish, so every geometry read below is settled. The frame is
         // measured, not the text inside it, which moves when it scrolls.
@@ -614,7 +614,7 @@ private slots:
         QQuickWindow *window = themeMode();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *remove = window->findChild<QQuickItem *>("deleteTemplateButton");
+        auto *remove = themeItem(window, "deleteTemplateButton");
         auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
         QVERIFY(editor && remove && confirm);
         QVERIFY(!remove->isEnabled());   // the built-in
@@ -690,7 +690,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *name = themeItem(window, "templateName");
         QVERIFY(editor && name);
         const QString id = editor->create("Ours");
         editor->setStyle(map("{'color': '#ffcc00'}"));
@@ -717,7 +717,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *name = themeItem(window, "templateName");
         QVERIFY(editor && name);
         const QString other = editor->create("Other");
         const QString ours = editor->create("Ours");
@@ -729,7 +729,7 @@ private slots:
             QTest::keyClick(window, c.toLatin1());
 
         QQuickItem *entry = nullptr;
-        QTRY_VERIFY((entry = findItem(window->contentItem(), "template_" + other)));
+        QTRY_VERIFY((entry = themeItem(window, "template_" + other)));
         QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QCOMPARE(editor->templateId(), other);
         const Template saved = m_templates->templates().value(QUuid::fromString(ours));
@@ -748,9 +748,9 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *name = window->findChild<QQuickItem *>("templateName");
-        auto *duplicate = window->findChild<QQuickItem *>("duplicateTemplateButton");
-        auto *create = window->findChild<QQuickItem *>("newTemplateButton");
+        auto *name = themeItem(window, "templateName");
+        auto *duplicate = themeItem(window, "duplicateTemplateButton");
+        auto *create = themeItem(window, "newTemplateButton");
         QVERIFY(editor && name && duplicate && create);
         const QString ours = editor->create("Ours");
         const auto typeAfterTheName = [&](const QString &suffix) {
@@ -786,7 +786,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *name = themeItem(window, "templateName");
         QVERIFY(editor && name);
         const QString id = editor->create("Ours");
         name->forceActiveFocus();
@@ -812,7 +812,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *background = window->findChild<QQuickItem *>("backgroundTransition");
+        auto *background = themeItem(window, "backgroundTransition");
         QVERIFY(editor && background);
         const QString id = editor->create("Ours");
         editor->setTransition("background", {{"kind", "fade"}});
@@ -837,7 +837,7 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         const QString id = editor->create("Ours");
-        QVERIFY(typeInto(window, findItem(window->contentItem(), "safeAreaX"), "7"));
+        QVERIFY(typeInto(window, themeItem(window, "safeAreaX"), "7"));
 
         QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
         window->close();
@@ -857,12 +857,12 @@ private slots:
         const QString before = editor->templateId();
 
         QQuickItem *entry = nullptr;
-        QTRY_VERIFY((entry = findItem(window->contentItem(), "stageTemplate_" + stageId)));
+        QTRY_VERIFY((entry = themeItem(window, "stageTemplate_" + stageId)));
         QCOMPARE(entry->property("text").toString(), stage.first().toMap().value("name").toString());
         QVERIFY(!entry->isEnabled());
         QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QCOMPARE(editor->templateId(), before);
-        QVERIFY(!findItem(window->contentItem(), "template_" + stageId));   // not among the lyrics
+        QVERIFY(!themeItem(window, "template_" + stageId));   // not among the lyrics
     }
 
     // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
@@ -887,11 +887,11 @@ private slots:
         window->resize(windowWidth, 800);
         QTRY_COMPARE(window->width(), windowWidth);
         auto *view = window->findChild<QQuickItem *>("themeView");
-        auto *buttons = window->findChild<QQuickItem *>("templateActions");
-        auto *list = window->findChild<QQuickItem *>("templateList");
-        auto *label = window->findChild<QQuickItem *>("sampleLabel");
-        auto *frame = window->findChild<QQuickItem *>("sampleTextFrame");
-        auto *properties = window->findChild<QQuickItem *>("regionProperties");
+        auto *buttons = themeItem(window, "templateActions");
+        auto *list = themeItem(window, "templateList");
+        auto *label = themeItem(window, "sampleLabel");
+        auto *frame = themeItem(window, "sampleTextFrame");
+        auto *properties = themeItem(window, "regionProperties");
         QVERIFY(view && buttons && list && label && frame && properties);
         const auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
         auto *rail = window->findChild<QQuickItem *>("rightRail");
@@ -920,13 +920,13 @@ private slots:
         QVERIFY(rect(frame).width() > 100);
 
         // The region's properties: inside their panel, and clear of each other.
-        // Through this window's items: the song editor has the same controls.
+        // In the Theme inspector only: Edit mode has the same controls.
         QList<QQuickItem *> fields;
         for (const QString &name : {"safeAreaX", "safeAreaY", "frame_x", "frame_y", "frame_w", "frame_h",
                                     "align_left", "align_center", "align_right",
                                     "verticalAlign_top", "verticalAlign_center", "verticalAlign_bottom",
                                     "contentTransition", "backgroundTransition"})
-            fields << findItem(window->contentItem(), name);
+            fields << findItem(properties, name);
         QVERIFY(!fields.contains(nullptr));
         const QRectF panel = rect(properties);
         QVERIFY(panel.right() <= rect(view).right() + 0.5);
@@ -972,6 +972,14 @@ private:
         for (const QChar c : text)
             QTest::keyClick(window, c.toLatin1());
         return input->property("text").toString() == text ? input : nullptr;
+    }
+
+    // An item of Theme mode's, by objectName. Searched from the view, not the window: Edit
+    // mode has the same style controls and names.
+    static QQuickItem *themeItem(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *view = findItem(window->contentItem(), QStringLiteral("themeView"));
+        return view ? findItem(view, name) : nullptr;
     }
 
     // The operator window in Theme mode, or null.
