@@ -93,7 +93,10 @@ stop_smoke() {
     wait $smoke_pid 2> /dev/null || true
     smoke_pid=
 }
-trap stop_smoke EXIT INT TERM
+# Cleanup on every exit; an interrupt also stops packaging (a handler that returns would let zsh carry on).
+trap stop_smoke EXIT
+trap 'stop_smoke; exit 130' INT
+trap 'stop_smoke; exit 143' TERM
 
 smoke_launch() {
     local exe=$1 log=$2 found
