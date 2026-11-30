@@ -959,22 +959,72 @@ private slots:
         const LiveItem song = songItemOf(sample());
         const LiveItem media = mediaItem(asset);
         live.setService(QUuid::createUuid(), {song, media});
+        QVERIFY(!live.heldContent());
+        QVERIFY(live.goToItem(1));   // media with nothing on the text layer yet
+        QVERIFY(!live.heldContent());
         QVERIFY(live.goToItem(0, 1));
+        QVERIFY(!live.heldContent());
         const Content lyric = live.content();
         QVERIFY(live.goToItem(1));
         QCOMPARE(live.background().asset, asset);
         QCOMPARE(live.content(), lyric);
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
         QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
         QVERIFY(live.update(media));   // a new rendering of the media item keeps it too
         QCOMPARE(live.content(), lyric);
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
 
         QVERIFY(live.goToItem(0, 1));
         live.clearText();
         QVERIFY(live.goToItem(1));
         QVERIFY(live.textCleared());   // it carries no text to bring back
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
         QVERIFY(live.previous());      // a lyric slide does
         QVERIFY(!live.textCleared());
+        QVERIFY(!live.heldContent());
         QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
+    }
+
+    // #128: restoring a media item puts back the held content layer; a slide carrying its own
+    // content replaces it, and no slide clears it.
+    void restoreKeepsHeldContentForAMediaSlide()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const QUuid service = QUuid::createUuid();
+        const LiveItem song = songItemOf(sample());
+        const LiveItem media = mediaItem(asset);
+        const Content lyric = *song.slides[1].content;
+
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{asset}}.fn());
+        QVERIFY(live.restore(media, 0, false, BackgroundLayer{asset, false, {}}, service, lyric));
+        QCOMPARE(live.content(), lyric);
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
+        QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
+        QVERIFY(!live.textCleared());
+
+        // Reopening the service keeps the held content under the live media item.
+        live.setService(service, {song, media});
+        QCOMPARE(live.itemIndex(), 1);
+        QCOMPARE(live.content(), lyric);
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
+
+        // Cleared text held under a media item stays cleared while keeping the content layer.
+        QVERIFY(live.restore(media, 0, true, BackgroundLayer{asset, false, {}}, service, lyric));
+        QVERIFY(live.textCleared());
+        QCOMPARE(live.content(), lyric);
+        QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
+
+        // A content-carrying slide replaces any held content passed in.
+        QVERIFY(live.restore(song, 2, false, {}, service, lyric));
+        QCOMPARE(live.content(), *song.slides[2].content);
+        QVERIFY(!live.heldContent());
+        QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
+
+        // With no active slide, content is empty even if held content was passed.
+        QVERIFY(live.restore(LiveItem{}, -1, false, {}, {}, lyric));
+        QCOMPARE(live.content(), Content());
+        QVERIFY(!live.heldContent());
     }
 
     void mediaItemsAreInNextAndPreviousOrder()

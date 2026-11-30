@@ -31,9 +31,15 @@ struct LiveSnapshot
     // and the template, unless it's a built-in. Older journals have neither.
     std::optional<ServiceItem> serviceItem;
     std::optional<Template> tmpl;
+    // The text layer held on screen under a slide that carries none (a media item, #128).
+    // Older journals don't have it.
+    std::optional<Content> heldContent;
+    // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
+    // the caller logs them.
+    QStringList warnings;
     QDateTime savedAt;          // UTC
 
-    bool isEmpty() const { return !song && background.asset.isNull(); }
+    bool isEmpty() const { return !song && !serviceItem && background.asset.isNull(); }
 };
 
 QByteArray snapshotToJson(const LiveSnapshot &snapshot);

@@ -35,7 +35,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
-                        const QUuid &service)
+                        const QUuid &service, const std::optional<Content> &heldContent)
 {
     if (!acceptable(item))
         return false;
@@ -49,9 +49,9 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     m_heldBack.clear();
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
-    // A media slide carries no text, and the journal doesn't keep what was held over from
-    // before the crash, so the text layer comes back empty then.
-    m_content = {};
+    // A media slide carries no text, so held content from the journal stays up; a slide with
+    // its own content replaces it, and no slide clears it (takeContent).
+    m_content = heldContent.value_or(Content{});
     takeContent();
     applyBackground(background);
     emit changed();
@@ -175,6 +175,14 @@ void LiveState::takeContent()
         m_content = {};
     else if (s->content)
         m_content = *s->content;
+}
+
+std::optional<Content> LiveState::heldContent() const
+{
+    const LiveSlide *s = currentLiveSlide();
+    if (!s || s->content || m_content.regions.isEmpty())
+        return std::nullopt;
+    return m_content;
 }
 
 void LiveState::enterSlide()

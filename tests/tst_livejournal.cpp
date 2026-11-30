@@ -1,5 +1,6 @@
 #include "live/livejournal.h"
 #include "live/livestate.h"
+#include "song/songlimits.h"
 #include "template/templatejson.h"
 
 #include <QTemporaryDir>
@@ -64,6 +65,194 @@ private slots:
         plain.song = sample();
         const SnapshotResult p = snapshotFromJson(snapshotToJson(plain));
         QVERIFY(!p.snapshot->serviceItem && !p.snapshot->tmpl);
+    }
+
+    // #128: the content layer held under a media item round-trips with its regions, style,
+    // and transition; normal snapshots without held content omit it.
+    void roundTripsHeldContent()
+    {
+        Content held;
+        held.transition = {TransitionKind::Fade, 450};
+        RegionStyle mainStyle = builtInLyricsTemplate().regions[0].style;
+        mainStyle.fontFamily = QStringLiteral("Georgia");
+        mainStyle.weight = 800;
+        mainStyle.color = QStringLiteral("#ffcc00");
+        mainStyle.hAlign = HAlign::Left;
+        mainStyle.vAlign = VAlign::Bottom;
+        mainStyle.lineHeight = 1.25;
+        mainStyle.shadow = {true, QStringLiteral("#112233"), 0.75, 0.4, 0.005};
+        mainStyle.outline = {QStringLiteral("#445566"), 0.002};
+        held.regions.insert(QStringLiteral("main"), {QStringLiteral("Joy to the world\nLet earth receive"), mainStyle});
+
+        RegionStyle footerStyle;
+        footerStyle.frame = QRectF(0.1, 0.85, 0.8, 0.1);
+        footerStyle.fontFamily = QStringLiteral("Avenir");
+        held.regions.insert(QStringLiteral("footer"), {QStringLiteral("Public Domain"), footerStyle});
+
+        LiveSnapshot s;
+        s.serviceItem = ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Media, "Motion", QUuid::createUuid(),
+                                    {}, {}, {}, {}, {}, {}, {}};
+        s.slideIndex = 0;
+        s.heldContent = held;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+
+        const QByteArray json = snapshotToJson(s);
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->warnings.isEmpty());
+        QVERIFY(r.snapshot->heldContent.has_value());
+        QCOMPARE(*r.snapshot->heldContent, held);
+
+        LiveSnapshot plain;
+        plain.song = sample();
+        const QByteArray plainJson = snapshotToJson(plain);
+        QVERIFY(!plainJson.contains("heldContent"));
+        const SnapshotResult p = snapshotFromJson(plainJson);
+        QVERIFY(p.snapshot && !p.snapshot->heldContent && p.snapshot->warnings.isEmpty());
+    }
+
+    // Pre-#128 journals have no "heldContent" key; they read cleanly with no warnings.
+    void oldJournalWithoutHeldContentRestoresCleanly()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const QUuid itemId = QUuid::createUuid();
+        const QByteArray old = QByteArrayLiteral(
+            "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,\"textCleared\":false,"
+            "\"backgroundCleared\":false,\"backgroundAsset\":\"") + asset.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\",\"serviceItem\":{\"id\":\"") + itemId.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\",\"kind\":\"media\",\"title\":\"Countdown\",\"ref\":\"")
+            + asset.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\"},\"savedAt\":\"2026-11-29T10:00:00.000Z\"}");
+        const SnapshotResult r = snapshotFromJson(old);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(!r.snapshot->heldContent);
+        QVERIFY(r.snapshot->warnings.isEmpty());
+        QCOMPARE(r.snapshot->background.asset, asset);
+        QVERIFY(r.snapshot->serviceItem && r.snapshot->serviceItem->kind == ServiceItem::Kind::Media);
+    }
+
+    void badHeldContentIsSkippedWithWarnings_data()
+    {
+        QTest::addColumn<QByteArray>("extra");
+        QTest::addColumn<int>("expectedRegions");
+
+        QTest::newRow("not an object") << QByteArrayLiteral(R"(,"heldContent":"bad")") << 0;
+        QTest::newRow("no regions") << QByteArrayLiteral(R"(,"heldContent":{})") << 0;
+        QTest::newRow("empty regions") << QByteArrayLiteral(R"(,"heldContent":{"regions":{}})") << 0;
+        QTest::newRow("missing main")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"footer":{"text":"only footer"}}})") << 0;
+        QTest::newRow("non-string text")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":42}}})") << 0;
+        QTest::newRow("oversized text")
+            << (QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":")")
+                + QByteArray(songlimits::kCharactersPerSlide + 1, 'a')
+                + QByteArrayLiteral(R"("}}})"))
+            << 0;
+        QByteArray tooMany = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"})");
+        for (int i = 0; i < templatelimits::kRegions; ++i)
+            tooMany += QByteArrayLiteral(R"(,"r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        tooMany += QByteArrayLiteral("}}");
+        QTest::newRow("too many regions keeps up to limit") << tooMany << templatelimits::kRegions;
+
+        QByteArray tooManyBeforeMain = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"})");
+        for (int i = 0; i < templatelimits::kRegions; ++i)
+            tooManyBeforeMain += QByteArrayLiteral(R"(,"a)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        tooManyBeforeMain += QByteArrayLiteral("}}");
+        QTest::newRow("too many regions sorting before main keeps main") << tooManyBeforeMain << templatelimits::kRegions;
+
+        QByteArray tooManyNoMain = QByteArrayLiteral(R"(,"heldContent":{"regions":{)");
+        for (int i = 0; i <= templatelimits::kRegions; ++i) {
+            if (i > 0)
+                tooManyNoMain += ',';
+            tooManyNoMain += QByteArrayLiteral(R"("r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        }
+        tooManyNoMain += QByteArrayLiteral("}}");
+        QTest::newRow("too many regions without main") << tooManyNoMain << 0;
+
+        QByteArray badAndLimitValid = QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"},"bad":42)");
+        for (int i = 0; i < templatelimits::kRegions - 1; ++i)
+            badAndLimitValid += QByteArrayLiteral(R"(,"r)") + QByteArray::number(i) + QByteArrayLiteral(R"(":{"text":"x"})");
+        badAndLimitValid += QByteArrayLiteral("}}");
+        QTest::newRow("invalid region does not consume limit") << badAndLimitValid << templatelimits::kRegions;
+
+        QTest::newRow("bad extra region skipped")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"},"footer":{"text":42}}})")
+            << 1;
+        QTest::newRow("bad style falls back")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello","style":{"color":"not-a-color"}}}})")
+            << 1;
+        QTest::newRow("bad transition falls back")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"transition":{"kind":"starwipe"}})")
+            << 1;
+    }
+
+    void badHeldContentIsSkippedWithWarnings()
+    {
+        QFETCH(QByteArray, extra);
+        QFETCH(int, expectedRegions);
+
+        const QUuid asset = QUuid::createUuid();
+        const QByteArray json = QByteArrayLiteral(
+            "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,\"backgroundAsset\":\"")
+            + asset.toString(QUuid::WithoutBraces).toUtf8() + "\"" + extra + "}";
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->background.asset, asset);   // the rest of the journal still restores
+        const bool kept = expectedRegions > 0;
+        QCOMPARE(r.snapshot->heldContent.has_value(), kept);
+        QVERIFY(!r.snapshot->warnings.isEmpty());
+        const QString allWarnings = r.snapshot->warnings.join('\n');
+        if (kept) {
+            QCOMPARE(r.snapshot->heldContent->regions.size(), expectedRegions);
+            QCOMPARE(r.snapshot->heldContent->regions.value(QStringLiteral("main")).text, QStringLiteral("Hello"));
+            QVERIFY2(!allWarnings.contains(QStringLiteral("not restored")), qPrintable(allWarnings));
+        } else {
+            QVERIFY2(r.snapshot->warnings.last().contains(QStringLiteral("not restored")), qPrintable(allWarnings));
+        }
+    }
+
+    void unreadableTemplateLogsAWarningWithoutRejectingTheJournal()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const QByteArray json = QByteArrayLiteral(
+            "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,\"backgroundAsset\":\"")
+            + asset.toString(QUuid::WithoutBraces).toUtf8()
+            + QByteArrayLiteral("\",\"template\":{\"format\":\"wrong\"}}");
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(!r.snapshot->tmpl);
+        QCOMPARE(r.snapshot->background.asset, asset);
+        QVERIFY(!r.snapshot->warnings.isEmpty());
+    }
+
+    void repairedTemplateRestoresAndForwardsWarnings()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.name = QStringLiteral("Custom");
+        t.regions[0].style.fontFamily = QStringLiteral("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+
+        LiveSnapshot s;
+        s.song = sample();
+        s.tmpl = t;
+        s.slideIndex = 0;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+
+        QByteArray json = snapshotToJson(s);
+        QVERIFY(json.contains("#ffcc00"));
+        json.replace("#ffcc00", "not-a-color");
+
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->tmpl.has_value());
+        QCOMPARE(r.snapshot->tmpl->regions[0].style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(r.snapshot->tmpl->regions[0].style.color, QStringLiteral("#ffffff"));
+        QCOMPARE(r.snapshot->warnings.size(), 1);
+        QVERIFY2(r.snapshot->warnings[0].startsWith(QStringLiteral("template: ")),
+                 qPrintable(r.snapshot->warnings[0]));
+        QVERIFY2(r.snapshot->warnings[0].contains(QStringLiteral("color")),
+                 qPrintable(r.snapshot->warnings[0]));
     }
 
     void roundTripsTheLiveState()
