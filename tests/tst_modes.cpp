@@ -79,6 +79,58 @@ private slots:
         QVERIFY(m_live->textCleared());
     }
 
+    // A field focused in one mode mustn't keep the keys after a switch: back in Show, Space
+    // drives the slides instead of typing into the search.
+    void switchingModesLeavesTextFields()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        makeAvailable(window, {"editView"});
+        QQuickItem *search = item(window, "songSearch");
+        click(window, search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(!search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(search->property("text").toString(), QString());
+    }
+
+    // Typing the song editor hasn't taken yet (a title before Return) is saved when the
+    // operator leaves Edit, and when the operator window closes.
+    void leavingEditSavesPendingTyping_data()
+    {
+        QTest::addColumn<bool>("closeWindow");
+        QTest::newRow("switch to Show") << false;
+        QTest::newRow("close the window") << true;
+    }
+
+    void leavingEditSavesPendingTyping()
+    {
+        QFETCH(bool, closeWindow);
+        QQuickWindow *window = liveOperatorWindow();
+        makeAvailable(window, {"editView"});
+        setMode(window, "edit");
+        QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songs->selectedId())));
+        auto *editorWindow = window->findChild<QQuickWindow *>("songEditorWindow");
+        QVERIFY(editorWindow && QTest::qWaitForWindowActive(editorWindow));
+        QQuickItem *title = findItem(editorWindow->contentItem(), "songTitle");
+        title->forceActiveFocus();
+        for (const char ch : QByteArray(" Renamed"))
+            QTest::keyClick(editorWindow, ch);
+        QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace Renamed"));
+
+        if (closeWindow) {
+            // Closing quits the app; a test has nothing to quit.
+            QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+            window->close();
+        } else {
+            setMode(window, "show");
+        }
+        QCOMPARE(m_songs->songs().value(0).toMap().value("title").toString(),
+                 QStringLiteral("Amazing Grace Renamed"));
+    }
+
 private:
     static void setMode(QQuickWindow *window, const QString &mode)
     {

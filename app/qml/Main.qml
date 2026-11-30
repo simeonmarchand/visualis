@@ -18,7 +18,11 @@ Window {
     visible: true
     color: Theme.bgWindow
 
-    onClosing: Qt.quit()   // visible output windows would otherwise keep the app running
+    onClosing: {
+        for (const m in views)
+            views[m].commitPending()   // typing not yet saved
+        Qt.quit()   // visible output windows would otherwise keep the app running
+    }
 
     property bool rightRailVisible: true
 
@@ -33,7 +37,9 @@ Window {
     function setMode(m: string) {
         if (m === mode || modeAvailable[m] !== true)
             return
+        views[mode].commitPending()
         mode = m
+        leaveTextFields()
     }
 
     // Focus on the current view, out of any text field, so the keys drive it again.
