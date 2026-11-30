@@ -540,18 +540,22 @@ QVariantList MediaLibrary::assets() const
 {
     QVariantList out;
     for (const MediaAsset &a : m_assets) {
-        if (!SongLibrary::matches(a.originalName, m_search))
-            continue;
-        const QString thumb = m_store ? m_store->thumbnailPath(a) : QString();
-        out << QVariantMap{
-            {"id", a.id.toString(QUuid::WithoutBraces)},
-            {"name", a.originalName},
-            {"kind", kindName(a.kind)},
-            {"thumbnail", !thumb.isEmpty() && QFile::exists(thumb) ? QUrl::fromLocalFile(thumb) : QUrl()},
-            {"details", details(a)},
-        };
+        if (SongLibrary::matches(a.originalName, m_search))
+            out << assetMap(a);
     }
     return out;
+}
+
+QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
+{
+    const QString thumb = m_store ? m_store->thumbnailPath(a) : QString();
+    return {
+        {"id", a.id.toString(QUuid::WithoutBraces)},
+        {"name", a.originalName},
+        {"kind", kindName(a.kind)},
+        {"thumbnail", !thumb.isEmpty() && QFile::exists(thumb) ? QUrl::fromLocalFile(thumb) : QUrl()},
+        {"details", details(a)},
+    };
 }
 
 QString MediaLibrary::reportSummary() const
