@@ -57,6 +57,7 @@ Window {
 
     function editSong(songId: string) {
         songSession.songId = songId
+        SongLibrary.select(songId)   // the sidebar names the song being edited
         setMode("edit")
     }
 

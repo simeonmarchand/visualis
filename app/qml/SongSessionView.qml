@@ -17,18 +17,10 @@ Pane {
     // What went wrong with the song, for the view to show.
     readonly property string problems: [session.error].concat(session.warnings).filter(s => s !== "").join("\n")
 
-    // The sidebar's pick opens at once while the mode shows. One made in another mode opens when
-    // this one shows, unless a song was opened by name since (an item's Edit…).
+    // While the mode shows, it edits the sidebar's pick; Main's editSong picks the song it opens.
     readonly property string pickedId: SongLibrary.selectedId
-    readonly property string openId: session.songId
-    property bool pickWaiting: false
-    onPickedIdChanged: {
-        pickWaiting = true
-        if (visible)
-            openPicked()
-    }
-    onOpenIdChanged: pickWaiting = false
-    onVisibleChanged: if (visible && (pickWaiting || !session.loaded)) openPicked()
+    onPickedIdChanged: if (visible) openPicked()
+    onVisibleChanged: if (visible) openPicked()
 
     function openPicked() {
         if (pickedId !== "" && pickedId !== session.songId)

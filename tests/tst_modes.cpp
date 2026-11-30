@@ -196,8 +196,8 @@ private slots:
         QVERIFY(findItem(item(window, "editView"), "songTitle")->isVisible());
     }
 
-    // A song picked in the sidebar while in Show opens when the operator goes to Edit; a song
-    // opened by name (an item's Edit…) isn't replaced by the sidebar's pick.
+    // A song picked in the sidebar while in Show opens when the operator goes to Edit. A song
+    // opened by name (an item's Edit…) becomes the sidebar's pick, so the two never disagree.
     void editOpensTheSongPickedSinceLastTime()
     {
         const QString first = makeSongs({"First"}).first();
@@ -205,12 +205,12 @@ private slots:
         const QString picked = m_songs->selectedId();
         QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, first)));
         QCOMPARE(session(window)->songId(), first);
+        QCOMPARE(m_songs->selectedId(), first);
         QVERIFY(setMode(window, "show"));
         QVERIFY(setMode(window, "edit"));
         QCOMPARE(session(window)->songId(), first);
 
         QVERIFY(setMode(window, "show"));
-        m_songs->select(first);
         m_songs->select(picked);
         QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
         QCOMPARE(session(window)->songId(), picked);
