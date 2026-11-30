@@ -457,7 +457,8 @@ ColumnLayout {
                 wrapMode: Text.WordWrap
                 font: Theme.fontCaption
                 color: Theme.textSecondary
-                text: ServiceList.openId === "" ? "Open or create a service." : "Add songs from the library."
+                text: ServiceList.openId === "" ? "Open or create a service."
+                      : ServiceList.items.length > 0 ? "No items match." : "Add songs from the library."
             }
         }
     }

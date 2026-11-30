@@ -4,66 +4,103 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The left rail: the sources (library and services), the library tab's songs or media, and
-// the open service's items.
-SplitView {
+// The left rail: the sources (library and services), the library tab's songs or media, the
+// open service's items, and one filter for all three.
+ColumnLayout {
     id: leftRail
-    orientation: Qt.Vertical
+    spacing: 0
 
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
 
-    handle: VSplitHandle {
-        splitOrientation: Qt.Vertical
-    }
+    SplitView {
+        orientation: Qt.Vertical
+        Layout.fillWidth: true
+        Layout.fillHeight: true
 
-    SourceList {
-        id: sourceList
-        SplitView.preferredHeight: 190
-        SplitView.minimumHeight: 120
-        onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
-        onNewServiceRequested: servicePane.newService()
-    }
+        handle: VSplitHandle {
+            splitOrientation: Qt.Vertical
+        }
 
-    // The library tab's songs or media, beside the service so media can be dragged onto it.
-    Rectangle {
-        color: Theme.bgPanel
-        SplitView.preferredHeight: 200
-        SplitView.minimumHeight: 140
+        SourceList {
+            id: sourceList
+            SplitView.preferredHeight: 190
+            SplitView.minimumHeight: 120
+            onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+            onNewServiceRequested: servicePane.newService()
+        }
 
-        StackLayout {
-            anchors.fill: parent
-            currentIndex: sourceList.libraryTab
+        // The library tab's songs or media, beside the service so media can be dragged onto it.
+        Rectangle {
+            color: Theme.bgPanel
+            SplitView.preferredHeight: 200
+            SplitView.minimumHeight: 140
 
-            SongListPane {
-                id: songList
+            StackLayout {
+                anchors.fill: parent
+                currentIndex: sourceList.libraryTab
+
+                SongListPane {
+                    id: songList
+                }
+                MediaPane {
+                    id: mediaPane
+                }
             }
-            MediaPane {
-                id: mediaPane
+        }
+
+        // Bottom Pane — Service
+        Rectangle {
+            color: Theme.bgPanel
+            SplitView.fillHeight: true
+            SplitView.minimumHeight: 220
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                VSectionHeader {
+                    Layout.fillWidth: true
+                    title: ServiceList.openTitle !== "" ? ServiceList.openTitle : "Service"
+                    iconName: "list"
+                }
+
+                ServicePane {
+                    id: servicePane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    itemFilter: filterField.text
+                }
             }
         }
     }
 
-    // Bottom Pane — Service
     Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: filterField.implicitHeight + Theme.sm * 2
         color: Theme.bgPanel
-        SplitView.fillHeight: true
-        SplitView.minimumHeight: 220
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            VSectionHeader {
-                Layout.fillWidth: true
-                title: "Service"
-                iconName: "list"
-            }
-
-            ServicePane {
-                id: servicePane
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: Theme.borderSubtle
         }
+
+        VSearchField {
+            id: filterField
+            objectName: "songSearch"   // the name tests have always found the song search by
+            anchors.fill: parent
+            anchors.margins: Theme.sm
+            placeholderText: "Filter songs, media and items"
+            text: SongLibrary.search
+            onTextEdited: leftRail.setFilter(text)
+            onCleared: leftRail.setFilter("")
+        }
+    }
+
+    function setFilter(text: string) {
+        SongLibrary.search = text
+        MediaLibrary.search = text
     }
 }

@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The library's songs with search, plus ways to get songs in.
+// The library's songs, filtered by the sidebar's filter, plus ways to get songs in.
 ColumnLayout {
     id: pane
     spacing: Theme.sm
@@ -34,24 +34,6 @@ ColumnLayout {
         background: Rectangle {
             radius: Theme.radiusSm
             color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
-
-    Item {
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.sm
-        Layout.rightMargin: Theme.sm
-        Layout.topMargin: Theme.sm
-        implicitHeight: searchField.implicitHeight
-
-        VSearchField {
-            id: searchField
-            objectName: "songSearch"
-            anchors.fill: parent
-            placeholderText: "Search songs"
-            text: SongLibrary.search
-            onTextEdited: SongLibrary.search = text
-            onCleared: SongLibrary.search = ""
         }
     }
 

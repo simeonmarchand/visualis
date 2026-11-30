@@ -190,6 +190,29 @@ private slots:
         QCOMPARE(titles, (QStringList{"Sending", "Song 1", "Song 2", "Offering", "Song 3", "Song 4"}));
     }
 
+    // One filter at the bottom of the sidebar filters the songs, the media and the open
+    // service's items together; the panes have no search fields of their own.
+    void oneFilterFiltersSongsMediaAndItems()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QVERIFY(!findItem(window->contentItem(), "mediaSearch"));
+        auto *media = m_engine->singletonInstance<QObject *>("Visualis.Ui", "MediaLibrary");
+        QQuickItem *filter = item(window, "songSearch");
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        QTest::keyClick(window, '3');
+
+        QCOMPARE(m_songs->search(), QStringLiteral("3"));
+        QCOMPARE(media->property("search").toString(), QStringLiteral("3"));
+        QTRY_VERIFY(!shown(window, "serviceItem0"));
+        QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem3"));   // Offering, Song 3
+        QVERIFY(!shown(window, "serviceItem4"));
+
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(m_songs->search(), QString());
+        QTRY_VERIFY(shown(window, "serviceItem0") && shown(window, "serviceItem4"));
+    }
+
 private:
     // Whether the service list shows a row named `name` now.
     static bool shown(QQuickWindow *window, const QString &name)
