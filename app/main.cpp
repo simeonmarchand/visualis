@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 #include <QScreen>
 #include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
@@ -26,6 +27,9 @@ int main(int argc, char *argv[])
     if (!qEnvironmentVariableIsSet("QT_MEDIA_BACKEND"))
         qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
+    // Deterministic custom-control styling across macOS, Linux, and Windows.
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName("Visualis");
     QCoreApplication::setApplicationName("Visualis");

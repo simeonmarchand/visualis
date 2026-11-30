@@ -1,0 +1,123 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Unified button primitive with primary, secondary, ghost, and danger variants (spec §5).
+Button {
+    id: control
+
+    // "primary" | "secondary" | "ghost" | "danger"
+    property string variant: "secondary"
+    property string iconName: ""
+    property real iconSize: compact ? 14 : 16
+    property bool compact: false
+
+    readonly property bool isPrimary: variant === "primary"
+    readonly property bool isGhost: variant === "ghost"
+    readonly property bool isDanger: variant === "danger"
+
+    readonly property color fillColor: {
+        if (isPrimary) {
+            if (control.down)
+                return Theme.accentPressed
+            return control.hovered ? Theme.accentHover : Theme.accent
+        }
+        if (isDanger) {
+            if (control.down)
+                return Theme.livePressed
+            return control.hovered ? Theme.liveHover : Theme.live
+        }
+        if (isGhost) {
+            if (control.down)
+                return Theme.bgSurfacePressed
+            return control.hovered ? Theme.bgSurfaceHover : "transparent"
+        }
+        if (control.down)
+            return Theme.bgSurfacePressed
+        return control.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
+    }
+
+    readonly property color strokeColor: {
+        if (control.visualFocus)
+            return Theme.accent
+        if (isPrimary || isDanger)
+            return "transparent"
+        if (isGhost)
+            return control.hovered ? Theme.borderSubtle : "transparent"
+        return control.hovered ? Theme.borderStrong : Theme.borderDefault
+    }
+
+    readonly property color foregroundColor: {
+        if (isPrimary || isDanger)
+            return Theme.textOnAccent
+        if (isGhost)
+            return control.hovered || control.down ? Theme.textPrimary : Theme.textSecondary
+        return Theme.textPrimary
+    }
+
+    hoverEnabled: true
+    font: Theme.fontBodyMedium
+    leftPadding: compact ? Theme.sm + 2 : Theme.md
+    rightPadding: compact ? Theme.sm + 2 : Theme.md
+    topPadding: 0
+    bottomPadding: 0
+    implicitHeight: compact ? 28 : 32
+    implicitWidth: Math.max(implicitHeight, contentItem.implicitWidth + leftPadding + rightPadding)
+    opacity: enabled ? 1.0 : 0.45
+
+    contentItem: Item {
+        implicitWidth: row.implicitWidth
+        implicitHeight: row.implicitHeight
+
+        RowLayout {
+            id: row
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: control.down ? 0.5 : 0
+            spacing: Theme.xs + 2
+
+            VIcon {
+                visible: control.iconName !== ""
+                name: control.iconName
+                size: control.iconSize
+                color: control.foregroundColor
+            }
+
+            Text {
+                visible: control.text !== ""
+                text: control.text
+                font: control.font
+                color: control.foregroundColor
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusSm
+        color: control.fillColor
+        border.width: control.visualFocus ? 2 : 1
+        border.color: control.strokeColor
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.durationFast
+                easing.type: Theme.easingType
+            }
+        }
+
+        // Subtle 1px top-edge highlight on elevated buttons (spec §3.1).
+        Rectangle {
+            visible: !control.isGhost && !control.down
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 1
+            anchors.rightMargin: 1
+            anchors.topMargin: 1
+            height: 1
+            radius: Theme.radiusSm
+            color: Theme.innerHighlight
+        }
+    }
+}

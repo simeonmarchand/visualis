@@ -1,0 +1,74 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+
+// Square toolbar and section header icon button with active toggle state and VTooltip (spec §5).
+AbstractButton {
+    id: control
+
+    property string iconName: ""
+    property real iconSize: 16
+    property bool active: false
+    property bool danger: false
+    property bool compact: true
+    property string tooltipText: ""
+    property string shortcutText: ""
+
+    readonly property bool isActive: active || checked
+
+    readonly property color fillColor: {
+        if (control.danger && control.isActive)
+            return Theme.liveMuted
+        if (control.isActive)
+            return Theme.accentMuted
+        if (control.down)
+            return Theme.bgSurfacePressed
+        if (control.hovered)
+            return Theme.bgSurfaceHover
+        return "transparent"
+    }
+
+    readonly property color iconColor: {
+        if (control.danger && (control.isActive || control.hovered))
+            return Theme.live
+        if (control.isActive)
+            return Theme.accent
+        return control.hovered || control.down ? Theme.textPrimary : Theme.textSecondary
+    }
+
+    hoverEnabled: true
+    implicitWidth: compact ? 28 : 32
+    implicitHeight: compact ? 28 : 32
+    padding: 0
+    opacity: enabled ? 1.0 : 0.45
+
+    contentItem: Item {
+        VIcon {
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: control.down ? 0.5 : 0
+            name: control.iconName
+            size: control.iconSize
+            color: control.iconColor
+        }
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusSm
+        color: control.fillColor
+        border.width: control.visualFocus ? 2 : (control.danger && control.isActive ? 1 : 0)
+        border.color: control.visualFocus ? Theme.accent : (control.danger && control.isActive ? Theme.live : "transparent")
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Theme.durationFast
+                easing.type: Theme.easingType
+            }
+        }
+    }
+
+    VTooltip {
+        visible: control.hovered && control.tooltipText !== ""
+        text: control.tooltipText
+        shortcutText: control.shortcutText
+    }
+}
