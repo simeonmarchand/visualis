@@ -42,13 +42,16 @@ class SongEditor : public QObject
     Q_PROPERTY(QString arrangementId READ arrangementId WRITE selectArrangement NOTIFY changed)
     // {groupId, label, color} per step of that arrangement.
     Q_PROPERTY(QVariantList sequence READ sequence NOTIFY changed)
-    // {key, text, groupLabel, groupColor, content, overrides} per slide, in that arrangement's
-    // order. `key` names the slide (a group's repeats share it); `overrides` counts the
-    // template properties it overrides.
+    // {key, groupId, indexInGroup, text, groupLabel, groupColor, content, overrides} per
+    // slide, in that arrangement's order. `key` names the slide (a group's repeats share it);
+    // `overrides` counts the template properties it overrides.
     Q_PROPERTY(QVariantList previewSlides READ previewSlides NOTIFY changed)
     // Per-slide style (#95, plan 5.4): the slides selected, by key, and the region edited.
     // selectionChanged also follows every `changed`.
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
+    // The primary slide shown on the Edit stage (#177): first selected slide, or the first
+    // slide in play order when nothing is explicitly selected ("" when the song has none).
+    Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
     // {id, name} per region of the song's template.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
@@ -97,6 +100,7 @@ public:
     QString backgroundId() const;
     void setBackgroundId(const QString &id);
     QStringList selectedKeys() const;
+    QString activeSlideKey() const;
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
@@ -118,6 +122,24 @@ public:
     Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
     Q_INVOKABLE void setGroupBackground(const QString &id, const QString &assetId);
     Q_INVOKABLE void removeGroup(const QString &id);
+
+    // Direct per-slide CRUD (#177), keeping Group::slides and Group::slideOverrides in
+    // lockstep (ADR 0002) and emitting lyricsReset so Reflow stays in sync.
+    // Adds a blank slide to `groupId` after `afterIndex` (-1: at the end). Empty `groupId`
+    // uses the active slide's group, or creates "Verse 1" if the song has no groups. Returns
+    // the new slide's key, or "".
+    Q_INVOKABLE QString addSlide(const QString &groupId = {}, int afterIndex = -1);
+    // Adds a new group with one blank slide (defaulting color by label when empty), appends
+    // it to the shown arrangement if one is active, selects its slide 0, returns its group id.
+    Q_INVOKABLE QString addGroup(const QString &label, const QString &color = {});
+    // Copies the slide's text and slideOverrides right after `key`; returns the copy's key.
+    Q_INVOKABLE QString duplicateSlide(const QString &key);
+    // Removes the slide and its parallel override; removes the group if it was its last slide.
+    Q_INVOKABLE bool removeSlide(const QString &key);
+    // Moves the slide and its parallel override to `targetGroupId` at `targetIndex`.
+    Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
+    // Replaces one slide's text in place without touching its slideOverrides.
+    Q_INVOKABLE bool setSlideText(const QString &key, const QString &text);
 
     // Returns the new arrangement's id.
     Q_INVOKABLE QString addArrangement(const QString &name);
@@ -174,6 +196,7 @@ private:
     };
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
+    std::optional<SlideRef> parseSlideKey(const QString &key) const;
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
