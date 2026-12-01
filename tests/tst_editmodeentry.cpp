@@ -1,0 +1,261 @@
+#include "library/songeditor.h"
+#include "operatorharness.h"
+#include "service/servicestore.h"
+
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// Cmd+2 (#182): Edit always shows the picked song's editing tools, or an empty state that says
+// what to do. The pick is whichever the operator made last: a library song in the sidebar or
+// search, or a song item in the service.
+class EditModeEntryTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+    void init() { QVERIFY(initHarness()); }
+    void cleanup() { m_engine.reset(); }
+
+    void aLibrarySongPickedOpensInEdit()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong1Item);
+        pickLibrarySong(m_songIds[1]);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // Planning Center services are what the church runs from: nothing picked in the library.
+    void aServiceSongItemOpensInEdit()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // Planning Center's group order for the day (customSequence) doesn't stop the song opening.
+    void aServiceSongItemInItsOwnOrderOpensInEdit()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2CustomItem);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    void aServiceSongItemPickedAfterALibrarySongOpensTheItem()
+    {
+        QQuickWindow *window = serviceWindow();
+        pickLibrarySong(m_songIds[0]);
+        m_services->select(kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // Coming back to the song already open keeps what was selected in it.
+    void backToTheSameServiceSongKeepsTheSelection()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
+        QVERIFY(!key.isEmpty());
+        session(window)->selectSlide(key, false);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
+    }
+
+    void aNonSongItemKeepsTheLastSongEdited_data() { nonSongItems(); }
+    void aNonSongItemKeepsTheLastSongEdited()
+    {
+        QFETCH(int, index);
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        m_services->select(index);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+    }
+
+    void aNonSongItemWithNothingEditedSaysWhatToDo_data() { nonSongItems(); }
+    void aNonSongItemWithNothingEditedSaysWhatToDo()
+    {
+        QFETCH(int, index);
+        QQuickWindow *window = serviceWindow();
+        m_services->select(index);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(emptyStateShows(window));
+    }
+
+    void nothingPickedSaysWhatToDo()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(emptyStateShows(window));
+    }
+
+    void afterDeletingTheSongCmd2SaysWhatToDo()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QVERIFY(session(window)->deleteSong());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(emptyStateShows(window));
+    }
+
+    // The service item still names the deleted song: Edit says so instead of a generic prompt.
+    void aServiceItemWhoseSongWasDeletedSaysSo()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2Item);
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+        QVERIFY(session(window)->deleteSong());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        m_services->select(kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(emptyStateShows(window));
+        QVERIFY2(emptyText(window).contains("no longer in the library"), qPrintable(emptyText(window)));
+    }
+
+    // #175: viewing another service than the one running, its song item opens in Edit.
+    void aSongItemInAViewedServiceOpensInEdit()
+    {
+        QQuickWindow *window = serviceWindow();
+        QVERIFY(m_services->goLive(kSong1Item));
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->addSong(m_songIds[1]));
+        m_services->select(0);
+        QVERIFY(m_live->liveServiceId() != QUuid::fromString(m_services->openId()));
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // The view never goes stale: switching back and forth, the tools are there, laid out.
+    void switchingBackAndForthKeepsTheTools()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(toolsShowFor(window, m_songIds[0]));
+            QTest::keyClick(window, Qt::Key_1 + (i % 3), Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        }
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+    }
+
+private:
+    static constexpr int kSong1Item = 0;
+    static constexpr int kHeaderItem = 1;
+    static constexpr int kPlaceholderItem = 2;
+    static constexpr int kMediaItem = 3;
+    static constexpr int kSong2Item = 4;
+    static constexpr int kSong2CustomItem = 5;
+
+    static void nonSongItems()
+    {
+        QTest::addColumn<int>("index");
+        QTest::newRow("header") << kHeaderItem;
+        QTest::newRow("placeholder") << kPlaceholderItem;
+        QTest::newRow("media") << kMediaItem;
+    }
+
+    // Song 1, a header, a song placeholder, a media item, Song 2, Song 2 again in Planning
+    // Center's own group order; the service open, nothing
+    // selected in it or in the library, the window active in Show.
+    QQuickWindow *serviceWindow()
+    {
+        m_songIds = makeSongs({"Song 1", "Song 2"});
+        Service s;
+        s.title = "Sunday";
+        const auto add = [&s](ServiceItem::Kind kind, const QString &title, const QUuid &ref = {}) {
+            ServiceItem it;
+            it.id = QUuid::createUuid();
+            it.kind = kind;
+            it.title = title;
+            it.ref = ref;
+            s.items << it;
+        };
+        add(ServiceItem::Kind::Song, "Song 1", QUuid::fromString(m_songIds[0]));
+        add(ServiceItem::Kind::Header, "Welcome");
+        add(ServiceItem::Kind::Placeholder, "Unknown Song");
+        add(ServiceItem::Kind::Media, "Countdown", QUuid::createUuid());
+        add(ServiceItem::Kind::Song, "Song 2", QUuid::fromString(m_songIds[1]));
+        add(ServiceItem::Kind::Song, "Song 2", QUuid::fromString(m_songIds[1]));
+        s.items.last().customSequence = {"Chorus", "Verse 1", "Chorus"};
+        if (!ServiceStore(*m_songs->library()).save(s).ok || !m_services->openAdded(s.id.toString(QUuid::WithoutBraces)))
+            qFatal("couldn't open the test service");
+        m_songs->select(QString());
+        m_services->select(-1);
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
+    // As the sidebar's song list does.
+    void pickLibrarySong(const QString &id)
+    {
+        m_songs->select(id);
+        m_services->showLibrarySong();
+    }
+
+    static QQuickItem *editView(QQuickWindow *window) { return item(window, "editView"); }
+    static SongEditor *session(QQuickWindow *window)
+    {
+        return editView(window)->property("session").value<SongEditor *>();
+    }
+    static QQuickItem *inEdit(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *found = findItem(editView(window), name);
+        if (!found)
+            qFatal("no item %s in Edit", qPrintable(name));
+        return found;
+    }
+
+    // Edit on that song, with its slide strip and inspector laid out.
+    [[nodiscard]] static bool toolsShowFor(QQuickWindow *window, const QString &songId)
+    {
+        const QList<QQuickItem *> tools{inEdit(window, "slideStrip"), inEdit(window, "editInspector")};
+        const auto showing = [](QQuickItem *tool) { return tool->isVisible() && tool->width() > 0 && tool->height() > 0; };
+        const bool shown = QTest::qWaitFor([&] {
+            return window->property("mode").toString() == "edit" && session(window)->songId() == songId
+                   && std::all_of(tools.begin(), tools.end(), showing);
+        }, 2000);
+        if (!shown)
+            qWarning("mode %s, editing \"%s\" (wanted \"%s\"), strip showing %d, inspector showing %d",
+                     qPrintable(window->property("mode").toString()), qPrintable(session(window)->songId()),
+                     qPrintable(songId), showing(tools[0]), showing(tools[1]));
+        return shown;
+    }
+
+    static QString emptyText(QQuickWindow *window) { return inEdit(window, "pickASong")->property("text").toString(); }
+
+    // Edit, no song, and a visible prompt saying what to do.
+    [[nodiscard]] static bool emptyStateShows(QQuickWindow *window)
+    {
+        QQuickItem *prompt = inEdit(window, "pickASong");
+        return QTest::qWaitFor([&] {
+            return window->property("mode").toString() == "edit" && !session(window)->loaded()
+                   && prompt->isVisible() && !emptyText(window).isEmpty() && prompt->width() > 0;
+        }, 2000);
+    }
+
+    QStringList m_songIds;
+};
+
+QTEST_MAIN(EditModeEntryTest)
+#include "tst_editmodeentry.moc"
