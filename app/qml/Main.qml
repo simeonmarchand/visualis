@@ -41,16 +41,23 @@ Window {
         return entry ? entry.view : null
     }
 
+    // The song of the service item the operator last picked, until Edit next opens (#182). Edit
+    // takes the grid's song only for that pick, or when nothing is open: the highlight may be
+    // left over from before Edit… or search opened another song, or follow the live item.
+    property string pickedServiceSong: ""
+
     function setMode(m: string) {
-        // From Show, Edit opens the operator's last pick, and a song item in the service is one
-        // (#182). Back from another mode it stays on the song being edited: the grid's
-        // selection may be the live song, not the one opened with Edit… or search.
-        const fromPick = mode === "show" || !songSession.loaded
-        if (m === "edit" && m !== mode && editView.available && fromPick && ServiceList.inGrid
-                && ServiceList.selectedSongId !== "")
-            editSong(ServiceList.selectedSongId)
-        else
-            enterMode(m)
+        if (m === "edit" && m !== mode && editView.available) {
+            const gridSong = ServiceList.inGrid ? ServiceList.selectedSongId : ""
+            const nothingOpen = !songSession.loaded && songSession.error === ""   // a failed open keeps its reason
+            const picked = pickedServiceSong
+            pickedServiceSong = ""
+            if (gridSong !== "" && (gridSong === picked || nothingOpen)) {
+                editSong(gridSong)
+                return
+            }
+        }
+        enterMode(m)
     }
 
     function enterMode(m: string) {
@@ -70,6 +77,7 @@ Window {
     }
 
     function editSong(songId: string) {
+        pickedServiceSong = ""
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
         SongLibrary.select(songId)   // the sidebar names the song being edited
@@ -194,6 +202,10 @@ Window {
     SongEditor {
         id: songSession
         onEmptied: root.setMode("show")
+    }
+    Connections {
+        target: ServiceList
+        function onItemPicked() { root.pickedServiceSong = ServiceList.selectedSongId }
     }
 
     Component.onCompleted: {

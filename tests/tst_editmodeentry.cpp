@@ -88,12 +88,97 @@ private slots:
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
+        QVERIFY(!key.isEmpty());
         session(window)->selectSlide(key, false);
         QTest::keyClick(window, Qt::Key(via), Qt::ControlModifier);
         QVERIFY(window->property("mode").toString() != "edit");
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         QCOMPARE(session(window)->selectedKeys(), QStringList{key});
+    }
+
+    // From Show too, the song opened with Edit… or search stays: the grid's highlight is only
+    // what the operator picked before, or where the live item went since.
+    void showAndBackKeepsTheSongOpened_data()
+    {
+        QTest::addColumn<QString>("open");
+        QTest::addColumn<bool>("pickFirst");
+        QTest::newRow("search, after a pick") << "search" << true;
+        QTest::newRow("Edit…, after a pick") << "button" << true;
+        QTest::newRow("search, live moved the highlight") << "search" << false;
+    }
+    void showAndBackKeepsTheSongOpened()
+    {
+        QFETCH(QString, open);
+        QFETCH(bool, pickFirst);
+        QQuickWindow *window = serviceWindow();
+        if (pickFirst)
+            m_services->select(kSong2Item);
+        if (open == "search") {
+            const QVariantMap row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
+            QMetaObject::invokeMethod(window->findChild<QObject *>("searchPanel"), "openResult", Q_ARG(QVariant, row));
+        } else {
+            // The header's Edit… (scrolled out of view by the selection), through the grid's wiring.
+            QMetaObject::invokeMethod(item(window, QStringLiteral("gridHeader%1").arg(kSong1Item)), "editRequested",
+                                      Q_ARG(QString, m_songIds[0]));
+        }
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
+        QVERIFY(!key.isEmpty());
+        session(window)->selectSlide(key, false);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        if (!pickFirst) {
+            QVERIFY(m_services->goLive(kSong2Item));
+            QTRY_COMPARE(m_services->selectedIndex(), kSong2Item);
+            QVERIFY(m_services->inGrid());
+        }
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
+    }
+
+    // A song item picked in the service after that is a new pick, and opens.
+    void aPickAfterEditingOpensThePick()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        m_services->select(kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // A pick is used up once Edit opens, whatever it opened: here a library song picked after
+    // it. Live moving the highlight back onto the picked item later isn't a new pick.
+    void aPickIsUsedUpWhenEditOpens()
+    {
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2Item);
+        pickLibrarySong(m_songIds[0]);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QVERIFY(m_services->goLive(kSong2Item));
+        QTRY_VERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+    }
+
+    // A song that failed to open isn't "nothing open": the reason stays through another mode.
+    void aFailedOpenKeepsItsReasonThroughAnotherMode()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));
+        QVERIFY(session(window)->deleteSong());
+        m_services->select(kSong1Item);
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));   // Edit… on its item
+        const QString reason = "That song is no longer in the library. Return to Show or press ⌘F to search.";
+        QVERIFY(emptyStateShows(window, reason));
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(emptyStateShows(window, reason));
     }
 
     void aNonSongItemKeepsTheLastSongEdited_data() { nonSongItems(); }
