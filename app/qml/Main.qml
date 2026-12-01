@@ -43,9 +43,8 @@ Window {
 
     function setMode(m: string) {
         // Edit opens the operator's last pick, and a song item in the service is one (#182).
-        const itemSong = ServiceList.openId !== "" && !ServiceList.showsLibrarySong ? ServiceList.selectedSongId : ""
-        if (m === "edit" && m !== mode && editView.available && itemSong !== "")
-            editSong(itemSong)
+        if (m === "edit" && m !== mode && editView.available && ServiceList.inGrid && ServiceList.selectedSongId !== "")
+            editSong(ServiceList.selectedSongId)
         else
             enterMode(m)
     }

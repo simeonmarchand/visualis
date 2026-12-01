@@ -92,7 +92,7 @@ private slots:
         QQuickWindow *window = serviceWindow();
         m_services->select(index);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window));
+        QVERIFY(emptyStateShows(window, kNoSong));
     }
 
     void nothingPickedSaysWhatToDo()
@@ -101,7 +101,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window));
+        QVERIFY(emptyStateShows(window, kNoSong));
     }
 
     void afterDeletingTheSongCmd2SaysWhatToDo()
@@ -112,7 +112,7 @@ private slots:
         QVERIFY(session(window)->deleteSong());
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window));
+        QVERIFY(emptyStateShows(window, kNoSong));
     }
 
     // The service item still names the deleted song: Edit says so instead of a generic prompt.
@@ -126,8 +126,7 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         m_services->select(kSong2Item);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window));
-        QVERIFY2(emptyText(window).contains("no longer in the library"), qPrintable(emptyText(window)));
+        QVERIFY(emptyStateShows(window, "That song is no longer in the library. Return to Show or press ⌘F to search."));
     }
 
     // #175: viewing another service than the one running, its song item opens in Edit.
@@ -244,14 +243,20 @@ private:
 
     static QString emptyText(QQuickWindow *window) { return inEdit(window, "pickASong")->property("text").toString(); }
 
+    static constexpr const char *kNoSong = "No song selected — return to Show or press ⌘F to search";
+
     // Edit, no song, and a visible prompt saying what to do.
-    [[nodiscard]] static bool emptyStateShows(QQuickWindow *window)
+    [[nodiscard]] static bool emptyStateShows(QQuickWindow *window, const QString &text)
     {
         QQuickItem *prompt = inEdit(window, "pickASong");
-        return QTest::qWaitFor([&] {
+        const bool shown = QTest::qWaitFor([&] {
             return window->property("mode").toString() == "edit" && !session(window)->loaded()
-                   && prompt->isVisible() && !emptyText(window).isEmpty() && prompt->width() > 0;
+                   && prompt->isVisible() && prompt->width() > 0 && emptyText(window) == text;
         }, 2000);
+        if (!shown)
+            qWarning("mode %s, loaded %d, prompt visible %d: \"%s\"", qPrintable(window->property("mode").toString()),
+                     session(window)->loaded(), prompt->isVisible(), qPrintable(emptyText(window)));
+        return shown;
     }
 
     QStringList m_songIds;
