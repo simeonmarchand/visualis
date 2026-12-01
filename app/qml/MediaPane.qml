@@ -7,11 +7,17 @@ import Visualis.Ui
 
 // The library's images and videos (#97): a thumbnail grid, filtered by the sidebar's
 // filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
+// Clicking a tile in Show mode puts it on the background layer (#164). The live one has a
+// red border and the selected one a blue border.
 ColumnLayout {
     id: pane
     spacing: Theme.sm
 
     readonly property bool dialogOpen: deleteDialog.visible || reportDialog.visible
+    // Show mode: a click puts the file on the background layer at once (#164). In the other
+    // modes it only selects.
+    property bool clicksGoLive: false
+    property string selectedId: ""
 
     component DarkMenuItem: MenuItem {
         id: menuItem
@@ -57,6 +63,8 @@ ColumnLayout {
             required property var modelData
             required property int index
             objectName: "mediaTile" + index
+            readonly property bool isSelected: modelData.id === pane.selectedId
+            readonly property bool isLive: modelData.id === LiveState.backgroundId && !LiveState.backgroundCleared
             width: grid.cellWidth
             height: grid.cellHeight
 
@@ -66,8 +74,10 @@ ColumnLayout {
                 anchors.margins: Theme.xs
                 radius: Theme.radiusSm
                 color: hover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-                border.width: 1
-                border.color: hover.hovered ? Theme.borderStrong : Theme.borderSubtle
+                border.width: tile.isLive || tile.isSelected ? 2 : 1
+                border.color: tile.isLive ? Theme.live
+                            : tile.isSelected ? Theme.accent
+                            : hover.hovered ? Theme.borderStrong : Theme.borderSubtle
                 clip: true
 
                 Behavior on border.color {
@@ -163,9 +173,15 @@ ColumnLayout {
                     dragged.x = 0
                     dragged.y = 0
                 }
+                // A drag that started doesn't count as a click, so dropping media on the
+                // service never takes it live.
                 onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton)
+                    if (mouse.button !== Qt.RightButton) {
+                        pane.selectedId = tile.modelData.id
+                        if (pane.clicksGoLive)
+                            LiveState.pickBackground(tile.modelData.id)
                         return
+                    }
                     tileMenu.assetId = tile.modelData.id
                     tileMenu.mediaTitle = dragged.mediaTitle
                     deleteDialog.assetId = tile.modelData.id

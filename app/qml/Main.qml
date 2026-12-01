@@ -233,6 +233,7 @@ Window {
                 id: sidebar
                 objectName: "sidebar"
                 visible: root.mode !== "edit"
+                mediaClicksGoLive: root.mode === "show"
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
                 SplitView.maximumWidth: 420
