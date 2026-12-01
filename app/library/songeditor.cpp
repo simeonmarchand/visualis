@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 using namespace visualis;
@@ -382,6 +383,16 @@ QVariantList SongEditor::regions() const
     return list;
 }
 
+double SongEditor::safeAreaX() const
+{
+    return songTemplate().safeAreaX;
+}
+
+double SongEditor::safeAreaY() const
+{
+    return songTemplate().safeAreaY;
+}
+
 void SongEditor::selectRegion(const QString &id)
 {
     if (id == m_regionId || !songTemplate().region(id))
@@ -624,6 +635,73 @@ bool SongEditor::setSlideText(const QString &key, const QString &text)
     g->fitSlideOverrides();
     g->slides[ref->index] = normalized;
     return commitSlideMutation(std::move(candidate), m_selected);
+}
+
+QString SongEditor::splitSlideAt(const QString &key, int cursorPosition)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return {};
+    Song candidate = m_song;
+    Group *g = candidate.group(ref->group);
+    g->fitSlideOverrides();
+    const QString full = g->slides[ref->index];
+    const int pos = std::clamp(cursorPosition, 0, int(full.size()));
+    const QString before = full.left(pos).trimmed();
+    const QString after = full.mid(pos).trimmed();
+    const int insertAt = ref->index + 1;
+    const QJsonObject overrideCopy = slideOverrideAsShown(g->slideOverrides[ref->index]);
+    g->slides[ref->index] = before;
+    g->slides.insert(insertAt, after);
+    g->slideOverrides.insert(insertAt, overrideCopy);
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref->group, insertAt}}))
+        return {};
+    return slideKey(ref->group, insertAt);
+}
+
+QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap)
+{
+    if (!loaded() || m_selected.isEmpty())
+        return {};
+    const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
+                                                 snap ? kCenterSnapThreshold : 0.0);
+    auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
+    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
+    const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
+    const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
+    const double w = std::clamp(round4(res.frame.width()), kMinFrameSize, maxW);
+    const double h = std::clamp(round4(res.frame.height()), kMinFrameSize, maxH);
+    editSelected([&](QJsonObject &o) -> QString {
+        for (const auto &[path, val] : std::initializer_list<std::pair<QString, double>>{
+                 {QStringLiteral("frame.x"), x},
+                 {QStringLiteral("frame.y"), y},
+                 {QStringLiteral("frame.w"), w},
+                 {QStringLiteral("frame.h"), h}}) {
+            if (const QString err = overrides::setProperty(o, m_regionId, path, val); !err.isEmpty())
+                return err;
+        }
+        return {};
+    });
+    return {
+        {QStringLiteral("frame"), QRectF(x, y, w, h)},
+        {QStringLiteral("snapX"), res.snapX},
+        {QStringLiteral("snapY"), res.snapY},
+    };
+}
+
+QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)
+{
+    if (!loaded() || m_selected.isEmpty())
+        return {};
+    const QList<QJsonObject> selected = selectedOverrides();
+    if (selected.isEmpty())
+        return {};
+    const std::optional<RegionStyle> style = effectiveStyle(songTemplate(), m_regionId, selected.first());
+    if (!style)
+        return {};
+    constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
+    return dragSlideFrame(style->frame, kAll, dx, dy, snap);
 }
 
 void SongEditor::clearSelection()
