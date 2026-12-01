@@ -22,7 +22,6 @@
 
 #include "testkeychain.h"
 
-#include <algorithm>
 #include <memory>
 #include <mutex>
 
@@ -526,9 +525,9 @@ private slots:
         player()->setFillMode("fill");
     }
 
-    // #24 acceptance: a command reaches the output's next frame in under 50 ms. Checks the
-    // median of five commands, so a slow path fails it but one or two stalled frames on a
-    // loaded CI runner (a cold first frame took 79 ms in #173) don't.
+    // #24 acceptance: a command reaches the output's next frame in under 50 ms. The first
+    // command after the probe connects is a warm-up and isn't checked: on a loaded CI runner
+    // its cold frame took 79 ms (#173).
     void commandsReachTheOutputQuickly()
     {
         QQuickWindow *w = output("audience");
@@ -537,19 +536,16 @@ private slots:
         LatencyProbe probe(w, "audience");
         QSignalSpy measured(&probe, &LatencyProbe::measured);
         QList<double> times;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 6; ++i) {
             probe.arm("next_slide");
             i % 2 ? m_live->previous() : m_live->next();
             QVERIFY(measured.wait(1000));
             times << measured.takeFirst().at(2).toDouble();
             QTest::qWait(50);
         }
-        qInfo() << "command -> frame, ms:" << times;
-        QList<double> sorted = times;
-        std::sort(sorted.begin(), sorted.end());
-        const double median = sorted.at(sorted.size() / 2);
-        const QString detail = QStringLiteral("median %1 ms of %2").arg(median).arg(QDebug::toString(times));
-        QVERIFY2(median < 50, qPrintable(detail));
+        qInfo() << "command -> frame, ms (first is the warm-up):" << times;
+        for (double ms : times.sliced(1))
+            QVERIFY2(ms < 50, qPrintable(QString::number(ms)));
     }
 
     // #96, plan 5.5: a fade drops no frames. The P1 benchmarks' check: a frame interval over
