@@ -1,11 +1,9 @@
 #include "globalsearch.h"
 
 #include "medialibrary.h"
-#include "servicelist.h"
 #include "songlibrary.h"
 
 #include "library/searchtext.h"
-#include "service/servicestore.h"
 #include "song/songstore.h"
 
 #include <QElapsedTimer>
@@ -19,21 +17,17 @@ QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 
 } // namespace
 
-GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList *services, QObject *parent)
-    : QObject(parent), m_songs(songs), m_media(media), m_services(services)
+GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, QObject *parent)
+    : QObject(parent), m_songs(songs), m_media(media)
 {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kDebounceMs);
     connect(&m_debounce, &QTimer::timeout, this, &GlobalSearch::run);
-    m_readRetry.setSingleShot(true);
-    m_readRetry.setInterval(kRetryMs);
-    connect(&m_readRetry, &QTimer::timeout, this, &GlobalSearch::run);
     m_buildStep.setSingleShot(true);
     connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
     if (m_songs) {
         connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             m_songCacheStale = true;
-            m_readRetry.stop();   // the search runs again anyway
             if (m_building)
                 startBuild();   // what it has read so far may be out of date
             refreshSoon();
@@ -41,17 +35,12 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList 
     }
     if (m_media)
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
-    if (m_services) {
-        connect(m_services, &ServiceList::servicesChanged, this, &GlobalSearch::refreshSoon);
-        connect(m_services, &ServiceList::serviceChanged, this, &GlobalSearch::refreshSoon);
-    }
 }
 
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {
     return new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"),
-                            qml->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList"));
+                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"));
 }
 
 void GlobalSearch::setQuery(const QString &query)
@@ -70,12 +59,9 @@ void GlobalSearch::setQuery(const QString &query)
 
 void GlobalSearch::clearResults()
 {
-    m_readRetry.stop();
     m_resultsKey.clear();
     m_songResults.clear();
     m_mediaResults.clear();
-    m_serviceResults.clear();
-    m_itemResults.clear();
     m_totals.clear();
     emit resultsChanged();
 }
@@ -106,16 +92,13 @@ void GlobalSearch::run()
             clearResults();
         return;
     }
-    const QVariantList songs = m_songResults, media = m_mediaResults, services = m_serviceResults, items = m_itemResults;
+    const QVariantList songs = m_songResults, media = m_mediaResults;
     const QVariantMap totals = m_totals;
-    const bool sameQuery = queryKey == m_resultsKey;
     m_resultsKey = queryKey;
     findSongs(queryKey);
     findMedia(queryKey);
-    findServices(queryKey, sameQuery);
-    // The same results again (another service edit, say) aren't news to the panel.
-    if (songs != m_songResults || media != m_mediaResults || services != m_serviceResults
-        || items != m_itemResults || totals != m_totals)
+    // The same results again (a media change that matches nothing, say) aren't news to the panel.
+    if (songs != m_songResults || media != m_mediaResults || totals != m_totals)
         emit resultsChanged();
 }
 
@@ -174,80 +157,54 @@ void GlobalSearch::buildSome()
 
 void GlobalSearch::findSongs(const QString &queryKey)
 {
-    QVariantList byTitle;
-    QVariantList byLyric;
+    // Titles with every word of the query, then songs with the query in their lyrics, then
+    // titles that only match fuzzily; within each, by fuzzyScore.
+    enum Band { FuzzyTitle, Lyric, TitleWords };
+    struct Found {
+        Band band;
+        int score;
+        const CachedSong *song;
+        qsizetype slide;   // the first with the query in it, or -1
+    };
+    QList<Found> found;
     for (const CachedSong &song : std::as_const(m_songCache)) {
-        const bool titleMatches = hasEveryWord(song.titleKey, queryKey);
         // Lyrics match on the whole query, as a phrase within one slide: a remembered line,
         // not words scattered through the song.
-        qsizetype found = -1;
-        for (qsizetype i = 0; i < song.slideKeys.size() && found < 0; ++i) {
+        qsizetype slide = -1;
+        for (qsizetype i = 0; i < song.slideKeys.size() && slide < 0; ++i) {
             if (song.slideKeys[i].contains(queryKey))
-                found = i;
+                slide = i;
         }
-        if (!titleMatches && found < 0)
-            continue;
-        const QString snippet = found < 0 ? QString() : song.slides[found].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
-        (titleMatches ? byTitle : byLyric)
-            << QVariantMap{{"id", braceless(song.id)}, {"title", song.title}, {"snippet", snippet}};
+        const int score = fuzzyScore(song.titleKey, queryKey);
+        const Band band = hasEveryWord(song.titleKey, queryKey) ? TitleWords : slide >= 0 ? Lyric : FuzzyTitle;
+        if (score > 0 || slide >= 0)
+            found << Found{band, score, &song, slide};
     }
-    m_totals.insert("songs", byTitle.size() + byLyric.size());
-    m_songResults = (byTitle + byLyric).mid(0, kGroupLimit);
+    // Best first; equals stay in the cache's order, by title.
+    std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) {
+        return a.band != b.band ? a.band > b.band : a.score > b.score;
+    });
+    m_totals.insert("songs", int(found.size()));
+    m_songResults.clear();
+    for (const Found &f : found.first(std::min<qsizetype>(found.size(), kGroupLimit))) {
+        const QString snippet = f.slide < 0 ? QString() : f.song->slides[f.slide].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
+        m_songResults << QVariantMap{{"id", braceless(f.song->id)}, {"title", f.song->title}, {"snippet", snippet}};
+    }
 }
 
 void GlobalSearch::findMedia(const QString &queryKey)
 {
-    m_mediaResults.clear();
-    int media = 0;
+    QList<std::pair<int, MediaAsset>> found;
     if (m_media) {
         for (const MediaAsset &a : m_media->allAssets()) {
-            if (hasEveryWord(searchKey(a.originalName), queryKey) && ++media <= kGroupLimit)
-                m_mediaResults << m_media->assetMap(a);
+            if (const int score = fuzzyScore(searchKey(a.originalName), queryKey); score > 0)
+                found.append({score, a});
         }
     }
-    m_totals.insert("media", media);
-}
-
-void GlobalSearch::findServices(const QString &queryKey, bool sameQuery)
-{
-    const auto clear = [this] {
-        m_serviceResults.clear();
-        m_itemResults.clear();
-        m_totals.insert("services", 0);
-        m_totals.insert("items", 0);
-    };
-    if (!m_songs || !m_songs->library() || !m_services) {
-        clear();
-        return;
-    }
-    // Items first: their read never waits on another program's lock. When it fails, the
-    // service list's read (which would wait) is skipped too, what this query found last
-    // time stays, and the search runs again shortly.
-    const ServiceStore::ItemSearch found = ServiceStore(*m_songs->library()).searchItems(m_query, kGroupLimit);
-    if (!found.ok) {
-        if (!sameQuery)
-            clear();
-        m_readRetry.start();
-        return;
-    }
-    m_readRetry.stop();
-    clear();
-
-    QHash<QString, QString> dates;   // by service id, as ServiceList shows them
-    int services = 0;
-    for (const QVariant &v : m_services->services()) {
-        const QVariantMap service = v.toMap();
-        dates.insert(service.value("id").toString(), service.value("date").toString());
-        if (hasEveryWord(searchKey(service.value("title").toString()), queryKey) && ++services <= kGroupLimit)
-            m_serviceResults << service;
-    }
-    m_totals.insert("services", services);
-
-    for (const ItemMatch &m : found.matches) {
-        const QString serviceId = braceless(m.service.id);
-        m_itemResults << QVariantMap{{"serviceId", serviceId}, {"serviceTitle", m.service.title},
-                                     {"serviceDate", dates.value(serviceId)}, {"itemId", braceless(m.itemId)},
-                                     {"title", m.title}, {"kind", kindName(m.kind)}};
-    }
-    m_totals.insert("items", found.total);
+    // Best first; equals in the media pane's order.
+    std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    m_totals.insert("media", int(found.size()));
+    m_mediaResults.clear();
+    for (const auto &[score, asset] : found.first(std::min<qsizetype>(found.size(), kGroupLimit)))
+        m_mediaResults << m_media->assetMap(asset);
 }

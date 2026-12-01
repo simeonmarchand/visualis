@@ -27,3 +27,24 @@ The first version built the cache in one go, on the GUI thread, the first time a
 Now the cache is built a batch of 25 songs at a time, for at most 5 ms per event (`GlobalSearch::kBuildBudgetMs`, the same budget an import's saves get, #77). Results show up about a quarter of a second after the first search, or after the songs change. Until then the previous results stay. Once the cache is built, a search takes a few milliseconds, well under the 120 ms typing pause.
 
 Typing in the sidebar's song filter emits `songsChanged` but changes no song, so it doesn't rebuild the cache.
+
+## Fuzzy matching (#183)
+
+Date: 2026-12-01. The same test now also times three fuzzy queries over the built cache: letters scattered through titles ("hlylmb", 7 songs match), a typo ("neddle"), and a long query ("worthy is the lamb who was slain"). Each title is scored per query word: as typed, with one typo, or by its letters in order (`fuzzyScore` in `core/library/searchtext.cpp`). Lyrics still match as a phrase within one slide. The test still asserts only that every search over the built cache takes under 1 s.
+
+These queries time the scoring paths; they don't check ranking. The synthetic vocabulary has no near misses, so "neddle" has only "Needle" to find. Ranking between close titles is tested in `fuzzyScoreRanksTheCloserTitleHigher`, `fuzzyAndMistypedQueriesFindTheSongMeantFirst` and `aTypoOfAWordComesBeforeLettersInOrder`.
+
+Main (`75eb3cf`) and this branch were built in release and run alternately, three runs each, at a load average of about 10.
+
+| Measurement (release) | main | fuzzy matching |
+|---|---|---|
+| First search, which builds the cache | 210 to 213 ms | 215 to 216 ms |
+| Search after a song changed (cache rebuilt) | 220 to 222 ms | 222 to 224 ms |
+| Rare lyric phrase, cache built | 5 ms | 7 ms |
+| Common word matching all 2000 songs | 2 ms | 2 ms |
+| Scattered letters | n/a | 7 ms |
+| A typo | n/a | 7 to 8 ms |
+| A long query (seven words) | n/a | 7 ms |
+| Longest the GUI thread was held | 14 to 19 ms | 15 ms |
+
+Scoring titles adds about 2 ms to a search over the built cache, well under the 120 ms typing pause. A query longer than 64 characters skips title scoring (it's longer than any title), so pasting a long line costs only the lyric scan.

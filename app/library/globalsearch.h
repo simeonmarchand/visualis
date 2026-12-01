@@ -10,13 +10,15 @@
 class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
-class ServiceList;
 class SongLibrary;
 
-// The toolbar's one search (#160): songs by title and lyrics, media, services, and service
-// items. Results update about 120 ms after the operator stops typing, at most 50 per group.
-// Lyrics are matched against case-folded text cached per song (searchtext.h), rebuilt
-// after the songs change.
+// The toolbar's one search (#160): the libraries, not the services (#183). Songs by title
+// and lyrics, and media. Results update about 120 ms after the operator stops typing, at
+// most 50 per group, best match first (fuzzyScore, searchtext.h). Lyrics are matched
+// against case-folded text cached per song, rebuilt after the songs change.
+//
+// The Bible (Phase 4) and sermons (Phase 5) become groups of their own here: a find step
+// in run(), a results property, an entry in totals, and a row in SearchPanel's groups.
 class GlobalSearch : public QObject
 {
     Q_OBJECT
@@ -24,20 +26,18 @@ class GlobalSearch : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     // {id, title, snippet}: songs whose title has every word of the query, then songs with
-    // the query in a slide; each by title. The snippet is the first slide with the query,
+    // the query as a phrase in a slide, then titles that only match fuzzily; within each,
+    // best fuzzyScore first, equals by title. The snippet is the first slide with the query,
     // its lines joined by " / ", or empty.
     Q_PROPERTY(QVariantList songs READ songs NOTIFY resultsChanged)
-    // {id, name, kind, thumbnail, details}, as MediaLibrary.assets has them.
+    // {id, name, kind, thumbnail, details}, as MediaLibrary.assets has them, by how well
+    // the name matches.
     Q_PROPERTY(QVariantList media READ media NOTIFY resultsChanged)
-    // {id, title, date}, as ServiceList.services has them.
-    Q_PROPERTY(QVariantList services READ services NOTIFY resultsChanged)
-    // {serviceId, serviceTitle, serviceDate, itemId, title, kind}, newest service first.
-    Q_PROPERTY(QVariantList items READ items NOTIFY resultsChanged)
-    // {songs, media, services, items}: how many matched in each group, before the cap.
+    // {songs, media}: how many matched in each group, before the cap.
     Q_PROPERTY(QVariantMap totals READ totals NOTIFY resultsChanged)
 
 public:
-    GlobalSearch(SongLibrary *songs, MediaLibrary *media, ServiceList *services, QObject *parent = nullptr);
+    GlobalSearch(SongLibrary *songs, MediaLibrary *media, QObject *parent = nullptr);
     static GlobalSearch *create(QQmlEngine *qml, QJSEngine *);
 
     static constexpr int kGroupLimit = 50;
@@ -53,8 +53,6 @@ public:
     void setQuery(const QString &query);
     QVariantList songs() const { return m_songResults; }
     QVariantList media() const { return m_mediaResults; }
-    QVariantList services() const { return m_serviceResults; }
-    QVariantList items() const { return m_itemResults; }
     QVariantMap totals() const { return m_totals; }
 
 signals:
@@ -80,14 +78,9 @@ private:
     void buildSome();
     void findSongs(const QString &queryKey);
     void findMedia(const QString &queryKey);
-    // Services as ServiceList lists them, and items from the library, read each time: there
-    // are few.
-    // `sameQuery`: the results shown are this query's, so a failed read can leave them.
-    void findServices(const QString &queryKey, bool sameQuery);
 
     QPointer<SongLibrary> m_songs;
     QPointer<MediaLibrary> m_media;
-    QPointer<ServiceList> m_services;
     QString m_query;
     QTimer m_debounce;
     QList<CachedSong> m_songCache;   // by title
@@ -97,11 +90,8 @@ private:
     QList<CachedSong> m_built;
     QUuid m_builtUpTo;
     QTimer m_buildStep;
-    QTimer m_readRetry;   // runs the search again after the item read failed
     QVariantList m_songResults;
     QVariantList m_mediaResults;
-    QVariantList m_serviceResults;
-    QVariantList m_itemResults;
     QVariantMap m_totals;
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };
