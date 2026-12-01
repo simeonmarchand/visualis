@@ -143,12 +143,16 @@ public:
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
     // Takes item `index` of the open service live at `slide` (-1: its last slide), making
-    // the open service the live one (#163). Returns false without changing what's live when
-    // the item has no slides or `slide` is out of range.
+    // the open service the live one (#163) with its items as shown. Returns false without
+    // changing what's live when the item has no slides or `slide` is out of range.
     Q_INVOKABLE bool goLive(int index, int slide = 0);
     // Refreshes LiveState's running service from the library without changing which service
-    // is open (used after crash recovery and library edits).
+    // is open (used after a Planning Center import and library edits).
     void syncLiveService();
+    // After crash recovery put back what was live (#25): Next follows the live service as
+    // stored, the live item stays the journal's copy on screen and in the grid (#176), and
+    // the live service opens if nothing is open, with its live item selected.
+    void resumeLive();
     // {text, groupLabel, groupColor, content} per slide of item `index`, as LiveState steps
     // them; empty when there's no such item. For Show mode's whole-service grid (#155).
     Q_INVOKABLE QVariantList slidesFor(int index) const;
@@ -223,8 +227,15 @@ private:
     bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
-    void refresh(bool syncOtherLive = true);
-    void rebuild();
+    // `contentChanged`: songs or templates changed, which may touch any service, and a kept
+    // live item is rendered again from what it was when it went live.
+    void refresh(bool contentChanged = true);
+    // The live item kept as on screen (#176), rendered again when `render`; none when the
+    // live item isn't kept.
+    std::optional<visualis::LiveItem> keptLive(bool render) const;
+    void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
+    // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
+    void rebuild(const visualis::LiveItem *keep = nullptr);
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
     void closePreflight();
@@ -240,8 +251,15 @@ private:
     void setReport(const QString &report);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
+    // What opening the live service does with its live item. Keep: the operator came back to
+    // it, so its tiles stay what's on screen and LiveState only takes the stored order (#176).
+    // Rebuild: every item from storage; the caller brings LiveState up to date.
+    enum class LiveCopy { Keep, Rebuild };
     // Opens a service; `warning` gets what the caller should tell the operator, if anything.
-    bool open(const QString &id, QString *warning);
+    bool open(const QString &id, QString *warning, LiveCopy live = LiveCopy::Keep);
+    // The live item's index in the open service, found by id; -1 when it isn't there or the
+    // open service isn't the one being run.
+    int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;
@@ -259,5 +277,9 @@ private:
     int m_selected = -1;
     bool m_libraryShown = false;
     QUuid m_lastLiveItem;
+    // The live item whose copy on screen stands in for the stored one until another item
+    // goes live (#176): its service was reloaded, after another program may have changed it.
+    // Only an edit of that item, or a Planning Center import, takes in the stored one.
+    QUuid m_keptLive;
     QString m_report;
 };

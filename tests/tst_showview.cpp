@@ -2,9 +2,13 @@
 
 #include "library/medialibrary.h"
 #include "library/songeditor.h"
+#include "live/livejournal.h"
 #include "live/recovery.h"
+#include "otherprogram.h"
 
 #include <QImage>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -83,11 +87,164 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
+    // Reopened, the grid shows the new item, and its tile takes exactly that item live (#176).
+    void anItemChangedOutsideGoesLiveAsShown()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        const QString replaced = itemField(1, "id");
+        const QString added = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        writeOutside("INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, "
+                     "custom_sequence, body, service_position, pco_item_id, overrides, import_snapshot, pco_removed) "
+                     "SELECT ?, service_id, position, kind, 'Song 4', ?, '', custom_sequence, body, service_position, "
+                     "pco_item_id, overrides, import_snapshot, pco_removed FROM service_item WHERE id = ?",
+                     {added, itemField(4, "songId"), replaced});
+        writeOutside("DELETE FROM service_item WHERE id = ?", {replaced});
+        reopen();
+        QCOMPARE(itemField(1, "id"), added);
+
+        click(window, serviceTile(window, 1, 1));
+        QCOMPARE(m_live->itemIdString(), added);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Another program moves Song 2 (live, at its last slide) ahead of Song 1. Reopened, LIVE
+    // marks Song 2's row and NEXT Song 1's, and Next goes where the stored order says (#176).
+    void anOutsideReorderMovesTheMarksWithTheItems()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+        writeOutside("UPDATE service_item SET position = 1 - position WHERE id IN (?, ?)",
+                     {itemField(0, "id"), itemField(1, "id")});
+        reopen();
+        QCOMPARE(itemField(0, "title"), QStringLiteral("Song 2"));
+
+        QTRY_VERIFY(serviceTile(window, 0, 2)->property("isCurrent").toBool());
+        QVERIFY(!serviceTile(window, 1, 2)->property("isCurrent").toBool());
+        QVERIFY(item(window, "gridHeader0")->property("live").toBool());
+        QVERIFY(!item(window, "gridHeader1")->property("live").toBool());
+        QVERIFY(serviceTile(window, 1, 0)->property("isNext").toBool());
+        QVERIFY(!serviceTile(window, 3, 0)->property("isNext").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QTRY_VERIFY(serviceTile(window, 1, 0)->property("isCurrent").toBool());
+    }
+
+    // Another program removes Song 2 while Song 1 is live at its last slide. Reopening changes
+    // nothing on screen; Next then skips to Song 3 (#176).
+    void nextSkipsAnItemRemovedOutside()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 2));
+        const QString text = m_live->currentText();
+        writeOutside("DELETE FROM service_item WHERE id = ?", {itemField(1, "id")});
+        reopen();
+        QCOMPARE(itemField(2, "title"), QStringLiteral("Song 3"));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->currentText(), text);
+        QTRY_VERIFY(serviceTile(window, 2, 0)->property("isNext").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 3"));
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    // Reloading the live service never changes the screen, even when another program changed
+    // the live item: its tiles keep showing what's live, so a click in it moves within that,
+    // and the stored item shows once the service is reopened with another item live (#176).
+    void reloadingTheLiveServiceLeavesTheScreenAlone()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
+        const QString text = m_live->currentText();
+        const QString background = m_live->backgroundId();
+        const QString live = itemField(0, "id");
+
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, live});
+        reopen();
+        QCOMPARE(m_live->currentText(), text);
+        QCOMPARE(m_live->backgroundId(), background);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->itemIdString(), live);
+        QTRY_COMPARE(tileText(window, 0, 1), text);
+
+        click(window, shownTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->currentText(), tileText(window, 0, 0));
+
+        click(window, shownTile(window, 1, 0));
+        reopen();
+        QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
+        click(window, shownTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Uno"));
+    }
+
+    // Edits to other items keep the live item as on screen after another program changed
+    // it, while Next follows the stored list; an edit of the live item itself brings in what's
+    // stored (#176 review).
+    void unrelatedEditsKeepTheLiveItemAsShown()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        const QString sunday = m_services->openId();
+        click(window, serviceTile(window, 0, 1));
+        const QString text = m_live->currentText();
+        const QString live = itemField(0, "id");
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, live});
+        reopen();
+
+        QVERIFY(m_services->moveItem(4, 1));   // Song 4 right after the live item
+        QVERIFY(m_services->addHeader(sunday, "Closing"));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->currentText(), text);
+        QTRY_COMPARE(tileText(window, 0, 1), text);
+        click(window, shownTile(window, 0, 2));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(itemField(1, "title"), QStringLiteral("Closing"));   // added after the selected item
+        QCOMPARE(itemField(2, "title"), QStringLiteral("Song 4"));
+        QCOMPARE(m_live->nextItemIdString(), itemField(2, "id"));
+
+        QVERIFY(m_services->setItemBackground(sunday, live, importImage("Blue")));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Dos"));
+        QTest::keyClick(window, Qt::Key_Space);   // Dos is Other's last slide
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
+    }
+
+    // A service this app just wrote (a Planning Center import) is opened as stored, and the
+    // live item takes its new rendering at once, as before #176.
+    void anAddedServiceUpdatesTheLiveItem()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
+        QVERIFY(m_services->openAdded(m_services->openId()));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Dos"));
+        QTRY_COMPARE(tileText(window, 0, 1), QStringLiteral("Dos"));
+    }
+
     // LIVE and NEXT mark the slides Next steps through, across items and past a header.
     void nextCrossesItemBoundaries()
     {
         QQuickWindow *window = serviceOperatorWindow();
         QVERIFY(!serviceTile(window, 0, 0)->property("isNext").toBool());   // viewing alone doesn't arm Next
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!m_live->hasSlide());
+        QCOMPARE(m_live->itemIdString(), QString());
         click(window, serviceTile(window, 1, 2));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0)->property("isNext").toBool());   // Song 3, past Offering
@@ -476,6 +633,202 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
     }
 
+    // Relinking the kept live item to another song is an edit of it: the screen and its tiles
+    // take the new song at once (#176 review).
+    void relinkingTheKeptLiveItemShowsTheNewSong()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
+        reopen();
+
+        QVERIFY(m_services->relinkSong(m_services->openId(), itemField(0, "id"), other));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Dos"));
+        QTRY_COMPARE(tileText(window, 0, 1), QStringLiteral("Dos"));
+    }
+
+    // Removing the kept live item ends its keeping: if another program puts an item back
+    // under its id, an unrelated edit shows that item as stored (#176 review).
+    void removingTheKeptLiveItemStopsKeepingIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        const QString sunday = m_services->openId();
+        click(window, serviceTile(window, 0, 1));
+        reopen();
+        const QString live = itemField(0, "id");
+        QVERIFY(m_services->removeItem(sunday, live));
+
+        writeOutside("INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, "
+                     "custom_sequence, body, service_position, pco_item_id, overrides, import_snapshot, pco_removed) "
+                     "SELECT ?, service_id, -1, kind, 'Other', ?, '', custom_sequence, body, service_position, "
+                     "pco_item_id, overrides, import_snapshot, pco_removed FROM service_item WHERE id = ?",
+                     {live, other, itemField(0, "id")});
+        QVERIFY(m_services->renameService(sunday, "Sunday morning"));
+        QCOMPARE(itemField(0, "id"), live);
+        QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
+    }
+
+    // An edit of the kept live item's song shows at once, rendered from the item as it went
+    // live, not as another program has stored it since; also while another service is open.
+    void editsToTheKeptLiveItemsSongReachLive()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        const QString song1 = itemField(0, "songId");
+        click(window, serviceTile(window, 0, 0));
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
+        reopen();
+        QVERIFY(m_services->createService("Evening"));
+
+        auto *editor = window->findChild<SongEditor *>();
+        QVERIFY(editor);
+        editor->setSongId(song1);
+        editor->applyLyrics(QStringLiteral("Verse 1\nUpdated live lyric\n"));
+        QVERIFY(editor->flush());
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
+    }
+
+    // Crash recovery keeps the journal's live item on screen and in the grid, though another
+    // program changed it in storage, while Next follows the service as stored (#176 review).
+    void crashRecoveryKeepsTheJournalsLiveItem()
+    {
+        const QString folder = m_dir.filePath(QStringLiteral("recover-%1").arg(++m_libraries));
+        const QString journal = m_dir.filePath(QStringLiteral("recover-%1.json").arg(m_libraries));
+        QString other;
+        QString text;
+        QString liveItem;
+        QString removed;
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            QStringList ids;
+            for (const QString &title : {"Song 1", "Song 2", "Song 3"}) {
+                QVERIFY(songs.createFromPaste(title, kLyrics));
+                ids << songs.selectedId();
+            }
+            QVERIFY(songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+            other = songs.selectedId();
+
+            LiveState live;
+            Recovery recovery;
+            recovery.start(journal, &live);
+            ServiceList services(&songs, &live);
+            QVERIFY(services.createService("Sunday"));
+            for (const QString &id : ids)
+                QVERIFY(services.addSong(id));
+            QVERIFY(services.goLive(0, 1));
+            text = live.currentText();
+            liveItem = services.items()[0].toMap().value("id").toString();
+            removed = services.items()[1].toMap().value("id").toString();
+            // Process dies here without recovery.finish().
+        }
+        {
+            OtherProgram program(folder);
+            QSqlQuery q(program.database());
+            QVERIFY(q.exec(QStringLiteral("UPDATE service_item SET ref_id = '%1' WHERE id = '%2'").arg(other, liveItem)));
+            QVERIFY(q.exec(QStringLiteral("DELETE FROM service_item WHERE id = '%1'").arg(removed)));
+        }
+
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(folder));
+        MediaLibrary media(&songs);   // so resumeLive's media check runs
+        LiveState live;
+        ServiceList services(&songs, &live, &media);
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+
+        QCOMPARE(live.songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(live.currentText(), text);
+        QCOMPARE(services.selectedIndex(), 0);
+        QCOMPARE(services.slidesFor(0).value(1).toMap().value("text").toString(), text);
+        QVERIFY(live.next());
+        QVERIFY(live.next());
+        QCOMPARE(live.songTitle(), QStringLiteral("Song 3"));
+    }
+
+    // A journal from before #93 names the live item but not its song. Recovery keeps it
+    // live, and a later song change doesn't lose its slides or call its song gone (#176 review).
+    // With a "This service" order (the arrangement is the item's id) it can't be rendered
+    // again, so the stored item takes over.
+    void aJournalFromBefore93KeepsItsSlidesThroughASongChange_data()
+    {
+        QTest::addColumn<bool>("customOrder");
+        QTest::newRow("arrangement") << false;
+        QTest::newRow("custom order") << true;
+    }
+
+    void aJournalFromBefore93KeepsItsSlidesThroughASongChange()
+    {
+        QFETCH(bool, customOrder);
+        const QString folder = m_dir.filePath(QStringLiteral("recover-%1").arg(++m_libraries));
+        const QString journal = m_dir.filePath(QStringLiteral("recover-%1.json").arg(m_libraries));
+        QString text;
+        QString other;
+        QString liveItem;
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            QVERIFY(songs.createFromPaste("Song 1", kLyrics));
+            const QString song1 = songs.selectedId();
+            QVERIFY(songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+            other = songs.selectedId();
+            LiveState live;
+            ServiceList services(&songs, &live);
+            QVERIFY(services.createService("Sunday"));
+            QVERIFY(services.addSong(song1));
+            if (customOrder) {   // a "This service" order: Chorus first
+                const QString sunday = services.openId();
+                OtherProgram program(folder);
+                QSqlQuery q(program.database());
+                QVERIFY(q.exec(QStringLiteral("UPDATE service_item SET custom_sequence = '[\"Chorus\",\"Verse 1\"]' "
+                                              "WHERE id = '%1'").arg(services.items()[0].toMap().value("id").toString())));
+                QVERIFY(services.createService("Elsewhere"));
+                QVERIFY(services.openService(sunday));
+            }
+            QVERIFY(services.goLive(0, 1));
+            QCOMPARE(live.arrangementId() == live.itemId(), customOrder);   // the item's own order
+            text = live.currentText();
+            liveItem = live.itemIdString();
+            LiveSnapshot old;   // as written before #93: the song, no service item
+            old.song = live.song();
+            old.item = live.itemId();
+            old.arrangement = live.arrangementId();
+            old.service = live.serviceId();
+            old.slideIndex = 1;
+            old.savedAt = QDateTime::currentDateTimeUtc();
+            QVERIFY(writeJournal(journal, old));
+        }
+        if (!customOrder) {   // the journal's copy is kept, whatever is stored now
+            OtherProgram program(folder);
+            QSqlQuery q(program.database());
+            QVERIFY(q.exec(QStringLiteral("UPDATE service_item SET ref_id = '%1' WHERE id = '%2'").arg(other, liveItem)));
+        }
+
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(folder));
+        MediaLibrary media(&songs);
+        LiveState live;
+        ServiceList services(&songs, &live, &media);
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(live.currentText(), text);
+
+        QVERIFY(songs.createFromPaste("Song 2", kLyrics));   // a song change
+        QCOMPARE(live.heldBack(), QString());
+        QCOMPARE(live.currentText(), text);
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(services.slidesFor(0).value(1).toMap().value("text").toString(), text);
+    }
+
     // #163: crash recovery restores the live service's item (with Next continuing in that
     // service) while keeping the service that was being viewed open.
     void crashRecoveryRestoresTheLiveServiceAndReopensTheViewedOne()
@@ -521,7 +874,7 @@ private slots:
 
         Recovery recovery;
         QVERIFY(recovery.start(journal, &live));
-        services.syncLiveService();
+        services.resumeLive();
 
         QCOMPARE(services.openId(), evening);
         QCOMPARE(live.serviceIdString(), sunday);
@@ -539,6 +892,51 @@ private slots:
     }
 
 private:
+    QString itemField(int index, const char *field) const
+    {
+        return m_services->items().value(index).toMap().value(field).toString();
+    }
+
+    // The tile in the row the list shows now: a recycled row can still carry the same name.
+    static QQuickItem *shownTile(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QQuickItem *grid = item(window, "serviceGrid");
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *rowItem = nullptr;
+        QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, rowItem), Q_ARG(int, row));
+        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
+    }
+
+    static QString tileText(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QQuickItem *tile = shownTile(window, itemIndex, slide);
+        return tile ? tile->property("slideData").toMap().value("text").toString() : QString();
+    }
+
+    // Runs `sql` on a second connection to the library, as another program writing to it
+    // would: the app hears nothing about it.
+    void writeOutside(const QString &sql, const QVariantList &values)
+    {
+        OtherProgram other(m_songs->library()->folder());
+        QSqlQuery q(other.database());
+        q.prepare(sql);
+        for (const QVariant &v : values)
+            q.addBindValue(v);
+        if (!q.exec() || q.numRowsAffected() < 1)
+            qFatal("the outside write failed: %s", qPrintable(q.lastError().text()));
+    }
+
+    // The operator browses to another service and back to the open one, which reloads it.
+    void reopen()
+    {
+        const QString id = m_services->openId();
+        if (!m_services->createService("Elsewhere") || !m_services->openService(id))
+            qFatal("couldn't reopen the service");
+    }
+
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");

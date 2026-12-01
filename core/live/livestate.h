@@ -48,6 +48,8 @@ class LiveState : public QObject
     // the service, or goes nowhere) and its slide (-1 when it goes nowhere).
     Q_PROPERTY(int nextItemIndex READ nextItemIndex NOTIFY changed)
     Q_PROPERTY(int nextSlideIndex READ nextSlideIndex NOTIFY changed)
+    // The id of the item nextItemIndex names, without braces; empty when it's -1.
+    Q_PROPERTY(QString nextItemId READ nextItemIdString NOTIFY changed)
     // The text layer on screen, even while cleared; empty with no slide. A slide that carries
     // no content (a media item) leaves the one before it up.
     Q_PROPERTY(visualis::Content content READ content NOTIFY changed)
@@ -97,6 +99,11 @@ public:
     // none, never on this call: an operator's "None" stays until a slide changes.
     void setService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground = {});
     void clearService() { setService({}, {}); }
+    // The service being run, reloaded from storage, where another program may have changed
+    // it (#176). Next and Previous follow `items` from now on, but unlike setService() what's
+    // on screen stays exactly as it was, even when the live item changed or is gone, until
+    // an item is taken live or Next or Previous steps into another one.
+    void reloadService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground);
     const QList<LiveItem> &serviceItems() const { return m_items; }
 
     // Takes item n of the service live at slide `slide` (-1: its last slide). False, with
@@ -192,6 +199,7 @@ public:
     QString liveServiceIdString() const { return braceless(m_liveService); }
     int nextItemIndex() const;
     int nextSlideIndex() const;
+    QString nextItemIdString() const;
     QString heldBack() const { return m_heldBack; }
 
 signals:
@@ -209,6 +217,8 @@ private:
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
     bool moveTo(int n);
+    // Makes `id` the service being run, with `items`, without touching what's live.
+    void takeService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground);
     // False, after refused(), when the item can't be shown.
     bool acceptable(const LiveItem &item);
     // Swaps in `item` as the live one, clamping the slide index to its slides.
