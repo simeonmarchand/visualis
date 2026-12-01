@@ -11,6 +11,7 @@ ColumnLayout {
     spacing: 0
 
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
+    property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     SplitView {
         orientation: Qt.Vertical

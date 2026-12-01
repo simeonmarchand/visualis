@@ -303,6 +303,53 @@ private slots:
         QVERIFY(m_live->textCleared());
     }
 
+    // #164: in Show mode a click on a media file puts it on the background at once. The
+    // text layer and the slide stay, and the keys still drive the slides.
+    void clickingAMediaFileInShowPutsItOnTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
+        const QString text = m_live->currentText();
+
+        click(window, mediaTile(window, sunrise));
+        QTRY_COMPARE(m_live->backgroundId(), sunrise);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->currentText(), text);
+        QVERIFY(!m_live->textCleared());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #164: a clicked background stays through slides that carry none, until a slide that
+    // carries one replaces it or the operator clears it.
+    void aClickedBackgroundStaysUntilReplacedOrCleared()
+    {
+        const QString sunrise = importImage("Sunrise");
+        const QString waves = importImage("Waves");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const QString service = m_services->openId();
+        QVERIFY(m_services->setItemBackground(service, m_services->items()[1].toMap()["id"].toString(), waves));
+        QVERIFY(m_services->goLive(0));
+
+        click(window, mediaTile(window, sunrise));
+        QTRY_COMPARE(m_live->backgroundId(), sunrise);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->backgroundId(), sunrise);   // Song 1 carries no background
+
+        QTest::keyClick(window, Qt::Key_B);
+        QVERIFY(m_live->backgroundCleared());
+        click(window, mediaTile(window, sunrise));   // clicked again, it's back
+        QTRY_VERIFY(!m_live->backgroundCleared());
+        QCOMPARE(m_live->backgroundId(), sunrise);
+
+        QTest::keyClick(window, Qt::Key_Space);   // into Song 2, which carries Waves
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->backgroundId(), waves);
+    }
+
 private:
     QStringList titles() const
     {
@@ -337,19 +384,37 @@ private:
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
     }
 
-    // Imports a one-color image as `title`.
-    void importImage(const QString &title)
+    // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
+    // because the media library dedups by content.
+    QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QTemporaryDir in;
         QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(Qt::red);
+        image.fill(QColor::fromHsv((media->assets().size() * 47) % 360, 255, 255));
         const QString file = in.filePath(title + ".png");
         if (!image.save(file))
             qFatal("couldn't write the test image");
         QSignalSpy finished(media, &MediaLibrary::importFinished);
         if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
             qFatal("the test image didn't import");
+        for (const QVariant &a : media->assets())
+            if (a.toMap().value("name").toString() == title + ".png")
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(title));
+    }
+
+    // The Media tab's tile for asset `id`, after showing the tab.
+    static QQuickItem *mediaTile(QQuickWindow *window, const QString &id)
+    {
+        click(window, item(window, "mediaTab"));
+        for (int i = 0;; ++i) {
+            QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
+            if (!tile)
+                qFatal("no media tile for %s", qPrintable(id));
+            if (tile->property("modelData").toMap().value("id").toString() == id)
+                return tile;
+        }
     }
 
     // Whether the service list shows a row named `name` now.

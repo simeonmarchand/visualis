@@ -12,6 +12,9 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: deleteDialog.visible || reportDialog.visible
+    // Show mode: a click puts the file on the background layer at once (#164). In the other
+    // modes it only selects.
+    property bool clicksGoLive: false
 
     component DarkMenuItem: MenuItem {
         id: menuItem
@@ -163,9 +166,14 @@ ColumnLayout {
                     dragged.x = 0
                     dragged.y = 0
                 }
+                // A drag that started doesn't count as a click, so dropping media on the
+                // service never takes it live.
                 onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton)
+                    if (mouse.button !== Qt.RightButton) {
+                        if (pane.clicksGoLive)
+                            LiveState.pickBackground(tile.modelData.id)
                         return
+                    }
                     tileMenu.assetId = tile.modelData.id
                     tileMenu.mediaTitle = dragged.mediaTitle
                     deleteDialog.assetId = tile.modelData.id
