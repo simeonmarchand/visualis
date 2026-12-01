@@ -15,6 +15,16 @@ const QString kSettingsKey = QStringLiteral("outputs/stage-template");
 
 } // namespace
 
+QVariantList stageRegionMaps(const Template &tmpl)
+{
+    QVariantList regions;
+    for (const TextRegion &r : tmpl.regions) {
+        regions.append(QVariantMap{{"id", r.id}, {"source", regionSourceName(r.source)},
+                                   {"style", QVariant::fromValue(r.style)}});
+    }
+    return regions;
+}
+
 StageLayout::StageLayout(TemplateLibrary *templates, QObject *parent)
     : QObject(parent)
     , m_templates(templates)
@@ -53,11 +63,7 @@ bool StageLayout::refresh()
         qCWarning(lcOutput).noquote() << choice.problem;
     m_drawn = choice.tmpl;
     m_problem = choice.problem;
-    m_regions.clear();
-    for (const TextRegion &r : std::as_const(m_drawn.regions)) {
-        m_regions.append(QVariantMap{{"id", r.id}, {"source", regionSourceName(r.source)},
-                                     {"style", QVariant::fromValue(r.style)}});
-    }
+    m_regions = stageRegionMaps(m_drawn);
     emit changed();
     return true;
 }

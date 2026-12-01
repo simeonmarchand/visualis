@@ -10,7 +10,6 @@ Rectangle {
     objectName: "rightRail"
     color: Theme.bgPanel
 
-    property int previewMode: 0       // 0 = Audience, 1 = Stage
     property bool textLive: false
     property bool backgroundLive: false
     property bool backgroundRestorable: false
@@ -115,7 +114,9 @@ Rectangle {
 
             VBadge {
                 objectName: "previewDisplayBadge"
-                visible: rightRail.previewMode === 0 ? rightRail.audienceAssigned : rightRail.stageAssigned
+                // A stage template is on a display only if it's the one the stage output draws.
+                visible: PreviewLayout.shownId === "" ? rightRail.audienceAssigned
+                       : rightRail.stageAssigned && PreviewLayout.shownId === StageLayout.drawnId
                 text: "Display"
                 tone: "success"
                 showDot: true
@@ -136,14 +137,22 @@ Rectangle {
             Layout.margins: Theme.md
             spacing: Theme.sm
 
-            VSegmentedControl {
+            // What the preview shows (#162): the audience, or any stage template.
+            VComboBox {
+                id: previewPicker
                 objectName: "previewModeToggle"
                 Layout.fillWidth: true
-                compact: true
-                model: ["Audience", "Stage"]
-                currentIndex: rightRail.previewMode
-                segmentFocusPolicy: Qt.NoFocus
-                onActivated: index => rightRail.previewMode = index
+                focusPolicy: Qt.NoFocus   // arrow keys and Space belong to the slides
+                model: PreviewLayout.options
+                textRole: "name"
+                valueRole: "id"
+                currentIndex: shownIndex()
+                // Reads count so it runs again once the model is in.
+                function shownIndex(): int { return count > 0 ? indexOfValue(PreviewLayout.shownId) : -1 }
+                onActivated: {
+                    PreviewLayout.choose(currentValue)
+                    currentIndex = Qt.binding(previewPicker.shownIndex)
+                }
             }
 
             Rectangle {
@@ -160,7 +169,7 @@ Rectangle {
                     objectName: "audiencePreview"
                     anchors.fill: parent
                     anchors.margins: 1
-                    visible: rightRail.previewMode === 0
+                    visible: PreviewLayout.shownId === ""
 
                     BackgroundView {
                         anchors.fill: parent
@@ -203,9 +212,12 @@ Rectangle {
                     objectName: "stagePreviewLoader"
                     anchors.fill: parent
                     anchors.margins: 1
-                    active: rightRail.visible && rightRail.previewMode === 1 && previewFrame.height >= 20
-                    visible: rightRail.previewMode === 1
-                    sourceComponent: StageDisplay {}
+                    active: rightRail.visible && PreviewLayout.shownId !== "" && previewFrame.height >= 20
+                    visible: PreviewLayout.shownId !== ""
+                    // The stage output's own view, with the picked template's regions.
+                    sourceComponent: StageView {
+                        regions: PreviewLayout.regions
+                    }
                 }
 
                 // Top-z border overlay so BackgroundView never paints over the live frame border.
