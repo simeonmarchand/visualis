@@ -15,14 +15,6 @@ struct ServiceSummary {
     QDate date;
 };
 
-// A service item found by global search (#160), with the service it's in.
-struct ItemMatch {
-    ServiceSummary service;
-    QUuid itemId;
-    QString title;
-    ServiceItem::Kind kind = ServiceItem::Kind::Placeholder;
-};
-
 // Reads and writes services in a Library, like SongStore does songs: a service is saved
 // whole, items in order, in one transaction.
 class ServiceStore
@@ -71,16 +63,6 @@ public:
     Result remove(const QUuid &id);
     // Every service, newest date first, then by title.
     QList<ServiceSummary> list() const;
-    // Items, in every service, whose title or text has every word of `query` (searchKey):
-    // newest service first, then in service order. At most `limit` of them, and how many
-    // matched in all. Nothing for an empty query. Never waits on another program's lock
-    // (Library::writeNow); not ok, with nothing, if the read fails.
-    struct ItemSearch {
-        QList<ItemMatch> matches;
-        int total = 0;
-        bool ok = true;
-    };
-    ItemSearch searchItems(const QString &query, int limit) const;
     // The service imported from this Planning Center plan, if any (the first, if several).
     std::optional<ServiceSummary> findByPcoPlan(const QString &pcoPlanId) const;
 
