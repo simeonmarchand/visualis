@@ -15,6 +15,7 @@ ListView {
     // A tile click focuses the list; the arrows are the live keys, not the list's own.
     keyNavigationEnabled: false
     boundsBehavior: Flickable.StopAtBounds
+    boundsMovement: Flickable.StopAtBounds
     leftMargin: Theme.md
     rightMargin: Theme.md
     bottomMargin: Theme.md
@@ -71,19 +72,24 @@ ListView {
     }
 
     // ListView guesses where its ends are from the rows it has made so far. Headers are far
-    // shorter than slide rows, so the guess is hundreds of px off until the end row is made.
-    // A trackpad swipe keeps the ends it saw when it began, so it ran past the real top or
-    // bottom and then sprang back (#184). Hold the content to the ends as they are now.
-    onContentYChanged: stopAtEnds()
-    onOriginYChanged: stopAtEnds()
-    onContentHeightChanged: stopAtEnds()
-    function stopAtEnds() {
+    // shorter than slide rows, so the guess is hundreds of px off until the end row is made,
+    // and a trackpad swipe kept the ends it saw when it began: it ran past the real top or
+    // bottom, then sprang back (#184). boundsMovement holds scrolls to the ends as they are
+    // now; when the guess moves an end past where the content already is, snap to it.
+    property bool snapping: false
+    onOriginYChanged: snapToEnds()
+    onContentHeightChanged: snapToEnds()
+    function snapToEnds() {
+        if (snapping)
+            return
         const top = originY - topMargin
         const bottom = Math.max(top, originY + contentHeight + bottomMargin - height)
-        if (contentY < top)
-            contentY = top
-        else if (contentY > bottom)
-            contentY = bottom
+        const y = Math.min(Math.max(contentY, top), bottom)
+        if (y === contentY)
+            return
+        snapping = true
+        contentY = y
+        snapping = false
     }
 
     function tileClicked(itemIndex: int, slide: int) {

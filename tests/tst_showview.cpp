@@ -165,36 +165,21 @@ private slots:
     }
 
     // A trackpad scroll to the bottom and back to the top stops at each end: no gap opens above
-    // the first row or below the last (#184).
-    void scrollingStopsAtTheEnds()
-    {
-        QQuickWindow *window = longServiceWindow(12, 6);
-        QQuickItem *grid = item(window, "serviceGrid");
-        const int last = grid->property("count").toInt() - 1;
-        const qreal end = grid->height() - grid->property("bottomMargin").toReal();
-        qreal worst = 0;
-        const auto measure = [&] {
-            if (QQuickItem *first = row(grid, 0))
-                worst = std::max(worst, first->mapToItem(grid, QPointF()).y());
-            if (QQuickItem *lastRow = row(grid, last))
-                worst = std::max(worst, end - lastRow->mapToItem(grid, QPointF(0, lastRow->height())).y());
-        };
-        trackpadScroll(window, grid, -80, 20, measure);
-        QTRY_VERIFY(grid->property("atYEnd").toBool());
-        trackpadScroll(window, grid, 80, 20, measure);
-        QTRY_VERIFY(grid->property("atYBeginning").toBool());
-        QVERIFY2(worst < 0.5, qPrintable(QStringLiteral("a %1 px gap past an end").arg(worst)));
-    }
-
-    // Rows keep their height as they're recycled down the list and back up (#184).
-    void rowsKeepTheirHeightWhileScrolling()
+    // the first row or below the last. Rows keep their height as they're recycled (#184).
+    void scrollingStopsAtTheEndsAndRowsKeepTheirHeight()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         const int rows = grid->property("count").toInt();
+        const qreal end = grid->height() - grid->property("bottomMargin").toReal();
+        qreal worstGap = 0;
         QHash<int, qreal> heights;
         QStringList changed;
         const auto measure = [&] {
+            if (QQuickItem *first = row(grid, 0))
+                worstGap = std::max(worstGap, first->mapToItem(grid, QPointF()).y());
+            if (QQuickItem *last = row(grid, rows - 1))
+                worstGap = std::max(worstGap, end - last->mapToItem(grid, QPointF(0, last->height())).y());
             for (int i = 0; i < rows; ++i) {
                 QQuickItem *r = row(grid, i);
                 if (!r)
@@ -208,6 +193,7 @@ private slots:
         QTRY_VERIFY(grid->property("atYEnd").toBool());
         trackpadScroll(window, grid, 80, 20, measure);
         QTRY_VERIFY(grid->property("atYBeginning").toBool());
+        QVERIFY2(worstGap < 0.5, qPrintable(QStringLiteral("a %1 px gap past an end").arg(worstGap)));
         QCOMPARE(heights.size(), rows);
         QVERIFY2(changed.isEmpty(), qPrintable(changed.join(", ")));
     }
@@ -678,15 +664,15 @@ private:
     }
 
     // `gestures` trackpad swipes over the list, `dy` px a step (negative scrolls down), as macOS
-    // sends them: begin, updates, end, then momentum. `afterEach` runs after every event.
+    // sends them: pixel deltas marked synthesized by the system, in phases begin, updates, end,
+    // then momentum. `afterEach` runs after every event.
     static void trackpadScroll(QQuickWindow *window, QQuickItem *list, int dy, int gestures,
                                const std::function<void()> &afterEach)
     {
         const QPointF at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2));
         const auto send = [&](int step, Qt::ScrollPhase phase) {
             QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, step), QPoint(0, step * 3), Qt::NoButton,
-                              Qt::NoModifier, phase, false,
-                              phase == Qt::ScrollMomentum ? Qt::MouseEventSynthesizedBySystem : Qt::MouseEventNotSynthesized);
+                              Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
             QGuiApplication::sendEvent(window, &event);
             QTest::qWait(16);
             afterEach();
