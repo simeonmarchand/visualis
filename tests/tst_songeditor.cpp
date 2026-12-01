@@ -1253,6 +1253,38 @@ private slots:
         QTRY_VERIFY(!snapX->isVisible());
         QTRY_VERIFY(centeredBadge->isVisible());
 
+        // Keyboard Arrow nudge moves off-center cleanly: Shift+Right drops to "Centered V",
+        // then Shift+Down moves off vertical center too and hides the badge.
+        const double xBeforeNudge = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
+        QTest::keyClick(main, Qt::Key_Right, Qt::ShiftModifier);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() > xBeforeNudge);
+        QVERIFY(centeredBadge->isVisible());
+        QTest::keyClick(main, Qt::Key_Down, Qt::ShiftModifier);
+        QTRY_VERIFY(!centeredBadge->isVisible());
+
+        // Dragging the SE resize handle resizes the frame cleanly.
+        const double wBeforeResize = windowEditor->slideStyle()["frame"].toMap()["w"].toDouble();
+        const QPoint sePt = handleSE->mapToScene(QPointF(handleSE->width() / 2, handleSE->height() / 2)).toPoint();
+        const QPoint seDrag(sePt.x() - 24, sePt.y() - 16);
+        QTest::mousePress(main, Qt::LeftButton, {}, sePt);
+        QTest::mouseMove(main, seDrag);
+        QTest::mouseRelease(main, Qt::LeftButton, {}, seDrag);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["w"].toDouble() < wBeforeResize);
+
+        // At 50% zoom (960px wide > 714px viewport, so stageViewport.interactive is true),
+        // dragging regionBox moves the frame instead of Flickable stealing the grab.
+        stage->setProperty("zoomScale", 0.5);
+        QTRY_VERIFY(artboard->width() >= 900);
+        const double xZoomBefore = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
+        const QPoint dragZoomFrom = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QVERIFY(stage->mapRectToScene(QRectF(0, 0, stage->width(), stage->height())).contains(dragZoomFrom));
+        const QPoint dragZoomTo(dragZoomFrom.x() + 30, dragZoomFrom.y());
+        QTest::mousePress(main, Qt::LeftButton, {}, dragZoomFrom);
+        QTest::mouseMove(main, dragZoomTo);
+        QTest::mouseRelease(main, Qt::LeftButton, {}, dragZoomTo);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() > xZoomBefore);
+        stage->setProperty("zoomScale", 0.0);
+
         // Double-clicking the region box enters inline WYSIWYG text edit; typing + Esc commits
         // text directly to that slide while preserving the color override.
         const QPoint editPt = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
@@ -1264,6 +1296,19 @@ private slots:
         QTRY_VERIFY(!inlineEd->isVisible());
         QCOMPARE(windowEditor->previewSlides()[1].toMap()["text"].toString(), QStringLiteral("Inline edited line"));
         QCOMPARE(windowEditor->slideStyle()["color"].toString(), QStringLiteral("#ffcc00"));
+
+        // Return enters inline edit again, and Cmd+Return splits the slide at cursor atomically.
+        // (Verse 1 appears twice in kLyrics's arrangement, so splitting it adds 2 preview slides.)
+        const int slidesBeforeSplit = windowEditor->previewSlides().size();
+        QTest::keyClick(main, Qt::Key_Return);
+        QTRY_VERIFY(inlineEd->isVisible());
+        inlineEd->setProperty("text", QStringLiteral("First half\nSecond half"));
+        inlineEd->setProperty("cursorPosition", 10);
+        QTest::keyClick(main, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!inlineEd->isVisible());
+        QCOMPARE(windowEditor->previewSlides().size(), slidesBeforeSplit + 2);
+        QCOMPARE(windowEditor->previewSlides()[1].toMap()["text"].toString(), QStringLiteral("First half"));
+        QCOMPARE(windowEditor->previewSlides()[2].toMap()["text"].toString(), QStringLiteral("Second half"));
 
         // Overlay toggles (checkerboard, guides, grid) toggle cleanly.
         QQuickItem *gridToggle = findItem(stage, "canvasToggleGrid");

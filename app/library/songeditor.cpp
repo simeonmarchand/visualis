@@ -642,13 +642,23 @@ QString SongEditor::splitSlideAt(const QString &key, int cursorPosition)
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return {};
+    return splitSlideText(key, m_song.group(ref->group)->slides[ref->index], cursorPosition);
+}
+
+QString SongEditor::splitSlideText(const QString &key, const QString &text, int cursorPosition)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return {};
+    QString normalized = text;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
     Song candidate = m_song;
     Group *g = candidate.group(ref->group);
     g->fitSlideOverrides();
-    const QString full = g->slides[ref->index];
-    const int pos = std::clamp(cursorPosition, 0, int(full.size()));
-    const QString before = full.left(pos).trimmed();
-    const QString after = full.mid(pos).trimmed();
+    const int pos = std::clamp(cursorPosition, 0, int(normalized.size()));
+    const QString before = normalized.left(pos).trimmed();
+    const QString after = normalized.mid(pos).trimmed();
     const int insertAt = ref->index + 1;
     const QJsonObject overrideCopy = slideOverrideAsShown(g->slideOverrides[ref->index]);
     g->slides[ref->index] = before;
@@ -661,7 +671,11 @@ QString SongEditor::splitSlideAt(const QString &key, int cursorPosition)
 
 QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap)
 {
-    if (!loaded() || m_selected.isEmpty())
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+        return {};
+    if (!std::isfinite(start.x()) || !std::isfinite(start.y())
+        || !std::isfinite(start.width()) || !std::isfinite(start.height())
+        || !std::isfinite(dx) || !std::isfinite(dy))
         return {};
     const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
                                                  snap ? kCenterSnapThreshold : 0.0);

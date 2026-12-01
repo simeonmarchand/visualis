@@ -9,10 +9,14 @@ import Visualis.Ui
 // - 8-handle direct drag & resize with Photoshop-style magnetic horizontal/vertical center snapping
 // - Double-click (or Return) inline WYSIWYG text editing with Cmd+Return slide split
 // - Bottom status bar with live reference-pixel X/Y/W/H readout, Centered badge, overlays & zoom
-Rectangle {
+FocusScope {
     id: canvas
     objectName: "editStagePreview"
-    color: Theme.bgSurfaceHover
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgSurfaceHover
+    }
 
     required property SongEditor session
     property real aspect: 16 / 9
@@ -39,6 +43,7 @@ Rectangle {
 
     signal beforeMutate()
     signal objectPicked(string regionId)
+    signal objectCleared()
     signal selectionCleared()
     signal focusCanvasRequested()
 
@@ -63,8 +68,8 @@ Rectangle {
                        1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
     }
 
-    readonly property bool isHorizontallyCentered: Math.abs((activeFrame.x + activeFrame.width / 2) - 0.5) < 0.0015
-    readonly property bool isVerticallyCentered: Math.abs((activeFrame.y + activeFrame.height / 2) - 0.5) < 0.0015
+    readonly property bool isHorizontallyCentered: Math.abs((activeFrame.x + activeFrame.width / 2) - 0.5) < 0.0002
+    readonly property bool isVerticallyCentered: Math.abs((activeFrame.y + activeFrame.height / 2) - 0.5) < 0.0002
 
     readonly property real fitScale: {
         const pad = 28
@@ -106,8 +111,7 @@ Rectangle {
         const nextText = inlineEditor.text
         canvas._editingKey = ""
         inlineEditor.focus = false
-        canvas.session.setSlideText(key, nextText)
-        canvas.session.splitSlideAt(key, cursor)
+        canvas.session.splitSlideText(key, nextText, cursor)
         canvas.focusCanvasRequested()
     }
 
@@ -117,10 +121,52 @@ Rectangle {
         canvas.session.nudgeSlideFrame(dxPx / canvas.refWidth, dyPx / canvas.refHeight, false)
     }
 
-    // If the operator switches slides while editing inline, commit the outgoing slide first.
+    // If the operator switches slides, clears object selection, or switches regions while editing,
+    // commit the outgoing inline text cleanly first.
     onActiveSlideChanged: {
         if (canvas._editingKey !== "" && (!canvas.activeSlide || canvas.activeSlide.key !== canvas._editingKey))
             commitInlineEdit()
+    }
+    onObjectSelectedChanged: {
+        if (!canvas.objectSelected && canvas.editingText)
+            commitInlineEdit()
+    }
+    Connections {
+        target: canvas.session
+        function onSelectionChanged() {
+            if (canvas.editingText && canvas.session.regionId !== "main")
+                canvas.commitInlineEdit()
+        }
+    }
+
+    // Canvas keyboard interactions (scoped to SlideCanvas focus so inspector inputs are untouched).
+    Keys.onPressed: event => {
+        if (canvas.editingText || !canvas.session.loaded)
+            return
+        const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !hasMod) {
+            if (canvas.objectSelected) {
+                canvas.startInlineEdit()
+                event.accepted = true
+            }
+        } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right
+                    || event.key === Qt.Key_Up || event.key === Qt.Key_Down) && !hasMod) {
+            if (canvas.objectSelected) {
+                const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
+                const dx = event.key === Qt.Key_Left ? -step : (event.key === Qt.Key_Right ? step : 0)
+                const dy = event.key === Qt.Key_Up ? -step : (event.key === Qt.Key_Down ? step : 0)
+                canvas.nudge(dx, dy)
+                event.accepted = true
+            }
+        } else if (event.key === Qt.Key_Escape) {
+            if (canvas.objectSelected) {
+                canvas.objectCleared()
+                event.accepted = true
+            } else if (canvas.session.selectedKeys.length > 0) {
+                canvas.selectionCleared()
+                event.accepted = true
+            }
+        }
     }
 
     Menu {
@@ -170,7 +216,7 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: Math.max(width, slideArtboard.width + 56)
             contentHeight: Math.max(height, slideArtboard.height + 56)
-            interactive: contentWidth > width || contentHeight > height
+            interactive: (contentWidth > width || contentHeight > height) && !canvas.dragging && !canvas.editingText
             ScrollBar.vertical: VScrollBar {}
             ScrollBar.horizontal: VScrollBar {}
 
@@ -197,128 +243,137 @@ Rectangle {
                     color: Theme.canvasBlack
                     border.width: 1
                     border.color: Theme.borderDefault
-                    clip: true
+                    // Keep clip on artboardContent so resize handles at canvas edges are never clipped.
+                    clip: false
 
-                    // Optional subtle transparency checkerboard (dark ProPresenter style).
-                    Canvas {
-                        id: checkerboard
-                        objectName: "canvasCheckerboard"
-                        anchors.fill: parent
-                        visible: canvas.checkerboardVisible
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                        onVisibleChanged: if (visible) requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            const cell = 14
-                            ctx.fillStyle = "#18191d"
-                            ctx.fillRect(0, 0, width, height)
-                            ctx.fillStyle = "#22242a"
-                            for (let y = 0; y < height; y += cell) {
-                                for (let x = ((Math.floor(y / cell) % 2) * cell); x < width; x += cell * 2)
-                                    ctx.fillRect(x, y, cell, cell)
-                            }
-                        }
-                    }
-
-                    // Clicking the artboard outside the region box commits text & keeps/activates the slide.
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            canvas.commitInlineEdit()
-                            if (canvas.session.selectedKeys.length === 0 && canvas.session.activeSlideKey !== "") {
-                                canvas.beforeMutate()
-                                canvas.session.selectSlide(canvas.session.activeSlideKey, false)
-                            }
-                            canvas.focusCanvasRequested()
-                        }
-                    }
-
-                    // Live rendered slide through AudienceLyrics (hidden while inline editing main).
-                    AudienceLyrics {
-                        anchors.fill: parent
-                        visible: !canvas.editingText
-                        content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
-                        showsLive: false
-                    }
-
-                    // Safe-area guide matching template safeAreaX / safeAreaY.
-                    Rectangle {
-                        objectName: "canvasSafeAreaGuide"
-                        visible: canvas.guidesVisible
-                        x: Math.round(parent.width * canvas.session.safeAreaX)
-                        y: Math.round(parent.height * canvas.session.safeAreaY)
-                        width: Math.round(parent.width * (1 - 2 * canvas.session.safeAreaX))
-                        height: Math.round(parent.height * (1 - 2 * canvas.session.safeAreaY))
-                        color: "transparent"
-                        border.width: 1
-                        border.color: Theme.accentMuted
-                    }
-
-                    // Optional 3x3 rule-of-thirds + center grid overlay.
                     Item {
-                        id: gridOverlay
-                        objectName: "canvasGridOverlay"
+                        id: artboardContent
                         anchors.fill: parent
-                        visible: canvas.gridVisible
+                        clip: true
 
-                        Repeater {
-                            model: [1 / 3, 0.5, 2 / 3]
-                            delegate: Rectangle {
-                                required property real modelData
-                                x: Math.round(gridOverlay.width * modelData)
-                                y: 0
-                                width: 1
-                                height: gridOverlay.height
-                                color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                        // Optional subtle transparency checkerboard (dark ProPresenter style).
+                        Canvas {
+                            id: checkerboard
+                            objectName: "canvasCheckerboard"
+                            anchors.fill: parent
+                            visible: canvas.checkerboardVisible
+                            onWidthChanged: requestPaint()
+                            onHeightChanged: requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                const cell = 14
+                                ctx.fillStyle = Theme.bgPanel.toString()
+                                ctx.fillRect(0, 0, width, height)
+                                ctx.fillStyle = Theme.bgSurface.toString()
+                                for (let y = 0; y < height; y += cell) {
+                                    for (let x = ((Math.floor(y / cell) % 2) * cell); x < width; x += cell * 2)
+                                        ctx.fillRect(x, y, cell, cell)
+                                }
                             }
                         }
-                        Repeater {
-                            model: [1 / 3, 0.5, 2 / 3]
-                            delegate: Rectangle {
-                                required property real modelData
-                                x: 0
-                                y: Math.round(gridOverlay.height * modelData)
-                                width: gridOverlay.width
-                                height: 1
-                                color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+
+                        // Clicking empty artboard area outside the region box commits text, keeps/activates
+                        // the slide, and deselects the object box.
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                canvas.commitInlineEdit()
+                                if (canvas.session.selectedKeys.length === 0 && canvas.session.activeSlideKey !== "") {
+                                    canvas.beforeMutate()
+                                    canvas.session.selectSlide(canvas.session.activeSlideKey, false)
+                                }
+                                canvas.objectCleared()
+                                canvas.focusCanvasRequested()
                             }
                         }
-                    }
 
-                    // Photoshop-style magnetic vertical center alignment guide.
-                    Rectangle {
-                        objectName: "snapGuideX"
-                        visible: canvas.guidesVisible && canvas.dragging && canvas.snapX
-                        x: Math.round(parent.width / 2)
-                        y: 0
-                        width: 1.5
-                        height: parent.height
-                        color: Theme.accent
-                        z: 20
-                    }
+                        // Live rendered slide through AudienceLyrics (hidden while inline editing main).
+                        AudienceLyrics {
+                            anchors.fill: parent
+                            visible: !canvas.editingText
+                            content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
+                            showsLive: false
+                        }
 
-                    // Photoshop-style magnetic horizontal center alignment guide.
-                    Rectangle {
-                        objectName: "snapGuideY"
-                        visible: canvas.guidesVisible && canvas.dragging && canvas.snapY
-                        x: 0
-                        y: Math.round(parent.height / 2)
-                        width: parent.width
-                        height: 1.5
-                        color: Theme.accent
-                        z: 20
-                    }
+                        // Safe-area guide matching template safeAreaX / safeAreaY.
+                        Rectangle {
+                            objectName: "canvasSafeAreaGuide"
+                            visible: canvas.guidesVisible
+                            x: Math.round(parent.width * canvas.session.safeAreaX)
+                            y: Math.round(parent.height * canvas.session.safeAreaY)
+                            width: Math.round(parent.width * (1 - 2 * canvas.session.safeAreaX))
+                            height: Math.round(parent.height * (1 - 2 * canvas.session.safeAreaY))
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.accentMuted
+                        }
 
-                    // Center crosshair accent dot when snapped on both axes simultaneously.
-                    Rectangle {
-                        visible: canvas.guidesVisible && canvas.dragging && canvas.snapX && canvas.snapY
-                        anchors.centerIn: parent
-                        width: 7
-                        height: 7
-                        radius: 4
-                        color: Theme.accent
-                        z: 21
+                        // Optional 3x3 rule-of-thirds + center grid overlay.
+                        Item {
+                            id: gridOverlay
+                            objectName: "canvasGridOverlay"
+                            anchors.fill: parent
+                            visible: canvas.gridVisible
+
+                            Repeater {
+                                model: [1 / 3, 0.5, 2 / 3]
+                                delegate: Rectangle {
+                                    required property real modelData
+                                    x: Math.round(gridOverlay.width * modelData)
+                                    y: 0
+                                    width: 1
+                                    height: gridOverlay.height
+                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                }
+                            }
+                            Repeater {
+                                model: [1 / 3, 0.5, 2 / 3]
+                                delegate: Rectangle {
+                                    required property real modelData
+                                    x: 0
+                                    y: Math.round(gridOverlay.height * modelData)
+                                    width: gridOverlay.width
+                                    height: 1
+                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                }
+                            }
+                        }
+
+                        // Photoshop-style magnetic vertical center alignment guide.
+                        Rectangle {
+                            objectName: "snapGuideX"
+                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapX
+                            x: Math.round(parent.width / 2)
+                            y: 0
+                            width: 1.5
+                            height: parent.height
+                            color: Theme.accent
+                            z: 20
+                        }
+
+                        // Photoshop-style magnetic horizontal center alignment guide.
+                        Rectangle {
+                            objectName: "snapGuideY"
+                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapY
+                            x: 0
+                            y: Math.round(parent.height / 2)
+                            width: parent.width
+                            height: 1.5
+                            color: Theme.accent
+                            z: 20
+                        }
+
+                        // Center crosshair accent dot when snapped on both axes simultaneously.
+                        Rectangle {
+                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapX && canvas.snapY
+                            anchors.centerIn: parent
+                            width: 7
+                            height: 7
+                            radius: 4
+                            color: Theme.accent
+                            z: 21
+                        }
                     }
 
                     // Interactive text region frame with 8 resize handles and inline WYSIWYG editor.
@@ -353,7 +408,7 @@ Rectangle {
                             const p = area.mapToItem(null, mouseX, mouseY)
                             const dxPx = p.x - pressAt.x
                             const dyPx = p.y - pressAt.y
-                            if (!moved && Math.abs(dxPx) < 2 && Math.abs(dyPx) < 2)
+                            if (!moved && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
                                 return
                             moved = true
                             canvas.dragging = true
@@ -374,7 +429,7 @@ Rectangle {
                         // Subtle bounding frame (always crisp when selected; faint hover cue otherwise).
                         Rectangle {
                             anchors.fill: parent
-                            color: canvas.editingText ? Qt.rgba(0.04, 0.52, 1.0, 0.10) : "transparent"
+                            color: canvas.editingText ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : "transparent"
                             border.width: canvas.objectSelected || canvas.editingText ? 1.5 : 1
                             border.color: canvas.editingText ? Theme.cued
                                         : (canvas.objectSelected ? Theme.accent
@@ -387,6 +442,7 @@ Rectangle {
                             anchors.fill: parent
                             enabled: !canvas.editingText
                             hoverEnabled: true
+                            preventStealing: true
                             cursorShape: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
                             onPressed: mouse => regionBox.beginDrag(boxArea, mouse.x, mouse.y)
                             onPositionChanged: mouse => {
@@ -433,6 +489,7 @@ Rectangle {
                                     id: handleArea
                                     anchors.fill: parent
                                     anchors.margins: -4
+                                    preventStealing: true
                                     cursorShape: handle.modelData.cursor
                                     onPressed: mouse => regionBox.beginDrag(handleArea, mouse.x, mouse.y)
                                     onPositionChanged: mouse => {
@@ -446,7 +503,7 @@ Rectangle {
                             }
                         }
 
-                        // Inline WYSIWYG text editor matching the slide's active region style.
+                        // Inline WYSIWYG text editor filling the box so clicks inside never fall through.
                         Item {
                             anchors.fill: parent
                             visible: canvas.editingText
@@ -459,18 +516,12 @@ Rectangle {
                             TextEdit {
                                 id: inlineEditor
                                 objectName: "inlineSlideEditor"
-                                width: parent.width
-                                y: {
-                                    if (parent.vAlign === Text.AlignTop)
-                                        return 0
-                                    if (parent.vAlign === Text.AlignBottom)
-                                        return Math.max(0, parent.height - contentHeight)
-                                    return Math.max(0, Math.round((parent.height - contentHeight) / 2))
-                                }
-                                height: Math.max(parent.height - y, contentHeight)
+                                anchors.fill: parent
+                                textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.WordWrap
                                 selectByMouse: true
                                 horizontalAlignment: parent.styleObj ? parent.styleObj.horizontalAlignment : Text.AlignHCenter
+                                verticalAlignment: parent.vAlign
                                 color: parent.styleObj ? parent.styleObj.color : Theme.textOnAccent
                                 selectionColor: Theme.accent
                                 selectedTextColor: Theme.textOnAccent
@@ -571,6 +622,7 @@ Rectangle {
                     objectName: "canvasToggleCheckerboard"
                     iconName: "show"
                     compact: true
+                    focusPolicy: Qt.NoFocus
                     active: canvas.checkerboardVisible
                     tooltipText: "Transparency grid"
                     onClicked: canvas.checkerboardVisible = !canvas.checkerboardVisible
@@ -580,6 +632,7 @@ Rectangle {
                     objectName: "canvasToggleGuides"
                     iconName: "align-center"
                     compact: true
+                    focusPolicy: Qt.NoFocus
                     active: canvas.guidesVisible
                     tooltipText: "Safe area & center snap guides (hold Option to bypass snap)"
                     onClicked: canvas.guidesVisible = !canvas.guidesVisible
@@ -589,6 +642,7 @@ Rectangle {
                     objectName: "canvasToggleGrid"
                     iconName: "sliders"
                     compact: true
+                    focusPolicy: Qt.NoFocus
                     active: canvas.gridVisible
                     tooltipText: "Grid overlay"
                     onClicked: canvas.gridVisible = !canvas.gridVisible
@@ -598,6 +652,7 @@ Rectangle {
                     id: zoomButton
                     objectName: "canvasZoomButton"
                     compact: true
+                    focusPolicy: Qt.NoFocus
                     variant: "ghost"
                     text: canvas.zoomScale <= 0
                         ? ("Fit · " + Math.round(canvas.effectiveScale * 100) + "%")

@@ -978,6 +978,14 @@ private slots:
         QVERIFY(qAbs(resizeX.frame.center().x() - 0.5) < 1e-9);
         QVERIFY(qAbs(resizeX.frame.left() - 0.2) < 1e-9);
         QVERIFY(qAbs(resizeX.frame.right() - 0.8) < 1e-9);
+
+        // Resizing left / top / bottom edges near center snaps each axis; impossible center snap is skipped.
+        const SnappedFrame resizeLeft = snappedDraggedFrame(QRectF(0.4, 0.2, 0.4, 0.2), Qt::LeftEdge, QPointF(-0.19, 0.0));
+        QVERIFY(resizeLeft.snapX && qAbs(resizeLeft.frame.left() - 0.2) < 1e-9);
+        const SnappedFrame resizeBottom = snappedDraggedFrame(QRectF(0.2, 0.2, 0.4, 0.3), Qt::BottomEdge, QPointF(0.0, 0.29));
+        QVERIFY(resizeBottom.snapY && qAbs(resizeBottom.frame.bottom() - 0.8) < 1e-9);
+        const SnappedFrame impossible = snappedDraggedFrame(QRectF(0.6, 0.2, 0.2, 0.2), Qt::RightEdge, QPointF(0.05, 0.0));
+        QVERIFY(!impossible.snapX);
     }
 
 private:

@@ -147,6 +147,8 @@ public:
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving
     // slideOverrides on the first and copying shown overrides to the new second slide.
     Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);
+    // Atomically replaces one slide's text and splits it at `cursorPosition` in a single save.
+    Q_INVOKABLE QString splitSlideText(const QString &key, const QString &text, int cursorPosition);
     // Drags or resizes the active region's frame on all selected slides with optional magnetic
     // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
     Q_INVOKABLE QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap = true);

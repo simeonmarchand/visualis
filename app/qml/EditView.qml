@@ -90,36 +90,6 @@ SongSessionView {
         }
     }
 
-    // Canvas keyboard interactions when not inside a text field: Return enters inline text
-    // edit, Arrow/Shift+Arrow nudges the selected box, and Esc steps back selection.
-    Keys.onPressed: event => {
-        if (stageCanvas.editingText || !view.session.loaded)
-            return
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (view.objectSelected) {
-                stageCanvas.startInlineEdit()
-                event.accepted = true
-            }
-        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
-                   || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-            if (view.objectSelected) {
-                const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
-                const dx = event.key === Qt.Key_Left ? -step : (event.key === Qt.Key_Right ? step : 0)
-                const dy = event.key === Qt.Key_Up ? -step : (event.key === Qt.Key_Down ? step : 0)
-                stageCanvas.nudge(dx, dy)
-                event.accepted = true
-            }
-        } else if (event.key === Qt.Key_Escape) {
-            if (view.objectSelected) {
-                view.objectSelected = false
-                event.accepted = true
-            } else if (view.session.selectedKeys.length > 0) {
-                view.session.clearSelection()
-                event.accepted = true
-            }
-        }
-    }
-
     BackgroundPicker {
         id: backgroundPicker
         objectName: "songBackgroundPicker"
@@ -223,6 +193,7 @@ SongSessionView {
         id: workspaceSplit
         anchors.fill: parent
         visible: view.session.loaded
+        focus: true
         orientation: Qt.Horizontal
 
         handle: VSplitHandle {
@@ -253,14 +224,18 @@ SongSessionView {
                 }
                 view.session.regionId = id
                 view.objectSelected = true
-                view.forceActiveFocus()
+                stageCanvas.forceActiveFocus()
             }
-            onRegionCleared: view.objectSelected = false
+            onRegionCleared: {
+                stageCanvas.commitInlineEdit()
+                view.objectSelected = false
+            }
         }
 
         // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
         SlideCanvas {
             id: stageCanvas
+            focus: true
             SplitView.fillWidth: true
             SplitView.minimumWidth: 380
             session: view.session
@@ -275,6 +250,7 @@ SongSessionView {
                 view.session.regionId = regionId
                 view.objectSelected = true
             }
+            onObjectCleared: view.objectSelected = false
             onSelectionCleared: {
                 view.session.clearSelection()
                 view.objectSelected = false
@@ -553,6 +529,7 @@ SongSessionView {
                                 compact: true
                                 variant: "primary"
                                 onClicked: {
+                                    stageCanvas.commitInlineEdit()
                                     view.session.clearSelection()
                                     view.objectSelected = false
                                 }
@@ -591,7 +568,10 @@ SongSessionView {
                                     regionId: view.session.regionId
                                     overridden: view.session.overriddenProperties
                                     mixed: view.session.mixedProperties
-                                    onRegionChosen: id => view.session.regionId = id
+                                    onRegionChosen: id => {
+                                        stageCanvas.commitInlineEdit()
+                                        view.session.regionId = id
+                                    }
                                     onEdited: (path, value) => view.session.setSlideProperty(path, value)
                                     onResetRequested: path => view.session.resetSlideProperty(path)
                                 }
