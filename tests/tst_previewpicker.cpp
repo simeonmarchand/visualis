@@ -1,0 +1,219 @@
+#include "library/templatelibrary.h"
+#include "output/previewlayout.h"
+#include "output/stagelayout.h"
+#include "library/library.h"
+#include "template/template.h"
+
+#include <QElapsedTimer>
+#include <QSqlQuery>
+#include <QtQml/qqmlextensionplugin.h>
+#include <QtTest>
+
+#include "operatorharness.h"
+#include "otherprogram.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+namespace {
+
+QStringList ids(const QVariantList &list, const char *key = "id")
+{
+    QStringList out;
+    for (const QVariant &v : list)
+        out << v.toMap().value(key).toString();
+    return out;
+}
+
+} // namespace
+
+// #162: the right rail's live preview shows the audience output or any stage template.
+class PreviewPickerTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+
+    void init() { QVERIFY(initHarness()); }
+
+    void cleanup() { m_engine.reset(); }
+
+    void theDefaultIsTheAudienceThenEachStageTemplate()
+    {
+        QVERIFY(preview()->shownId().isEmpty());
+        QVERIFY(preview()->regions().isEmpty());
+        QCOMPARE(ids(preview()->options(), "name"), (QStringList{"Audience", "Default"}));
+
+        QSignalSpy optionsChanged(preview(), &PreviewLayout::optionsChanged);
+        const QString band = saveStageTemplate("Band");
+        QCOMPARE(optionsChanged.count(), 1);
+        QCOMPARE(ids(preview()->options(), "name"), (QStringList{"Audience", "Default", "Band"}));
+        const QString defaultId = builtInStageTemplate().id.toString(QUuid::WithoutBraces);
+        QCOMPARE(ids(preview()->options()), (QStringList{"", defaultId, band}));
+    }
+
+    void pickingAStageTemplateShowsItsRegions()
+    {
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        QCOMPARE(preview()->shownId(), band);
+        QCOMPARE(ids(preview()->regions()), (QStringList{"now", "big"}));
+    }
+
+    void theChoiceSurvivesARestart()
+    {
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        restart();
+        QCOMPARE(preview()->shownId(), band);
+        QCOMPARE(ids(preview()->regions()), (QStringList{"now", "big"}));
+
+        preview()->choose("");
+        restart();
+        QVERIFY(preview()->shownId().isEmpty());
+    }
+
+    void deletingTheChosenTemplateShowsTheAudience()
+    {
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        QSignalSpy changed(preview(), &PreviewLayout::changed);
+        QVERIFY(templates()->remove(QUuid::fromString(band)).ok);
+        QVERIFY(changed.count() > 0);
+        QVERIFY(preview()->shownId().isEmpty());
+        QVERIFY(preview()->regions().isEmpty());
+    }
+
+    // GUI writes don't wait on another program's lock (#133): the pick shows at once and the
+    // unsaved choice is logged.
+    void aBusyLibraryDoesntHoldUpThePick()
+    {
+        const QString band = saveStageTemplate("Band");
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
+            QElapsedTimer t;
+            t.start();
+            preview()->choose(band);
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(preview()->shownId(), band);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        restart();
+        QVERIFY(preview()->shownId().isEmpty());
+    }
+
+    void aChoiceThatCantBeDrawnShowsTheAudience()
+    {
+        const QString lyrics = builtInLyricsTemplate().id.toString(QUuid::WithoutBraces);
+        for (const QString &id : {QUuid::createUuid().toString(QUuid::WithoutBraces), QStringLiteral("not an id"), lyrics}) {
+            preview()->choose(saveStageTemplate("Band"));
+            preview()->choose(id);
+            QVERIFY2(preview()->shownId().isEmpty(), qPrintable(id));
+            QVERIFY(preview()->regions().isEmpty());
+        }
+    }
+
+    // The rail draws the pick through StageView, the stage output's own component, from what's
+    // live; picking changes nothing live, nor the stage output's template.
+    void theRailDrawsThePickedTemplateFromWhatIsLive()
+    {
+        const QString band = saveStageTemplate("Band");
+        QQuickWindow *window = liveOperatorWindow();
+        QTRY_VERIFY(m_live->hasSlide());
+        const QString itemBefore = m_live->itemIdString();
+        const QString stageBefore = stageLayout()->templateId();
+        QQuickItem *audience = item(window, "audiencePreview");
+        QQuickItem *stage = item(window, "stagePreviewLoader");
+        QVERIFY(audience->isVisible());
+        QVERIFY(!stage->property("active").toBool());
+
+        pick(window, "Band");
+        QCOMPARE(preview()->shownId(), band);
+        QTRY_VERIFY(stage->isVisible());
+        QVERIFY(!audience->isVisible());
+        QQuickItem *now = nullptr;
+        QTRY_VERIFY((now = findItem(stage, "stageText_now")));
+        QCOMPARE(now->property("text").toString(), QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+        QVERIFY(!findItem(stage, "stageText_current"));   // Default's regions aren't drawn
+
+        QCOMPARE(m_live->itemIdString(), itemBefore);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(stageLayout()->templateId(), stageBefore);
+
+        // The keys still drive the slides, and the preview follows.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTRY_COMPARE(now->property("text").toString(), QStringLiteral("I once was lost but now am found\nWas blind but now I see"));
+
+        pick(window, "Audience");
+        QVERIFY(preview()->shownId().isEmpty());
+        QTRY_VERIFY(audience->isVisible());
+        QTRY_VERIFY(!stage->property("active").toBool());
+    }
+
+private:
+    // Picks `name` in the rail's picker as a click on it would.
+    void pick(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *picker = item(window, "previewModeToggle");
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(picker, "find", Q_RETURN_ARG(int, index), Q_ARG(QString, name)));
+        QVERIFY2(index >= 0, qPrintable(name));
+        picker->setProperty("currentIndex", index);
+        QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, index)));
+        QCOMPARE(picker->property("currentText").toString(), name);
+    }
+
+    StageLayout *stageLayout() const
+    {
+        return m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+    }
+
+    // A new session on the same library, as after quitting and starting again.
+    void restart()
+    {
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        if (!m_songs->openLibrary(m_dir.filePath(QString::number(m_libraries))))
+            qFatal("the library didn't reopen");
+    }
+
+    PreviewLayout *preview() const
+    {
+        return m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout");
+    }
+
+    TemplateLibrary *templates() const
+    {
+        return m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+    }
+
+    // A stage template in the test's library: the current slide on top, the next large in the lower right.
+    QString saveStageTemplate(const QString &name)
+    {
+        Template t;
+        t.name = name;
+        t.kind = TemplateKind::Stage;
+        RegionStyle big;
+        big.frame = QRectF(0.5, 0.5, 0.4, 0.4);
+        TextRegion next{"big", "Next", big, {}};
+        next.source = RegionSource::NextSlide;
+        TextRegion now{"now", "Now", RegionStyle{}, {}};
+        now.style.frame = QRectF(0.05, 0.05, 0.9, 0.4);
+        now.source = RegionSource::CurrentSlide;
+        t.regions << now << next;
+        const TemplateStore::Result r = templates()->save(t);
+        if (!r.ok)
+            qFatal("%s", qPrintable(r.error));
+        return t.id.toString(QUuid::WithoutBraces);
+    }
+};
+
+QTEST_MAIN(PreviewPickerTest)
+#include "tst_previewpicker.moc"

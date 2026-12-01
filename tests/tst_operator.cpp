@@ -3041,8 +3041,8 @@ private slots:
         QVERIFY(SongLibrary::importReport(s).startsWith("The import was stopped before its files were counted.\n"));
     }
 
-    // #145: the live output preview switches between Audience and Stage, shows an empty
-    // state when nothing is on-air, and never steals keyboard focus from Show Mode.
+    // #145, #162: the live output preview switches between Audience and a stage template, shows
+    // an empty state when nothing is on-air, and never steals keyboard focus from Show Mode.
     void livePreviewSwitchesBetweenAudienceAndStage()
     {
         QQuickWindow *window = loadOperatorWindow();
@@ -3067,30 +3067,30 @@ private slots:
         QTRY_VERIFY(!clearOverlay->isVisible());
         QTRY_VERIFY(liveBadge->isVisible());
 
-        // Clicking the Stage half of the segmented control activates StageDisplay.
-        const QPoint stagePt = toggle->mapToScene(QPointF(toggle->width() * 0.75, toggle->height() / 2)).toPoint();
-        QTest::mouseClick(window, Qt::LeftButton, {}, stagePt);
-        QTRY_COMPARE(toggle->property("currentIndex").toInt(), 1);
+        // Picking the Default stage template activates the stage view.
+        toggle->setProperty("currentIndex", 1);
+        QVERIFY(QMetaObject::invokeMethod(toggle, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(toggle->property("currentText").toString(), QStringLiteral("Default"));
         QTRY_VERIFY(!audiencePreview->isVisible());
         QTRY_VERIFY(stageLoader->isVisible());
         QTRY_VERIFY(stageLoader->property("active").toBool());
         QTRY_VERIFY(findItem(stageLoader, "stageText_current") != nullptr);
 
-        // Keys still drive slides after clicking the toggle (segmentFocusPolicy: Qt.NoFocus).
+        // Keys still drive slides after picking (focusPolicy: Qt.NoFocus).
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
 
-        // Collapsing the right rail deactivates StageDisplay so its clock timer stops while hidden.
+        // Collapsing the right rail deactivates the stage view so its clock timer stops while hidden.
         QQuickItem *toggleRail = item(window, "toggleRightRail");
         click(window, toggleRail);
         QTRY_VERIFY(!stageLoader->property("active").toBool());
         click(window, toggleRail);
         QTRY_VERIFY(stageLoader->property("active").toBool());
 
-        // Switching back to Audience restores the Audience preview and deactivates StageDisplay.
-        const QPoint audiencePt = toggle->mapToScene(QPointF(toggle->width() * 0.25, toggle->height() / 2)).toPoint();
-        QTest::mouseClick(window, Qt::LeftButton, {}, audiencePt);
-        QTRY_COMPARE(toggle->property("currentIndex").toInt(), 0);
+        // Switching back to Audience restores the Audience preview and deactivates the stage view.
+        toggle->setProperty("currentIndex", 0);
+        QVERIFY(QMetaObject::invokeMethod(toggle, "activated", Q_ARG(int, 0)));
+        QTRY_COMPARE(toggle->property("currentText").toString(), QStringLiteral("Audience"));
         QTRY_VERIFY(audiencePreview->isVisible());
         QTRY_VERIFY(!stageLoader->property("active").toBool());
     }

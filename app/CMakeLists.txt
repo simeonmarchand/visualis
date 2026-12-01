@@ -27,6 +27,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
         qml/components/VColorSwatch.qml
+        qml/components/VComboBox.qml
         qml/Main.qml
         qml/OutputWindow.qml
         qml/AudienceLyrics.qml
@@ -72,6 +73,7 @@ qt_add_qml_module(visualis_ui
         output/outputcontroller.h output/outputcontroller.cpp
         output/platformdisplay.h
         output/latencyprobe.h output/latencyprobe.cpp
+        output/previewlayout.h output/previewlayout.cpp
         output/stagelayout.h output/stagelayout.cpp
         video/videoengine.h video/videoengine.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
