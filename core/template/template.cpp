@@ -11,8 +11,8 @@ namespace {
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
 
-// What StageView draws from LiveState. Notes and the message line aren't in LiveState yet
-// (plan 3.3), so a region showing them draws nothing for now, like an unknown source.
+// What StageView draws from LiveState. The message line isn't in LiveState yet
+// (plan 3.3), so a region showing it draws nothing for now, like an unknown source.
 bool stageDraws(RegionSource source)
 {
     switch (source) {
@@ -21,8 +21,8 @@ bool stageDraws(RegionSource source)
     case RegionSource::ItemTitle:
     case RegionSource::GroupName:
     case RegionSource::Clock:
-        return true;
     case RegionSource::Notes:
+        return true;
     case RegionSource::Message:
     case RegionSource::Unknown:
         break;
@@ -34,12 +34,28 @@ bool stageDraws(RegionSource source)
 
 int RegionStyle::horizontalAlignment() const
 {
-    return hAlign == HAlign::Left ? Qt::AlignLeft : hAlign == HAlign::Right ? Qt::AlignRight : Qt::AlignHCenter;
+    switch (hAlign) {
+    case HAlign::Left:    return Qt::AlignLeft;
+    case HAlign::Center:  return Qt::AlignHCenter;
+    case HAlign::Right:   return Qt::AlignRight;
+    case HAlign::Justify: return Qt::AlignJustify;
+    }
+    return Qt::AlignHCenter;
 }
 
 int RegionStyle::verticalAlignment() const
 {
     return vAlign == VAlign::Top ? Qt::AlignTop : vAlign == VAlign::Bottom ? Qt::AlignBottom : Qt::AlignVCenter;
+}
+
+int RegionStyle::fontCapitalization() const
+{
+    switch (capitalization) {
+    case Capitalization::None:      return 0;   // QFont::MixedCase
+    case Capitalization::AllCaps:   return 1;   // QFont::AllUppercase
+    case Capitalization::TitleCase: return 4;   // QFont::Capitalize
+    }
+    return 0;
 }
 
 const TextRegion *Template::region(const QString &id) const

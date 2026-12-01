@@ -201,6 +201,71 @@ private slots:
         snapshot(w, "audience-template");
     }
 
+    // #180: Extended typography (B/I/U/S, capitalization, letterSpacing, Justify, opacity) and BoxFill render.
+    void extendedTypographyAndBoxFillRenderOnAudience()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(oneSlide("All caps italic"), [](Template &t) {
+            RegionStyle &s = t.regions[0].style;
+            s.italic = true;
+            s.underline = true;
+            s.strikeout = true;
+            s.capitalization = Capitalization::AllCaps;
+            s.letterSpacing = 0.1;
+            s.hAlign = HAlign::Justify;
+            s.opacity = 0.75;
+            s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "All caps italic");
+        QQuickItem *text = visibleLyrics(w);
+        const QFont font = text->property("font").value<QFont>();
+        QVERIFY(font.italic());
+        QVERIFY(font.underline());
+        QVERIFY(font.strikeOut());
+        QCOMPARE(font.capitalization(), QFont::AllUppercase);
+        QVERIFY(font.letterSpacing() > 0.0);
+        QCOMPARE(text->property("horizontalAlignment").toInt(), int(Qt::AlignJustify));
+        QCOMPARE(text->opacity(), 0.75);
+
+        const QString fillName = text->objectName() + QStringLiteral("Fill");
+        QQuickItem *fillRect = findItem(w, qPrintable(fillName));
+        QVERIFY(fillRect && fillRect->isVisible());
+        QCOMPARE(fillRect->property("color").value<QColor>(), QColor("#223344"));
+        QVERIFY(qAbs(fillRect->opacity() - (0.75 * 0.8)) < 1e-4);
+        QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
+    }
+
+    // #180: Stage display templates with a Notes region render LiveState.currentNotes.
+    void stageDisplayRendersSlideNotes()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Notes stage";
+        t.kind = TemplateKind::Stage;
+        RegionStyle notesStyle;
+        notesStyle.frame = QRectF(0.05, 0.75, 0.9, 0.2);
+        TextRegion notesReg{"notes", "Notes", notesStyle, {}};
+        notesReg.source = RegionSource::Notes;
+        t.regions << notesReg;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        QVERIFY(stageLayout()->problem().isEmpty());
+
+        QQuickWindow *stage = output("stage");
+        Song s = sample();
+        s.groups[1].fitSlideOverrides();
+        s.groups[1].slideOverrides[0]["notes"] = QStringLiteral("Acoustic solo on bridge");
+        m_live->show(libraryItem(s), 1);
+        QTRY_COMPARE(m_live->currentNotes(), QStringLiteral("Acoustic solo on bridge"));
+        QTRY_COMPARE(text(stage, "stageText_notes"), QStringLiteral("Acoustic solo on bridge"));
+
+        m_live->next();
+        QTRY_COMPARE(m_live->currentNotes(), QString());
+        QTRY_COMPARE(text(stage, "stageText_notes"), QString());
+    }
+
     void theFadeTransitionCrossfades()
     {
         QQuickWindow *w = output("audience");

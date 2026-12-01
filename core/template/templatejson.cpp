@@ -136,8 +136,9 @@ private:
     QStringList *m_warnings;
 };
 
-const QStringList kHAligns = {"left", "center", "right"};
+const QStringList kHAligns = {"left", "center", "right", "justify"};
 const QStringList kVAligns = {"top", "center", "bottom"};
+const QStringList kCapitalizations = {"none", "all_caps", "title_case"};
 const QStringList kTransitionKinds = {"cut", "fade"};
 
 // `known` laid over `kept`, recursing into objects both have, so unknown keys at any depth
@@ -186,6 +187,12 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"maxSize", s.maxSize},
         {"minSize", s.minSize},
         {"weight", s.weight},
+        {"italic", s.italic},
+        {"underline", s.underline},
+        {"strikeout", s.strikeout},
+        {"capitalization", kCapitalizations.value(int(s.capitalization))},
+        {"letterSpacing", s.letterSpacing},
+        {"opacity", s.opacity},
         {"color", s.color},
         {"align", kHAligns.value(int(s.hAlign))},
         {"verticalAlign", kVAligns.value(int(s.vAlign))},
@@ -193,6 +200,8 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"shadow", QJsonObject{{"enabled", s.shadow.enabled}, {"color", s.shadow.color}, {"opacity", s.shadow.opacity},
                                {"blur", s.shadow.blur}, {"offset", s.shadow.offset}}},
         {"outline", QJsonObject{{"color", s.outline.color}, {"width", s.outline.width}}},
+        {"fill", QJsonObject{{"enabled", s.fill.enabled}, {"color", s.fill.color}, {"opacity", s.fill.opacity},
+                             {"radius", s.fill.radius}, {"padding", s.fill.padding}}},
     };
 }
 
@@ -215,6 +224,12 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     r.number("maxSize", 0, 1, s.maxSize, true);
     r.number("minSize", 0, 1, s.minSize, true);
     r.integer("weight", 1, 1000, s.weight);
+    r.boolean("italic", s.italic);
+    r.boolean("underline", s.underline);
+    r.boolean("strikeout", s.strikeout);
+    r.choice("capitalization", kCapitalizations, s.capitalization);
+    r.number("letterSpacing", -0.2, 0.5, s.letterSpacing);
+    r.number("opacity", 0, 1, s.opacity);
     r.color("color", s.color);
     r.choice("align", kHAligns, s.hAlign);
     r.choice("verticalAlign", kVAligns, s.vAlign);
@@ -232,6 +247,14 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
         Reader orr(ol, r.where("outline"), warnings);
         orr.color("color", s.outline.color);
         orr.number("width", 0, 0.1, s.outline.width);
+    }
+    if (const QJsonObject fl = r.object("fill"); !fl.isEmpty()) {
+        Reader flr(fl, r.where("fill"), warnings);
+        flr.boolean("enabled", s.fill.enabled);
+        flr.color("color", s.fill.color);
+        flr.number("opacity", 0, 1, s.fill.opacity);
+        flr.number("radius", 0, 0.25, s.fill.radius);
+        flr.number("padding", 0, 0.2, s.fill.padding);
     }
     return s;
 }

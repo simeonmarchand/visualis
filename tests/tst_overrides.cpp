@@ -220,6 +220,89 @@ private slots:
         overrides::resetProperty(song.groups[0].slideOverrides[1], "main", "color");
         QCOMPARE(style(1).color, QStringLiteral("#00ff00"));       // reset: the template's again
     }
+
+    // #180: Extended typography & box fill paths work through overrides::setProperty/resetProperty.
+    void extendedTypographyAndBoxFillOverrides()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "italic", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "underline", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "strikeout", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "capitalization", "all_caps"), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "align", "justify"), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "letterSpacing", 0.15), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "opacity", 0.7), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "fill.enabled", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "fill.color", "#112233"), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "fill.opacity", 0.8), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "fill.radius", 0.05), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "fill.padding", 0.03), QString());
+
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "italic", "yes").isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "capitalization", "loud").isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "letterSpacing", 1.5).isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "opacity", 1.5).isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "fill.radius", 0.5).isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "fill.padding", 0.5).isEmpty());
+        QCOMPARE(o, valid);
+
+        const RegionStyle styled = *effectiveStyle(builtInLyricsTemplate(), "main", o);
+        QVERIFY(styled.italic && styled.underline && styled.strikeout);
+        QCOMPARE(styled.capitalization, Capitalization::AllCaps);
+        QCOMPARE(styled.hAlign, HAlign::Justify);
+        QCOMPARE(styled.letterSpacing, 0.15);
+        QCOMPARE(styled.opacity, 0.7);
+        QVERIFY(styled.fill.enabled);
+        QCOMPARE(styled.fill.color, QStringLiteral("#112233"));
+        QCOMPARE(styled.fill.opacity, 0.8);
+        QCOMPARE(styled.fill.radius, 0.05);
+        QCOMPARE(styled.fill.padding, 0.03);
+
+        overrides::resetAll(o);
+        QCOMPARE(o, QJsonObject());
+    }
+
+    // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
+    void slideEnabledAndNotesMetadata()
+    {
+        QJsonObject o;
+        QVERIFY(overrides::slideEnabled(o));
+        QCOMPARE(overrides::slideNotes(o), QString());
+
+        overrides::setSlideEnabled(o, false);
+        QVERIFY(!overrides::slideEnabled(o));
+        QCOMPARE(o.value("enabled").toBool(), false);
+        QCOMPARE(overrides::propertyCount(o), 0);   // metadata isn't template style
+
+        QCOMPARE(overrides::setSlideNotes(o, QStringLiteral("Cue acoustic guitar")), QString());
+        QCOMPARE(overrides::slideNotes(o), QStringLiteral("Cue acoustic guitar"));
+        QCOMPARE(overrides::propertyCount(o), 0);
+
+        // Over-limit notes are refused without changing existing notes.
+        QVERIFY(!overrides::setSlideNotes(o, QString(overrides::kMaxNotesLength + 1, 'a')).isEmpty());
+        QCOMPARE(overrides::slideNotes(o), QStringLiteral("Cue acoustic guitar"));
+
+        // Style reset keeps enabled, notes, background, and unknown keys intact.
+        const QUuid bg = QUuid::createUuid();
+        overrides::setBackground(o, bg);
+        overrides::setProperty(o, "main", "color", "#ffcc00");
+        overrides::resetAll(o);
+        QVERIFY(!overrides::slideEnabled(o));
+        QCOMPARE(overrides::slideNotes(o), QStringLiteral("Cue acoustic guitar"));
+        QCOMPARE(overrideBackgroundId(o), bg);
+        QVERIFY(!o.contains("regions"));
+
+        // Restoring defaults omits the keys so clean slides stay {}.
+        overrides::setSlideEnabled(o, true);
+        QCOMPARE(overrides::setSlideNotes(o, QString()), QString());
+        overrides::setBackground(o, QUuid());
+        QCOMPARE(o, QJsonObject());
+
+        // Malformed stored metadata fails soft.
+        QVERIFY(overrides::slideEnabled(parse("{'enabled': 'false'}")));
+        QCOMPARE(overrides::slideNotes(parse("{'notes': 42}")), QString());
+    }
 };
 
 QTEST_MAIN(OverridesTest)

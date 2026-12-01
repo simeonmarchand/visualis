@@ -82,6 +82,8 @@ struct LiveSlide {
     SongSlide slide;
     std::optional<Content> content;              // none: it leaves the text alone (a media item)
     std::optional<SlideBackground> background;   // none: it leaves the background alone
+    QString notes;                               // per-slide stage display notes (#180)
+    bool enabled = true;                         // false only when includeDisabled is true (#180)
 
     bool operator==(const LiveSlide &) const = default;
 };
@@ -115,11 +117,14 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted)
 
 // `song` is the item's song from the library, for song items; without it a song item has
 // no slides. `templates` must include the built-ins (templateSet()).
-// Each slide's background (#99), resolved here so LiveState only applies it: the item's
-// override, else its group's default, else the song's, else none, with the template's
-// background transition. A media item's comes from its template choice, else the built-in.
+// Each slide's background (#99, #180), resolved here so LiveState only applies it: the item's
+// override, else the slide's override, else its group's default, else the song's, else none,
+// with the template's background transition. A media item's comes from its template choice,
+// else the built-in. Disabled slides are skipped during live playback.
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates);
-// A song taken live from the library, not from a service.
-LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates);
+// A song taken live from the library, not from a service. Pass `includeDisabled = true` for
+// Edit mode previews so disabled slides remain visible to re-enable.
+LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
+                  bool includeDisabled = false);
 
 } // namespace visualis

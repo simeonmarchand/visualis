@@ -26,15 +26,22 @@
 //  - "template": another template for a service item. On a slide it's ignored.
 //  - "transition": the text's transition (#96), on a slide or an item, keys as in the
 //    template's transitions.content. Either key alone applies; the editor sets both.
-//  - "background": a service item's background, a media asset id (#99). It wins over the
-//    song's and its groups' defaults on every slide of the item. On a slide it's ignored.
+//  - "background": a media asset id (#99, #180). On a service item it wins over every
+//    slide's, group's, and song's background. On a slide it wins over the group's and
+//    song's defaults.
+//  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
+//    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
+//  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
+//    Fed to Stage Display templates with a RegionSource::Notes region.
 // Layers apply in order, later winning: the item's overrides, then the slide's. liveItem()
 // (live/liveitem.h) is the only reader, and this is the only code that edits them.
 //
 // Each function edits one override. With several slides selected, the caller loops.
 namespace visualis::overrides {
 
-// Every region property's path, sorted: "align", "color", "frame.h", ... "weight".
+constexpr int kMaxNotesLength = 2000;
+
+// Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
 const QStringList &regionProperties();
 // The value at `path` in a region's JSON (an override's, or regionStyleToJson's), or undefined.
 QJsonValue propertyValue(const QJsonObject &region, const QString &path);
@@ -58,8 +65,17 @@ void resetAll(QJsonObject &overrides);
 
 // A service item's template; a null id removes the choice.
 void setTemplate(QJsonObject &overrides, const QUuid &templateId);
-// A service item's background (a media asset); a null id removes it, so the defaults show.
+// A service item's or slide's background (a media asset); a null id removes it, so the defaults show.
 void setBackground(QJsonObject &overrides, const QUuid &assetId);
+
+// Whether a slide is enabled for live playback (#180; default true, omitted when true).
+bool slideEnabled(const QJsonObject &overrides);
+void setSlideEnabled(QJsonObject &overrides, bool enabled);
+
+// Per-slide stage notes (#180; omitted when empty). Returns an error string without
+// mutating `overrides` when `notes` exceeds kMaxNotesLength.
+QString slideNotes(const QJsonObject &overrides);
+QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either
 // alone). Empty when set; otherwise why not (a kind this version doesn't know, a length out of

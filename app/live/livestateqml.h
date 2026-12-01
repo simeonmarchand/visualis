@@ -3,9 +3,15 @@
 #include "library/medialibrary.h"
 #include "live/livestate.h"
 
+#include <QFont>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QtQml/qqmlregistration.h>
+
+// Verify RegionStyle::fontCapitalization() matches QFont::Capitalization without linking QtGui in core/.
+static_assert(int(QFont::MixedCase) == 0);
+static_assert(int(QFont::AllUppercase) == 1);
+static_assert(int(QFont::Capitalize) == 4);
 
 // Makes core's LiveState the `LiveState` singleton in QML: the one state the operator
 // window changes and every output renders (plan 5.2). Backgrounds are checked against the
@@ -64,6 +70,13 @@ struct TextOutlineForeign
     Q_GADGET
     QML_FOREIGN(visualis::Outline)
     QML_VALUE_TYPE(textOutline)
+};
+
+struct BoxFillForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::BoxFill)
+    QML_VALUE_TYPE(boxFill)
 };
 
 struct LayerTransitionForeign
