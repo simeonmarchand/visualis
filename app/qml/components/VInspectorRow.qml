@@ -29,7 +29,7 @@ RowLayout {
         font.italic: root.mixed
         color: root.overridden ? Theme.cued : Theme.textSecondary
         elide: Text.ElideRight
-        Layout.preferredWidth: root.labelWidth
+        Layout.preferredWidth: root.mixed ? Math.max(root.labelWidth, implicitWidth) : root.labelWidth
         Layout.alignment: Qt.AlignVCenter
     }
 

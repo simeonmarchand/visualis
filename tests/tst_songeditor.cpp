@@ -1097,6 +1097,89 @@ private slots:
             QCOMPARE(g.slideOverrides.size(), g.slides.size());
     }
 
+    // #179: Copy/Paste Style transfers region overrides cleanly across slides (and songs),
+    // alignSelectedFrame aligns within safe area / center, and resetSlideFrame clears only frame.*.
+    void copyPasteStyleAndAlignSelectedFrame()
+    {
+        QVERIFY(!m_editor->hasCopiedStyle());
+        QVERIFY(!m_editor->pasteSlideStyle());
+
+        // Style slide 1 (Verse 1) with color, weight, and a smaller custom box.
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->setSlideProperty("weight", 800);
+        m_editor->dragSlideFrame(QRectF(0.2, 0.25, 0.4, 0.3),
+                                 int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge), 0, 0, false);
+
+        // Quick-align left, centerH, right, top, centerV, bottom.
+        m_editor->alignSelectedFrame("left");
+        QVERIFY(qAbs(previewStyle(1).frame.x() - m_editor->safeAreaX()) < 1e-4);
+        m_editor->alignSelectedFrame("centerH");
+        QVERIFY(qAbs(previewStyle(1).frame.center().x() - 0.5) < 1e-4);
+        m_editor->alignSelectedFrame("right");
+        QVERIFY(qAbs(previewStyle(1).frame.right() - (1.0 - m_editor->safeAreaX())) < 1e-4);
+        m_editor->alignSelectedFrame("top");
+        QVERIFY(qAbs(previewStyle(1).frame.y() - m_editor->safeAreaY()) < 1e-4);
+        m_editor->alignSelectedFrame("centerV");
+        QVERIFY(qAbs(previewStyle(1).frame.center().y() - 0.5) < 1e-4);
+        m_editor->alignSelectedFrame("bottom");
+        QVERIFY(qAbs(previewStyle(1).frame.bottom() - (1.0 - m_editor->safeAreaY())) < 1e-4);
+        m_editor->alignSelectedFrame("centerH");
+
+        // Copy style from slide 1 and paste onto slide 2 (Chorus, which had align = left).
+        QVERIFY(m_editor->copySlideStyle());
+        QVERIFY(m_editor->hasCopiedStyle());
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("align", "left");
+        QVERIFY(m_editor->pasteSlideStyle());
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(2).weight, 800);
+        QCOMPARE(previewStyle(2).hAlign, HAlign::Center);   // replaced by slide 1's template default
+        QVERIFY(qAbs(previewStyle(2).frame.center().x() - 0.5) < 1e-4);
+
+        // resetSlideFrame clears frame.* while keeping color & weight intact.
+        m_editor->resetSlideFrame();
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(2).weight, 800);
+        QCOMPARE(previewStyle(2).frame, builtInLyricsTemplate().regions[0].style.frame);
+        QVERIFY(m_editor->flush());
+
+        // Copying from an unstyled slide (slide 0) and pasting onto slide 2 clears slide 2's style.
+        m_editor->selectSlide(slideKey(0), false);
+        QVERIFY(m_editor->copySlideStyle());
+        m_editor->selectSlide(slideKey(2), false);
+        QVERIFY(m_editor->pasteSlideStyle());
+        QVERIFY(m_editor->overriddenProperties().isEmpty());
+        QVERIFY(m_editor->flush());
+
+        // Atomic Fixed scaling & raising/lowering text size never produces warnings or flips mode.
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideFixedScaling(true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).minSize, previewStyle(1).maxSize);
+        m_editor->setSlideTextSize(0.10, true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).maxSize, 0.10);
+        QCOMPARE(previewStyle(1).minSize, 0.10);
+        m_editor->setSlideTextSize(0.06, true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).maxSize, 0.06);
+        QCOMPARE(previewStyle(1).minSize, 0.06);
+        m_editor->setSlideFixedScaling(false);
+        QVERIFY(previewStyle(1).minSize < previewStyle(1).maxSize);
+
+        // Explicit key copySlideStyle(key) copies from that key even during multi-select,
+        // and no-op pasteSlideStyle() returns true even if an earlier warning was present.
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->selectSlide(slideKey(1), true);
+        QVERIFY(m_editor->copySlideStyle(slideKey(1)));
+        m_editor->setSlideProperty("color", "invalid-color");   // sets m_warnings
+        QVERIFY(!m_editor->warnings().isEmpty());
+        m_editor->selectSlide(slideKey(1), false);
+        QVERIFY(m_editor->pasteSlideStyle());   // no-op paste succeeds despite prior m_warnings
+        QVERIFY(m_editor->flush());
+    }
+
     // #177: Edit mode takes the full window width (hiding Show's sidebar and right rail) for
     // its 3-pane workspace: grouped slide strip + objects panel, center stage preview, and
     // right inspector with a quick Show button.
@@ -1317,6 +1400,84 @@ private slots:
         const QPoint gridPt = gridToggle->mapToScene(QPointF(gridToggle->width() / 2, gridToggle->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, gridPt);
         QTRY_VERIFY(gridOverlay->isVisible());
+    }
+
+    // #179: Right Inspector switches tabs automatically between [Song | Slide] and [Box | Text],
+    // aligns boxes in reference pixels, and transfers overrides via Copy/Paste Style.
+    void editModeInspectorTabsBoxAlignAndCopyPasteStyle()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QVERIFY(editView && windowEditor);
+
+        QQuickItem *inspector = findItem(editView, "editInspector");
+        QQuickItem *tabs = findItem(inspector, "inspectorTabs");
+        QQuickItem *songTab = findItem(inspector, "songInspectorTab");
+        QQuickItem *slideTab = findItem(inspector, "slideStyle");
+        QQuickItem *boxTab = findItem(inspector, "boxInspectorTab");
+        QQuickItem *textTab = findItem(inspector, "textInspectorTab");
+        QVERIFY(inspector && tabs && songTab && slideTab && boxTab && textTab);
+
+        // Initial state (no slide selected): Context A shows Song tab.
+        QVERIFY(songTab->isVisible());
+        QVERIFY(!slideTab->isVisible() && !boxTab->isVisible() && !textTab->isVisible());
+
+        // Selecting a slide in SlideStrip switches Context A to the Slide tab.
+        QQuickItem *tile1 = findItem(editView, "previewTile1");
+        QVERIFY(tile1);
+        const QPoint tile1Pt = tile1->mapToScene(QPointF(tile1->width() / 2, tile1->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, tile1Pt);
+        QTRY_VERIFY(slideTab->isVisible());
+        QVERIFY(!songTab->isVisible());
+
+        // Clicking the text box on the canvas switches to Context B ([Box | Text], Text active).
+        QQuickItem *regionBox = findItem(editView, "canvasRegionBox");
+        QVERIFY(regionBox);
+        const QPoint boxPt = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, boxPt);
+        QTRY_VERIFY(textTab->isVisible());
+        QVERIFY(!slideTab->isVisible() && !boxTab->isVisible());
+
+        // Switch to Box tab (segment 0 of inspectorTabs) and use Quick Align + Reset Box.
+        QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0));
+        QTRY_VERIFY(boxTab->isVisible());
+        windowEditor->dragSlideFrame(QRectF(0.25, 0.25, 0.4, 0.3),
+                                     int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge), 0, 0, false);
+        QQuickItem *alignLeft = findItem(boxTab, "alignBox_left");
+        QQuickItem *alignCenterH = findItem(boxTab, "alignBox_centerH");
+        QVERIFY(alignLeft && alignCenterH);
+        const QPoint leftPt = alignLeft->mapToScene(QPointF(alignLeft->width() / 2, alignLeft->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, leftPt);
+        QTRY_VERIFY(qAbs(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() - windowEditor->safeAreaX()) < 1e-4);
+        const QPoint centerPt = alignCenterH->mapToScene(QPointF(alignCenterH->width() / 2, alignCenterH->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, centerPt);
+        QTRY_VERIFY(qAbs(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() - 0.3) < 1e-4);
+
+        // Stepping box width to its exact upper bound (`to`) stays within [0, 1] with zero warnings.
+        QQuickItem *widthStepper = findItem(boxTab, "boxStepper_w");
+        QVERIFY(widthStepper);
+        const double maxW = widthStepper->property("to").toDouble();
+        QMetaObject::invokeMethod(widthStepper, "valueEdited", Q_ARG(double, maxW));
+        QVERIFY2(windowEditor->warnings().isEmpty(), qPrintable(windowEditor->warnings().join(' ')));
+
+        // Switch back to Text tab, override color, click Copy Style, pick slide 2, click Paste Style.
+        QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1));
+        QTRY_VERIFY(textTab->isVisible());
+        windowEditor->setSlideProperty("color", "#ffcc00");
+        QQuickItem *copyBtn = findItem(textTab, "copyStyleButton");
+        QQuickItem *pasteBtn = findItem(textTab, "pasteStyleButton");
+        QVERIFY(copyBtn && pasteBtn && !pasteBtn->isEnabled());
+        const QPoint copyPt = copyBtn->mapToScene(QPointF(copyBtn->width() / 2, copyBtn->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, copyPt);
+        QTRY_VERIFY(windowEditor->hasCopiedStyle());
+        QTRY_VERIFY(pasteBtn->isEnabled());
+
+        const QString slide2Key = windowEditor->previewSlides()[2].toMap()["key"].toString();
+        windowEditor->selectSlide(slide2Key, false);
+        const QPoint pastePt = pasteBtn->mapToScene(QPointF(pasteBtn->width() / 2, pasteBtn->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, pastePt);
+        QTRY_COMPARE(windowEditor->slideStyle()["color"].toString(), QStringLiteral("#ffcc00"));
     }
 
 private:
