@@ -143,7 +143,7 @@ public:
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
     // Takes item `index` of the open service live at `slide` (-1: its last slide), making
-    // the open service the live one (#163). Returns false without changing what's live when
+    // the open service the live one (#163) with its items as shown. Returns false without changing what's live when
     // the item has no slides or `slide` is out of range.
     Q_INVOKABLE bool goLive(int index, int slide = 0);
     // Refreshes LiveState's running service from the library without changing which service

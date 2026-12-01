@@ -3,8 +3,11 @@
 #include "library/medialibrary.h"
 #include "library/songeditor.h"
 #include "live/recovery.h"
+#include "otherprogram.h"
 
 #include <QImage>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -80,6 +83,30 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
         click(window, serviceTile(window, 4, 1));   // past the Offering header
         QCOMPARE(m_live->itemIndex(), 4);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
+    // Reopened, the grid shows the new item, and its tile takes exactly that item live (#176).
+    void anItemChangedOutsideGoesLiveAsShown()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        const QString replaced = itemField(1, "id");
+        const QString added = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        writeOutside("INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, "
+                     "custom_sequence, body, service_position, pco_item_id, overrides, import_snapshot, pco_removed) "
+                     "SELECT ?, service_id, position, kind, 'Song 4', ?, '', custom_sequence, body, service_position, "
+                     "pco_item_id, overrides, import_snapshot, pco_removed FROM service_item WHERE id = ?",
+                     {added, itemField(4, "songId"), replaced});
+        writeOutside("DELETE FROM service_item WHERE id = ?", {replaced});
+        reopen();
+        QCOMPARE(itemField(1, "id"), added);
+
+        click(window, serviceTile(window, 1, 1));
+        QCOMPARE(m_live->itemIdString(), added);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
@@ -539,6 +566,32 @@ private slots:
     }
 
 private:
+    QString itemField(int index, const char *field) const
+    {
+        return m_services->items().value(index).toMap().value(field).toString();
+    }
+
+    // Runs `sql` on a second connection to the library, as another program writing to it
+    // would: the app hears nothing about it.
+    void writeOutside(const QString &sql, const QVariantList &values)
+    {
+        OtherProgram other(m_songs->library()->folder());
+        QSqlQuery q(other.database());
+        q.prepare(sql);
+        for (const QVariant &v : values)
+            q.addBindValue(v);
+        if (!q.exec() || q.numRowsAffected() < 1)
+            qFatal("the outside write failed: %s", qPrintable(q.lastError().text()));
+    }
+
+    // The operator browses to another service and back to the open one, which reloads it.
+    void reopen()
+    {
+        const QString id = m_services->openId();
+        if (!m_services->createService("Elsewhere") || !m_services->openService(id))
+            qFatal("couldn't reopen the service");
+    }
+
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");

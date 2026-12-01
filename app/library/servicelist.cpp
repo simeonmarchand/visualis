@@ -732,8 +732,8 @@ bool ServiceList::goLive(int index, int slide)
 {
     if (!m_open || !m_live)
         return false;
-    if (m_live->serviceId() == m_open->id)
-        return m_live->goToItem(index, slide);
+    // Always the items as shown, even when this service is already live: another program
+    // may have changed it since LiveState last took its items (#176).
     return m_live->goToServiceItem(m_open->id, m_liveItems, m_open->defaultBackground, index, slide);
 }
 
