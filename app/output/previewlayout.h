@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -31,9 +32,13 @@ class PreviewLayout : public QObject
 public:
     explicit PreviewLayout(SongLibrary *songs, QObject *parent = nullptr);
     static PreviewLayout *create(QQmlEngine *qml, QJSEngine *);
+    ~PreviewLayout() override;
 
-    // Shows `id` ("" for the audience) and saves it without waiting on the library's lock.
+    // Shows `id` ("" for the audience) and saves it without waiting on the library's lock: a
+    // busy library is tried again until it saves, another library opens, or the app quits.
     Q_INVOKABLE void choose(const QString &id);
+    // At quit: saves a pick still waiting, waiting out another program's lock, or logs why not.
+    void finish();
 
     QVariantList options() const { return m_options; }
     QString shownId() const { return m_drawn.id.isNull() ? QString() : m_drawn.id.toString(QUuid::WithoutBraces); }
@@ -47,10 +52,15 @@ private:
     void listOptions();
     void readChoice();
     void refresh();
+    void save();                    // the pending choice, now; a busy library is tried again
+    void dropPending(const QString &why);
 
     QPointer<SongLibrary> m_songs;
     QString m_chosen;
     QVariantList m_options;
     visualis::Template m_drawn;
     QVariantList m_regions;
+    bool m_pending = false;         // m_chosen waits to be saved in the open library
+    QTimer m_retry;                 // when it will be; backs off while the library is busy
+    int m_retryMs = 0;
 };

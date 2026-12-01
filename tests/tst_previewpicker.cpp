@@ -125,8 +125,8 @@ private slots:
         QVERIFY(preview()->regions().isEmpty());
     }
 
-    // GUI writes don't wait on another program's lock (#133): the pick shows at once and the
-    // unsaved choice is logged.
+    // GUI writes don't wait on another program's lock (#133): the pick shows at once, and the
+    // save is tried again until the lock is released.
     void aBusyLibraryDoesntHoldUpThePick()
     {
         const QString band = saveStageTemplate("Band");
@@ -141,7 +141,42 @@ private slots:
             QCOMPARE(preview()->shownId(), band);
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
+        QTRY_COMPARE(m_songs->library()->setting("operator.preview"), band);
         restart();
+        QCOMPARE(preview()->shownId(), band);
+    }
+
+    // Quitting before a retry saves the pick at quit.
+    void aPickStillWaitingIsSavedAtQuit()
+    {
+        const QString band = saveStageTemplate("Band");
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
+            preview()->choose(band);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        preview()->finish();   // at aboutToQuit, before any retry has run
+        restart();
+        QCOMPARE(preview()->shownId(), band);
+    }
+
+    // A save still waiting when another library opens is dropped and logged, not made there.
+    void aPendingSaveStaysWithItsLibrary()
+    {
+        const QString first = m_dir.filePath(QString::number(m_libraries));
+        const QString band = saveStageTemplate("Band");
+        OtherProgram other(first);
+        QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
+        preview()->choose(band);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("preview's choice wasn't saved"));
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QTest::qWait(600);   // longer than a retry: nothing may be saved here
+        QVERIFY(m_songs->library()->setting("operator.preview").isEmpty());
+        QVERIFY(m_songs->openLibrary(first));
         QVERIFY(preview()->shownId().isEmpty());
     }
 
@@ -187,6 +222,10 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
         QTRY_COMPARE(now->property("text").toString(), QStringLiteral("I once was lost but now am found\nWas blind but now I see"));
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 1);
 
         pick(window, "Audience");
         QVERIFY(preview()->shownId().isEmpty());
@@ -195,16 +234,10 @@ private slots:
     }
 
 private:
-    // Picks `name` in the rail's picker as a click on it would.
+    // Picks `name` in the rail's picker with the mouse.
     void pick(QQuickWindow *window, const QString &name)
     {
-        QQuickItem *picker = item(window, "previewModeToggle");
-        int index = -1;
-        QVERIFY(QMetaObject::invokeMethod(picker, "find", Q_RETURN_ARG(int, index), Q_ARG(QString, name)));
-        QVERIFY2(index >= 0, qPrintable(name));
-        picker->setProperty("currentIndex", index);
-        QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, index)));
-        QCOMPARE(picker->property("currentText").toString(), name);
+        QVERIFY2(pickWithMouse(window, item(window, "previewModeToggle"), name), qPrintable(name));
     }
 
     StageLayout *stageLayout() const

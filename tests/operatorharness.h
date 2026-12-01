@@ -135,6 +135,39 @@ protected:
         QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
     }
 
+    // Picks `text` in `combo` with the mouse: opens its popup and clicks the row. False if a
+    // step didn't happen; the popup must close and the pick take.
+    [[nodiscard]] static bool pickWithMouse(QQuickWindow *window, QQuickItem *combo, const QString &text)
+    {
+        auto *popup = combo->property("popup").value<QObject *>();
+        click(window, combo);
+        if (!popup || !QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }))
+            return false;
+        QQuickItem *row = nullptr;
+        if (!QTest::qWaitFor([&] {
+                return (row = findRow(popup->property("contentItem").value<QQuickItem *>(), text)) != nullptr;
+            }))
+            return false;
+        click(window, row);
+        return QTest::qWaitFor([&] {
+            return !popup->property("visible").toBool() && combo->property("currentText").toString() == text;
+        });
+    }
+
+    // A popup row (VComboBox's delegate) showing `text`.
+    static QQuickItem *findRow(QQuickItem *item, const QString &text)
+    {
+        if (!item)
+            return nullptr;
+        if (item->property("labelText").toString() == text && item->isVisible())
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findRow(child, text))
+                return found;
+        }
+        return nullptr;
+    }
+
     QTemporaryDir m_dir;
     int m_libraries = 0;
     std::unique_ptr<QQmlApplicationEngine> m_engine;

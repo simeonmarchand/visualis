@@ -6,7 +6,10 @@
 #include "outputcontroller.h"
 #include "stagelayout.h"
 
+#include <QCoreApplication>
 #include <QQmlEngine>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -14,6 +17,8 @@ namespace {
 
 // A library setting beside the operator's last open service.
 const QString kSettingKey = QStringLiteral("operator.preview");
+constexpr int kFirstRetryMs = 250;
+constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
 } // namespace
 
@@ -21,6 +26,9 @@ PreviewLayout::PreviewLayout(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
 {
+    m_retry.setSingleShot(true);
+    connect(&m_retry, &QTimer::timeout, this, &PreviewLayout::save);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, &PreviewLayout::finish);
     TemplateLibrary *templates = songs->templateLibrary();
     // Another library's templates follow at once, with templatesChanged.
     connect(templates, &TemplateLibrary::libraryChanged, this, &PreviewLayout::readChoice);
@@ -29,6 +37,39 @@ PreviewLayout::PreviewLayout(SongLibrary *songs, QObject *parent)
     readChoice();
     refresh();
     listOptions();
+}
+
+// A pick still unsaved here missed finish(): the library may be gone, so it's only logged.
+PreviewLayout::~PreviewLayout()
+{
+    dropPending(QStringLiteral("the app quit before the library was free"));
+}
+
+// At quit the outputs are closing too, so the last pick waits out another program's lock
+// instead of being lost. Picks made while running never wait (save()).
+void PreviewLayout::finish()
+{
+    if (!m_pending)
+        return;
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library) {
+        dropPending(QStringLiteral("no library is open"));
+        return;
+    }
+    Library::Transaction write(*library, Library::Transaction::Lock::Wait);
+    QString error = write.ok() ? QString() : write.error();
+    if (write.ok()) {
+        const Library::WriteNow saved = library->setSetting(kSettingKey, m_chosen);
+        error = saved.ok() ? write.commit() : saved.error;
+    } else if (error.isEmpty()) {
+        error = QStringLiteral("the library is in use by another program");
+    }
+    if (error.isEmpty()) {
+        m_pending = false;
+        m_retry.stop();
+    } else {
+        dropPending(error);
+    }
 }
 
 PreviewLayout *PreviewLayout::create(QQmlEngine *qml, QJSEngine *)
@@ -42,11 +83,36 @@ void PreviewLayout::choose(const QString &id)
         return;
     m_chosen = id;
     refresh();
-    // Shown either way: if the library is busy or gone, the choice lasts until quit and setSetting logs why.
-    if (Library *library = m_songs ? m_songs->library() : nullptr)
-        library->setSetting(kSettingKey, id);
-    else
-        qCWarning(lcOutput) << "No library is open, so the preview's choice won't be kept.";
+    m_pending = true;
+    m_retryMs = kFirstRetryMs;
+    save();
+}
+
+void PreviewLayout::save()
+{
+    m_retry.stop();
+    if (!m_pending)
+        return;
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library) {
+        dropPending(QStringLiteral("no library is open"));
+        return;
+    }
+    // setSetting logs a failure. Shown either way: the choice lasts until quit.
+    if (library->setSetting(kSettingKey, m_chosen).busy()) {
+        m_retry.start(m_retryMs);
+        m_retryMs = std::min(m_retryMs * 2, kMaxRetryMs);
+        return;
+    }
+    m_pending = false;
+}
+
+void PreviewLayout::dropPending(const QString &why)
+{
+    if (m_pending)
+        qCWarning(lcOutput).noquote() << QStringLiteral("The preview's choice wasn't saved: %1.").arg(why);
+    m_pending = false;
+    m_retry.stop();
 }
 
 void PreviewLayout::listOptions()
@@ -58,6 +124,8 @@ void PreviewLayout::listOptions()
 
 void PreviewLayout::readChoice()
 {
+    // The library the pending choice was made in is closed by now; it isn't saved in this one.
+    dropPending(QStringLiteral("another library was opened"));
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_chosen = library ? library->setting(kSettingKey) : QString();
 }

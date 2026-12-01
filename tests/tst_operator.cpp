@@ -3067,17 +3067,19 @@ private slots:
         QTRY_VERIFY(!clearOverlay->isVisible());
         QTRY_VERIFY(liveBadge->isVisible());
 
-        // Picking the Default stage template activates the stage view.
-        toggle->setProperty("currentIndex", 1);
-        QVERIFY(QMetaObject::invokeMethod(toggle, "activated", Q_ARG(int, 1)));
-        QTRY_COMPARE(toggle->property("currentText").toString(), QStringLiteral("Default"));
+        // Picking the Default stage template with the mouse activates the stage view.
+        QVERIFY(pickWithMouse(window, toggle, "Default"));
         QTRY_VERIFY(!audiencePreview->isVisible());
         QTRY_VERIFY(stageLoader->isVisible());
         QTRY_VERIFY(stageLoader->property("active").toBool());
         QTRY_VERIFY(findItem(stageLoader, "stageText_current") != nullptr);
 
-        // Keys still drive slides after picking (focusPolicy: Qt.NoFocus).
+        // Keys still drive slides after picking.
         QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 1);
 
         // Collapsing the right rail deactivates the stage view so its clock timer stops while hidden.
@@ -3088,9 +3090,7 @@ private slots:
         QTRY_VERIFY(stageLoader->property("active").toBool());
 
         // Switching back to Audience restores the Audience preview and deactivates the stage view.
-        toggle->setProperty("currentIndex", 0);
-        QVERIFY(QMetaObject::invokeMethod(toggle, "activated", Q_ARG(int, 0)));
-        QTRY_COMPARE(toggle->property("currentText").toString(), QStringLiteral("Audience"));
+        QVERIFY(pickWithMouse(window, toggle, "Audience"));
         QTRY_VERIFY(audiencePreview->isVisible());
         QTRY_VERIFY(!stageLoader->property("active").toBool());
     }
