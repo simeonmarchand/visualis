@@ -52,6 +52,8 @@ Window {
 
     // Focus on the current view, out of any text field, so the keys drive it again.
     function leaveTextFields() {
+        if (activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit))
+            activeFocusItem.focus = false
         viewFor(mode).forceActiveFocus()
     }
 
