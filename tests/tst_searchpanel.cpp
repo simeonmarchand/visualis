@@ -12,8 +12,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The toolbar search (#160): Cmd+F, the SearchPanel popover off the field, and its Open,
-// Add to service and Show actions. A result never goes live without Show.
+// The toolbar search (#160, #183): Cmd+F, the SearchPanel popover off the field, and its
+// Open, Add to service and Show actions. A result never goes live without Show.
 class SearchPanelTest : public OperatorHarness
 {
     Q_OBJECT
@@ -83,9 +83,9 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Results come grouped as Songs, Media, Services and Items, with a group's total when
-    // the panel shows only the first 50. A song found by its lyrics shows the line, and a
-    // search that finds nothing says so.
+    // Results come grouped as Songs and Media, with a group's total when the panel shows
+    // only the first 50; services and their items aren't searched (#183). A song found by its
+    // lyrics shows the line, and a search that finds nothing says so.
     void resultsAreGroupedWithTotalsAndLyricSnippets()
     {
         for (int i = 1; i <= 55; ++i)
@@ -93,12 +93,15 @@ private slots:
         const QString grace = makeSongs({"Amazing Grace"}).value(0);
         QVERIFY(m_services->createService("Grace Sunday"));
         QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Grace before meals"));
         importImage("Grace");
         QQuickWindow *window = activeOperatorWindow();
 
         QQuickItem *field = searchFor(window, "grace");
-        for (const char *group : {"songs", "media", "services", "items"})
+        for (const char *group : {"songs", "media"})
             QVERIFY2(item(window, QStringLiteral("searchGroup_%1").arg(group)), group);
+        for (const char *found : {"searchGroup_services", "searchGroup_items", "searchService0", "searchItem0"})
+            QVERIFY2(!findItem(window->contentItem(), QString::fromLatin1(found)), found);
         QCOMPARE(item(window, "searchCount_songs")->property("text").toString(), QString());
 
         field->setProperty("text", "hymn");
@@ -144,34 +147,6 @@ private slots:
         QCOMPARE(window->findChild<SongEditor *>()->songId(), ids[2]);
     }
 
-    // Down moves to the next result; Return on an item opens its service and selects it.
-    // A click on a service opens it. Nothing goes live.
-    void openingAnItemOrServiceSelectsWithoutGoingLive()
-    {
-        const QString grace = makeSongs({"Amazing Grace"}).value(0);
-        QVERIFY(m_services->createService("Sunday"));
-        const QString sunday = m_services->openId();
-        QVERIFY(m_services->addHeader(sunday, "Welcome"));
-        QVERIFY(m_services->addSong(grace));
-        QVERIFY(m_services->createService("Evening"));
-        const QString evening = m_services->openId();
-        QQuickWindow *window = activeOperatorWindow();
-
-        QQuickItem *field = searchFor(window, "amazing");
-        item(window, "searchItem0");
-        QTest::keyClick(window, Qt::Key_Down);
-        QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(m_services->openId(), sunday);
-        QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(!field->hasActiveFocus());
-
-        searchFor(window, "evening");
-        click(window, item(window, "searchService0"));
-        QCOMPARE(m_services->openId(), evening);
-        QVERIFY(!field->hasActiveFocus());
-        QVERIFY(!m_live->hasSlide());
-    }
-
     // Songs and media go into the open service from the panel, which stays up for the next.
     // With no service open there's nowhere to add them.
     void songsAndMediaAreAddedToTheOpenService()
@@ -215,98 +190,6 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(m_live->itemIndex(), -1);   // from the library, not a service item
         QVERIFY(!item(window, "showView")->property("showsService").toBool());
-    }
-
-    // Show takes an item of the open service live; an item of another service can't be
-    // shown from here (open it first).
-    void showTakesAnOpenServiceItemLive()
-    {
-        const QString grace = makeSongs({"Amazing Grace"}).value(0);
-        QVERIFY(m_services->createService("Evening"));
-        QVERIFY(m_services->addSong(grace));
-        QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader(m_services->openId(), "Welcome"));
-        QVERIFY(m_services->addSong(grace));
-        QQuickWindow *window = activeOperatorWindow();
-
-        searchFor(window, "amazing");
-        item(window, "searchItem1");
-        const QVariantList items = m_search->items();
-        const int sundayRow = items[0].toMap().value("serviceTitle") == "Sunday" ? 0 : 1;
-        QVERIFY(!action(window, QStringLiteral("searchItem%1").arg(1 - sundayRow), "searchShow")->isEnabled());
-        click(window, action(window, QStringLiteral("searchItem%1").arg(sundayRow), "searchShow"));
-        QCOMPARE(m_live->itemIndex(), 1);
-        QCOMPARE(m_live->slideIndex(), 0);
-        QCOMPARE(m_services->selectedIndex(), 1);
-        QVERIFY(item(window, "showView")->property("showsService").toBool());
-    }
-
-    // #163: opening service B from search (by clicking a result, or pressing Return) while
-    // service A is live must not change A's content, background, or what Next does.
-    void openingAnotherServiceFromSearchKeepsLiveContentBackgroundAndNext_data()
-    {
-        QTest::addColumn<bool>("useReturn");
-        QTest::newRow("click") << false;
-        QTest::newRow("return") << true;
-    }
-
-    void openingAnotherServiceFromSearchKeepsLiveContentBackgroundAndNext()
-    {
-        QFETCH(bool, useReturn);
-        const QStringList songs = makeSongs({"Song One", "Song Two", "Song Three"});
-        const QString eveningBg = importImage("Sunrise");
-
-        QVERIFY(m_services->createService("Evening"));
-        const QString evening = m_services->openId();
-        QVERIFY(m_services->addSong(songs[2]));
-        QVERIFY(m_services->setServiceBackground(evening, eveningBg));
-
-        QVERIFY(m_services->createService("Sunday"));
-        const QString sunday = m_services->openId();
-        QVERIFY(m_services->addSong(songs[0]));
-        QVERIFY(m_services->addSong(songs[1]));
-
-        QQuickWindow *window = activeOperatorWindow();
-        QVERIFY(m_services->goLive(0, 0));
-        QCOMPARE(m_live->serviceIdString(), sunday);
-        QCOMPARE(m_live->liveServiceIdString(), sunday);
-        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
-        QCOMPARE(m_live->slideIndex(), 0);
-        QCOMPARE(m_live->backgroundId(), QString());
-        const QString liveText = m_live->currentText();
-
-        QQuickItem *field = searchFor(window, "evening");
-        QQuickItem *row = item(window, "searchService0");
-        if (useReturn)
-            QTest::keyClick(window, Qt::Key_Return);
-        else
-            click(window, row);
-
-        QCOMPARE(m_services->openId(), evening);
-        QVERIFY(!field->hasActiveFocus());
-        QCOMPARE(m_live->serviceIdString(), sunday);
-        QCOMPARE(m_live->liveServiceIdString(), sunday);
-        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
-        QCOMPARE(m_live->slideIndex(), 0);
-        QCOMPARE(m_live->currentText(), liveText);
-        QCOMPARE(m_live->backgroundId(), QString());
-
-        // Advance within Sunday's first song: Evening's default background must not appear.
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(m_live->songTitle(), QStringLiteral("Song One"));
-        QCOMPARE(m_live->slideIndex(), 1);
-        QCOMPARE(m_live->backgroundId(), QString());
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(m_live->slideIndex(), 2);
-        QCOMPARE(m_live->backgroundId(), QString());
-
-        // From Sunday's Song One's last slide, Next continues into Sunday's Song Two.
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(m_live->songTitle(), QStringLiteral("Song Two"));
-        QCOMPARE(m_live->itemIndex(), 1);
-        QCOMPARE(m_live->slideIndex(), 0);
-        QCOMPARE(m_live->backgroundId(), QString());
-        QCOMPARE(m_services->openId(), evening);
     }
 
 private:

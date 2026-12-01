@@ -3,7 +3,6 @@
 #include "library/searchtext.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
-#include "service/servicestore.h"
 #include "song/songstore.h"
 
 #include <QElapsedTimer>
@@ -26,8 +25,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Global search (#160): one search over songs (titles and lyrics), media, services and
-// service items.
+// Global search (#160, #183): one search over the libraries, songs (titles and lyrics) and
+// media, with fuzzy matching.
 class SearchTest : public QObject
 {
     Q_OBJECT
@@ -206,12 +205,8 @@ private slots:
         QVERIFY(SongStore(*library).saveAlone(s, Library::Transaction::Lock::Wait).ok);
         QSqlQuery q(library->database());
         QVERIFY(q.exec("ALTER TABLE song_group RENAME TO song_group_away"));
-        QVERIFY(q.exec("ALTER TABLE service_item RENAME TO service_item_away"));
 
         QVERIFY(!SongStore(*library).texts({}, 10));
-        const ServiceStore::ItemSearch items = ServiceStore(*library).searchItems("holy", 10);
-        QVERIFY(!items.ok);
-        QVERIFY(items.matches.isEmpty());
     }
 
     // A group whose stored slides another program mangled costs only its own slides.
@@ -227,56 +222,6 @@ private slots:
         const QList<SongText> texts = store.texts({}, 10).value();
         QCOMPARE(texts.size(), 1);
         QCOMPARE(texts[0].slides, QStringList({"Early in the morning"}));
-    }
-
-    void serviceItemsAreFoundByTitleOrTextIgnoringCaseAndAccents()
-    {
-        const auto library = openLibrary();
-        ServiceStore store(*library);
-        Service older = service("Christmas Eve", QDate(2026, 12, 24),
-                                {item(ServiceItem::Kind::Header, "WELCOME"), item(ServiceItem::Kind::Song, "Silent Night")});
-        Service newer = service("Épiphanie", QDate(2027, 1, 6),
-                                {item(ServiceItem::Kind::Text, "Announcements", "Café après le culte"),
-                                 item(ServiceItem::Kind::Header, "Welcome back")});
-        QVERIFY(store.save(older, Library::Transaction::Lock::Wait).ok);
-        QVERIFY(store.save(newer, Library::Transaction::Lock::Wait).ok);
-
-        const ServiceStore::ItemSearch found = store.searchItems("welcome", 50);
-        const QList<ItemMatch> &welcome = found.matches;
-        QCOMPARE(found.total, 2);
-        QCOMPARE(welcome.size(), 2);
-        QCOMPARE(welcome[0].title, QStringLiteral("Welcome back"));   // the newer service first
-        QCOMPARE(welcome[0].service.id, newer.id);
-        QCOMPARE(welcome[0].service.title, QStringLiteral("Épiphanie"));
-        QCOMPARE(welcome[0].service.date, QDate(2027, 1, 6));
-        QCOMPARE(welcome[0].itemId, newer.items[1].id);
-        QCOMPARE(welcome[0].kind, ServiceItem::Kind::Header);
-        QCOMPARE(welcome[1].title, QStringLiteral("WELCOME"));
-
-        const QList<ItemMatch> cafe = store.searchItems("CAFE apres", 50).matches;
-        QCOMPARE(cafe.size(), 1);
-        QCOMPARE(cafe[0].title, QStringLiteral("Announcements"));
-
-        QVERIFY(store.searchItems("", 50).matches.isEmpty());
-        QVERIFY(store.searchItems("", 50).ok);
-        QCOMPARE(store.searchItems("", 50).total, 0);
-        QVERIFY(store.searchItems("welcome easter", 50).matches.isEmpty());
-    }
-
-    void serviceItemSearchStopsAtTheLimitButCountsEveryMatch()
-    {
-        const auto library = openLibrary();
-        ServiceStore store(*library);
-        QList<ServiceItem> items;
-        for (int i = 0; i < 5; ++i)
-            items << item(ServiceItem::Kind::Header, QStringLiteral("Prayer %1").arg(i + 1));
-        Service s = service("Prayer night", QDate(2026, 11, 1), items);
-        QVERIFY(store.save(s, Library::Transaction::Lock::Wait).ok);
-
-        const ServiceStore::ItemSearch found = store.searchItems("prayer", 3);
-        QCOMPARE(found.total, 5);
-        QCOMPARE(found.matches.size(), 3);
-        QCOMPARE(found.matches[2].title, QStringLiteral("Prayer 3"));
     }
 
     // A remembered lyric line finds its song whatever the case, accents, punctuation, or
@@ -372,20 +317,15 @@ private slots:
         QVERIFY(m_services->createService("Holy Week"));
         m_search->setQuery("holy");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
-        // Saved behind the search's back: any search that runs now would find it.
-        Service unseen = service("Holy Saturday", QDate(2026, 4, 4), {});
-        QVERIFY(ServiceStore(*m_songs->library()).save(unseen, Library::Transaction::Lock::Wait).ok);
         QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
         m_songs->setSearch("h");
         m_songs->setSearch("ho");
         QTest::qWait(GlobalSearch::kDebounceMs * 3);
         QCOMPARE(changed.count(), 0);
-        QCOMPARE(titles(m_search->services()), QStringList({"Holy Week"}));
 
         addSong("Holy Spirit", {{"Holy Spirit you are welcome here"}});   // still follows real changes
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever", "Holy Spirit"}));
         QCOMPARE(changed.count(), 1);
-        QCOMPARE(m_search->services().size(), 2);
     }
 
     // Typing runs one search, after the operator pauses; clearing the field clears at once,
@@ -438,53 +378,17 @@ private slots:
     void aFailedReadLosesNoSongs()
     {
         addSong("Holy Forever", {{"Holy forever"}});
-        QVERIFY(m_services->createService("Holy Week"));
-        QVERIFY(m_services->addHeader(m_services->openId(), "Holy Communion"));
         OtherProgram other(m_songs->folder());
         QSqlQuery q(other.database());
         QVERIFY(q.exec("ALTER TABLE song_group RENAME TO song_group_away"));
-        QVERIFY(q.exec("ALTER TABLE service_item RENAME TO service_item_away"));
 
         m_search->setQuery("holy");
         m_search->searchNow();
         QTest::qWait(GlobalSearch::kDebounceMs * 3);
         QVERIFY(m_search->songs().isEmpty());
-        QVERIFY(m_search->items().isEmpty());
 
         QVERIFY(q.exec("ALTER TABLE song_group_away RENAME TO song_group"));
-        QVERIFY(q.exec("ALTER TABLE service_item_away RENAME TO service_item"));
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever"}));
-        m_search->setQuery("communion");
-        QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
-    }
-
-    // A refresh whose item read fails keeps the services and items already shown, and tries
-    // again by itself: what changed meanwhile shows up without another edit or keystroke.
-    void aFailedItemReadKeepsServicesAndItemsAndRetries()
-    {
-        const QString holy = addSong("Holy Forever", {{"Holy forever"}});
-        QVERIFY(m_services->createService("Holy Week"));
-        const QString week = m_services->openId();
-        QVERIFY(m_services->addHeader(week, "Holy Communion"));
-        m_search->setQuery("holy");
-        QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
-        QCOMPARE(titles(m_search->services()), QStringList({"Holy Week"}));
-
-        OtherProgram other(m_songs->folder());
-        QSqlQuery q(other.database());
-        QVERIFY(q.exec("ALTER TABLE service_item RENAME TO service_item_away"));
-        m_songs->songsWritten({QUuid::fromString(holy)});   // a refresh, with the item read failing
-        QTest::qWait(GlobalSearch::kDebounceMs * 3);
-        QCOMPARE(titles(m_search->services()), QStringList({"Holy Week"}));
-        QCOMPARE(titles(m_search->items()), QStringList({"Holy Communion"}));
-        QCOMPARE(m_search->totals().value("items").toInt(), 1);
-
-        // Another program adds an item and lets go: the retry finds it, with no signal.
-        QVERIFY(q.exec(QStringLiteral("INSERT INTO service_item_away (id, service_id, position, kind, title) "
-                                      "VALUES ('%1', '%2', 1, 'header', 'Holy vigil')")
-                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), week)));
-        QVERIFY(q.exec("ALTER TABLE service_item_away RENAME TO service_item"));
-        QTRY_COMPARE(titles(m_search->items()), QStringList({"Holy Communion", "Holy vigil"}));
     }
 
     // While the cache rebuilds, results for another query aren't shown as this one's.
@@ -529,32 +433,17 @@ private slots:
         QCOMPARE(m_search->totals().value("songs").toInt(), 0);
     }
 
-    // Services by title and items by title, with the service they're in; both follow edits.
-    void servicesAndTheirItemsAreFound()
+    // Only the libraries are searched (#183): a service and an item with the word in their
+    // titles aren't found, and there are no totals for them.
+    void servicesAndTheirItemsAreNotSearched()
     {
+        addSong("Easter Song", {{"Hear the bells ringing"}});
         QVERIFY(m_services->createService("Easter Sunday"));
-        const QString easter = m_services->openId();
-        QVERIFY(m_services->addHeader(easter, "Welcome to Easter"));
-        QVERIFY(m_services->createService("Christmas Eve"));
-        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addHeader(m_services->openId(), "Welcome to Easter"));
 
-        m_search->setQuery("EASTER");
-        QTRY_COMPARE(titles(m_search->services()), QStringList({"Easter Sunday"}));
-        QCOMPARE(m_search->services()[0].toMap().value("id").toString(), easter);
-        QCOMPARE(m_search->services()[0].toMap().value("date").toString(), m_services->services()[0].toMap().value("date").toString());
-        QCOMPARE(titles(m_search->items()), QStringList({"Welcome to Easter"}));
-        const QVariantMap welcome = m_search->items()[0].toMap();
-        QCOMPARE(welcome.value("serviceId").toString(), easter);
-        QCOMPARE(welcome.value("serviceTitle").toString(), QStringLiteral("Easter Sunday"));
-        QVERIFY(!welcome.value("itemId").toString().isEmpty());
-        QCOMPARE(welcome.value("kind").toString(), QStringLiteral("header"));
-        QCOMPARE(m_search->totals().value("services").toInt(), 1);
-        QCOMPARE(m_search->totals().value("items").toInt(), 1);
-
-        QVERIFY(m_services->renameService(christmas, "Easter Vigil"));
-        QTRY_COMPARE(m_search->services().size(), 2);
-        QVERIFY(m_services->addHeader(christmas, "Light the Easter fire"));
-        QTRY_COMPARE(m_search->items().size(), 2);
+        m_search->setQuery("easter");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Easter Song"}));
+        QCOMPARE(m_search->totals().keys(), QStringList({"media", "songs"}));
     }
 
     // Media by file name, as the media pane lists it; a deleted asset drops out.
@@ -578,7 +467,6 @@ private slots:
     void aLibraryThatWontOpenFindsNothing()
     {
         addSong("Holy", {{"Holy holy holy"}});
-        QVERIFY(m_services->createService("Holy Week"));
         m_search->setQuery("holy");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy"}));
 
@@ -587,13 +475,11 @@ private slots:
         blocker.close();
         QVERIFY(!m_songs->openLibrary(blocker.fileName() + "/library"));
         QTRY_VERIFY(m_search->songs().isEmpty());
-        QVERIFY(m_search->services().isEmpty());
-        QVERIFY(m_search->items().isEmpty());
         QCOMPARE(m_search->totals().value("songs").toInt(), 0);
 
-        m_search->setQuery("holy week");
+        m_search->setQuery("holy holy");
         QTest::qWait(GlobalSearch::kDebounceMs * 3);
-        QVERIFY(m_search->services().isEmpty());
+        QVERIFY(m_search->songs().isEmpty());
     }
 
     // docs/benchmarks/2026-11-30-global-search.md: a 2000-song synthetic library, six groups
@@ -734,24 +620,6 @@ private:
         for (const QVariant &r : results)
             out << r.toMap().value("title").toString();
         return out;
-    }
-
-    static ServiceItem item(ServiceItem::Kind kind, const QString &title, const QString &body = {})
-    {
-        ServiceItem it;
-        it.kind = kind;
-        it.title = title;
-        it.body = body;
-        return it;
-    }
-
-    static Service service(const QString &title, QDate date, const QList<ServiceItem> &items)
-    {
-        Service s;
-        s.title = title;
-        s.date = date;
-        s.items = items;
-        return s;
     }
 
     std::unique_ptr<Library> openLibrary()

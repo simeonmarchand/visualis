@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One search over songs, media, services and items (#160): a popover off the toolbar's
-// search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
+// One search over the libraries (#160, #183): songs and media, best match first. A popover
+// off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
 // never takes anything live; only Show does.
 Popup {
@@ -30,11 +30,10 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
+    // The Bible and sermons join as rows here once GlobalSearch has them.
     readonly property var groups: [
         { group: "songs", label: "Songs", list: GlobalSearch.songs },
-        { group: "media", label: "Media", list: GlobalSearch.media },
-        { group: "services", label: "Services", list: GlobalSearch.services },
-        { group: "items", label: "Items", list: GlobalSearch.items }
+        { group: "media", label: "Media", list: GlobalSearch.media }
     ]
 
     // Every result, group by group: {group, index, data}. The list's sections draw the
@@ -61,14 +60,10 @@ Popup {
         const highlighted = rows[current]
         GlobalSearch.searchNow()
         const again = highlighted ? rows.findIndex(r => r.group === highlighted.group
-                                                        && sameResult(r.data, highlighted.data)) : -1
+                                                        && r.data.id === highlighted.data.id) : -1
         const row = rows[again >= 0 ? again : current]
         if (row)
             openResult(row)
-    }
-
-    function sameResult(a: var, b: var): bool {
-        return a.itemId !== undefined ? a.itemId === b.itemId : a.id === b.id
     }
 
     // "50 of 132" for a group the cap cut short, else empty.
@@ -78,57 +73,23 @@ Popup {
         return total > shown ? shown + " of " + total : ""
     }
 
-    // Opens a result without taking it live: a song in Edit, a service as the sidebar opens
-    // it, an item selected in its service. Media has no Open yet: #164 decides what a click
-    // on library media does.
+    // Opens a result without taking it live: a song in Edit. Media has no Open yet: #164
+    // decides what a click on library media does.
     function openResult(row: var) {
-        if (row.group === "media")
+        if (row.group !== "songs")
             return
         leaveRequested()
-        switch (row.group) {
-        case "songs":
-            songEditRequested(row.data.id)
-            break
-        case "services":
-            ServiceList.openService(row.data.id)
-            break
-        case "items":
-            if (row.data.serviceId === ServiceList.openId || ServiceList.openService(row.data.serviceId))
-                ServiceList.select(openItemIndex(row.data))
-            break
-        }
+        songEditRequested(row.data.id)
     }
 
-    // Where a found item is in the open service, or -1.
-    function openItemIndex(data: var): int {
-        if (data.serviceId !== ServiceList.openId)
-            return -1
-        return ServiceList.items.findIndex(i => i.id === data.itemId)
-    }
-
-    function canShow(row: var): bool {
-        if (row.group === "songs")
-            return true
-        if (row.group !== "items")
-            return false
-        const index = openItemIndex(row.data)
-        return index >= 0 && ServiceList.items[index].hasSlides
-    }
-
-    // Show mode, then live from the first slide, the way a click on that slide in Show
-    // takes it: a library song through SongLibrary, a service item through ServiceList.
+    // Show mode, then a song live from its first slide, the way a click on that slide in
+    // Show takes a library song.
     function show(row: var) {
         leaveRequested()
         showRequested()
-        if (row.group === "songs") {
-            SongLibrary.select(row.data.id)
-            ServiceList.showLibrarySong()
-            SongLibrary.goLive(0)
-        } else if (canShow(row)) {
-            const index = openItemIndex(row.data)
-            ServiceList.select(index)
-            ServiceList.goLive(index, 0)
-        }
+        SongLibrary.select(row.data.id)
+        ServiceList.showLibrarySong()
+        SongLibrary.goLive(0)
     }
 
     // Into the open service, after the selected item, as the sidebar adds them. The panel
@@ -159,18 +120,9 @@ Popup {
     }
 
     function iconFor(row: var): string {
-        switch (row.group) {
-        case "songs": return "music"
-        case "media": return row.data.kind === "video" ? "video" : "image"
-        case "services": return "list"
-        }
-        switch (row.data.kind) {
-        case "song": return "music"
-        case "media": return "image"
-        case "text": return "type"
-        case "placeholder": return "alert-triangle"
-        default: return "layers"
-        }
+        if (row.group === "songs")
+            return "music"
+        return row.data.kind === "video" ? "video" : "image"
     }
 
     function titleOf(row: var): string {
@@ -178,12 +130,7 @@ Popup {
     }
 
     function detailOf(row: var): string {
-        switch (row.group) {
-        case "songs": return row.data.snippet
-        case "media": return row.data.details
-        case "services": return row.data.date
-        }
-        return [row.data.serviceTitle, row.data.serviceDate].filter(s => s).join("  ·  ")
+        return row.group === "songs" ? row.data.snippet : row.data.details
     }
 
     background: Rectangle {
@@ -240,8 +187,7 @@ Popup {
             id: row
             required property var modelData
             required property int index
-            readonly property string objectPrefix: ({ songs: "searchSong", media: "searchMedia",
-                                                      services: "searchService", items: "searchItem" })[modelData.group]
+            readonly property string objectPrefix: ({ songs: "searchSong", media: "searchMedia" })[modelData.group]
 
             width: ListView.view.width
             implicitHeight: result.implicitHeight
@@ -297,7 +243,6 @@ Popup {
 
                     VIconButton {
                         objectName: "searchAdd"
-                        visible: row.modelData.group === "songs" || row.modelData.group === "media"
                         enabled: ServiceList.openId !== ""
                         iconName: "plus"
                         iconSize: 14
@@ -310,8 +255,7 @@ Popup {
 
                     VIconButton {
                         objectName: "searchShow"
-                        visible: row.modelData.group === "songs" || row.modelData.group === "items"
-                        enabled: panel.canShow(row.modelData)
+                        visible: row.modelData.group === "songs"
                         iconName: "play"
                         iconSize: 14
                         implicitWidth: 22
