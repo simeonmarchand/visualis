@@ -152,6 +152,16 @@ Rectangle {
         }
         MenuSeparator {}
         MenuItem {
+            text: "Copy Style"
+            onTriggered: strip.session.copySlideStyle()
+        }
+        MenuItem {
+            text: "Paste Style"
+            enabled: strip.session.hasCopiedStyle
+            onTriggered: strip.session.pasteSlideStyle()
+        }
+        MenuSeparator {}
+        MenuItem {
             text: "Delete Slide"
             onTriggered: {
                 strip.beforeMutate()
