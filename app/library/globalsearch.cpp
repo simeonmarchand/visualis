@@ -174,25 +174,33 @@ void GlobalSearch::buildSome()
 
 void GlobalSearch::findSongs(const QString &queryKey)
 {
-    QVariantList byTitle;
-    QVariantList byLyric;
+    struct Found {
+        int score;
+        const CachedSong *song;
+        qsizetype slide;   // the first with the query in it, or -1
+    };
+    QList<Found> found;
+    const int lyricMatch = lyricScore(queryKey);
     for (const CachedSong &song : std::as_const(m_songCache)) {
-        const bool titleMatches = hasEveryWord(song.titleKey, queryKey);
         // Lyrics match on the whole query, as a phrase within one slide: a remembered line,
         // not words scattered through the song.
-        qsizetype found = -1;
-        for (qsizetype i = 0; i < song.slideKeys.size() && found < 0; ++i) {
+        qsizetype slide = -1;
+        for (qsizetype i = 0; i < song.slideKeys.size() && slide < 0; ++i) {
             if (song.slideKeys[i].contains(queryKey))
-                found = i;
+                slide = i;
         }
-        if (!titleMatches && found < 0)
-            continue;
-        const QString snippet = found < 0 ? QString() : song.slides[found].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
-        (titleMatches ? byTitle : byLyric)
-            << QVariantMap{{"id", braceless(song.id)}, {"title", song.title}, {"snippet", snippet}};
+        const int score = std::max(fuzzyScore(song.titleKey, queryKey), slide < 0 ? 0 : lyricMatch);
+        if (score > 0)
+            found << Found{score, &song, slide};
     }
-    m_totals.insert("songs", byTitle.size() + byLyric.size());
-    m_songResults = (byTitle + byLyric).mid(0, kGroupLimit);
+    // Best first; equals stay in the cache's order, by title.
+    std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.score > b.score; });
+    m_totals.insert("songs", found.size());
+    m_songResults.clear();
+    for (const Found &f : found.first(std::min<qsizetype>(found.size(), kGroupLimit))) {
+        const QString snippet = f.slide < 0 ? QString() : f.song->slides[f.slide].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
+        m_songResults << QVariantMap{{"id", braceless(f.song->id)}, {"title", f.song->title}, {"snippet", snippet}};
+    }
 }
 
 void GlobalSearch::findMedia(const QString &queryKey)

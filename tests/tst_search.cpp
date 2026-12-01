@@ -74,6 +74,86 @@ private slots:
         QCOMPARE(searchKey(text), key);
     }
 
+    // What an operator half-remembers or mistypes still matches the title they meant (#183).
+    void fuzzyScoreMatchesAbbreviationsReorderingAndATypo_data()
+    {
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<bool>("matches");
+        QTest::newRow("the title") << "Amazing Grace" << "amazing grace" << true;
+        QTest::newRow("a word's start") << "Amazing Grace" << "gra" << true;
+        QTest::newRow("letters in order") << "Amazing Grace" << "amzgr" << true;
+        QTest::newRow("initials") << "How Great Is Our God" << "hgiog" << true;
+        QTest::newRow("words out of order") << "Amazing Grace" << "grace amazing" << true;
+        QTest::newRow("a wrong letter") << "Amazing Grace" << "amazimg grace" << true;
+        QTest::newRow("swapped letters") << "Amazing Grace" << "amaizng" << true;
+        QTest::newRow("an extra letter") << "Amazing Grace" << "amazzing" << true;
+        QTest::newRow("a typo while still typing") << "Amazing Grace" << "amazimg gr" << true;
+        QTest::newRow("accents folded") << "Jesús, mi Señor" << "jesus senor" << true;
+        QTest::newRow("unrelated") << "Amazing Grace" << "xyz" << false;
+        QTest::newRow("one word missing") << "Amazing Grace" << "amazing love" << false;
+        QTest::newRow("two typos in a word") << "Amazing Grace" << "amaxinq" << false;
+        QTest::newRow("no typo in a short word") << "Be Still" << "bw" << false;
+        QTest::newRow("nothing typed") << "Amazing Grace" << "" << false;
+    }
+
+    void fuzzyScoreMatchesAbbreviationsReorderingAndATypo()
+    {
+        QFETCH(QString, title);
+        QFETCH(QString, query);
+        QFETCH(bool, matches);
+        QCOMPARE(fuzzyScore(searchKey(title), searchKey(query)) > 0, matches);
+    }
+
+    // The title the operator meant scores above another that also matches.
+    void fuzzyScoreRanksTheCloserTitleHigher_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("better");
+        QTest::addColumn<QString>("worse");
+        QTest::newRow("letters together") << "holy" << "Holy Forever" << "How Lovely Is Your Dwelling";
+        QTest::newRow("at the start") << "grace" << "Grace Alone" << "Amazing Grace";
+        QTest::newRow("whole words") << "great god" << "How Great Is Our God" << "Great Are You Lord";
+        QTest::newRow("in the typed order") << "great god" << "Great God of Wonders" << "God Is Great";
+        QTest::newRow("word starts") << "amzgr" << "Amazing Grace" << "Amazing Love (Grandeur)";
+        QTest::newRow("no typo") << "lord" << "Lord I Need You" << "Lore of the Kingdom";
+    }
+
+    void fuzzyScoreRanksTheCloserTitleHigher()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, better);
+        QFETCH(QString, worse);
+        const int worseScore = fuzzyScore(searchKey(worse), searchKey(query));
+        QVERIFY(worseScore > 0);
+        QVERIFY2(fuzzyScore(searchKey(better), searchKey(query)) > worseScore, qPrintable(QString::number(worseScore)));
+    }
+
+    // A song found by a line of its lyrics ranks below a title with the query's words, and
+    // above a title the query's letters are only scattered through.
+    void aLyricLineRanksBetweenCleanAndScatteredTitles_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("cleanTitle");
+        QTest::addColumn<QString>("scatteredTitle");
+        QTest::newRow("one word") << "holy" << "Holy Forever" << "How Lovely Is Your Dwelling";
+        QTest::newRow("words apart") << "great god" << "How Great Is Our God" << "Great Are You Lord";
+        QTest::newRow("a word's middle") << "ace" << "Amazing Grace" << "All Creatures";
+    }
+
+    void aLyricLineRanksBetweenCleanAndScatteredTitles()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, cleanTitle);
+        QFETCH(QString, scatteredTitle);
+        const QString queryKey = searchKey(query);
+        const int lyric = lyricScore(queryKey);
+        QVERIFY(fuzzyScore(searchKey(cleanTitle), queryKey) > lyric);
+        const int scattered = fuzzyScore(searchKey(scatteredTitle), queryKey);
+        QVERIFY(scattered > 0);
+        QVERIFY2(lyric > scattered, qPrintable(QStringLiteral("%1 vs %2").arg(lyric).arg(scattered)));
+    }
+
     void songTextsListEverySongsSlidesInGroupOrder()
     {
         const auto library = openLibrary();
@@ -216,11 +296,48 @@ private slots:
         QCOMPARE(m_search->songs()[0].toMap().value("snippet").toString(),
                  QStringLiteral("Amazing grace, how sweet / The sound that saved"));
 
-        m_search->setQuery("grace");
-        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Amazing Grace", "Graceful"}));
+        m_search->setQuery("grace");   // a title that starts with it first
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Graceful", "Amazing Grace"}));
         m_search->setQuery("cornerstone");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Cornerstone"}));
         QCOMPARE(m_search->songs()[0].toMap().value("id").toString(), m_songs->songs()[1].toMap().value("id").toString());
+    }
+
+    // Abbreviated, reordered and mistyped titles find the song meant, first, among others
+    // that also match.
+    void fuzzyAndMistypedQueriesFindTheSongMeantFirst_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("first");
+        QTest::newRow("letters in order") << "amzgr" << "Amazing Grace";
+        QTest::newRow("initials") << "hgiog" << "How Great Is Our God";
+        QTest::newRow("a wrong letter") << "amazimg grace" << "Amazing Grace";
+        QTest::newRow("swapped letters") << "how graet thou" << "How Great Thou Art";
+        QTest::newRow("words left out") << "mighty save" << "Mighty to Save";
+        QTest::newRow("out of order") << "lord great" << "Great Are You Lord";
+    }
+
+    void fuzzyAndMistypedQueriesFindTheSongMeantFirst()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, first);
+        for (const char *title : {"Amazing Love", "Grace Alone", "A Mighty Fortress", "Amazing Grace", "How Great Is Our God",
+                                  "How Great Thou Art", "Great Are You Lord", "Mighty to Save", "God of Wonders"})
+            addSong(title, {{"Sing to the Lord"}});
+        m_search->setQuery(query);
+        QTRY_VERIFY(!m_search->songs().isEmpty());
+        QCOMPARE(titles(m_search->songs()).first(), first);
+    }
+
+    // A song found by its lyrics comes after a title with the word, before a title the
+    // letters are only scattered through.
+    void lyricMatchesRankAmongTitleMatches()
+    {
+        addSong("How Lovely Is Your Dwelling", {{"Sing"}});
+        addSong("We Fall Down", {{"And cry holy, holy, holy"}});
+        addSong("Holy Forever", {{"Sing"}});
+        m_search->setQuery("holy");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever", "We Fall Down", "How Lovely Is Your Dwelling"}));
     }
 
     // The cached lyrics follow the library: what the results show changes with an edit, a
