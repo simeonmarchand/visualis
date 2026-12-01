@@ -350,6 +350,26 @@ private slots:
         QCOMPARE(m_live->backgroundId(), waves);
     }
 
+    // #164: outside Show mode a click on a media file selects it and leaves the output alone.
+    void outsideShowAMediaClickOnlySelects()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+
+        QQuickItem *tile = mediaTile(window, sunrise);
+        click(window, tile);
+        QTRY_VERIFY(tile->property("isSelected").toBool());
+        QCOMPARE(m_live->backgroundId(), QString());
+        QVERIFY(!tile->property("isLive").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        click(window, tile);
+        QTRY_COMPARE(m_live->backgroundId(), sunrise);
+        QTRY_VERIFY(tile->property("isLive").toBool());
+    }
+
 private:
     QStringList titles() const
     {
