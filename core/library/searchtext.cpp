@@ -15,10 +15,11 @@ bool isApostrophe(QChar c)
     return c == u'\'' || c == u'\u2019' || c == u'\u2018' || c == u'\u02BC';   // ' ’ ‘ ʼ
 }
 
-// fuzzyScore's weights, after fzf: letters that begin a word or follow the last one count
-// for more, and a gap costs a little more for each letter it skips.
+// fuzzyScore's weights, after fzf: letters that begin or end a word or follow the last one
+// count for more, and a gap costs a little more for each letter it skips.
 constexpr int kLetter = 16;
 constexpr int kWordStart = 8;
+constexpr int kWordEnd = 8;
 constexpr int kConsecutive = 8;
 constexpr int kGapOpen = 3;
 // The whole query in the key as typed, and more again at its start.
@@ -26,6 +27,16 @@ constexpr int kInOrder = 16;
 constexpr int kAtStart = 16;
 constexpr int kNone = std::numeric_limits<int>::min() / 2;   // can't be matched here
 constexpr qsizetype kTypoMinLength = 4;   // shorter words would match nearly anything
+constexpr qsizetype kMaxQueryLength = 64;   // longer than a title: a lyric line
+// How closely each query word matched counts before how its letters are placed: it's
+// fuzzyScore's high part, and no placement can carry into it.
+constexpr int kClosenessStep = 4096;
+static_assert(kClosenessStep > kMaxQueryLength * (kLetter + kWordStart + kWordEnd + kConsecutive) + kInOrder + kAtStart);
+
+bool endsWord(QStringView key, qsizetype i)
+{
+    return i + 1 == key.size() || key[i + 1] == u' ';
+}
 
 bool startsWord(QStringView key, qsizetype i)
 {
@@ -51,7 +62,8 @@ int subsequenceScore(QStringView key, QStringView word)
             const int from = i == 0 ? 0 : std::max(j >= 1 ? prev[j - 1] + kConsecutive : kNone, gapped);
             if (from <= kNone / 2)
                 continue;
-            cur[j] = from + kLetter + (startsWord(key, j) ? kWordStart : 0);
+            cur[j] = from + kLetter + (startsWord(key, j) ? kWordStart : 0)
+                     + (i + 1 == word.size() && endsWord(key, j) ? kWordEnd : 0);
         }
         std::swap(prev, cur);
     }
@@ -81,18 +93,22 @@ int editDistance(QStringView a, QStringView b)
 }
 
 // `word` with one typo against a word of `key`, or against its start (still being typed); 0
-// if none is that close.
+// if none is that close. Better when the first letter is right (it's rarely the one
+// mistyped) and when it's the whole word.
 int typoScore(QStringView key, QStringView word)
 {
     if (word.size() < kTypoMinLength)
         return 0;
+    int best = 0;
     for (const QStringView keyWord : key.tokenize(u' ')) {
         for (qsizetype length = word.size() - 1; length <= word.size() + 1; ++length) {
-            if (length <= keyWord.size() && editDistance(word, keyWord.first(length)) <= 1)
-                return kLetter * int(word.size());
+            if (length > keyWord.size() || editDistance(word, keyWord.first(length)) > 1)
+                continue;
+            best = std::max(best, kLetter * int(word.size()) + (word[0] == keyWord[0] ? kWordStart : 0)
+                                      + (length == keyWord.size() ? kWordEnd : 0));
         }
     }
-    return 0;
+    return best;
 }
 
 } // namespace
@@ -125,22 +141,29 @@ QString searchKey(const QString &text)
 
 int fuzzyScore(QStringView key, QStringView queryKey)
 {
-    if (queryKey.isEmpty())
+    if (queryKey.isEmpty() || queryKey.size() > kMaxQueryLength)
         return 0;
-    int total = 0;
+    // Per word: 2 as typed, 1 with one typo, 0 with its letters spread out.
+    int closeness = 0;
+    int placement = 0;
     for (const QStringView word : queryKey.tokenize(u' ')) {
-        int score = subsequenceScore(key, word);
-        if (score == 0)
-            score = typoScore(key, word);
-        if (score == 0)
+        if (key.contains(word)) {
+            closeness += 2;
+            placement += subsequenceScore(key, word);
+        } else if (const int typo = typoScore(key, word)) {
+            closeness += 1;
+            placement += typo;
+        } else if (const int spread = subsequenceScore(key, word)) {
+            placement += spread;
+        } else {
             return 0;
-        total += score;
+        }
     }
     if (key.startsWith(queryKey))
-        total += kInOrder + kAtStart;
+        placement += kInOrder + kAtStart;
     else if (key.contains(queryKey))
-        total += kInOrder;
-    return total;
+        placement += kInOrder;
+    return closeness * kClosenessStep + placement;
 }
 
 bool hasEveryWord(QStringView key, QStringView queryKey)

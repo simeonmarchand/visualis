@@ -94,6 +94,9 @@ private slots:
         QTest::newRow("two typos in a word") << "Amazing Grace" << "amaxinq" << false;
         QTest::newRow("no typo in a short word") << "Be Still" << "bw" << false;
         QTest::newRow("nothing typed") << "Amazing Grace" << "" << false;
+        // Longer than any title: a pasted lyric line, found through the lyrics instead, and
+        // never scored letter by letter on the GUI thread.
+        QTest::newRow("longer than a title") << "Amazing Grace" << QStringLiteral("amazing grace ").repeated(5) << false;
     }
 
     void fuzzyScoreMatchesAbbreviationsReorderingAndATypo()
@@ -116,6 +119,10 @@ private slots:
         QTest::newRow("in the typed order") << "great god" << "Great God of Wonders" << "God Is Great";
         QTest::newRow("word starts") << "amzgr" << "Amazing Grace" << "Amazing Love (Grandeur)";
         QTest::newRow("no typo") << "lord" << "Lord I Need You" << "Lore of the Kingdom";
+        QTest::newRow("a typo over spread letters") << "graet" << "How Great Thou Art" << "Grace Eternal";
+        QTest::newRow("a typo of a whole word") << "graet" << "How Great Thou Art" << "Grace That Is Greater";
+        QTest::newRow("a typo over letters in a row") << "neddle" << "Needle" << "Needed Love";
+        QTest::newRow("a typo after the first letter") << "neddle" << "Needle" << "Meddle";
     }
 
     void fuzzyScoreRanksTheCloserTitleHigher()
@@ -164,6 +171,8 @@ private slots:
         QTest::newRow("swapped letters") << "how graet thou" << "How Great Thou Art";
         QTest::newRow("words left out") << "mighty save" << "Mighty to Save";
         QTest::newRow("out of order") << "lord great" << "Great Are You Lord";
+        QTest::newRow("a typo in a title that's in a longer one") << "amazimg" << "Amazing Grace";
+        QTest::newRow("a wrong letter, not one in a row") << "neddle" << "Needle";
     }
 
     void fuzzyAndMistypedQueriesFindTheSongMeantFirst()
@@ -171,11 +180,25 @@ private slots:
         QFETCH(QString, query);
         QFETCH(QString, first);
         for (const char *title : {"Amazing Love", "Grace Alone", "A Mighty Fortress", "Amazing Grace", "How Great Is Our God",
-                                  "How Great Thou Art", "Great Are You Lord", "Mighty to Save", "God of Wonders"})
+                                  "How Great Thou Art", "Great Are You Lord", "Mighty to Save", "God of Wonders",
+                                  "Grace Eternal", "Grace That Is Greater", "Graves Into Gardens",
+                                  "Amazing Grace (My Chains Are Gone)", "Needed Love", "Meddle", "Needle"})
             addSong(title, {{"Sing to the Lord"}});
         m_search->setQuery(query);
         QTRY_VERIFY(!m_search->songs().isEmpty());
         QCOMPARE(titles(m_search->songs()).first(), first);
+    }
+
+    // One typo away from a title's word beats a title that only has the letters in order:
+    // the three "great" titles tie, by title, ahead of Grace Eternal and the like.
+    void aTypoOfAWordComesBeforeLettersInOrder()
+    {
+        for (const char *title : {"Grace Eternal", "Grace That Is Greater", "Graves Into Gardens", "How Great Thou Art",
+                                  "Great Are You Lord", "How Great Is Our God"})
+            addSong(title, {{"Sing to the Lord"}});
+        m_search->setQuery("graet");
+        QTRY_COMPARE(titles(m_search->songs()).mid(0, 4),
+                     QStringList({"Great Are You Lord", "How Great Is Our God", "How Great Thou Art", "Grace That Is Greater"}));
     }
 
     // Songs whose titles have every word of the query come first, then songs with it as a
