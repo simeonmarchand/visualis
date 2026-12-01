@@ -649,6 +649,29 @@ private slots:
         QTRY_COMPARE(tileText(window, 0, 1), QStringLiteral("Dos"));
     }
 
+    // Removing the kept live item ends its keeping: if another program puts an item back
+    // under its id, an unrelated edit shows that item as stored (#176 review).
+    void removingTheKeptLiveItemStopsKeepingIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        const QString sunday = m_services->openId();
+        click(window, serviceTile(window, 0, 1));
+        reopen();
+        const QString live = itemField(0, "id");
+        QVERIFY(m_services->removeItem(sunday, live));
+
+        writeOutside("INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, "
+                     "custom_sequence, body, service_position, pco_item_id, overrides, import_snapshot, pco_removed) "
+                     "SELECT ?, service_id, -1, kind, 'Other', ?, '', custom_sequence, body, service_position, "
+                     "pco_item_id, overrides, import_snapshot, pco_removed FROM service_item WHERE id = ?",
+                     {live, other, itemField(0, "id")});
+        QVERIFY(m_services->renameService(sunday, "Sunday morning"));
+        QCOMPARE(itemField(0, "id"), live);
+        QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
+    }
+
     // An edit of the kept live item's song shows at once, rendered from the item as it went
     // live, not as another program has stored it since; also while another service is open.
     void editsToTheKeptLiveItemsSongReachLive()
@@ -761,13 +784,23 @@ private slots:
             ServiceList services(&songs, &live);
             QVERIFY(services.createService("Sunday"));
             QVERIFY(services.addSong(song1));
+            if (customOrder) {   // a "This service" order: Chorus first
+                const QString sunday = services.openId();
+                OtherProgram program(folder);
+                QSqlQuery q(program.database());
+                QVERIFY(q.exec(QStringLiteral("UPDATE service_item SET custom_sequence = '[\"Chorus\",\"Verse 1\"]' "
+                                              "WHERE id = '%1'").arg(services.items()[0].toMap().value("id").toString())));
+                QVERIFY(services.createService("Elsewhere"));
+                QVERIFY(services.openService(sunday));
+            }
             QVERIFY(services.goLive(0, 1));
+            QCOMPARE(live.arrangementId() == live.itemId(), customOrder);   // the item's own order
             text = live.currentText();
             liveItem = live.itemIdString();
             LiveSnapshot old;   // as written before #93: the song, no service item
             old.song = live.song();
             old.item = live.itemId();
-            old.arrangement = customOrder ? old.item : live.arrangementId();
+            old.arrangement = live.arrangementId();
             old.service = live.serviceId();
             old.slideIndex = 1;
             old.savedAt = QDateTime::currentDateTimeUtc();

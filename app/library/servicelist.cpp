@@ -680,9 +680,9 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
     }
     // Another program may have changed the list: the selection follows its item by id.
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
-    // An edit that changes the kept live item takes in the item as stored, as an edit of any
-    // live item does; what another program changed before doesn't count.
-    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && i >= 0 && saved.items[i] != *keptBefore)
+    // An edit that changes or removes the kept live item takes in the item as stored, as an
+    // edit of any live item does; what another program changed before doesn't count.
+    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
         m_keptLive = QUuid();
     m_open = saved;
     m_selected = -1;
