@@ -178,7 +178,7 @@ void GlobalSearch::findSongs(const QString &queryKey)
     }
     // Best first; equals stay in the cache's order, by title.
     std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.score > b.score; });
-    m_totals.insert("songs", found.size());
+    m_totals.insert("songs", int(found.size()));
     m_songResults.clear();
     for (const Found &f : found.first(std::min<qsizetype>(found.size(), kGroupLimit))) {
         const QString snippet = f.slide < 0 ? QString() : f.song->slides[f.slide].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
@@ -197,7 +197,7 @@ void GlobalSearch::findMedia(const QString &queryKey)
     }
     // Best first; equals in the media pane's order.
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    m_totals.insert("media", found.size());
+    m_totals.insert("media", int(found.size()));
     m_mediaResults.clear();
     for (const auto &[score, asset] : found.first(std::min<qsizetype>(found.size(), kGroupLimit)))
         m_mediaResults << m_media->assetMap(asset);

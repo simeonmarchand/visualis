@@ -27,3 +27,21 @@ The first version built the cache in one go, on the GUI thread, the first time a
 Now the cache is built a batch of 25 songs at a time, for at most 5 ms per event (`GlobalSearch::kBuildBudgetMs`, the same budget an import's saves get, #77). Results show up about a quarter of a second after the first search, or after the songs change. Until then the previous results stay. Once the cache is built, a search takes a few milliseconds, well under the 120 ms typing pause.
 
 Typing in the sidebar's song filter emits `songsChanged` but changes no song, so it doesn't rebuild the cache.
+
+## Fuzzy matching (#183)
+
+Date: 2026-12-01. The same test now also times three fuzzy queries over the built cache: letters scattered through titles ("hlylmb", 7 songs match), a typo ("neddle", which must rank "Needle" first), and a long query ("worthy is the lamb who was slain"). Each title is scored by a subsequence alignment per query word, with a one-typo fallback (`fuzzyScore` in `core/library/searchtext.cpp`). Lyrics still match as a phrase within one slide. The test still asserts only that every search over the built cache takes under 1 s.
+
+The machine was much busier than on 2026-11-30: other agents' builds held the load average between 50 and 64. So main (`75eb3cf`) and this branch were built in release and run alternately, three runs each, under the same load. Compare the two columns with each other, not with the table above.
+
+| Measurement (release, load ~50) | main | fuzzy matching |
+|---|---|---|
+| First search, which builds the cache | 725 to 1164 ms | 708 to 765 ms |
+| Rare lyric phrase, cache built | 11 to 35 ms | 14 to 16 ms |
+| Common word matching all 2000 songs | 5 to 8 ms | 5 to 10 ms |
+| Scattered letters | n/a | 11 to 14 ms |
+| A typo | n/a | 14 to 19 ms |
+| A long query (seven words) | n/a | 14 to 27 ms |
+| Longest the GUI thread was held | 32 to 114 ms | 44 to 54 ms |
+
+A search over the built cache takes about as long as on main, fuzzy queries included, and stays well under the 120 ms typing pause. The debug build at load 64 took 91 to 167 ms per search; main wasn't measured in debug under that load.
