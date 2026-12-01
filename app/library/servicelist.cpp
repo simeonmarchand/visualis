@@ -618,10 +618,6 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
 {
     if (!m_open || itemId.isNull())
         return false;
-    // An edit of the kept live item takes in the item as stored, as any edit of it would.
-    const QUuid kept = m_keptLive;
-    if (itemId == m_keptLive)
-        m_keptLive = QUuid();
     QString refusal;
     const bool saved = applyToOpen(
         [&](Service &s) {
@@ -636,8 +632,6 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
         busy);
     if (!saved && !refusal.isEmpty())
         setReport(refusal);
-    if (!saved)
-        m_keptLive = kept;
     return saved;
 }
 
@@ -669,7 +663,15 @@ bool ServiceList::applyToOpen(const std::function<bool(Service &)> &edit, const 
 bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString &busy)
 {
     Service saved;
-    const ServiceStore::Result r = m_store->applyWithoutWaiting(m_open->id, decide, &saved);
+    std::optional<ServiceItem> keptBefore;   // the kept live item as stored before this edit
+    const ServiceStore::Result r = m_store->applyWithoutWaiting(
+        m_open->id,
+        [&](const Service &current) {
+            const qsizetype i = findItem(current.items, m_keptLive);
+            keptBefore = i >= 0 ? std::optional(current.items[i]) : std::nullopt;
+            return decide(current);
+        },
+        &saved);
     if (!r.ok) {
         // A decision that declines with no message has nothing to say; keep the report on screen.
         if (r.busy || !r.error.isEmpty())
@@ -678,6 +680,10 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
     }
     // Another program may have changed the list: the selection follows its item by id.
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
+    // An edit that changes the kept live item takes in the item as stored, as an edit of any
+    // live item does; what another program changed before doesn't count.
+    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && i >= 0 && saved.items[i] != *keptBefore)
+        m_keptLive = QUuid();
     m_open = saved;
     m_selected = -1;
     for (int n = 0; !selectedId.isNull() && n < m_open->items.size(); ++n) {

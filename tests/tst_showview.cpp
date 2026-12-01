@@ -632,6 +632,22 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
     }
 
+    // Relinking the kept live item to another song is an edit of it: the screen and its tiles
+    // take the new song at once (#176 review).
+    void relinkingTheKeptLiveItemShowsTheNewSong()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
+        reopen();
+
+        QVERIFY(m_services->relinkSong(m_services->openId(), itemField(0, "id"), other));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Dos"));
+        QTRY_COMPARE(tileText(window, 0, 1), QStringLiteral("Dos"));
+    }
+
     // An edit of the kept live item's song shows at once, rendered from the item as it went
     // live, not as another program has stored it since; also while another service is open.
     void editsToTheKeptLiveItemsSongReachLive()
