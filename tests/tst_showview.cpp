@@ -155,25 +155,51 @@ private slots:
     }
 
     // Reloading the live service never changes the screen, even when another program changed
-    // the live item: the new words show when it's next taken live (#176).
+    // the live item: its tiles keep showing what's live, so a click in it moves within that,
+    // and the stored item shows once the service is reopened with another item live (#176).
     void reloadingTheLiveServiceLeavesTheScreenAlone()
     {
-        QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
-        QVERIFY(m_services->goLive(0));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
         const QString text = m_live->currentText();
         const QString background = m_live->backgroundId();
-        QVERIFY(text.contains("Good morning"));
+        const QString live = itemField(0, "id");
 
-        writeOutside("UPDATE service_item SET body = 'Good evening' WHERE id = ?", {itemField(0, "id")});
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, live});
         reopen();
         QCOMPARE(m_live->currentText(), text);
         QCOMPARE(m_live->backgroundId(), background);
-        QCOMPARE(m_live->slideIndex(), 0);
-        QCOMPARE(m_live->itemIdString(), itemField(0, "id"));
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->itemIdString(), live);
+        QTRY_COMPARE(tileText(window, 0, 1), text);
 
-        QVERIFY(m_services->goLive(0));
-        QVERIFY(m_live->currentText().contains("Good evening"));
+        click(window, shownTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->currentText(), tileText(window, 0, 0));
+
+        click(window, shownTile(window, 1, 0));
+        reopen();
+        QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
+        click(window, shownTile(window, 0, 0));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Uno"));
+    }
+
+    // A service this app just wrote (a Planning Center import) is opened as stored, and the
+    // live item takes its new rendering at once, as before #176.
+    void anAddedServiceUpdatesTheLiveItem()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        click(window, serviceTile(window, 0, 1));
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
+        QVERIFY(m_services->openAdded(m_services->openId()));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Dos"));
+        QTRY_COMPARE(tileText(window, 0, 1), QStringLiteral("Dos"));
     }
 
     // LIVE and NEXT mark the slides Next steps through, across items and past a header.
@@ -638,6 +664,25 @@ private:
     QString itemField(int index, const char *field) const
     {
         return m_services->items().value(index).toMap().value(field).toString();
+    }
+
+    // The tile in the row the list shows now: a recycled row can still carry the same name.
+    static QQuickItem *shownTile(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QQuickItem *grid = item(window, "serviceGrid");
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *rowItem = nullptr;
+        QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, rowItem), Q_ARG(int, row));
+        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
+    }
+
+    static QString tileText(QQuickWindow *window, int itemIndex, int slide)
+    {
+        QQuickItem *tile = shownTile(window, itemIndex, slide);
+        return tile ? tile->property("slideData").toMap().value("text").toString() : QString();
     }
 
     // Runs `sql` on a second connection to the library, as another program writing to it

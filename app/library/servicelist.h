@@ -224,7 +224,8 @@ private:
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     void refresh(bool syncOtherLive = true);
-    void rebuild();
+    // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
+    void rebuild(const visualis::LiveItem *keep = nullptr);
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
     void closePreflight();
@@ -240,8 +241,15 @@ private:
     void setReport(const QString &report);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
+    // What opening the live service does with its live item. Keep: the operator came back to
+    // it, so its tiles stay what's on screen and LiveState only takes the stored order (#176).
+    // Rebuild: every item from storage; the caller brings LiveState up to date.
+    enum class LiveCopy { Keep, Rebuild };
     // Opens a service; `warning` gets what the caller should tell the operator, if anything.
-    bool open(const QString &id, QString *warning);
+    bool open(const QString &id, QString *warning, LiveCopy live = LiveCopy::Keep);
+    // The live item's index in the open service, found by id; -1 when it isn't there or the
+    // open service isn't the one being run.
+    int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;

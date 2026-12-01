@@ -195,7 +195,7 @@ bool ServiceList::openService(const QString &id)
     return opened;
 }
 
-bool ServiceList::open(const QString &id, QString *warning)
+bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
 {
     if (!m_store || id.isEmpty())
         return false;
@@ -214,22 +214,38 @@ bool ServiceList::open(const QString &id, QString *warning)
                       : tr("Opened \"%1\", but it won't reopen next time: %2")
                             .arg(m_open->title, saved.error);
     }
-    rebuild();
+    // Another program may have changed the live service (#176). Next follows its stored
+    // order, but the live item stays as it's shown until it's taken live again.
+    const bool keep = live == LiveCopy::Keep && m_live && m_live->serviceId() == m_open->id;
+    rebuild(keep ? &m_live->item() : nullptr);
     startPreflight();
-    // Next follows the service as stored now, but the screen changes only on a go-live.
-    if (m_live && m_live->serviceId() == m_open->id)
+    if (keep)
         m_live->reloadService(m_open->id, m_liveItems, m_open->defaultBackground);
     // Opening the service that's live (again, or after a recovery) shows the live item, and
     // Show scrolls to its slide now the rows are there.
-    if (m_live && m_live->serviceId() == m_open->id && m_live->itemIndex() >= 0)
-        select(m_live->itemIndex());
+    if (const int index = openLiveIndex(); index >= 0)
+        select(index);
     return true;
+}
+
+int ServiceList::openLiveIndex() const
+{
+    if (!m_open || !m_live || m_live->serviceId() != m_open->id || m_live->itemId().isNull())
+        return -1;
+    for (int i = 0; i < m_open->items.size(); ++i) {
+        if (m_open->items[i].id == m_live->itemId())
+            return i;
+    }
+    return -1;
 }
 
 bool ServiceList::openAdded(const QString &id)
 {
     emit servicesChanged();
-    const bool opened = openService(id);
+    QString warning;
+    const bool opened = open(id, &warning, LiveCopy::Rebuild);
+    if (!warning.isEmpty())
+        setReport(warning);
     if (opened && m_live && m_open && m_live->serviceId() == m_open->id)
         syncLiveService();
     return opened;
@@ -807,13 +823,17 @@ bool ServiceList::updateItemProblems()
     return changed;
 }
 
-void ServiceList::rebuild()
+void ServiceList::rebuild(const LiveItem *keep)
 {
     m_liveItems.clear();
     m_suggestions.clear();
     QHash<QUuid, QStringList> logged;   // only the open items', so the map doesn't grow
     if (m_open) {
         m_liveItems = buildLiveItems(*m_open);
+        for (LiveItem &item : m_liveItems) {
+            if (keep && keep->source && item.id() == keep->id())
+                item = *keep;
+        }
         QList<SongCandidate> candidates;
         bool haveCandidates = false;
         for (int i = 0; i < m_open->items.size(); ++i) {
@@ -869,7 +889,7 @@ void ServiceList::followLive()
     if (item == m_lastLiveItem)
         return;
     m_lastLiveItem = item;
-    if (const int index = m_live->itemIndex(); index >= 0 && m_open && m_live->serviceId() == m_open->id)
+    if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
 }
 
