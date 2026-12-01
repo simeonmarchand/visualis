@@ -153,7 +153,7 @@ Rectangle {
         MenuSeparator {}
         MenuItem {
             text: "Copy Style"
-            onTriggered: strip.session.copySlideStyle()
+            onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
         MenuItem {
             text: "Paste Style"
@@ -379,6 +379,7 @@ Rectangle {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
+                                strip.beforeMutate()
                                 if (mouse.button === Qt.RightButton) {
                                     if (!rowItem.isSelected)
                                         strip.session.selectSlide(rowItem.slide.key, false)

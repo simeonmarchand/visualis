@@ -253,6 +253,7 @@ Window {
                     session: songSession
                     aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
                         ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    onThemeRequested: root.setMode("theme")
                     onShowRequested: root.setMode("show")
                 }
                 ReflowView {

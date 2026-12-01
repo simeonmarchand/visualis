@@ -24,6 +24,8 @@ Rectangle {
     property string contextATab: "song"   // "song" | "slide"
     property string contextBTab: "text"   // "box"  | "text"
     property bool groupsExpanded: true
+    property bool outlineExpanded: false
+    property bool shadowExpanded: false
     property int _prevSelectedCount: 0
 
     readonly property int refWidth: Math.max(1, Math.round(1080 * inspector.aspect))
@@ -34,6 +36,7 @@ Rectangle {
     signal groupColorPickRequested(string groupId, color currentColor)
     signal deleteSongRequested()
     signal doneRequested()
+    signal themeRequested()
     signal showRequested()
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
@@ -65,7 +68,7 @@ Rectangle {
             if (row && row.labelField.text !== row.modelData.label)
                 groups.push({ id: row.modelData.id, label: row.labelField.text })
         }
-        const arrangement = arrangementName.visible && arrangementName.text !== arrangementName.saved
+        const arrangement = arrangementChoice.currentIndex >= 0 && arrangementName.text !== arrangementName.saved
             ? { id: inspector.session.arrangementId, name: arrangementName.text } : null
         for (const g of groups)
             inspector.session.renameGroup(g.id, g.label)
@@ -135,7 +138,8 @@ Rectangle {
                         inspector.beforeMutate()
                         if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "")
                             inspector.session.selectSlide(inspector.session.activeSlideKey, false)
-                        inspector.contextATab = "slide"
+                        if (inspector.session.selectedKeys.length > 0)
+                            inspector.contextATab = "slide"
                     }
                 }
             }
@@ -189,6 +193,15 @@ Rectangle {
                             displayText: currentIndex < 0 ? "Missing (built-in shows)" : currentText
                             onActivated: inspector.session.templateId = currentValue
                         }
+
+                        VIconButton {
+                            objectName: "openThemeFromEdit"
+                            iconName: "palette"
+                            compact: true
+                            focusPolicy: Qt.NoFocus
+                            tooltipText: "Edit templates in Theme mode"
+                            onClicked: inspector.themeRequested()
+                        }
                     }
 
                     VInspectorRow {
@@ -216,15 +229,24 @@ Rectangle {
                         showReset: false
 
                         Label {
+                            Layout.fillWidth: true
                             text: inspector.refWidth + " × " + inspector.refHeight
                             font: Theme.fontMonoCaption
                             color: Theme.textSecondary
                         }
-                        Item { Layout.fillWidth: true }
+                    }
+
+                    VInspectorRow {
+                        Layout.fillWidth: true
+                        label: "Transition"
+                        labelWidth: 74
+                        showReset: false
+
                         Label {
+                            Layout.fillWidth: true
                             text: inspector.session.templateTransitionText
                             font: Theme.fontCaption
-                            color: Theme.textTertiary
+                            color: Theme.textSecondary
                         }
                     }
 
@@ -513,14 +535,20 @@ Rectangle {
                             mixed: inspector.session.mixedProperties
                             hasCopiedStyle: inspector.session.hasCopiedStyle
                             refHeight: inspector.refHeight
+                            outlineExpanded: inspector.outlineExpanded
+                            shadowExpanded: inspector.shadowExpanded
                             onRegionChosen: id => {
                                 inspector.beforeMutate()
                                 inspector.session.regionId = id
                             }
                             onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
+                            onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
+                            onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
                             onResetRequested: path => inspector.session.resetSlideProperty(path)
                             onCopyStyleRequested: inspector.session.copySlideStyle()
                             onPasteStyleRequested: inspector.session.pasteSlideStyle()
+                            onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
+                            onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
                         }
                     }
                 }
@@ -615,14 +643,20 @@ Rectangle {
                         mixed: inspector.session.mixedProperties
                         hasCopiedStyle: inspector.session.hasCopiedStyle
                         refHeight: inspector.refHeight
+                        outlineExpanded: inspector.outlineExpanded
+                        shadowExpanded: inspector.shadowExpanded
                         onRegionChosen: id => {
                             inspector.beforeMutate()
                             inspector.session.regionId = id
                         }
                         onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
+                        onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
+                        onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
                         onResetRequested: path => inspector.session.resetSlideProperty(path)
                         onCopyStyleRequested: inspector.session.copySlideStyle()
                         onPasteStyleRequested: inspector.session.pasteSlideStyle()
+                        onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
+                        onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
                     }
                 }
             }

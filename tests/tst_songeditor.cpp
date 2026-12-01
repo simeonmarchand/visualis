@@ -1151,6 +1151,33 @@ private slots:
         QVERIFY(m_editor->pasteSlideStyle());
         QVERIFY(m_editor->overriddenProperties().isEmpty());
         QVERIFY(m_editor->flush());
+
+        // Atomic Fixed scaling & raising/lowering text size never produces warnings or flips mode.
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideFixedScaling(true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).minSize, previewStyle(1).maxSize);
+        m_editor->setSlideTextSize(0.10, true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).maxSize, 0.10);
+        QCOMPARE(previewStyle(1).minSize, 0.10);
+        m_editor->setSlideTextSize(0.06, true);
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(1).maxSize, 0.06);
+        QCOMPARE(previewStyle(1).minSize, 0.06);
+        m_editor->setSlideFixedScaling(false);
+        QVERIFY(previewStyle(1).minSize < previewStyle(1).maxSize);
+
+        // Explicit key copySlideStyle(key) copies from that key even during multi-select,
+        // and no-op pasteSlideStyle() returns true even if an earlier warning was present.
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->selectSlide(slideKey(1), true);
+        QVERIFY(m_editor->copySlideStyle(slideKey(1)));
+        m_editor->setSlideProperty("color", "invalid-color");   // sets m_warnings
+        QVERIFY(!m_editor->warnings().isEmpty());
+        m_editor->selectSlide(slideKey(1), false);
+        QVERIFY(m_editor->pasteSlideStyle());   // no-op paste succeeds despite prior m_warnings
+        QVERIFY(m_editor->flush());
     }
 
     // #177: Edit mode takes the full window width (hiding Show's sidebar and right rail) for
@@ -1426,6 +1453,13 @@ private slots:
         const QPoint centerPt = alignCenterH->mapToScene(QPointF(alignCenterH->width() / 2, alignCenterH->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, centerPt);
         QTRY_VERIFY(qAbs(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() - 0.3) < 1e-4);
+
+        // Stepping box width to its exact upper bound (`to`) stays within [0, 1] with zero warnings.
+        QQuickItem *widthStepper = findItem(boxTab, "boxStepper_w");
+        QVERIFY(widthStepper);
+        const double maxW = widthStepper->property("to").toDouble();
+        QMetaObject::invokeMethod(widthStepper, "valueEdited", Q_ARG(double, maxW));
+        QVERIFY2(windowEditor->warnings().isEmpty(), qPrintable(windowEditor->warnings().join(' ')));
 
         // Switch back to Text tab, override color, click Copy Style, pick slide 2, click Paste Style.
         QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1));

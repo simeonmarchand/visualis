@@ -163,11 +163,15 @@ public:
     Q_INVOKABLE void alignSelectedFrame(const QString &edge);
     // Resets only frame.x/y/w/h on the active region of all selected slides back to the template.
     Q_INVOKABLE void resetSlideFrame();
-    // Copies the active slide's shown region style overrides to the editor's style clipboard.
-    Q_INVOKABLE bool copySlideStyle();
+    // Copies the given slide's (or active/first selected slide's) shown region style overrides.
+    Q_INVOKABLE bool copySlideStyle(const QString &key = {});
     // Pastes the copied region style overrides onto all selected slides (replacing known region
     // properties while preserving unknown keys and template constraints).
     Q_INVOKABLE bool pasteSlideStyle();
+    // Atomically updates maxSize (and minSize when fixed or when minSize > maxSize) on all selected slides.
+    Q_INVOKABLE void setSlideTextSize(double maxSize, bool fixed);
+    // Switches all selected slides between Fixed (minSize == each slide's maxSize) and Shrink to Fit.
+    Q_INVOKABLE void setSlideFixedScaling(bool fixed);
 
     // Returns the new arrangement's id.
     Q_INVOKABLE QString addArrangement(const QString &name);
@@ -231,8 +235,8 @@ private:
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
     // returns a reason, or when a slide's style would break a rule between properties it
-    // didn't break before.
-    void editSelected(const std::function<QString(QJsonObject &)> &edit);
+    // didn't break before. Returns false if refused (or unloaded).
+    bool editSelected(const std::function<QString(QJsonObject &)> &edit);
     void fitRegion();        // m_regionId to one the song's template has
     void styleEdited();
 

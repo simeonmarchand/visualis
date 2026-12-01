@@ -22,6 +22,7 @@ SongSessionView {
     property slideContent emptyContent
 
     signal showRequested()
+    signal themeRequested()
 
     readonly property bool dialogOpen: confirmDelete.visible || colorDialog.visible
                                        || backgroundPicker.visible || inspectorPane.dialogOpen
@@ -252,6 +253,7 @@ SongSessionView {
                 view.session.clearSelection()
                 view.objectSelected = false
             }
+            onThemeRequested: view.themeRequested()
             onShowRequested: view.showRequested()
         }
     }

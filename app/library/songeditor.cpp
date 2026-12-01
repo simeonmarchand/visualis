@@ -744,25 +744,25 @@ void SongEditor::alignSelectedFrame(const QString &edge)
             return {};
         const QRectF f = style->frame;
         if (isX) {
-            const double w = std::clamp(f.width(), kMinFrameSize, 1.0);
+            const double w = std::clamp(f.width(), 0.0, 1.0);
             double nextX = f.x();
             if (edge == QLatin1String("left"))
-                nextX = w <= 1.0 - 2 * sx ? sx : 0.0;
+                nextX = w <= 1.0 - 2 * sx + 1e-9 ? sx : 0.0;
             else if (edge == QLatin1String("centerH"))
                 nextX = 0.5 - w / 2.0;
             else
-                nextX = w <= 1.0 - 2 * sx ? (1.0 - sx - w) : (1.0 - w);
+                nextX = w <= 1.0 - 2 * sx + 1e-9 ? (1.0 - sx - w) : (1.0 - w);
             nextX = std::clamp(round4(nextX), 0.0, std::max(0.0, 1.0 - w));
             return overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), nextX);
         }
-        const double h = std::clamp(f.height(), kMinFrameSize, 1.0);
+        const double h = std::clamp(f.height(), 0.0, 1.0);
         double nextY = f.y();
         if (edge == QLatin1String("top"))
-            nextY = h <= 1.0 - 2 * sy ? sy : 0.0;
+            nextY = h <= 1.0 - 2 * sy + 1e-9 ? sy : 0.0;
         else if (edge == QLatin1String("centerV"))
             nextY = 0.5 - h / 2.0;
         else
-            nextY = h <= 1.0 - 2 * sy ? (1.0 - sy - h) : (1.0 - h);
+            nextY = h <= 1.0 - 2 * sy + 1e-9 ? (1.0 - sy - h) : (1.0 - h);
         nextY = std::clamp(round4(nextY), 0.0, std::max(0.0, 1.0 - h));
         return overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), nextY);
     });
@@ -770,7 +770,7 @@ void SongEditor::alignSelectedFrame(const QString &edge)
 
 void SongEditor::resetSlideFrame()
 {
-    if (!loaded() || m_selected.isEmpty())
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return;
     editSelected([&](QJsonObject &o) -> QString {
         for (const char *path : {"frame.x", "frame.y", "frame.w", "frame.h"})
@@ -779,12 +779,14 @@ void SongEditor::resetSlideFrame()
     });
 }
 
-bool SongEditor::copySlideStyle()
+bool SongEditor::copySlideStyle(const QString &key)
 {
-    if (!loaded())
+    if (!loaded() || !songTemplate().region(m_regionId))
         return false;
     std::optional<SlideRef> source;
-    if (!m_selected.isEmpty() && groupOf(m_selected.first()))
+    if (!key.isEmpty())
+        source = parseSlideKey(key);
+    else if (!m_selected.isEmpty() && groupOf(m_selected.first()))
         source = m_selected.first();
     else
         source = parseSlideKey(activeSlideKey());
@@ -809,24 +811,60 @@ bool SongEditor::copySlideStyle()
 
 bool SongEditor::pasteSlideStyle()
 {
-    if (!loaded() || !m_hasCopiedStyle || m_selected.isEmpty())
+    if (!loaded() || !m_hasCopiedStyle || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return false;
     const QJsonObject sourceWrapper{{QStringLiteral("regions"), QJsonObject{{QStringLiteral("_"), m_copiedRegionStyle}}}};
     const QStringList toSet = overrides::overriddenProperties(sourceWrapper, QStringLiteral("_"));
-    bool applied = true;
-    editSelected([&](QJsonObject &o) -> QString {
+    return editSelected([&](QJsonObject &o) -> QString {
         for (const QString &path : overrides::regionProperties())
             overrides::resetProperty(o, m_regionId, path);
         for (const QString &path : toSet) {
             const QJsonValue v = overrides::propertyValue(m_copiedRegionStyle, path);
-            if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty()) {
-                applied = false;
+            if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty())
                 return err;
-            }
         }
         return {};
     });
-    return applied && m_warnings.isEmpty();
+}
+
+void SongEditor::setSlideTextSize(double maxSize, bool fixed)
+{
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId) || !std::isfinite(maxSize))
+        return;
+    const Template t = songTemplate();
+    editSelected([&](QJsonObject &o) -> QString {
+        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        if (!style)
+            return {};
+        if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("maxSize"), maxSize); !err.isEmpty())
+            return err;
+        if (fixed || style->minSize > maxSize) {
+            if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), maxSize); !err.isEmpty())
+                return err;
+        }
+        return {};
+    });
+}
+
+void SongEditor::setSlideFixedScaling(bool fixed)
+{
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+        return;
+    const Template t = songTemplate();
+    const RegionStyle baseStyle = t.region(m_regionId)->style;
+    editSelected([&](QJsonObject &o) -> QString {
+        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        if (!style)
+            return {};
+        if (fixed)
+            return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), style->maxSize);
+        if (baseStyle.minSize < style->maxSize - 0.0005) {
+            overrides::resetProperty(o, m_regionId, QStringLiteral("minSize"));
+            return {};
+        }
+        const double nextMin = std::min(0.035, std::max(0.01, style->maxSize - 0.005));
+        return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), nextMin);
+    });
 }
 
 void SongEditor::clearSelection()
@@ -919,10 +957,10 @@ int SongEditor::maxTransitionMs()
     return templatelimits::kMaxTransitionMs;
 }
 
-void SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
+bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
 {
     if (!loaded())
-        return;
+        return false;
     const Template t = songTemplate();
     QList<std::pair<SlideRef, QJsonObject>> edited;
     QStringList problems;
@@ -952,16 +990,17 @@ void SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
         problems.removeDuplicates();
         m_warnings = problems;
         emit changed();   // a control showing the refused value goes back
-        return;
+        return false;
     }
     if (edited.isEmpty())
-        return;
+        return true;
     for (const auto &[slide, next] : std::as_const(edited)) {
         Group *g = m_song.group(slide.group);
         g->fitSlideOverrides();
         g->slideOverrides[slide.index] = next;
     }
     styleEdited();
+    return true;
 }
 
 void SongEditor::setSlideProperty(const QString &path, const QVariant &value)

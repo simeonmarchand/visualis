@@ -34,6 +34,15 @@ ColumnLayout {
         return panel.mixed.includes(path)
     }
 
+    function maxPx(otherFrac: real, ref: int): int {
+        return Math.max(0, Math.floor((1.0 - otherFrac) * ref + 1e-9))
+    }
+
+    function clampedFrac(px: real, ref: int, otherFrac: real): real {
+        const limit = Math.max(0, Math.floor((1.0 - otherFrac) * 10000 + 1e-9) / 10000)
+        return Math.min(limit, Math.round((px / ref) * 10000) / 10000)
+    }
+
     Label {
         text: "Align"
         font: Theme.fontSection
@@ -139,11 +148,11 @@ ColumnLayout {
             objectName: "boxStepper_x"
             Layout.fillWidth: true
             from: 0
-            to: Math.max(0, Math.round((1.0 - (panel.frameObj.w ?? 0.05)) * panel.refWidth))
+            to: panel.maxPx(panel.frameObj.w ?? 0.05, panel.refWidth)
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.x ?? 0) * panel.refWidth)
-            onValueEdited: v => panel.edited("frame.x", Math.round((v / panel.refWidth) * 10000) / 10000)
+            onValueEdited: v => panel.edited("frame.x", panel.clampedFrac(v, panel.refWidth, panel.frameObj.w ?? 0.05))
         }
     }
 
@@ -160,11 +169,11 @@ ColumnLayout {
             objectName: "boxStepper_y"
             Layout.fillWidth: true
             from: 0
-            to: Math.max(0, Math.round((1.0 - (panel.frameObj.h ?? 0.05)) * panel.refHeight))
+            to: panel.maxPx(panel.frameObj.h ?? 0.05, panel.refHeight)
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.y ?? 0) * panel.refHeight)
-            onValueEdited: v => panel.edited("frame.y", Math.round((v / panel.refHeight) * 10000) / 10000)
+            onValueEdited: v => panel.edited("frame.y", panel.clampedFrac(v, panel.refHeight, panel.frameObj.h ?? 0.05))
         }
     }
 
@@ -188,11 +197,11 @@ ColumnLayout {
             objectName: "boxStepper_w"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refWidth)
-            to: Math.max(Math.ceil(0.05 * panel.refWidth), Math.round((1.0 - (panel.frameObj.x ?? 0)) * panel.refWidth))
+            to: Math.max(Math.ceil(0.05 * panel.refWidth), panel.maxPx(panel.frameObj.x ?? 0, panel.refWidth))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.w ?? 1) * panel.refWidth)
-            onValueEdited: v => panel.edited("frame.w", Math.round((v / panel.refWidth) * 10000) / 10000)
+            onValueEdited: v => panel.edited("frame.w", panel.clampedFrac(v, panel.refWidth, panel.frameObj.x ?? 0))
         }
     }
 
@@ -209,11 +218,11 @@ ColumnLayout {
             objectName: "boxStepper_h"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refHeight)
-            to: Math.max(Math.ceil(0.05 * panel.refHeight), Math.round((1.0 - (panel.frameObj.y ?? 0)) * panel.refHeight))
+            to: Math.max(Math.ceil(0.05 * panel.refHeight), panel.maxPx(panel.frameObj.y ?? 0, panel.refHeight))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.h ?? 1) * panel.refHeight)
-            onValueEdited: v => panel.edited("frame.h", Math.round((v / panel.refHeight) * 10000) / 10000)
+            onValueEdited: v => panel.edited("frame.h", panel.clampedFrac(v, panel.refHeight, panel.frameObj.y ?? 0))
         }
     }
 

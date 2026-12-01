@@ -28,9 +28,13 @@ ColumnLayout {
 
     signal regionChosen(string id)
     signal edited(string path, var value)
+    signal textSizeEdited(real maxSize, bool fixed)
+    signal fixedScalingToggled(bool fixed)
     signal resetRequested(string path)
     signal copyStyleRequested()
     signal pasteStyleRequested()
+    signal outlineToggled()
+    signal shadowToggled()
 
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
@@ -48,6 +52,7 @@ ColumnLayout {
 
     ColorDialog {
         id: colorDialog
+        options: ColorDialog.ShowAlphaChannel
         property var apply: function (c) {}
         onAccepted: apply(selectedColor.toString())
     }
@@ -200,10 +205,8 @@ ColumnLayout {
             suffix: " px"
             value: Math.round(panel.maxSizeVal * panel.refHeight)
             onValueEdited: px => {
-                const frac = Math.round((px / panel.refHeight) * 10000) / 10000
-                panel.edited("maxSize", frac)
-                if (panel.isFixedScaling)
-                    panel.edited("minSize", frac)
+                const frac = Math.min(0.25, Math.max(0.01, Math.round((px / panel.refHeight) * 10000) / 10000))
+                panel.textSizeEdited(frac, panel.isFixedScaling)
             }
         }
     }
@@ -247,15 +250,15 @@ ColumnLayout {
         onResetRequested: panel.resetRequested("minSize")
 
         ComboBox {
+            id: scalingChoice
             objectName: "textScalingChoice"
             Layout.fillWidth: true
             model: ["Shrink to Fit", "Fixed"]
             currentIndex: panel.isFixedScaling ? 1 : 0
+            function resync() { currentIndex = Qt.binding(() => panel.isFixedScaling ? 1 : 0) }
             onActivated: idx => {
-                if (idx === 1)
-                    panel.edited("minSize", panel.maxSizeVal)
-                else
-                    panel.edited("minSize", Math.min(0.035, Math.max(0.01, panel.maxSizeVal - 0.01)))
+                panel.fixedScalingToggled(idx === 1)
+                Qt.callLater(resync)
             }
         }
     }
@@ -272,12 +275,16 @@ ColumnLayout {
         VStepper {
             objectName: "textMinSizeStepper"
             Layout.fillWidth: true
-            from: Math.ceil(0.01 * panel.refHeight)
-            to: Math.max(Math.ceil(0.01 * panel.refHeight), Math.round(panel.maxSizeVal * panel.refHeight))
+            readonly property int minPx: Math.ceil(0.01 * panel.refHeight)
+            from: minPx
+            to: Math.max(minPx, Math.floor(panel.maxSizeVal * panel.refHeight + 1e-9))
             stepSize: 2
             suffix: " px"
             value: Math.round(panel.minSizeVal * panel.refHeight)
-            onValueEdited: px => panel.edited("minSize", Math.round((px / panel.refHeight) * 10000) / 10000)
+            onValueEdited: px => {
+                const frac = Math.min(panel.maxSizeVal, Math.max(0.01, Math.round((px / panel.refHeight) * 10000) / 10000))
+                panel.edited("minSize", frac)
+            }
         }
     }
 
@@ -360,7 +367,7 @@ ColumnLayout {
         title: "Outline"
         expanded: panel.outlineExpanded
         hasOverride: panel.outlineOverridden
-        onToggled: panel.outlineExpanded = !panel.outlineExpanded
+        onToggled: panel.outlineToggled()
     }
 
     ColumnLayout {
@@ -421,7 +428,7 @@ ColumnLayout {
         title: "Shadow"
         expanded: panel.shadowExpanded
         hasOverride: panel.shadowOverridden
-        onToggled: panel.shadowExpanded = !panel.shadowExpanded
+        onToggled: panel.shadowToggled()
     }
 
     ColumnLayout {
@@ -443,6 +450,18 @@ ColumnLayout {
                 checked: panel.style.shadow?.enabled ?? false
                 onClicked: panel.edited("shadow.enabled", checked)
             }
+            Item { Layout.fillWidth: true }
+        }
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Color"
+            labelWidth: 68
+            overridden: panel.isOverridden("shadow.color")
+            mixed: panel.isMixed("shadow.color")
+            resetObjectName: "reset_shadow.color"
+            onResetRequested: panel.resetRequested("shadow.color")
+
             VColorSwatch {
                 color: panel.style.shadow?.color ?? "#000000"
                 tooltipText: "Shadow color"
@@ -451,15 +470,6 @@ ColumnLayout {
                     colorDialog.apply = c => panel.edited("shadow.color", c)
                     colorDialog.open()
                 }
-            }
-            VIconButton {
-                objectName: "reset_shadow.color"
-                visible: panel.isOverridden("shadow.color")
-                iconName: "rotate-ccw"
-                iconSize: 13
-                compact: true
-                tooltipText: "Reset shadow color"
-                onClicked: panel.resetRequested("shadow.color")
             }
             Item { Layout.fillWidth: true }
         }
