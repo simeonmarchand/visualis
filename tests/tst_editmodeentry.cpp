@@ -72,6 +72,30 @@ private slots:
         QCOMPARE(session(window)->selectedKeys(), QStringList{key});
     }
 
+    // Back from Reflow or Theme, Edit stays on the song being edited: the grid's selection
+    // (often the live song) isn't what the operator opened with Edit… or search.
+    void backFromAnotherModeEditKeepsItsSong_data()
+    {
+        QTest::addColumn<int>("via");
+        QTest::newRow("reflow") << int(Qt::Key_3);
+        QTest::newRow("theme") << int(Qt::Key_4);
+    }
+    void backFromAnotherModeEditKeepsItsSong()
+    {
+        QFETCH(int, via);
+        QQuickWindow *window = serviceWindow();
+        m_services->select(kSong2Item);
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
+        session(window)->selectSlide(key, false);
+        QTest::keyClick(window, Qt::Key(via), Qt::ControlModifier);
+        QVERIFY(window->property("mode").toString() != "edit");
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
+    }
+
     void aNonSongItemKeepsTheLastSongEdited_data() { nonSongItems(); }
     void aNonSongItemKeepsTheLastSongEdited()
     {
@@ -124,6 +148,7 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[1]));
         QVERIFY(session(window)->deleteSong());
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        pickLibrarySong(m_songIds[0]);   // an earlier pick mustn't open in its place
         m_services->select(kSong2Item);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, "That song is no longer in the library. Return to Show or press ⌘F to search."));

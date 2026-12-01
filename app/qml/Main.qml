@@ -42,8 +42,12 @@ Window {
     }
 
     function setMode(m: string) {
-        // Edit opens the operator's last pick, and a song item in the service is one (#182).
-        if (m === "edit" && m !== mode && editView.available && ServiceList.inGrid && ServiceList.selectedSongId !== "")
+        // From Show, Edit opens the operator's last pick, and a song item in the service is one
+        // (#182). Back from another mode it stays on the song being edited: the grid's
+        // selection may be the live song, not the one opened with Edit… or search.
+        const fromPick = mode === "show" || !songSession.loaded
+        if (m === "edit" && m !== mode && editView.available && fromPick && ServiceList.inGrid
+                && ServiceList.selectedSongId !== "")
             editSong(ServiceList.selectedSongId)
         else
             enterMode(m)
