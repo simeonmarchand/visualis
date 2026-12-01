@@ -22,18 +22,23 @@ ListView {
 
     signal editRequested(string songId)
 
-    // The live slide, when its item is in the open service; -1 otherwise.
+    // The live slide, when its item is in the open service; -1 otherwise. Items are found by
+    // id: LiveState's list and the one shown may differ in order (#176).
     readonly property bool isLiveService: ServiceList.openId !== "" && LiveState.serviceId === ServiceList.openId
-    readonly property int liveItem: isLiveService ? LiveState.itemIndex : -1
+    readonly property int liveItem: isLiveService ? indexOfItem(LiveState.itemId) : -1
     readonly property int liveSlide: liveItem >= 0 ? LiveState.slideIndex : -1
     // Where Next goes: the NEXT mark.
-    readonly property int nextItem: isLiveService ? LiveState.nextItemIndex : -1
+    readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: 220
     readonly property int columns: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
     readonly property int tileWidth: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / columns) - gutter)
+
+    function indexOfItem(id: string): int {
+        return id === "" ? -1 : ServiceList.items.findIndex(i => i.id === id)
+    }
 
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {

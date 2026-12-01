@@ -60,18 +60,29 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
-void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+void LiveState::takeService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
 {
     m_serviceId = id;
     m_items = items;
     if (defaultBackground != m_serviceDefault)
         m_failedDefault = QUuid();   // a new choice is worth a try
     m_serviceDefault = defaultBackground;   // fills an empty layer on the next move, not now
+}
+
+void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+{
+    takeService(id, items, defaultBackground);
     if (const int n = itemIndex(); n >= 0) {
         m_liveService = id;   // opened again
         replaceLive(m_items[n]);   // its song or template may have changed
     }
     emit changed();
+}
+
+void LiveState::reloadService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+{
+    takeService(id, items, defaultBackground);
+    emit changed();   // where Next goes may have moved
 }
 
 bool LiveState::update(const LiveItem &item)
@@ -135,11 +146,7 @@ bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
         slide = count - 1;
     if (slide < 0 || slide >= count)
         return false;
-    m_serviceId = id;
-    m_items = items;
-    if (defaultBackground != m_serviceDefault)
-        m_failedDefault = QUuid();
-    m_serviceDefault = defaultBackground;
+    takeService(id, items, defaultBackground);
     showItem(n, slide);
     return true;
 }
@@ -175,6 +182,12 @@ int LiveState::nextSlideIndex() const
 {
     const std::optional<Step> step = nextStep();
     return step ? step->slide : -1;
+}
+
+QString LiveState::nextItemIdString() const
+{
+    const int n = nextItemIndex();
+    return n >= 0 ? braceless(m_items[n].id()) : QString();
 }
 
 bool LiveState::next()

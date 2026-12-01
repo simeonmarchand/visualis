@@ -110,11 +110,80 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // Another program moves Song 2 (live, at its last slide) ahead of Song 1. Reopened, LIVE
+    // marks Song 2's row and NEXT Song 1's, and Next goes where the stored order says (#176).
+    void anOutsideReorderMovesTheMarksWithTheItems()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+        writeOutside("UPDATE service_item SET position = 1 - position WHERE id IN (?, ?)",
+                     {itemField(0, "id"), itemField(1, "id")});
+        reopen();
+        QCOMPARE(itemField(0, "title"), QStringLiteral("Song 2"));
+
+        QTRY_VERIFY(serviceTile(window, 0, 2)->property("isCurrent").toBool());
+        QVERIFY(!serviceTile(window, 1, 2)->property("isCurrent").toBool());
+        QVERIFY(item(window, "gridHeader0")->property("live").toBool());
+        QVERIFY(!item(window, "gridHeader1")->property("live").toBool());
+        QVERIFY(serviceTile(window, 1, 0)->property("isNext").toBool());
+        QVERIFY(!serviceTile(window, 3, 0)->property("isNext").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QTRY_VERIFY(serviceTile(window, 1, 0)->property("isCurrent").toBool());
+    }
+
+    // Another program removes Song 2 while Song 1 is live at its last slide. Reopening changes
+    // nothing on screen; Next then skips to Song 3 (#176).
+    void nextSkipsAnItemRemovedOutside()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 0, 2));
+        const QString text = m_live->currentText();
+        writeOutside("DELETE FROM service_item WHERE id = ?", {itemField(1, "id")});
+        reopen();
+        QCOMPARE(itemField(2, "title"), QStringLiteral("Song 3"));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->currentText(), text);
+        QTRY_VERIFY(serviceTile(window, 2, 0)->property("isNext").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 3"));
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    // Reloading the live service never changes the screen, even when another program changed
+    // the live item: the new words show when it's next taken live (#176).
+    void reloadingTheLiveServiceLeavesTheScreenAlone()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Good morning"));
+        QVERIFY(m_services->goLive(0));
+        const QString text = m_live->currentText();
+        const QString background = m_live->backgroundId();
+        QVERIFY(text.contains("Good morning"));
+
+        writeOutside("UPDATE service_item SET body = 'Good evening' WHERE id = ?", {itemField(0, "id")});
+        reopen();
+        QCOMPARE(m_live->currentText(), text);
+        QCOMPARE(m_live->backgroundId(), background);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->itemIdString(), itemField(0, "id"));
+
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(m_live->currentText().contains("Good evening"));
+    }
+
     // LIVE and NEXT mark the slides Next steps through, across items and past a header.
     void nextCrossesItemBoundaries()
     {
         QQuickWindow *window = serviceOperatorWindow();
         QVERIFY(!serviceTile(window, 0, 0)->property("isNext").toBool());   // viewing alone doesn't arm Next
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(!m_live->hasSlide());
+        QCOMPARE(m_live->itemIdString(), QString());
         click(window, serviceTile(window, 1, 2));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0)->property("isNext").toBool());   // Song 3, past Offering

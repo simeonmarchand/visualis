@@ -216,6 +216,9 @@ bool ServiceList::open(const QString &id, QString *warning)
     }
     rebuild();
     startPreflight();
+    // Next follows the service as stored now, but the screen changes only on a go-live.
+    if (m_live && m_live->serviceId() == m_open->id)
+        m_live->reloadService(m_open->id, m_liveItems, m_open->defaultBackground);
     // Opening the service that's live (again, or after a recovery) shows the live item, and
     // Show scrolls to its slide now the rows are there.
     if (m_live && m_live->serviceId() == m_open->id && m_live->itemIndex() >= 0)
