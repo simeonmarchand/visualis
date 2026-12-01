@@ -768,6 +768,12 @@ void ServiceList::select(int index)
     emit itemPicked(m_selected);
 }
 
+void ServiceList::pick(int index)
+{
+    select(index);
+    emit operatorPicked(m_selected);
+}
+
 bool ServiceList::goLive(int index, int slide)
 {
     if (!m_open || !m_live)

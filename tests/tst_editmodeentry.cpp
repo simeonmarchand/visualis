@@ -2,6 +2,7 @@
 #include "operatorharness.h"
 #include "service/servicestore.h"
 
+#include <QStyleHints>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -23,7 +24,7 @@ private slots:
     void aLibrarySongPickedOpensInEdit()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong1Item);
+        QVERIFY(pickRow(window, kSong1Item));
         pickLibrarySong(m_songIds[1]);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
@@ -33,7 +34,7 @@ private slots:
     void aServiceSongItemOpensInEdit()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
@@ -42,7 +43,7 @@ private slots:
     void aServiceSongItemInItsOwnOrderOpensInEdit()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2CustomItem);
+        QVERIFY(pickRow(window, kSong2CustomItem));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
@@ -51,7 +52,7 @@ private slots:
     {
         QQuickWindow *window = serviceWindow();
         pickLibrarySong(m_songIds[0]);
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
@@ -60,7 +61,7 @@ private slots:
     void backToTheSameServiceSongKeepsTheSelection()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
         const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
@@ -84,7 +85,7 @@ private slots:
     {
         QFETCH(int, via);
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
@@ -113,7 +114,7 @@ private slots:
         QFETCH(bool, pickFirst);
         QQuickWindow *window = serviceWindow();
         if (pickFirst)
-            m_services->select(kSong2Item);
+            QVERIFY(pickRow(window, kSong2Item));
         if (open == "search") {
             const QVariantMap row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
             QMetaObject::invokeMethod(window->findChild<QObject *>("searchPanel"), "openResult", Q_ARG(QVariant, row));
@@ -144,7 +145,7 @@ private slots:
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
@@ -154,7 +155,7 @@ private slots:
     void aPickIsUsedUpWhenEditOpens()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         pickLibrarySong(m_songIds[0]);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
@@ -165,13 +166,53 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
+    // The service's own moves of the selection aren't the operator's pick: opening the live
+    // service again or a re-import landing (both select the live item), an item added.
+    void theServicesOwnSelectionKeepsTheSongOpened_data()
+    {
+        QTest::addColumn<QString>("move");
+        QTest::newRow("reopen the live service") << "reopen";
+        QTest::newRow("re-import lands") << "reimport";
+        QTest::newRow("search adds a song") << "add";
+    }
+    void theServicesOwnSelectionKeepsTheSongOpened()
+    {
+        QFETCH(QString, move);
+        QQuickWindow *window = serviceWindow();
+        const QString song3 = makeSongs({"Song 3"}).value(0);
+        QVERIFY(m_services->goLive(kSong2Item));
+        QObject *search = window->findChild<QObject *>("searchPanel");
+        const QVariantMap song1Row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
+        QMetaObject::invokeMethod(search, "openResult", Q_ARG(QVariant, song1Row));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
+        QVERIFY(!key.isEmpty());
+        session(window)->selectSlide(key, false);
+        const QString service = m_services->openId();
+        QSignalSpy moved(m_services, &ServiceList::itemPicked);
+        if (move == "reopen") {
+            QVERIFY(m_services->openService(service));
+        } else if (move == "reimport") {
+            QVERIFY(m_services->openAdded(service));
+        } else {
+            const QVariantMap song3Row{{"group", "songs"}, {"data", QVariantMap{{"id", song3}}}};
+            QMetaObject::invokeMethod(search, "add", Q_ARG(QVariant, song3Row));
+        }
+        QVERIFY(!moved.isEmpty());   // the selection moved, onto a song item
+        QVERIFY(m_services->inGrid() && !m_services->selectedSongId().isEmpty());
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
+    }
+
     // A song that failed to open isn't "nothing open": the reason stays through another mode.
     void aFailedOpenKeepsItsReasonThroughAnotherMode()
     {
         QQuickWindow *window = serviceWindow();
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));
         QVERIFY(session(window)->deleteSong());
-        m_services->select(kSong1Item);
+        QVERIFY(pickRow(window, kSong1Item));
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));   // Edit… on its item
         const QString reason = "That song is no longer in the library. Return to Show or press ⌘F to search.";
         QVERIFY(emptyStateShows(window, reason));
@@ -189,7 +230,7 @@ private slots:
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        m_services->select(index);
+        QVERIFY(pickRow(window, index));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
@@ -199,7 +240,7 @@ private slots:
     {
         QFETCH(int, index);
         QQuickWindow *window = serviceWindow();
-        m_services->select(index);
+        QVERIFY(pickRow(window, index));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, kNoSong));
     }
@@ -228,13 +269,13 @@ private slots:
     void aServiceItemWhoseSongWasDeletedSaysSo()
     {
         QQuickWindow *window = serviceWindow();
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));
         QVERIFY(toolsShowFor(window, m_songIds[1]));
         QVERIFY(session(window)->deleteSong());
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         pickLibrarySong(m_songIds[0]);   // an earlier pick mustn't open in its place
-        m_services->select(kSong2Item);
+        QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, "That song is no longer in the library. Return to Show or press ⌘F to search."));
     }
@@ -246,7 +287,7 @@ private slots:
         QVERIFY(m_services->goLive(kSong1Item));
         QVERIFY(m_services->createService("Evening"));
         QVERIFY(m_services->addSong(m_songIds[1]));
-        m_services->select(0);
+        QVERIFY(pickRow(window, 0));
         QVERIFY(m_live->liveServiceId() != QUuid::fromString(m_services->openId()));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[1]));
@@ -313,6 +354,16 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // A click on item `index`'s row in the sidebar: the operator picking it.
+    [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
+    {
+        QQuickItem *row = item(window, QStringLiteral("serviceItem%1").arg(index));
+        // Not a double-click with the test's last click there, which doesn't select.
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        click(window, row);
+        return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
     }
 
     // As the sidebar's song list does.

@@ -205,7 +205,7 @@ Window {
     }
     Connections {
         target: ServiceList
-        function onItemPicked() { root.pickedServiceSong = ServiceList.selectedSongId }
+        function onOperatorPicked() { root.pickedServiceSong = ServiceList.selectedSongId }
     }
 
     Component.onCompleted: {
