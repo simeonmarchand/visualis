@@ -96,14 +96,8 @@ int main(int argc, char *argv[])
     if (auto *recovery = engine.singletonInstance<Recovery *>("Visualis.Ui", "Recovery"); recovery && live) {
         const QString journal = parser.isSet(journalOpt) ? parser.value(journalOpt) : Recovery::defaultJournalPath();
         if (recovery->start(journal, live)) {
-            if (services) {
-                // Reload the live service into LiveState without changing the viewed service (#163).
-                services->syncLiveService();
-                if (services->openId().isEmpty() && !live->liveServiceIdString().isEmpty())
-                    services->openService(live->liveServiceIdString());
-                if (services->openId() == live->serviceIdString() && live->itemIndex() >= 0)
-                    services->select(live->itemIndex());
-            }
+            if (services)
+                services->resumeLive();   // without changing the viewed service (#163)
             if (songs && live->itemId().isNull() && !live->songId().isEmpty())
                 songs->select(live->songId());
         }

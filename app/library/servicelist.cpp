@@ -68,6 +68,15 @@ qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, b
     return std::min(fallback, items.size());
 }
 
+// Puts `keep`, when given, in place of the item with its id.
+void keepIn(QList<LiveItem> &items, const LiveItem *keep)
+{
+    for (LiveItem &item : items) {
+        if (keep && keep->source && item.id() == keep->id())
+            item = *keep;
+    }
+}
+
 QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
@@ -144,6 +153,7 @@ void ServiceList::libraryChanged()
     closePreflight();
     m_open.reset();
     m_liveItems.clear();
+    m_keptLive = QUuid();
     m_problems.clear();
     m_selected = -1;
     m_libraryShown = false;
@@ -216,7 +226,10 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     }
     // Another program may have changed the live service (#176). Next follows its stored
     // order, but the live item stays as it's shown until it's taken live again.
-    const bool keep = live == LiveCopy::Keep && m_live && m_live->serviceId() == m_open->id;
+    const bool isLive = m_live && m_live->serviceId() == m_open->id;
+    const bool keep = isLive && live == LiveCopy::Keep;
+    if (isLive)
+        m_keptLive = keep ? m_live->itemId() : QUuid();
     rebuild(keep ? &m_live->item() : nullptr);
     startPreflight();
     if (keep)
@@ -230,13 +243,9 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
 
 int ServiceList::openLiveIndex() const
 {
-    if (!m_open || !m_live || m_live->serviceId() != m_open->id || m_live->itemId().isNull())
+    if (!m_open || !m_live || m_live->serviceId() != m_open->id)
         return -1;
-    for (int i = 0; i < m_open->items.size(); ++i) {
-        if (m_open->items[i].id == m_live->itemId())
-            return i;
-    }
-    return -1;
+    return int(findItem(m_open->items, m_live->itemId()));
 }
 
 bool ServiceList::openAdded(const QString &id)
@@ -609,6 +618,10 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
 {
     if (!m_open || itemId.isNull())
         return false;
+    // An edit of the kept live item takes in the item as stored, as any edit of it would.
+    const QUuid kept = m_keptLive;
+    if (itemId == m_keptLive)
+        m_keptLive = QUuid();
     QString refusal;
     const bool saved = applyToOpen(
         [&](Service &s) {
@@ -623,6 +636,8 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
         busy);
     if (!saved && !refusal.isEmpty())
         setReport(refusal);
+    if (!saved)
+        m_keptLive = kept;
     return saved;
 }
 
@@ -671,7 +686,7 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
             break;
         }
     }
-    refresh(/*syncOtherLive=*/false);
+    refresh(/*contentChanged=*/false);
     return true;
 }
 
@@ -758,17 +773,65 @@ bool ServiceList::goLive(int index, int slide)
 
 void ServiceList::syncLiveService()
 {
+    syncLiveService(std::nullopt, true);
+}
+
+void ServiceList::syncLiveService(const std::optional<LiveItem> &keep, bool render)
+{
     if (!m_live)
         return;
     const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
     if (liveId.isNull())
         return;
+    QList<LiveItem> items;
+    QUuid background;
     if (m_open && m_open->id == liveId) {
-        m_live->setService(m_open->id, m_liveItems, m_open->defaultBackground);
-    } else if (m_store) {
-        if (const std::optional<Service> s = m_store->load(liveId))
-            m_live->setService(s->id, buildLiveItems(*s), s->defaultBackground);
+        items = m_liveItems;   // the kept item is in already (rebuild)
+        background = m_open->defaultBackground;
+    } else if (const std::optional<Service> s = m_store ? m_store->load(liveId) : std::nullopt) {
+        items = buildLiveItems(*s);
+        keepIn(items, keep ? &*keep : nullptr);
+        background = s->defaultBackground;
+    } else {
+        return;
     }
+    // A kept item stays exactly as on screen through a service edit; rendered again after a
+    // song or template change, it's swapped in as any live item is.
+    if (keep && !render)
+        m_live->reloadService(liveId, items, background);
+    else
+        m_live->setService(liveId, items, background);
+}
+
+void ServiceList::resumeLive()
+{
+    if (!m_live)
+        return;
+    m_keptLive = m_live->itemId();
+    const std::optional<LiveItem> keep = keptLive(false);
+    const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
+    if (m_open && m_open->id == liveId) {
+        rebuild(keep ? &*keep : nullptr);
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());
+    }
+    syncLiveService(keep, false);
+    if (!m_open && !m_live->liveServiceId().isNull())
+        openService(braceless(m_live->liveServiceId()));
+    if (const int index = openLiveIndex(); index >= 0)
+        select(index);
+}
+
+std::optional<LiveItem> ServiceList::keptLive(bool render) const
+{
+    if (!m_live || m_keptLive.isNull() || m_live->itemId() != m_keptLive)
+        return std::nullopt;
+    const LiveItem &live = m_live->item();
+    if (!render)
+        return live;
+    Service one;   // the item as it was when it went live, with its song and template as now
+    one.items = {*live.source};
+    return buildLiveItems(one).value(0);
 }
 
 void ServiceList::setSelection(int index)
@@ -786,15 +849,16 @@ void ServiceList::showLibrarySong()
     emit selectionChanged();
 }
 
-void ServiceList::refresh(bool syncOtherLive)
+void ServiceList::refresh(bool contentChanged)
 {
+    const std::optional<LiveItem> keep = keptLive(contentChanged);
     if (m_open) {
-        rebuild();
+        rebuild(keep ? &*keep : nullptr);
         if (m_preflight)
             m_preflight->verifyNew(serviceAssets());
     }
-    if (m_live && (syncOtherLive || (m_open && m_live->serviceId() == m_open->id)))
-        syncLiveService();
+    if (m_live && (contentChanged || (m_open && m_live->serviceId() == m_open->id)))
+        syncLiveService(keep, contentChanged);
 }
 
 QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
@@ -830,10 +894,7 @@ void ServiceList::rebuild(const LiveItem *keep)
     QHash<QUuid, QStringList> logged;   // only the open items', so the map doesn't grow
     if (m_open) {
         m_liveItems = buildLiveItems(*m_open);
-        for (LiveItem &item : m_liveItems) {
-            if (keep && keep->source && item.id() == keep->id())
-                item = *keep;
-        }
+        keepIn(m_liveItems, keep);
         QList<SongCandidate> candidates;
         bool haveCandidates = false;
         for (int i = 0; i < m_open->items.size(); ++i) {
@@ -889,6 +950,8 @@ void ServiceList::followLive()
     if (item == m_lastLiveItem)
         return;
     m_lastLiveItem = item;
+    if (item != m_keptLive)
+        m_keptLive = QUuid();   // the stored copy shows from the next rebuild
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
 }
