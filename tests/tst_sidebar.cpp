@@ -1,6 +1,7 @@
 #include "operatorharness.h"
 
 #include "library/medialibrary.h"
+#include "media/mediaresolve.h"
 
 #include <QImage>
 
@@ -241,6 +242,7 @@ private slots:
         dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
         QTRY_COMPARE(m_services->items().size(), 7);
         QCOMPARE(titles(), (QStringList{"Song 1", "Song 2", "Offering", "Song 3", "Song 4", "Countdown", "Sending"}));
+        QCOMPARE(m_live->backgroundId(), QString());   // a drag isn't a click: nothing went live
         QVERIFY(m_services->collapsed().isEmpty());
         QTRY_VERIFY(shown(window, "serviceItem5"));
     }
@@ -368,6 +370,24 @@ private slots:
         click(window, tile);
         QTRY_COMPARE(m_live->backgroundId(), sunrise);
         QTRY_VERIFY(tile->property("isLive").toBool());
+    }
+
+    // #164: a click on a file that's gone warns and keeps the background that's showing.
+    void clickingAMissingMediaFileWarnsAndKeepsTheBackground()
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        const QString sunrise = importImage("Sunrise");
+        const QString gone = importImage("Gone");
+        QVERIFY(QFile::remove(checkMedia(media->snapshot(), QUuid::fromString(gone)).path));
+        QQuickWindow *window = liveOperatorWindow();
+
+        click(window, mediaTile(window, sunrise));
+        QTRY_COMPARE(m_live->backgroundId(), sunrise);
+        click(window, mediaTile(window, gone));
+        QTRY_VERIFY(m_live->backgroundAlert().contains("Gone.png"));
+        QCOMPARE(m_live->backgroundId(), sunrise);
+        QVERIFY(!m_live->backgroundCleared());
+        QTRY_VERIFY(item(window, "backgroundAlert")->isVisible());
     }
 
 private:
