@@ -204,6 +204,8 @@ Window {
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: {
+                if (root.mode === "edit")
+                    root.setMode("show")
                 root.rightRailVisible = true
                 rightRail.scrollToTop()
             }
@@ -227,6 +229,8 @@ Window {
 
             Sidebar {
                 id: sidebar
+                objectName: "sidebar"
+                visible: root.mode !== "edit"
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
                 SplitView.maximumWidth: 420
@@ -244,6 +248,8 @@ Window {
                 EditView {
                     id: editView
                     session: songSession
+                    aspect: audienceOutput.visible && audienceOutput.height > 0 ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    onShowRequested: root.setMode("show")
                 }
                 ReflowView {
                     id: reflowView
@@ -258,7 +264,7 @@ Window {
 
             RightRail {
                 id: rightRail
-                visible: root.rightRailVisible
+                visible: root.rightRailVisible && root.mode !== "edit"
                 SplitView.preferredWidth: 300
                 SplitView.minimumWidth: 250
                 SplitView.maximumWidth: 420

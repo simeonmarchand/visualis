@@ -5,16 +5,39 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode (#158; the editor from #44): the song's title, credits, template and background,
-// its groups and arrangements, and a preview through its template. Click preview slides
-// (Command or Shift for more) to override the template's style on just those (#95). The song
-// and each group can have a default background (#99; a group's wins). Every change saves on
-// its own; the lyrics are edited in Reflow.
+// Edit mode (#158, #177): full-width 3-pane slide editor workspace.
+// Left: grouped 16:9 slide strip + pinned Objects panel.
+// Center: active slide 16:9 stage preview + status bar.
+// Right: Song properties (when no slide is selected) or selected slides' style inspector,
+// plus a pinned bottom-right Show button.
 SongSessionView {
     id: view
     objectName: "editView"
+    padding: 0
+
+    property real aspect: 16 / 9
+    property bool objectSelected: false
+    property slideContent emptyContent
+
+    signal showRequested()
 
     readonly property bool dialogOpen: confirmDelete.visible || colorDialog.visible || backgroundPicker.visible
+
+    readonly property int activeSlideIndex: {
+        const slides = view.session.previewSlides
+        if (slides.length === 0)
+            return -1
+        const key = view.session.activeSlideKey
+        if (key !== "") {
+            for (let i = 0; i < slides.length; ++i) {
+                if (slides[i].key === key)
+                    return i
+            }
+        }
+        return 0
+    }
+
+    readonly property var activeSlide: activeSlideIndex >= 0 ? view.session.previewSlides[activeSlideIndex] : null
 
     function commitPending() {
         applyPendingFields()
@@ -48,6 +71,7 @@ SongSessionView {
     Connections {
         target: view.session
         function onLeavingSong() { view.applyPendingFields() }
+        function onFieldsReset() { view.objectSelected = false }
     }
 
     BackgroundPicker {
@@ -137,288 +161,532 @@ SongSessionView {
         color: Theme.textSecondary
     }
 
-    ColumnLayout {
+    // Quick escape back to Show when Edit mode is opened without a song selected.
+    VButton {
+        visible: !view.session.loaded
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.verticalCenter
+        anchors.topMargin: 24
+        text: "Back to Show"
+        iconName: "show"
+        compact: true
+        onClicked: view.showRequested()
+    }
+
+    SplitView {
+        id: workspaceSplit
         anchors.fill: parent
-        spacing: Theme.sm
         visible: view.session.loaded
+        orientation: Qt.Horizontal
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.sm
-            TextField {
-                id: titleField
-                objectName: "songTitle"
-                Layout.fillWidth: true
-                font: Theme.fontTitle
-                placeholderText: "Title"
-                text: view.session.title
-                onEditingFinished: view.session.setTitle(text)
-            }
-            Label { text: "Template"; color: Theme.textSecondary }
-            ComboBox {
-                id: templateChoice
-                objectName: "songTemplate"
-                Layout.preferredWidth: 180
-                model: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
-                textRole: "name"
-                valueRole: "id"
-                currentIndex: indexOfValue(view.session.templateId)
-                function resync() { currentIndex = Qt.binding(() => indexOfValue(view.session.templateId)) }
-                // indexOfValue doesn't re-run when the list changes around the chosen one; after
-                // the new list is in, so the index is looked up in it.
-                onModelChanged: Qt.callLater(resync)
-                // A template deleted since: the song shows with the built-in (#93).
-                displayText: currentIndex < 0 ? "Missing (built-in shows)" : currentText
-                onActivated: view.session.templateId = currentValue
-            }
-            VButton {
-                objectName: "songBackground"
-                text: view.session.backgroundId !== "" ? "Background ✓" : "Background…"
-                iconName: "image"
-                compact: true
-                onClicked: backgroundPicker.pick(view.session.backgroundId, id => view.session.backgroundId = id)
-            }
-            VButton {
-                text: "Delete song…"
-                variant: "ghost"
-                iconName: "trash"
-                compact: true
-                onClicked: confirmDelete.open()
-            }
+        handle: VSplitHandle {
+            splitOrientation: Qt.Horizontal
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.sm
-            TextField { id: ccli; placeholderText: "CCLI number (optional)"; text: view.session.ccliNumber; Layout.preferredWidth: 180
-                        onEditingFinished: view.applyCredits() }
-            TextField { id: authors; objectName: "songAuthors"; placeholderText: "Authors"; text: view.session.authors; Layout.fillWidth: true
-                        onEditingFinished: view.applyCredits() }
-            TextField { id: copyright; placeholderText: "Copyright"; text: view.session.copyright; Layout.fillWidth: true
-                        onEditingFinished: view.applyCredits() }
+        // Pane 1: grouped slide strip + bottom Objects panel.
+        SlideStrip {
+            id: slideStrip
+            SplitView.preferredWidth: 224
+            SplitView.minimumWidth: 190
+            SplitView.maximumWidth: 320
+            session: view.session
+            aspect: view.aspect
+            activeSlideText: view.activeSlide ? view.activeSlide.text : ""
+            objectSelected: view.objectSelected
+            onRegionPicked: id => {
+                view.session.regionId = id
+                view.objectSelected = true
+                if (view.session.selectedKeys.length === 0 && view.session.activeSlideKey !== "")
+                    view.session.selectSlide(view.session.activeSlideKey, false)
+            }
+            onRegionCleared: view.objectSelected = false
         }
 
-        Label {
-            objectName: "editorProblems"
-            Layout.fillWidth: true
-            visible: text !== ""
-            text: view.problems
-            wrapMode: Text.WordWrap
-            color: Theme.cued
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: Theme.lg
+        // Pane 2: active slide 16:9 stage preview + bottom status bar.
+        Rectangle {
+            id: stagePreview
+            objectName: "editStagePreview"
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 380
+            color: "#2b2d33"
 
             ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: Theme.sm
-                SectionLabel { text: "Preview (" + view.session.previewSlides.length + " slides)" }
-                SongPreview {
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: problemLabel.visible
+                    implicitHeight: problemLabel.implicitHeight + Theme.sm * 2
+                    color: Theme.bgWindow
+
+                    Label {
+                        id: problemLabel
+                        objectName: "editorProblems"
+                        anchors.fill: parent
+                        anchors.margins: Theme.sm
+                        visible: text !== ""
+                        text: view.problems
+                        wrapMode: Text.WordWrap
+                        color: Theme.cued
+                    }
+                }
+
+                Item {
+                    id: stageSurround
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    session: view.session
-                    selectable: true
+                    clip: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            view.session.clearSelection()
+                            view.objectSelected = false
+                        }
+                    }
+
+                    readonly property real pad: 28
+                    readonly property real availW: Math.max(120, width - pad * 2)
+                    readonly property real availH: Math.max(80, height - pad * 2)
+                    readonly property real fitW: Math.min(availW, availH * view.aspect)
+                    readonly property real fitH: fitW / view.aspect
+
+                    Rectangle {
+                        id: slideArtboard
+                        objectName: "editSlideArtboard"
+                        anchors.centerIn: parent
+                        width: Math.round(stageSurround.fitW)
+                        height: Math.round(stageSurround.fitH)
+                        color: Theme.canvasBlack
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        clip: true
+
+                        AudienceLyrics {
+                            anchors.fill: parent
+                            content: view.activeSlide ? view.activeSlide.content : view.emptyContent
+                            showsLive: false
+                        }
+
+                        // Subtle 5% title-safe guide frame.
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.leftMargin: Math.round(parent.width * 0.05)
+                            anchors.rightMargin: Math.round(parent.width * 0.05)
+                            anchors.topMargin: Math.round(parent.height * 0.05)
+                            anchors.bottomMargin: Math.round(parent.height * 0.05)
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.08)
+                        }
+                    }
+                }
+
+                // Bottom stage status bar.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    color: Theme.bgWindow
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: 1
+                        color: Theme.borderSubtle
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.md
+                        anchors.rightMargin: Theme.md
+                        spacing: Theme.md
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: {
+                                const total = view.session.previewSlides.length
+                                if (total === 0 || !view.activeSlide)
+                                    return "No slides"
+                                const group = view.activeSlide.groupLabel !== "" ? (" · " + view.activeSlide.groupLabel) : ""
+                                return "Slide " + (view.activeSlideIndex + 1) + " of " + total + group
+                            }
+                            font: Theme.fontMonoCaption
+                            color: Theme.textSecondary
+                            elide: Text.ElideRight
+                        }
+
+                        Label {
+                            text: "1920 × 1080"
+                            font: Theme.fontMonoCaption
+                            color: Theme.textTertiary
+                        }
+
+                        Label {
+                            text: "Fit"
+                            font: Theme.fontMonoCaption
+                            color: Theme.textSecondary
+                        }
+                    }
                 }
             }
+        }
 
-            // The inspector: the selected slides' style, or the song's groups and arrangement.
-            Item {
-                Layout.preferredWidth: 380   // the slide style's controls need it
-                Layout.fillHeight: true
+        // Pane 3: context-aware right inspector + pinned Show footer.
+        Rectangle {
+            id: inspectorPane
+            objectName: "editInspector"
+            SplitView.preferredWidth: 340
+            SplitView.minimumWidth: 300
+            SplitView.maximumWidth: 440
+            color: Theme.bgPanel
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    visible: view.session.selectedKeys.length === 0
-                    spacing: Theme.sm
+            Rectangle {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                width: 1
+                color: Theme.borderSubtle
+            }
 
-                    SectionLabel { text: "Groups" }
-                    ListView {
-                        id: groupList
-                        objectName: "groupList"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(contentHeight, 240)
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: view.session.groups
-                        spacing: Theme.xs
-                        delegate: GroupRow {
-                            id: groupRow
-                            width: ListView.view.width
-                            labelField: groupLabelField
-                            spacing: Theme.xs + 2
-                            VColorSwatch {
-                                color: groupRow.modelData.color !== "" ? groupRow.modelData.color : Theme.groupMisc
-                                tooltipText: "Group color"
-                                onClicked: {
-                                    colorDialog.groupId = groupRow.modelData.id
-                                    colorDialog.selectedColor = color
-                                    colorDialog.open()
-                                }
-                            }
-                            TextField {
-                                id: groupLabelField
-                                objectName: "groupLabel" + groupRow.index
-                                Layout.fillWidth: true
-                                text: groupRow.modelData.label
-                                onEditingFinished: view.session.renameGroup(groupRow.modelData.id, text)
-                            }
-                            Label {
-                                text: groupRow.modelData.slideCount + (groupRow.modelData.slideCount === 1 ? " slide" : " slides")
-                                      + (groupRow.modelData.arranged ? "" : " · not arranged")
-                                color: groupRow.modelData.arranged ? Theme.textSecondary : Theme.cued
-                                font: Theme.fontCaption
-                            }
-                            VIconButton {
-                                iconName: "image"
-                                active: groupRow.modelData.backgroundId !== ""
-                                tooltipText: groupRow.modelData.backgroundId !== "" ? "Background (set)" : "Background…"
-                                onClicked: {
-                                    const groupId = groupRow.modelData.id
-                                    backgroundPicker.pick(groupRow.modelData.backgroundId, id => view.session.setGroupBackground(groupId, id))
-                                }
-                            }
-                            VIconButton {
-                                iconName: "x"
-                                tooltipText: "Remove the group"
-                                onClicked: view.session.removeGroup(groupRow.modelData.id)
-                            }
-                        }
-                    }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 1
+                spacing: 0
 
-                    SectionLabel { text: "Arrangement"; Layout.topMargin: Theme.sm }
-                    RowLayout {
-                        spacing: Theme.xs + 2
-                        ComboBox {
-                            id: arrangementChoice
-                            objectName: "arrangementChoice"
-                            Layout.fillWidth: true
-                            model: view.session.arrangements
-                            textRole: "name"
-                            valueRole: "id"
-                            displayText: currentIndex < 0 ? "Groups in order" : currentText + (view.session.arrangements[currentIndex].isDefault ? " (default)" : "")
-                            currentIndex: indexOfValue(view.session.arrangementId)
-                            onActivated: view.session.arrangementId = currentValue
-                        }
-                        VButton { text: "New"; compact: true; onClicked: view.session.addArrangement("Arrangement " + (view.session.arrangements.length + 1)) }
-                        VButton {
-                            text: "Default"
-                            compact: true
-                            enabled: arrangementChoice.currentIndex >= 0 && !view.session.arrangements[arrangementChoice.currentIndex].isDefault
-                            onClicked: view.session.makeDefaultArrangement(view.session.arrangementId)
-                        }
-                        VButton { text: "Delete"; compact: true; enabled: arrangementChoice.currentIndex >= 0; onClicked: view.session.removeArrangement(view.session.arrangementId) }
-                    }
-                    TextField {
-                        id: arrangementName
-                        objectName: "arrangementName"
-                        Layout.fillWidth: true
-                        readonly property string saved: arrangementChoice.currentIndex >= 0 ? view.session.arrangements[arrangementChoice.currentIndex].name : ""
-                        visible: arrangementChoice.currentIndex >= 0
-                        placeholderText: "Arrangement name"
-                        text: saved
-                        onEditingFinished: view.session.renameArrangement(view.session.arrangementId, text)
-                    }
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
 
-                    // The play order, one row per step.
-                    ListView {
-                        objectName: "sequenceList"
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: view.session.sequence
-                        spacing: Theme.xs
-                        delegate: Rectangle {
-                            id: step
-                            required property var modelData
-                            required property int index
-                            width: ListView.view.width
-                            height: 30
-                            radius: Theme.radiusSm
-                            color: step.modelData.color !== "" ? step.modelData.color : Theme.groupMisc
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: Theme.sm
-                                Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.textOnAccent; font: Theme.fontBodyMedium }
-                                VIconButton { iconName: "chevron-up"; tooltipText: "Earlier"; enabled: step.index > 0; onClicked: view.session.moveStep(step.index, -1) }
-                                VIconButton { iconName: "chevron-down"; tooltipText: "Later"; enabled: step.index < view.session.sequence.length - 1; onClicked: view.session.moveStep(step.index, 1) }
-                                VIconButton { iconName: "x"; tooltipText: "Remove from the order"; onClicked: view.session.removeStep(step.index) }
-                            }
-                        }
-                    }
-                    RowLayout {
-                        spacing: Theme.xs + 2
-                        ComboBox {
-                            id: addChoice
-                            Layout.fillWidth: true
-                            model: view.session.groups
-                            textRole: "label"
-                            valueRole: "id"
-                        }
-                        VButton { text: "Add to order"; compact: true; enabled: addChoice.currentIndex >= 0; onClicked: view.session.addStep(addChoice.currentValue) }
-                    }
-                }
-
-                // The selected slides' style: what they override sticks, the rest follows the template.
-                ColumnLayout {
-                    objectName: "slideStyle"
-                    anchors.fill: parent
-                    visible: view.session.selectedKeys.length > 0
-                    spacing: Theme.sm
-                    RowLayout {
-                        Layout.fillWidth: true
-                        SectionLabel {
-                            Layout.fillWidth: true
-                            text: view.session.selectedKeys.length === 1 ? "This slide's style" : view.session.selectedKeys.length + " slides' style"
-                        }
-                        VButton {
-                            objectName: "resetSlides"
-                            text: "Reset all"
-                            compact: true
-                            enabled: view.session.overriddenProperties.length > 0 || view.session.slideTransitionOverridden
-                            onClicked: view.session.resetSlides()
-                        }
-                        VButton { text: "Done"; compact: true; variant: "primary"; onClicked: view.session.clearSelection() }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Changes here apply to the selected slides only. Highlighted fields override the template; ↺ puts one back."
-                        wrapMode: Text.WordWrap
-                        color: Theme.textSecondary
-                        font: Theme.fontCaption
-                    }
+                    // Song properties (shown when no slide is selected).
                     ScrollView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        anchors.fill: parent
+                        anchors.margins: Theme.md
+                        visible: view.session.selectedKeys.length === 0
                         contentWidth: availableWidth
+                        clip: true
+                        ScrollBar.vertical: VScrollBar {}
+
                         ColumnLayout {
                             width: parent.width
                             spacing: Theme.sm
-                            TransitionControls {
-                                objectName: "slideTransition"
-                                label: "Transition"
-                                maxMs: view.session.maxTransitionMs
-                                transition: view.session.slideTransition
-                                overridden: view.session.slideTransitionOverridden
-                                mixed: view.session.slideTransitionMixed
-                                onEdited: change => view.session.setSlideTransition(change)
-                                onResetRequested: view.session.resetSlideTransition()
-                            }
-                            RegionStyleControls {
+
+                            SectionLabel { text: "Song" }
+                            TextField {
+                                id: titleField
+                                objectName: "songTitle"
                                 Layout.fillWidth: true
-                                style: view.session.slideStyle
-                                regions: view.session.regions
-                                regionId: view.session.regionId
-                                overridden: view.session.overriddenProperties
-                                mixed: view.session.mixedProperties
-                                onRegionChosen: id => view.session.regionId = id
-                                onEdited: (path, value) => view.session.setSlideProperty(path, value)
-                                onResetRequested: path => view.session.resetSlideProperty(path)
+                                font: Theme.fontTitle
+                                placeholderText: "Title"
+                                text: view.session.title
+                                onEditingFinished: view.session.setTitle(text)
                             }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.xs + 2
+                                Label { text: "Template"; color: Theme.textSecondary; font: Theme.fontCaption }
+                                ComboBox {
+                                    id: templateChoice
+                                    objectName: "songTemplate"
+                                    Layout.fillWidth: true
+                                    model: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
+                                    textRole: "name"
+                                    valueRole: "id"
+                                    currentIndex: indexOfValue(view.session.templateId)
+                                    function resync() { currentIndex = Qt.binding(() => indexOfValue(view.session.templateId)) }
+                                    onModelChanged: Qt.callLater(resync)
+                                    displayText: currentIndex < 0 ? "Missing (built-in shows)" : currentText
+                                    onActivated: view.session.templateId = currentValue
+                                }
+                                VButton {
+                                    objectName: "songBackground"
+                                    text: view.session.backgroundId !== "" ? "Bg ✓" : "Bg…"
+                                    iconName: "image"
+                                    compact: true
+                                    onClicked: backgroundPicker.pick(view.session.backgroundId, id => view.session.backgroundId = id)
+                                }
+                            }
+
+                            TextField {
+                                id: authors
+                                objectName: "songAuthors"
+                                Layout.fillWidth: true
+                                placeholderText: "Authors"
+                                text: view.session.authors
+                                onEditingFinished: view.applyCredits()
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.xs + 2
+                                TextField {
+                                    id: ccli
+                                    Layout.preferredWidth: 112
+                                    placeholderText: "CCLI #"
+                                    text: view.session.ccliNumber
+                                    onEditingFinished: view.applyCredits()
+                                }
+                                TextField {
+                                    id: copyright
+                                    Layout.fillWidth: true
+                                    placeholderText: "Copyright"
+                                    text: view.session.copyright
+                                    onEditingFinished: view.applyCredits()
+                                }
+                            }
+
+                            SectionLabel { text: "Groups"; Layout.topMargin: Theme.sm }
+                            ListView {
+                                id: groupList
+                                objectName: "groupList"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.max(contentHeight, 28)
+                                interactive: false
+                                clip: true
+                                model: view.session.groups
+                                spacing: Theme.xs
+                                delegate: GroupRow {
+                                    id: groupRow
+                                    width: ListView.view.width
+                                    labelField: groupLabelField
+                                    spacing: Theme.xs
+                                    VColorSwatch {
+                                        color: groupRow.modelData.color !== "" ? groupRow.modelData.color : Theme.groupMisc
+                                        tooltipText: "Group color"
+                                        onClicked: {
+                                            colorDialog.groupId = groupRow.modelData.id
+                                            colorDialog.selectedColor = color
+                                            colorDialog.open()
+                                        }
+                                    }
+                                    TextField {
+                                        id: groupLabelField
+                                        objectName: "groupLabel" + groupRow.index
+                                        Layout.fillWidth: true
+                                        text: groupRow.modelData.label
+                                        onEditingFinished: view.session.renameGroup(groupRow.modelData.id, text)
+                                    }
+                                    Label {
+                                        text: groupRow.modelData.slideCount + (groupRow.modelData.arranged ? "" : " · off")
+                                        color: groupRow.modelData.arranged ? Theme.textSecondary : Theme.cued
+                                        font: Theme.fontCaption
+                                    }
+                                    VIconButton {
+                                        iconName: "image"
+                                        compact: true
+                                        active: groupRow.modelData.backgroundId !== ""
+                                        tooltipText: groupRow.modelData.backgroundId !== "" ? "Background (set)" : "Background…"
+                                        onClicked: {
+                                            const groupId = groupRow.modelData.id
+                                            backgroundPicker.pick(groupRow.modelData.backgroundId, id => view.session.setGroupBackground(groupId, id))
+                                        }
+                                    }
+                                    VIconButton {
+                                        iconName: "x"
+                                        compact: true
+                                        tooltipText: "Remove the group"
+                                        onClicked: view.session.removeGroup(groupRow.modelData.id)
+                                    }
+                                }
+                            }
+
+                            SectionLabel { text: "Arrangement"; Layout.topMargin: Theme.sm }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.xs
+                                ComboBox {
+                                    id: arrangementChoice
+                                    objectName: "arrangementChoice"
+                                    Layout.fillWidth: true
+                                    model: view.session.arrangements
+                                    textRole: "name"
+                                    valueRole: "id"
+                                    displayText: currentIndex < 0 ? "Groups in order" : currentText + (view.session.arrangements[currentIndex].isDefault ? " (default)" : "")
+                                    currentIndex: indexOfValue(view.session.arrangementId)
+                                    onActivated: view.session.arrangementId = currentValue
+                                }
+                                VButton { text: "New"; compact: true; onClicked: view.session.addArrangement("Arrangement " + (view.session.arrangements.length + 1)) }
+                                VButton {
+                                    text: "Default"
+                                    compact: true
+                                    enabled: arrangementChoice.currentIndex >= 0 && !view.session.arrangements[arrangementChoice.currentIndex].isDefault
+                                    onClicked: view.session.makeDefaultArrangement(view.session.arrangementId)
+                                }
+                                VButton { text: "Del"; compact: true; enabled: arrangementChoice.currentIndex >= 0; onClicked: view.session.removeArrangement(view.session.arrangementId) }
+                            }
+                            TextField {
+                                id: arrangementName
+                                objectName: "arrangementName"
+                                Layout.fillWidth: true
+                                readonly property string saved: arrangementChoice.currentIndex >= 0 ? view.session.arrangements[arrangementChoice.currentIndex].name : ""
+                                visible: arrangementChoice.currentIndex >= 0
+                                placeholderText: "Arrangement name"
+                                text: saved
+                                onEditingFinished: view.session.renameArrangement(view.session.arrangementId, text)
+                            }
+
+                            // The play order, one row per step.
+                            ListView {
+                                objectName: "sequenceList"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.max(contentHeight, 28)
+                                interactive: false
+                                clip: true
+                                model: view.session.sequence
+                                spacing: Theme.xs
+                                delegate: Rectangle {
+                                    id: step
+                                    required property var modelData
+                                    required property int index
+                                    width: ListView.view.width
+                                    height: 28
+                                    radius: Theme.radiusSm
+                                    color: step.modelData.color !== "" ? step.modelData.color : Theme.groupMisc
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: Theme.sm
+                                        Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.textOnAccent; font: Theme.fontBodyMedium; elide: Text.ElideRight }
+                                        VIconButton { iconName: "chevron-up"; compact: true; tooltipText: "Earlier"; enabled: step.index > 0; onClicked: view.session.moveStep(step.index, -1) }
+                                        VIconButton { iconName: "chevron-down"; compact: true; tooltipText: "Later"; enabled: step.index < view.session.sequence.length - 1; onClicked: view.session.moveStep(step.index, 1) }
+                                        VIconButton { iconName: "x"; compact: true; tooltipText: "Remove from the order"; onClicked: view.session.removeStep(step.index) }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.xs
+                                ComboBox {
+                                    id: addChoice
+                                    Layout.fillWidth: true
+                                    model: view.session.groups
+                                    textRole: "label"
+                                    valueRole: "id"
+                                }
+                                VButton { text: "Add"; compact: true; enabled: addChoice.currentIndex >= 0; onClicked: view.session.addStep(addChoice.currentValue) }
+                            }
+
+                            VButton {
+                                Layout.topMargin: Theme.md
+                                text: "Delete song…"
+                                variant: "ghost"
+                                iconName: "trash"
+                                compact: true
+                                onClicked: confirmDelete.open()
+                            }
+                        }
+                    }
+
+                    // The selected slides' style: what they override sticks, the rest follows the template.
+                    ColumnLayout {
+                        objectName: "slideStyle"
+                        anchors.fill: parent
+                        anchors.margins: Theme.md
+                        visible: view.session.selectedKeys.length > 0
+                        spacing: Theme.sm
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            SectionLabel {
+                                Layout.fillWidth: true
+                                text: view.session.selectedKeys.length === 1 ? "This slide's style" : view.session.selectedKeys.length + " slides' style"
+                            }
+                            VButton {
+                                objectName: "resetSlides"
+                                text: "Reset all"
+                                compact: true
+                                enabled: view.session.overriddenProperties.length > 0 || view.session.slideTransitionOverridden
+                                onClicked: view.session.resetSlides()
+                            }
+                            VButton {
+                                text: "Done"
+                                compact: true
+                                variant: "primary"
+                                onClicked: {
+                                    view.session.clearSelection()
+                                    view.objectSelected = false
+                                }
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Changes here apply to the selected slides only. Highlighted fields override the template; ↺ puts one back."
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondary
+                            font: Theme.fontCaption
+                        }
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: availableWidth
+                            clip: true
+                            ScrollBar.vertical: VScrollBar {}
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: Theme.sm
+                                TransitionControls {
+                                    objectName: "slideTransition"
+                                    label: "Transition"
+                                    maxMs: view.session.maxTransitionMs
+                                    transition: view.session.slideTransition
+                                    overridden: view.session.slideTransitionOverridden
+                                    mixed: view.session.slideTransitionMixed
+                                    onEdited: change => view.session.setSlideTransition(change)
+                                    onResetRequested: view.session.resetSlideTransition()
+                                }
+                                RegionStyleControls {
+                                    Layout.fillWidth: true
+                                    style: view.session.slideStyle
+                                    regions: view.session.regions
+                                    regionId: view.session.regionId
+                                    overridden: view.session.overriddenProperties
+                                    mixed: view.session.mixedProperties
+                                    onRegionChosen: id => view.session.regionId = id
+                                    onEdited: (path, value) => view.session.setSlideProperty(path, value)
+                                    onResetRequested: path => view.session.resetSlideProperty(path)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pinned bottom footer bar with quick return to Show mode.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    color: Theme.bgWindow
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: 1
+                        color: Theme.borderSubtle
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.md
+                        anchors.rightMargin: Theme.sm
+                        spacing: Theme.sm
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: view.session.selectedKeys.length > 0
+                                  ? (view.session.selectedKeys.length === 1 ? "1 slide selected" : view.session.selectedKeys.length + " slides selected")
+                                  : (view.session.previewSlides.length + (view.session.previewSlides.length === 1 ? " slide" : " slides"))
+                            font: Theme.fontCaption
+                            color: Theme.textTertiary
+                            elide: Text.ElideRight
+                        }
+
+                        VButton {
+                            objectName: "editBackToShow"
+                            text: "Show"
+                            iconName: "show"
+                            compact: true
+                            onClicked: view.showRequested()
                         }
                     }
                 }

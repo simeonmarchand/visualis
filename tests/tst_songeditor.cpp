@@ -931,6 +931,164 @@ private slots:
         QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
     }
 
+    // #177: direct per-slide CRUD on SongEditor keeps Group::slides and Group::slideOverrides
+    // in lockstep (ADR 0002), preserves overrides on in-place text edits, and syncs lyrics().
+    void directSlideCrudKeepsOverridesInStep()
+    {
+        // kLyrics has Intro (0), Verse 1 (1), Chorus (2), Verse 1 (3), Chorus (4).
+        QVERIFY(!m_editor->previewSlides().isEmpty());
+        const QString firstKey = slideKey(0);
+        QCOMPARE(m_editor->activeSlideKey(), firstKey);
+        QVERIFY(!previewSlide(0)["groupId"].toString().isEmpty());
+        QCOMPARE(previewSlide(0)["indexInGroup"].toInt(), 0);
+
+        const QString verseId = previewSlide(1)["groupId"].toString();
+        const QString chorusId = previewSlide(2)["groupId"].toString();
+        QVERIFY(verseId != chorusId);
+
+        // Give Verse 1's slide 0 an override, then edit its text in place.
+        m_editor->selectSlide(verseId + "/0", false);
+        QCOMPARE(m_editor->activeSlideKey(), verseId + "/0");
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->flush());
+
+        QSignalSpy lyricsReset(m_editor.get(), &SongEditor::lyricsReset);
+        QVERIFY(m_editor->setSlideText(verseId + "/0", "Edited line one\nEdited line two"));
+        QCOMPARE(lyricsReset.count(), 1);
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->lyrics().contains("Edited line one"));
+
+        // Insert a blank slide after Verse 1's slide 0 (becomes verseId/1).
+        const QString inserted = m_editor->addSlide(verseId, 0);
+        QCOMPARE(inserted, verseId + "/1");
+        QCOMPARE(m_editor->selectedKeys(), QStringList{inserted});
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewSlide(2)["text"].toString(), QString());
+
+        // Duplicate the overridden slide (verseId/0 -> verseId/1; blank shifts to verseId/2).
+        const QString dup = m_editor->duplicateSlide(verseId + "/0");
+        QCOMPARE(dup, verseId + "/1");
+        QCOMPARE(m_editor->selectedKeys(), QStringList{dup});
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+
+        // Move the duplicated slide across into Chorus at index 0.
+        QVERIFY(m_editor->moveSlide(dup, chorusId, 0));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{chorusId + "/0"});
+        const int chorusStart = 3;   // Intro (0), Verse 1 slides 0 & 1 (1, 2), Chorus starts at 3
+        QCOMPARE(previewSlide(chorusStart)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(chorusStart).color, QStringLiteral("#ffcc00"));
+
+        // Remove the blank slide (verseId/1): Verse 1's edited slide 0 keeps its override.
+        QVERIFY(m_editor->removeSlide(verseId + "/1"));
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+
+        // Add a new Tag group (with default color) and then delete its only slide -> group is removed too.
+        const QString arrId = m_editor->addArrangement("Sunday");
+        m_editor->selectArrangement(arrId);
+        const QString tagId = m_editor->addGroup("Tag");
+        QVERIFY(!tagId.isEmpty());
+        QCOMPARE(m_editor->selectedKeys(), QStringList{tagId + "/0"});
+        bool foundTag = false;
+        for (const QVariant &g : m_editor->groups()) {
+            const QVariantMap m = g.toMap();
+            if (m["id"].toString() == tagId) {
+                foundTag = true;
+                QCOMPARE(m["color"].toString(), QStringLiteral("#cc7a00"));
+                QCOMPARE(m["slideCount"].toInt(), 1);
+            }
+        }
+        QVERIFY(foundTag);
+        QVERIFY(m_editor->removeSlide(tagId + "/0"));
+        for (const QVariant &g : m_editor->groups())
+            QVERIFY(g.toMap()["id"].toString() != tagId);
+
+        // Reload from SQLite and verify ADR 0002 invariant (slides.size() == slideOverrides.size()).
+        const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QVERIFY(stored);
+        for (const Group &g : stored->groups)
+            QCOMPARE(g.slideOverrides.size(), g.slides.size());
+    }
+
+    // #177: Edit mode takes the full window width (hiding Show's sidebar and right rail) for
+    // its 3-pane workspace: grouped slide strip + objects panel, center stage preview, and
+    // right inspector with a quick Show button.
+    void editModeShowsFullWidthThreePaneLayoutAndObjects()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        main->resize(1280, 800);
+        QTRY_COMPARE(main->width(), 1280);
+        QQuickItem *sidebar = view(main, "sidebar");
+        QQuickItem *rightRail = view(main, "rightRail");
+        QQuickItem *editView = view(main, "editView");
+        QVERIFY(sidebar && rightRail && editView);
+        QVERIFY(!sidebar->isVisible());
+        QVERIFY(!rightRail->isVisible());
+        QTRY_VERIFY(editView->width() >= main->width() - 1);
+
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QQuickItem *addBtn = findItem(editView, "addSlideButton");
+        QQuickItem *objects = findItem(editView, "slideObjects");
+        QQuickItem *stage = findItem(editView, "editStagePreview");
+        QQuickItem *inspector = findItem(editView, "editInspector");
+        QQuickItem *backToShow = findItem(editView, "editBackToShow");
+        QVERIFY(strip && addBtn && objects && stage && inspector && backToShow);
+        QVERIFY(strip->isVisible() && objects->isVisible() && stage->isVisible() && inspector->isVisible());
+
+        const auto rect = [](QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
+        for (const int width : {1150, 1280}) {
+            main->resize(width, 800);
+            QTRY_COMPARE(main->width(), width);
+            QTRY_VERIFY(editView->width() >= width - 1);
+            QTRY_VERIFY2(rect(inspector).right() <= width + 0.5,
+                         qPrintable(QString("strip=%1..%2 stage=%3..%4 insp=%5..%6 editW=%7 winW=%8")
+                                        .arg(rect(strip).left()).arg(rect(strip).right())
+                                        .arg(rect(stage).left()).arg(rect(stage).right())
+                                        .arg(rect(inspector).left()).arg(rect(inspector).right())
+                                        .arg(editView->width()).arg(width)));
+            const QRectF rStrip = rect(strip);
+            const QRectF rStage = rect(stage);
+            const QRectF rInsp = rect(inspector);
+            QVERIFY(rStrip.left() >= -0.5);
+            QVERIFY(rStrip.right() <= rStage.left() + 2);
+            QVERIFY(rStage.right() <= rInsp.left() + 2);
+            QVERIFY(rInsp.right() <= width + 0.5);
+            QVERIFY2(rStage.width() > 380, qPrintable(QString::number(rStage.width())));
+        }
+
+        // Clicking '+' adds a slide and selects it.
+        SongEditor *windowEditor = session(main);
+        const int before = windowEditor->previewSlides().size();
+        const QPoint addCenter = addBtn->mapToScene(QPointF(addBtn->width() / 2, addBtn->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, addCenter);
+        QTRY_VERIFY(windowEditor->previewSlides().size() > before);
+        QCOMPARE(windowEditor->selectedKeys().size(), 1);
+
+        // Objects panel lists the template's text regions; clicking one selects it, and clicking
+        // the empty stage surround deselects back to Song properties.
+        QQuickItem *mainObj = findItem(objects, "slideObject_main");
+        QVERIFY(mainObj && mainObj->isVisible());
+        const QPoint objCenter = mainObj->mapToScene(QPointF(mainObj->width() / 2, mainObj->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, objCenter);
+        QCOMPARE(windowEditor->regionId(), QStringLiteral("main"));
+        QVERIFY(editView->property("objectSelected").toBool());
+
+        const QPoint surroundPt = stage->mapToScene(QPointF(10, 10)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, surroundPt);
+        QTRY_VERIFY(windowEditor->selectedKeys().isEmpty());
+        QVERIFY(!editView->property("objectSelected").toBool());
+
+        // Clicking the bottom-right Show button returns to Show mode and restores Sidebar/RightRail.
+        const QPoint showCenter = backToShow->mapToScene(QPointF(backToShow->width() / 2, backToShow->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, showCenter);
+        QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
+        QTRY_VERIFY(sidebar->isVisible());
+        QTRY_VERIFY(rightRail->isVisible());
+    }
+
 private:
     // The operator window, active, with `songId` open in Edit mode.
     QQuickWindow *editInMain(const QString &songId)
@@ -943,6 +1101,12 @@ private:
         if (!QTest::qWaitForWindowActive(main))
             qFatal("operator window didn't activate");
         QMetaObject::invokeMethod(main, "editSong", Q_ARG(QString, songId));
+        if (QQuickItem *edit = view(main, "editView")) {
+            if (!QTest::qWaitFor([&] {
+                    return edit->mapToScene(QPointF(0, 0)).x() <= 1 && edit->width() >= main->width() - 1;
+                }))
+                qFatal("edit view didn't settle to full width");
+        }
         return main;
     }
 
