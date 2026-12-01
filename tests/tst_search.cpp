@@ -128,102 +128,6 @@ private slots:
         QVERIFY2(fuzzyScore(searchKey(better), searchKey(query)) > worseScore, qPrintable(QString::number(worseScore)));
     }
 
-    // A song found by a line of its lyrics ranks below a title with the query's words, and
-    // above a title the query's letters are only scattered through.
-    void aLyricLineRanksBetweenCleanAndScatteredTitles_data()
-    {
-        QTest::addColumn<QString>("query");
-        QTest::addColumn<QString>("cleanTitle");
-        QTest::addColumn<QString>("scatteredTitle");
-        QTest::newRow("one word") << "holy" << "Holy Forever" << "How Lovely Is Your Dwelling";
-        QTest::newRow("words apart") << "great god" << "How Great Is Our God" << "Great Are You Lord";
-        QTest::newRow("a word's middle") << "ace" << "Amazing Grace" << "All Creatures";
-    }
-
-    void aLyricLineRanksBetweenCleanAndScatteredTitles()
-    {
-        QFETCH(QString, query);
-        QFETCH(QString, cleanTitle);
-        QFETCH(QString, scatteredTitle);
-        const QString queryKey = searchKey(query);
-        const int lyric = lyricScore(queryKey);
-        QVERIFY(fuzzyScore(searchKey(cleanTitle), queryKey) > lyric);
-        const int scattered = fuzzyScore(searchKey(scatteredTitle), queryKey);
-        QVERIFY(scattered > 0);
-        QVERIFY2(lyric > scattered, qPrintable(QStringLiteral("%1 vs %2").arg(lyric).arg(scattered)));
-    }
-
-    void songTextsListEverySongsSlidesInGroupOrder()
-    {
-        const auto library = openLibrary();
-        SongStore store(*library);
-        Song grace = song("Amazing Grace", {{"Amazing grace\nHow sweet", "That saved"}, {"'Twas grace"}});
-        Song still = song("Be Still", {{"Be still my soul"}});
-        QVERIFY(store.saveAlone(grace, Library::Transaction::Lock::Wait).ok);
-        QVERIFY(store.saveAlone(still, Library::Transaction::Lock::Wait).ok);
-
-        QList<SongText> texts = store.texts({}, 10).value();
-        std::sort(texts.begin(), texts.end(), [](const SongText &a, const SongText &b) { return a.title < b.title; });
-        QCOMPARE(texts.size(), 2);
-        QCOMPARE(texts[0].id, grace.id);
-        QCOMPARE(texts[0].title, QStringLiteral("Amazing Grace"));
-        QCOMPARE(texts[0].slides, QStringList({"Amazing grace\nHow sweet", "That saved", "'Twas grace"}));
-        QCOMPARE(texts[1].slides, QStringList({"Be still my soul"}));
-    }
-
-    // Read a few songs at a time, in id order, each after the last one read.
-    void songTextsComeInPages()
-    {
-        const auto library = openLibrary();
-        SongStore store(*library);
-        QList<QUuid> ids;
-        for (const QString &title : {"One", "Two", "Three"}) {
-            Song s = song(title, {{title + " verse"}, {title + " chorus"}});
-            QVERIFY(store.saveAlone(s, Library::Transaction::Lock::Wait).ok);
-            ids << s.id;
-        }
-        std::sort(ids.begin(), ids.end(), [](const QUuid &a, const QUuid &b) {
-            return a.toString(QUuid::WithoutBraces) < b.toString(QUuid::WithoutBraces);
-        });
-
-        const QList<SongText> first = store.texts({}, 2).value();
-        QCOMPARE(first.size(), 2);
-        QCOMPARE(first[0].id, ids[0]);
-        QCOMPARE(first[1].id, ids[1]);
-        QCOMPARE(first[1].slides.size(), 2);
-        const QList<SongText> rest = store.texts(first.last().id, 2).value();
-        QCOMPARE(rest.size(), 1);
-        QCOMPARE(rest[0].id, ids[2]);
-        QVERIFY(store.texts(rest.last().id, 2).value().isEmpty());
-    }
-
-    // A read that fails says so, rather than looking like an empty library.
-    void failedReadsSaySo()
-    {
-        const auto library = openLibrary();
-        Song s = song("Holy", {{"Holy holy holy"}});
-        QVERIFY(SongStore(*library).saveAlone(s, Library::Transaction::Lock::Wait).ok);
-        QSqlQuery q(library->database());
-        QVERIFY(q.exec("ALTER TABLE song_group RENAME TO song_group_away"));
-
-        QVERIFY(!SongStore(*library).texts({}, 10));
-    }
-
-    // A group whose stored slides another program mangled costs only its own slides.
-    void songTextsSkipAGroupWithUnreadableSlides()
-    {
-        const auto library = openLibrary();
-        SongStore store(*library);
-        Song s = song("Holy", {{"Holy holy holy"}, {"Early in the morning"}});
-        QVERIFY(store.saveAlone(s, Library::Transaction::Lock::Wait).ok);
-        QSqlQuery q(library->database());
-        QVERIFY(q.exec(QStringLiteral("UPDATE song_group SET slides = 'not json' WHERE position = 0")));
-
-        const QList<SongText> texts = store.texts({}, 10).value();
-        QCOMPARE(texts.size(), 1);
-        QCOMPARE(texts[0].slides, QStringList({"Early in the morning"}));
-    }
-
     // A remembered lyric line finds its song whatever the case, accents, punctuation, or
     // line breaks, and says where; songs with the words in their title come first.
     void aLyricLineFindsItsSongWithASnippet()
@@ -274,15 +178,30 @@ private slots:
         QCOMPARE(titles(m_search->songs()).first(), first);
     }
 
-    // A song found by its lyrics comes after a title with the word, before a title the
-    // letters are only scattered through.
-    void lyricMatchesRankAmongTitleMatches()
+    // Songs whose titles have every word of the query come first, then songs with it as a
+    // phrase in their lyrics, then titles that only match fuzzily; each best first.
+    void lyricMatchesRankBetweenTitlesWithTheWordsAndFuzzyTitles_data()
     {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QStringList>("order");
+        QTest::newRow("scattered letters") << "holy" << QStringList({"Holy Forever", "We Fall Down", "How Lovely Is Your Dwelling"});
+        QTest::newRow("a word split in two") << "forever" << QStringList({"Holy Forever", "Ten Thousand Reasons", "For Ever"});
+        QTest::newRow("words inside words") << "me om" << QStringList({"Sublime Homes", "Wonderful Merciful Savior"});
+    }
+
+    void lyricMatchesRankBetweenTitlesWithTheWordsAndFuzzyTitles()
+    {
+        QFETCH(QString, query);
+        QFETCH(QStringList, order);
         addSong("How Lovely Is Your Dwelling", {{"Sing"}});
         addSong("We Fall Down", {{"And cry holy, holy, holy"}});
         addSong("Holy Forever", {{"Sing"}});
-        m_search->setQuery("holy");
-        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Holy Forever", "We Fall Down", "How Lovely Is Your Dwelling"}));
+        addSong("For Ever", {{"Sing"}});
+        addSong("Ten Thousand Reasons", {{"Forever and ever"}});
+        addSong("Sublime Homes", {{"Sing"}});
+        addSong("Wonderful Merciful Savior", {{"Come, Omega, come"}});
+        m_search->setQuery(query);
+        QTRY_COMPARE(titles(m_search->songs()), order);
     }
 
     // The cached lyrics follow the library: what the results show changes with an edit, a

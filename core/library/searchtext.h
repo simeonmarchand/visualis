@@ -14,8 +14,8 @@ QString searchKey(const QString &text);
 // Letters together and at the start of words score more, and the whole query as typed more
 // again. Both are searchKeys.
 int fuzzyScore(QStringView key, QStringView queryKey);
-// The score, on fuzzyScore's scale, of a song whose lyrics have the query as a phrase: below
-// a title with the query's words, above one the letters are only scattered through.
-int lyricScore(QStringView queryKey);
+// Whether every word of `queryKey` appears somewhere in `key`; both made by searchKey. False
+// for an empty query.
+bool hasEveryWord(QStringView key, QStringView queryKey);
 
 } // namespace visualis

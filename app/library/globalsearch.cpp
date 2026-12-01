@@ -157,13 +157,16 @@ void GlobalSearch::buildSome()
 
 void GlobalSearch::findSongs(const QString &queryKey)
 {
+    // Titles with every word of the query, then songs with the query in their lyrics, then
+    // titles that only match fuzzily; within each, by fuzzyScore.
+    enum Band { FuzzyTitle, Lyric, TitleWords };
     struct Found {
+        Band band;
         int score;
         const CachedSong *song;
         qsizetype slide;   // the first with the query in it, or -1
     };
     QList<Found> found;
-    const int lyricMatch = lyricScore(queryKey);
     for (const CachedSong &song : std::as_const(m_songCache)) {
         // Lyrics match on the whole query, as a phrase within one slide: a remembered line,
         // not words scattered through the song.
@@ -172,12 +175,15 @@ void GlobalSearch::findSongs(const QString &queryKey)
             if (song.slideKeys[i].contains(queryKey))
                 slide = i;
         }
-        const int score = std::max(fuzzyScore(song.titleKey, queryKey), slide < 0 ? 0 : lyricMatch);
-        if (score > 0)
-            found << Found{score, &song, slide};
+        const int score = fuzzyScore(song.titleKey, queryKey);
+        const Band band = hasEveryWord(song.titleKey, queryKey) ? TitleWords : slide >= 0 ? Lyric : FuzzyTitle;
+        if (score > 0 || slide >= 0)
+            found << Found{band, score, &song, slide};
     }
     // Best first; equals stay in the cache's order, by title.
-    std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.score > b.score; });
+    std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) {
+        return a.band != b.band ? a.band > b.band : a.score > b.score;
+    });
     m_totals.insert("songs", int(found.size()));
     m_songResults.clear();
     for (const Found &f : found.first(std::min<qsizetype>(found.size(), kGroupLimit))) {

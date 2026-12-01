@@ -25,9 +25,10 @@ class GlobalSearch : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
-    // {id, title, snippet}: songs whose title fuzzily matches the query, or with the query
-    // as a phrase in a slide; best first, equals by title. The snippet is the first slide
-    // with the query, its lines joined by " / ", or empty.
+    // {id, title, snippet}: songs whose title has every word of the query, then songs with
+    // the query as a phrase in a slide, then titles that only match fuzzily; within each,
+    // best fuzzyScore first, equals by title. The snippet is the first slide with the query,
+    // its lines joined by " / ", or empty.
     Q_PROPERTY(QVariantList songs READ songs NOTIFY resultsChanged)
     // {id, name, kind, thumbnail, details}, as MediaLibrary.assets has them, by how well
     // the name matches.

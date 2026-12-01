@@ -143,11 +143,15 @@ int fuzzyScore(QStringView key, QStringView queryKey)
     return total;
 }
 
-int lyricScore(QStringView queryKey)
+bool hasEveryWord(QStringView key, QStringView queryKey)
 {
-    // A title with each word of the query whole, at a word's start, scores this per letter.
-    const int cleanTitle = (kLetter + kConsecutive) * int(queryKey.size() - queryKey.count(u' '));
-    return cleanTitle * 7 / 8;
+    if (queryKey.isEmpty())
+        return false;
+    for (const QStringView word : queryKey.tokenize(u' ')) {
+        if (!key.contains(word))
+            return false;
+    }
+    return true;
 }
 
 } // namespace visualis
