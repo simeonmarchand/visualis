@@ -632,6 +632,28 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
     }
 
+    // An edit of the kept live item's song shows at once, rendered from the item as it went
+    // live, not as another program has stored it since; also while another service is open.
+    void editsToTheKeptLiveItemsSongReachLive()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+        const QString other = m_songs->selectedId();
+        const QString song1 = itemField(0, "songId");
+        click(window, serviceTile(window, 0, 0));
+        writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
+        reopen();
+        QVERIFY(m_services->createService("Evening"));
+
+        auto *editor = window->findChild<SongEditor *>();
+        QVERIFY(editor);
+        editor->setSongId(song1);
+        editor->applyLyrics(QStringLiteral("Verse 1\nUpdated live lyric\n"));
+        QVERIFY(editor->flush());
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
+    }
+
     // Crash recovery keeps the journal's live item on screen and in the grid, though another
     // program changed it in storage, while Next follows the service as stored (#176 review).
     void crashRecoveryKeepsTheJournalsLiveItem()
