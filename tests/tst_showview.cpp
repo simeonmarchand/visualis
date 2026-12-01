@@ -298,24 +298,61 @@ private slots:
         QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
     }
 
-    // What goes live comes into view, but not while the operator has just scrolled away.
-    void theViewFollowsTheLiveSlideUnlessScrolledRecently()
+    // Every live change brings the live slide into view straight away, also right after the
+    // operator scrolled or while a flick is still running (#184).
+    void theViewFollowsTheLiveSlideRightAfterAScroll()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        QVERIFY(m_services->goLive(11, 5));
-        QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
-
-        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, 1500)));
-        QTRY_VERIFY(!grid->property("moving").toBool());
-        const qreal scrolled = grid->property("contentY").toReal();
         QVERIFY(m_services->goLive(0, 0));
-        QTest::qWait(100);
-        QCOMPARE(grid->property("contentY").toReal(), scrolled);   // left where the operator put it
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
 
-        grid->setProperty("scrollHold", 0);
+        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, -3000)));
+        QTRY_VERIFY(!grid->property("moving").toBool());
+        QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QVERIFY(m_services->goLive(0, 1));
-        QTRY_VERIFY(inView(grid, item(window, "serviceTile0_1")));
+        QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
+
+        // A flick still running stops where the live slide is.
+        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, -3000)));
+        QTRY_VERIFY(grid->property("moving").toBool());
+        QVERIFY(m_services->goLive(0, 2));
+        QTRY_VERIFY(!grid->property("moving").toBool());
+        QVERIFY(shownIn(grid, "serviceTile0_2"));
+    }
+
+    // A trackpad scroll to the bottom and back to the top stops at each end: no gap opens above
+    // the first row or below the last. Rows keep their height as they're recycled (#184).
+    void scrollingStopsAtTheEndsAndRowsKeepTheirHeight()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const int rows = grid->property("count").toInt();
+        const qreal end = grid->height() - grid->property("bottomMargin").toReal();
+        qreal worstGap = 0;
+        QHash<int, qreal> heights;
+        QStringList changed;
+        const auto measure = [&] {
+            if (QQuickItem *first = row(grid, 0))
+                worstGap = std::max(worstGap, first->mapToItem(grid, QPointF()).y());
+            if (QQuickItem *last = row(grid, rows - 1))
+                worstGap = std::max(worstGap, end - last->mapToItem(grid, QPointF(0, last->height())).y());
+            for (int i = 0; i < rows; ++i) {
+                QQuickItem *r = row(grid, i);
+                if (!r)
+                    continue;
+                if (heights.contains(i) && heights[i] != r->height())
+                    changed << QStringLiteral("row %1: %2 -> %3").arg(i).arg(heights[i]).arg(r->height());
+                heights[i] = r->height();
+            }
+        };
+        trackpadScroll(window, grid, -80, 20, measure);
+        QTRY_VERIFY(grid->property("atYEnd").toBool());
+        trackpadScroll(window, grid, 80, 20, measure);
+        QTRY_VERIFY(grid->property("atYBeginning").toBool());
+        QVERIFY2(worstGap < 0.5, qPrintable(QStringLiteral("a %1 px gap past an end").arg(worstGap)));
+        QCOMPARE(heights.size(), rows);
+        QVERIFY2(changed.isEmpty(), qPrintable(changed.join(", ")));
     }
 
     // Rows are recycled: a long service makes a screenful of tiles, not one per slide, also
@@ -412,8 +449,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 4);
     }
 
-    // A pick holds the view on what was picked: Next right after doesn't pull it back.
-    void aPickHoldsTheViewAgainstNext()
+    // A pick brings the picked item into view, and the next slide change goes back to live (#184).
+    void aPickThenNextScrollsToTheLiveSlide()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
@@ -421,10 +458,10 @@ private slots:
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
         m_services->select(7);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
+        QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
-        QTest::qWait(100);
-        QVERIFY(inView(grid, item(window, "gridHeader7")));
+        QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.
@@ -1014,6 +1051,45 @@ private:
             return false;
         const QRectF r = item->mapRectToItem(list, QRectF(0, 0, item->width(), item->height()));
         return r.top() >= 0 && r.bottom() <= list->height();
+    }
+
+    // The list's row `index` while it's made, else nullptr.
+    static QQuickItem *row(QQuickItem *list, int index)
+    {
+        QQuickItem *found = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index));
+        return found;
+    }
+
+    // `gestures` trackpad swipes over the list, `dy` px a step (negative scrolls down), as macOS
+    // sends them: pixel deltas marked synthesized by the system, in phases begin, updates, end,
+    // then momentum. `afterEach` runs after every event.
+    static void trackpadScroll(QQuickWindow *window, QQuickItem *list, int dy, int gestures,
+                               const std::function<void()> &afterEach)
+    {
+        const QPointF at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2));
+        const auto send = [&](int step, Qt::ScrollPhase phase) {
+            QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, step), QPoint(0, step * 3), Qt::NoButton,
+                              Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
+            QGuiApplication::sendEvent(window, &event);
+            QTest::qWait(16);
+            afterEach();
+        };
+        for (int g = 0; g < gestures; ++g) {
+            send(0, Qt::ScrollBegin);
+            for (int i = 0; i < 10; ++i)
+                send(dy, Qt::ScrollUpdate);
+            send(0, Qt::ScrollEnd);
+            for (int i = 0; i < 10; ++i)
+                send(dy * 3 / 4, Qt::ScrollMomentum);
+        }
+    }
+
+    // Whether the list has a row or tile named `name` on show: a recycled one may not exist.
+    static bool shownIn(QQuickItem *list, const QString &name)
+    {
+        QQuickItem *found = findItem(list, name);
+        return found && inView(list, found);
     }
 
     // How many of item `itemIndex`'s tiles are on show (a recycled row's are hidden).
