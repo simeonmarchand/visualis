@@ -572,17 +572,25 @@ private slots:
         const qint64 commonMs = timed("grace");
         QCOMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
         const int commonTotal = m_search->totals().value("songs").toInt();
+        const qint64 scatteredMs = timed("hlylmb");   // letters spread through many titles
+        const int scatteredTotal = m_search->totals().value("songs").toInt();
+        const qint64 typoMs = timed("neddle");
+        QCOMPARE(titles(m_search->songs()).value(0), QStringLiteral("Needle"));
+        const qint64 longMs = timed("worthy is the lamb who was slain");
         m_songs->songsWritten({needle.id});   // the songs changed: the next search rebuilds
         const qint64 rebuiltMs = timed("haystack");
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
 
         qInfo().noquote() << QStringLiteral("%1 songs: first search (builds the cache) %2 ms, rare phrase %3 ms, "
-                                            "common word %4 ms (%5 songs matched), after a change %6 ms; "
-                                            "longest the GUI thread was held %7 ms; the timer ticked %8 times "
+                                            "common word %4 ms (%5 songs matched), scattered letters %6 ms (%7 matched), "
+                                            "a typo %8 ms, a long query %9 ms, after a change %10 ms; "
+                                            "longest the GUI thread was held %11 ms; the timer ticked %12 times "
                                             "while the cache was built")
                                  .arg(songCount + 1).arg(firstMs).arg(rareMs).arg(commonMs).arg(commonTotal)
+                                 .arg(scatteredMs).arg(scatteredTotal).arg(typoMs).arg(longMs)
                                  .arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding);
-        QVERIFY2(rareMs < 1000 && commonMs < 1000, "a search over a built cache took over 1 s");
+        for (const qint64 ms : {rareMs, commonMs, scatteredMs, typoMs, longMs})
+            QVERIFY2(ms < 1000, "a search over a built cache took over 1 s");
         // Built in one go, the timer would tick once or not at all: the build gives the event
         // loop a turn after every batch.
         QVERIFY2(ticksWhileBuilding >= 10, qPrintable(QString::number(ticksWhileBuilding)));
