@@ -27,7 +27,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_INTERFACES(QQmlParserStatus)
     // The list is TemplateLibrary.entries.
     Q_PROPERTY(QString templateId READ templateId WRITE select NOTIFY templateChanged)
-    Q_PROPERTY(QString name READ name NOTIFY templateChanged)
+    // Its own signal, not templateChanged: a style edit mustn't rewrite a name field mid-typing.
+    Q_PROPERTY(QString name READ name NOTIFY nameChanged)
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
     // {id, name} per region of the template.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
@@ -106,6 +107,7 @@ public:
 
 signals:
     void templateChanged();
+    void nameChanged();            // another template, or the name saved or refused
     void sampleTextChanged();
     void previewChanged();
     void problemsChanged();

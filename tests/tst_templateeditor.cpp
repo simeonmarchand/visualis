@@ -491,23 +491,18 @@ private slots:
         QCOMPARE(entries.count(), 1);
     }
 
-    void theWindowLoadsAndAFrameDragMovesTheRegion()
+    void themeModeLoadsAndAFrameDragMovesTheRegion()
     {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *window = main->findChild<QQuickWindow *>("templateEditorWindow");
+        QQuickWindow *window = themeMode();
         QVERIFY(window);
-        QMetaObject::invokeMethod(window, "open");
-        QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Ours");
-        auto *frame = window->findChild<QQuickItem *>("regionFrame");
+        auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
         QTRY_VERIFY(frame->width() > 0);
         const QPointF centre = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2));
-        auto *stage = window->findChild<QQuickItem *>("templatePreview");
+        auto *stage = themeItem(window, "templatePreview");
         QVERIFY(stage);
         const QPoint from = centre.toPoint();
         const QPoint to = from + QPoint(int(stage->width() / 4), 0);
@@ -522,7 +517,7 @@ private slots:
         QVERIFY(qAbs(f.right() - 1) < 1e-6);
         QCOMPARE(f.y(), builtInLyricsTemplate().regions[0].style.frame.y());   // a level drag
 
-        auto *background = window->findChild<QQuickItem *>("backgroundTransition");
+        auto *background = themeItem(window, "backgroundTransition");
         QVERIFY(background);
         const QVariant fadeKind = QVariantMap{{"kind", "fade"}};
         QMetaObject::invokeMethod(background, "edited", Q_ARG(QVariant, fadeKind));
@@ -536,19 +531,14 @@ private slots:
 
     void theSampleTextFieldKeepsItsPlaceWhateverItHolds()
     {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *main = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        QVERIFY(main);
-        auto *window = main->findChild<QQuickWindow *>("templateEditorWindow");
+        QQuickWindow *window = themeMode();
         QVERIFY(window);
-        QMetaObject::invokeMethod(window, "open");
-        QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *frame = window->findChild<QQuickItem *>("sampleTextFrame");
-        auto *scroll = window->findChild<QQuickItem *>("sampleTextScroll");
-        auto *sample = window->findChild<QQuickItem *>("sampleText");
-        auto *longLines = window->findChild<QQuickItem *>("longLinesButton");
-        auto *name = window->findChild<QQuickItem *>("templateName");
+        auto *frame = themeItem(window, "sampleTextFrame");
+        auto *scroll = themeItem(window, "sampleTextScroll");
+        auto *sample = themeItem(window, "sampleText");
+        auto *longLines = themeItem(window, "longLinesButton");
+        auto *name = themeItem(window, "templateName");
         QVERIFY(editor && frame && scroll && sample && longLines && name);
         // A grab runs the layouts' polish, so every geometry read below is settled. The frame is
         // measured, not the text inside it, which moves when it scrolls.
@@ -600,10 +590,413 @@ private slots:
             window->grabWindow().save(dir + "/template-editor-sample.png");
     }
 
+    // The toolbar's and the outputs' Templates buttons open Theme mode.
+    void theTemplatesButtonsOpenThemeMode()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *toolbar = window->findChild<QQuickItem *>("toolbarTemplatesButton");
+        QVERIFY(toolbar);
+        QVERIFY(QMetaObject::invokeMethod(toolbar, "clicked"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        auto *rail = window->findChild<QQuickItem *>("rightRail");
+        QVERIFY(rail);
+        QVERIFY(QMetaObject::invokeMethod(rail, "templatesRequested"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+    }
+
+    // The delete confirmation takes the keys, like any dialog.
+    void theDeleteConfirmationTakesTheKeys()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *remove = themeItem(window, "deleteTemplateButton");
+        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
+        QVERIFY(editor && remove && confirm);
+        QVERIFY(!remove->isEnabled());   // the built-in
+        editor->create("Ours");
+        QVERIFY(remove->isEnabled());
+        QVERIFY(window->property("keysEnabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QVERIFY(window->property("dialogOpen").toBool());
+        QVERIFY(!window->property("keysEnabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
+        QTRY_VERIFY(window->property("keysEnabled").toBool());
+    }
+
+    // Leaving Theme saves the edit at once, not when the save timer would have.
+    void leavingThemeModeSavesTheEdit()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString id = editor->create("Ours");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QCOMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
+    }
+
+    // Leaving Theme while another program holds the library doesn't wait: the edit stays
+    // and saves once the library is free.
+    void leavingThemeModeWhileTheLibraryIsBusyDoesntWait()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString id = editor->create("Ours");
+        {
+            const OtherProgram other(*m_songs->library());
+            editor->setStyle(map("{'color': '#ffcc00'}"));
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+            QVERIFY2(editor->error().contains("in use"), qPrintable(editor->error()));
+            QCOMPARE(styleOf(id).color, QStringLiteral("#ffffff"));
+        }
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
+    }
+
+    // Closing while the library stays busy: the last save at quit waits, then logs the loss.
+    void anEditThatCantBeSavedAtCloseIsLogged()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        const OtherProgram other(*m_songs->library());
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+        window->close();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ours.*not saved"));
+        m_engine.reset();
+    }
+
+    // Closing the window saves the edit and a name still being typed.
+    void closingTheWindowSavesTheEditAndTheNameBeingTyped()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = themeItem(window, "templateName");
+        QVERIFY(editor && name);
+        const QString id = editor->create("Ours");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        name->forceActiveFocus();
+        QTRY_VERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        for (const QChar c : QStringLiteral(" Christmas"))
+            QTest::keyClick(window, c.toLatin1());
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
+
+        // Closing quits the app; a test has nothing to quit.
+        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+        window->close();
+        const Template saved = m_templates->templates().value(QUuid::fromString(id));
+        QCOMPARE(saved.name, QStringLiteral("Ours Christmas"));
+        QCOMPARE(saved.regions.value(0).style.color, QStringLiteral("#ffcc00"));
+    }
+
+    // Picking another template in the list saves the edit and a name still being typed first.
+    void pickingAnotherTemplateSavesTheEditFirst()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = themeItem(window, "templateName");
+        QVERIFY(editor && name);
+        const QString other = editor->create("Other");
+        const QString ours = editor->create("Ours");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        name->forceActiveFocus();
+        QTRY_VERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        for (const QChar c : QStringLiteral(" Christmas"))
+            QTest::keyClick(window, c.toLatin1());
+
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = themeItem(window, "template_" + other)));
+        QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QCOMPARE(editor->templateId(), other);
+        const Template saved = m_templates->templates().value(QUuid::fromString(ours));
+        QCOMPARE(saved.name, QStringLiteral("Ours Christmas"));
+        QCOMPARE(saved.regions.value(0).style.color, QStringLiteral("#ffcc00"));
+        // Out of the field, so the next key doesn't rename the template just picked.
+        QVERIFY(!name->hasActiveFocus());
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Other"));
+    }
+
+    // New and Duplicate save a name still being typed before they move to the new template.
+    void duplicatingSavesTheNameBeingTyped()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = themeItem(window, "templateName");
+        auto *duplicate = themeItem(window, "duplicateTemplateButton");
+        auto *create = themeItem(window, "newTemplateButton");
+        QVERIFY(editor && name && duplicate && create);
+        const QString ours = editor->create("Ours");
+        const auto typeAfterTheName = [&](const QString &suffix) {
+            name->forceActiveFocus();
+            QTRY_VERIFY(name->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_End);
+            for (const QChar c : suffix)
+                QTest::keyClick(window, c.toLatin1());
+        };
+        const auto clickOn = [&](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+
+        typeAfterTheName(" Christmas");
+        clickOn(duplicate);
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(ours)).name, QStringLiteral("Ours Christmas"));
+        QCOMPARE(editor->name(), QStringLiteral("Ours Christmas copy"));
+        QVERIFY(!name->hasActiveFocus());
+
+        const QString copy = editor->templateId();
+        typeAfterTheName(" Eve");
+        clickOn(create);
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(copy)).name, QStringLiteral("Ours Christmas copy Eve"));
+        QVERIFY(!name->hasActiveFocus());
+    }
+
+    // An edit made while the name is being typed (a drag, a colour, the save that follows)
+    // doesn't put the old name back in the field.
+    void editingTheStyleKeepsTheNameBeingTyped()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *name = themeItem(window, "templateName");
+        QVERIFY(editor && name);
+        const QString id = editor->create("Ours");
+        name->forceActiveFocus();
+        QTRY_VERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        for (const QChar c : QStringLiteral(" Christmas"))
+            QTest::keyClick(window, c.toLatin1());
+
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).name, QStringLiteral("Ours Christmas"));
+    }
+
+    // A number being typed survives a style save landing meanwhile, and is saved on leaving.
+    void aFadeLengthBeingTypedSurvivesASaveAndIsKept()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *background = themeItem(window, "backgroundTransition");
+        QVERIFY(editor && background);
+        const QString id = editor->create("Ours");
+        editor->setTransition("background", {{"kind", "fade"}});
+        QQuickItem *input = typeInto(window, findItem(background, "transitionMs"), "1250");
+        QVERIFY(input);
+
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
+        QCOMPARE(input->property("text").toString(), QStringLiteral("1250"));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).transitions.background.ms, 1250);
+    }
+
+    // Closing doesn't take focus out of a field, so the close does: a number being typed is saved.
+    void aSafeAreaBeingTypedIsSavedOnClose()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString id = editor->create("Ours");
+        QVERIFY(typeInto(window, themeItem(window, "safeAreaX"), "7"));
+
+        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+        window->close();
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).safeAreaX, 0.07);
+    }
+
+    // Stage templates are listed under their own heading but can't be edited here yet (#161).
+    void stageTemplatesAreListedReadOnly()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QVariantList stage = m_templates->stageEntries();
+        QVERIFY(!stage.isEmpty());
+        const QString stageId = stage.first().toMap().value("id").toString();
+        const QString before = editor->templateId();
+
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = themeItem(window, "stageTemplate_" + stageId)));
+        QCOMPARE(entry->property("text").toString(), stage.first().toMap().value("name").toString());
+        QVERIFY(!entry->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QCOMPARE(editor->templateId(), before);
+        QVERIFY(!themeItem(window, "template_" + stageId));   // not among the lyrics
+    }
+
+    // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
+    // text label. Every control has to fit the space the view actually gets: the window less
+    // the sidebar and the outputs rail, which the operator can drag wider.
+    void theLayoutFitsBetween1150And1280_data()
+    {
+        QTest::addColumn<int>("windowWidth");
+        QTest::addColumn<int>("widerSidebar");
+        QTest::newRow("1150") << 1150 << 0;
+        QTest::newRow("1200") << 1200 << 0;
+        QTest::newRow("1280") << 1280 << 0;
+        QTest::newRow("1280, sidebar dragged wider") << 1280 << 140;
+    }
+
+    void theLayoutFitsBetween1150And1280()
+    {
+        QFETCH(int, windowWidth);
+        QFETCH(int, widerSidebar);
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->resize(windowWidth, 800);
+        QTRY_COMPARE(window->width(), windowWidth);
+        auto *view = window->findChild<QQuickItem *>("themeView");
+        auto *buttons = themeItem(window, "templateActions");
+        auto *list = themeItem(window, "templateList");
+        auto *label = themeItem(window, "sampleLabel");
+        auto *frame = themeItem(window, "sampleTextFrame");
+        auto *properties = themeItem(window, "regionProperties");
+        QVERIFY(view && buttons && list && label && frame && properties);
+        const auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        auto *rail = window->findChild<QQuickItem *>("rightRail");
+        QVERIFY(rail);
+        // The split view lays out on its own polish, after the window's resize arrives.
+        QTRY_VERIFY(qAbs(rect(rail).right() - windowWidth) < 1);
+        window->grabWindow();   // runs the layouts' polish
+        if (widerSidebar > 0) {
+            // The sidebar's splitter handle is just left of the view.
+            const qreal before = view->width();
+            const QPoint from(int(rect(view).left()) - 2, 400);
+            QTest::mousePress(window, Qt::LeftButton, {}, from);
+            for (int i = 1; i <= 10; ++i)
+                QTest::mouseMove(window, from + QPoint(widerSidebar * i / 10, 0));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(widerSidebar, 0));
+            window->grabWindow();
+            QVERIFY2(view->width() < before - widerSidebar / 2, qPrintable(QString::number(view->width())));
+        }
+
+        QVERIFY(rect(buttons).bottom() < rect(label).top());
+        QVERIFY(rect(buttons).bottom() < rect(frame).top());
+        QVERIFY(!rect(buttons).intersects(rect(label)));
+        QVERIFY(!rect(buttons).intersects(rect(frame)));
+        QVERIFY(rect(buttons).right() <= rect(list).right());   // it fits its column
+        QCOMPARE(list->width(), 200.0);   // the list isn't squeezed to make room
+        QVERIFY(rect(frame).width() > 100);
+
+        // The region's properties: inside their panel, and clear of each other.
+        // In the Theme inspector only: Edit mode has the same controls.
+        QList<QQuickItem *> fields;
+        for (const QString &name : {"safeAreaX", "safeAreaY", "frame_x", "frame_y", "frame_w", "frame_h",
+                                    "align_left", "align_center", "align_right",
+                                    "verticalAlign_top", "verticalAlign_center", "verticalAlign_bottom",
+                                    "contentTransition", "backgroundTransition"})
+            fields << findItem(properties, name);
+        QVERIFY(!fields.contains(nullptr));
+        const QRectF panel = rect(properties);
+        QVERIFY(panel.right() <= rect(view).right() + 0.5);
+        for (QQuickItem *field : fields) {
+            const QRectF r = rect(field);
+            QVERIFY2(r.width() > 20 && r.left() >= panel.left() - 0.5 && r.right() <= panel.right() + 0.5,
+                     qPrintable(field->objectName() + QStringLiteral(" at %1..%2, the panel %3..%4")
+                                .arg(r.left()).arg(r.right()).arg(panel.left()).arg(panel.right())));
+            for (QQuickItem *other : fields) {
+                QVERIFY2(other == field || !r.intersects(rect(other)),
+                         qPrintable(field->objectName() + " overlaps " + other->objectName()));
+            }
+        }
+
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + QStringLiteral("/theme-mode-%1-%2.png").arg(windowWidth).arg(widerSidebar));
+    }
+
 private:
+    // List delegates have no QObject parent, so they're found through the item tree.
+    static QQuickItem *findItem(QQuickItem *item, const QString &name)
+    {
+        if (item->objectName() == name)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findItem(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+
+    // Replaces what a spin box's text field holds by typing `text`, leaving the field focused.
+    // Returns the field.
+    static QQuickItem *typeInto(QQuickWindow *window, QQuickItem *spinBox, const QString &text)
+    {
+        auto *input = spinBox ? spinBox->property("contentItem").value<QQuickItem *>() : nullptr;
+        if (!input)
+            return nullptr;
+        input->forceActiveFocus();
+        if (!input->hasActiveFocus())
+            return nullptr;
+        QMetaObject::invokeMethod(input, "selectAll");
+        for (const QChar c : text)
+            QTest::keyClick(window, c.toLatin1());
+        return input->property("text").toString() == text ? input : nullptr;
+    }
+
+    // An item of Theme mode's, by objectName. Searched from the view, not the window: Edit
+    // mode has the same style controls and names.
+    static QQuickItem *themeItem(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *view = findItem(window->contentItem(), QStringLiteral("themeView"));
+        return view ? findItem(view, name) : nullptr;
+    }
+
+    // The operator window in Theme mode, or null.
+    QQuickWindow *themeMode()
+    {
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        if (!window || !QTest::qWaitForWindowExposed(window))
+            return nullptr;
+        QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme"));
+        return window->property("mode").toString() == QStringLiteral("theme") ? window : nullptr;
+    }
+
     // The stored copy of the template being edited.
     Template stored() const { return m_templates->templates().value(QUuid::fromString(m_editor->templateId())); }
     RegionStyle storedStyle() const { return stored().regions.value(0).style; }
+    RegionStyle styleOf(const QString &id) const { return m_templates->templates().value(QUuid::fromString(id)).regions.value(0).style; }
 
     QTemporaryDir m_dir;
     int m_n = 0;

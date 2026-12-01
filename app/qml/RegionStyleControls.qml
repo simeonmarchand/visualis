@@ -47,7 +47,7 @@ ColumnLayout {
         readonly property bool isOverridden: paths.some(p => controls.overridden.includes(p))
         readonly property bool isMixed: paths.some(p => controls.mixed.includes(p))
         text: label + (isMixed ? " (mixed)" : "")
-        color: isOverridden ? "#ff9f1a" : "#d0d3d8"
+        color: isOverridden ? Theme.cued : Theme.textPrimary
         font.italic: isMixed
         Layout.preferredWidth: 90
     }
@@ -85,7 +85,7 @@ ColumnLayout {
         }
         Label {
             text: (row.value * row.factor).toFixed(row.decimals) + row.unit
-            color: "#8b8f96"
+            color: Theme.textSecondary
             Layout.preferredWidth: 50
         }
         ResetButton { path: row.path }
@@ -99,7 +99,7 @@ ColumnLayout {
         implicitHeight: 22
         radius: 3
         color: colorText
-        border.color: "#8b8f96"
+        border.color: Theme.textSecondary
         MouseArea {
             anchors.fill: parent
             onClicked: {
@@ -118,6 +118,7 @@ ColumnLayout {
         property real fallback: 0
         FieldLabel { label: frameField.label; paths: ["frame." + frameField.key]; Layout.preferredWidth: 50 }
         PercentField {
+            objectName: "frame_" + frameField.key
             fraction: controls.style.frame?.[frameField.key] ?? frameField.fallback
             onFractionEdited: f => controls.edited("frame." + frameField.key, f)
         }
@@ -134,7 +135,7 @@ ColumnLayout {
         onActivated: controls.regionChosen(currentValue)
     }
 
-    Label { text: "Text"; color: "#d0d3d8"; font.bold: true }
+    Label { text: "Text"; color: Theme.textPrimary; font.bold: true }
     RowLayout {
         FieldLabel { label: "Font"; paths: ["fontFamily"] }
         ComboBox {
@@ -193,11 +194,17 @@ ColumnLayout {
         factor: 1; unit: "×"; decimals: 2
     }
     RowLayout {
+        Layout.fillWidth: true
         FieldLabel { label: "Align"; paths: ["align"] }
         Repeater {
             model: ["left", "center", "right"]
             delegate: Button {
                 required property string modelData
+                objectName: "align_" + modelData
+                // Narrower than their text before the row runs out of its panel.
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: implicitWidth
                 text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                 checkable: true
                 checked: controls.style.align === modelData
@@ -207,11 +214,17 @@ ColumnLayout {
         ResetButton { path: "align" }
     }
     RowLayout {
+        Layout.fillWidth: true
         FieldLabel { label: ""; paths: ["verticalAlign"] }
         Repeater {
             model: ["top", "center", "bottom"]
             delegate: Button {
                 required property string modelData
+                objectName: "verticalAlign_" + modelData
+                // Narrower than their text before the row runs out of its panel.
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: implicitWidth
                 text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                 checkable: true
                 checked: controls.style.verticalAlign === modelData
@@ -221,7 +234,7 @@ ColumnLayout {
         ResetButton { path: "verticalAlign" }
     }
 
-    Label { text: "Shadow"; color: "#d0d3d8"; font.bold: true; Layout.topMargin: 8 }
+    Label { text: "Shadow"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: 8 }
     RowLayout {
         CheckBox {
             text: "Shadow"
@@ -255,7 +268,7 @@ ColumnLayout {
         from: -0.02; to: 0.02; decimals: 2
     }
 
-    Label { text: "Outline"; color: "#d0d3d8"; font.bold: true; Layout.topMargin: 8 }
+    Label { text: "Outline"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: 8 }
     RowLayout {
         FieldLabel { label: "Color"; paths: ["outline.color"] }
         Swatch {
@@ -272,9 +285,9 @@ ColumnLayout {
         from: 0; to: 0.01; decimals: 2
     }
 
-    Label { text: "Position (of the output)"; color: "#d0d3d8"; font.bold: true; Layout.topMargin: 8 }
+    Label { text: "Position (of the output)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: 8 }
     GridLayout {
-        columns: 2
+        columns: controls.width >= 340 ? 2 : 1   // two fields take about 336 px
         columnSpacing: 6
         FrameField { label: "Left"; key: "x" }
         FrameField { label: "Top"; key: "y" }

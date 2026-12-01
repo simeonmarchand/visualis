@@ -22,7 +22,7 @@ RowLayout {
 
     Label {
         text: controls.label + (controls.mixed ? " (mixed)" : "")
-        color: controls.overridden ? "#ff9f1a" : "#d0d3d8"
+        color: controls.overridden ? Theme.cued : Theme.textPrimary
         font.italic: controls.mixed
         Layout.preferredWidth: 90
     }
@@ -32,6 +32,10 @@ RowLayout {
         model: [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}]
         textRole: "text"
         valueRole: "value"
+        // Both shrink, so the row fits a narrow panel (Theme mode at 1150-1280 px).
+        Layout.fillWidth: true
+        Layout.minimumWidth: 90
+        Layout.maximumWidth: implicitWidth
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
     }
@@ -39,6 +43,9 @@ RowLayout {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue === "fade"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 110
+        Layout.maximumWidth: implicitWidth
         from: 0
         to: controls.maxMs
         stepSize: 50

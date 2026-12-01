@@ -53,7 +53,6 @@ qt_add_qml_module(visualis_ui
         qml/SlideTile.qml
         qml/SongPreview.qml
         qml/SongSessionView.qml
-        qml/TemplateEditorWindow.qml
         qml/TransitionControls.qml
         qml/Banners.qml
         qml/EditView.qml
