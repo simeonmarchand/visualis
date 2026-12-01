@@ -75,6 +75,45 @@ private slots:
         QVERIFY(preview()->shownId().isEmpty());
     }
 
+    // As at startup, where the window (and so PreviewLayout) exists before the library opens.
+    void eachLibraryKeepsItsOwnChoice()
+    {
+        const QString first = m_dir.filePath(QString::number(m_libraries));
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        const QString second = m_dir.filePath(QString::number(++m_libraries));
+        QVERIFY(m_songs->openLibrary(second));
+        QVERIFY(preview()->shownId().isEmpty());
+        const QString pastor = saveStageTemplate("Pastor");
+        preview()->choose(pastor);
+
+        QVERIFY(m_songs->openLibrary(first));
+        QCOMPARE(preview()->shownId(), band);
+        QCOMPARE(ids(preview()->regions()), (QStringList{"now", "big"}));
+        QVERIFY(m_songs->openLibrary(second));
+        QCOMPARE(preview()->shownId(), pastor);
+    }
+
+    // Every template save reloads the library's templates; only a change to what's shown redraws.
+    void onlyAChangeToTheShownTemplateRedraws()
+    {
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        QSignalSpy changed(preview(), &PreviewLayout::changed);
+
+        Template lyrics = builtInLyricsTemplate();
+        lyrics.id = QUuid::createUuid();
+        lyrics.name = "Lyrics";
+        QVERIFY(templates()->save(lyrics).ok);
+        preview()->choose(band);
+        QCOMPARE(changed.count(), 0);
+
+        Template edited = templates()->templates().value(QUuid::fromString(band));
+        edited.regions[0].style.frame = QRectF(0, 0, 1, 0.5);
+        QVERIFY(templates()->save(edited).ok);
+        QCOMPARE(changed.count(), 1);
+    }
+
     void deletingTheChosenTemplateShowsTheAudience()
     {
         const QString band = saveStageTemplate("Band");

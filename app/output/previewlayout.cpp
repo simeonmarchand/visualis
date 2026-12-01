@@ -38,6 +38,8 @@ PreviewLayout *PreviewLayout::create(QQmlEngine *qml, QJSEngine *)
 
 void PreviewLayout::choose(const QString &id)
 {
+    if (id == m_chosen)
+        return;
     m_chosen = id;
     refresh();
     // Shown either way: if the library is busy or gone, the choice lasts until quit and setSetting logs why.
@@ -62,12 +64,17 @@ void PreviewLayout::readChoice()
 
 void PreviewLayout::refresh()
 {
-    // Unlike the stage output, which must show something, the preview falls back to the audience.
-    TemplateChoice choice;
-    if (!m_chosen.isEmpty() && m_songs)
-        choice = chooseStageTemplate(m_songs->templateLibrary()->templates(), m_chosen);
-    const bool drawn = !m_chosen.isEmpty() && m_songs && choice.problem.isEmpty();
-    m_shown = drawn ? m_chosen : QString();
-    m_regions = drawn ? stageRegionMaps(choice.tmpl) : QVariantList();
+    const QUuid id = QUuid::fromString(m_chosen);
+    Template drawn;   // a null id: the audience
+    if (!id.isNull() && m_songs) {
+        // Short of the pick, the stage output would draw Default; the preview shows the audience.
+        const TemplateChoice choice = chooseStageTemplate(m_songs->templateLibrary()->templates(), m_chosen);
+        if (choice.tmpl.id == id)
+            drawn = choice.tmpl;
+    }
+    if (drawn == m_drawn)
+        return;
+    m_drawn = drawn;
+    m_regions = m_drawn.id.isNull() ? QVariantList() : stageRegionMaps(m_drawn);
     emit changed();
 }

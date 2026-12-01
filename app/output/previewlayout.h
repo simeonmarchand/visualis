@@ -1,5 +1,7 @@
 #pragma once
 
+#include "template/template.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -34,7 +36,7 @@ public:
     Q_INVOKABLE void choose(const QString &id);
 
     QVariantList options() const { return m_options; }
-    QString shownId() const { return m_shown; }
+    QString shownId() const { return m_drawn.id.isNull() ? QString() : m_drawn.id.toString(QUuid::WithoutBraces); }
     QVariantList regions() const { return m_regions; }
 
 signals:
@@ -49,6 +51,6 @@ private:
     QPointer<SongLibrary> m_songs;
     QString m_chosen;
     QVariantList m_options;
-    QString m_shown;
+    visualis::Template m_drawn;
     QVariantList m_regions;
 };
