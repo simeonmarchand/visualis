@@ -352,18 +352,26 @@ QVariantList SongEditor::sequence() const
 
 QVariantList SongEditor::previewSlides() const
 {
-    // Through the song's template, as it will show (#93).
+    // Through the song's template, as it will show (#93), keeping disabled slides visible for Edit mode (#180).
     SongLibrary *songs = library();
-    const QList<LiveSlide> slides = liveSong(m_song, m_arrangement, songs ? songs->templates() : templateSet({})).slides;
+    const QList<LiveSlide> slides = liveSong(m_song, m_arrangement, songs ? songs->templates() : templateSet({}),
+                                             /*includeDisabled=*/true).slides;
     QVariantList list = slideMaps(slides);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
         const Group *g = m_song.group(s.groupId);
+        const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
+        const QString slideBg = idText(overrideBackgroundId(shown));
         QVariantMap map = list[i].toMap();
         map.insert("key", slideKey(s.groupId, s.indexInGroup));
         map.insert("groupId", idText(s.groupId));
         map.insert("indexInGroup", s.indexInGroup);
-        map.insert("overrides", g ? overrides::propertyCount(slideOverrideAsShown(g->slideOverride(s.indexInGroup))) : 0);
+        map.insert("overrides", overrides::propertyCount(shown));
+        map.insert("enabled", slides[i].enabled);
+        map.insert("backgroundId", slideBg);
+        map.insert("hasBackground", !slideBg.isEmpty());
+        map.insert("notes", slides[i].notes);
+        map.insert("hasNotes", !slides[i].notes.trimmed().isEmpty());
         list[i] = map;
     }
     return list;
@@ -957,6 +965,59 @@ int SongEditor::maxTransitionMs()
     return templatelimits::kMaxTransitionMs;
 }
 
+bool SongEditor::slideEnabled() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return selected.isEmpty() ? true : overrides::slideEnabled(selected.first());
+}
+
+bool SongEditor::slideEnabledMixed() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    if (selected.size() < 2)
+        return false;
+    const bool first = overrides::slideEnabled(selected.first());
+    return std::any_of(selected.cbegin() + 1, selected.cend(),
+                       [first](const QJsonObject &o) { return overrides::slideEnabled(o) != first; });
+}
+
+QString SongEditor::slideBackgroundId() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return selected.isEmpty() ? QString() : idText(overrideBackgroundId(selected.first()));
+}
+
+bool SongEditor::slideBackgroundMixed() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    if (selected.size() < 2)
+        return false;
+    const QUuid first = overrideBackgroundId(selected.first());
+    return std::any_of(selected.cbegin() + 1, selected.cend(),
+                       [&first](const QJsonObject &o) { return overrideBackgroundId(o) != first; });
+}
+
+QString SongEditor::slideNotes() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return selected.isEmpty() ? QString() : overrides::slideNotes(selected.first());
+}
+
+bool SongEditor::slideNotesMixed() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    if (selected.size() < 2)
+        return false;
+    const QString first = overrides::slideNotes(selected.first());
+    return std::any_of(selected.cbegin() + 1, selected.cend(),
+                       [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
+}
+
+int SongEditor::maxSlideNotesLength()
+{
+    return overrides::kMaxNotesLength;
+}
+
 bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
 {
     if (!loaded())
@@ -1036,6 +1097,33 @@ void SongEditor::resetSlideTransition()
     editSelected([](QJsonObject &o) {
         overrides::resetTransition(o);
         return QString();
+    });
+}
+
+void SongEditor::setSlideEnabled(bool enabled)
+{
+    editSelected([enabled](QJsonObject &o) {
+        overrides::setSlideEnabled(o, enabled);
+        return QString();
+    });
+}
+
+void SongEditor::setSlideBackground(const QString &assetId)
+{
+    const QUuid asset = QUuid::fromString(assetId);
+    editSelected([asset](QJsonObject &o) {
+        overrides::setBackground(o, asset);
+        return QString();
+    });
+}
+
+void SongEditor::setSlideNotes(const QString &notes)
+{
+    QString normalized = notes;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    editSelected([&normalized](QJsonObject &o) {
+        return overrides::setSlideNotes(o, normalized);
     });
 }
 

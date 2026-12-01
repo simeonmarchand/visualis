@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode Right Inspector -> Box tab (#179):
-// Quick 6-way alignment bar + reference-pixel Position (X/Y) & Size (W/H) steppers with
-// per-field template-override highlights and reset buttons.
+// Edit mode Right Inspector -> Box tab (#179, #180):
+// Quick 6-way alignment bar, reference-pixel Position (X/Y) & Size (W/H) steppers,
+// region Opacity slider, and collapsible Box Fill controls with template-override highlights.
 ColumnLayout {
     id: panel
     objectName: "boxStylePanel"
@@ -17,14 +18,25 @@ ColumnLayout {
     property var mixed: []
     property int refWidth: 1920
     property int refHeight: 1080
+    property bool fillExpanded: false
+
+    readonly property bool dialogOpen: fillColorDialog.visible
 
     signal alignRequested(string edge)
     signal edited(string path, var value)
     signal resetRequested(string path)
     signal resetBoxRequested()
+    signal fillToggled()
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
     readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h"].some(p => panel.overridden.includes(p))
+    readonly property bool fillOverridden: ["fill.enabled", "fill.color", "fill.opacity", "fill.radius", "fill.padding"].some(p => panel.overridden.includes(p))
+
+    ColorDialog {
+        id: fillColorDialog
+        options: ColorDialog.ShowAlphaChannel
+        onAccepted: panel.edited("fill.color", selectedColor.toString())
+    }
 
     function isOverridden(path: string): bool {
         return panel.overridden.includes(path)
@@ -223,6 +235,207 @@ ColumnLayout {
             suffix: " px"
             value: Math.round((panel.frameObj.h ?? 1) * panel.refHeight)
             onValueEdited: v => panel.edited("frame.h", panel.clampedFrac(v, panel.refHeight, panel.frameObj.y ?? 0))
+        }
+    }
+
+    // Region Opacity (0–100%).
+    Label {
+        text: "Appearance"
+        font: Theme.fontSection
+        color: Theme.textSecondary
+        Layout.topMargin: Theme.xs
+    }
+
+    VInspectorRow {
+        Layout.fillWidth: true
+        label: "Opacity"
+        labelWidth: 56
+        overridden: panel.isOverridden("opacity")
+        mixed: panel.isMixed("opacity")
+        resetObjectName: "reset_opacity"
+        onResetRequested: panel.resetRequested("opacity")
+
+        Slider {
+            objectName: "boxOpacitySlider"
+            Layout.fillWidth: true
+            from: 0
+            to: 1
+            value: panel.style.opacity ?? 1.0
+            onMoved: panel.edited("opacity", Math.round(value * 100) / 100)
+        }
+        Label {
+            text: Math.round((panel.style.opacity ?? 1.0) * 100) + "%"
+            font: Theme.fontMonoCaption
+            color: Theme.textSecondary
+            Layout.preferredWidth: 36
+        }
+    }
+
+    // Collapsible Box Fill section (#180).
+    Rectangle {
+        objectName: "fillSectionHeader"
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.xs
+        implicitHeight: 28
+        radius: Theme.radiusSm
+        color: fillHdrHover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.sm
+            anchors.rightMargin: Theme.sm
+            spacing: Theme.xs
+
+            VIcon {
+                name: panel.fillExpanded ? "chevron-down" : "chevron-right"
+                size: 12
+                color: Theme.textSecondary
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "Fill"
+                font: Theme.fontBodyMedium
+                color: panel.fillOverridden ? Theme.cued : Theme.textPrimary
+            }
+            Rectangle {
+                visible: panel.fillOverridden
+                Layout.preferredWidth: 6
+                Layout.preferredHeight: 6
+                radius: Theme.radiusPill
+                color: Theme.cued
+            }
+        }
+
+        HoverHandler { id: fillHdrHover }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: panel.fillToggled()
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.xs
+        visible: panel.fillExpanded
+        spacing: Theme.xs
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Enabled"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.enabled")
+            mixed: panel.isMixed("fill.enabled")
+            resetObjectName: "reset_fill.enabled"
+            onResetRequested: panel.resetRequested("fill.enabled")
+
+            CheckBox {
+                objectName: "fillEnabledCheck"
+                checked: panel.style.fill?.enabled ?? false
+                onClicked: panel.edited("fill.enabled", checked)
+            }
+            Item { Layout.fillWidth: true }
+        }
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Color"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.color")
+            mixed: panel.isMixed("fill.color")
+            resetObjectName: "reset_fill.color"
+            onResetRequested: panel.resetRequested("fill.color")
+
+            VColorSwatch {
+                objectName: "fillColorSwatch"
+                color: panel.style.fill?.color ?? "#000000"
+                tooltipText: "Box fill color"
+                onClicked: {
+                    fillColorDialog.selectedColor = color
+                    fillColorDialog.open()
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: String(panel.style.fill?.color ?? "#000000").toUpperCase()
+                font: Theme.fontMonoCaption
+                color: Theme.textSecondary
+            }
+        }
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Opacity"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.opacity")
+            mixed: panel.isMixed("fill.opacity")
+            resetObjectName: "reset_fill.opacity"
+            onResetRequested: panel.resetRequested("fill.opacity")
+
+            Slider {
+                objectName: "fillOpacitySlider"
+                Layout.fillWidth: true
+                from: 0
+                to: 1
+                value: panel.style.fill?.opacity ?? 0.6
+                onMoved: panel.edited("fill.opacity", Math.round(value * 100) / 100)
+            }
+            Label {
+                text: Math.round((panel.style.fill?.opacity ?? 0.6) * 100) + "%"
+                font: Theme.fontMonoCaption
+                color: Theme.textSecondary
+                Layout.preferredWidth: 36
+            }
+        }
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Radius"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.radius")
+            mixed: panel.isMixed("fill.radius")
+            resetObjectName: "reset_fill.radius"
+            onResetRequested: panel.resetRequested("fill.radius")
+
+            Slider {
+                objectName: "fillRadiusSlider"
+                Layout.fillWidth: true
+                from: 0
+                to: 0.25
+                value: panel.style.fill?.radius ?? 0
+                onMoved: panel.edited("fill.radius", Math.round(value * 1000) / 1000)
+            }
+            Label {
+                text: Math.round((panel.style.fill?.radius ?? 0) * panel.refHeight) + " px"
+                font: Theme.fontMonoCaption
+                color: Theme.textSecondary
+                Layout.preferredWidth: 42
+            }
+        }
+
+        VInspectorRow {
+            Layout.fillWidth: true
+            label: "Padding"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.padding")
+            mixed: panel.isMixed("fill.padding")
+            resetObjectName: "reset_fill.padding"
+            onResetRequested: panel.resetRequested("fill.padding")
+
+            Slider {
+                objectName: "fillPaddingSlider"
+                Layout.fillWidth: true
+                from: 0
+                to: 0.2
+                value: panel.style.fill?.padding ?? 0
+                onMoved: panel.edited("fill.padding", Math.round(value * 1000) / 1000)
+            }
+            Label {
+                text: Math.round((panel.style.fill?.padding ?? 0) * panel.refHeight) + " px"
+                font: Theme.fontMonoCaption
+                color: Theme.textSecondary
+                Layout.preferredWidth: 42
+            }
         }
     }
 
