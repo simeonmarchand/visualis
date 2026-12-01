@@ -1247,6 +1247,31 @@ private slots:
         QVERIFY(l.slides.isEmpty());
         QCOMPARE(l.error, QStringLiteral("too many steps in the sequence: 100,000; the limit is 1,000"));
     }
+
+    // #180: currentNotes tracks the active slide, and group-jump works even if a group's first slide is disabled.
+    void currentNotesAndGroupJumpWithDisabledFirstSlide()
+    {
+        Song s = sample();
+        s.groups[1].fitSlideOverrides();
+        s.groups[1].slideOverrides[0]["enabled"] = false;   // disable Verse 1's first slide
+        s.groups[1].slideOverrides[1]["notes"] = QStringLiteral("Modulate up");
+
+        LiveState live;
+        QCOMPARE(live.currentNotes(), QString());
+        // Slide 0 is Intro, slide 1 is Verse 1's second (only enabled) slide.
+        QVERIFY(live.show(libraryItem(s), 1));
+        QCOMPARE(live.currentText(), s.groups[1].slides[1]);
+        QCOMPARE(live.currentNotes(), QStringLiteral("Modulate up"));
+
+        QVERIFY(live.goToGroupStartingWith("C"));
+        QCOMPARE(live.groupLabel(), QStringLiteral("Chorus"));
+        QCOMPARE(live.currentNotes(), QString());
+
+        // Jumping back to V still lands on Verse 1's first enabled slide!
+        QVERIFY(live.goToGroupStartingWith("V"));
+        QCOMPARE(live.groupLabel(), QStringLiteral("Verse 1"));
+        QCOMPARE(live.currentNotes(), QStringLiteral("Modulate up"));
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveStateTest)

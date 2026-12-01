@@ -1480,6 +1480,203 @@ private slots:
         QTRY_COMPARE(windowEditor->slideStyle()["color"].toString(), QStringLiteral("#ffcc00"));
     }
 
+    // #180: Per-slide enabled, background, and notes metadata in SongEditor (including multi-select
+    // mixed states, persistence, resetSlides preservation, and previewSlides including disabled slides).
+    void slideMetadataEnabledBackgroundAndNotes()
+    {
+        const int totalSlides = m_editor->previewSlides().size();
+        const QString key0 = slideKey(0);
+        const QString key1 = slideKey(1);
+
+        m_editor->selectSlide(key1, false);
+        QVERIFY(m_editor->slideEnabled());
+        QVERIFY(!m_editor->slideEnabledMixed());
+        QCOMPARE(m_editor->slideBackgroundId(), QString());
+        QVERIFY(!m_editor->slideBackgroundMixed());
+        QCOMPARE(m_editor->slideNotes(), QString());
+        QVERIFY(!m_editor->slideNotesMixed());
+
+        // Disable slide 1: still appears in previewSlides() with enabled=false, skipped by liveSong().
+        m_editor->setSlideEnabled(false);
+        QVERIFY(!m_editor->slideEnabled());
+        QCOMPARE(m_editor->previewSlides().size(), totalSlides);
+        QCOMPARE(previewSlide(1)["enabled"].toBool(), false);
+
+        // Set per-slide background and notes (normalizing CRLF).
+        const QString bgId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_editor->setSlideBackground(bgId);
+        QCOMPARE(m_editor->slideBackgroundId(), bgId);
+        QCOMPARE(previewSlide(1)["backgroundId"].toString(), bgId);
+        QCOMPARE(previewSlide(1)["hasBackground"].toBool(), true);
+
+        m_editor->setSlideNotes("Cue strings\r\nsoftly");
+        QCOMPARE(m_editor->slideNotes(), QStringLiteral("Cue strings\nsoftly"));
+        QCOMPARE(previewSlide(1)["notes"].toString(), QStringLiteral("Cue strings\nsoftly"));
+        QCOMPARE(previewSlide(1)["hasNotes"].toBool(), true);
+
+        // Over-limit notes are refused with a warning without losing existing notes.
+        m_editor->setSlideNotes(QString(overrides::kMaxNotesLength + 5, 'x'));
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->slideNotes(), QStringLiteral("Cue strings\nsoftly"));
+
+        // Multi-select slide 0 (default) + slide 1 (customized) -> mixed flags are true.
+        m_editor->selectSlide(key0, false);
+        m_editor->selectSlide(key1, true);
+        QVERIFY(m_editor->slideEnabledMixed());
+        QVERIFY(m_editor->slideBackgroundMixed());
+        QVERIFY(m_editor->slideNotesMixed());
+
+        // Flush and verify SQLite persistence + liveSong skips disabled slides (Verse 1 appears twice).
+        QVERIFY(m_editor->flush());
+        const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QVERIFY(stored);
+        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}));
+        QVERIFY(live.slides.size() < totalSlides);
+
+        // Resetting slide style keeps enabled, background, and notes intact.
+        m_editor->selectSlide(key1, false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->resetSlides();
+        QVERIFY(m_editor->overriddenProperties().isEmpty());
+        QVERIFY(!m_editor->slideEnabled());
+        QCOMPARE(m_editor->slideBackgroundId(), bgId);
+        QCOMPARE(m_editor->slideNotes(), QStringLiteral("Cue strings\nsoftly"));
+        QVERIFY(m_editor->flush());
+
+        // Clearing metadata returns the slide's stored override to {}.
+        m_editor->setSlideEnabled(true);
+        m_editor->setSlideBackground(QString());
+        m_editor->setSlideNotes(QString());
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), QJsonObject());
+    }
+
+    // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
+    // & Fill, inline editor typography, Slide Enabled, Slide Background, and Slide Notes drawer.
+    void editModeTypographyBoxFillAndSlideMetadataUi()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QVERIFY(editView && windowEditor);
+
+        QQuickItem *inspector = findItem(editView, "editInspector");
+        QQuickItem *tabs = findItem(inspector, "inspectorTabs");
+        QQuickItem *slideTab = findItem(inspector, "slideStyle");
+        QQuickItem *boxTab = findItem(inspector, "boxInspectorTab");
+        QQuickItem *textTab = findItem(inspector, "textInspectorTab");
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(inspector && tabs && slideTab && boxTab && textTab && strip);
+
+        // Select slide 1 in SlideStrip -> Slide tab opens with Enabled checkbox & Background picker.
+        const auto tile1 = [&]() { return findItem(strip, "previewTile1"); };
+        QVERIFY(tile1());
+        const auto clickItem = [&](QQuickItem *target) {
+            const QPoint pt = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
+            QTest::mouseClick(main, Qt::LeftButton, {}, pt);
+        };
+        clickItem(tile1());
+        QTRY_VERIFY(slideTab->isVisible());
+
+        QQuickItem *enabledCheck = findItem(slideTab, "slideEnabledCheck");
+        QQuickItem *bgButton = findItem(slideTab, "slideBackgroundButton");
+        QVERIFY(enabledCheck && enabledCheck->isVisible() && bgButton && bgButton->isVisible());
+        clickItem(enabledCheck);
+        QTRY_VERIFY(!windowEditor->slideEnabled());
+        QTRY_VERIFY(tile1() && findItem(tile1(), "disabledBadge") && findItem(tile1(), "disabledBadge")->isVisible());
+        clickItem(enabledCheck);
+        QTRY_VERIFY(windowEditor->slideEnabled());
+        QTRY_VERIFY(tile1() && findItem(tile1(), "disabledBadge") && !findItem(tile1(), "disabledBadge")->isVisible());
+
+        // Slide Notes drawer opens from footer toggle, saves on commitPending, and shows notesMarker.
+        QQuickItem *notesToggle = findItem(inspector, "slideNotesToggle");
+        QQuickItem *notesDrawer = findItem(inspector, "slideNotesDrawer");
+        QQuickItem *notesField = findItem(inspector, "slideNotesField");
+        QVERIFY(notesToggle && notesDrawer && notesField && !notesDrawer->isVisible());
+        clickItem(notesToggle);
+        QTRY_VERIFY(notesDrawer->isVisible());
+        notesField->forceActiveFocus();
+        QTRY_VERIFY(notesField->hasActiveFocus());
+        notesField->setProperty("text", QStringLiteral("Watch conductor"));
+        QMetaObject::invokeMethod(editView, "commitPending");
+        QTRY_COMPARE(windowEditor->slideNotes(), QStringLiteral("Watch conductor"));
+        QTRY_VERIFY(tile1() && findItem(tile1(), "notesMarker") && findItem(tile1(), "notesMarker")->isVisible());
+        clickItem(notesToggle);
+        QTRY_VERIFY(!notesDrawer->isVisible());
+
+        // Select the text object on the canvas -> Text tab exposes B/I/U/S, Caps, Justify, and settings popover.
+        QQuickItem *regionBox = findItem(editView, "canvasRegionBox");
+        QVERIFY(regionBox);
+        clickItem(regionBox);
+        QTRY_VERIFY(textTab->isVisible());
+
+        QQuickItem *boldBtn = findItem(textTab, "formatBoldButton");
+        QQuickItem *italicBtn = findItem(textTab, "formatItalicButton");
+        QQuickItem *underlineBtn = findItem(textTab, "formatUnderlineButton");
+        QQuickItem *strikeBtn = findItem(textTab, "formatStrikeoutButton");
+        QQuickItem *capsChoice = findItem(textTab, "capitalizationChoice");
+        QQuickItem *hAlign = findItem(textTab, "textHAlignControl");
+        QQuickItem *typoSettingsBtn = findItem(textTab, "typographySettingsButton");
+        QVERIFY(boldBtn && italicBtn && underlineBtn && strikeBtn && capsChoice && hAlign && typoSettingsBtn);
+
+        clickItem(boldBtn);
+        QTRY_COMPARE(windowEditor->slideStyle()["weight"].toInt(), 700);
+        clickItem(italicBtn);
+        QTRY_COMPARE(windowEditor->slideStyle()["italic"].toBool(), true);
+        clickItem(underlineBtn);
+        QTRY_COMPARE(windowEditor->slideStyle()["underline"].toBool(), true);
+        clickItem(strikeBtn);
+        QTRY_COMPARE(windowEditor->slideStyle()["strikeout"].toBool(), true);
+
+        // Capitalization -> All Caps and Horizontal Alignment -> Justify (index 3).
+        capsChoice->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(capsChoice, "activated", Q_ARG(int, 1));
+        QTRY_COMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
+
+        QMetaObject::invokeMethod(hAlign, "activated", Q_ARG(int, 3));
+        QTRY_COMPARE(windowEditor->slideStyle()["align"].toString(), QStringLiteral("justify"));
+
+        // Letter spacing via popover stepper.
+        clickItem(typoSettingsBtn);
+        QQuickItem *letterStepper = findItem(main->contentItem(), "letterSpacingStepper");
+        QTRY_VERIFY(letterStepper && letterStepper->isVisible());
+        QMetaObject::invokeMethod(letterStepper, "valueEdited", Q_ARG(double, 0.12));
+        QTRY_VERIFY(qAbs(windowEditor->slideStyle()["letterSpacing"].toDouble() - 0.12) < 1e-4);
+        // Close popover via Escape before switching tabs.
+        QTest::keyClick(main, Qt::Key_Escape);
+
+        // Switch to Box tab -> Opacity slider & collapsible Fill section.
+        QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0));
+        QTRY_VERIFY(boxTab->isVisible());
+        QQuickItem *opacitySlider = findItem(boxTab, "boxOpacitySlider");
+        QQuickItem *fillHeader = findItem(boxTab, "fillSectionHeader");
+        QVERIFY(opacitySlider && fillHeader);
+        opacitySlider->setProperty("value", 0.75);
+        QMetaObject::invokeMethod(opacitySlider, "moved");
+        QTRY_VERIFY(qAbs(windowEditor->slideStyle()["opacity"].toDouble() - 0.75) < 1e-4);
+
+        clickItem(fillHeader);
+        QQuickItem *fillEnabled = findItem(boxTab, "fillEnabledCheck");
+        QTRY_VERIFY(fillEnabled && fillEnabled->isVisible());
+        clickItem(fillEnabled);
+        QTRY_COMPARE(windowEditor->slideStyle()["fill"].toMap()["enabled"].toBool(), true);
+
+        // Inline WYSIWYG editor reflects italic, underline, strikeout, capitalization, and letterSpacing.
+        QQuickItem *inlineEd = findItem(regionBox, "inlineSlideEditor");
+        QVERIFY(inlineEd);
+        const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QTest::mouseDClick(main, Qt::LeftButton, {}, boxCenter);
+        QTRY_VERIFY(inlineEd->isVisible());
+        const QFont inlineFont = inlineEd->property("font").value<QFont>();
+        QVERIFY(inlineFont.italic());
+        QVERIFY(inlineFont.underline());
+        QVERIFY(inlineFont.strikeOut());
+        QCOMPARE(inlineFont.capitalization(), QFont::AllUppercase);
+        QVERIFY(inlineFont.letterSpacing() > 0.0);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!inlineEd->isVisible());
+    }
+
 private:
     // The operator window, active, with `songId` open in Edit mode.
     QQuickWindow *editInMain(const QString &songId)

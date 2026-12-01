@@ -25,9 +25,12 @@ namespace visualis {
 //                                  // group_name|clock|notes|message; absent is current_slide
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
+//     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",
+//     "letterSpacing": 0.0, "opacity": 1.0,
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},
-//     "outline": {"color": "#000000", "width": 0}
+//     "outline": {"color": "#000000", "width": 0},
+//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0}
 //   }],
 //   "created": "…", "updated": "…"
 // }

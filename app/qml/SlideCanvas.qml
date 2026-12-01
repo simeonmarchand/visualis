@@ -505,6 +505,7 @@ FocusScope {
 
                         // Inline WYSIWYG text editor filling the box so clicks inside never fall through.
                         Item {
+                            id: inlineContainer
                             anchors.fill: parent
                             visible: canvas.editingText
                             clip: true
@@ -512,22 +513,45 @@ FocusScope {
                             readonly property var styleObj: canvas.activeRegionContent ? canvas.activeRegionContent.style : null
                             readonly property int vAlign: styleObj ? styleObj.verticalAlignment : Text.AlignVCenter
                             readonly property real scaledFontPx: Math.max(12, Math.round(slideArtboard.height * (styleObj ? styleObj.maxSize : 0.085)))
+                            readonly property real fillPadPx: styleObj && styleObj.fill && styleObj.fill.enabled
+                                ? Math.min(Math.round(slideArtboard.height * styleObj.fill.padding),
+                                           Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
+                                : 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: inlineContainer.styleObj && inlineContainer.styleObj.fill && inlineContainer.styleObj.fill.enabled
+                                color: inlineContainer.styleObj && inlineContainer.styleObj.fill ? inlineContainer.styleObj.fill.color : "#000000"
+                                opacity: inlineContainer.styleObj && inlineContainer.styleObj.fill
+                                         ? inlineContainer.styleObj.opacity * inlineContainer.styleObj.fill.opacity
+                                         : 0.6
+                                radius: inlineContainer.styleObj && inlineContainer.styleObj.fill
+                                        ? Math.round(slideArtboard.height * inlineContainer.styleObj.fill.radius)
+                                        : 0
+                            }
 
                             TextEdit {
                                 id: inlineEditor
                                 objectName: "inlineSlideEditor"
                                 anchors.fill: parent
+                                anchors.margins: inlineContainer.fillPadPx
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.WordWrap
                                 selectByMouse: true
-                                horizontalAlignment: parent.styleObj ? parent.styleObj.horizontalAlignment : Text.AlignHCenter
-                                verticalAlignment: parent.vAlign
-                                color: parent.styleObj ? parent.styleObj.color : Theme.textOnAccent
+                                horizontalAlignment: inlineContainer.styleObj ? inlineContainer.styleObj.horizontalAlignment : Text.AlignHCenter
+                                verticalAlignment: inlineContainer.vAlign
+                                color: inlineContainer.styleObj ? inlineContainer.styleObj.color : Theme.textOnAccent
+                                opacity: inlineContainer.styleObj ? inlineContainer.styleObj.opacity : 1.0
                                 selectionColor: Theme.accent
                                 selectedTextColor: Theme.textOnAccent
-                                font.family: parent.styleObj && parent.styleObj.fontFamily !== "" ? parent.styleObj.fontFamily : Theme.fontBody.family
-                                font.weight: parent.styleObj ? parent.styleObj.weight : Font.DemiBold
-                                font.pixelSize: parent.scaledFontPx
+                                font.family: inlineContainer.styleObj && inlineContainer.styleObj.fontFamily !== "" ? inlineContainer.styleObj.fontFamily : Theme.fontBody.family
+                                font.weight: inlineContainer.styleObj ? inlineContainer.styleObj.weight : Font.DemiBold
+                                font.italic: inlineContainer.styleObj ? inlineContainer.styleObj.italic : false
+                                font.underline: inlineContainer.styleObj ? inlineContainer.styleObj.underline : false
+                                font.strikeout: inlineContainer.styleObj ? inlineContainer.styleObj.strikeout : false
+                                font.capitalization: inlineContainer.styleObj ? inlineContainer.styleObj.capitalization : Font.MixedCase
+                                font.letterSpacing: inlineContainer.scaledFontPx * (inlineContainer.styleObj ? inlineContainer.styleObj.letterSpacing : 0.0)
+                                font.pixelSize: inlineContainer.scaledFontPx
 
                                 onActiveFocusChanged: {
                                     if (!activeFocus && canvas.editingText)

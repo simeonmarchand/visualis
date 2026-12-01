@@ -19,8 +19,9 @@
 namespace visualis {
 
 enum class TemplateKind { Lyrics, Scripture, Title, LowerThird, Stage };
-enum class HAlign { Left, Center, Right };
+enum class HAlign { Left, Center, Right, Justify };
 enum class VAlign { Top, Center, Bottom };
+enum class Capitalization { None, AllCaps, TitleCase };
 
 struct Shadow {
     Q_GADGET
@@ -52,6 +53,24 @@ public:
     bool operator==(const Outline &) const = default;
 };
 
+struct BoxFill {
+    Q_GADGET
+    Q_PROPERTY(bool enabled MEMBER enabled)
+    Q_PROPERTY(QString color MEMBER color)
+    Q_PROPERTY(double opacity MEMBER opacity)
+    Q_PROPERTY(double radius MEMBER radius)
+    Q_PROPERTY(double padding MEMBER padding)
+
+public:
+    bool enabled = false;
+    QString color = QStringLiteral("#000000");
+    double opacity = 0.6;    // 0–1
+    double radius = 0.0;     // 0–0.25 of the output's height
+    double padding = 0.0;    // 0–0.2 of the output's height
+
+    bool operator==(const BoxFill &) const = default;
+};
+
 // How one text region looks. Colors are "#rrggbb" or "#aarrggbb".
 struct RegionStyle {
     Q_GADGET
@@ -60,6 +79,13 @@ struct RegionStyle {
     Q_PROPERTY(double maxSize MEMBER maxSize)
     Q_PROPERTY(double minSize MEMBER minSize)
     Q_PROPERTY(int weight MEMBER weight)
+    Q_PROPERTY(bool italic MEMBER italic)
+    Q_PROPERTY(bool underline MEMBER underline)
+    Q_PROPERTY(bool strikeout MEMBER strikeout)
+    // As QFont::Capitalization (0 MixedCase, 1 AllUppercase, 4 Capitalize), which QML's Text takes.
+    Q_PROPERTY(int capitalization READ fontCapitalization)
+    Q_PROPERTY(double letterSpacing MEMBER letterSpacing)
+    Q_PROPERTY(double opacity MEMBER opacity)
     Q_PROPERTY(QString color MEMBER color)
     // As Qt::Alignment, which QML's Text takes.
     Q_PROPERTY(int horizontalAlignment READ horizontalAlignment)
@@ -67,6 +93,7 @@ struct RegionStyle {
     Q_PROPERTY(double lineHeight MEMBER lineHeight)
     Q_PROPERTY(visualis::Shadow shadow MEMBER shadow)
     Q_PROPERTY(visualis::Outline outline MEMBER outline)
+    Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
@@ -74,17 +101,25 @@ public:
     double maxSize = 0.085;         // of the output's height: the size short text gets
     double minSize = 0.035;         // shrink-to-fit stops here, then the last line elides
     int weight = 400;               // 1–1000, as QFont::Weight (600 is DemiBold)
+    bool italic = false;
+    bool underline = false;
+    bool strikeout = false;
+    Capitalization capitalization = Capitalization::None;
+    double letterSpacing = 0.0;     // em / fraction of font size (-0.2 to 0.5)
+    double opacity = 1.0;           // 0–1
     QString color = QStringLiteral("#ffffff");
     HAlign hAlign = HAlign::Center;
     VAlign vAlign = VAlign::Center;
     double lineHeight = 1.0;        // a multiple of the font's line height
     Shadow shadow;
     Outline outline;
+    BoxFill fill;
 
     bool operator==(const RegionStyle &) const = default;
 
     int horizontalAlignment() const;
     int verticalAlignment() const;
+    int fontCapitalization() const;
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their

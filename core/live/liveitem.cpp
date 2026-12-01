@@ -2,6 +2,7 @@
 
 #include "song/labels.h"
 #include "song/songlimits.h"
+#include "template/overrides.h"
 
 #include <algorithm>
 
@@ -50,12 +51,15 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
     return live.tmpl;
 }
 
-// The background a slide of group `group` carries (#99). Precedence: the item's override, else
-// the group's default, else the song's, else none (the slide leaves the live one alone).
-std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides, const Group *group,
-                                               const Song &song)
+// The background a slide of group `group` carries (#99, #180). Precedence: the item's override,
+// else the slide's override, else the group's default, else the song's, else none (the slide
+// leaves the live one alone).
+std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides,
+                                               const QJsonObject &slideOverride, const Group *group, const Song &song)
 {
     QUuid asset = overrideBackgroundId(itemOverrides);
+    if (asset.isNull())
+        asset = overrideBackgroundId(slideOverride);
     if (asset.isNull() && group)
         asset = group->defaultBackground;
     if (asset.isNull())
@@ -68,7 +72,8 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
 // and the background.
-void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides)
+void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
+            bool includeDisabled = false)
 {
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
@@ -81,13 +86,17 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             warnings << QStringLiteral("A slide of \"%1\" has too much style, so it shows with the template's.").arg(s.groupLabel);
             slideOverride = {};
         }
+        const bool enabled = overrides::slideEnabled(slideOverride);
+        if (!includeDisabled && !enabled)
+            continue;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (const TextRegion &region : t.regions) {
             content.regions.insert(region.id, {region.id == QStringLiteral("main") ? s.text : QString(),
                                                effectiveStyle(t, region.id, layers, &warnings).value_or(region.style)});
         }
-        live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, group, live.song)};
+        live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
+                                 overrides::slideNotes(slideOverride), enabled};
     }
     warnings.removeDuplicates();   // an item's bad override reads the same on every slide
     live.warnings << warnings;
@@ -128,7 +137,7 @@ QVariantList slideMaps(const QList<LiveSlide> &slides)
     return list;
 }
 
-LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates)
+LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates, bool includeDisabled)
 {
     LiveItem live;
     live.error = songLimitError(song);
@@ -138,7 +147,7 @@ LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet 
     }
     live.song = song;
     live.arrangement = arrangement;
-    render(live, templates, song.defaultTemplate, {});
+    render(live, templates, song.defaultTemplate, {}, includeDisabled);
     return live;
 }
 

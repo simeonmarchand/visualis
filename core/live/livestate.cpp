@@ -261,12 +261,15 @@ bool LiveState::goToGroupStartingWith(const QString &letter)
 {
     if (letter.isEmpty())
         return false;
-    // A group starts where its first slide is: indexInGroup 0. A repeated group starts
-    // again at each step of the arrangement that uses it.
+    // A group starts at its first enabled slide in this step: either the first slide of the
+    // item, a different group than the previous slide, or a repeated step of the same group.
     QList<int> starts;
     for (int i = 0; i < m_live.slides.size(); ++i) {
         const SongSlide &s = m_live.slides[i].slide;
-        if (s.indexInGroup == 0 && s.groupLabel.startsWith(letter, Qt::CaseInsensitive))
+        const bool isStart = i == 0
+            || s.groupId != m_live.slides[i - 1].slide.groupId
+            || s.indexInGroup <= m_live.slides[i - 1].slide.indexInGroup;
+        if (isStart && s.groupLabel.startsWith(letter, Qt::CaseInsensitive))
             starts.append(i);
     }
     if (starts.isEmpty())
@@ -398,6 +401,12 @@ QString LiveState::currentText() const
 QString LiveState::nextText() const
 {
     return m_index >= 0 && m_index + 1 < m_live.slides.size() ? m_live.slides[m_index + 1].slide.text : QString();
+}
+
+QString LiveState::currentNotes() const
+{
+    const LiveSlide *s = currentLiveSlide();
+    return s ? s->notes : QString();
 }
 
 QString LiveState::groupLabel() const
