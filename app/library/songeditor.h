@@ -56,6 +56,8 @@ class SongEditor : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
+    Q_PROPERTY(QString templateTransitionText READ templateTransitionText NOTIFY changed)
+    Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
     // The first selected slide's style in that region, as it shows, with the template JSON's
     // keys (as TemplateEditor::style).
@@ -106,6 +108,8 @@ public:
     QVariantList regions() const;
     double safeAreaX() const;
     double safeAreaY() const;
+    QString templateTransitionText() const;
+    bool hasCopiedStyle() const { return m_hasCopiedStyle; }
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
     QVariantMap slideStyle() const;
@@ -154,6 +158,16 @@ public:
     Q_INVOKABLE QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap = true);
     // Nudges the active region's frame on all selected slides by (dx, dy) fractions.
     Q_INVOKABLE QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false);
+    // Aligns the active region's frame on all selected slides ("left", "centerH", "right",
+    // "top", "centerV", "bottom") within the template's safe area or canvas center (#179).
+    Q_INVOKABLE void alignSelectedFrame(const QString &edge);
+    // Resets only frame.x/y/w/h on the active region of all selected slides back to the template.
+    Q_INVOKABLE void resetSlideFrame();
+    // Copies the active slide's shown region style overrides to the editor's style clipboard.
+    Q_INVOKABLE bool copySlideStyle();
+    // Pastes the copied region style overrides onto all selected slides (replacing known region
+    // properties while preserving unknown keys and template constraints).
+    Q_INVOKABLE bool pasteSlideStyle();
 
     // Returns the new arrangement's id.
     Q_INVOKABLE QString addArrangement(const QString &name);
@@ -196,6 +210,7 @@ signals:
     void lyricsReset();
     void leavingSong();   // about to open another song: apply what hasn't been yet
     void selectionChanged();
+    void styleClipboardChanged();
 
 private:
     SongLibrary *library() const;
@@ -243,6 +258,8 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
+    bool m_hasCopiedStyle = false;
+    QJsonObject m_copiedRegionStyle;
     Pending m_pending = Pending::None;
     QTimer m_styleSave;
     QTimer m_songRetry;

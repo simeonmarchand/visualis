@@ -393,6 +393,14 @@ double SongEditor::safeAreaY() const
     return songTemplate().safeAreaY;
 }
 
+QString SongEditor::templateTransitionText() const
+{
+    const Transition t = songTemplate().transitions.content;
+    return t.kind == TransitionKind::Fade
+        ? QStringLiteral("Fade · %1 ms").arg(t.ms)
+        : QStringLiteral("Cut");
+}
+
 void SongEditor::selectRegion(const QString &id)
 {
     if (id == m_regionId || !songTemplate().region(id))
@@ -716,6 +724,109 @@ QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)
         return {};
     constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
     return dragSlideFrame(style->frame, kAll, dx, dy, snap);
+}
+
+void SongEditor::alignSelectedFrame(const QString &edge)
+{
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+        return;
+    const Template t = songTemplate();
+    auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+    const double sx = t.safeAreaX;
+    const double sy = t.safeAreaY;
+    const bool isX = edge == QLatin1String("left") || edge == QLatin1String("centerH") || edge == QLatin1String("right");
+    const bool isY = edge == QLatin1String("top") || edge == QLatin1String("centerV") || edge == QLatin1String("bottom");
+    if (!isX && !isY)
+        return;
+    editSelected([&](QJsonObject &o) -> QString {
+        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        if (!style)
+            return {};
+        const QRectF f = style->frame;
+        if (isX) {
+            const double w = std::clamp(f.width(), kMinFrameSize, 1.0);
+            double nextX = f.x();
+            if (edge == QLatin1String("left"))
+                nextX = w <= 1.0 - 2 * sx ? sx : 0.0;
+            else if (edge == QLatin1String("centerH"))
+                nextX = 0.5 - w / 2.0;
+            else
+                nextX = w <= 1.0 - 2 * sx ? (1.0 - sx - w) : (1.0 - w);
+            nextX = std::clamp(round4(nextX), 0.0, std::max(0.0, 1.0 - w));
+            return overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), nextX);
+        }
+        const double h = std::clamp(f.height(), kMinFrameSize, 1.0);
+        double nextY = f.y();
+        if (edge == QLatin1String("top"))
+            nextY = h <= 1.0 - 2 * sy ? sy : 0.0;
+        else if (edge == QLatin1String("centerV"))
+            nextY = 0.5 - h / 2.0;
+        else
+            nextY = h <= 1.0 - 2 * sy ? (1.0 - sy - h) : (1.0 - h);
+        nextY = std::clamp(round4(nextY), 0.0, std::max(0.0, 1.0 - h));
+        return overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), nextY);
+    });
+}
+
+void SongEditor::resetSlideFrame()
+{
+    if (!loaded() || m_selected.isEmpty())
+        return;
+    editSelected([&](QJsonObject &o) -> QString {
+        for (const char *path : {"frame.x", "frame.y", "frame.w", "frame.h"})
+            overrides::resetProperty(o, m_regionId, QLatin1String(path));
+        return {};
+    });
+}
+
+bool SongEditor::copySlideStyle()
+{
+    if (!loaded())
+        return false;
+    std::optional<SlideRef> source;
+    if (!m_selected.isEmpty() && groupOf(m_selected.first()))
+        source = m_selected.first();
+    else
+        source = parseSlideKey(activeSlideKey());
+    if (!source)
+        return false;
+    const Group *g = groupOf(*source);
+    const QJsonObject shown = slideOverrideAsShown(g->slideOverride(source->index));
+    const QJsonObject region = shown.value(QStringLiteral("regions")).toObject().value(m_regionId).toObject();
+    QJsonObject copied;
+    for (const QString &path : overrides::overriddenProperties(shown, m_regionId)) {
+        const QJsonValue v = overrides::propertyValue(region, path);
+        if (!v.isUndefined())
+            overrides::setProperty(copied, QStringLiteral("_"), path, v);
+    }
+    m_copiedRegionStyle = copied.value(QStringLiteral("regions")).toObject().value(QStringLiteral("_")).toObject();
+    if (!m_hasCopiedStyle) {
+        m_hasCopiedStyle = true;
+        emit styleClipboardChanged();
+    }
+    return true;
+}
+
+bool SongEditor::pasteSlideStyle()
+{
+    if (!loaded() || !m_hasCopiedStyle || m_selected.isEmpty())
+        return false;
+    const QJsonObject sourceWrapper{{QStringLiteral("regions"), QJsonObject{{QStringLiteral("_"), m_copiedRegionStyle}}}};
+    const QStringList toSet = overrides::overriddenProperties(sourceWrapper, QStringLiteral("_"));
+    bool applied = true;
+    editSelected([&](QJsonObject &o) -> QString {
+        for (const QString &path : overrides::regionProperties())
+            overrides::resetProperty(o, m_regionId, path);
+        for (const QString &path : toSet) {
+            const QJsonValue v = overrides::propertyValue(m_copiedRegionStyle, path);
+            if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty()) {
+                applied = false;
+                return err;
+            }
+        }
+        return {};
+    });
+    return applied && m_warnings.isEmpty();
 }
 
 void SongEditor::clearSelection()
