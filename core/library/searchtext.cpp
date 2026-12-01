@@ -123,17 +123,6 @@ QString searchKey(const QString &text)
     return key;
 }
 
-bool hasEveryWord(const QString &key, const QString &queryKey)
-{
-    if (queryKey.isEmpty())
-        return false;
-    for (const QStringView word : QStringView(queryKey).tokenize(u' ')) {
-        if (!key.contains(word))
-            return false;
-    }
-    return true;
-}
-
 int fuzzyScore(QStringView key, QStringView queryKey)
 {
     if (queryKey.isEmpty())

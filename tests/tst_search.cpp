@@ -446,10 +446,18 @@ private slots:
         QCOMPARE(m_search->totals().keys(), QStringList({"media", "songs"}));
     }
 
-    // Media by file name, as the media pane lists it; a deleted asset drops out.
+    // Media by file name, as the media pane lists it, fuzzily and best first; a deleted
+    // asset drops out.
     void mediaIsFoundByName()
     {
-        const QStringList ids = importImages({"Sunrise.png", "Café Bokeh.png"});
+        const QStringList ids = importImages({"Sunrise.png", "Café Bokeh.png", "Sunset Clouds.png"});
+        m_search->setQuery("snst");
+        QTRY_COMPARE(m_search->media().size(), 1);
+        QCOMPARE(m_search->media()[0].toMap().value("name").toString(), QStringLiteral("Sunset Clouds.png"));
+        m_search->setQuery("sunse");
+        QTRY_COMPARE(m_search->media().size(), 2);
+        QCOMPARE(m_search->media()[0].toMap().value("name").toString(), QStringLiteral("Sunset Clouds.png"));
+
         m_search->setQuery("cafe");
         QTRY_COMPARE(m_search->media().size(), 1);
         const QVariantMap cafe = m_search->media()[0].toMap();

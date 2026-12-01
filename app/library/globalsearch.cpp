@@ -188,13 +188,17 @@ void GlobalSearch::findSongs(const QString &queryKey)
 
 void GlobalSearch::findMedia(const QString &queryKey)
 {
-    m_mediaResults.clear();
-    int media = 0;
+    QList<std::pair<int, MediaAsset>> found;
     if (m_media) {
         for (const MediaAsset &a : m_media->allAssets()) {
-            if (hasEveryWord(searchKey(a.originalName), queryKey) && ++media <= kGroupLimit)
-                m_mediaResults << m_media->assetMap(a);
+            if (const int score = fuzzyScore(searchKey(a.originalName), queryKey); score > 0)
+                found.append({score, a});
         }
     }
-    m_totals.insert("media", media);
+    // Best first; equals in the media pane's order.
+    std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    m_totals.insert("media", found.size());
+    m_mediaResults.clear();
+    for (const auto &[score, asset] : found.first(std::min<qsizetype>(found.size(), kGroupLimit)))
+        m_mediaResults << m_media->assetMap(asset);
 }
