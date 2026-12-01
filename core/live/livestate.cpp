@@ -100,13 +100,42 @@ bool LiveState::update(const LiveItem &item)
 void LiveState::replaceLive(const LiveItem &item)
 {
     if (!item.error.isEmpty() || (item.slides.isEmpty() && !m_live.slides.isEmpty())) {
-        const QString why = item.error.isEmpty() ? QStringLiteral("its song is gone") : item.error;
+        const QString why = !item.error.isEmpty() ? item.error
+                          : (item.song.groups.isEmpty() ? QStringLiteral("its song is gone")
+                                                        : QStringLiteral("this arrangement has no slides"));
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")
                          .arg(m_live.song.title, why);
         return;
     }
+    // When an arrangement is edited or switched while this song is live (#189), follow the
+    // currently showing slide by (groupId, indexInGroup) so the audience screen doesn't jump.
+    const SongSlide *cur = currentSlide();
+    const std::optional<SongSlide> prevSlide = cur ? std::optional<SongSlide>(*cur) : std::nullopt;
+    const int prevIndex = m_index;
     m_live = item;
     m_heldBack.clear();
+    if (prevSlide && !prevSlide->groupId.isNull() && !m_live.slides.isEmpty()) {
+        const bool sameAtPrev = prevIndex >= 0 && prevIndex < m_live.slides.size()
+            && m_live.slides[prevIndex].slide.groupId == prevSlide->groupId
+            && m_live.slides[prevIndex].slide.indexInGroup == prevSlide->indexInGroup;
+        if (!sameAtPrev) {
+            int best = -1;
+            int bestDist = INT_MAX;
+            for (int i = 0; i < m_live.slides.size(); ++i) {
+                const SongSlide &cand = m_live.slides[i].slide;
+                if (cand.groupId == prevSlide->groupId && cand.indexInGroup == prevSlide->indexInGroup) {
+                    const int dist = std::abs(i - prevIndex);
+                    // Prefer the forward shift on ties (e.g. prepending a step before the live slide).
+                    if (dist < bestDist || (dist == bestDist && i >= prevIndex)) {
+                        bestDist = dist;
+                        best = i;
+                    }
+                }
+            }
+            if (best >= 0)
+                m_index = best;
+        }
+    }
     if (m_index >= m_live.slides.size())
         m_index = int(m_live.slides.size()) - 1;
     takeContent();   // the background changes only on moves

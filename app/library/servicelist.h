@@ -122,6 +122,13 @@ public:
     // setItemTemplate. What's live changes on the next slide, not at once.
     Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &assetId);
+    // The arrangement a song item plays in this service (#189); "" uses the song's default.
+    // Clears any Planning Center custom sequence on the item. Never waits on another program's lock.
+    Q_INVOKABLE bool setItemArrangement(const QString &serviceId, const QString &itemId, const QString &arrangementId);
+    // Reads a song item's arrangement id and Planning Center custom sequence directly (without
+    // serializing items() maps). Returns false if `serviceId` isn't open or `itemId` isn't in it.
+    bool itemArrangementInfo(const QString &serviceId, const QString &itemId,
+                             QString *arrangementId, QStringList *customSequence) const;
     // For media the preflight found broken (#100): points the item's own media (a media
     // item's asset, or its background in this service) at another asset, or removes it (a
     // media item leaves the service; a background goes, so the song's own show). A song's or
