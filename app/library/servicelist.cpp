@@ -813,7 +813,11 @@ void ServiceList::resumeLive()
 {
     if (!m_live)
         return;
-    m_keptLive = m_live->itemId();
+    // A song item recovered without its song (an older journal) can't render again, so the
+    // stored item takes its place, as before #176.
+    const std::optional<ServiceItem> &source = m_live->item().source;
+    const bool complete = source && (source->kind != ServiceItem::Kind::Song || !source->ref.isNull());
+    m_keptLive = complete ? source->id : QUuid();
     const std::optional<LiveItem> keep = keptLive(false);
     const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
     if (m_open && m_open->id == liveId) {

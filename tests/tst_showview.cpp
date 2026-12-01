@@ -2,6 +2,7 @@
 
 #include "library/medialibrary.h"
 #include "library/songeditor.h"
+#include "live/livejournal.h"
 #include "live/recovery.h"
 #include "otherprogram.h"
 
@@ -713,8 +714,9 @@ private slots:
 
         SongLibrary songs;
         QVERIFY(songs.openLibrary(folder));
+        MediaLibrary media(&songs);   // so resumeLive's media check runs
         LiveState live;
-        ServiceList services(&songs, &live);
+        ServiceList services(&songs, &live, &media);
         Recovery recovery;
         QVERIFY(recovery.start(journal, &live));
         services.resumeLive();
@@ -727,6 +729,71 @@ private slots:
         QVERIFY(live.next());
         QVERIFY(live.next());
         QCOMPARE(live.songTitle(), QStringLiteral("Song 3"));
+    }
+
+    // A journal from before #93 names the live item but not its song. Recovery keeps it
+    // live, and a later song change doesn't lose its slides or call its song gone (#176 review).
+    // With a "This service" order (the arrangement is the item's id) it can't be rendered
+    // again, so the stored item takes over.
+    void aJournalFromBefore93KeepsItsSlidesThroughASongChange_data()
+    {
+        QTest::addColumn<bool>("customOrder");
+        QTest::newRow("arrangement") << false;
+        QTest::newRow("custom order") << true;
+    }
+
+    void aJournalFromBefore93KeepsItsSlidesThroughASongChange()
+    {
+        QFETCH(bool, customOrder);
+        const QString folder = m_dir.filePath(QStringLiteral("recover-%1").arg(++m_libraries));
+        const QString journal = m_dir.filePath(QStringLiteral("recover-%1.json").arg(m_libraries));
+        QString text;
+        QString other;
+        QString liveItem;
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            QVERIFY(songs.createFromPaste("Song 1", kLyrics));
+            const QString song1 = songs.selectedId();
+            QVERIFY(songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
+            other = songs.selectedId();
+            LiveState live;
+            ServiceList services(&songs, &live);
+            QVERIFY(services.createService("Sunday"));
+            QVERIFY(services.addSong(song1));
+            QVERIFY(services.goLive(0, 1));
+            text = live.currentText();
+            liveItem = live.itemIdString();
+            LiveSnapshot old;   // as written before #93: the song, no service item
+            old.song = live.song();
+            old.item = live.itemId();
+            old.arrangement = customOrder ? old.item : live.arrangementId();
+            old.service = live.serviceId();
+            old.slideIndex = 1;
+            old.savedAt = QDateTime::currentDateTimeUtc();
+            QVERIFY(writeJournal(journal, old));
+        }
+        if (!customOrder) {   // the journal's copy is kept, whatever is stored now
+            OtherProgram program(folder);
+            QSqlQuery q(program.database());
+            QVERIFY(q.exec(QStringLiteral("UPDATE service_item SET ref_id = '%1' WHERE id = '%2'").arg(other, liveItem)));
+        }
+
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(folder));
+        MediaLibrary media(&songs);
+        LiveState live;
+        ServiceList services(&songs, &live, &media);
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(live.currentText(), text);
+
+        QVERIFY(songs.createFromPaste("Song 2", kLyrics));   // a song change
+        QCOMPARE(live.heldBack(), QString());
+        QCOMPARE(live.currentText(), text);
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(services.slidesFor(0).value(1).toMap().value("text").toString(), text);
     }
 
     // #163: crash recovery restores the live service's item (with Next continuing in that

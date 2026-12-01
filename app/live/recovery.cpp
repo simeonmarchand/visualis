@@ -51,8 +51,14 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 const TemplateSet templates = templateSet(s.tmpl ? QList<Template>{*s.tmpl} : QList<Template>{});
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates)
                                               : liveSong(*s.song, s.arrangement, templates);
-                if (!s.serviceItem && !s.item.isNull())   // a journal from before #93
+                if (!s.serviceItem && !s.item.isNull()) {   // a journal from before #93
                     item.source = ServiceItem{.id = s.item, .kind = ServiceItem::Kind::Song, .arrangement = s.arrangement};
+                    // Its song, so the item renders again as shown (#176). Not for a "This
+                    // service" order (the arrangement is the item's own id): the journal
+                    // doesn't hold the order, so the source can't render it.
+                    if (s.arrangement != s.item)
+                        item.source->ref = s.song->id;
+                }
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
                 live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService);
