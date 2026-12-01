@@ -24,7 +24,8 @@ const Group *Song::group(const QUuid &id) const
 
 Group *Song::group(const QUuid &id)
 {
-    return const_cast<Group *>(std::as_const(*this).group(id));
+    auto it = std::find_if(groups.begin(), groups.end(), [&](const Group &g) { return g.id == id; });
+    return it == groups.end() ? nullptr : &*it;
 }
 
 const Arrangement *Song::arrangement(const QUuid &id) const

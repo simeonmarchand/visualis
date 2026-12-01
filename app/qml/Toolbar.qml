@@ -236,6 +236,7 @@ Rectangle {
 
             VIconButton {
                 objectName: "toggleRightRail"
+                visible: toolbar.mode !== "edit"
                 iconName: "sidebar-right"
                 active: toolbar.rightRailVisible
                 compact: true

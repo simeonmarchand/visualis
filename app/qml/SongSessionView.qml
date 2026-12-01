@@ -13,6 +13,7 @@ Pane {
 
     // The view contract (#154); each view adds `dialogOpen` and `commitPending()`.
     property bool available: true
+    property string emptyPrompt: "Pick a song in the sidebar"
 
     // What went wrong with the song, for the view to show.
     readonly property string problems: [session.error].concat(session.warnings).filter(s => s !== "").join("\n")
@@ -54,7 +55,7 @@ Pane {
         objectName: "pickASong"
         anchors.centerIn: parent
         visible: !view.session.loaded
-        text: "Pick a song in the sidebar"
+        text: view.emptyPrompt
         font: Theme.fontBody
         color: Theme.textSecondary
     }
