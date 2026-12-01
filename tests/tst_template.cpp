@@ -945,6 +945,49 @@ private slots:
                  qPrintable(QStringLiteral("got %1 %2 %3 %4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height())));
     }
 
+    // #178: Photoshop-style magnetic center snapping when moving or resizing near 0.50.
+    void snappedDraggedFrameSnapsToCenters()
+    {
+        constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
+        // Start (0.1, 0.2, 0.4, 0.2): center at (0.3, 0.3). Move to center (0.492, 0.508) -> snaps to (0.5, 0.5).
+        const SnappedFrame both = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.192, 0.208));
+        QVERIFY(both.snapX);
+        QVERIFY(both.snapY);
+        QVERIFY(qAbs(both.frame.center().x() - 0.5) < 1e-9);
+        QVERIFY(qAbs(both.frame.center().y() - 0.5) < 1e-9);
+        QCOMPARE(both.frame.width(), 0.4);
+        QCOMPARE(both.frame.height(), 0.2);
+
+        // Moving outside threshold does not snap.
+        const SnappedFrame miss = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.15, 0.15));
+        QVERIFY(!miss.snapX);
+        QVERIFY(!miss.snapY);
+        QVERIFY(qAbs(miss.frame.x() - 0.25) < 1e-9);
+        QVERIFY(qAbs(miss.frame.y() - 0.35) < 1e-9);
+
+        // Passing threshold 0 (Alt/Option held) bypasses snap even when right next to center.
+        const SnappedFrame bypassed = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.195, 0.205), 0.0);
+        QVERIFY(!bypassed.snapX);
+        QVERIFY(!bypassed.snapY);
+        QVERIFY(qAbs(bypassed.frame.x() - 0.295) < 1e-9);
+
+        // Resizing the right edge so the box becomes horizontally centered engages snapX.
+        const SnappedFrame resizeX = snappedDraggedFrame(QRectF(0.2, 0.2, 0.4, 0.2), Qt::RightEdge, QPointF(0.19, 0.0));
+        QVERIFY(resizeX.snapX);
+        QVERIFY(!resizeX.snapY);
+        QVERIFY(qAbs(resizeX.frame.center().x() - 0.5) < 1e-9);
+        QVERIFY(qAbs(resizeX.frame.left() - 0.2) < 1e-9);
+        QVERIFY(qAbs(resizeX.frame.right() - 0.8) < 1e-9);
+
+        // Resizing left / top / bottom edges near center snaps each axis; impossible center snap is skipped.
+        const SnappedFrame resizeLeft = snappedDraggedFrame(QRectF(0.4, 0.2, 0.4, 0.2), Qt::LeftEdge, QPointF(-0.19, 0.0));
+        QVERIFY(resizeLeft.snapX && qAbs(resizeLeft.frame.left() - 0.2) < 1e-9);
+        const SnappedFrame resizeBottom = snappedDraggedFrame(QRectF(0.2, 0.2, 0.4, 0.3), Qt::BottomEdge, QPointF(0.0, 0.29));
+        QVERIFY(resizeBottom.snapY && qAbs(resizeBottom.frame.bottom() - 0.8) < 1e-9);
+        const SnappedFrame impossible = snappedDraggedFrame(QRectF(0.6, 0.2, 0.2, 0.2), Qt::RightEdge, QPointF(0.05, 0.0));
+        QVERIFY(!impossible.snapX);
+    }
+
 private:
     void storeOverridesRaw(const QUuid &group, const QJsonArray &overrides)
     {

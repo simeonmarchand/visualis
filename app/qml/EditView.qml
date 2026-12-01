@@ -42,6 +42,7 @@ SongSessionView {
     readonly property var activeSlide: activeSlideIndex >= 0 ? view.session.previewSlides[activeSlideIndex] : null
 
     function commitPending() {
+        stageCanvas.commitInlineEdit()
         applyPendingFields()
         view.session.flush()
     }
@@ -72,9 +73,13 @@ SongSessionView {
 
     Connections {
         target: view.session
-        function onLeavingSong() { view.applyPendingFields() }
+        function onLeavingSong() {
+            stageCanvas.commitInlineEdit()
+            view.applyPendingFields()
+        }
         function onChanged() {
             if (view.session.songId !== view._trackedSongId) {
+                stageCanvas.commitInlineEdit()
                 view._trackedSongId = view.session.songId
                 view.objectSelected = false
             }
@@ -188,6 +193,7 @@ SongSessionView {
         id: workspaceSplit
         anchors.fill: parent
         visible: view.session.loaded
+        focus: true
         orientation: Qt.Horizontal
 
         handle: VSplitHandle {
@@ -204,160 +210,52 @@ SongSessionView {
             aspect: view.aspect
             activeSlideText: view.activeSlide ? view.activeSlide.text : ""
             objectSelected: view.objectSelected
-            onBeforeMutate: view.applyPendingFields()
+            onBeforeMutate: {
+                stageCanvas.commitInlineEdit()
+                view.applyPendingFields()
+            }
             onRegionPicked: id => {
                 if (view.session.activeSlideKey === "")
                     return
+                stageCanvas.commitInlineEdit()
                 if (view.session.selectedKeys.length === 0) {
                     view.applyPendingFields()
                     view.session.selectSlide(view.session.activeSlideKey, false)
                 }
                 view.session.regionId = id
                 view.objectSelected = true
+                stageCanvas.forceActiveFocus()
             }
-            onRegionCleared: view.objectSelected = false
+            onRegionCleared: {
+                stageCanvas.commitInlineEdit()
+                view.objectSelected = false
+            }
         }
 
-        // Pane 2: active slide 16:9 stage preview + bottom status bar.
-        Rectangle {
-            id: stagePreview
-            objectName: "editStagePreview"
+        // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
+        SlideCanvas {
+            id: stageCanvas
+            focus: true
             SplitView.fillWidth: true
             SplitView.minimumWidth: 380
-            color: Theme.bgSurfaceHover
-
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 0
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    visible: problemLabel.visible
-                    implicitHeight: problemLabel.implicitHeight + Theme.sm * 2
-                    color: Theme.bgWindow
-
-                    Label {
-                        id: problemLabel
-                        objectName: "editorProblems"
-                        anchors.fill: parent
-                        anchors.margins: Theme.sm
-                        visible: text !== ""
-                        text: view.problems
-                        wrapMode: Text.WordWrap
-                        color: Theme.cued
-                    }
-                }
-
-                Item {
-                    id: stageSurround
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            view.session.clearSelection()
-                            view.objectSelected = false
-                        }
-                    }
-
-                    readonly property real pad: 28
-                    readonly property real availW: Math.max(120, width - pad * 2)
-                    readonly property real availH: Math.max(80, height - pad * 2)
-                    readonly property real fitW: Math.min(availW, availH * view.aspect)
-                    readonly property real fitH: fitW / view.aspect
-
-                    Rectangle {
-                        id: slideArtboard
-                        objectName: "editSlideArtboard"
-                        anchors.centerIn: parent
-                        width: Math.round(stageSurround.fitW)
-                        height: Math.round(stageSurround.fitH)
-                        color: Theme.canvasBlack
-                        border.width: 1
-                        border.color: Theme.borderDefault
-                        clip: true
-
-                        AudienceLyrics {
-                            anchors.fill: parent
-                            content: view.activeSlide ? view.activeSlide.content : view.emptyContent
-                            showsLive: false
-                        }
-
-                        // Subtle 5% title-safe guide frame.
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.leftMargin: Math.round(parent.width * 0.05)
-                            anchors.rightMargin: Math.round(parent.width * 0.05)
-                            anchors.topMargin: Math.round(parent.height * 0.05)
-                            anchors.bottomMargin: Math.round(parent.height * 0.05)
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Theme.borderSubtle
-                        }
-
-                        // Clicking the artboard keeps or activates the slide instead of deselecting.
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (view.session.selectedKeys.length === 0 && view.session.activeSlideKey !== "") {
-                                    view.applyPendingFields()
-                                    view.session.selectSlide(view.session.activeSlideKey, false)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Bottom stage status bar.
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 28
-                    color: Theme.bgWindow
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        height: 1
-                        color: Theme.borderSubtle
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.md
-                        anchors.rightMargin: Theme.md
-                        spacing: Theme.md
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: {
-                                const total = view.session.previewSlides.length
-                                if (total === 0 || !view.activeSlide)
-                                    return "No slides"
-                                const group = view.activeSlide.groupLabel !== "" ? (" · " + view.activeSlide.groupLabel) : ""
-                                return "Slide " + (view.activeSlideIndex + 1) + " of " + total + group
-                            }
-                            font: Theme.fontMonoCaption
-                            color: Theme.textSecondary
-                            elide: Text.ElideRight
-                        }
-
-                        Label {
-                            text: Math.round(1080 * view.aspect) + " × 1080"
-                            font: Theme.fontMonoCaption
-                            color: Theme.textTertiary
-                        }
-
-                        Label {
-                            text: "Fit"
-                            font: Theme.fontMonoCaption
-                            color: Theme.textSecondary
-                        }
-                    }
-                }
+            session: view.session
+            aspect: view.aspect
+            activeSlide: view.activeSlide
+            activeSlideIndex: view.activeSlideIndex
+            objectSelected: view.objectSelected
+            problems: view.problems
+            emptyContent: view.emptyContent
+            onBeforeMutate: view.applyPendingFields()
+            onObjectPicked: regionId => {
+                view.session.regionId = regionId
+                view.objectSelected = true
             }
+            onObjectCleared: view.objectSelected = false
+            onSelectionCleared: {
+                view.session.clearSelection()
+                view.objectSelected = false
+            }
+            onFocusCanvasRequested: stageCanvas.forceActiveFocus()
         }
 
         // Pane 3: context-aware right inspector + pinned Show footer.
@@ -631,6 +529,7 @@ SongSessionView {
                                 compact: true
                                 variant: "primary"
                                 onClicked: {
+                                    stageCanvas.commitInlineEdit()
                                     view.session.clearSelection()
                                     view.objectSelected = false
                                 }
@@ -669,7 +568,10 @@ SongSessionView {
                                     regionId: view.session.regionId
                                     overridden: view.session.overriddenProperties
                                     mixed: view.session.mixedProperties
-                                    onRegionChosen: id => view.session.regionId = id
+                                    onRegionChosen: id => {
+                                        stageCanvas.commitInlineEdit()
+                                        view.session.regionId = id
+                                    }
                                     onEdited: (path, value) => view.session.setSlideProperty(path, value)
                                     onResetRequested: path => view.session.resetSlideProperty(path)
                                 }

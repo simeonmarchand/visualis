@@ -173,10 +173,23 @@ bool isBuiltInTemplate(const QUuid &id);
 
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.
 constexpr double kMinFrameSize = 0.05;
+// Magnetic center-snap dead-zone as a fraction of output width/height (~29 px at 1920x1080).
+constexpr double kCenterSnapThreshold = 0.015;
 // `start` after dragging `edges` by `delta` (fractions of the output) in the template editor:
 // all four edges move it, fewer resize it. It stays on the output and no smaller than
 // kMinFrameSize, so a drag past the edge stops there.
 QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta);
+
+// Result of draggedFrame with optional magnetic horizontal/vertical center snapping (#178).
+struct SnappedFrame {
+    QRectF frame;
+    bool snapX = false;   // box horizontal center snapped to 0.50
+    bool snapY = false;   // box vertical center snapped to 0.50
+};
+// Like draggedFrame, plus Photoshop-style center snapping when `snapThreshold > 0`.
+// Pass `snapThreshold <= 0` (e.g. while holding Option/Alt) to bypass snapping.
+SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                 double snapThreshold = kCenterSnapThreshold);
 
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).
 using TemplateSet = QHash<QUuid, Template>;

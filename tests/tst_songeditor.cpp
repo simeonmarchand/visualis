@@ -1053,6 +1053,50 @@ private slots:
             QCOMPARE(g.slideOverrides.size(), g.slides.size());
     }
 
+    // #178: dragging/nudging a slide frame writes frame overrides atomically with magnetic
+    // center snapping, and splitting a slide at a cursor preserves overrides in lockstep.
+    void dragNudgeAndSplitSlideFrame()
+    {
+        constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
+        const QString key = slideKey(1);   // Verse 1 slide 0
+        m_editor->selectSlide(key, false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+
+        // Drag from an off-center box close to center -> snaps to exact center (0.5, 0.5).
+        const QRectF start(0.1, 0.2, 0.4, 0.2);
+        const QVariantMap snapped = m_editor->dragSlideFrame(start, kAll, 0.192, 0.208, true);
+        QVERIFY(snapped["snapX"].toBool());
+        QVERIFY(snapped["snapY"].toBool());
+        const QRectF snappedFrame = snapped["frame"].toRectF();
+        QVERIFY(qAbs(snappedFrame.center().x() - 0.5) < 1e-4);
+        QVERIFY(qAbs(snappedFrame.center().y() - 0.5) < 1e-4);
+        QCOMPARE(previewStyle(1).frame, snappedFrame);
+
+        // Nudge right by 0.05 without snap -> moves off-center cleanly.
+        const QVariantMap nudged = m_editor->nudgeSlideFrame(0.05, -0.02, false);
+        QVERIFY(!nudged["snapX"].toBool());
+        QVERIFY(qAbs(previewStyle(1).frame.x() - (snappedFrame.x() + 0.05)) < 1e-4);
+        QVERIFY(qAbs(previewStyle(1).frame.y() - (snappedFrame.y() - 0.02)) < 1e-4);
+        QVERIFY(m_editor->flush());
+
+        // Split Verse 1 slide 0 at the newline: both slides keep the color override and stay in lockstep.
+        const QString text = previewSlide(1)["text"].toString();
+        const int nl = text.indexOf('\n');
+        QVERIFY(nl > 0);
+        const QString secondKey = m_editor->splitSlideAt(key, nl);
+        QVERIFY(!secondKey.isEmpty());
+        QCOMPARE(m_editor->selectedKeys(), QStringList{secondKey});
+        QCOMPARE(previewSlide(1)["text"].toString(), text.left(nl).trimmed());
+        QCOMPARE(previewSlide(2)["text"].toString(), text.mid(nl).trimmed());
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+
+        const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QVERIFY(stored);
+        for (const Group &g : stored->groups)
+            QCOMPARE(g.slideOverrides.size(), g.slides.size());
+    }
+
     // #177: Edit mode takes the full window width (hiding Show's sidebar and right rail) for
     // its 3-pane workspace: grouped slide strip + objects panel, center stage preview, and
     // right inspector with a quick Show button.
@@ -1153,6 +1197,126 @@ private slots:
         QTRY_VERIFY(sidebar->isVisible());
         QTRY_VERIFY(rightRail->isVisible());
         QTRY_VERIFY(toggleRightRail->isVisible());
+    }
+
+    // #178: interactive WYSIWYG canvas selects the region box with 8 handles, magnetically
+    // snaps to horizontal/vertical center with live guides during drag, nudges via arrows,
+    // and edits slide text inline on double-click while keeping slideOverrides intact.
+    void editModeCanvasDragSnapAndInlineTextEdit()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QVERIFY(editView && windowEditor);
+
+        // Select Verse 1 slide 0 (index 1) and give it a color override.
+        const QString verseKey = windowEditor->previewSlides()[1].toMap()["key"].toString();
+        windowEditor->selectSlide(verseKey, false);
+        windowEditor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(windowEditor->flush());
+
+        QQuickItem *stage = findItem(editView, "editStagePreview");
+        QQuickItem *regionBox = findItem(stage, "canvasRegionBox");
+        QQuickItem *readout = findItem(stage, "canvasGeometryReadout");
+        QQuickItem *snapX = findItem(stage, "snapGuideX");
+        QQuickItem *snapY = findItem(stage, "snapGuideY");
+        QQuickItem *centeredBadge = findItem(stage, "canvasCenteredBadge");
+        QQuickItem *handleSE = findItem(regionBox, "handle_se");
+        QQuickItem *inlineEd = findItem(regionBox, "inlineSlideEditor");
+        QVERIFY(stage && regionBox && readout && snapX && snapY && centeredBadge && handleSE && inlineEd);
+
+        // Single-clicking the region box selects the object, reveals handles & X/Y/W/H readout.
+        const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, boxCenter);
+        QTRY_VERIFY(editView->property("objectSelected").toBool());
+        QTRY_VERIFY(handleSE->isVisible());
+        QVERIFY(readout->property("text").toString().startsWith("X:"));
+        QVERIFY(centeredBadge->isVisible());
+
+        // Move off-center via dragSlideFrame, then drag back near center -> magnetic snap locks to 0.50
+        // and illuminates both center guides while dragging.
+        windowEditor->dragSlideFrame(QRectF(0.1, 0.1, 0.4, 0.3),
+                                     int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge), 0, 0, false);
+        QTRY_VERIFY(!centeredBadge->isVisible());
+
+        const QPoint startPt = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QQuickItem *artboard = findItem(stage, "editSlideArtboard");
+        QVERIFY(artboard);
+        const QPoint artCenter = artboard->mapToScene(QPointF(artboard->width() / 2, artboard->height() / 2)).toPoint();
+        // Move to within 3px of exact artboard center: magnetic snap pulls it to exact center!
+        const QPoint nearCenter(artCenter.x() - 3, artCenter.y() + 2);
+        QTest::mousePress(main, Qt::LeftButton, {}, startPt);
+        QTest::mouseMove(main, nearCenter);
+        QTRY_VERIFY(snapX->isVisible());
+        QTRY_VERIFY(snapY->isVisible());
+        QTest::mouseRelease(main, Qt::LeftButton, {}, nearCenter);
+        QTRY_VERIFY(!snapX->isVisible());
+        QTRY_VERIFY(centeredBadge->isVisible());
+
+        // Keyboard Arrow nudge moves off-center cleanly: Shift+Right drops to "Centered V",
+        // then Shift+Down moves off vertical center too and hides the badge.
+        const double xBeforeNudge = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
+        QTest::keyClick(main, Qt::Key_Right, Qt::ShiftModifier);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() > xBeforeNudge);
+        QVERIFY(centeredBadge->isVisible());
+        QTest::keyClick(main, Qt::Key_Down, Qt::ShiftModifier);
+        QTRY_VERIFY(!centeredBadge->isVisible());
+
+        // Dragging the SE resize handle resizes the frame cleanly.
+        const double wBeforeResize = windowEditor->slideStyle()["frame"].toMap()["w"].toDouble();
+        const QPoint sePt = handleSE->mapToScene(QPointF(handleSE->width() / 2, handleSE->height() / 2)).toPoint();
+        const QPoint seDrag(sePt.x() - 24, sePt.y() - 16);
+        QTest::mousePress(main, Qt::LeftButton, {}, sePt);
+        QTest::mouseMove(main, seDrag);
+        QTest::mouseRelease(main, Qt::LeftButton, {}, seDrag);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["w"].toDouble() < wBeforeResize);
+
+        // At 50% zoom (960px wide > 714px viewport, so stageViewport.interactive is true),
+        // dragging regionBox moves the frame instead of Flickable stealing the grab.
+        stage->setProperty("zoomScale", 0.5);
+        QTRY_VERIFY(artboard->width() >= 900);
+        const double xZoomBefore = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
+        const QPoint dragZoomFrom = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QVERIFY(stage->mapRectToScene(QRectF(0, 0, stage->width(), stage->height())).contains(dragZoomFrom));
+        const QPoint dragZoomTo(dragZoomFrom.x() + 30, dragZoomFrom.y());
+        QTest::mousePress(main, Qt::LeftButton, {}, dragZoomFrom);
+        QTest::mouseMove(main, dragZoomTo);
+        QTest::mouseRelease(main, Qt::LeftButton, {}, dragZoomTo);
+        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() > xZoomBefore);
+        stage->setProperty("zoomScale", 0.0);
+
+        // Double-clicking the region box enters inline WYSIWYG text edit; typing + Esc commits
+        // text directly to that slide while preserving the color override.
+        const QPoint editPt = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        QTest::mouseDClick(main, Qt::LeftButton, {}, editPt);
+        QTRY_VERIFY(inlineEd->isVisible());
+        QTRY_VERIFY(inlineEd->hasActiveFocus());
+        inlineEd->setProperty("text", QStringLiteral("Inline edited line"));
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!inlineEd->isVisible());
+        QCOMPARE(windowEditor->previewSlides()[1].toMap()["text"].toString(), QStringLiteral("Inline edited line"));
+        QCOMPARE(windowEditor->slideStyle()["color"].toString(), QStringLiteral("#ffcc00"));
+
+        // Return enters inline edit again, and Cmd+Return splits the slide at cursor atomically.
+        // (Verse 1 appears twice in kLyrics's arrangement, so splitting it adds 2 preview slides.)
+        const int slidesBeforeSplit = windowEditor->previewSlides().size();
+        QTest::keyClick(main, Qt::Key_Return);
+        QTRY_VERIFY(inlineEd->isVisible());
+        inlineEd->setProperty("text", QStringLiteral("First half\nSecond half"));
+        inlineEd->setProperty("cursorPosition", 10);
+        QTest::keyClick(main, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!inlineEd->isVisible());
+        QCOMPARE(windowEditor->previewSlides().size(), slidesBeforeSplit + 2);
+        QCOMPARE(windowEditor->previewSlides()[1].toMap()["text"].toString(), QStringLiteral("First half"));
+        QCOMPARE(windowEditor->previewSlides()[2].toMap()["text"].toString(), QStringLiteral("Second half"));
+
+        // Overlay toggles (checkerboard, guides, grid) toggle cleanly.
+        QQuickItem *gridToggle = findItem(stage, "canvasToggleGrid");
+        QQuickItem *gridOverlay = findItem(stage, "canvasGridOverlay");
+        QVERIFY(gridToggle && gridOverlay && !gridOverlay->isVisible());
+        const QPoint gridPt = gridToggle->mapToScene(QPointF(gridToggle->width() / 2, gridToggle->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, gridPt);
+        QTRY_VERIFY(gridOverlay->isVisible());
     }
 
 private:

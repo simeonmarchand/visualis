@@ -2,6 +2,7 @@
 #include "templatejson.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace visualis {
 
@@ -69,6 +70,69 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
     if (edges & Qt::BottomEdge)
         bottom = std::clamp(bottom + delta.y(), std::min(1.0, top + kMinFrameSize), 1.0);
     return QRectF(QPointF(left, top), QPointF(right, bottom));
+}
+
+SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta, double snapThreshold)
+{
+    constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
+    QRectF r = draggedFrame(start, edges, delta);
+    SnappedFrame out{r, false, false};
+    if (snapThreshold <= 0.0)
+        return out;
+
+    if (edges == kAll) {
+        const double cx = r.x() + r.width() / 2.0;
+        if (std::abs(cx - 0.5) <= snapThreshold) {
+            r.moveLeft(0.5 - r.width() / 2.0);
+            out.snapX = true;
+        }
+        const double cy = r.y() + r.height() / 2.0;
+        if (std::abs(cy - 0.5) <= snapThreshold) {
+            r.moveTop(0.5 - r.height() / 2.0);
+            out.snapY = true;
+        }
+        out.frame = r;
+        return out;
+    }
+
+    double left = r.left(), top = r.top(), right = r.right(), bottom = r.bottom();
+    const bool dragLeft = (edges & Qt::LeftEdge) && !(edges & Qt::RightEdge);
+    const bool dragRight = (edges & Qt::RightEdge) && !(edges & Qt::LeftEdge);
+    const bool dragTop = (edges & Qt::TopEdge) && !(edges & Qt::BottomEdge);
+    const bool dragBottom = (edges & Qt::BottomEdge) && !(edges & Qt::TopEdge);
+
+    if (dragLeft) {
+        const double targetLeft = 1.0 - right;
+        if (targetLeft >= 0.0 && (right - targetLeft) >= kMinFrameSize
+            && std::abs((left + right) / 2.0 - 0.5) <= snapThreshold) {
+            left = targetLeft;
+            out.snapX = true;
+        }
+    } else if (dragRight) {
+        const double targetRight = 1.0 - left;
+        if (targetRight <= 1.0 && (targetRight - left) >= kMinFrameSize
+            && std::abs((left + right) / 2.0 - 0.5) <= snapThreshold) {
+            right = targetRight;
+            out.snapX = true;
+        }
+    }
+    if (dragTop) {
+        const double targetTop = 1.0 - bottom;
+        if (targetTop >= 0.0 && (bottom - targetTop) >= kMinFrameSize
+            && std::abs((top + bottom) / 2.0 - 0.5) <= snapThreshold) {
+            top = targetTop;
+            out.snapY = true;
+        }
+    } else if (dragBottom) {
+        const double targetBottom = 1.0 - top;
+        if (targetBottom <= 1.0 && (targetBottom - top) >= kMinFrameSize
+            && std::abs((top + bottom) / 2.0 - 0.5) <= snapThreshold) {
+            bottom = targetBottom;
+            out.snapY = true;
+        }
+    }
+    out.frame = QRectF(QPointF(left, top), QPointF(right, bottom));
+    return out;
 }
 
 TextRegion *Template::region(const QString &id)

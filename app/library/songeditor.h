@@ -54,6 +54,8 @@ class SongEditor : public QObject
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
     // {id, name} per region of the song's template.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
+    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
+    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
     // The first selected slide's style in that region, as it shows, with the template JSON's
     // keys (as TemplateEditor::style).
@@ -102,6 +104,8 @@ public:
     QStringList selectedKeys() const;
     QString activeSlideKey() const;
     QVariantList regions() const;
+    double safeAreaX() const;
+    double safeAreaY() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
     QVariantMap slideStyle() const;
@@ -140,6 +144,16 @@ public:
     Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
     // Replaces one slide's text in place without touching its slideOverrides.
     Q_INVOKABLE bool setSlideText(const QString &key, const QString &text);
+    // Splits one slide at `cursorPosition` into two slides in the same group, preserving
+    // slideOverrides on the first and copying shown overrides to the new second slide.
+    Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);
+    // Atomically replaces one slide's text and splits it at `cursorPosition` in a single save.
+    Q_INVOKABLE QString splitSlideText(const QString &key, const QString &text, int cursorPosition);
+    // Drags or resizes the active region's frame on all selected slides with optional magnetic
+    // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
+    Q_INVOKABLE QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap = true);
+    // Nudges the active region's frame on all selected slides by (dx, dy) fractions.
+    Q_INVOKABLE QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false);
 
     // Returns the new arrangement's id.
     Q_INVOKABLE QString addArrangement(const QString &name);
