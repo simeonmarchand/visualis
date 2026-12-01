@@ -248,7 +248,8 @@ Window {
                 EditView {
                     id: editView
                     session: songSession
-                    aspect: audienceOutput.visible && audienceOutput.height > 0 ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
+                        ? audienceOutput.width / audienceOutput.height : 16 / 9
                     onShowRequested: root.setMode("show")
                 }
                 ReflowView {
@@ -258,7 +259,8 @@ Window {
                 ThemeView {
                     id: themeView
                     // The audience's shape once it's on a display; until then the usual 16:9.
-                    aspect: audienceOutput.visible && audienceOutput.height > 0 ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
+                        ? audienceOutput.width / audienceOutput.height : 16 / 9
                 }
             }
 

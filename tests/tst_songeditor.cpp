@@ -946,18 +946,30 @@ private slots:
         const QString chorusId = previewSlide(2)["groupId"].toString();
         QVERIFY(verseId != chorusId);
 
-        // Give Verse 1's slide 0 an override, then edit its text in place.
+        // Invalid or nonexistent groupId is rejected without creating a group.
+        const int groupCountBefore = m_editor->groups().size();
+        QVERIFY(m_editor->addSlide("not-a-uuid").isEmpty());
+        QVERIFY(m_editor->addSlide(QUuid::createUuid().toString(QUuid::WithoutBraces)).isEmpty());
+        QCOMPARE(m_editor->groups().size(), groupCountBefore);
+
+        // Give Verse 1's slide 0 an override, then edit its text in place (normalizing CRLF).
         m_editor->selectSlide(verseId + "/0", false);
         QCOMPARE(m_editor->activeSlideKey(), verseId + "/0");
         m_editor->setSlideProperty("color", "#ffcc00");
         QVERIFY(m_editor->flush());
 
         QSignalSpy lyricsReset(m_editor.get(), &SongEditor::lyricsReset);
-        QVERIFY(m_editor->setSlideText(verseId + "/0", "Edited line one\nEdited line two"));
+        QVERIFY(m_editor->setSlideText(verseId + "/0", "Edited line one\r\nEdited line two"));
         QCOMPARE(lyricsReset.count(), 1);
         QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
         QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
         QVERIFY(m_editor->lyrics().contains("Edited line one"));
+
+        // Over-limit text edit is refused without blanking previewSlides().
+        QVERIFY(!m_editor->setSlideText(verseId + "/0", QString(songlimits::kCharactersPerSlide + 1, 'x')));
+        QVERIFY(m_editor->error().contains("characters"));
+        QVERIFY(!m_editor->previewSlides().isEmpty());
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
 
         // Insert a blank slide after Verse 1's slide 0 (becomes verseId/1).
         const QString inserted = m_editor->addSlide(verseId, 0);
@@ -966,6 +978,17 @@ private slots:
         QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
         QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
         QCOMPARE(previewSlide(2)["text"].toString(), QString());
+
+        // Within-group moveSlide reorders slides and parallel overrides together.
+        QVERIFY(m_editor->moveSlide(verseId + "/1", verseId, 0));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{verseId + "/0"});
+        QCOMPARE(previewSlide(1)["text"].toString(), QString());
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->moveSlide(verseId + "/0", verseId, 99));   // clamped to end
+        QCOMPARE(m_editor->selectedKeys(), QStringList{verseId + "/1"});
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Edited line one\nEdited line two"));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
 
         // Duplicate the overridden slide (verseId/0 -> verseId/1; blank shifts to verseId/2).
         const QString dup = m_editor->duplicateSlide(verseId + "/0");
@@ -1006,6 +1029,23 @@ private slots:
         for (const QVariant &g : m_editor->groups())
             QVERIFY(g.toMap()["id"].toString() != tagId);
 
+        // Moving the only slide out of a group removes the emptied source group.
+        const QString bridgeId = m_editor->addGroup("Bridge");
+        QVERIFY(!bridgeId.isEmpty());
+        QVERIFY(m_editor->moveSlide(bridgeId + "/0", chorusId, 0));
+        for (const QVariant &g : m_editor->groups())
+            QVERIFY(g.toMap()["id"].toString() != bridgeId);
+
+        // #124: duplicating a slide with an oversized stored override copies only what shows ({}).
+        const QJsonObject oversized{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#00ff00"}}}}},
+                                    {"later", QString(20 * 1024, 'x')}};
+        storeRawGroup(0, {"Intro slide"}, {oversized});
+        m_editor->setSongId(m_editor->songId());
+        const QString dupIntro = m_editor->duplicateSlide(slideKey(0));
+        QVERIFY(!dupIntro.isEmpty());
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(storedOverride(1), QJsonObject());
+
         // Reload from SQLite and verify ADR 0002 invariant (slides.size() == slideOverrides.size()).
         const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QVERIFY(stored);
@@ -1038,8 +1078,11 @@ private slots:
         QVERIFY(strip && addBtn && objects && stage && inspector && backToShow);
         QVERIFY(strip->isVisible() && objects->isVisible() && stage->isVisible() && inspector->isVisible());
 
+        QQuickItem *toggleRightRail = view(main, "toggleRightRail");
+        QVERIFY(toggleRightRail && !toggleRightRail->isVisible());
+
         const auto rect = [](QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
-        for (const int width : {1150, 1280}) {
+        for (const int width : {900, 1150, 1280}) {
             main->resize(width, 800);
             QTRY_COMPARE(main->width(), width);
             QTRY_VERIFY(editView->width() >= width - 1);
@@ -1056,8 +1099,18 @@ private slots:
             QVERIFY(rStrip.right() <= rStage.left() + 2);
             QVERIFY(rStage.right() <= rInsp.left() + 2);
             QVERIFY(rInsp.right() <= width + 0.5);
-            QVERIFY2(rStage.width() > 380, qPrintable(QString::number(rStage.width())));
+            QVERIFY2(rStage.width() >= 380, qPrintable(QString::number(rStage.width())));
         }
+
+        // Collapsing and re-expanding a group header hides and restores its thumbnail in place.
+        QQuickItem *groupHeader0 = findItem(strip, "slideGroupHeader_0");
+        QQuickItem *tile0 = findItem(strip, "previewTile0");
+        QVERIFY(groupHeader0 && tile0 && tile0->isVisible());
+        const QPoint headerPt = groupHeader0->mapToScene(QPointF(groupHeader0->width() / 2, groupHeader0->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
+        QTRY_VERIFY(!tile0->isVisible());
+        QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
+        QTRY_VERIFY(tile0->isVisible());
 
         // Clicking '+' adds a slide and selects it.
         SongEditor *windowEditor = session(main);
@@ -1067,14 +1120,26 @@ private slots:
         QTRY_VERIFY(windowEditor->previewSlides().size() > before);
         QCOMPARE(windowEditor->selectedKeys().size(), 1);
 
-        // Objects panel lists the template's text regions; clicking one selects it, and clicking
-        // the empty stage surround deselects back to Song properties.
+        // Objects panel lists the template's text regions; clicking one selects it, clicking empty
+        // space in the Objects list clears object highlight, clicking the artboard keeps slide
+        // selection, and clicking the stage surround clears slide selection.
         QQuickItem *mainObj = findItem(objects, "slideObject_main");
-        QVERIFY(mainObj && mainObj->isVisible());
+        QQuickItem *objectsList = findItem(objects, "slideObjectsList");
+        QQuickItem *artboard = findItem(stage, "editSlideArtboard");
+        QVERIFY(mainObj && mainObj->isVisible() && objectsList && artboard);
         const QPoint objCenter = mainObj->mapToScene(QPointF(mainObj->width() / 2, mainObj->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, objCenter);
         QCOMPARE(windowEditor->regionId(), QStringLiteral("main"));
         QVERIFY(editView->property("objectSelected").toBool());
+
+        const QPoint objectsBlank = objectsList->mapToScene(QPointF(objectsList->width() / 2, objectsList->height() - 10)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, objectsBlank);
+        QTRY_VERIFY(!editView->property("objectSelected").toBool());
+        QCOMPARE(windowEditor->selectedKeys().size(), 1);
+
+        const QPoint artboardCenter = artboard->mapToScene(QPointF(artboard->width() / 2, artboard->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, {}, artboardCenter);
+        QCOMPARE(windowEditor->selectedKeys().size(), 1);
 
         const QPoint surroundPt = stage->mapToScene(QPointF(10, 10)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, surroundPt);
@@ -1087,6 +1152,7 @@ private slots:
         QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
         QTRY_VERIFY(sidebar->isVisible());
         QTRY_VERIFY(rightRail->isVisible());
+        QTRY_VERIFY(toggleRightRail->isVisible());
     }
 
 private:

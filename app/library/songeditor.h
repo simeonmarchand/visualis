@@ -197,6 +197,7 @@ private:
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const;
+    bool commitSlideMutation(visualis::Song &&candidate, const QList<SlideRef> &nextSelection);
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`

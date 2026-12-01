@@ -14,9 +14,11 @@ SongSessionView {
     id: view
     objectName: "editView"
     padding: 0
+    emptyPrompt: "No song selected — return to Show or press ⌘F to search"
 
     property real aspect: 16 / 9
     property bool objectSelected: false
+    property string _trackedSongId: session.songId
     property slideContent emptyContent
 
     signal showRequested()
@@ -71,7 +73,16 @@ SongSessionView {
     Connections {
         target: view.session
         function onLeavingSong() { view.applyPendingFields() }
-        function onFieldsReset() { view.objectSelected = false }
+        function onChanged() {
+            if (view.session.songId !== view._trackedSongId) {
+                view._trackedSongId = view.session.songId
+                view.objectSelected = false
+            }
+        }
+        function onSelectionChanged() {
+            if (view.session.selectedKeys.length === 0)
+                view.objectSelected = false
+        }
     }
 
     BackgroundPicker {
@@ -193,11 +204,16 @@ SongSessionView {
             aspect: view.aspect
             activeSlideText: view.activeSlide ? view.activeSlide.text : ""
             objectSelected: view.objectSelected
+            onBeforeMutate: view.applyPendingFields()
             onRegionPicked: id => {
+                if (view.session.activeSlideKey === "")
+                    return
+                if (view.session.selectedKeys.length === 0) {
+                    view.applyPendingFields()
+                    view.session.selectSlide(view.session.activeSlideKey, false)
+                }
                 view.session.regionId = id
                 view.objectSelected = true
-                if (view.session.selectedKeys.length === 0 && view.session.activeSlideKey !== "")
-                    view.session.selectSlide(view.session.activeSlideKey, false)
             }
             onRegionCleared: view.objectSelected = false
         }
@@ -208,7 +224,7 @@ SongSessionView {
             objectName: "editStagePreview"
             SplitView.fillWidth: true
             SplitView.minimumWidth: 380
-            color: "#2b2d33"
+            color: Theme.bgSurfaceHover
 
             ColumnLayout {
                 anchors.fill: parent
@@ -278,7 +294,18 @@ SongSessionView {
                             anchors.bottomMargin: Math.round(parent.height * 0.05)
                             color: "transparent"
                             border.width: 1
-                            border.color: Qt.rgba(1, 1, 1, 0.08)
+                            border.color: Theme.borderSubtle
+                        }
+
+                        // Clicking the artboard keeps or activates the slide instead of deselecting.
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                if (view.session.selectedKeys.length === 0 && view.session.activeSlideKey !== "") {
+                                    view.applyPendingFields()
+                                    view.session.selectSlide(view.session.activeSlideKey, false)
+                                }
+                            }
                         }
                     }
                 }
@@ -318,7 +345,7 @@ SongSessionView {
                         }
 
                         Label {
-                            text: "1920 × 1080"
+                            text: Math.round(1080 * view.aspect) + " × 1080"
                             font: Theme.fontMonoCaption
                             color: Theme.textTertiary
                         }

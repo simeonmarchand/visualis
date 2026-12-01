@@ -17,15 +17,22 @@ Rectangle {
     property string activeSlideText: ""
     property bool objectSelected: false
 
+    signal beforeMutate()
     signal regionPicked(string regionId)
     signal regionCleared()
 
-    // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current song session.
+    // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current song.
     property var collapsedSections: ({})
+    property string _trackedSongId: session.songId
 
     Connections {
         target: strip.session
-        function onFieldsReset() { strip.collapsedSections = ({}) }
+        function onChanged() {
+            if (strip.session.songId !== strip._trackedSongId) {
+                strip._trackedSongId = strip.session.songId
+                strip.collapsedSections = ({})
+            }
+        }
     }
 
     function isSectionCollapsed(sectionKey: string): bool {
@@ -40,6 +47,7 @@ Rectangle {
 
     // Builds flat display entries from previewSlides so each contiguous run of a group gets
     // one collapsible colored header band (including repeated groups in an arrangement).
+    // Collapse state is read inside each delegate so toggling a section never rebuilds the model.
     readonly property var slideRows: {
         const slides = strip.session.previewSlides
         const out = []
@@ -57,8 +65,7 @@ Rectangle {
                 slideIndex: i,
                 slide: s,
                 showHeader: isFirstInSection,
-                sectionKey: sectionKey,
-                collapsed: strip.isSectionCollapsed(sectionKey)
+                sectionKey: sectionKey
             })
         }
         return out
@@ -80,12 +87,18 @@ Rectangle {
         }
         MenuItem {
             text: "Add Slide"
-            onTriggered: strip.session.addSlide()
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.addSlide()
+            }
         }
         MenuItem {
             text: "Duplicate Selected Slide"
             enabled: strip.session.activeSlideKey !== ""
-            onTriggered: strip.session.duplicateSlide(strip.session.activeSlideKey)
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.duplicateSlide(strip.session.activeSlideKey)
+            }
         }
         MenuSeparator {}
         Menu {
@@ -102,7 +115,10 @@ Rectangle {
                 delegate: MenuItem {
                     required property string modelData
                     text: modelData
-                    onTriggered: strip.session.addGroup(modelData)
+                    onTriggered: {
+                        strip.beforeMutate()
+                        strip.session.addGroup(modelData)
+                    }
                 }
             }
         }
@@ -122,16 +138,25 @@ Rectangle {
         }
         MenuItem {
             text: "Insert Slide After"
-            onTriggered: strip.session.addSlide(slideContextMenu.targetGroupId, slideContextMenu.targetIndexInGroup)
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.addSlide(slideContextMenu.targetGroupId, slideContextMenu.targetIndexInGroup)
+            }
         }
         MenuItem {
             text: "Duplicate Slide"
-            onTriggered: strip.session.duplicateSlide(slideContextMenu.targetKey)
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.duplicateSlide(slideContextMenu.targetKey)
+            }
         }
         MenuSeparator {}
         MenuItem {
             text: "Delete Slide"
-            onTriggered: strip.session.removeSlide(slideContextMenu.targetKey)
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.removeSlide(slideContextMenu.targetKey)
+            }
         }
     }
 
@@ -165,7 +190,10 @@ Rectangle {
                     iconName: "plus"
                     compact: true
                     tooltipText: "Add slide"
-                    onClicked: strip.session.addSlide()
+                    onClicked: {
+                        strip.beforeMutate()
+                        strip.session.addSlide()
+                    }
                 }
 
                 VIconButton {
@@ -214,6 +242,7 @@ Rectangle {
                     required property var modelData
                     readonly property var slide: modelData.slide
                     readonly property int slideIndex: modelData.slideIndex
+                    readonly property bool collapsed: strip.isSectionCollapsed(modelData.sectionKey)
                     readonly property color groupTint: slide.groupColor !== "" ? slide.groupColor : Theme.groupMisc
                     readonly property bool isSelected: strip.session.selectedKeys.includes(slide.key)
                     readonly property bool isActive: strip.session.activeSlideKey === slide.key
@@ -221,6 +250,7 @@ Rectangle {
 
                     // Colored collapsible group header band.
                     Rectangle {
+                        objectName: "slideGroupHeader_" + rowItem.slideIndex
                         visible: rowItem.modelData.showHeader
                         width: parent.width
                         height: 24
@@ -241,7 +271,7 @@ Rectangle {
                             spacing: Theme.xs
 
                             VIcon {
-                                name: rowItem.modelData.collapsed ? "chevron-right" : "chevron-down"
+                                name: rowItem.collapsed ? "chevron-right" : "chevron-down"
                                 size: 12
                                 color: Theme.textPrimary
                             }
@@ -266,7 +296,7 @@ Rectangle {
                     Rectangle {
                         id: tileCard
                         objectName: "previewTile" + rowItem.slideIndex
-                        visible: !rowItem.modelData.collapsed
+                        visible: !rowItem.collapsed
                         width: parent.width
                         height: visible ? thumbBox.height + 24 : 0
                         color: Qt.rgba(rowItem.groupTint.r, rowItem.groupTint.g, rowItem.groupTint.b,
@@ -292,12 +322,20 @@ Rectangle {
                                 showsLive: false
                             }
 
+                            Label {
+                                anchors.centerIn: parent
+                                visible: rowItem.slide.text.trim() === ""
+                                text: "Blank"
+                                font: Theme.fontCaption
+                                color: Theme.textTertiary
+                            }
+
                             // Selection / active ring
                             Rectangle {
                                 anchors.fill: parent
                                 color: "transparent"
                                 radius: 3
-                                border.width: rowItem.isSelected ? 2 : (rowItem.isActive ? 1 : 1)
+                                border.width: rowItem.isSelected ? 2 : 1
                                 border.color: rowItem.isSelected ? Theme.cued
                                             : (rowItem.isActive ? Theme.accent : Theme.borderDefault)
                             }
@@ -331,13 +369,16 @@ Rectangle {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
-                                const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
-                                strip.session.selectSlide(rowItem.slide.key, extend)
                                 if (mouse.button === Qt.RightButton) {
+                                    if (!rowItem.isSelected)
+                                        strip.session.selectSlide(rowItem.slide.key, false)
                                     slideContextMenu.targetKey = rowItem.slide.key
                                     slideContextMenu.targetGroupId = rowItem.slide.groupId
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
                                     slideContextMenu.popup()
+                                } else {
+                                    const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
+                                    strip.session.selectSlide(rowItem.slide.key, extend)
                                 }
                             }
                         }
@@ -355,11 +396,6 @@ Rectangle {
                 SplitView.maximumHeight: 240
                 color: Theme.bgWindow
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: strip.regionCleared()
-                }
-
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 0
@@ -368,6 +404,10 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 26
                         color: Theme.bgPanel
+
+                        TapHandler {
+                            onTapped: strip.regionCleared()
+                        }
 
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
@@ -389,11 +429,19 @@ Rectangle {
 
                     ListView {
                         id: objectsList
+                        objectName: "slideObjectsList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: strip.session.regions
+
+                        TapHandler {
+                            onTapped: eventPoint => {
+                                if (objectsList.indexAt(eventPoint.position.x, eventPoint.position.y + objectsList.contentY) < 0)
+                                    strip.regionCleared()
+                            }
+                        }
                         delegate: Rectangle {
                             id: objRow
                             required property var modelData
