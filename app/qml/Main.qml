@@ -42,6 +42,15 @@ Window {
     }
 
     function setMode(m: string) {
+        // Edit opens the operator's last pick, and a song item in the service is one (#182).
+        const itemSong = ServiceList.openId !== "" && !ServiceList.showsLibrarySong ? ServiceList.selectedSongId : ""
+        if (m === "edit" && m !== mode && editView.available && itemSong !== "")
+            editSong(itemSong)
+        else
+            enterMode(m)
+    }
+
+    function enterMode(m: string) {
         const next = viewFor(m)
         if (m === mode || !next || !next.available)
             return
@@ -58,9 +67,10 @@ Window {
     }
 
     function editSong(songId: string) {
-        songSession.songId = songId
+        if (songSession.songId !== songId)   // reopening it would drop the slides selected
+            songSession.songId = songId
         SongLibrary.select(songId)   // the sidebar names the song being edited
-        setMode("edit")
+        enterMode("edit")
     }
 
     readonly property bool textLive: LiveState.hasSlide && !LiveState.textCleared

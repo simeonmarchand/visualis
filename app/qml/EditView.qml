@@ -14,7 +14,9 @@ SongSessionView {
     id: view
     objectName: "editView"
     padding: 0
-    emptyPrompt: "No song selected — return to Show or press ⌘F to search"
+    // A song that couldn't open says why (#182).
+    emptyPrompt: session.error !== "" ? session.error + " Return to Show or press ⌘F to search."
+                                      : "No song selected — return to Show or press ⌘F to search"
 
     property real aspect: 16 / 9
     property bool objectSelected: false
