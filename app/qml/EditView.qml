@@ -224,6 +224,7 @@ SongSessionView {
             }
             onObjectCleared: view.objectSelected = false
             onSelectionCleared: {
+                inspectorPane.applyPendingFields()
                 view.session.clearSelection()
                 view.objectSelected = false
             }
@@ -252,6 +253,7 @@ SongSessionView {
             onDeleteSongRequested: confirmDelete.open()
             onDoneRequested: {
                 stageCanvas.commitInlineEdit()
+                inspectorPane.applyPendingFields()
                 view.session.clearSelection()
                 view.objectSelected = false
             }

@@ -37,14 +37,22 @@ Template sample()
     a.maxSize = 0.06;
     a.minSize = 0.02;
     a.weight = 700;
+    a.italic = true;
+    a.underline = true;
+    a.strikeout = true;
+    a.capitalization = Capitalization::AllCaps;
+    a.letterSpacing = 0.12;
+    a.opacity = 0.85;
     a.color = QStringLiteral("#80ffcc00");
-    a.hAlign = HAlign::Left;
+    a.hAlign = HAlign::Justify;
     a.vAlign = VAlign::Bottom;
     a.lineHeight = 1.25;
     a.shadow = {true, QStringLiteral("#102030"), 0.4, 0.2, -0.01};
     a.outline = {QStringLiteral("#ffffff"), 0.002};
+    a.fill = {true, QStringLiteral("#112233"), 0.75, 0.04, 0.02};
     RegionStyle b;
     b.frame = QRectF(0.1, 0.9, 0.5, 0.05);
+    b.capitalization = Capitalization::TitleCase;
     b.hAlign = HAlign::Right;
     b.vAlign = VAlign::Top;
     t.regions << TextRegion{"title", "Title", a, {}} << TextRegion{"subtitle", "Subtitle", b, {}};
@@ -305,7 +313,7 @@ private slots:
         QTest::addColumn<QList<RegionSource>>("sources");
         QTest::newRow("no regions") << QList<RegionSource>{};
         QTest::newRow("only an unknown source") << QList<RegionSource>{RegionSource::Unknown};
-        QTest::newRow("only notes and message") << QList<RegionSource>{RegionSource::Notes, RegionSource::Message};
+        QTest::newRow("only message") << QList<RegionSource>{RegionSource::Message};
     }
     void aStageTemplateWithNothingToDrawFallsBack()
     {
@@ -332,6 +340,79 @@ private slots:
         QVERIFY(drawable.problem.isEmpty());
     }
 
+    // #180: Notes is now wired into LiveState, so a stage template with a Notes region draws.
+    void aStageTemplateWithNotesRegionDraws()
+    {
+        Template t;
+        t.id = QUuid::createUuid();
+        t.name = "Notes only";
+        t.kind = TemplateKind::Stage;
+        TextRegion notes{"notes", "Notes", RegionStyle{}, {}};
+        notes.source = RegionSource::Notes;
+        t.regions << notes;
+        const TemplateChoice choice = chooseStageTemplate(templateSet({t}), t.id.toString());
+        QCOMPARE(choice.tmpl, t);
+        QVERIFY(choice.problem.isEmpty());
+    }
+
+    // #180: Backward-compatible extended RegionStyle fields, validation bounds, and unknown fill keys.
+    void extendedRegionStyleBackwardCompatAndBounds()
+    {
+        // Legacy template JSON without any #180 keys loads identically to defaults with zero warnings.
+        const QByteArray legacy = minimal({{"regions", QJsonArray{QJsonObject{
+            {"id", "main"}, {"name", "Lyrics"}, {"color", "#ffffff"}, {"align", "center"}}}}});
+        const TemplateJsonResult loaded = templateFromJson(legacy);
+        QVERIFY2(loaded.tmpl && loaded.warnings.isEmpty(), qPrintable(loaded.error + loaded.warnings.join('\n')));
+        const RegionStyle &s = loaded.tmpl->regions[0].style;
+        QCOMPARE(s.italic, false);
+        QCOMPARE(s.underline, false);
+        QCOMPARE(s.strikeout, false);
+        QCOMPARE(s.capitalization, Capitalization::None);
+        QCOMPARE(s.fontCapitalization(), 0);
+        QCOMPARE(s.letterSpacing, 0.0);
+        QCOMPARE(s.opacity, 1.0);
+        QCOMPARE(s.fill, BoxFill{});
+
+        // Justify and Capitalization helpers map to Qt flags cleanly.
+        RegionStyle j;
+        j.hAlign = HAlign::Justify;
+        QCOMPARE(j.horizontalAlignment(), int(Qt::AlignJustify));
+        j.capitalization = Capitalization::AllCaps;
+        QCOMPARE(j.fontCapitalization(), 1);
+        j.capitalization = Capitalization::TitleCase;
+        QCOMPARE(j.fontCapitalization(), 4);
+
+        // Invalid values for new fields emit warnings and fall back to defaults.
+        const QJsonObject badExt{
+            {"id", "main"},
+            {"italic", "yes"},
+            {"underline", 1},
+            {"strikeout", "nope"},
+            {"capitalization", "shout"},
+            {"letterSpacing", 0.9},
+            {"opacity", -0.1},
+            {"fill", QJsonObject{{"enabled", "on"}, {"color", "blue"}, {"opacity", 2.0}, {"radius", 0.5}, {"padding", 0.5}}},
+        };
+        const TemplateJsonResult badRes = templateFromJson(minimal({{"regions", QJsonArray{badExt}}}));
+        QVERIFY2(badRes.tmpl, qPrintable(badRes.error));
+        QCOMPARE(badRes.tmpl->regions[0].style, RegionStyle{});
+        QCOMPARE(badRes.warnings.size(), 11);
+
+        // Unknown keys inside fill survive save.
+        QJsonObject o = object(templateToJson(sample()));
+        QJsonArray regions = o["regions"].toArray();
+        QJsonObject reg = regions[0].toObject();
+        QJsonObject fill = reg["fill"].toObject();
+        fill["futureBlur"] = 12;
+        reg["fill"] = fill;
+        regions[0] = reg;
+        o["regions"] = regions;
+        TemplateJsonResult kept = templateFromJson(json(o));
+        QVERIFY2(kept.tmpl && kept.warnings.isEmpty(), qPrintable(kept.error + kept.warnings.join('\n')));
+        const QJsonObject out = object(templateToJson(*kept.tmpl));
+        QCOMPARE(out["regions"][0]["fill"]["futureBlur"].toInt(), 12);
+    }
+
     void badValuesFallBackAndAreReported()
     {
         const QJsonObject bad{
@@ -339,7 +420,7 @@ private slots:
             {"color", "red"},                                     // not hex
             {"maxSize", -1},
             {"weight", 1.5},
-            {"align", "justify"},
+            {"align", "diagonal"},
             {"lineHeight", "tall"},
             {"frame", QJsonObject{{"x", 0.5}, {"w", 0.9}}},       // off the output
             {"shadow", "yes"},

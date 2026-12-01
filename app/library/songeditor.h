@@ -72,6 +72,14 @@ class SongEditor : public QObject
     Q_PROPERTY(bool slideTransitionOverridden READ slideTransitionOverridden NOTIFY selectionChanged)
     Q_PROPERTY(bool slideTransitionMixed READ slideTransitionMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
+    // Per-slide metadata stored in Group::slideOverrides (#180, ADR 0002).
+    Q_PROPERTY(bool slideEnabled READ slideEnabled NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideEnabledMixed READ slideEnabledMixed NOTIFY selectionChanged)
+    Q_PROPERTY(QString slideBackgroundId READ slideBackgroundId NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideBackgroundMixed READ slideBackgroundMixed NOTIFY selectionChanged)
+    Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
+    Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
     // The template it shows with (#94); the built-in's id when it has none of its own.
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
     // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
@@ -119,6 +127,13 @@ public:
     bool slideTransitionOverridden() const;
     bool slideTransitionMixed() const;
     static int maxTransitionMs();
+    bool slideEnabled() const;
+    bool slideEnabledMixed() const;
+    QString slideBackgroundId() const;
+    bool slideBackgroundMixed() const;
+    QString slideNotes() const;
+    bool slideNotesMixed() const;
+    static int maxSlideNotesLength();
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
 
@@ -202,6 +217,10 @@ public:
     // leaves each slide's kind. Refused like a property. Reset goes back to the template's.
     Q_INVOKABLE void setSlideTransition(const QVariantMap &change);
     Q_INVOKABLE void resetSlideTransition();
+    // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
+    Q_INVOKABLE void setSlideEnabled(bool enabled);
+    Q_INVOKABLE void setSlideBackground(const QString &assetId);
+    Q_INVOKABLE void setSlideNotes(const QString &notes);
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
     // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.

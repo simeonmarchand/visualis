@@ -39,6 +39,13 @@ ColumnLayout {
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
     readonly property bool isFixedScaling: Math.abs(maxSizeVal - minSizeVal) < 0.0005
+    readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
+    readonly property bool isItalic: !!(style && style.italic)
+    readonly property bool isUnderline: !!(style && style.underline)
+    readonly property bool isStrikeout: !!(style && style.strikeout)
+    readonly property bool formatOverridden: ["italic", "underline", "strikeout"].some(p => panel.overridden.includes(p))
+    readonly property bool formatMixed: ["italic", "underline", "strikeout"].some(p => panel.mixed.includes(p))
+    readonly property bool spacingOverridden: ["lineHeight", "letterSpacing"].some(p => panel.overridden.includes(p))
     readonly property bool outlineOverridden: ["outline.color", "outline.width"].some(p => panel.overridden.includes(p))
     readonly property bool shadowOverridden: ["shadow.enabled", "shadow.color", "shadow.opacity", "shadow.blur", "shadow.offset"].some(p => panel.overridden.includes(p))
 
@@ -211,6 +218,174 @@ ColumnLayout {
         }
     }
 
+    // B / I / U / S format toggles + compact typography settings popover (Line Height & Letter Spacing).
+    VInspectorRow {
+        Layout.fillWidth: true
+        label: "Style"
+        labelWidth: 74
+        overridden: panel.formatOverridden
+        mixed: panel.formatMixed
+        resetObjectName: "reset_format"
+        resetTooltip: "Reset italic, underline & strikeout"
+        onResetRequested: {
+            if (panel.isOverridden("italic"))
+                panel.resetRequested("italic")
+            if (panel.isOverridden("underline"))
+                panel.resetRequested("underline")
+            if (panel.isOverridden("strikeout"))
+                panel.resetRequested("strikeout")
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+
+            VButton {
+                objectName: "formatBoldButton"
+                Layout.fillWidth: true
+                text: "B"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                variant: panel.isBold ? "primary" : "default"
+                onClicked: panel.edited("weight", panel.isBold ? 400 : 700)
+            }
+            VButton {
+                objectName: "formatItalicButton"
+                Layout.fillWidth: true
+                text: "I"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                variant: panel.isItalic ? "primary" : "default"
+                onClicked: panel.edited("italic", !panel.isItalic)
+            }
+            VButton {
+                objectName: "formatUnderlineButton"
+                Layout.fillWidth: true
+                text: "U"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                variant: panel.isUnderline ? "primary" : "default"
+                onClicked: panel.edited("underline", !panel.isUnderline)
+            }
+            VButton {
+                objectName: "formatStrikeoutButton"
+                Layout.fillWidth: true
+                text: "S"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                variant: panel.isStrikeout ? "primary" : "default"
+                onClicked: panel.edited("strikeout", !panel.isStrikeout)
+            }
+            VIconButton {
+                id: typographySettingsBtn
+                objectName: "typographySettingsButton"
+                iconName: "sliders"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                active: typographySettingsPopup.opened || panel.spacingOverridden
+                tooltipText: "Line height & letter spacing"
+                onClicked: typographySettingsPopup.opened ? typographySettingsPopup.close() : typographySettingsPopup.open()
+
+                Popup {
+                    id: typographySettingsPopup
+                    objectName: "typographySettingsPopup"
+                    focus: true
+                    x: Math.round(typographySettingsBtn.width - width)
+                    y: typographySettingsBtn.height + 4
+                    width: 248
+                    padding: Theme.sm + 2
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: Theme.bgElevated
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: Theme.sm
+
+                        Label {
+                            text: "Typography"
+                            font: Theme.fontSection
+                            color: Theme.textSecondary
+                        }
+
+                        VInspectorRow {
+                            Layout.fillWidth: true
+                            label: "Line Height"
+                            labelWidth: 82
+                            overridden: panel.isOverridden("lineHeight")
+                            mixed: panel.isMixed("lineHeight")
+                            resetObjectName: "reset_lineHeight"
+                            onResetRequested: panel.resetRequested("lineHeight")
+
+                            VStepper {
+                                objectName: "lineHeightStepper"
+                                Layout.fillWidth: true
+                                from: 0.6
+                                to: 2.5
+                                stepSize: 0.05
+                                decimals: 2
+                                suffix: "×"
+                                value: panel.style.lineHeight ?? 1.0
+                                onValueEdited: v => panel.edited("lineHeight", v)
+                            }
+                        }
+
+                        VInspectorRow {
+                            Layout.fillWidth: true
+                            label: "Spacing"
+                            labelWidth: 82
+                            overridden: panel.isOverridden("letterSpacing")
+                            mixed: panel.isMixed("letterSpacing")
+                            resetObjectName: "reset_letterSpacing"
+                            onResetRequested: panel.resetRequested("letterSpacing")
+
+                            VStepper {
+                                objectName: "letterSpacingStepper"
+                                Layout.fillWidth: true
+                                from: -0.2
+                                to: 0.5
+                                stepSize: 0.02
+                                decimals: 2
+                                suffix: " em"
+                                value: panel.style.letterSpacing ?? 0.0
+                                onValueEdited: v => panel.edited("letterSpacing", Math.round(v * 1000) / 1000)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Capitalization (None, All Caps, Title Case).
+    VInspectorRow {
+        Layout.fillWidth: true
+        label: "Case"
+        labelWidth: 74
+        overridden: panel.isOverridden("capitalization")
+        mixed: panel.isMixed("capitalization")
+        resetObjectName: "reset_capitalization"
+        onResetRequested: panel.resetRequested("capitalization")
+
+        ComboBox {
+            objectName: "capitalizationChoice"
+            Layout.fillWidth: true
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: "None", value: "none" },
+                { text: "All Caps", value: "all_caps" },
+                { text: "Title Case", value: "title_case" }
+            ]
+            currentIndex: Math.max(0, indexOfValue(panel.style.capitalization ?? "none"))
+            onActivated: panel.edited("capitalization", currentValue)
+        }
+    }
+
     // Text Color (preserves objectName "reset_color" for tst_songeditor).
     VInspectorRow {
         Layout.fillWidth: true
@@ -288,30 +463,7 @@ ColumnLayout {
         }
     }
 
-    // Line Height.
-    VInspectorRow {
-        Layout.fillWidth: true
-        label: "Line Height"
-        labelWidth: 74
-        overridden: panel.isOverridden("lineHeight")
-        mixed: panel.isMixed("lineHeight")
-        resetObjectName: "reset_lineHeight"
-        onResetRequested: panel.resetRequested("lineHeight")
-
-        VStepper {
-            objectName: "lineHeightStepper"
-            Layout.fillWidth: true
-            from: 0.6
-            to: 2.5
-            stepSize: 0.05
-            decimals: 2
-            suffix: "×"
-            value: panel.style.lineHeight ?? 1.0
-            onValueEdited: v => panel.edited("lineHeight", v)
-        }
-    }
-
-    // Horizontal alignment segmented bar.
+    // Horizontal alignment segmented bar (Left | Center | Right | Justify).
     VInspectorRow {
         Layout.fillWidth: true
         label: "Align"
@@ -329,10 +481,11 @@ ColumnLayout {
             model: [
                 { icon: "align-left", value: "left", tooltip: "Align left" },
                 { icon: "align-center", value: "center", tooltip: "Align center" },
-                { icon: "align-right", value: "right", tooltip: "Align right" }
+                { icon: "align-right", value: "right", tooltip: "Align right" },
+                { icon: "align-justify", value: "justify", tooltip: "Justify" }
             ]
-            currentIndex: Math.max(0, ["left", "center", "right"].indexOf(panel.style.align ?? "center"))
-            onActivated: idx => panel.edited("align", ["left", "center", "right"][idx])
+            currentIndex: Math.max(0, ["left", "center", "right", "justify"].indexOf(panel.style.align ?? "center"))
+            onActivated: idx => panel.edited("align", ["left", "center", "right", "justify"][idx])
         }
     }
 

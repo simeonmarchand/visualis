@@ -129,6 +129,7 @@ Rectangle {
         property string targetKey: ""
         property string targetGroupId: ""
         property int targetIndexInGroup: -1
+        property bool targetEnabled: true
         background: Rectangle {
             implicitWidth: 170
             radius: Theme.radiusMd
@@ -148,6 +149,14 @@ Rectangle {
             onTriggered: {
                 strip.beforeMutate()
                 strip.session.duplicateSlide(slideContextMenu.targetKey)
+            }
+        }
+        MenuItem {
+            objectName: "toggleSlideEnabledItem"
+            text: slideContextMenu.targetEnabled ? "Disable Slide" : "Enable Slide"
+            onTriggered: {
+                strip.beforeMutate()
+                strip.session.setSlideEnabled(!slideContextMenu.targetEnabled)
             }
         }
         MenuSeparator {}
@@ -256,6 +265,7 @@ Rectangle {
                     readonly property color groupTint: slide.groupColor !== "" ? slide.groupColor : Theme.groupMisc
                     readonly property bool isSelected: strip.session.selectedKeys.includes(slide.key)
                     readonly property bool isActive: strip.session.activeSlideKey === slide.key
+                    readonly property bool isDisabled: slide.enabled === false
                     width: slideList.width
 
                     // Colored collapsible group header band.
@@ -325,6 +335,7 @@ Rectangle {
                             color: Theme.canvasBlack
                             radius: 3
                             clip: true
+                            opacity: rowItem.isDisabled ? 0.45 : 1.0
 
                             AudienceLyrics {
                                 anchors.fill: parent
@@ -338,6 +349,27 @@ Rectangle {
                                 text: "Blank"
                                 font: Theme.fontCaption
                                 color: Theme.textTertiary
+                            }
+
+                            // Disabled badge (#180)
+                            Rectangle {
+                                objectName: "disabledBadge"
+                                visible: rowItem.isDisabled
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.margins: 4
+                                width: disabledBadgeText.implicitWidth + 8
+                                height: disabledBadgeText.implicitHeight + 2
+                                radius: Theme.radiusSm
+                                color: Theme.scrim
+
+                                Label {
+                                    id: disabledBadgeText
+                                    anchors.centerIn: parent
+                                    text: "Disabled"
+                                    font: Theme.fontCaption
+                                    color: Theme.textPrimary
+                                }
                             }
 
                             // Selection / active ring
@@ -364,14 +396,39 @@ Rectangle {
                             }
                         }
 
-                        // Slide number below thumbnail
-                        Label {
+                        // Slide number + subtle background/notes metadata indicators below thumbnail.
+                        RowLayout {
                             anchors.left: thumbBox.left
+                            anchors.right: thumbBox.right
                             anchors.top: thumbBox.bottom
                             anchors.topMargin: 2
-                            text: (rowItem.slideIndex + 1) + "."
-                            font: Theme.fontMonoCaption
-                            color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
+                            spacing: Theme.xs
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: (rowItem.slideIndex + 1) + "."
+                                font.family: Theme.fontMonoCaption.family
+                                font.pixelSize: Theme.fontMonoCaption.pixelSize
+                                font.strikeout: rowItem.isDisabled
+                                opacity: rowItem.isDisabled ? 0.55 : 1.0
+                                color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
+                            }
+
+                            VIcon {
+                                objectName: "backgroundMarker"
+                                visible: !!rowItem.slide.hasBackground
+                                name: "image"
+                                size: 11
+                                color: Theme.accent
+                            }
+
+                            VIcon {
+                                objectName: "notesMarker"
+                                visible: !!rowItem.slide.hasNotes
+                                name: "file-text"
+                                size: 11
+                                color: Theme.cued
+                            }
                         }
 
                         MouseArea {
@@ -386,6 +443,7 @@ Rectangle {
                                     slideContextMenu.targetKey = rowItem.slide.key
                                     slideContextMenu.targetGroupId = rowItem.slide.groupId
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
+                                    slideContextMenu.targetEnabled = !rowItem.isDisabled
                                     slideContextMenu.popup()
                                 } else {
                                     const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0

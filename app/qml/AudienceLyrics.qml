@@ -77,15 +77,32 @@ Item {
         NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
     }
 
-    // One slide's text in its frame and style, with its shadow. Its Text's opacity is what fades.
+    // One slide's text in its frame and style, with optional box fill and shadow.
     component Layer: Item {
         id: slot
         required property string lyricName
         property string text
         property regionStyle textStyle
         property real lyricOpacity
+        readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
+        readonly property real padPx: textStyle.fill.enabled
+            ? Math.min(Math.round(height * textStyle.fill.padding),
+                       Math.floor(Math.max(0, Math.min(width * textStyle.frame.width, height * textStyle.frame.height) - 2) / 2))
+            : 0
         anchors.fill: parent
         visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
+
+        Rectangle {
+            objectName: slot.lyricName + "Fill"
+            x: slot.width * slot.textStyle.frame.x
+            y: slot.height * slot.textStyle.frame.y
+            width: slot.width * slot.textStyle.frame.width
+            height: slot.height * slot.textStyle.frame.height
+            visible: slot.textStyle.fill.enabled && slot.text !== ""
+            color: slot.textStyle.fill.color
+            opacity: slot.lyricOpacity * slot.textStyle.opacity * slot.textStyle.fill.opacity
+            radius: Math.round(slot.height * slot.textStyle.fill.radius)
+        }
 
         Item {
             id: frame
@@ -98,19 +115,25 @@ Item {
             Text {
                 objectName: slot.lyricName
                 anchors.fill: parent
+                anchors.margins: slot.padPx
                 text: slot.text
-                opacity: slot.lyricOpacity
+                opacity: slot.lyricOpacity * slot.textStyle.opacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
                 textFormat: Text.PlainText   // lyrics are never markup
                 wrapMode: Text.WordWrap
                 // Shrink to fit the frame; at the smallest size, elide rather than overflow.
                 fontSizeMode: Text.Fit
-                font.pixelSize: Math.max(1, Math.round(slot.height * slot.textStyle.maxSize))
+                font.pixelSize: slot.targetPixelSize
                 minimumPixelSize: Math.max(1, Math.round(slot.height * slot.textStyle.minSize))
                 elide: Text.ElideRight
                 font.family: slot.textStyle.fontFamily
                 font.weight: slot.textStyle.weight
+                font.italic: slot.textStyle.italic
+                font.underline: slot.textStyle.underline
+                font.strikeout: slot.textStyle.strikeout
+                font.capitalization: slot.textStyle.capitalization
+                font.letterSpacing: slot.targetPixelSize * slot.textStyle.letterSpacing
                 lineHeight: slot.textStyle.lineHeight
                 color: slot.textStyle.color
                 // QML draws a 1 px outline; wider ones are left for later.

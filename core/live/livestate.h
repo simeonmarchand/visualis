@@ -27,6 +27,7 @@ class LiveState : public QObject
     Q_PROPERTY(int slideCount READ slideCount NOTIFY changed)
     Q_PROPERTY(QString currentText READ currentText NOTIFY changed)
     Q_PROPERTY(QString nextText READ nextText NOTIFY changed)
+    Q_PROPERTY(QString currentNotes READ currentNotes NOTIFY changed)
     Q_PROPERTY(QString groupLabel READ groupLabel NOTIFY changed)
     Q_PROPERTY(QString groupColor READ groupColor NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
@@ -184,6 +185,7 @@ public:
     // the lyric still up, so the stage display shows what the audience sees.
     QString currentText() const;
     QString nextText() const;   // empty at the last slide
+    QString currentNotes() const;
     QString groupLabel() const;
     QString groupColor() const;
     bool textCleared() const { return m_textCleared; }

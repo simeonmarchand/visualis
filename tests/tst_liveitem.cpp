@@ -331,6 +331,74 @@ private slots:
         QCOMPARE(live.slides.size(), 5);
         QCOMPARE(liveItem(item, live.song, templateSet({})), live);
     }
+
+    // #180: Disabled slides are skipped in live playback, but kept when includeDisabled is true.
+    void disabledSlidesAreSkippedInPlaybackButIncludedForEditing()
+    {
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+
+        const LiveItem fromItem = liveItem(songItem(song), song, templateSet({}));
+        QCOMPARE(fromItem.slides.size(), 2);
+        QCOMPARE(fromItem.slides[0].slide.text, QStringLiteral("Let earth receive"));
+        QCOMPARE(fromItem.slides[1].slide.text, QStringLiteral("And heaven and nature sing"));
+
+        const LiveItem fromLib = liveSong(song, {}, templateSet({}));
+        QCOMPARE(fromLib.slides.size(), 2);
+        QCOMPARE(fromLib.slides[0].slide.text, QStringLiteral("Let earth receive"));
+
+        const LiveItem forEdit = liveSong(song, {}, templateSet({}), /*includeDisabled=*/true);
+        QCOMPARE(forEdit.slides.size(), 3);
+        QVERIFY(!forEdit.slides[0].enabled);
+        QVERIFY(forEdit.slides[1].enabled);
+        QVERIFY(forEdit.slides[2].enabled);
+    }
+
+    // #180: Per-slide background wins over group & song defaults while service item override stays top.
+    void perSlideBackgroundOverridesGroupAndSongDefaults()
+    {
+        const QUuid songBg = QUuid::createUuid();
+        const QUuid groupBg = QUuid::createUuid();
+        const QUuid slideBg = QUuid::createUuid();
+        const QUuid itemBg = QUuid::createUuid();
+
+        Song song = sample();
+        song.defaultBackground = songBg;
+        song.groups[1].defaultBackground = groupBg;
+        song.groups[0].fitSlideOverrides();
+        song.groups[1].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], slideBg);
+        overrides::setBackground(song.groups[1].slideOverrides[0], slideBg);
+
+        auto backgrounds = [](const LiveItem &live) {
+            QList<QUuid> out;
+            for (const LiveSlide &s : live.slides)
+                out << (s.background ? s.background->asset : QUuid());
+            return out;
+        };
+
+        // Without an item background override, slide > group > song.
+        QCOMPARE(backgrounds(liveSong(song, {}, templateSet({}))), (QList<QUuid>{songBg, slideBg, slideBg}));
+        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}))), (QList<QUuid>{songBg, slideBg, slideBg}));
+
+        // Service item override still wins on every slide of the item.
+        QJsonObject itemOv;
+        overrides::setBackground(itemOv, itemBg);
+        QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}))), (QList<QUuid>{itemBg, itemBg, itemBg}));
+    }
+
+    // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.
+    void slideNotesReachLiveSlide()
+    {
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        QCOMPARE(overrides::setSlideNotes(song.groups[0].slideOverrides[0], QStringLiteral("Soft pads only")), QString());
+
+        const LiveItem live = liveItem(songItem(song), song, templateSet({}));
+        QCOMPARE(live.slides[0].notes, QStringLiteral("Soft pads only"));
+        QCOMPARE(live.slides[1].notes, QString());
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveItemTest)

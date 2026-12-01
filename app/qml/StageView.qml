@@ -13,7 +13,7 @@ Item {
 
     property string clockText
 
-    // What `source` shows now. Notes and the message line aren't in LiveState yet (plan 3.3),
+    // What `source` shows now. The message line isn't in LiveState yet (plan 3.3),
     // and a source this version doesn't know shows nothing. Keep in step with stageDraws() in
     // core/template/template.cpp, which falls back to Default when a template draws nothing.
     function textFor(source: string): string {
@@ -32,6 +32,8 @@ Item {
             return LiveState.groupLabel
         case "clock":
             return root.clockText
+        case "notes":
+            return LiveState.currentNotes
         default:
             return ""
         }
@@ -56,6 +58,7 @@ Item {
             // The group name sits on a pill in the group's color, as the operator's slides show it.
             readonly property bool onPill: source === "group_name"
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
+            readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
 
             x: root.width * textStyle.frame.x
             y: root.height * textStyle.frame.y
@@ -82,18 +85,23 @@ Item {
                 anchors.leftMargin: region.pillPadding
                 anchors.rightMargin: region.pillPadding
                 text: root.textFor(region.source)
-                opacity: region.source === "current_slide" && LiveState.textCleared ? 0.35 : 1
+                opacity: (region.source === "current_slide" && LiveState.textCleared ? 0.35 : 1) * region.textStyle.opacity
                 horizontalAlignment: region.textStyle.horizontalAlignment
                 verticalAlignment: region.textStyle.verticalAlignment
                 textFormat: Text.PlainText
                 wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
                 // Shrink to fit the frame; at the smallest size, elide rather than overflow.
                 fontSizeMode: Text.Fit
-                font.pixelSize: Math.max(1, Math.round(root.height * region.textStyle.maxSize))
+                font.pixelSize: region.targetPixelSize
                 minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
                 elide: Text.ElideRight
                 font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
                 font.weight: region.textStyle.weight
+                font.italic: region.textStyle.italic
+                font.underline: region.textStyle.underline
+                font.strikeout: region.textStyle.strikeout
+                font.capitalization: region.textStyle.capitalization
+                font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
                 lineHeight: region.textStyle.lineHeight
                 color: region.textStyle.color
                 style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal

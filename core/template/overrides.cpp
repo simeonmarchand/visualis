@@ -134,6 +134,37 @@ void setBackground(QJsonObject &overrides, const QUuid &assetId)
         overrides["background"] = assetId.toString(QUuid::WithoutBraces);
 }
 
+bool slideEnabled(const QJsonObject &overrides)
+{
+    const QJsonValue v = overrides.value("enabled");
+    return v.isBool() ? v.toBool() : true;
+}
+
+void setSlideEnabled(QJsonObject &overrides, bool enabled)
+{
+    if (enabled)
+        overrides.remove("enabled");
+    else
+        overrides["enabled"] = false;
+}
+
+QString slideNotes(const QJsonObject &overrides)
+{
+    const QJsonValue v = overrides.value("notes");
+    return v.isString() ? v.toString().left(kMaxNotesLength) : QString();
+}
+
+QString setSlideNotes(QJsonObject &overrides, const QString &notes)
+{
+    if (notes.size() > kMaxNotesLength)
+        return QStringLiteral("Slide notes can be at most %1 characters.").arg(kMaxNotesLength);
+    if (notes.isEmpty())
+        overrides.remove("notes");
+    else
+        overrides["notes"] = notes;
+    return {};
+}
+
 QString setTransition(QJsonObject &overrides, const QJsonObject &transition)
 {
     QStringList warnings;
