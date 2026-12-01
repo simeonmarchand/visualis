@@ -360,6 +360,8 @@ QVariantList SongEditor::previewSlides() const
         const Group *g = m_song.group(s.groupId);
         QVariantMap map = list[i].toMap();
         map.insert("key", slideKey(s.groupId, s.indexInGroup));
+        map.insert("groupId", idText(s.groupId));
+        map.insert("indexInGroup", s.indexInGroup);
         map.insert("overrides", g ? overrides::propertyCount(slideOverrideAsShown(g->slideOverride(s.indexInGroup))) : 0);
         list[i] = map;
     }
@@ -403,24 +405,225 @@ QStringList SongEditor::selectedKeys() const
     return keys;
 }
 
+QString SongEditor::activeSlideKey() const
+{
+    const QList<QUuid> order = m_song.playOrder(m_arrangement);
+    for (const SlideRef &s : m_selected) {
+        if (order.contains(s.group) && groupOf(s))
+            return slideKey(s.group, s.index);
+    }
+    for (const QUuid &gid : order) {
+        if (const Group *g = m_song.group(gid); g && !g->slides.isEmpty())
+            return slideKey(g->id, 0);
+    }
+    return {};
+}
+
 const Group *SongEditor::groupOf(const SlideRef &slide) const
 {
     const Group *g = m_song.group(slide.group);
     return g && slide.index >= 0 && slide.index < g->slides.size() ? g : nullptr;
 }
 
-void SongEditor::selectSlide(const QString &key, bool extend)
+std::optional<SongEditor::SlideRef> SongEditor::parseSlideKey(const QString &key) const
 {
     const QStringList parts = key.split(QLatin1Char('/'));
     bool ok = false;
     const SlideRef slide{QUuid::fromString(parts.value(0)), parts.value(1).toInt(&ok)};
     if (parts.size() != 2 || !ok || !groupOf(slide))
+        return std::nullopt;
+    return slide;
+}
+
+bool SongEditor::commitSlideMutation(Song &&candidate, const QList<SlideRef> &nextSelection)
+{
+    if (const QString err = songLimitError(candidate); !err.isEmpty()) {
+        m_error = QStringLiteral("Couldn't save: %1").arg(err);
+        emit changed();
+        return false;
+    }
+    const Song prevSong = m_song;
+    const QList<SlideRef> prevSelected = m_selected;
+    m_song = std::move(candidate);
+    m_selected = nextSelection;
+    save();
+    if (m_pending == Pending::SongRefused) {
+        m_song = prevSong;
+        m_selected = prevSelected;
+        setPending(Pending::None);
+        emit changed();
+        return false;
+    }
+    emit lyricsReset();
+    return true;
+}
+
+void SongEditor::selectSlide(const QString &key, bool extend)
+{
+    const std::optional<SlideRef> slide = parseSlideKey(key);
+    if (!slide)
         return;
     if (!extend)
-        m_selected = {slide};
-    else if (!m_selected.removeOne(slide))
-        m_selected << slide;
+        m_selected = {*slide};
+    else if (!m_selected.removeOne(*slide))
+        m_selected << *slide;
     emit selectionChanged();
+}
+
+QString SongEditor::addSlide(const QString &groupId, int afterIndex)
+{
+    if (!loaded())
+        return {};
+    QUuid gid;
+    if (!groupId.isEmpty()) {
+        gid = QUuid::fromString(groupId);
+        if (gid.isNull() || !m_song.group(gid))
+            return {};
+    } else if (const std::optional<SlideRef> active = parseSlideKey(activeSlideKey())) {
+        gid = active->group;
+    } else if (const QList<QUuid> order = m_song.playOrder(m_arrangement); !order.isEmpty()) {
+        gid = order.last();
+    } else if (!m_song.groups.isEmpty()) {
+        gid = m_song.groups.last().id;
+    } else {
+        const QString created = addGroup(QStringLiteral("Verse 1"));
+        return created.isEmpty() ? QString() : created + QStringLiteral("/0");
+    }
+    Song candidate = m_song;
+    Group *g = candidate.group(gid);
+    if (!g)
+        return {};
+    g->fitSlideOverrides();
+    const int insertAt = afterIndex >= 0 && afterIndex < g->slides.size() ? afterIndex + 1 : int(g->slides.size());
+    g->slides.insert(insertAt, QString());
+    g->slideOverrides.insert(insertAt, QJsonObject());
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{gid, insertAt}}))
+        return {};
+    return slideKey(gid, insertAt);
+}
+
+QString SongEditor::addGroup(const QString &label, const QString &color)
+{
+    if (!loaded())
+        return {};
+    const QString trimmed = label.trimmed().isEmpty() ? QStringLiteral("Verse") : label.trimmed();
+    Song candidate = m_song;
+    Group g;
+    g.id = QUuid::createUuid();
+    g.label = trimmed;
+    g.color = color.isEmpty() ? defaultGroupColor(trimmed) : color;
+    g.slides = {QString()};
+    g.slideOverrides = {QJsonObject()};
+    candidate.groups << g;
+    // Match Song::playOrder(m_arrangement): append to the effective arrangement when arrangements exist.
+    auto findArrangement = [&](const QUuid &id) -> Arrangement * {
+        for (Arrangement &a : candidate.arrangements) {
+            if (a.id == id)
+                return &a;
+        }
+        return nullptr;
+    };
+    Arrangement *effective = findArrangement(m_arrangement);
+    if (!effective)
+        effective = findArrangement(candidate.defaultArrangement);
+    if (!effective && !candidate.arrangements.isEmpty())
+        effective = &candidate.arrangements.first();
+    if (effective)
+        effective->sequence << g.id;
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{g.id, 0}}))
+        return {};
+    return idText(g.id);
+}
+
+QString SongEditor::duplicateSlide(const QString &key)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return {};
+    Song candidate = m_song;
+    Group *g = candidate.group(ref->group);
+    g->fitSlideOverrides();
+    const int insertAt = ref->index + 1;
+    const QString slideCopy = g->slides[ref->index];
+    // Copy only what shows (#124) so an oversized stored override is never duplicated.
+    const QJsonObject overrideCopy = slideOverrideAsShown(g->slideOverrides[ref->index]);
+    g->slides.insert(insertAt, slideCopy);
+    g->slideOverrides.insert(insertAt, overrideCopy);
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref->group, insertAt}}))
+        return {};
+    return slideKey(ref->group, insertAt);
+}
+
+bool SongEditor::removeSlide(const QString &key)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return false;
+    Song candidate = m_song;
+    Group *g = candidate.group(ref->group);
+    g->fitSlideOverrides();
+    g->slides.removeAt(ref->index);
+    g->slideOverrides.removeAt(ref->index);
+    QList<SlideRef> nextSelected;
+    if (g->slides.isEmpty()) {
+        candidate.removeGroup(ref->group);
+    } else {
+        const int next = std::min(ref->index, int(g->slides.size()) - 1);
+        nextSelected = {SlideRef{ref->group, next}};
+    }
+    return commitSlideMutation(std::move(candidate), nextSelected);
+}
+
+bool SongEditor::moveSlide(const QString &key, const QString &targetGroupId, int targetIndex)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    const QUuid targetUid = QUuid::fromString(targetGroupId);
+    if (!loaded() || !ref || targetUid.isNull())
+        return false;
+    Song candidate = m_song;
+    Group *src = candidate.group(ref->group);
+    Group *dst = candidate.group(targetUid);
+    if (!src || !dst)
+        return false;
+    src->fitSlideOverrides();
+    QList<SlideRef> nextSelected;
+    if (src == dst) {
+        const int dstIdx = std::clamp(targetIndex, 0, int(src->slides.size()) - 1);
+        if (dstIdx == ref->index)
+            return true;
+        src->slides.move(ref->index, dstIdx);
+        src->slideOverrides.move(ref->index, dstIdx);
+        nextSelected = {SlideRef{src->id, dstIdx}};
+    } else {
+        dst->fitSlideOverrides();
+        const QString text = src->slides.takeAt(ref->index);
+        const QJsonObject ov = src->slideOverrides.takeAt(ref->index);
+        const int dstIdx = std::clamp(targetIndex, 0, int(dst->slides.size()));
+        dst->slides.insert(dstIdx, text);
+        dst->slideOverrides.insert(dstIdx, ov);
+        if (src->slides.isEmpty())
+            candidate.removeGroup(ref->group);
+        nextSelected = {SlideRef{targetUid, dstIdx}};
+    }
+    return commitSlideMutation(std::move(candidate), nextSelected);
+}
+
+bool SongEditor::setSlideText(const QString &key, const QString &text)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return false;
+    QString normalized = text;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const Group *current = m_song.group(ref->group);
+    if (current->slides[ref->index] == normalized)
+        return true;
+    Song candidate = m_song;
+    Group *g = candidate.group(ref->group);
+    g->fitSlideOverrides();
+    g->slides[ref->index] = normalized;
+    return commitSlideMutation(std::move(candidate), m_selected);
 }
 
 void SongEditor::clearSelection()
