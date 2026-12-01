@@ -49,30 +49,23 @@ ListView {
     }
 
     // An item the operator picks comes into view: its header, or the live slide when it's the
-    // live item. A pick always counts, even of the item already selected. A pick elsewhere
-    // holds the view there as a scroll does, so the next Next doesn't pull it back.
+    // live item. A pick always counts, even of the item already selected.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
-            if (index >= 0 && index === list.liveItem) {
+            if (index >= 0 && index === list.liveItem)
                 list.reveal(list.liveItem, list.liveSlide)
-            } else if (index >= 0) {
+            else if (index >= 0)
                 list.reveal(index, -1)
-                list.scrolledAt = Date.now()
-            }
         }
     }
 
-    // What goes live comes into view, unless the operator scrolled within `scrollHold` ms:
-    // they're looking ahead, and the view mustn't snatch the list from under them.
-    property int scrollHold: 4000
-    property double scrolledAt: 0
-    onMovementStarted: scrolledAt = Date.now()
-    onMovementEnded: scrolledAt = Date.now()
+    // Every live change brings the live slide into view, however the operator scrolled or
+    // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
     function scrollToLive() {
-        if (liveItem < 0 || moving || Date.now() - scrolledAt < scrollHold)
+        if (liveItem < 0)
             return
         reveal(liveItem, liveSlide)
     }

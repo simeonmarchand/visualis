@@ -141,24 +141,27 @@ private slots:
         QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
     }
 
-    // What goes live comes into view, but not while the operator has just scrolled away.
-    void theViewFollowsTheLiveSlideUnlessScrolledRecently()
+    // Every live change brings the live slide into view straight away, also right after the
+    // operator scrolled or while a flick is still running (#184).
+    void theViewFollowsTheLiveSlideRightAfterAScroll()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        QVERIFY(m_services->goLive(11, 5));
-        QTRY_VERIFY(inView(grid, item(window, "serviceTile11_5")));
-
-        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, 1500)));
-        QTRY_VERIFY(!grid->property("moving").toBool());
-        const qreal scrolled = grid->property("contentY").toReal();
         QVERIFY(m_services->goLive(0, 0));
-        QTest::qWait(100);
-        QCOMPARE(grid->property("contentY").toReal(), scrolled);   // left where the operator put it
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
 
-        grid->setProperty("scrollHold", 0);
+        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, -3000)));
+        QTRY_VERIFY(!grid->property("moving").toBool());
+        QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QVERIFY(m_services->goLive(0, 1));
-        QTRY_VERIFY(inView(grid, item(window, "serviceTile0_1")));
+        QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
+
+        // A flick still running stops where the live slide is.
+        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, -3000)));
+        QTRY_VERIFY(grid->property("moving").toBool());
+        QVERIFY(m_services->goLive(0, 2));
+        QTRY_VERIFY(!grid->property("moving").toBool());
+        QVERIFY(shownIn(grid, "serviceTile0_2"));
     }
 
     // Rows are recycled: a long service makes a screenful of tiles, not one per slide, also
@@ -255,8 +258,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 4);
     }
 
-    // A pick holds the view on what was picked: Next right after doesn't pull it back.
-    void aPickHoldsTheViewAgainstNext()
+    // A pick brings the picked item into view, and the next slide change goes back to live (#184).
+    void aPickThenNextScrollsToTheLiveSlide()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
@@ -264,10 +267,10 @@ private slots:
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
         m_services->select(7);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
+        QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
-        QTest::qWait(100);
-        QVERIFY(inView(grid, item(window, "gridHeader7")));
+        QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.
@@ -616,6 +619,13 @@ private:
             return false;
         const QRectF r = item->mapRectToItem(list, QRectF(0, 0, item->width(), item->height()));
         return r.top() >= 0 && r.bottom() <= list->height();
+    }
+
+    // Whether the list has a row or tile named `name` on show: a recycled one may not exist.
+    static bool shownIn(QQuickItem *list, const QString &name)
+    {
+        QQuickItem *found = findItem(list, name);
+        return found && inView(list, found);
     }
 
     // How many of item `itemIndex`'s tiles are on show (a recycled row's are hidden).
