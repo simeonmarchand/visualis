@@ -444,17 +444,22 @@ private:
         qFatal("no imported asset %s", qPrintable(title));
     }
 
-    // The Media tab's tile for asset `id`, after showing the tab.
+    // The Media tab's tile for asset `id`, after showing the tab; fails when there's none
+    // within 2 s (the grid's delegates can come a frame after the tab shows).
     static QQuickItem *mediaTile(QQuickWindow *window, const QString &id)
     {
         click(window, item(window, "mediaTab"));
-        for (int i = 0;; ++i) {
-            QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
-            if (!tile)
-                qFatal("no media tile for %s", qPrintable(id));
-            if (tile->property("modelData").toMap().value("id").toString() == id)
-                return tile;
+        for (int waited = 0; waited < 2000; waited += 20) {
+            for (int i = 0;; ++i) {
+                QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
+                if (!tile)
+                    break;
+                if (tile->property("modelData").toMap().value("id").toString() == id)
+                    return tile;
+            }
+            QTest::qWait(20);
         }
+        qFatal("no media tile for %s", qPrintable(id));
     }
 
     // Whether the service list shows a row named `name` now.
