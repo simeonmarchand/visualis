@@ -164,6 +164,54 @@ private slots:
         QVERIFY(shownIn(grid, "serviceTile0_2"));
     }
 
+    // A trackpad scroll to the bottom and back to the top stops at each end: no gap opens above
+    // the first row or below the last (#184).
+    void scrollingStopsAtTheEnds()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const int last = grid->property("count").toInt() - 1;
+        const qreal end = grid->height() - grid->property("bottomMargin").toReal();
+        qreal worst = 0;
+        const auto measure = [&] {
+            if (QQuickItem *first = row(grid, 0))
+                worst = std::max(worst, first->mapToItem(grid, QPointF()).y());
+            if (QQuickItem *lastRow = row(grid, last))
+                worst = std::max(worst, end - lastRow->mapToItem(grid, QPointF(0, lastRow->height())).y());
+        };
+        trackpadScroll(window, grid, -80, 20, measure);
+        QTRY_VERIFY(grid->property("atYEnd").toBool());
+        trackpadScroll(window, grid, 80, 20, measure);
+        QTRY_VERIFY(grid->property("atYBeginning").toBool());
+        QVERIFY2(worst < 0.5, qPrintable(QStringLiteral("a %1 px gap past an end").arg(worst)));
+    }
+
+    // Rows keep their height as they're recycled down the list and back up (#184).
+    void rowsKeepTheirHeightWhileScrolling()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const int rows = grid->property("count").toInt();
+        QHash<int, qreal> heights;
+        QStringList changed;
+        const auto measure = [&] {
+            for (int i = 0; i < rows; ++i) {
+                QQuickItem *r = row(grid, i);
+                if (!r)
+                    continue;
+                if (heights.contains(i) && heights[i] != r->height())
+                    changed << QStringLiteral("row %1: %2 -> %3").arg(i).arg(heights[i]).arg(r->height());
+                heights[i] = r->height();
+            }
+        };
+        trackpadScroll(window, grid, -80, 20, measure);
+        QTRY_VERIFY(grid->property("atYEnd").toBool());
+        trackpadScroll(window, grid, 80, 20, measure);
+        QTRY_VERIFY(grid->property("atYBeginning").toBool());
+        QCOMPARE(heights.size(), rows);
+        QVERIFY2(changed.isEmpty(), qPrintable(changed.join(", ")));
+    }
+
     // Rows are recycled: a long service makes a screenful of tiles, not one per slide, also
     // once scrolled to its end.
     void fiveHundredSlidesMakeFewTiles()
@@ -619,6 +667,38 @@ private:
             return false;
         const QRectF r = item->mapRectToItem(list, QRectF(0, 0, item->width(), item->height()));
         return r.top() >= 0 && r.bottom() <= list->height();
+    }
+
+    // The list's row `index` while it's made, else nullptr.
+    static QQuickItem *row(QQuickItem *list, int index)
+    {
+        QQuickItem *found = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index));
+        return found;
+    }
+
+    // `gestures` trackpad swipes over the list, `dy` px a step (negative scrolls down), as macOS
+    // sends them: begin, updates, end, then momentum. `afterEach` runs after every event.
+    static void trackpadScroll(QQuickWindow *window, QQuickItem *list, int dy, int gestures,
+                               const std::function<void()> &afterEach)
+    {
+        const QPointF at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2));
+        const auto send = [&](int step, Qt::ScrollPhase phase) {
+            QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, step), QPoint(0, step * 3), Qt::NoButton,
+                              Qt::NoModifier, phase, false,
+                              phase == Qt::ScrollMomentum ? Qt::MouseEventSynthesizedBySystem : Qt::MouseEventNotSynthesized);
+            QGuiApplication::sendEvent(window, &event);
+            QTest::qWait(16);
+            afterEach();
+        };
+        for (int g = 0; g < gestures; ++g) {
+            send(0, Qt::ScrollBegin);
+            for (int i = 0; i < 10; ++i)
+                send(dy, Qt::ScrollUpdate);
+            send(0, Qt::ScrollEnd);
+            for (int i = 0; i < 10; ++i)
+                send(dy * 3 / 4, Qt::ScrollMomentum);
+        }
     }
 
     // Whether the list has a row or tile named `name` on show: a recycled one may not exist.

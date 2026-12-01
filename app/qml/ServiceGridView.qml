@@ -70,6 +70,22 @@ ListView {
         reveal(liveItem, liveSlide)
     }
 
+    // ListView guesses where its ends are from the rows it has made so far. Headers are far
+    // shorter than slide rows, so the guess is hundreds of px off until the end row is made.
+    // A trackpad swipe keeps the ends it saw when it began, so it ran past the real top or
+    // bottom and then sprang back (#184). Hold the content to the ends as they are now.
+    onContentYChanged: stopAtEnds()
+    onOriginYChanged: stopAtEnds()
+    onContentHeightChanged: stopAtEnds()
+    function stopAtEnds() {
+        const top = originY - topMargin
+        const bottom = Math.max(top, originY + contentHeight + bottomMargin - height)
+        if (contentY < top)
+            contentY = top
+        else if (contentY > bottom)
+            contentY = bottom
+    }
+
     function tileClicked(itemIndex: int, slide: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
         if (itemIndex === liveItem)
