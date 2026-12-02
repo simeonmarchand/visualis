@@ -1,0 +1,181 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import Visualis.Ui
+
+// The slide editor (#177-#181) for any SlideSession: songs now, Phase 4's scripture passages
+// next. Three panes:
+// Left: grouped 16:9 slide strip + pinned Objects panel (SlideStrip).
+// Center: interactive WYSIWYG 16:9 canvas with 8-handle drag, magnetic center snap, inline
+//         text editing, and status bar (SlideCanvas).
+// Right: context-aware tabbed inspector ([<document> | Slide] or [Box | Text]) + Show footer
+//        (SlideInspector). The document tab is `documentPanel`, which the adapter supplies
+//        (EditView's SongDocumentPanel).
+FocusScope {
+    id: shell
+
+    required property SlideSession session
+    property real aspect: 16 / 9
+    property bool objectSelected: false
+    property string problems
+    property slideContent emptyContent
+    property Component documentPanel
+    property string documentTabTitle: "Document"
+    property string _trackedDocumentId: session.documentId
+
+    signal showRequested()
+
+    readonly property bool dialogOpen: backgroundPicker.visible || inspectorPane.dialogOpen
+
+    readonly property int activeSlideIndex: {
+        const slides = shell.session.previewSlides
+        if (slides.length === 0)
+            return -1
+        const key = shell.session.activeSlideKey
+        if (key !== "") {
+            for (let i = 0; i < slides.length; ++i) {
+                if (slides[i].key === key)
+                    return i
+            }
+        }
+        return 0
+    }
+
+    readonly property var activeSlide: activeSlideIndex >= 0 ? shell.session.previewSlides[activeSlideIndex] : null
+
+    // Applies what's typed in but not yet applied: the canvas's inline text, the inspector's
+    // fields (the document panel's too), then saves.
+    function commitPending() {
+        stageCanvas.commitInlineEdit()
+        inspectorPane.applyPendingFields()
+        shell.session.flush()
+    }
+
+    function applyPendingFields() {
+        inspectorPane.applyPendingFields()
+    }
+
+    // For the document panel's background pickers too.
+    function pickBackground(currentId: string, onChosen: var) {
+        backgroundPicker.pick(currentId, onChosen)
+    }
+
+    Connections {
+        target: shell.session
+        function onLeavingDocument() {
+            stageCanvas.commitInlineEdit()
+            inspectorPane.applyPendingFields()
+        }
+        function onChanged() {
+            if (shell.session.documentId !== shell._trackedDocumentId) {
+                stageCanvas.commitInlineEdit()
+                shell._trackedDocumentId = shell.session.documentId
+                shell.objectSelected = false
+            }
+        }
+        function onSelectionChanged() {
+            if (shell.session.selectedKeys.length === 0)
+                shell.objectSelected = false
+        }
+    }
+
+    BackgroundPicker {
+        id: backgroundPicker
+        objectName: "slideEditorBackgroundPicker"
+    }
+
+    SplitView {
+        id: workspaceSplit
+        anchors.fill: parent
+        focus: true
+        orientation: Qt.Horizontal
+
+        handle: VSplitHandle {
+            splitOrientation: Qt.Horizontal
+        }
+
+        // Pane 1: grouped slide strip + bottom Objects panel.
+        SlideStrip {
+            id: slideStrip
+            SplitView.preferredWidth: 224
+            SplitView.minimumWidth: 190
+            SplitView.maximumWidth: 320
+            session: shell.session
+            aspect: shell.aspect
+            activeSlideText: shell.activeSlide ? shell.activeSlide.text : ""
+            objectSelected: shell.objectSelected
+            onBeforeMutate: {
+                stageCanvas.commitInlineEdit()
+                inspectorPane.applyPendingFields()
+            }
+            onRegionPicked: id => {
+                if (shell.session.activeSlideKey === "")
+                    return
+                stageCanvas.commitInlineEdit()
+                if (shell.session.selectedKeys.length === 0) {
+                    inspectorPane.applyPendingFields()
+                    shell.session.selectSlide(shell.session.activeSlideKey, false)
+                }
+                shell.session.regionId = id
+                shell.objectSelected = true
+                stageCanvas.forceActiveFocus()
+            }
+            onRegionCleared: {
+                stageCanvas.commitInlineEdit()
+                shell.objectSelected = false
+            }
+        }
+
+        // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
+        SlideCanvas {
+            id: stageCanvas
+            focus: true
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 380
+            session: shell.session
+            aspect: shell.aspect
+            activeSlide: shell.activeSlide
+            activeSlideIndex: shell.activeSlideIndex
+            objectSelected: shell.objectSelected
+            problems: shell.problems
+            emptyContent: shell.emptyContent
+            onBeforeMutate: inspectorPane.applyPendingFields()
+            onObjectPicked: regionId => {
+                shell.session.regionId = regionId
+                shell.objectSelected = true
+            }
+            onObjectCleared: shell.objectSelected = false
+            onSelectionCleared: {
+                inspectorPane.applyPendingFields()
+                shell.session.clearSelection()
+                shell.objectSelected = false
+            }
+            onFocusCanvasRequested: stageCanvas.forceActiveFocus()
+        }
+
+        // Pane 3: context-aware tabbed right inspector + pinned Show footer.
+        SlideInspector {
+            id: inspectorPane
+            SplitView.preferredWidth: 340
+            SplitView.minimumWidth: 300
+            SplitView.maximumWidth: 440
+            session: shell.session
+            aspect: shell.aspect
+            objectSelected: shell.objectSelected
+            documentPanel: shell.documentPanel
+            documentTabTitle: shell.documentTabTitle
+            onBeforeMutate: {
+                stageCanvas.commitInlineEdit()
+                inspectorPane.applyPendingFields()
+            }
+            onBackgroundPickRequested: (currentId, onChosen) => backgroundPicker.pick(currentId, onChosen)
+            onDoneRequested: {
+                stageCanvas.commitInlineEdit()
+                inspectorPane.applyPendingFields()
+                shell.session.clearSelection()
+                shell.objectSelected = false
+            }
+            onShowRequested: shell.showRequested()
+        }
+    }
+}

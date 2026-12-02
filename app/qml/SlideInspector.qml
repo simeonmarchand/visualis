@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode's context-aware Right Inspector (#179):
-// - No text object selected -> [ Song | Slide ] tabs
+// The slide editor's context-aware Right Inspector (#179, #181):
+// - No text object selected -> [ <document> | Slide ] tabs; the document tab shows the
+//   `documentPanel` the editor supplies (Song for songs)
 // - Text object selected    -> [ Box  | Text  ] tabs
 // Plus a pinned bottom footer with quick return to Show mode.
 Rectangle {
@@ -13,17 +14,21 @@ Rectangle {
     objectName: "editInspector"
     color: Theme.bgPanel
 
-    required property SongEditor session
+    required property SlideSession session
     property real aspect: 16 / 9
+    // The first tab when no object is selected: what the document has beyond its slides.
+    // Its item may have applyPendingFields(), called with the inspector's own.
+    property Component documentPanel
+    property string documentTabTitle: "Document"
+    readonly property var _documentItem: documentLoader.item   // duck-typed: applyPendingFields()
     property bool objectSelected: false
 
     // Dialog open state propagated to EditView/Main.
     readonly property bool dialogOpen: slideTextPanel.dialogOpen || objectTextPanel.dialogOpen || boxStylePanel.dialogOpen
 
     // Active tab inside each context.
-    property string contextATab: "song"   // "song" | "slide"
+    property string contextATab: "document"   // "document" | "slide"
     property string contextBTab: "text"   // "box"  | "text"
-    property bool groupsExpanded: true
     property bool outlineExpanded: false
     property bool shadowExpanded: false
     property bool fillExpanded: false
@@ -38,20 +43,17 @@ Rectangle {
 
     signal beforeMutate()
     signal backgroundPickRequested(string currentId, var onChosen)
-    signal groupColorPickRequested(string groupId, color currentColor)
-    signal deleteSongRequested()
     signal doneRequested()
-    signal themeRequested()
     signal showRequested()
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
-    // selection returns to the Song tab cleanly.
+    // selection returns to the document tab cleanly.
     Connections {
         target: inspector.session
         function onSelectionChanged() {
             const n = inspector.session.selectedKeys.length
             if (n === 0)
-                inspector.contextATab = "song"
+                inspector.contextATab = "document"
             else if (inspector._prevSelectedCount === 0 && !inspector.objectSelected)
                 inspector.contextATab = "slide"
             inspector._prevSelectedCount = n
@@ -64,7 +66,7 @@ Rectangle {
         function onChanged() {
             const n = inspector.session.selectedKeys.length
             if (n === 0 && inspector.contextATab === "slide")
-                inspector.contextATab = "song"
+                inspector.contextATab = "document"
             inspector._prevSelectedCount = n
             if (!notesField.activeFocus)
                 inspector.syncNotesField()
@@ -92,34 +94,12 @@ Rectangle {
         inspector.session.setSlideNotes(notesField.text)
     }
 
-    // Reads every pending Song-tab & Slide Notes text field before any save/rename/navigation.
+    // Reads every pending document-tab & Slide Notes text field before any save/rename/navigation.
     function applyPendingFields() {
         commitSlideNotes()
-        const t = titleField.text, c = ccli.text, a = authors.text, r = copyright.text
-        const groups = []
-        for (let i = 0; i < groupList.count; ++i) {
-            const row = groupList.itemAtIndex(i) as GroupRow
-            if (row && row.labelField.text !== row.modelData.label)
-                groups.push({ id: row.modelData.id, label: row.labelField.text })
-        }
-        const arrangement = arrangementChoice.currentIndex >= 0 && arrangementName.text !== arrangementName.saved
-            ? { id: inspector.session.arrangementId, name: arrangementName.text } : null
-        for (const g of groups)
-            inspector.session.renameGroup(g.id, g.label)
-        if (arrangement)
-            inspector.session.renameArrangement(arrangement.id, arrangement.name)
-        inspector.session.setTitle(t)
-        inspector.session.setCredits(c, a, r)
-    }
-
-    function applyCredits() {
-        inspector.session.setCredits(ccli.text, authors.text, copyright.text)
-    }
-
-    component GroupRow: RowLayout {
-        required property var modelData
-        required property int index
-        property TextField labelField
+        const item = inspector._documentItem
+        if (item && typeof item.applyPendingFields === "function")
+            item.applyPendingFields()
     }
 
     component SectionLabel: Label {
@@ -141,7 +121,7 @@ Rectangle {
         anchors.leftMargin: 1
         spacing: 0
 
-        // Context-aware top tab bar: [ Song | Slide ] or [ Box | Text ].
+        // Context-aware top tab bar: [ <document> | Slide ] or [ Box | Text ].
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 42
@@ -159,15 +139,15 @@ Rectangle {
                 segmentFocusPolicy: Qt.NoFocus
                 model: inspector.objectSelected
                     ? [{ text: "Box", value: "box" }, { text: "Text", value: "text" }]
-                    : [{ text: "Song", value: "song" }, { text: "Slide", value: "slide" }]
+                    : [{ text: inspector.documentTabTitle, value: "document" }, { text: "Slide", value: "slide" }]
                 currentIndex: inspector.objectSelected
                     ? (inspector.contextBTab === "box" ? 0 : 1)
-                    : (inspector.contextATab === "song" ? 0 : 1)
+                    : (inspector.contextATab === "document" ? 0 : 1)
                 onActivated: idx => {
                     if (inspector.objectSelected) {
                         inspector.contextBTab = idx === 0 ? "box" : "text"
                     } else if (idx === 0) {
-                        inspector.contextATab = "song"
+                        inspector.contextATab = "document"
                     } else {
                         inspector.beforeMutate()
                         if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "")
@@ -192,319 +172,20 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // Context A1: Song tab (Appearance, Credits, collapsible Groups & Arrangements, Delete).
+            // Context A1: the document tab (EditView's is the Song tab).
             ScrollView {
-                objectName: "songInspectorTab"
+                objectName: inspector.documentTabTitle.toLowerCase() + "InspectorTab"   // songInspectorTab
                 anchors.fill: parent
                 anchors.margins: Theme.md
-                visible: !inspector.objectSelected && inspector.contextATab === "song"
+                visible: !inspector.objectSelected && inspector.contextATab === "document"
                 contentWidth: availableWidth
                 clip: true
                 ScrollBar.vertical: VScrollBar {}
 
-                ColumnLayout {
+                Loader {
+                    id: documentLoader
                     width: parent.width
-                    spacing: Theme.sm
-
-                    SectionLabel { text: "Appearance" }
-
-                    VInspectorRow {
-                        Layout.fillWidth: true
-                        label: "Template"
-                        labelWidth: 74
-                        showReset: false
-
-                        ComboBox {
-                            id: templateChoice
-                            objectName: "songTemplate"
-                            Layout.fillWidth: true
-                            model: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
-                            textRole: "name"
-                            valueRole: "id"
-                            currentIndex: indexOfValue(inspector.session.templateId)
-                            function resync() { currentIndex = Qt.binding(() => indexOfValue(inspector.session.templateId)) }
-                            onModelChanged: Qt.callLater(resync)
-                            displayText: currentIndex < 0 ? "Missing (built-in shows)" : currentText
-                            onActivated: inspector.session.templateId = currentValue
-                        }
-
-                        VIconButton {
-                            objectName: "openThemeFromEdit"
-                            iconName: "palette"
-                            compact: true
-                            focusPolicy: Qt.NoFocus
-                            tooltipText: "Edit templates in Theme mode"
-                            onClicked: inspector.themeRequested()
-                        }
-                    }
-
-                    VInspectorRow {
-                        Layout.fillWidth: true
-                        label: "Background"
-                        labelWidth: 74
-                        showReset: false
-
-                        VButton {
-                            objectName: "songBackground"
-                            Layout.fillWidth: true
-                            text: inspector.session.backgroundId !== "" ? "Background set ✓" : "Choose background…"
-                            iconName: "image"
-                            compact: true
-                            onClicked: inspector.backgroundPickRequested(
-                                inspector.session.backgroundId,
-                                id => inspector.session.backgroundId = id)
-                        }
-                    }
-
-                    VInspectorRow {
-                        Layout.fillWidth: true
-                        label: "Size"
-                        labelWidth: 74
-                        showReset: false
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: inspector.refWidth + " × " + inspector.refHeight
-                            font: Theme.fontMonoCaption
-                            color: Theme.textSecondary
-                        }
-                    }
-
-                    VInspectorRow {
-                        Layout.fillWidth: true
-                        label: "Transition"
-                        labelWidth: 74
-                        showReset: false
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: inspector.session.templateTransitionText
-                            font: Theme.fontCaption
-                            color: Theme.textSecondary
-                        }
-                    }
-
-                    SectionLabel { text: "Credits"; Layout.topMargin: Theme.sm }
-
-                    TextField {
-                        id: titleField
-                        objectName: "songTitle"
-                        Layout.fillWidth: true
-                        font: Theme.fontTitle
-                        placeholderText: "Title"
-                        text: inspector.session.title
-                        onEditingFinished: inspector.session.setTitle(text)
-                    }
-
-                    TextField {
-                        id: authors
-                        objectName: "songAuthors"
-                        Layout.fillWidth: true
-                        placeholderText: "Authors"
-                        text: inspector.session.authors
-                        onEditingFinished: inspector.applyCredits()
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.xs + 2
-                        TextField {
-                            id: ccli
-                            Layout.preferredWidth: 112
-                            placeholderText: "CCLI #"
-                            text: inspector.session.ccliNumber
-                            onEditingFinished: inspector.applyCredits()
-                        }
-                        TextField {
-                            id: copyright
-                            Layout.fillWidth: true
-                            placeholderText: "Copyright"
-                            text: inspector.session.copyright
-                            onEditingFinished: inspector.applyCredits()
-                        }
-                    }
-
-                    // Collapsible Groups & Arrangements section (expanded by default).
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.topMargin: Theme.sm
-                        implicitHeight: 28
-                        radius: Theme.radiusSm
-                        color: grpHdrHover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.sm
-                            anchors.rightMargin: Theme.sm
-                            spacing: Theme.xs
-
-                            VIcon {
-                                name: inspector.groupsExpanded ? "chevron-down" : "chevron-right"
-                                size: 12
-                                color: Theme.textSecondary
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: "Groups & Arrangements"
-                                font: Theme.fontBodyMedium
-                                color: Theme.textPrimary
-                            }
-                            Label {
-                                text: String(inspector.session.groups.length)
-                                font: Theme.fontMonoCaption
-                                color: Theme.textTertiary
-                            }
-                        }
-
-                        HoverHandler { id: grpHdrHover }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: inspector.groupsExpanded = !inspector.groupsExpanded
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: inspector.groupsExpanded
-                        spacing: Theme.sm
-
-                        ListView {
-                            id: groupList
-                            objectName: "groupList"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(contentHeight, 28)
-                            interactive: false
-                            clip: true
-                            model: inspector.session.groups
-                            spacing: Theme.xs
-                            delegate: GroupRow {
-                                id: groupRow
-                                width: ListView.view.width
-                                labelField: groupLabelField
-                                spacing: Theme.xs
-                                VColorSwatch {
-                                    color: groupRow.modelData.color !== "" ? groupRow.modelData.color : Theme.groupMisc
-                                    tooltipText: "Group color"
-                                    onClicked: inspector.groupColorPickRequested(groupRow.modelData.id, color)
-                                }
-                                TextField {
-                                    id: groupLabelField
-                                    objectName: "groupLabel" + groupRow.index
-                                    Layout.fillWidth: true
-                                    text: groupRow.modelData.label
-                                    onEditingFinished: inspector.session.renameGroup(groupRow.modelData.id, text)
-                                }
-                                Label {
-                                    text: groupRow.modelData.slideCount + (groupRow.modelData.arranged ? "" : " · off")
-                                    color: groupRow.modelData.arranged ? Theme.textSecondary : Theme.cued
-                                    font: Theme.fontCaption
-                                }
-                                VIconButton {
-                                    iconName: "image"
-                                    compact: true
-                                    active: groupRow.modelData.backgroundId !== ""
-                                    tooltipText: groupRow.modelData.backgroundId !== "" ? "Background (set)" : "Background…"
-                                    onClicked: {
-                                        const groupId = groupRow.modelData.id
-                                        inspector.backgroundPickRequested(
-                                            groupRow.modelData.backgroundId,
-                                            id => inspector.session.setGroupBackground(groupId, id))
-                                    }
-                                }
-                                VIconButton {
-                                    iconName: "x"
-                                    compact: true
-                                    tooltipText: "Remove the group"
-                                    onClicked: inspector.session.removeGroup(groupRow.modelData.id)
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.xs
-                            ComboBox {
-                                id: arrangementChoice
-                                objectName: "arrangementChoice"
-                                Layout.fillWidth: true
-                                model: inspector.session.arrangements
-                                textRole: "name"
-                                valueRole: "id"
-                                displayText: currentIndex < 0 ? "Groups in order" : currentText + (inspector.session.arrangements[currentIndex].isDefault ? " (default)" : "")
-                                currentIndex: indexOfValue(inspector.session.arrangementId)
-                                onActivated: inspector.session.arrangementId = currentValue
-                            }
-                            VButton { text: "New"; compact: true; onClicked: inspector.session.addArrangement("Arrangement " + (inspector.session.arrangements.length + 1)) }
-                            VButton {
-                                text: "Default"
-                                compact: true
-                                enabled: arrangementChoice.currentIndex >= 0 && !inspector.session.arrangements[arrangementChoice.currentIndex].isDefault
-                                onClicked: inspector.session.makeDefaultArrangement(inspector.session.arrangementId)
-                            }
-                            VButton { text: "Del"; compact: true; enabled: arrangementChoice.currentIndex >= 0; onClicked: inspector.session.removeArrangement(inspector.session.arrangementId) }
-                        }
-
-                        TextField {
-                            id: arrangementName
-                            objectName: "arrangementName"
-                            Layout.fillWidth: true
-                            readonly property string saved: arrangementChoice.currentIndex >= 0 ? inspector.session.arrangements[arrangementChoice.currentIndex].name : ""
-                            visible: arrangementChoice.currentIndex >= 0
-                            placeholderText: "Arrangement name"
-                            text: saved
-                            onEditingFinished: inspector.session.renameArrangement(inspector.session.arrangementId, text)
-                        }
-
-                        ListView {
-                            objectName: "sequenceList"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(contentHeight, 28)
-                            interactive: false
-                            clip: true
-                            model: inspector.session.sequence
-                            spacing: Theme.xs
-                            delegate: Rectangle {
-                                id: step
-                                required property var modelData
-                                required property int index
-                                width: ListView.view.width
-                                height: 28
-                                radius: Theme.radiusSm
-                                color: step.modelData.color !== "" ? step.modelData.color : Theme.groupMisc
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: Theme.sm
-                                    Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.textOnAccent; font: Theme.fontBodyMedium; elide: Text.ElideRight }
-                                    VIconButton { iconName: "chevron-up"; compact: true; tooltipText: "Earlier"; enabled: step.index > 0; onClicked: inspector.session.moveStep(step.index, -1) }
-                                    VIconButton { iconName: "chevron-down"; compact: true; tooltipText: "Later"; enabled: step.index < inspector.session.sequence.length - 1; onClicked: inspector.session.moveStep(step.index, 1) }
-                                    VIconButton { iconName: "x"; compact: true; tooltipText: "Remove from the order"; onClicked: inspector.session.removeStep(step.index) }
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.xs
-                            ComboBox {
-                                id: addChoice
-                                Layout.fillWidth: true
-                                model: inspector.session.groups
-                                textRole: "label"
-                                valueRole: "id"
-                            }
-                            VButton { text: "Add"; compact: true; enabled: addChoice.currentIndex >= 0; onClicked: inspector.session.addStep(addChoice.currentValue) }
-                        }
-                    }
-
-                    VButton {
-                        Layout.topMargin: Theme.md
-                        text: "Delete song…"
-                        variant: "ghost"
-                        iconName: "trash"
-                        compact: true
-                        onClicked: inspector.deleteSongRequested()
-                    }
+                    sourceComponent: inspector.documentPanel
                 }
             }
 

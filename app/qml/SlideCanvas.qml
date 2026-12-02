@@ -18,7 +18,7 @@ FocusScope {
         color: Theme.bgSurfaceHover
     }
 
-    required property SongEditor session
+    required property SlideSession session
     property real aspect: 16 / 9
     property var activeSlide: null
     property int activeSlideIndex: -1

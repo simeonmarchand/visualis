@@ -1,0 +1,133 @@
+#pragma once
+
+#include <QObject>
+#include <QRectF>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+// What the slide editor (SlideEditorShell, #181) edits: a document of slides drawn through a
+// template's text regions, with per-slide style overrides. SongEditor is one; Phase 4's
+// scripture passages will be another. Nothing here is about songs: credits, arrangements and
+// CCLI stay on SongEditor and its SongDocumentPanel.
+class SlideSession : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("SlideSession is an interface: use SongEditor")
+    // Names the open document; it changes when another one opens.
+    Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
+    Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
+    Q_PROPERTY(QString title READ title NOTIFY fieldsReset)
+    // {key, groupId, indexInGroup, text, groupLabel, groupColor, content, overrides, enabled,
+    // backgroundId, hasBackground, notes, hasNotes} per slide, in play order. `key` names the slide.
+    Q_PROPERTY(QVariantList previewSlides READ previewSlides NOTIFY changed)
+    // The slides selected, by key; selectionChanged also follows every `changed`.
+    Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
+    // The slide on the stage: the first selected, else the first in play order ("" for none).
+    Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
+    // {id, name} per region of the document's template.
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
+    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
+    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
+    Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
+    Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
+    // The first selected slide's style in that region, as it shows, with the template JSON's keys.
+    Q_PROPERTY(QVariantMap slideStyle READ slideStyle NOTIFY selectionChanged)
+    // The paths any selected slide overrides, and those whose value differs between them.
+    Q_PROPERTY(QStringList overriddenProperties READ overriddenProperties NOTIFY selectionChanged)
+    Q_PROPERTY(QStringList mixedProperties READ mixedProperties NOTIFY selectionChanged)
+    // The first selected slide's text transition {kind, ms}; overridden by any, mixed between them.
+    Q_PROPERTY(QVariantMap slideTransition READ slideTransition NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideTransitionOverridden READ slideTransitionOverridden NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideTransitionMixed READ slideTransitionMixed NOTIFY selectionChanged)
+    Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
+    // Per-slide metadata (#180).
+    Q_PROPERTY(bool slideEnabled READ slideEnabled NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideEnabledMixed READ slideEnabledMixed NOTIFY selectionChanged)
+    Q_PROPERTY(QString slideBackgroundId READ slideBackgroundId NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideBackgroundMixed READ slideBackgroundMixed NOTIFY selectionChanged)
+    Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
+    Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
+    Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+
+public:
+    using QObject::QObject;
+
+    virtual QString documentId() const = 0;
+    virtual bool loaded() const = 0;
+    virtual QString title() const = 0;
+    virtual QVariantList previewSlides() const = 0;
+    virtual QStringList selectedKeys() const = 0;
+    virtual QString activeSlideKey() const = 0;
+    virtual QVariantList regions() const = 0;
+    virtual double safeAreaX() const = 0;
+    virtual double safeAreaY() const = 0;
+    virtual bool hasCopiedStyle() const = 0;
+    virtual QString regionId() const = 0;
+    virtual void selectRegion(const QString &id) = 0;
+    virtual QVariantMap slideStyle() const = 0;
+    virtual QStringList overriddenProperties() const = 0;
+    virtual QStringList mixedProperties() const = 0;
+    virtual QVariantMap slideTransition() const = 0;
+    virtual bool slideTransitionOverridden() const = 0;
+    virtual bool slideTransitionMixed() const = 0;
+    virtual int maxTransitionMs() const = 0;
+    virtual bool slideEnabled() const = 0;
+    virtual bool slideEnabledMixed() const = 0;
+    virtual QString slideBackgroundId() const = 0;
+    virtual bool slideBackgroundMixed() const = 0;
+    virtual QString slideNotes() const = 0;
+    virtual bool slideNotesMixed() const = 0;
+    virtual int maxSlideNotesLength() const = 0;
+    virtual QStringList warnings() const = 0;
+    virtual QString error() const = 0;
+
+    // Slide CRUD. Keys are the previewSlides keys; "" or false when refused.
+    Q_INVOKABLE virtual QString addSlide(const QString &groupId = {}, int afterIndex = -1) = 0;
+    Q_INVOKABLE virtual QString addGroup(const QString &label, const QString &color = {}) = 0;
+    Q_INVOKABLE virtual QString duplicateSlide(const QString &key) = 0;
+    Q_INVOKABLE virtual bool removeSlide(const QString &key) = 0;
+    Q_INVOKABLE virtual bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex) = 0;
+    Q_INVOKABLE virtual bool setSlideText(const QString &key, const QString &text) = 0;
+    Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
+    Q_INVOKABLE virtual void renameGroup(const QString &id, const QString &label) = 0;
+    Q_INVOKABLE virtual void setGroupColor(const QString &id, const QString &color) = 0;
+
+    // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
+    Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
+                                                   bool snap = true) = 0;
+    Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
+    Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;
+    Q_INVOKABLE virtual void resetSlideFrame() = 0;
+
+    // Style of the selected region on every selected slide.
+    Q_INVOKABLE virtual bool copySlideStyle(const QString &key = {}) = 0;
+    Q_INVOKABLE virtual bool pasteSlideStyle() = 0;
+    Q_INVOKABLE virtual void setSlideTextSize(double maxSize, bool fixed) = 0;
+    Q_INVOKABLE virtual void setSlideFixedScaling(bool fixed) = 0;
+    Q_INVOKABLE virtual void setSlideProperty(const QString &path, const QVariant &value) = 0;
+    Q_INVOKABLE virtual void resetSlideProperty(const QString &path) = 0;
+    Q_INVOKABLE virtual void resetSlides() = 0;
+    Q_INVOKABLE virtual void setSlideTransition(const QVariantMap &change) = 0;
+    Q_INVOKABLE virtual void resetSlideTransition() = 0;
+    Q_INVOKABLE virtual void setSlideEnabled(bool enabled) = 0;
+    Q_INVOKABLE virtual void setSlideBackground(const QString &assetId) = 0;
+    Q_INVOKABLE virtual void setSlideNotes(const QString &notes) = 0;
+
+    // Selects the slide alone, or with `extend` adds it to the selection or takes it out.
+    Q_INVOKABLE virtual void selectSlide(const QString &key, bool extend) = 0;
+    Q_INVOKABLE virtual void clearSelection() = 0;
+    // Saves an edit that's waiting to; false if it couldn't be.
+    Q_INVOKABLE virtual bool flush() = 0;
+
+signals:
+    void changed();
+    void fieldsReset();
+    void selectionChanged();
+    void styleClipboardChanged();
+    void leavingDocument();   // about to open another document: apply what hasn't been yet
+};

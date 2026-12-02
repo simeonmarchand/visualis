@@ -54,9 +54,11 @@ qt_add_qml_module(visualis_ui
         qml/TextStylePanel.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml
+        qml/SlideEditorShell.qml
         qml/SlideInspector.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
+        qml/SongDocumentPanel.qml
         qml/SongPreview.qml
         qml/SongSessionView.qml
         qml/TransitionControls.qml
@@ -97,6 +99,7 @@ qt_add_qml_module(visualis_ui
         library/servicegridmodel.cpp
         library/servicegridmodel.h
         library/songlibrary.h library/songlibrary.cpp
+        library/slidesession.h
         library/songeditor.h library/songeditor.cpp
         library/servicelist.h library/servicelist.cpp
         library/templateeditor.cpp

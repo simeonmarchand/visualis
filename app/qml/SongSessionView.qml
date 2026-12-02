@@ -5,7 +5,7 @@ import Visualis.Ui
 
 // What the Edit and Reflow modes share (#158): Main's song session, the design system's colors
 // for the controls inside, and the empty state. Picking a song in the sidebar opens it here;
-// typing not yet applied is saved first (each view's onLeavingSong).
+// typing not yet applied is saved first (each view's onLeavingDocument).
 Pane {
     id: view
 
