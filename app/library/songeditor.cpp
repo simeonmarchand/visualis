@@ -38,7 +38,7 @@ QString slideKey(const QUuid &group, int index)
 } // namespace
 
 SongEditor::SongEditor(QObject *parent)
-    : QObject(parent)
+    : SlideSession(parent)
 {
     m_styleSave.setSingleShot(true);
     m_styleSave.setInterval(kSaveDelayMs);
@@ -100,7 +100,7 @@ void SongEditor::setSongId(const QString &id)
         m_library = lib;
     }
     m_wantedSongId.reset();
-    emit leavingSong();   // typing not yet applied is applied now, to this song
+    emit leavingDocument();   // typing not yet applied is applied now, to this song
     flush();
     if (m_pending == Pending::SongBusy)
         save();   // one more try before leaving it
@@ -974,7 +974,7 @@ bool SongEditor::slideTransitionMixed() const
     });
 }
 
-int SongEditor::maxTransitionMs()
+int SongEditor::maxTransitionMs() const
 {
     return templatelimits::kMaxTransitionMs;
 }
@@ -1027,7 +1027,7 @@ bool SongEditor::slideNotesMixed() const
                        [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
 }
 
-int SongEditor::maxSlideNotesLength()
+int SongEditor::maxSlideNotesLength() const
 {
     return overrides::kMaxNotesLength;
 }

@@ -27,7 +27,7 @@ SongSessionView {
 
     Connections {
         target: view.session
-        function onLeavingSong() { view.applyPendingLyrics() }
+        function onLeavingDocument() { view.applyPendingLyrics() }
         function onLyricsReset() {
             lyricsArea.text = view.session.lyrics
             lyricsDirty.stop()

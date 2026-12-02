@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode's left rail (#177): song title + '+' add slide, colored collapsible group-banded
+// The slide editor's left rail (#177, #181): document title + '+' add slide, colored collapsible group-banded
 // 16:9 slide thumbnails, and a pinned bottom Objects panel listing the active slide's regions.
 Rectangle {
     id: strip
@@ -12,7 +12,7 @@ Rectangle {
     implicitWidth: 224
     color: Theme.bgWindow
 
-    required property SongEditor session
+    required property SlideSession session
     property real aspect: 16 / 9
     property string activeSlideText: ""
     property bool objectSelected: false
@@ -21,15 +21,17 @@ Rectangle {
     signal regionPicked(string regionId)
     signal regionCleared()
 
-    // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current song.
+    // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current document.
     property var collapsedSections: ({})
-    property string _trackedSongId: session.songId
+    // Set once, not bound: a binding would follow `changed` before onChanged could compare.
+    property string _trackedDocumentId
+    Component.onCompleted: _trackedDocumentId = session.documentId
 
     Connections {
         target: strip.session
         function onChanged() {
-            if (strip.session.songId !== strip._trackedSongId) {
-                strip._trackedSongId = strip.session.songId
+            if (strip.session.documentId !== strip._trackedDocumentId) {
+                strip._trackedDocumentId = strip.session.documentId
                 strip.collapsedSections = ({})
             }
         }
@@ -71,10 +73,8 @@ Rectangle {
         return out
     }
 
-    // Group presets offered under the '+' menu.
-    readonly property var groupPresets: [
-        "Verse 1", "Verse 2", "Pre-Chorus", "Chorus", "Bridge", "Tag", "Vamp", "Ending", "Intro", "Outro"
-    ]
+    // Group labels offered under the '+' menu's Add Group; the adapter's (EditView: song sections).
+    property var groupPresets: []
 
     Menu {
         id: addMenu
@@ -103,6 +103,7 @@ Rectangle {
         MenuSeparator {}
         Menu {
             title: "Add Group"
+            enabled: strip.groupPresets.length > 0
             background: Rectangle {
                 implicitWidth: 160
                 radius: Theme.radiusMd
@@ -183,7 +184,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Top header: song title + '+' quick add slide + menu
+        // Top header: document title + '+' quick add slide + menu
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 36
