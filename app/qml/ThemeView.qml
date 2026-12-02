@@ -324,9 +324,11 @@ Item {
                                     hasSlide: true
                                 }
 
-                                // Pressing a box selects it and drags it. By count, not by
-                                // `regions`, which is a new list after every edit: the delegates,
-                                // and the press being dragged, stay.
+                                // Pressing a box selects it and drags it. Smaller boxes stack higher,
+                                // so the smallest box under a press gets it and one inside another
+                                // can still be picked. By count, not by `regions`, which is a new
+                                // list after every edit: the delegates, and the press being
+                                // dragged, stay.
                                 Repeater {
                                     model: view.regions.length
                                     delegate: Item {
@@ -335,6 +337,7 @@ Item {
                                         readonly property var region: view.regions[index] ?? {id: "", name: "", style: {frame: Qt.rect(0, 0, 0, 0)}}
                                         objectName: "stageBox_" + region.id
                                         readonly property rect frame: region.style.frame
+                                        z: 1 - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
                                         width: stage.width * frame.width
@@ -360,6 +363,9 @@ Item {
                                             anchors.fill: parent
                                             cursorShape: editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                                             onPressed: mouse => {
+                                                // A MouseArea takes no focus: out of a field first, so a
+                                                // value being typed lands on the box it was typed for.
+                                                view.commitPending()
                                                 editor.regionId = box.region.id
                                                 regionFrame.begin(this, mouse)
                                             }
@@ -373,7 +379,9 @@ Item {
                             }
                         }
 
-                        // The region's frame: drag inside to move it, a handle to resize it.
+                        // The region's frame: drag inside to move it, a handle to resize it. Its
+                        // handles sit above a stage template's boxes; moving one is the boxes' own
+                        // job, so a smaller box inside the selected one can still be pressed.
                         Item {
                             id: regionFrame
                             objectName: "regionFrame"
@@ -406,6 +414,7 @@ Item {
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                enabled: !view.stageKind
                                 cursorShape: Qt.SizeAllCursor
                                 onPressed: mouse => regionFrame.begin(this, mouse)
                                 onPositionChanged: mouse => regionFrame.drag(this, mouse, regionFrame.allEdges)

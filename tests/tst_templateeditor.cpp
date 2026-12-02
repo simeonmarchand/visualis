@@ -1014,7 +1014,6 @@ private slots:
         QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).safeAreaX, 0.07);
     }
 
-    // Stage templates are listed under their own heading but can't be edited here yet (#161).
     // #161: a stage template picked in the list is edited on a stage-shaped canvas: one frame
     // per box, a click on a box selects it, and Add box adds one.
     void aStageTemplateIsEditedOnItsOwnCanvas()
@@ -1088,6 +1087,68 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/stage-template-editor.png");
         }
+    }
+
+    // #217 review: pressing another box takes focus out of a field first, so a value being typed
+    // lands on the box it was typed for, and the next Enter can't apply it to the other box.
+    void aValueBeingTypedStaysWithItsBox()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QCOMPARE(editor->regionId(), QStringLiteral("group"));
+        const QRectF nextBefore = frameOf(editor, "next");
+        QVERIFY(typeInto(window, themeItem(window, "frame_x"), "30"));
+        click(window, themeItem(window, "stageBox_next"));
+        QCOMPARE(editor->regionId(), QStringLiteral("next"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(frameOf(editor, "group").x(), 0.3);
+        QCOMPARE(frameOf(editor, "next"), nextBefore);
+    }
+
+    // #217 review: a box inside the selected one can still be picked and dragged; a press
+    // goes to the smallest box under it.
+    void aBoxInsideTheSelectedOneCanBePicked()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        editor->addRegion("notes");   // lands inside "current"
+        editor->selectRegion("current");
+        const QRectF current = frameOf(editor, "current");
+        QVERIFY(current.contains(frameOf(editor, "notes")));
+
+        QQuickItem *notes = nullptr;
+        QTRY_VERIFY((notes = themeItem(window, "stageBox_notes")));
+        click(window, notes);
+        QCOMPARE(editor->regionId(), QStringLiteral("notes"));
+
+        // Back to the outer box by pressing it outside the inner one.
+        auto *canvas = themeItem(window, "templatePreview");
+        QVERIFY(canvas);
+        const QPoint outer = canvas->mapToScene(QPointF(canvas->width() * (current.x() + 0.05),
+                                                        canvas->height() * (current.y() + 0.05))).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, outer);
+        QCOMPARE(editor->regionId(), QStringLiteral("current"));
+
+        // A drag starting on the inner box moves it, not the selected outer one.
+        const QRectF notesBefore = frameOf(editor, "notes");
+        const QPoint from = notes->mapToScene(QPointF(notes->width() / 2, notes->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(int(canvas->width() / 10), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(editor->regionId(), QStringLiteral("notes"));
+        QCOMPARE(frameOf(editor, "current"), current);
+        QVERIFY2(qAbs(frameOf(editor, "notes").x() - (notesBefore.x() + 0.1)) < 0.01,
+                 qPrintable(QString::number(frameOf(editor, "notes").x())));
     }
 
     // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
@@ -1181,6 +1242,15 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    static QRectF frameOf(TemplateEditor *editor, const QString &regionId)
+    {
+        for (const QVariant &r : editor->regions()) {
+            if (r.toMap().value("id").toString() == regionId)
+                return r.toMap().value("style").value<RegionStyle>().frame;
+        }
+        return {};
     }
 
     // Lays the window out first (grabWindow runs the layouts' polish), so a row just added is
