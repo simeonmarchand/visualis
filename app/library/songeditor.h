@@ -50,6 +50,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
     // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
     Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
+    Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
@@ -99,15 +101,15 @@ public:
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
-    QStringList warnings() const override { return m_warnings; }
-    QString error() const override { return m_error; }
+    QStringList warnings() const { return m_warnings; }
+    QString error() const { return m_error; }
 
     Q_INVOKABLE void setTitle(const QString &title);
     Q_INVOKABLE void setCredits(const QString &ccliNumber, const QString &authors, const QString &copyright);
     Q_INVOKABLE void applyLyrics(const QString &text);
 
-    void renameGroup(const QString &id, const QString &label) override;
-    void setGroupColor(const QString &id, const QString &color) override;
+    Q_INVOKABLE void renameGroup(const QString &id, const QString &label);
+    Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
     Q_INVOKABLE void setGroupBackground(const QString &id, const QString &assetId);
     Q_INVOKABLE void removeGroup(const QString &id);
 
@@ -125,7 +127,7 @@ public:
     // Removes the slide and its parallel override; removes the group if it was its last slide.
     bool removeSlide(const QString &key) override;
     // Moves the slide and its parallel override to `targetGroupId` at `targetIndex`.
-    bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex) override;
+    Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
     // Replaces one slide's text in place without touching its slideOverrides.
     bool setSlideText(const QString &key, const QString &text) override;
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving

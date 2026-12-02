@@ -106,14 +106,11 @@ public:
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 4000; }
-    QStringList warnings() const override { return {}; }
-    QString error() const override { return {}; }
 
     QString addSlide(const QString &, int) override { return {}; }
     QString addGroup(const QString &, const QString &) override { return {}; }
     QString duplicateSlide(const QString &) override { return {}; }
     bool removeSlide(const QString &) override { return false; }
-    bool moveSlide(const QString &, const QString &, int) override { return false; }
     bool setSlideText(const QString &, const QString &) override { return false; }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
     QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool) override { return {}; }
@@ -124,8 +121,6 @@ public:
     bool pasteSlideStyle() override { return false; }
     void setSlideTextSize(double, bool) override {}
     void setSlideFixedScaling(bool) override {}
-    void renameGroup(const QString &, const QString &) override {}
-    void setGroupColor(const QString &, const QString &) override {}
     void selectSlide(const QString &k, bool extend) override
     {
         if (!extend)
@@ -213,7 +208,7 @@ private slots:
                     anchors.fill: parent
                     session: parent.Window.window.session
                     documentTabTitle: "Passage"
-                    documentPanel: Component { Rectangle { objectName: "passagePanel"; implicitHeight: 40 } }
+                    documentPanel: Component { Rectangle { objectName: "passagePanel"; implicitHeight: 40; function applyPendingFields() {} } }
                 }
             }
         )", QUrl(QStringLiteral("qrc:/tst_slideeditorshell.qml")));
@@ -278,7 +273,7 @@ private slots:
         QCOMPARE(tabTexts(findItem(m_shell, "inspectorTabs")), (QStringList{"Box", "Text"}));
     }
 
-    // The shell is document-agnostic: none of its QML names a song-only field (#181).
+    // The shell is document-agnostic: none of its QML names a song-only field or song section (#181).
     void shellQmlNamesNoSongFields_data()
     {
         QTest::addColumn<QString>("file");
@@ -295,7 +290,7 @@ private slots:
         static const QRegularExpression comment(QStringLiteral("//[^\n]*"));
         const QString code = QString::fromUtf8(f.readAll()).remove(comment);
         static const QRegularExpression songField(
-            QStringLiteral(R"(\b(SongEditor|songId|ccli\w*|authors|copyright|setCredits|setTitle|arrangement\w*|Arrangement\w*|deleteSong|sequence|addStep|removeStep|moveStep|templateId)\b)"));
+            QStringLiteral(R"(\b(SongEditor|songId|ccli\w*|authors|copyright|setCredits|setTitle|arrangement\w*|Arrangement\w*|deleteSong|sequence|addStep|removeStep|moveStep|templateId|Verse|Chorus|Bridge)\b)"));
         const QRegularExpressionMatch m = songField.match(code);
         QVERIFY2(!m.hasMatch(), qPrintable(file + " names " + m.captured(0)));
     }

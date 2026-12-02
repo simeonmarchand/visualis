@@ -17,10 +17,10 @@ Rectangle {
     required property SlideSession session
     property real aspect: 16 / 9
     // The first tab when no object is selected: what the document has beyond its slides.
-    // Its item may have applyPendingFields(), called with the inspector's own.
+    // Its item must have applyPendingFields(): the inspector calls it with its own.
     property Component documentPanel
     property string documentTabTitle: "Document"
-    readonly property var _documentItem: documentLoader.item   // duck-typed: applyPendingFields()
+    readonly property var _documentItem: documentLoader.item
     property bool objectSelected: false
 
     // Dialog open state propagated to EditView/Main.
@@ -98,7 +98,7 @@ Rectangle {
     function applyPendingFields() {
         commitSlideNotes()
         const item = inspector._documentItem
-        if (item && typeof item.applyPendingFields === "function")
+        if (item)
             item.applyPendingFields()
     }
 

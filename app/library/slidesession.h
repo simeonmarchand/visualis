@@ -10,7 +10,7 @@
 // What the slide editor (SlideEditorShell, #181) edits: a document of slides drawn through a
 // template's text regions, with per-slide style overrides. SongEditor is one; Phase 4's
 // scripture passages will be another. Nothing here is about songs: credits, arrangements and
-// CCLI stay on SongEditor and its SongDocumentPanel.
+// CCLI stay on SongEditor and its SongDocumentPanel. It holds only what the shell's QML calls.
 class SlideSession : public QObject
 {
     Q_OBJECT
@@ -51,8 +51,6 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
-    Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
-    Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
     using QObject::QObject;
@@ -83,19 +81,14 @@ public:
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
     virtual int maxSlideNotesLength() const = 0;
-    virtual QStringList warnings() const = 0;
-    virtual QString error() const = 0;
 
     // Slide CRUD. Keys are the previewSlides keys; "" or false when refused.
     Q_INVOKABLE virtual QString addSlide(const QString &groupId = {}, int afterIndex = -1) = 0;
     Q_INVOKABLE virtual QString addGroup(const QString &label, const QString &color = {}) = 0;
     Q_INVOKABLE virtual QString duplicateSlide(const QString &key) = 0;
     Q_INVOKABLE virtual bool removeSlide(const QString &key) = 0;
-    Q_INVOKABLE virtual bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex) = 0;
     Q_INVOKABLE virtual bool setSlideText(const QString &key, const QString &text) = 0;
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
-    Q_INVOKABLE virtual void renameGroup(const QString &id, const QString &label) = 0;
-    Q_INVOKABLE virtual void setGroupColor(const QString &id, const QString &color) = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,

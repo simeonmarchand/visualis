@@ -71,10 +71,8 @@ Rectangle {
         return out
     }
 
-    // Group presets offered under the '+' menu.
-    readonly property var groupPresets: [
-        "Verse 1", "Verse 2", "Pre-Chorus", "Chorus", "Bridge", "Tag", "Vamp", "Ending", "Intro", "Outro"
-    ]
+    // Group labels offered under the '+' menu's Add Group; the adapter's (EditView: song sections).
+    property var groupPresets: []
 
     Menu {
         id: addMenu
@@ -103,6 +101,7 @@ Rectangle {
         MenuSeparator {}
         Menu {
             title: "Add Group"
+            enabled: strip.groupPresets.length > 0
             background: Rectangle {
                 implicitWidth: 160
                 radius: Theme.radiusMd

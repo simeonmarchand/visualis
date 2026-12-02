@@ -21,6 +21,7 @@ FocusScope {
     property slideContent emptyContent
     property Component documentPanel
     property string documentTabTitle: "Document"
+    property var groupPresets: []   // labels for the strip's Add Group menu
     property string _trackedDocumentId: session.documentId
 
     signal showRequested()
@@ -51,10 +52,6 @@ FocusScope {
         shell.session.flush()
     }
 
-    function applyPendingFields() {
-        inspectorPane.applyPendingFields()
-    }
-
     // For the document panel's background pickers too.
     function pickBackground(currentId: string, onChosen: var) {
         backgroundPicker.pick(currentId, onChosen)
@@ -66,9 +63,10 @@ FocusScope {
             stageCanvas.commitInlineEdit()
             inspectorPane.applyPendingFields()
         }
+        // Another document is open: leavingDocument already applied the old one's typing,
+        // so only the view state resets here (a write now would land in the new document).
         function onChanged() {
             if (shell.session.documentId !== shell._trackedDocumentId) {
-                stageCanvas.commitInlineEdit()
                 shell._trackedDocumentId = shell.session.documentId
                 shell.objectSelected = false
             }
@@ -104,6 +102,7 @@ FocusScope {
             aspect: shell.aspect
             activeSlideText: shell.activeSlide ? shell.activeSlide.text : ""
             objectSelected: shell.objectSelected
+            groupPresets: shell.groupPresets
             onBeforeMutate: {
                 stageCanvas.commitInlineEdit()
                 inspectorPane.applyPendingFields()
