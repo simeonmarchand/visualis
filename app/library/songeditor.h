@@ -168,9 +168,16 @@ public:
     Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);
     // Atomically replaces one slide's text and splits it at `cursorPosition` in a single save.
     Q_INVOKABLE QString splitSlideText(const QString &key, const QString &text, int cursorPosition);
+    // Pure drag/resize preview with optional magnetic center snapping (no mutations or signals)
+    // so QML canvas drags stay silky smooth without rebuilding SlideStrip thumbnails mid-drag.
+    Q_INVOKABLE QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
+                                             bool snap = true, double snapThresholdX = -1.0,
+                                             double snapThresholdY = -1.0) const;
     // Drags or resizes the active region's frame on all selected slides with optional magnetic
     // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
-    Q_INVOKABLE QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap = true);
+    Q_INVOKABLE QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
+                                           bool snap = true, double snapThresholdX = -1.0,
+                                           double snapThresholdY = -1.0);
     // Nudges the active region's frame on all selected slides by (dx, dy) fractions.
     Q_INVOKABLE QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false);
     // Aligns the active region's frame on all selected slides ("left", "centerH", "right",

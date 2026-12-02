@@ -36,10 +36,16 @@ FocusScope {
     // 0 means Fit; positive values are exact zoom multipliers against refWidth x refHeight.
     property real zoomScale: 0
 
-    // Live magnetic center-snap state while dragging/resizing.
+    // Live magnetic center-snap & local drag preview state (avoids rebuilding SlideStrip mid-drag).
     property bool dragging: false
     property bool snapX: false
     property bool snapY: false
+    property rect _dragFrame: Qt.rect(0.06, 0.08, 0.88, 0.84)
+    property bool _dragIsMove: false
+
+    // Soft ~5 screen-px center snap thresholds on BOTH axes regardless of aspect ratio or zoom.
+    readonly property real screenSnapThresholdX: Math.min(0.0085, Math.max(0.003, 5.0 / Math.max(1, slideArtboard.width)))
+    readonly property real screenSnapThresholdY: Math.min(0.015, Math.max(0.005, 5.0 / Math.max(1, slideArtboard.height)))
 
     signal beforeMutate()
     signal objectPicked(string regionId)
@@ -58,6 +64,8 @@ FocusScope {
     }
 
     readonly property rect activeFrame: {
+        if (canvas.dragging)
+            return canvas._dragFrame
         if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame) {
             const f = canvas.session.slideStyle.frame
             return Qt.rect(f.x, f.y, f.w, f.h)
@@ -121,19 +129,25 @@ FocusScope {
         canvas.session.nudgeSlideFrame(dxPx / canvas.refWidth, dyPx / canvas.refHeight, false)
     }
 
-    // If the operator switches slides, clears object selection, or switches regions while editing,
-    // commit the outgoing inline text cleanly first.
+    // If the operator switches slides, clears object selection, or switches regions while editing
+    // or dragging, commit outgoing inline text and cancel any in-progress drag cleanly.
     onActiveSlideChanged: {
+        if (canvas.dragging)
+            regionBox.endDrag(false)
         if (canvas._editingKey !== "" && (!canvas.activeSlide || canvas.activeSlide.key !== canvas._editingKey))
             commitInlineEdit()
     }
     onObjectSelectedChanged: {
+        if (!canvas.objectSelected && canvas.dragging)
+            regionBox.endDrag(false)
         if (!canvas.objectSelected && canvas.editingText)
             commitInlineEdit()
     }
     Connections {
         target: canvas.session
         function onSelectionChanged() {
+            if (canvas.dragging)
+                regionBox.endDrag(false)
             if (canvas.editingText && canvas.session.regionId !== "main")
                 canvas.commitInlineEdit()
         }
@@ -143,6 +157,13 @@ FocusScope {
     Keys.onPressed: event => {
         if (canvas.editingText || !canvas.session.loaded)
             return
+        if (canvas.dragging) {
+            if (event.key === Qt.Key_Escape) {
+                regionBox.endDrag(false)
+                event.accepted = true
+            }
+            return
+        }
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !hasMod) {
             if (canvas.objectSelected) {
@@ -289,10 +310,20 @@ FocusScope {
                         }
 
                         // Live rendered slide through AudienceLyrics (hidden while inline editing main).
+                        // Moves translate smoothly on GPU; resizes preview via frameOverride with
+                        // zero SlideStrip thumbnail rebuilds until mouse release.
                         AudienceLyrics {
-                            anchors.fill: parent
+                            readonly property bool mainRegionDragging: canvas.dragging && canvas.session.regionId === "main"
+                            x: mainRegionDragging && canvas._dragIsMove
+                               ? (canvas._dragFrame.x - regionBox.dragStart.x) * artboardContent.width : 0
+                            y: mainRegionDragging && canvas._dragIsMove
+                               ? (canvas._dragFrame.y - regionBox.dragStart.y) * artboardContent.height : 0
+                            width: artboardContent.width
+                            height: artboardContent.height
                             visible: !canvas.editingText
                             content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
+                            frameOverride: mainRegionDragging && !canvas._dragIsMove
+                                ? canvas._dragFrame : Qt.rect(0, 0, 0, 0)
                             showsLive: false
                         }
 
@@ -390,6 +421,13 @@ FocusScope {
                         property rect dragStart
                         property point pressAt
                         property bool moved: false
+                        property bool dragCanceled: false
+                        property int lastEdges: 0
+                        property real lastDx: 0
+                        property real lastDy: 0
+                        property bool lastSnapAllowed: true
+                        property real lastSnapThresholdX: 0
+                        property real lastSnapThresholdY: 0
 
                         function beginDrag(area: Item, mouseX: real, mouseY: real) {
                             canvas.commitInlineEdit()
@@ -400,30 +438,64 @@ FocusScope {
                             canvas.objectPicked(canvas.session.regionId)
                             canvas.focusCanvasRequested()
                             dragStart = canvas.activeFrame
+                            canvas._dragFrame = dragStart
                             pressAt = area.mapToItem(null, mouseX, mouseY)
                             moved = false
+                            dragCanceled = false
                         }
 
                         function updateDrag(area: Item, mouseX: real, mouseY: real, edges: int, modifiers: int) {
+                            if (dragCanceled)
+                                return
                             const p = area.mapToItem(null, mouseX, mouseY)
                             const dxPx = p.x - pressAt.x
                             const dyPx = p.y - pressAt.y
                             if (!moved && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
                                 return
-                            moved = true
-                            canvas.dragging = true
+                            const dx = dxPx / slideArtboard.width
+                            const dy = dyPx / slideArtboard.height
                             const snapAllowed = canvas.guidesVisible && ((modifiers & Qt.AltModifier) === 0)
-                            const res = canvas.session.dragSlideFrame(
-                                dragStart, edges, dxPx / slideArtboard.width, dyPx / slideArtboard.height, snapAllowed)
-                            canvas.snapX = !!res.snapX
-                            canvas.snapY = !!res.snapY
+                            const threshX = canvas.screenSnapThresholdX
+                            const threshY = canvas.screenSnapThresholdY
+                            const res = canvas.session.previewDragFrame(
+                                dragStart, edges, dx, dy, snapAllowed, threshX, threshY)
+                            if (res && res.frame !== undefined) {
+                                const allEdges = Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge
+                                moved = true
+                                lastEdges = edges
+                                lastDx = dx
+                                lastDy = dy
+                                lastSnapAllowed = snapAllowed
+                                lastSnapThresholdX = threshX
+                                lastSnapThresholdY = threshY
+                                canvas._dragIsMove = (edges === allEdges)
+                                canvas._dragFrame = res.frame
+                                canvas.snapX = !!res.snapX
+                                canvas.snapY = !!res.snapY
+                                canvas.dragging = true
+                            }
                         }
 
-                        function endDrag() {
+                        function endDrag(commit: bool) {
+                            const shouldCommit = commit && moved && !dragCanceled
+                            const start = dragStart
+                            const edges = lastEdges
+                            const dx = lastDx
+                            const dy = lastDy
+                            const snapAllowed = lastSnapAllowed
+                            const threshX = lastSnapThresholdX
+                            const threshY = lastSnapThresholdY
+                            if (!commit)
+                                dragCanceled = true
                             canvas.dragging = false
+                            canvas._dragIsMove = false
                             canvas.snapX = false
                             canvas.snapY = false
                             moved = false
+                            if (shouldCommit) {
+                                canvas.session.dragSlideFrame(
+                                    start, edges, dx, dy, snapAllowed, threshX, threshY)
+                            }
                         }
 
                         // Subtle bounding frame (always crisp when selected; faint hover cue otherwise).
@@ -451,10 +523,10 @@ FocusScope {
                                                          Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge,
                                                          mouse.modifiers)
                             }
-                            onReleased: regionBox.endDrag()
-                            onCanceled: regionBox.endDrag()
+                            onReleased: regionBox.endDrag(true)
+                            onCanceled: regionBox.endDrag(false)
                             onDoubleClicked: {
-                                regionBox.endDrag()
+                                regionBox.endDrag(false)
                                 canvas.startInlineEdit()
                             }
                         }
@@ -497,8 +569,8 @@ FocusScope {
                                             regionBox.updateDrag(handleArea, mouse.x, mouse.y,
                                                                  handle.modelData.edges, mouse.modifiers)
                                     }
-                                    onReleased: regionBox.endDrag()
-                                    onCanceled: regionBox.endDrag()
+                                    onReleased: regionBox.endDrag(true)
+                                    onCanceled: regionBox.endDrag(false)
                                 }
                             }
                         }

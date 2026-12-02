@@ -1030,8 +1030,8 @@ private slots:
     void snappedDraggedFrameSnapsToCenters()
     {
         constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
-        // Start (0.1, 0.2, 0.4, 0.2): center at (0.3, 0.3). Move to center (0.492, 0.508) -> snaps to (0.5, 0.5).
-        const SnappedFrame both = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.192, 0.208));
+        // Start (0.1, 0.2, 0.4, 0.2): center at (0.3, 0.3). Move to center (0.495, 0.505) -> snaps to (0.5, 0.5).
+        const SnappedFrame both = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.195, 0.205));
         QVERIFY(both.snapX);
         QVERIFY(both.snapY);
         QVERIFY(qAbs(both.frame.center().x() - 0.5) < 1e-9);
@@ -1039,18 +1039,26 @@ private slots:
         QCOMPARE(both.frame.width(), 0.4);
         QCOMPARE(both.frame.height(), 0.2);
 
-        // Moving outside threshold does not snap.
-        const SnappedFrame miss = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.15, 0.15));
+        // Moving slightly outside the soft threshold (1% away) moves freely without trapping.
+        const SnappedFrame miss = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.19, 0.21));
         QVERIFY(!miss.snapX);
         QVERIFY(!miss.snapY);
-        QVERIFY(qAbs(miss.frame.x() - 0.25) < 1e-9);
-        QVERIFY(qAbs(miss.frame.y() - 0.35) < 1e-9);
+        QVERIFY(qAbs(miss.frame.x() - 0.29) < 1e-9);
+        QVERIFY(qAbs(miss.frame.y() - 0.41) < 1e-9);
 
         // Passing threshold 0 (Alt/Option held) bypasses snap even when right next to center.
         const SnappedFrame bypassed = snappedDraggedFrame(QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.195, 0.205), 0.0);
         QVERIFY(!bypassed.snapX);
         QVERIFY(!bypassed.snapY);
         QVERIFY(qAbs(bypassed.frame.x() - 0.295) < 1e-9);
+
+        // Independent X/Y thresholds allow aspect-aware snapping (e.g. wider Y threshold on 16:9).
+        const SnappedFrame splitThresh = snappedDraggedFrame(
+            QRectF(0.1, 0.2, 0.4, 0.2), kAll, QPointF(0.19, 0.21), 0.005, 0.012);
+        QVERIFY(!splitThresh.snapX);
+        QVERIFY(splitThresh.snapY);
+        QVERIFY(qAbs(splitThresh.frame.x() - 0.29) < 1e-9);
+        QVERIFY(qAbs(splitThresh.frame.center().y() - 0.5) < 1e-9);
 
         // Resizing the right edge so the box becomes horizontally centered engages snapX.
         const SnappedFrame resizeX = snappedDraggedFrame(QRectF(0.2, 0.2, 0.4, 0.2), Qt::RightEdge, QPointF(0.19, 0.0));

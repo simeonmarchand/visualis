@@ -15,6 +15,8 @@ Item {
     property slideContent content: LiveState.content
     // The output hides cleared text; a preview always shows its slide, and always cuts.
     property bool showsLive: true
+    // Optional normalized frame override for zero-churn live resize previews in the editor.
+    property rect frameOverride: Qt.rect(0, 0, 0, 0)
 
     property contentRegion blank
     // What's showing now, or fading in; empty when the text is cleared or there's no slide.
@@ -84,20 +86,23 @@ Item {
         property string text
         property regionStyle textStyle
         property real lyricOpacity
+        property rect frameOverride: Qt.rect(0, 0, 0, 0)
+        readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
+            ? frameOverride : textStyle.frame
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
         readonly property real padPx: textStyle.fill.enabled
             ? Math.min(Math.round(height * textStyle.fill.padding),
-                       Math.floor(Math.max(0, Math.min(width * textStyle.frame.width, height * textStyle.frame.height) - 2) / 2))
+                       Math.floor(Math.max(0, Math.min(width * activeFrame.width, height * activeFrame.height) - 2) / 2))
             : 0
         anchors.fill: parent
         visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
 
         Rectangle {
             objectName: slot.lyricName + "Fill"
-            x: slot.width * slot.textStyle.frame.x
-            y: slot.height * slot.textStyle.frame.y
-            width: slot.width * slot.textStyle.frame.width
-            height: slot.height * slot.textStyle.frame.height
+            x: slot.width * slot.activeFrame.x
+            y: slot.height * slot.activeFrame.y
+            width: slot.width * slot.activeFrame.width
+            height: slot.height * slot.activeFrame.height
             visible: slot.textStyle.fill.enabled && slot.text !== ""
             color: slot.textStyle.fill.color
             opacity: slot.lyricOpacity * slot.textStyle.opacity * slot.textStyle.fill.opacity
@@ -106,10 +111,10 @@ Item {
 
         Item {
             id: frame
-            x: slot.width * slot.textStyle.frame.x
-            y: slot.height * slot.textStyle.frame.y
-            width: slot.width * slot.textStyle.frame.width
-            height: slot.height * slot.textStyle.frame.height
+            x: slot.width * slot.activeFrame.x
+            y: slot.height * slot.activeFrame.y
+            width: slot.width * slot.activeFrame.width
+            height: slot.height * slot.activeFrame.height
             visible: !slot.textStyle.shadow.enabled   // drawn through the shadow effect instead
 
             Text {
@@ -156,6 +161,6 @@ Item {
         }
     }
 
-    Layer { id: layerA; lyricName: "lyricsA"; lyricOpacity: 1 }
-    Layer { id: layerB; lyricName: "lyricsB"; lyricOpacity: 0 }
+    Layer { id: layerA; lyricName: "lyricsA"; lyricOpacity: 1; frameOverride: root.frameOverride }
+    Layer { id: layerB; lyricName: "lyricsB"; lyricOpacity: 0; frameOverride: root.frameOverride }
 }

@@ -88,22 +88,25 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
     return QRectF(QPointF(left, top), QPointF(right, bottom));
 }
 
-SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta, double snapThreshold)
+SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                 double snapThresholdX, double snapThresholdY)
 {
     constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
     QRectF r = draggedFrame(start, edges, delta);
     SnappedFrame out{r, false, false};
-    if (snapThreshold <= 0.0)
+    const double threshX = snapThresholdX > 0.0 ? snapThresholdX : 0.0;
+    const double threshY = snapThresholdY < 0.0 ? threshX : (snapThresholdY > 0.0 ? snapThresholdY : 0.0);
+    if (threshX <= 0.0 && threshY <= 0.0)
         return out;
 
     if (edges == kAll) {
         const double cx = r.x() + r.width() / 2.0;
-        if (std::abs(cx - 0.5) <= snapThreshold) {
+        if (threshX > 0.0 && std::abs(cx - 0.5) <= threshX) {
             r.moveLeft(0.5 - r.width() / 2.0);
             out.snapX = true;
         }
         const double cy = r.y() + r.height() / 2.0;
-        if (std::abs(cy - 0.5) <= snapThreshold) {
+        if (threshY > 0.0 && std::abs(cy - 0.5) <= threshY) {
             r.moveTop(0.5 - r.height() / 2.0);
             out.snapY = true;
         }
@@ -117,34 +120,38 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
     const bool dragTop = (edges & Qt::TopEdge) && !(edges & Qt::BottomEdge);
     const bool dragBottom = (edges & Qt::BottomEdge) && !(edges & Qt::TopEdge);
 
-    if (dragLeft) {
-        const double targetLeft = 1.0 - right;
-        if (targetLeft >= 0.0 && (right - targetLeft) >= kMinFrameSize
-            && std::abs((left + right) / 2.0 - 0.5) <= snapThreshold) {
-            left = targetLeft;
-            out.snapX = true;
-        }
-    } else if (dragRight) {
-        const double targetRight = 1.0 - left;
-        if (targetRight <= 1.0 && (targetRight - left) >= kMinFrameSize
-            && std::abs((left + right) / 2.0 - 0.5) <= snapThreshold) {
-            right = targetRight;
-            out.snapX = true;
+    if (threshX > 0.0) {
+        if (dragLeft) {
+            const double targetLeft = 1.0 - right;
+            if (targetLeft >= 0.0 && (right - targetLeft) >= kMinFrameSize
+                && std::abs((left + right) / 2.0 - 0.5) <= threshX) {
+                left = targetLeft;
+                out.snapX = true;
+            }
+        } else if (dragRight) {
+            const double targetRight = 1.0 - left;
+            if (targetRight <= 1.0 && (targetRight - left) >= kMinFrameSize
+                && std::abs((left + right) / 2.0 - 0.5) <= threshX) {
+                right = targetRight;
+                out.snapX = true;
+            }
         }
     }
-    if (dragTop) {
-        const double targetTop = 1.0 - bottom;
-        if (targetTop >= 0.0 && (bottom - targetTop) >= kMinFrameSize
-            && std::abs((top + bottom) / 2.0 - 0.5) <= snapThreshold) {
-            top = targetTop;
-            out.snapY = true;
-        }
-    } else if (dragBottom) {
-        const double targetBottom = 1.0 - top;
-        if (targetBottom <= 1.0 && (targetBottom - top) >= kMinFrameSize
-            && std::abs((top + bottom) / 2.0 - 0.5) <= snapThreshold) {
-            bottom = targetBottom;
-            out.snapY = true;
+    if (threshY > 0.0) {
+        if (dragTop) {
+            const double targetTop = 1.0 - bottom;
+            if (targetTop >= 0.0 && (bottom - targetTop) >= kMinFrameSize
+                && std::abs((top + bottom) / 2.0 - 0.5) <= threshY) {
+                top = targetTop;
+                out.snapY = true;
+            }
+        } else if (dragBottom) {
+            const double targetBottom = 1.0 - top;
+            if (targetBottom <= 1.0 && (targetBottom - top) >= kMinFrameSize
+                && std::abs((top + bottom) / 2.0 - 0.5) <= threshY) {
+                bottom = targetBottom;
+                out.snapY = true;
+            }
         }
     }
     out.frame = QRectF(QPointF(left, top), QPointF(right, bottom));
