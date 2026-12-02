@@ -76,7 +76,7 @@ These exist to answer the risks in section 6. They are not features.
 - Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items.
 - Template system with a small set of templates: lyrics, scripture, title, lower third, and stage (W4).
 - Text slide editor: text boxes in a template, without free-form design tools.
-- Scripture: KJV stored locally; NLT, CSB, NKJV, and ESV through pasted passages or a licensed API source (see 7.1); multi-translation display, either side by side or alternating slides (W5).
+- Scripture: KJV, BSB, WEB and LSV shipped in the app; ESV, NLT, NKJV and CSB through the church's own API keys or pasted passages (see 7.1); one translation by default, with side-by-side or alternating slides as an option (W5).
 - PowerPoint import as **non-editable rendered slides** through LibreOffice, plus direct PDF import, with speaker notes extracted for the stage display (W6). See 5.7.
 - Layered slides: background, content (lyrics, scripture, slides), and lower third are separate layers. A slide changes only the layers it carries, and each layer can be cleared on its own (W7, 5.2).
 - Still and video backgrounds with loop, mute, and fade; backgrounds survive slide changes (W7).
@@ -170,12 +170,23 @@ Acceptance criteria:
 
 ### Phase 4: Scripture (about 3 to 4 weeks)
 
-Deliverables: translation importer for one open format (USFM or USFX) used for KJV, a paste-in passage tool for licensed translations (paste text from a licensed source and the app splits it into verses and slides), reference parser, passage-to-slides splitter, multi-translation layouts, attribution line per translation, and a translation licensing record in the library. An API.Bible source for NLT, CSB, NKJV, and ESV follows if the church gets an API key that covers them (see 7.1).
+The full spec is [docs/specs/phase-4-scripture.md](specs/phase-4-scripture.md). The text sources are decided in [ADR 0003](adr/0003-bible-text-sources.md).
 
-Acceptance criteria:
-- Enter "Rom 8:28-39" and get correctly split slides in KJV plus one pasted or API-sourced translation in under 2 seconds.
+Deliverables:
+- KJV, BSB, WEB and LSV built from USFX and shipped in the app.
+- Per-church API keys for ESV, NLT, and API.Bible (NKJV, CSB). Passages are fetched ahead of time, cached within each provider's terms, and fall back to BSB.
+- A paste-in passage tool.
+- A reference parser and a passage-to-slides splitter.
+- A built-in scripture template with reference and attribution regions.
+- Single, side-by-side and alternating layouts.
+- A translation licensing record in the library.
+- Scripture items from Planning Center import.
+
+Acceptance criteria: the spec lists them in full. In short:
+- "Rom 8:28-39" gives correctly split slides in KJV plus one API or pasted translation in under 2 seconds.
 - Each slide shows the translation's required attribution.
-- Only translations with a recorded license basis can be imported (see 7.1).
+- Only translations with a recorded license basis can be added (see 7.1).
+- A reading never makes an output wait for the network. Text that's missing falls back to BSB, with a warning before the service.
 
 ### Phase 5: PowerPoint import (about 3 to 5 weeks)
 
@@ -442,14 +453,13 @@ Test media: 1080p30 H.264, 1080p60 H.264, 4K30 HEVC, and one ProRes file, since 
   - **NKJV (Thomas Nelson / HarperCollins):** up to 500 verses, under 25% of the work, not a whole book. Churches may show quotations on screens without permission if accurately cited. Full notice text is specified [Verified: HarperCollins Christian permissions]. App use needs a permission request [Verified].
   - **CSB (Holman / Lifeway):** permission terms not yet checked against the publisher's own page [Unverified]. Treat it like NLT and NKJV until confirmed.
   - **ESV (Crossway):** up to 500 verses with conditions; non-saleable church media need "(ESV)" after each quotation [Verified: Crossway permissions]. The ESV API allows free non-commercial use in websites and apps with registration [Verified]. The guide doesn't specifically address projection software [Unverified].
-  - API.Bible requires cached content to be refreshed at least every 30 days and forbids modifying the text [Verified: API.Bible help center]. Which of NLT, CSB, NKJV, and ESV a free API.Bible key covers is **Unverified** and is a Phase 4 check.
-  - **Plan for the app, in order:**
-    1. KJV stored locally (Phase 4).
-    2. **Paste-in passages** for NLT, CSB, NKJV, and ESV. The operator pastes the week's passages from a licensed source (a purchased Bible app, the publisher's site, or Planning Center notes); the app splits them into verses and slides and applies the right attribution. This stays within each publisher's quotation limits and works offline once prepared.
-    3. **API source** (API.Bible, and the ESV API for ESV) fetching only the passages a service needs, cached under 30 days. Added when a key covering the needed translations is in hand.
-    4. **Full local text** of a copyrighted translation only with written permission from that publisher. Requests can go out in parallel with development; the plan doesn't depend on them.
-  - The app never ships copyrighted translation text, records each translation's license basis and attribution, and shows the attribution on screen automatically.
-  - The World English Bible (public domain, USFM/USFX) [Verified: eBible.org] remains useful as test data even though the church doesn't use it.
+  - API.Bible requires cached content to be refreshed at least every 30 days and forbids modifying the text [Verified: API.Bible help center]. Its free plan covers up to 3 copyrighted Bibles and 5,000 calls a month [Simeon's research, 2026-12-01; Phase 4 confirms that NKJV and CSB are among them]. Tyndale offers an NLT API at api.nlt.to [Simeon's research, 2026-12-01]. The ESV API allows at most 500 cached verses [Simeon's research, 2026-12-01]. None of these APIs may be used to download a whole Bible.
+  - **Plan for the app** (decided 2026-12-01, [ADR 0003](adr/0003-bible-text-sources.md); detail in the [Phase 4 spec](specs/phase-4-scripture.md)):
+    1. **Ship open translations in the app (Phase 4):** KJV, BSB, WEB and LSV, built from eBible.org USFX. They work offline. BSB is the modern fallback when another translation can't be reached.
+    2. **Per-church API keys (Phase 4)** for ESV (api.esv.org), NLT (api.nlt.to), and NKJV and CSB (API.Bible). The app fetches only the passages a service needs, when the plan is imported. It caches them within each provider's limits and never fetches when a slide goes live. If the text is missing, the item falls back to BSB or a pasted passage, with a warning before the service.
+    3. **Paste-in passages** for any translation. The operator pastes from a licensed source; the app splits the text into verses and slides and adds the attribution.
+    4. **Publisher distribution licenses** (full local text, as ProPresenter has) once the app has users, starting with Tyndale. These need a separate agreement with each publisher, and some forbid open-source distribution. The design leaves room for this source but doesn't depend on it.
+  - The app never ships copyrighted translation text, records each translation's license basis and attribution, and shows the attribution on screen automatically. Because the API terms require non-commercial use, the app can't have a paid tier while it relies on these keys.
 - **Song lyrics.** Projecting lyrics needs the church's own CCLI (or equivalent) license; the app does not grant rights. Store CCLI numbers and copyright lines and show them on the first or last slide as the license requires. SongSelect import depends on CCLI's integration program and is not assumed to be open [Unverified].
 - **Media backgrounds.** Purchased motion backgrounds have their own licenses. The app stores but never redistributes them. Never commit media to the source repository.
 - **Project license: GPLv3.** Reasons: (1) every likely dependency is compatible with it: Qt (LGPLv3, and its GPL-only modules), FFmpeg (LGPL), LibVLC (LGPL), RtMidi (MIT-style), SQLite (public domain); (2) it unlocks Qt's GPL-only modules, such as Network Authorization for a future Planning Center OAuth flow, without a commercial Qt license; (3) it keeps improvements open if other churches fork it; (4) there's no plan to sell the app or ship it closed, which is the main reason to prefer a permissive license. Tradeoff: a later switch to a permissive license would need agreement from every contributor, and app stores that restrict GPL software (such as Apple's Mac App Store) are effectively off the table [Unverified: App Store terms]. Neither matters for a church tool distributed as a download.
@@ -532,7 +542,7 @@ Decided by Simeon on 2026-11-21 unless marked open.
 | D1 | Platforms | **macOS first.** Windows and Linux are a plus. Keep the code portable, run compile-only CI on Windows and Linux from Phase 1, and test and package those platforms after v1. |
 | D2 | Final UI framework | **Open.** Decided at the end of Phase 0 using the P1 benchmarks. Qt 6 is the front-runner. |
 | D3 | Project license | **GPLv3** ("whatever makes the most sense"; reasoning in 7.1). |
-| D4 | Bible translations | **KJV, NLT, CSB, NKJV, maybe ESV.** The church will work on getting access. KJV ships locally; the others use paste-in passages or a licensed API until permission for local text exists (7.1). |
+| D4 | Bible translations | **KJV, NLT, CSB, NKJV, maybe ESV.** Updated 2026-12-01 ([ADR 0003](adr/0003-bible-text-sources.md)): KJV, BSB, WEB and LSV ship in the app. The church enters its own API keys for ESV, NLT, NKJV and CSB. Paste-in covers any translation. Publisher licenses for full local text come later (7.1). |
 | D5 | Sermon slides | **Non-editable import is fine and animations don't matter.** |
 | D6 | PowerPoint availability | **Often not installed** on the presentation computer. LibreOffice is the primary converter and PDF import is always available (5.7). |
 | D7 | Lower thirds | **Configurable: main screen, livestream, or both** (5.5). |
