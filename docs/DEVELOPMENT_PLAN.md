@@ -1,12 +1,12 @@
 # Visualis: Development Plan
 
-Status: draft 3, 2026-11-21. Planning only. No application code has been written.
+Status: draft 3, 2026-11-21. The plan still sets direction and section numbers; progress is tracked in the GitHub milestones, one per phase.
 
 Changes in draft 2: incorporated Simeon's answers to the open product decisions (section 8). macOS first with Windows and Linux as a plus, GPLv3 chosen, the church's translations recorded (KJV, NLT, CSB, NKJV, maybe ESV), PowerPoint conversion no longer assumes PowerPoint is installed, animations dropped, and lower thirds made configurable for the main screen, the livestream, or both.
 
 Changes in draft 3: other churches may use the app (D8). Added section 7.5 on what that changes: Planning Center sign-in for many churches, per-church content licensing, signed downloads and updates, settings per church, and support. The first version still targets one church; the changes mostly add rules now so nothing has to be undone later.
 
-Repository state when this plan was written: `~/Developer/visualis` is an empty git repository (branch `main`, no commits, no remote). There are no existing conventions, so this is treated as a new project. This file lives at `docs/DEVELOPMENT_PLAN.md`, and decisions should move into `docs/adr/` (architecture decision records) as they are made.
+Decisions move into `docs/adr/` (architecture decision records) as they are made.
 
 Labels used in this document:
 
