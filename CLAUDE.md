@@ -24,7 +24,7 @@ ctest --preset debug          # runs offscreen; no display needed
 cmake --build --preset debug --target all_qmllint   # CI fails on QML lint warnings
 ```
 
-Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug -j8 --repeat until-fail:3`: CI runners are slower than a dev Mac, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #126, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
+Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug -j8 --repeat until-fail:3`: CI runners are slower than a dev Mac, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
 
 ## Workflow
 
@@ -56,7 +56,7 @@ Labels: `type:` and `area:` describe the work; `needs-church`, `needs-hardware`,
 
 ## Code conventions
 
-- **No blocking writes on the GUI thread.** Write through `Library::writeNow`, `Library::Transaction::Lock::NowOrBusy`, or a store's `save()` (SongStore, ServiceStore, TemplateStore), which defaults to `NowOrBusy`. These report "busy" instead of blocking. The one exception is the final save at quit, which may wait and logs what it couldn't save.
+- **No blocking writes on the GUI thread.** Write through `Library::writeNow` or a transaction opened with `Library::Transaction::Lock::NowOrBusy` (`Transaction` defaults to `Wait`, so pass it). `ServiceStore::save` and `TemplateStore::save` default to `NowOrBusy`; for songs use `SongStore::saveAlone(song, NowOrBusy)` or `saveSlideOverrides`, since `SongStore::save` runs only inside a transaction you've already opened. These report "busy" instead of blocking. The one exception is the final save at quit, which may wait and logs what it couldn't save.
 - **Schema migrations:** a new migration is main's highest version + 1 at merge time; renumber it when you merge main. `Library::open` refuses a list with gaps or duplicates, but a library that already ran a branch's v<N> silently skips main's different v<N>. Don't open a real library with an unmerged migration.
-- **Shared lists** (CMake sources, `tests/CMakeLists.txt`, `QML_FILES`): add a new entry next to related ones (same folder or area), not at the end, and match the list's line format. Don't re-sort existing lists; that conflicts with every open branch.
+- **Shared lists** (CMake sources, `tests/CMakeLists.txt`, `QML_FILES`): add a new entry next to related ones (same folder or area), not at the end, and match the format of the neighbouring entries. Don't re-sort existing lists; that conflicts with every open branch.
 - **Keep it portable** (plan 4, D1): CI compiles on Linux and Windows. Put macOS-only code (Objective-C++, AVFoundation, display identity) behind the existing platform guards.
