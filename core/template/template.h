@@ -130,6 +130,7 @@ public:
 enum class RegionSource { CurrentSlide, NextSlide, ItemTitle, GroupName, Clock, Notes, Message, Unknown };
 
 QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unknown
+QString regionSourceLabel(RegionSource source);  // "Current slide", as the editor names a box
 RegionSource regionSourceFromName(const QString &name);
 
 struct TextRegion {
@@ -205,6 +206,9 @@ Template builtInStageTemplate();
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
+// The built-in a template of `kind` gives way to when it's gone: Default for a stage
+// template, Lyrics for any other.
+Template builtInTemplateFor(TemplateKind kind);
 
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.
 constexpr double kMinFrameSize = 0.05;

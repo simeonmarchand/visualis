@@ -30,12 +30,20 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Its own signal, not templateChanged: a style edit mustn't rewrite a name field mid-typing.
     Q_PROPERTY(QString name READ name NOTIFY nameChanged)
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
-    // {id, name} per region of the template.
+    // "lyrics" or "stage" (#161): which editor Theme mode shows.
+    Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
+    // {id, name, source, style} per region of the template. `source` is its name
+    // ("current_slide"), "" for one this version doesn't know; `style` is the RegionStyle, as
+    // StageView draws it.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY templateChanged)
+    // What the selected box shows, as in `regions` (#161).
+    Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
+    // What a stage box can show, as {source, name}, in menu order (#161).
+    Q_PROPERTY(QVariantList sources READ sources CONSTANT)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY templateChanged)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY templateChanged)
     Q_PROPERTY(double maxSafeArea READ maxSafeArea CONSTANT)
@@ -63,10 +71,13 @@ public:
     void select(const QString &id);
     QString name() const { return m_tmpl.name; }
     bool builtIn() const;
+    QString kind() const { return visualis::templateKindName(m_tmpl.kind); }
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
+    QString regionSource() const;
     QVariantMap style() const;
+    static QVariantList sources();
     double safeAreaX() const { return m_tmpl.safeAreaX; }
     double safeAreaY() const { return m_tmpl.safeAreaY; }
     static double maxSafeArea();
@@ -78,9 +89,10 @@ public:
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
 
-    // A new template like the built-in Lyrics one, saved and selected. Returns its id, or
-    // "" if it couldn't be saved.
-    Q_INVOKABLE QString create(const QString &name);
+    // A new template like the built-in of `kind` ("lyrics", or "stage" for the Default stage
+    // layout), saved and selected. Returns its id, or "" if it couldn't be saved or `kind`
+    // isn't one of those.
+    Q_INVOKABLE QString create(const QString &name, const QString &kind = QStringLiteral("lyrics"));
     // A copy of the selected template, edits and all, saved and selected.
     Q_INVOKABLE QString duplicate();
     Q_INVOKABLE void rename(const QString &name);
@@ -99,6 +111,15 @@ public:
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began: see draggedFrame.
+    // Stage templates (#161); other kinds refuse these, with `error` set. A new box showing `source` (a name, as in `regions`), styled like
+    // Default's box for it and placed mid-screen, selected. An unknown source, or one box too
+    // many, is refused with `warnings` saying why.
+    Q_INVOKABLE void addRegion(const QString &source);
+    // Removes the selected box and selects the one after it (or before, if it was last). The
+    // last box stays, with a warning: a template that draws nothing shows Default instead.
+    Q_INVOKABLE void removeRegion();
+    // What the selected box shows, by name. An unknown name is refused with a warning.
+    Q_INVOKABLE void setRegionSource(const QString &source);
     Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy);
 
     // Saves an edit that's waiting to. False if it couldn't be saved; the edit then stays
@@ -116,6 +137,7 @@ private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
+    bool requireStage();           // requireEditable, and false for a template without boxes
     void edited();                 // the change saves soon
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.

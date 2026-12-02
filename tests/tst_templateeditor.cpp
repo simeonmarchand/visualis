@@ -127,6 +127,152 @@ private slots:
         QVERIFY(names(m_templates->entries()).contains("New template"));
     }
 
+    // #161: a new stage template starts as the built-in Default stage layout.
+    void aNewStageTemplateStartsFromTheDefaultStageLayout()
+    {
+        QCOMPARE(m_editor->kind(), QStringLiteral("lyrics"));
+        const QString id = m_editor->create("Band", "stage");
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(m_editor->templateId(), id);
+        QCOMPARE(m_editor->kind(), QStringLiteral("stage"));
+        const Template t = m_templates->templates().value(QUuid::fromString(id));
+        QCOMPARE(t.kind, TemplateKind::Stage);
+        QCOMPARE(t.name, QStringLiteral("Band"));
+        QCOMPARE(t.regions.size(), builtInStageTemplate().regions.size());
+        for (const TextRegion &r : builtInStageTemplate().regions) {
+            QVERIFY(t.region(r.id));
+            QCOMPARE(t.region(r.id)->source, r.source);
+            QCOMPARE(t.region(r.id)->style, r.style);
+        }
+        QVERIFY(names(m_templates->stageEntries()).contains("Band"));
+        QVERIFY(!names(m_templates->entries()).contains("Band"));
+
+        QVERIFY(m_editor->create("Odd", "scripture").isEmpty());   // not edited here
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->templateId(), id);
+    }
+
+    // An added box shows its source, gets an id of its own, is selected, and is saved.
+    void anAddedBoxIsSelectedAndSaved()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("notes");
+        m_editor->addRegion("clock");   // Default already has one
+        QCOMPARE(m_editor->regionId(), QStringLiteral("clock2"));
+        QCOMPARE(m_editor->regions().last().toMap().value("source").toString(), QStringLiteral("clock"));
+        QCOMPARE(m_editor->regions().last().toMap().value("name").toString(), QStringLiteral("Clock 2"));
+        m_editor->flush();
+        const Template t = stored();
+        QCOMPARE(t.regions.size(), builtInStageTemplate().regions.size() + 2);
+        QVERIFY(t.region("notes"));
+        QCOMPARE(t.region("notes")->source, RegionSource::Notes);
+        QCOMPARE(t.region("notes")->name, QStringLiteral("Notes"));
+        QCOMPARE(t.region("clock2")->source, RegionSource::Clock);
+        // Styled like Default's clock, in the middle of the screen where it can be seen.
+        QCOMPARE(t.region("clock2")->style.fontFamily, QStringLiteral("Menlo"));
+        QVERIFY(t.region("clock2")->style.frame.contains(QPointF(0.5, 0.5)));
+
+        m_editor->addRegion("countdown");   // not a source this version knows
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->regions().size(), t.regions.size());
+    }
+
+    // The box after it is selected next; the last box can't go, so a stage never has none.
+    void aRemovedBoxIsGoneAndTheLastOneStays()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("title");
+        m_editor->removeRegion();
+        QCOMPARE(m_editor->regionId(), QStringLiteral("clock"));
+        m_editor->flush();
+        QVERIFY(!stored().region("title"));
+        QCOMPARE(stored().regions.size(), builtInStageTemplate().regions.size() - 1);
+
+        while (m_editor->regions().size() > 1)
+            m_editor->removeRegion();
+        QCOMPARE(m_editor->regionId(), m_editor->regions().first().toMap().value("id").toString());
+        m_editor->removeRegion();
+        QCOMPARE(m_editor->regions().size(), 1);
+        QVERIFY(!m_editor->warnings().isEmpty());
+        m_editor->flush();
+        QCOMPARE(stored().regions.size(), 1);
+    }
+
+    void aBoxsSourceChangesAndPersists()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("next");
+        m_editor->setRegionSource("notes");
+        QCOMPARE(m_editor->regions().last().toMap().value("source").toString(), QStringLiteral("notes"));
+        m_editor->flush();
+        QCOMPARE(stored().region("next")->source, RegionSource::Notes);
+
+        m_editor->setRegionSource("countdown");
+        QVERIFY(!m_editor->warnings().isEmpty());
+        m_editor->flush();
+        QCOMPARE(stored().region("next")->source, RegionSource::Notes);
+    }
+
+    // A source from a later version is kept through edits to the box and the rest of the
+    // template, so opening the file in this version doesn't lose it.
+    void anUnknownSourceSurvivesAnEdit()
+    {
+        const QString id = m_editor->create("Band", "stage");
+        Template t = stored();
+        t.regions[0].extra["source"] = "countdown";
+        t.regions[0].source = RegionSource::Unknown;
+        QVERIFY(m_templates->save(t).ok);
+        m_editor->selectRegion(t.regions[0].id);
+        QCOMPARE(m_editor->regions().first().toMap().value("source").toString(), QString());
+        m_editor->setStyle(map("{'color': '#00ff00'}"));
+        m_editor->addRegion("notes");
+        m_editor->flush();
+        const QByteArray saved = templateToJson(m_templates->templates().value(QUuid::fromString(id)));
+        const QJsonObject region = QJsonDocument::fromJson(saved).object().value("regions").toArray().first().toObject();
+        QCOMPARE(region.value("source").toString(), QStringLiteral("countdown"));
+        QCOMPARE(region.value("color").toString(), QStringLiteral("#00ff00"));
+    }
+
+    // Boxes are a stage template's: a lyrics template keeps its one "main" region, which songs
+    // draw through.
+    void aLyricsTemplateRefusesBoxEdits()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("clock");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->setRegionSource("clock");
+        m_editor->removeRegion();
+        m_editor->flush();
+        QCOMPARE(stored().regions.size(), 1);
+        QCOMPARE(stored().regions[0].id, QStringLiteral("main"));
+        QCOMPARE(stored().regions[0].source, RegionSource::CurrentSlide);
+    }
+
+    // Deleted here or elsewhere, a stage template gives way to the built-in Default stage
+    // layout, which can only be duplicated.
+    void aDeletedStageTemplateGoesBackToTheDefault()
+    {
+        const QString first = m_editor->create("Band", "stage");
+        QVERIFY(m_editor->remove());
+        QCOMPARE(m_editor->templateId(), idText(builtInStageTemplateId()));
+        QCOMPARE(m_editor->kind(), QStringLiteral("stage"));
+        QVERIFY(m_editor->builtIn());
+        m_editor->addRegion("notes");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->selectRegion("clock");
+        m_editor->removeRegion();
+        m_editor->setRegionSource("notes");
+        QCOMPARE(m_editor->regions().size(), builtInStageTemplate().regions.size());
+        QCOMPARE(m_editor->regions()[2].toMap().value("source").toString(), QStringLiteral("clock"));
+
+        const QString copy = m_editor->duplicate();
+        QCOMPARE(m_editor->name(), QStringLiteral("Default copy"));
+        QCOMPARE(m_editor->kind(), QStringLiteral("stage"));
+        QVERIFY(m_templates->remove(QUuid::fromString(copy)).ok);
+        QCOMPARE(m_editor->templateId(), idText(builtInStageTemplateId()));
+        QVERIFY(!m_templates->templates().contains(QUuid::fromString(first)));
+    }
+
     void duplicateRenameAndDelete()
     {
         const QString copy = m_editor->duplicate();   // of the built-in
@@ -364,6 +510,30 @@ private slots:
             QCOMPARE(storedStyle().color, QStringLiteral("#ffffff"));
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->error().isEmpty());
+    }
+
+    // #161: adding, removing and re-sourcing boxes doesn't wait on a busy library either.
+    void aBusyLibraryKeepsBoxEditsAndSavesThemLater()
+    {
+        m_editor->create("Band", "stage");
+        {
+            const OtherProgram other(*m_songs->library());
+            QElapsedTimer t;
+            t.start();
+            m_editor->addRegion("notes");
+            m_editor->selectRegion("title");
+            m_editor->removeRegion();
+            m_editor->selectRegion("next");
+            m_editor->setRegionSource("message");
+            m_editor->flush();
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY2(m_editor->error().contains("in use"), qPrintable(m_editor->error()));
+            QVERIFY(stored().region("title"));
+        }
+        QTRY_VERIFY(!stored().region("title"));
+        QVERIFY(stored().region("notes"));
+        QCOMPARE(stored().region("next")->source, RegionSource::Message);
         QVERIFY(m_editor->error().isEmpty());
     }
 
@@ -844,25 +1014,148 @@ private slots:
         QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).safeAreaX, 0.07);
     }
 
-    // Stage templates are listed under their own heading but can't be edited here yet (#161).
-    void stageTemplatesAreListedReadOnly()
+    // #161: a stage template picked in the list is edited on a stage-shaped canvas: one frame
+    // per box, a click on a box selects it, and Add box adds one.
+    void aStageTemplateIsEditedOnItsOwnCanvas()
     {
         QQuickWindow *window = themeMode();
         QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        const QVariantList stage = m_templates->stageEntries();
-        QVERIFY(!stage.isEmpty());
-        const QString stageId = stage.first().toMap().value("id").toString();
-        const QString before = editor->templateId();
+        const QString band = editor->create("Band", "stage");
+        editor->create("Ours");
+        QVERIFY(!themeItem(window, "template_" + band));   // not among the lyrics
 
         QQuickItem *entry = nullptr;
-        QTRY_VERIFY((entry = themeItem(window, "stageTemplate_" + stageId)));
-        QCOMPARE(entry->property("text").toString(), stage.first().toMap().value("name").toString());
-        QVERIFY(!entry->isEnabled());
-        QTest::mouseClick(window, Qt::LeftButton, {}, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
-        QCOMPARE(editor->templateId(), before);
-        QVERIFY(!themeItem(window, "template_" + stageId));   // not among the lyrics
+        QTRY_VERIFY((entry = themeItem(window, "stageTemplate_" + band)));
+        QVERIFY(entry->isEnabled());
+        click(window, entry);
+        QCOMPARE(editor->templateId(), band);
+        auto *preview = themeItem(window, "stageTemplatePreview");
+        QVERIFY(preview);
+        QTRY_VERIFY(preview->isVisible());
+        QTRY_COMPARE(findItem(preview, "stageText_current")->property("text").toString(), editor->sampleText());
+
+        // Default's first box is selected; another box is a click away.
+        QVERIFY(themeItem(window, "regionFrame"));
+        QQuickItem *title = nullptr;
+        QTRY_VERIFY((title = themeItem(window, "stageBox_title")));
+        click(window, title);
+        QCOMPARE(editor->regionId(), QStringLiteral("title"));
+
+        // One press on a box that isn't selected selects it and drags it.
+        auto *clock = themeItem(window, "stageBox_clock");
+        auto *canvas = themeItem(window, "templatePreview");
+        QVERIFY(clock && canvas);
+        const QPoint from = clock->mapToScene(QPointF(clock->width() / 2, clock->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(-int(canvas->width() / 10), int(canvas->height() / 10));
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        const QRectF moved = editor->regions()[2].toMap().value("style").value<RegionStyle>().frame;
+        const QRectF before = builtInStageTemplate().region("clock")->style.frame;
+        QVERIFY2(qAbs(moved.x() - (before.x() - 0.1)) < 0.01 && qAbs(moved.y() - (before.y() + 0.1)) < 0.01,
+                 qPrintable(QStringLiteral("%1, %2").arg(moved.x()).arg(moved.y())));
+
+        auto *add = themeItem(window, "addStageBox");
+        QVERIFY(add);
+        click(window, add);
+        QQuickItem *notes = nullptr;
+        QTRY_VERIFY((notes = findItem(window->contentItem(), "addStageBox_notes")) && notes->isVisible());
+        click(window, notes);
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("notes"));
+        QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size() + 1);
+        QVERIFY(themeItem(window, "stageBox_notes"));
+
+        auto *remove = themeItem(window, "removeStageBox");
+        QVERIFY(remove && remove->isEnabled());
+        click(window, remove);
+        QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size());
+
+        // A lyrics template goes back to the lyrics preview with its one frame.
+        click(window, themeItem(window, "template_" + idText(builtInLyricsTemplateId())));
+        QCOMPARE(editor->kind(), QStringLiteral("lyrics"));
+        QTRY_VERIFY(!themeItem(window, "stageTemplatePreview"));
+        QVERIFY(themeItem(window, "safeAreaGuide"));
+        QVERIFY(!themeItem(window, "addStageBox")->isVisible());
+
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
+            click(window, themeItem(window, "stageTemplate_" + band));
+            QTest::qWait(300);
+            window->grabWindow().save(dir + "/stage-template-editor.png");
+        }
+    }
+
+    // #217 review: pressing another box takes focus out of a field first, so a value being typed
+    // lands on the box it was typed for, and the next Enter can't apply it to the other box.
+    void aValueBeingTypedStaysWithItsBox()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QCOMPARE(editor->regionId(), QStringLiteral("group"));
+        const QRectF nextBefore = frameOf(editor, "next");
+        QVERIFY(typeInto(window, themeItem(window, "frame_x"), "30"));
+        click(window, themeItem(window, "stageBox_next"));
+        QCOMPARE(editor->regionId(), QStringLiteral("next"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(frameOf(editor, "group").x(), 0.3);
+        QCOMPARE(frameOf(editor, "next"), nextBefore);
+    }
+
+    // #217 review: a box inside the selected one can still be picked and dragged; a press
+    // goes to the smallest box under it.
+    void aBoxInsideTheSelectedOneCanBePicked()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        editor->addRegion("notes");   // lands inside "current"
+        editor->selectRegion("current");
+        const QRectF current = frameOf(editor, "current");
+        QVERIFY(current.contains(frameOf(editor, "notes")));
+
+        QQuickItem *notes = nullptr;
+        QTRY_VERIFY((notes = themeItem(window, "stageBox_notes")));
+        click(window, notes);
+        QCOMPARE(editor->regionId(), QStringLiteral("notes"));
+
+        // Back to the outer box by pressing it outside the inner one.
+        auto *canvas = themeItem(window, "templatePreview");
+        QVERIFY(canvas);
+        const QPoint outer = canvas->mapToScene(QPointF(canvas->width() * (current.x() + 0.05),
+                                                        canvas->height() * (current.y() + 0.05))).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, outer);
+        QCOMPARE(editor->regionId(), QStringLiteral("current"));
+
+        // A drag starting on the inner box moves it, not the selected outer one.
+        const QRectF notesBefore = frameOf(editor, "notes");
+        const QPoint from = notes->mapToScene(QPointF(notes->width() / 2, notes->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(int(canvas->width() / 10), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(editor->regionId(), QStringLiteral("notes"));
+        QCOMPARE(frameOf(editor, "current"), current);
+        QVERIFY2(qAbs(frameOf(editor, "notes").x() - (notesBefore.x() + 0.1)) < 0.01,
+                 qPrintable(QString::number(frameOf(editor, "notes").x())));
+
+        // Size decides, not list order: a later, larger box over an earlier one leaves the
+        // earlier one pickable.
+        editor->setStyle(map("{'frame': {'x': 0, 'y': 0.6, 'w': 1, 'h': 0.4}}"));
+        QVERIFY(frameOf(editor, "notes").contains(frameOf(editor, "next")));
+        click(window, themeItem(window, "stageBox_next"));
+        QCOMPARE(editor->regionId(), QStringLiteral("next"));
     }
 
     // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
@@ -956,6 +1249,24 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    static QRectF frameOf(TemplateEditor *editor, const QString &regionId)
+    {
+        for (const QVariant &r : editor->regions()) {
+            if (r.toMap().value("id").toString() == regionId)
+                return r.toMap().value("style").value<RegionStyle>().frame;
+        }
+        return {};
+    }
+
+    // Lays the window out first (grabWindow runs the layouts' polish), so a row just added is
+    // where it's drawn.
+    static void click(QQuickWindow *window, QQuickItem *item)
+    {
+        QVERIFY(item);
+        window->grabWindow();
+        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
     }
 
     // Replaces what a spin box's text field holds by typing `text`, leaving the field focused.
