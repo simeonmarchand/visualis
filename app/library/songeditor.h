@@ -113,6 +113,8 @@ public:
     Q_INVOKABLE void setGroupBackground(const QString &id, const QString &assetId);
     Q_INVOKABLE void removeGroup(const QString &id);
 
+    // Default arguments here must match SlideSession's: QML calls get the base's, C++ calls
+    // on a SongEditor get these.
     // Direct per-slide CRUD (#177), keeping Group::slides and Group::slideOverrides in
     // lockstep (ADR 0002) and emitting lyricsReset so Reflow stays in sync.
     // Adds a blank slide to `groupId` after `afterIndex` (-1: at the end). Empty `groupId`

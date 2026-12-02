@@ -20,6 +20,7 @@ Rectangle {
     // Its item must have applyPendingFields(): the inspector calls it with its own.
     property Component documentPanel
     property string documentTabTitle: "Document"
+    property string documentTabObjectName: "documentInspectorTab"
     readonly property var _documentItem: documentLoader.item
     property bool objectSelected: false
 
@@ -174,7 +175,7 @@ Rectangle {
 
             // Context A1: the document tab (EditView's is the Song tab).
             ScrollView {
-                objectName: inspector.documentTabTitle.toLowerCase() + "InspectorTab"   // songInspectorTab
+                objectName: inspector.documentTabObjectName
                 anchors.fill: parent
                 anchors.margins: Theme.md
                 visible: !inspector.objectSelected && inspector.contextATab === "document"

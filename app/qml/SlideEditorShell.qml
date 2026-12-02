@@ -19,10 +19,15 @@ FocusScope {
     property bool objectSelected: false
     property string problems
     property slideContent emptyContent
+    // The inspector's first tab. Its item must have applyPendingFields(), which applies what's
+    // typed in it; the shell calls it before every save, slide change and document switch.
     property Component documentPanel
     property string documentTabTitle: "Document"
+    property string documentTabObjectName: "documentInspectorTab"
     property var groupPresets: []   // labels for the strip's Add Group menu
-    property string _trackedDocumentId: session.documentId
+    // Set once, not bound: a binding would follow `changed` before onChanged could compare.
+    property string _trackedDocumentId
+    Component.onCompleted: _trackedDocumentId = session.documentId
 
     signal showRequested()
 
@@ -163,6 +168,7 @@ FocusScope {
             objectSelected: shell.objectSelected
             documentPanel: shell.documentPanel
             documentTabTitle: shell.documentTabTitle
+            documentTabObjectName: shell.documentTabObjectName
             onBeforeMutate: {
                 stageCanvas.commitInlineEdit()
                 inspectorPane.applyPendingFields()

@@ -31,10 +31,17 @@ class FakeSlideSession : public SlideSession
 public:
     FakeSlideSession()
     {
-        for (const auto &[id, name] : {std::pair{"main", "Main"}, {"reference", "Reference"}, {"attribution", "Attribution"}}) {
+        // Each region in its own place, so the canvas shows which one it's editing.
+        const struct { const char *id, *name; QRectF frame; } regions[] = {
+            {"main", "Main", {0.1, 0.1, 0.8, 0.5}},
+            {"reference", "Reference", {0.1, 0.65, 0.8, 0.1}},
+            {"attribution", "Attribution", {0.5, 0.8, 0.4, 0.1}},
+        };
+        for (const auto &region : regions) {
             TextRegion r;
-            r.id = QString::fromLatin1(id);
-            r.name = QString::fromLatin1(name);
+            r.id = QString::fromLatin1(region.id);
+            r.name = QString::fromLatin1(region.name);
+            r.style.frame = region.frame;
             m_template.regions << r;
         }
         m_slides << QStringLiteral("In the beginning was the Word") << QStringLiteral("and the Word was with God");
@@ -42,8 +49,20 @@ public:
 
     QStringList editedPaths;
     QString lastRegionEdited;
+    QStringList framedRegions;   // the region each drag or nudge moved
+    QStringList textWrites;      // "<document>: <text>" per setSlideText
 
-    QString documentId() const override { return QStringLiteral("passage-1"); }
+    // Opens another document the way SongEditor::setSongId does: leavingDocument while the
+    // old one is still open, then changed.
+    void openDocument(const QString &id)
+    {
+        emit leavingDocument();
+        m_documentId = id;
+        emit changed();
+        emit selectionChanged();
+    }
+
+    QString documentId() const override { return m_documentId; }
     bool loaded() const override { return true; }
     QString title() const override { return QStringLiteral("John 1:1"); }
     QVariantList previewSlides() const override
@@ -91,7 +110,13 @@ public:
     }
     QVariantMap slideStyle() const override
     {
-        return m_selected.isEmpty() ? QVariantMap() : regionStyleToJson(RegionStyle{}).toVariantMap();
+        if (m_selected.isEmpty())
+            return {};
+        for (const TextRegion &r : m_template.regions) {
+            if (r.id == m_regionId)
+                return regionStyleToJson(r.style).toVariantMap();
+        }
+        return {};
     }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
@@ -111,10 +136,22 @@ public:
     QString addGroup(const QString &, const QString &) override { return {}; }
     QString duplicateSlide(const QString &) override { return {}; }
     bool removeSlide(const QString &) override { return false; }
-    bool setSlideText(const QString &, const QString &) override { return false; }
+    bool setSlideText(const QString &, const QString &text) override
+    {
+        textWrites << m_documentId + ": " + text;
+        return true;
+    }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
-    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool) override { return {}; }
-    QVariantMap nudgeSlideFrame(double, double, bool) override { return {}; }
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool) override
+    {
+        framedRegions << m_regionId;
+        return {};
+    }
+    QVariantMap nudgeSlideFrame(double, double, bool) override
+    {
+        framedRegions << m_regionId;
+        return {};
+    }
     void alignSelectedFrame(const QString &) override {}
     void resetSlideFrame() override {}
     bool copySlideStyle(const QString &) override { return false; }
@@ -156,6 +193,7 @@ private:
     QUuid m_group = QUuid::createUuid();
     QStringList m_selected;
     QString m_regionId = QStringLiteral("main");
+    QString m_documentId = QStringLiteral("passage-1");
 };
 
 // By the visual tree: view delegates have no QObject parent.
@@ -208,7 +246,14 @@ private slots:
                     anchors.fill: parent
                     session: parent.Window.window.session
                     documentTabTitle: "Passage"
-                    documentPanel: Component { Rectangle { objectName: "passagePanel"; implicitHeight: 40; function applyPendingFields() {} } }
+                    documentPanel: Component {
+                        Rectangle {
+                            objectName: "passagePanel"
+                            implicitHeight: 40
+                            property int applied: 0
+                            function applyPendingFields() { ++applied }
+                        }
+                    }
                 }
             }
         )", QUrl(QStringLiteral("qrc:/tst_slideeditorshell.qml")));
@@ -271,6 +316,94 @@ private slots:
         QTRY_VERIFY(m_shell->property("objectSelected").toBool());
         QCOMPARE(m_session->regionId(), QStringLiteral("attribution"));
         QCOMPARE(tabTexts(findItem(m_shell, "inspectorTabs")), (QStringList{"Box", "Text"}));
+    }
+
+    // A region picked in Objects is the one the canvas shows and moves: its box sits at that
+    // region's frame, and arrow nudges and drags go to it.
+    void canvasMovesTheRegionPickedInObjects()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_attribution"));
+        click(m_window.get(), findItem(m_shell, "slideObject_attribution"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(artboard && box);
+        QTRY_COMPARE(qRound(box->x()), qRound(artboard->width() * 0.5));
+        QCOMPARE(qRound(box->y()), qRound(artboard->height() * 0.8));
+
+        QTest::keyClick(m_window.get(), Qt::Key_Right);
+        QCOMPARE(m_session->framedRegions, QStringList{"attribution"});
+
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(10, 0));
+        QTest::mouseMove(m_window.get(), from + QPoint(20, 0));
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 0));
+        QVERIFY(m_session->framedRegions.size() > 1);
+        QCOMPARE(QSet<QString>(m_session->framedRegions.cbegin(), m_session->framedRegions.cend()), QSet<QString>{"attribution"});
+    }
+
+    // What's typed in the document panel is applied before a save, before leaving the
+    // document, and before a slide changes.
+    void documentPanelFieldsApplyOnEveryWayOut()
+    {
+        QQuickItem *panel = findItem(m_shell, "passagePanel");
+        QVERIFY(panel);
+        auto applied = [&] { return panel->property("applied").toInt(); };
+
+        int before = applied();
+        QVERIFY(QMetaObject::invokeMethod(m_shell, "commitPending"));
+        QCOMPARE(applied(), before + 1);
+
+        before = applied();
+        emit m_session->leavingDocument();
+        QCOMPARE(applied(), before + 1);
+
+        before = applied();
+        QQuickItem *add = findItem(m_shell, "addSlideButton");
+        QVERIFY(add);
+        click(m_window.get(), add);
+        QTRY_VERIFY(applied() > before);
+    }
+
+    // Canvas text being typed when another document opens is saved to the document it was
+    // typed in, never to the one that opens.
+    void inlineTextGoesToTheDocumentItWasTypedIn()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        QQuickItem *inlineEditor = findItem(m_shell, "inlineSlideEditor");
+        QVERIFY(inlineEditor);
+        QTRY_VERIFY(inlineEditor->isVisible());
+        QTest::keyClick(m_window.get(), Qt::Key_Exclam);
+
+        m_session->openDocument(QStringLiteral("passage-2"));
+        QCOMPARE(m_session->textWrites, QStringList{"passage-1: In the beginning was the Word!"});
+        QVERIFY(!m_shell->property("objectSelected").toBool());
+    }
+
+    // Everything the shell's QML calls on its session is part of SlideSession, so it works for
+    // any document, not only through a SongEditor's extra members.
+    void shellQmlCallsOnlySlideSession_data() { shellQmlNamesNoSongFields_data(); }
+
+    void shellQmlCallsOnlySlideSession()
+    {
+        QFETCH(QString, file);
+        QFile f(QStringLiteral(QML_DIR "/") + file);
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
+        const QString code = QString::fromUtf8(f.readAll());
+        const QMetaObject &meta = SlideSession::staticMetaObject;
+        static const QRegularExpression use(QStringLiteral(R"(\bsession\.(\w+))"));
+        for (auto it = use.globalMatch(code); it.hasNext();) {
+            const QString member = it.next().captured(1);
+            bool found = meta.indexOfProperty(member.toLatin1()) >= 0;
+            for (int i = 0; !found && i < meta.methodCount(); ++i)
+                found = meta.method(i).name() == member.toLatin1();
+            QVERIFY2(found, qPrintable(file + " calls session." + member + ", which SlideSession doesn't have"));
+        }
     }
 
     // The shell is document-agnostic: none of its QML names a song-only field or song section (#181).

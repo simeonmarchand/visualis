@@ -23,7 +23,9 @@ Rectangle {
 
     // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current document.
     property var collapsedSections: ({})
-    property string _trackedDocumentId: session.documentId
+    // Set once, not bound: a binding would follow `changed` before onChanged could compare.
+    property string _trackedDocumentId
+    Component.onCompleted: _trackedDocumentId = session.documentId
 
     Connections {
         target: strip.session
