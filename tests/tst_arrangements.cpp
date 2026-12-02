@@ -1,0 +1,378 @@
+#include "operatorharness.h"
+
+#include "library/arrangementeditor.h"
+#include "otherprogram.h"
+#include "service/servicestore.h"
+
+#include <QSignalSpy>
+#include <QSqlQuery>
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// Inline Show-mode Arrangements bar (#189): ArrangementEditor + ServiceList::setItemArrangement
+// across Library songs, Service song items, Planning Center custom sequences, busy DB locks,
+// and live-output safety.
+class ArrangementsTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private:
+    QString createMultiGroupSong(const QString &title = QStringLiteral("Test Song"))
+    {
+        const QString lyrics = QStringLiteral(
+            "[Verse 1]\nLine V1\n\n"
+            "[Chorus]\nLine C1\n\n"
+            "[Bridge]\nLine B1");
+        if (!m_songs->createFromPaste(title, lyrics))
+            return {};
+        return m_songs->selectedId();
+    }
+
+    static QStringList sequenceLabels(const ArrangementEditor &editor)
+    {
+        QStringList labels;
+        for (const QVariant &v : editor.sequence())
+            labels << v.toMap().value(QStringLiteral("label")).toString();
+        return labels;
+    }
+
+    static QStringList slideLabels(const QVariantList &slides)
+    {
+        QStringList labels;
+        for (const QVariant &v : slides)
+            labels << v.toMap().value(QStringLiteral("groupLabel")).toString();
+        return labels;
+    }
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+    void init() { QVERIFY(initHarness()); }
+    void cleanup() { m_engine.reset(); }
+
+    // Library mode: editing Master auto-materializes "Default", supports create/rename/delete/
+    // insert/move/remove, and immediately updates SongLibrary::selectedSlides.
+    void libraryArrangementCrudAndReordering()
+    {
+        const QString songId = createMultiGroupSong();
+        QVERIFY(!songId.isEmpty());
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        QVERIFY(!editor.loaded());   // inactive until opened
+        editor.setActive(true);
+        QVERIFY(editor.loaded());
+        QVERIFY(!editor.inService());
+        QCOMPARE(editor.groups().size(), 3);
+        QCOMPARE(editor.arrangements().size(), 1);
+        QVERIFY(editor.arrangements()[0].toMap().value("isMaster").toBool());
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+
+        const QString chorusId = editor.groups()[1].toMap().value("id").toString();
+
+        // Inserting Chorus at index 3 (append) materializes "Default" and updates selectedSlides.
+        QVERIFY(editor.insertStep(chorusId, 3));
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Default"));
+        QVERIFY(editor.activeIsNamed());
+        QVERIFY(editor.activeIsDefault());
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", "Chorus", "Bridge", "Chorus"}));
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Verse 1", "Chorus", "Bridge", "Chorus"}));
+
+        // Reset back to Master order -> [Verse 1, Chorus, Bridge], then insert Chorus again.
+        QVERIFY(editor.resetToMasterOrder());
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+        QVERIFY(editor.insertStep(chorusId, 3));
+
+        // Move Bridge (index 2) to index 0 -> [Bridge, Verse 1, Chorus, Chorus].
+        QVERIFY(editor.moveStep(2, 0));
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Bridge", "Verse 1", "Chorus", "Chorus"}));
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Bridge", "Verse 1", "Chorus", "Chorus"}));
+
+        // Remove duplicate Chorus at index 3 -> [Bridge, Verse 1, Chorus].
+        QVERIFY(editor.removeStep(3));
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Bridge", "Verse 1", "Chorus"}));
+
+        // Create a named arrangement ("Acoustic"): copies active order and becomes active & default.
+        const QString acousticId = editor.createArrangement(QStringLiteral("  Acoustic  "));
+        QVERIFY(!acousticId.isEmpty());
+        QCOMPARE(editor.activeArrangementId(), acousticId);
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Acoustic"));
+        QCOMPARE(editor.arrangements().size(), 2);
+
+        // Insert Verse 1 at index 1 inside Acoustic only; Default keeps its own order.
+        const QString verseId = editor.groups()[0].toMap().value("id").toString();
+        QVERIFY(editor.insertStep(verseId, 1));
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Bridge", "Verse 1", "Verse 1", "Chorus"}));
+
+        // Rename Acoustic -> "Unplugged".
+        QVERIFY(editor.renameArrangement(acousticId, QStringLiteral("Unplugged")));
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Unplugged"));
+
+        // Switch back to Default; slides revert to Default's order.
+        const QString defaultId = editor.arrangements()[0].toMap().value("id").toString();
+        QVERIFY(editor.selectArrangement(defaultId));
+        QCOMPARE(editor.activeArrangementId(), defaultId);
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Bridge", "Verse 1", "Chorus"}));
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Bridge", "Verse 1", "Chorus"}));
+
+        // Delete Unplugged -> only Default remains.
+        QVERIFY(editor.deleteArrangement(acousticId));
+        QCOMPARE(editor.arrangements().size(), 1);
+    }
+
+    // Service mode: switching/creating an arrangement binds only that service item without
+    // overriding the song's library default, and keeps live output safe (never blanks/jumps).
+    void serviceItemArrangementScopingAndLiveSafety()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Service Song"));
+        QVERIFY(!songId.isEmpty());
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        const QString serviceId = m_services->openId();
+        QVERIFY(m_services->addSong(songId));
+        const QString itemId = m_services->items()[0].toMap().value("id").toString();
+
+        // Take slide 1 (Chorus) live before editing arrangements.
+        QVERIFY(m_services->goLive(0, 1));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setServiceId(serviceId);
+        editor.setItemId(itemId);
+        editor.setActive(true);
+        QVERIFY(editor.loaded());
+        QVERIFY(editor.inService());
+
+        // Create "Sunday Special" and prepend Chorus in the service item.
+        // Because the song had no prior arrangements, Master is preserved as "Default" so
+        // Library slides are NEVER hijacked by a service-specific arrangement.
+        const QString specialId = editor.createArrangement(QStringLiteral("Sunday Special"));
+        QVERIFY(!specialId.isEmpty());
+        QCOMPARE(m_services->items()[0].toMap().value("arrangementId").toString(), specialId);
+        QVERIFY(!editor.activeIsDefault());
+
+        const QString chorusId = editor.groups()[1].toMap().value("id").toString();
+        QVERIFY(editor.insertStep(chorusId, 0));   // [Chorus, Verse 1, Chorus, Bridge]
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1", "Chorus", "Bridge"}));
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+
+        // Live output stayed on "Line C1" (ZERO jump or blank!) and tracked to index 2 so Next
+        // continues seamlessly into Bridge.
+        QVERIFY(m_live->hasSlide());
+        QVERIFY(!m_live->textCleared());
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QCOMPARE(m_live->slideIndex(), 2);
+
+        // Switching the service item back to "Follow song default" unbinds item.arrangement.
+        QVERIFY(editor.selectArrangement(QString()));
+        QCOMPARE(m_services->items()[0].toMap().value("arrangementId").toString(), QString());
+        QVERIFY(editor.activeIsDefault());
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        // Select "Sunday Special" again and promote it to song default -> library updates too.
+        QVERIFY(editor.selectArrangement(specialId));
+        QVERIFY(editor.makeDefaultArrangement(specialId));
+        QVERIFY(editor.activeIsDefault());
+        QCOMPARE(slideLabels(m_songs->selectedSlides()), (QStringList{"Chorus", "Verse 1", "Chorus", "Bridge"}));
+
+        // Deleting the active service item's arrangement falls back cleanly to "Default".
+        QVERIFY(editor.deleteArrangement(specialId));
+        QCOMPARE(m_services->items()[0].toMap().value("arrangementId").toString(), QString());
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Default"));
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+    }
+
+    // A Planning Center custom sequence displays as "This service (Planning Center)" and
+    // materializes into a real named arrangement once edited (clearing customSequence).
+    void pcoCustomSequenceMaterializesOnEdit()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("PCO Song"));
+        QVERIFY(m_services->createService(QStringLiteral("Imported Sunday")));
+        const QString serviceId = m_services->openId();
+        QVERIFY(m_services->addSong(songId));
+
+        // Attach a PCO customSequence to the stored service item directly via ServiceStore.
+        ServiceStore store(*m_songs->library());
+        std::optional<Service> svc = store.load(QUuid::fromString(serviceId));
+        QVERIFY(svc.has_value());
+        svc->items[0].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1")};
+        QVERIFY(store.save(*svc).ok);
+        QVERIFY(m_services->openService(serviceId));
+
+        const QVariantMap item = m_services->items()[0].toMap();
+        QVERIFY(item.value("hasCustomSequence").toBool());
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1"}));
+
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setServiceId(serviceId);
+        editor.setItemId(item.value("id").toString());
+        editor.setActive(true);
+        QVERIFY(editor.activeIsCustom());
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Chorus", "Verse 1"}));
+
+        // Appending Bridge materializes a real arrangement and clears customSequence.
+        const QString bridgeId = editor.groups()[2].toMap().value("id").toString();
+        QVERIFY(editor.insertStep(bridgeId, -1));
+        QVERIFY(!editor.activeIsCustom());
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("This service"));
+        QVERIFY(!m_services->items()[0].toMap().value("hasCustomSequence").toBool());
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1", "Bridge"}));
+    }
+
+    // SQLite Lock::NowOrBusy fails soft with a clear error message instead of blocking the GUI.
+    void busyDatabaseFailsSoftWithoutBlocking()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Busy Song"));
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+
+        OtherProgram blocker(m_songs->library()->folder());
+        QSqlQuery lock(blocker.database());
+        QVERIFY(lock.exec(QStringLiteral("BEGIN IMMEDIATE")));
+        const QString created = editor.createArrangement(QStringLiteral("Blocked"));
+        QVERIFY(created.isEmpty());
+        QVERIFY(editor.error().contains(QStringLiteral("another program")));
+        QCOMPARE(editor.arrangements().size(), 1);
+        QVERIFY(lock.exec(QStringLiteral("ROLLBACK")));
+    }
+
+    // QML integration (Library Show mode): toggle inline drawer, create a named arrangement,
+    // click a Master chip to append, drag a sequence chip to reorder, drag a Master chip into
+    // a specific slot, and remove a step via its x button.
+    void libraryShowModeInlineBarDragAndDrop()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Library Bar Song"));
+        QVERIFY(!songId.isEmpty());
+
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+
+        QQuickItem *toggle = findItem(window->contentItem(), "libraryArrangementsToggle");
+        QQuickItem *bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QVERIFY(toggle && bar);
+        QTRY_VERIFY(toggle->isVisible());
+        QVERIFY(!bar->isVisible());
+
+        // Toggle open.
+        click(window, toggle);
+        QTRY_VERIFY(bar->isVisible());
+        QTRY_VERIFY(findItem(bar, "masterGroupChip_0") != nullptr);
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_2") != nullptr);
+
+        // Create a named arrangement inline ("Sunday").
+        QQuickItem *newBtn = findItem(bar, "newArrangementButton");
+        QVERIFY(newBtn && newBtn->isVisible());
+        click(window, newBtn);
+        QQuickItem *nameInput = findItem(bar, "arrangementNameInput");
+        QQuickItem *saveBtn = findItem(bar, "saveArrangementNameButton");
+        QVERIFY(nameInput && saveBtn);
+        QTRY_VERIFY(nameInput->isVisible() && saveBtn->isVisible() && saveBtn->x() > nameInput->x());
+        nameInput->setProperty("text", QStringLiteral("Sunday"));
+        click(window, saveBtn);
+        QTRY_VERIFY(!nameInput->isVisible());
+        QCOMPARE(bar->property("activeArrangementName").toString(), QStringLiteral("Sunday"));
+
+        // Click Master chip 1 (Chorus) -> appends Chorus to end -> [Verse 1, Chorus, Bridge, Chorus].
+        QQuickItem *masterChorus = findItem(bar, "masterGroupChip_1");
+        QVERIFY(masterChorus);
+        click(window, masterChorus);
+        QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
+                     (QStringList{"Verse 1", "Chorus", "Bridge", "Chorus"}));
+
+        // Drag sequence chip 2 (Bridge) to the left edge of chip 0 (Verse 1) -> moves Bridge to front.
+        QQuickItem *step0 = findItem(bar, "sequenceStepChip_0");
+        QQuickItem *step2 = findItem(bar, "sequenceStepChip_2");
+        QVERIFY(step0 && step2);
+        const QPoint dragFrom = step2->mapToScene(QPointF(10, step2->height() / 2)).toPoint();
+        const QPoint dragTo = step0->mapToScene(QPointF(4, step0->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, dragFrom);
+        QTest::mouseMove(window, dragTo);
+        QTRY_VERIFY(bar->property("dragging").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, dragTo);
+        QTRY_VERIFY(!bar->property("dragging").toBool());
+        QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
+                     (QStringList{"Bridge", "Verse 1", "Chorus", "Chorus"}));
+
+        // Drag Master chip 0 (Verse 1) onto the left edge of step 0 (Bridge) -> inserts at index 0.
+        QQuickItem *masterVerse = findItem(bar, "masterGroupChip_0");
+        QQuickItem *firstStep = findItem(bar, "sequenceStepChip_0");
+        QVERIFY(masterVerse && firstStep);
+        const QPoint mFrom = masterVerse->mapToScene(QPointF(masterVerse->width() / 2, masterVerse->height() / 2)).toPoint();
+        const QPoint mTo = firstStep->mapToScene(QPointF(4, firstStep->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, mFrom);
+        QTest::mouseMove(window, mTo);
+        QTRY_VERIFY(bar->property("dragging").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, mTo);
+        QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
+                     (QStringList{"Verse 1", "Bridge", "Verse 1", "Chorus", "Chorus"}));
+
+        // Remove step 0 via its x button -> [Bridge, Verse 1, Chorus, Chorus].
+        QQuickItem *remove0 = findItem(bar, "removeStepButton_0");
+        QVERIFY(remove0);
+        click(window, remove0);
+        QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
+                     (QStringList{"Bridge", "Verse 1", "Chorus", "Chorus"}));
+
+        // Live keys remain responsive (Space advances once the song is live).
+        QVERIFY(m_songs->goLive(0));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+    }
+
+    // QML integration (Service Show mode): song items expose an inline Arrangements toggle
+    // while header items do not, and reordering updates the service grid in place.
+    void serviceShowModeInlineBarWorksAndSkipsHeaders()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Service Bar Song"));
+        QVERIFY(!songId.isEmpty());
+        QVERIFY(m_services->createService(QStringLiteral("Sunday Service")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addHeader(m_services->openId(), QStringLiteral("Offering")));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        m_services->select(0);
+
+        QQuickItem *songToggle = findItem(window->contentItem(), "gridArrangements0");
+        QQuickItem *headerToggle = findItem(window->contentItem(), "gridArrangements1");
+        QQuickItem *bar = findItem(window->contentItem(), "serviceArrangementBar0");
+        QVERIFY(songToggle && bar);
+        QTRY_VERIFY(songToggle->isVisible());
+        QVERIFY(!bar->isVisible());
+        if (headerToggle)
+            QVERIFY(!headerToggle->isVisible());
+
+        // Expand service song's inline Arrangements bar and click Master chip 2 (Bridge) to append.
+        click(window, songToggle);
+        QTRY_VERIFY(bar->isVisible());
+        QQuickItem *masterBridge = findItem(bar, "masterGroupChip_2");
+        QVERIFY(masterBridge);
+        click(window, masterBridge);
+        QTRY_COMPARE(slideLabels(m_services->slidesFor(0)),
+                     (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
+    }
+};
+
+QTEST_MAIN(ArrangementsTest)
+#include "tst_arrangements.moc"

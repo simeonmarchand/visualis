@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // One service item's header in Show mode's whole-service grid (#156): collapse, title, slide
-// count, LIVE when it's on screen, and Edit… for a song.
+// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song.
 Item {
     id: header
 
@@ -14,73 +14,117 @@ Item {
     required property bool collapsed
     required property int slideCount
     property bool live: false
+    property string serviceId: ""
+    property bool arrangementsOpen: false
 
     signal editRequested(string songId)
+    signal arrangementsToggled(string itemId)
+    signal focusRestored()
 
     readonly property string itemId: item.id ?? ""
     readonly property string songId: item.songId ?? ""
+    readonly property string itemArrangementId: item.arrangementId ?? ""
+    readonly property bool hasCustomSequence: !!(item.hasCustomSequence)
     readonly property bool isHeader: item.kind === "header"
 
-    implicitHeight: 36
+    implicitHeight: headerCol.implicitHeight
+    height: implicitHeight
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: Theme.xs
-        anchors.rightMargin: Theme.md
-        spacing: Theme.sm
-
-        VIconButton {
-            objectName: "gridCollapse" + header.itemIndex
-            Layout.preferredWidth: 24
-            Layout.preferredHeight: 24
-            iconSize: 14
-            iconName: header.collapsed ? "chevron-right" : "chevron-down"
-            tooltipText: header.collapsed ? "Show its slides" : "Hide its slides"
-            focusPolicy: Qt.NoFocus
-            visible: header.slideCount > 0
-            onClicked: ServiceList.setCollapsed(header.itemId, !header.collapsed)
-        }
-
-        Text {
-            Layout.fillWidth: true
-            Layout.leftMargin: header.slideCount > 0 ? 0 : 24 + Theme.sm
-            text: header.item.title ?? ""
-            font: header.isHeader ? Theme.fontSection : Theme.fontBodyMedium
-            color: header.isHeader ? Theme.textSecondary : Theme.textPrimary
-            elide: Text.ElideRight
-        }
-
-        VBadge {
-            visible: header.live
-            tone: "live"
-            filled: true
-            text: "LIVE"
-        }
-
-        Text {
-            visible: header.slideCount > 0
-            text: header.slideCount === 1 ? "1 slide" : header.slideCount + " slides"
-            font: Theme.fontCaption
-            color: Theme.textTertiary
-        }
-
-        VButton {
-            objectName: "gridEdit" + header.itemIndex
-            visible: header.songId !== ""
-            text: "Edit…"
-            variant: "ghost"
-            compact: true
-            iconName: "edit"
-            focusPolicy: Qt.NoFocus
-            onClicked: header.editRequested(header.songId)
-        }
-    }
-
-    Rectangle {
+    ColumnLayout {
+        id: headerCol
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: Theme.borderSubtle
+        anchors.top: parent.top
+        spacing: 0
+
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.xs
+                anchors.rightMargin: Theme.md
+                spacing: Theme.sm
+
+                VIconButton {
+                    objectName: "gridCollapse" + header.itemIndex
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    iconSize: 14
+                    iconName: header.collapsed ? "chevron-right" : "chevron-down"
+                    tooltipText: header.collapsed ? "Show its slides" : "Hide its slides"
+                    focusPolicy: Qt.NoFocus
+                    visible: header.slideCount > 0
+                    onClicked: ServiceList.setCollapsed(header.itemId, !header.collapsed)
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: header.slideCount > 0 ? 0 : 24 + Theme.sm
+                    text: header.item.title ?? ""
+                    font: header.isHeader ? Theme.fontSection : Theme.fontBodyMedium
+                    color: header.isHeader ? Theme.textSecondary : Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+
+                VBadge {
+                    visible: header.live
+                    tone: "live"
+                    filled: true
+                    text: "LIVE"
+                }
+
+                Text {
+                    visible: header.slideCount > 0
+                    text: header.slideCount === 1 ? "1 slide" : header.slideCount + " slides"
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                }
+
+                VButton {
+                    objectName: "gridArrangements" + header.itemIndex
+                    visible: header.songId !== ""
+                    text: "Arrangements"
+                    variant: header.arrangementsOpen ? "secondary" : "ghost"
+                    compact: true
+                    iconName: "layers"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: header.arrangementsToggled(header.itemId)
+                }
+
+                VButton {
+                    objectName: "gridEdit" + header.itemIndex
+                    visible: header.songId !== ""
+                    text: "Edit…"
+                    variant: "ghost"
+                    compact: true
+                    iconName: "edit"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: header.editRequested(header.songId)
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.borderSubtle
+            }
+        }
+
+        ArrangementBar {
+            id: serviceArrangementBar
+            objectName: "serviceArrangementBar" + header.itemIndex
+            Layout.fillWidth: true
+            songId: header.songId
+            serviceId: header.serviceId
+            itemId: header.itemId
+            itemArrangementId: header.itemArrangementId
+            hasCustomSequence: header.hasCustomSequence
+            open: header.arrangementsOpen && header.songId !== ""
+            onFocusRestored: header.focusRestored()
+        }
     }
 }

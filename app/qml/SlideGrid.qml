@@ -18,9 +18,15 @@ Rectangle {
     property string songId: ""   // for Edit…; empty when what's shown isn't a library song
     // Whether what's shown here is what's live, so the live slide is outlined.
     property bool showingLive: false
+    property bool arrangementsOpen: false
 
     signal tileClicked(int index)
     signal editRequested(string songId)
+
+    onSongIdChanged: {
+        if (songId === "")
+            arrangementsOpen = false
+    }
 
     implicitWidth: contentLayout.implicitWidth
     implicitHeight: contentLayout.implicitHeight
@@ -174,6 +180,18 @@ Rectangle {
                 }
 
                 VButton {
+                    objectName: "libraryArrangementsToggle"
+                    text: "Arrangements"
+                    variant: pane.arrangementsOpen ? "secondary" : "ghost"
+                    compact: true
+                    iconName: "layers"
+                    focusPolicy: Qt.NoFocus
+                    visible: pane.songId !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    onClicked: pane.arrangementsOpen = !pane.arrangementsOpen
+                }
+
+                VButton {
                     objectName: "editSong"
                     text: "Edit…"
                     variant: "ghost"
@@ -193,6 +211,17 @@ Rectangle {
                 height: 1
                 color: Theme.borderSubtle
             }
+        }
+
+        // Inline ProPresenter-style Arrangements drawer (#189).
+        ArrangementBar {
+            id: libraryArrangementBar
+            objectName: "libraryArrangementBar"
+            Layout.fillWidth: true
+            z: 2
+            songId: pane.songId
+            open: pane.arrangementsOpen && pane.songId !== ""
+            onFocusRestored: pane.forceActiveFocus()
         }
 
         // Responsive 16:9 slide grid and calm empty state.
