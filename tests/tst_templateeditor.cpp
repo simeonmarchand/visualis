@@ -1149,6 +1149,13 @@ private slots:
         QCOMPARE(frameOf(editor, "current"), current);
         QVERIFY2(qAbs(frameOf(editor, "notes").x() - (notesBefore.x() + 0.1)) < 0.01,
                  qPrintable(QString::number(frameOf(editor, "notes").x())));
+
+        // Size decides, not list order: a later, larger box over an earlier one leaves the
+        // earlier one pickable.
+        editor->setStyle(map("{'frame': {'x': 0, 'y': 0.6, 'w': 1, 'h': 0.4}}"));
+        QVERIFY(frameOf(editor, "notes").contains(frameOf(editor, "next")));
+        click(window, themeItem(window, "stageBox_next"));
+        QCOMPARE(editor->regionId(), QStringLiteral("next"));
     }
 
     // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
