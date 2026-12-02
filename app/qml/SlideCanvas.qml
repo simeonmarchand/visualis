@@ -42,6 +42,14 @@ FocusScope {
     property bool snapY: false
     property rect _dragFrame: Qt.rect(0.06, 0.08, 0.88, 0.84)
     property bool _dragIsMove: false
+    // What a drag edits: the slide, region and selection when it began. A save landing
+    // mid-drag refreshes previewSlides and signals selectionChanged with all three the same,
+    // and mustn't cancel it.
+    property string _dragTarget: ""
+    function dragTarget(): string {
+        return (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
+               + "|" + canvas.session.selectedKeys.join(",")
+    }
 
     // Soft ~5 screen-px center snap thresholds on BOTH axes regardless of aspect ratio or zoom.
     readonly property real screenSnapThresholdX: Math.min(0.0085, Math.max(0.003, 5.0 / Math.max(1, slideArtboard.width)))
@@ -132,7 +140,7 @@ FocusScope {
     // If the operator switches slides, clears object selection, or switches regions while editing
     // or dragging, commit outgoing inline text and cancel any in-progress drag cleanly.
     onActiveSlideChanged: {
-        if (canvas.dragging)
+        if (canvas.dragging && canvas.dragTarget() !== canvas._dragTarget)
             regionBox.endDrag(false)
         if (canvas._editingKey !== "" && (!canvas.activeSlide || canvas.activeSlide.key !== canvas._editingKey))
             commitInlineEdit()
@@ -146,7 +154,7 @@ FocusScope {
     Connections {
         target: canvas.session
         function onSelectionChanged() {
-            if (canvas.dragging)
+            if (canvas.dragging && canvas.dragTarget() !== canvas._dragTarget)
                 regionBox.endDrag(false)
             if (canvas.editingText && canvas.session.regionId !== "main")
                 canvas.commitInlineEdit()
@@ -439,6 +447,7 @@ FocusScope {
                             canvas.focusCanvasRequested()
                             dragStart = canvas.activeFrame
                             canvas._dragFrame = dragStart
+                            canvas._dragTarget = canvas.dragTarget()
                             pressAt = area.mapToItem(null, mouseX, mouseY)
                             moved = false
                             dragCanceled = false

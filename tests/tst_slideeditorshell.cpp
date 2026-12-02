@@ -348,6 +348,29 @@ private slots:
         QCOMPARE(QSet<QString>(m_session->framedRegions.cbegin(), m_session->framedRegions.cend()), QSet<QString>{"attribution"});
     }
 
+    // A save that lands mid-drag (a style edit's deferred save) refreshes the slides with the
+    // same slide, region and selection; the drag carries on and commits on release.
+    void aSaveLandingMidDragDoesNotCancelIt()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QVERIFY(box && stage);
+
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(10, 0));
+        QTest::mouseMove(m_window.get(), from + QPoint(20, 0));
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        emit m_session->changed();
+        emit m_session->selectionChanged();
+        QVERIFY(stage->property("dragging").toBool());
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 0));
+        QCOMPARE(m_session->framedRegions, QStringList{"main"});   // the commit on release
+    }
+
     // What's typed in the document panel is applied before a save, before leaving the
     // document, and before a slide changes.
     void documentPanelFieldsApplyOnEveryWayOut()

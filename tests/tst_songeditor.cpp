@@ -1346,6 +1346,7 @@ private slots:
         // Move to within 3px of exact artboard center: magnetic snap pulls it to exact center,
         // without emitting SongEditor::changed() mid-drag (commits once on release).
         const QPoint nearCenter(artCenter.x() - 3, artCenter.y() + 2);
+        QVERIFY(windowEditor->flush());   // no style save left to land inside the count
         QSignalSpy dragChangedSpy(windowEditor, &SongEditor::changed);
         QTest::mousePress(main, Qt::LeftButton, {}, startPt);
         QTest::mouseMove(main, nearCenter);
@@ -1361,6 +1362,7 @@ private slots:
         const double xBeforeCancel = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
         const QPoint cancelStart = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
         const QPoint cancelMoved(cancelStart.x() + 40, cancelStart.y() + 20);
+        QVERIFY(windowEditor->flush());   // no style save left to land inside the count
         QSignalSpy cancelChangedSpy(windowEditor, &SongEditor::changed);
         QTest::mousePress(main, Qt::LeftButton, {}, cancelStart);
         QTest::mouseMove(main, cancelMoved);
