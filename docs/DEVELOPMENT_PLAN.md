@@ -509,7 +509,7 @@ Simeon said other churches may use the app (D8). Version 1 still targets one chu
 
 **Content licensing is always per church**
 - The app ships **no** copyrighted song lyrics or Bible text, and no shared song library between churches. Each church brings its own CCLI license, Bible permissions, and API keys.
-- Bible API keys (API.Bible, ESV API) are entered by each church in settings, never built into the app. A shared project key would make the project the licensee for every church's usage, which the providers' terms may not allow [Unverified], and ESV's API is limited to non-commercial use [Verified: Crossway permissions].
+- Bible API keys (API.Bible, the ESV API, the NLT API) are entered by each church in settings, never built into the app. A shared project key would make the project the licensee for every church's usage, which the providers' terms may not allow [Unverified], and ESV's API is limited to non-commercial use [Verified: Crossway permissions].
 - Settings hold the church's CCLI license number so the song credit slide can show it [Assumption about what CCLI's license requires on screen; confirm].
 - Translation records carry their license basis per library, so a library moved to another church doesn't carry permissions with it. The export screen warns when a library contains copyrighted translation text.
 
