@@ -2,7 +2,7 @@
 
 A free, open-source desktop presentation app for church services: Planning Center import, lyrics over video backgrounds, scripture, sermon slides, a stage display, and MIDI cues.
 
-**Status:** Phase 1 (song library, editor, basic output) has started. Not usable yet. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and the issues on GitHub.
+**Status:** in development, not yet used in a live service. The song library and editor, audience and stage outputs, services with Planning Center import, and templates with video backgrounds are built. Scripture (Phase 4) is next. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and the milestones on GitHub.
 
 ## Build
 

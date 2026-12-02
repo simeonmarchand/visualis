@@ -1,12 +1,12 @@
 # Visualis: Development Plan
 
-Status: draft 3, 2026-11-21. Planning only. No application code has been written.
+Status: draft 3, 2026-11-21. The plan still sets direction and section numbers; progress is tracked in the GitHub milestones, one per phase.
 
 Changes in draft 2: incorporated Simeon's answers to the open product decisions (section 8). macOS first with Windows and Linux as a plus, GPLv3 chosen, the church's translations recorded (KJV, NLT, CSB, NKJV, maybe ESV), PowerPoint conversion no longer assumes PowerPoint is installed, animations dropped, and lower thirds made configurable for the main screen, the livestream, or both.
 
 Changes in draft 3: other churches may use the app (D8). Added section 7.5 on what that changes: Planning Center sign-in for many churches, per-church content licensing, signed downloads and updates, settings per church, and support. The first version still targets one church; the changes mostly add rules now so nothing has to be undone later.
 
-Repository state when this plan was written: `~/Developer/visualis` is an empty git repository (branch `main`, no commits, no remote). There are no existing conventions, so this is treated as a new project. This file lives at `docs/DEVELOPMENT_PLAN.md`, and decisions should move into `docs/adr/` (architecture decision records) as they are made.
+Decisions move into `docs/adr/` (architecture decision records) as they are made.
 
 Labels used in this document:
 
@@ -540,7 +540,7 @@ Decided by Simeon on 2026-11-21 unless marked open.
 | ID | Decision | Answer |
 |---|---|---|
 | D1 | Platforms | **macOS first.** Windows and Linux are a plus. Keep the code portable, run compile-only CI on Windows and Linux from Phase 1, and test and package those platforms after v1. |
-| D2 | Final UI framework | **Open.** Decided at the end of Phase 0 using the P1 benchmarks. Qt 6 is the front-runner. |
+| D2 | Final UI framework | **Qt 6** ([ADR 0001](adr/0001-ui-framework.md)), pending confirmation on the church Mac (#1). |
 | D3 | Project license | **GPLv3** ("whatever makes the most sense"; reasoning in 7.1). |
 | D4 | Bible translations | **KJV, NLT, CSB, NKJV, maybe ESV.** Updated 2026-12-01 ([ADR 0003](adr/0003-bible-text-sources.md)): KJV, BSB, WEB and LSV ship in the app. The church enters its own API keys for ESV, NLT, NKJV and CSB. Paste-in covers any translation. Publisher licenses for full local text come later (7.1). |
 | D5 | Sermon slides | **Non-editable import is fine and animations don't matter.** |
