@@ -1062,9 +1062,26 @@ private slots:
         m_editor->selectSlide(key, false);
         m_editor->setSlideProperty("color", "#ffcc00");
 
-        // Drag from an off-center box close to center -> snaps to exact center (0.5, 0.5).
+        // previewDragFrame computes the soft-snapped frame with zero changed() signals
+        // (keeping canvas drags smooth without rebuilding SlideStrip thumbnails).
         const QRectF start(0.1, 0.2, 0.4, 0.2);
-        const QVariantMap snapped = m_editor->dragSlideFrame(start, kAll, 0.192, 0.208, true);
+        QSignalSpy changedSpy(m_editor.get(), &SongEditor::changed);
+        const QVariantMap preview = m_editor->previewDragFrame(start, kAll, 0.195, 0.205, true);
+        QCOMPARE(changedSpy.count(), 0);
+        QVERIFY(preview["snapX"].toBool());
+        QVERIFY(preview["snapY"].toBool());
+        // Independent X/Y thresholds and NaN/unselected guards behave identically to dragSlideFrame.
+        const QVariantMap asym = m_editor->previewDragFrame(start, kAll, 0.19, 0.21, true, 0.005, 0.012);
+        QVERIFY(!asym["snapX"].toBool());
+        QVERIFY(asym["snapY"].toBool());
+        QVERIFY(m_editor->previewDragFrame(start, kAll, std::numeric_limits<double>::quiet_NaN(), 0.0).isEmpty());
+        m_editor->clearSelection();
+        QVERIFY(m_editor->previewDragFrame(start, kAll, 0.1, 0.1).isEmpty());
+        m_editor->selectSlide(key, false);
+        QCOMPARE(changedSpy.count(), 0);
+
+        // Drag from an off-center box close to center -> snaps to exact center (0.5, 0.5).
+        const QVariantMap snapped = m_editor->dragSlideFrame(start, kAll, 0.195, 0.205, true);
         QVERIFY(snapped["snapX"].toBool());
         QVERIFY(snapped["snapY"].toBool());
         const QRectF snappedFrame = snapped["frame"].toRectF();
@@ -1326,15 +1343,33 @@ private slots:
         QQuickItem *artboard = findItem(stage, "editSlideArtboard");
         QVERIFY(artboard);
         const QPoint artCenter = artboard->mapToScene(QPointF(artboard->width() / 2, artboard->height() / 2)).toPoint();
-        // Move to within 3px of exact artboard center: magnetic snap pulls it to exact center!
+        // Move to within 3px of exact artboard center: magnetic snap pulls it to exact center,
+        // without emitting SongEditor::changed() mid-drag (commits once on release).
         const QPoint nearCenter(artCenter.x() - 3, artCenter.y() + 2);
+        QSignalSpy dragChangedSpy(windowEditor, &SongEditor::changed);
         QTest::mousePress(main, Qt::LeftButton, {}, startPt);
         QTest::mouseMove(main, nearCenter);
         QTRY_VERIFY(snapX->isVisible());
         QTRY_VERIFY(snapY->isVisible());
+        QCOMPARE(dragChangedSpy.count(), 0);
         QTest::mouseRelease(main, Qt::LeftButton, {}, nearCenter);
         QTRY_VERIFY(!snapX->isVisible());
         QTRY_VERIFY(centeredBadge->isVisible());
+        QCOMPARE(dragChangedSpy.count(), 1);
+
+        // Pressing Escape mid-drag cancels the drag without mutating the slide on release.
+        const double xBeforeCancel = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
+        const QPoint cancelStart = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
+        const QPoint cancelMoved(cancelStart.x() + 40, cancelStart.y() + 20);
+        QSignalSpy cancelChangedSpy(windowEditor, &SongEditor::changed);
+        QTest::mousePress(main, Qt::LeftButton, {}, cancelStart);
+        QTest::mouseMove(main, cancelMoved);
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!stage->property("dragging").toBool());
+        QTest::mouseRelease(main, Qt::LeftButton, {}, cancelMoved);
+        QCOMPARE(cancelChangedSpy.count(), 0);
+        QCOMPARE(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble(), xBeforeCancel);
 
         // Keyboard Arrow nudge moves off-center cleanly: Shift+Right drops to "Centered V",
         // then Shift+Down moves off vertical center too and hides the badge.

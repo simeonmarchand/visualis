@@ -532,6 +532,43 @@ bool ServiceList::setItemBackground(const QString &serviceId, const QString &ite
         tr("The background wasn't changed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::setItemArrangement(const QString &serviceId, const QString &itemId, const QString &arrangementId)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    const QUuid chosen = QUuid::fromString(arrangementId);
+    if (!arrangementId.isEmpty() && chosen.isNull()) {
+        setReport(tr("Nothing was changed: that arrangement id isn't valid."));
+        return false;
+    }
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind != ServiceItem::Kind::Song)
+                return tr("Nothing was changed: only songs have arrangements.");
+            s.items[i].arrangement = chosen;
+            s.items[i].customSequence.clear();
+            return QString();
+        },
+        tr("The arrangement wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::itemArrangementInfo(const QString &serviceId, const QString &itemId,
+                                      QString *arrangementId, QStringList *customSequence) const
+{
+    if (!m_open || braceless(m_open->id) != serviceId)
+        return false;
+    const qsizetype idx = findItem(m_open->items, QUuid::fromString(itemId));
+    if (idx < 0 || m_open->items[idx].kind != ServiceItem::Kind::Song)
+        return false;
+    if (arrangementId)
+        *arrangementId = braceless(m_open->items[idx].arrangement);
+    if (customSequence)
+        *customSequence = m_open->items[idx].customSequence;
+    return true;
+}
+
 bool ServiceList::isOpen(const QString &serviceId)
 {
     if (m_open && braceless(m_open->id) == serviceId)
@@ -1045,6 +1082,8 @@ QVariantList ServiceList::items() const
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
+                                {"arrangementId", it.kind == ServiceItem::Kind::Song ? braceless(it.arrangement) : QString()},
+                                {"hasCustomSequence", it.kind == ServiceItem::Kind::Song && !it.customSequence.isEmpty()},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
                                 {"mediaWarnings", problem.problems.join('\n')},

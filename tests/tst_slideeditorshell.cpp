@@ -142,10 +142,14 @@ public:
         return true;
     }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
-    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool) override
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double) override
     {
         framedRegions << m_regionId;
         return {};
+    }
+    QVariantMap previewDragFrame(const QRectF &start, int, double dx, double dy, bool, double, double) const override
+    {
+        return {{"frame", start.translated(dx, dy)}, {"snapX", false}, {"snapY", false}};
     }
     QVariantMap nudgeSlideFrame(double, double, bool) override
     {
@@ -365,6 +369,27 @@ private slots:
         QVERIFY(add);
         click(m_window.get(), add);
         QTRY_VERIFY(applied() > before);
+
+        // The canvas selecting the shown slide (a click on the artboard clear of every region).
+        m_session->clearSelection();
+        before = applied();
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QVERIFY(artboard);
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, {},
+                          artboard->mapToScene(QPointF(artboard->width() * 0.2, artboard->height() * 0.95)).toPoint());
+        QTRY_COMPARE(m_session->selectedKeys().size(), 1);
+        QVERIFY(applied() > before);
+    }
+
+    // Folded sections belong to one document: another one opens with none folded.
+    void openingAnotherDocumentUnfoldsTheStrip()
+    {
+        QQuickItem *strip = findItem(m_shell, "slideStrip");
+        QVERIFY(strip);
+        QVERIFY(QMetaObject::invokeMethod(strip, "toggleSection", Q_ARG(QString, QStringLiteral("0:passage"))));
+        QVERIFY(!strip->property("collapsedSections").toMap().isEmpty());
+        m_session->openDocument(QStringLiteral("passage-2"));
+        QVERIFY(strip->property("collapsedSections").toMap().isEmpty());
     }
 
     // Canvas text being typed when another document opens is saved to the document it was
@@ -394,7 +419,8 @@ private slots:
         QFETCH(QString, file);
         QFile f(QStringLiteral(QML_DIR "/") + file);
         QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable(f.fileName()));
-        const QString code = QString::fromUtf8(f.readAll());
+        static const QRegularExpression comment(QStringLiteral("//[^\n]*"));
+        const QString code = QString::fromUtf8(f.readAll()).remove(comment);
         const QMetaObject &meta = SlideSession::staticMetaObject;
         static const QRegularExpression use(QStringLiteral(R"(\bsession\.(\w+))"));
         for (auto it = use.globalMatch(code); it.hasNext();) {

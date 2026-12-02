@@ -91,8 +91,15 @@ public:
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
+    // A threshold below 0 snaps at the default distance.
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
-                                                   bool snap = true) = 0;
+                                                   bool snap = true, double snapThresholdX = -1.0,
+                                                   double snapThresholdY = -1.0) = 0;
+    // What dragSlideFrame would return, changing nothing and signalling nothing, so a drag
+    // previews on the canvas and saves once on release.
+    Q_INVOKABLE virtual QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
+                                                     bool snap = true, double snapThresholdX = -1.0,
+                                                     double snapThresholdY = -1.0) const = 0;
     Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
     Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;
     Q_INVOKABLE virtual void resetSlideFrame() = 0;

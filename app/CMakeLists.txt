@@ -29,6 +29,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VColorSwatch.qml
         qml/components/VComboBox.qml
         qml/Main.qml
+        qml/ArrangementBar.qml
         qml/OutputWindow.qml
         qml/AudienceLyrics.qml
         qml/BackgroundPicker.qml
@@ -90,6 +91,7 @@ qt_add_qml_module(visualis_ui
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
+        library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
         library/globalsearch.h
         library/medialibrary.cpp

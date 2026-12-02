@@ -685,7 +685,8 @@ QString SongEditor::splitSlideText(const QString &key, const QString &text, int 
     return slideKey(ref->group, insertAt);
 }
 
-QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap)
+QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
+                                         bool snap, double snapThresholdX, double snapThresholdY) const
 {
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return {};
@@ -693,8 +694,11 @@ QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx
         || !std::isfinite(start.width()) || !std::isfinite(start.height())
         || !std::isfinite(dx) || !std::isfinite(dy))
         return {};
-    const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
-                                                 snap ? kCenterSnapThreshold : 0.0);
+    const double threshX = !snap ? 0.0
+        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
+    const double threshY = !snap ? 0.0
+        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
+    const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy}, threshX, threshY);
     auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
     const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
     const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
@@ -702,22 +706,32 @@ QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx
     const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
     const double w = std::clamp(round4(res.frame.width()), kMinFrameSize, maxW);
     const double h = std::clamp(round4(res.frame.height()), kMinFrameSize, maxH);
-    editSelected([&](QJsonObject &o) -> QString {
-        for (const auto &[path, val] : std::initializer_list<std::pair<QString, double>>{
-                 {QStringLiteral("frame.x"), x},
-                 {QStringLiteral("frame.y"), y},
-                 {QStringLiteral("frame.w"), w},
-                 {QStringLiteral("frame.h"), h}}) {
-            if (const QString err = overrides::setProperty(o, m_regionId, path, val); !err.isEmpty())
-                return err;
-        }
-        return {};
-    });
     return {
         {QStringLiteral("frame"), QRectF(x, y, w, h)},
         {QStringLiteral("snapX"), res.snapX},
         {QStringLiteral("snapY"), res.snapY},
     };
+}
+
+QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
+                                       bool snap, double snapThresholdX, double snapThresholdY)
+{
+    const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY);
+    if (preview.isEmpty())
+        return {};
+    const QRectF f = preview.value(QStringLiteral("frame")).toRectF();
+    editSelected([&](QJsonObject &o) -> QString {
+        for (const auto &[path, val] : std::initializer_list<std::pair<QString, double>>{
+                 {QStringLiteral("frame.x"), f.x()},
+                 {QStringLiteral("frame.y"), f.y()},
+                 {QStringLiteral("frame.w"), f.width()},
+                 {QStringLiteral("frame.h"), f.height()}}) {
+            if (const QString err = overrides::setProperty(o, m_regionId, path, val); !err.isEmpty())
+                return err;
+        }
+        return {};
+    });
+    return preview;
 }
 
 QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)

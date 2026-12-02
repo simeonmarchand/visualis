@@ -23,6 +23,18 @@ ListView {
 
     signal editRequested(string songId)
 
+    // Which service item currently has its inline Arrangements drawer expanded (#189).
+    property string openArrangementsItemId: ""
+
+    Connections {
+        target: ServiceList
+        function onServiceChanged() {
+            if (list.openArrangementsItemId !== ""
+                && list.indexOfItem(list.openArrangementsItemId) < 0)
+                list.openArrangementsItemId = ""
+        }
+    }
+
     // The live slide, when its item is in the open service; -1 otherwise. Items are found by
     // id: LiveState's list and the one shown may differ in order (#176).
     readonly property bool isLiveService: ServiceList.openId !== "" && LiveState.serviceId === ServiceList.openId
@@ -119,7 +131,14 @@ ListView {
             ItemHeaderRow {
                 objectName: "gridHeader" + itemIndex
                 width: list.width - list.leftMargin - list.rightMargin
+                z: arrangementsOpen ? 2 : 0
                 live: itemIndex === list.liveItem
+                serviceId: ServiceList.openId
+                arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
+                onArrangementsToggled: id => {
+                    list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
+                }
+                onFocusRestored: list.forceActiveFocus()
                 onEditRequested: songId => list.editRequested(songId)
             }
         }
