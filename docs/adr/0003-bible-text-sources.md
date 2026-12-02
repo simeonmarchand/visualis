@@ -6,12 +6,13 @@
 
 The church reads from KJV, NLT, CSB, NKJV and sometimes ESV (D4). Plan 7.1 explains the problem. The publishers' free-quotation rules allow showing passages in a service, but they don't allow a presentation app to store a whole translation. The earlier plan was KJV stored locally and pasted passages for everything else, with an API source added "if the church gets a key".
 
-Simeon looked at what is actually available (2026-12-01):
+Simeon checked what is available on 2026-12-01:
 
 - **Open translations can ship with the app.**
-  - KJV, WEB and BSB are public domain. The KJV is under Crown patent in the UK (plan 7.1).
-  - LSV has an open license.
-  - All four are published in USFX on eBible.org.
+  - KJV and WEB are public domain; BSB is believed to be dedicated to the public domain. The KJV is under Crown patent in the UK (plan 7.1).
+  - LSV is believed to have an open license (CC BY-SA 4.0).
+  - eBible.org is believed to publish all four in USFX.
+  - The BSB, LSV and eBible.org points are confirmed on #202 before anything ships.
 - **Each copyrighted translation has a free API that a church can sign up for:**
 
   | Translation | API | Terms |
@@ -21,31 +22,31 @@ Simeon looked at what is actually available (2026-12-01):
   | NKJV, CSB | API.Bible's free plan | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed every 30 days. No modifying the text. |
 
   None of these APIs allows downloading a whole Bible.
-- **Publisher distribution licenses**, as ProPresenter has, are a separate agreement with each publisher. They need per-install licensing and encrypted text on disk.
-  - Being open source makes that harder.
+- **Publisher distribution licenses**, like the ones ProPresenter has, are a separate agreement with each publisher. They require per-install licensing and encrypted text on disk.
+  - Both requirements are harder to meet in an open-source app.
   - Some licenses forbid open-source distribution outright. The RSV/NRSV license is one example.
 
 ## Decision
 
 1. **Ship KJV, BSB, WEB and LSV in the app.**
-   - The text is built from eBible.org USFX into a read-only `bibles.sqlite` in the bundle.
-   - Lookups work immediately and offline.
+   - A build step turns the eBible.org USFX files into a read-only `bibles.sqlite` in the bundle.
+   - Lookups work offline from first launch.
    - BSB is the default fallback, because it's modern and readable.
 2. **Each church enters its own free API keys** for ESV, NLT, and API.Bible (NKJV, CSB).
    - The project never holds a key (plan 7.5).
    - The app fetches only the passages a service uses, when the plan is imported and when an item changes.
-   - Text is cached within each provider's limits.
-   - A preview lookup times out after 3 s. If text is missing, the item falls back to BSB or a pasted passage, with a warning before the service. **The output never waits on the network.**
+   - The app caches text within each provider's limits.
+   - A preview lookup times out after 3 s. If text is missing, the item falls back to BSB or a pasted passage, and the app shows a warning before the service. **The output never waits on the network.**
 3. **Pasted passages stay** as the manual route for any translation.
-4. **Publisher full-text licenses come later**, once the app has users. Start with Tyndale. The `VerseSource` interface keeps room for a licensed source, so adding one changes nothing above it.
+4. **Publisher full-text licenses come later**, once the app has users. Start with Tyndale. The `VerseSource` interface can take a licensed source, so adding one changes no code above that interface.
 
 ## Consequences
 
-- No copyrighted text goes in the repository or the app bundle. Every translation records its license basis, and the app refuses to add one without it.
-- **The app can't have a paid tier** while it relies on these keys, because the API terms require non-commercial use. That fits a free GPLv3 app.
-- **Live API lookups need the network**, which the reliability rule forbids on Sunday. So the design fetches ahead of time and falls back, and never fetches on the go-live path.
-- **The bundle grows** by about 45 MB for four translations (the P5 spike measured 22 MB for two).
-- **Verify each provider's terms** against its own page before building its client. The terms above come from Simeon's research, and they are tracked on the Phase 4 API issue.
+- No copyrighted text goes in the repository or the app bundle. Every translation records its license basis, and the app refuses to add a translation without one.
+- **The app can't have a paid tier** while it relies on these keys, because the API terms require non-commercial use. The app is free under GPLv3, so this costs nothing.
+- **Live API lookups need the network**, which the reliability rule forbids on Sunday. The design fetches ahead of time, falls back when text is missing, and never fetches on the go-live path.
+- **The bundle grows** by about 45 MB for four translations. The P5 spike measured 22 MB for two.
+- **Verify each provider's terms** against its own page before building its client. The terms above come from Simeon's research, and the Phase 4 API issue tracks them.
 
 ## Sources
 

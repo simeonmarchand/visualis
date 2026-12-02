@@ -1,18 +1,18 @@
 # Phase 4 spec: Scripture
 
-**Status:** Draft for review, 2026-12-01. Milestone: "Phase 4: Scripture".
+**Status:** Accepted, 2026-12-01. Milestone: "Phase 4: Scripture".
 
-**This spec replaces two things:** the Phase 4 deliverables in [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) (plan 4), and the "Plan for the app" list in plan 7.1. The decision behind the change is recorded in [ADR 0003](../adr/0003-bible-text-sources.md).
+**This spec replaces two things.** It replaces the Phase 4 deliverables in [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) (plan 4) and the "Plan for the app" list in plan 7.1. [ADR 0003](../adr/0003-bible-text-sources.md) records the decision behind the change.
 
 ## Goals
 
-- **Fast passages:** type or import a reference and get split slides with attribution in under 2 s, in any translation the church has rights to.
-- **Sunday safety:** scripture never blocks an output. Missing text shows as a warning before the service, and BSB or a pasted passage takes its place.
-- **Licensing:** no copyrighted text goes in the repository or the app bundle, and every translation has a recorded license basis.
+- **Fast passages.** The operator types or imports a reference and gets split slides with attribution in under 2 s, in any translation the church has rights to.
+- **Sunday safety.** Scripture never blocks an output. Missing text shows as a warning before the service, and BSB or a pasted passage replaces it.
+- **Licensing.** No copyrighted text goes in the repository or the app bundle, and every translation has a recorded license basis.
 
 ## Non-goals for Phase 4
 
-- **Publisher full-text licenses and encrypted text on disk.** The source interface leaves room for them; nothing more (ADR 0003).
+- **Publisher full-text licenses and encrypted text on disk.** Phase 4 only leaves room for them in the source interface (ADR 0003).
 - **Deuterocanonical books.** The reference parser covers the 66-book canon.
 - **Converting ProPresenter scripture presentations** ("Acts 16 22-26 NLT", spike finding 7) into Scripture items. This belongs to plan 7.4.
 - **Scripture on the lower third.** That is Phase 6.
@@ -27,16 +27,16 @@
 | Planning Center import | `importedItem`, `core/pco/planimport.cpp` | Turns titles that hold a reference into Scripture items. |
 | Expansion | `liveItem`, `core/live/liveitem.cpp` | Scripture takes the `default:` branch and gets no slides. `render()` puts text only in the `main` region. |
 | Audience output | `app/qml/AudienceLyrics.qml` | Draws only `content.regions.main`. |
-| Search | `GlobalSearch` (`app/library/globalsearch.h`), `SearchPanel.qml` | A comment saves a place for a Bible group. |
+| Search | `GlobalSearch` (`app/library/globalsearch.h`), `SearchPanel.qml` | A comment reserves a place for a Bible group. |
 | Slide editor | #181 (SlideEditorShell, with a `PassageDocumentPanel`) | Open. |
-| Secrets | `CredentialStore`, `app/pco/credentialstore.h` | Keychain, but typed to `PcoCredentials`. |
+| Secrets | `CredentialStore`, `app/pco/credentialstore.h` | Uses the Keychain, but stores only `PcoCredentials`. |
 | Spike | `spikes/scripture/` (P5) | Schema, parser rules, USFX importer, and findings on gaps, merged verses, psalm titles and markup. |
 
 ---
 
 ## 1. Where the text comes from
 
-Core has a `VerseSource` interface. Everything above it asks for `verses(translation, ranges)` and gets back a `Passage` or an error. Nothing above it knows where the text came from.
+Core has a `VerseSource` interface. Code above it calls `verses(translation, ranges)` and gets back a `Passage` or an error. No code above it knows where the text came from.
 
 | Source | Translations | Where the text lives | In Phase 4 |
 |---|---|---|---|
@@ -51,60 +51,60 @@ Core has a `VerseSource` interface. Everything above it asks for `verses(transla
   - `scripts/fetch-bibles.sh` downloads USFX from eBible.org into a git-ignored folder and checks each file against a pinned SHA-256.
   - `tools/bible-build` is a small C++ tool that uses the core USFX importer to write `bibles.sqlite`. CMake runs it when the downloads are present.
   - CI runs the same script.
-  - Bible text is never committed (project rule). That applies to public-domain text too, so that only one process decides what goes into the bundle.
-- **Schema:** the spike's `translation`, `book` and `verse` tables (`spikes/scripture/import_usfx.py`):
+  - No Bible database, downloaded file or whole book is ever committed (project rule), public domain included, so one process alone decides what goes into the bundle. Tests may commit short public-domain excerpts of a few verses as fixtures.
+- **Schema.** Use the spike's `translation`, `book` and `verse` tables (`spikes/scripture/import_usfx.py`), which have:
   - `verse_end` greater than `verse` for merged verses (spike finding 4)
   - an empty row for each verse a translation omits (finding 3)
   - verse 0 for psalm titles (finding 6)
   - a paragraph flag
   - `markup` with `<wj> <i> <sc> <br>` (finding 7)
-- **Size:** the spike's two translations took 22 MB, so four come to about 45 MB. If that is too large, measure storing only `markup` and deriving the plain text from it.
-- **Checks before bundling** (tracked on the S2 issue):
-  - eBible.org publishes USFX for BSB and LSV.
-  - BSB is dedicated to the public domain.
-  - The LSV license (believed to be CC BY-SA 4.0) allows shipping it next to a GPLv3 app as a separate work, and record the attribution it requires.
-  - Add notes for all four to `THIRD_PARTY_NOTICES`, including the KJV's Crown patent in the UK (plan 7.1).
+- **Size.** The spike's two translations took 22 MB, so four come to about 45 MB. If that is too large, measure the size when the database stores only `markup` and derives the plain text from it.
+- **Checks before bundling,** tracked on the S2 issue:
+  - Confirm that eBible.org publishes USFX for BSB and LSV.
+  - Confirm that BSB is dedicated to the public domain.
+  - Confirm that the LSV license, believed to be CC BY-SA 4.0, allows shipping the LSV next to a GPLv3 app as a separate work. Record the attribution it requires.
+  - Add notes for all four translations to `THIRD_PARTY_NOTICES`, including the KJV's Crown patent in the UK (plan 7.1).
 
 ### 1.2 API translations
 
-Each church enters its own keys (plan 7.5). These terms come from Simeon's research on 2026-12-01. Each one has to be confirmed against the provider's terms page before S8 starts.
+Each church enters its own keys (plan 7.5). These terms come from Simeon's research on 2026-12-01. Confirm each one against the provider's terms page before S8 starts.
 
 | Provider | Translations | Terms to respect |
 |---|---|---|
 | Crossway, api.esv.org | ESV | Non-commercial use. At most 500 verses cached. |
 | Tyndale, api.nlt.to | NLT | Limits and on-screen notice to confirm. |
-| API.Bible, free plan | NKJV, CSB | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed within 30 days. Text never modified. Whether FUMS usage reporting is required is to confirm. |
+| API.Bible, free plan | NKJV, CSB | Up to 3 copyrighted Bibles and 5,000 calls a month. Cached text refreshed within 30 days. The app never modifies the text. Whether FUMS usage reporting is required is to confirm. |
 
-None of these APIs may be used to download a whole Bible. The app fetches only the passages a service uses.
+The app must not use any of these APIs to download a whole Bible. It fetches only the passages a service uses.
 
 ### 1.3 Pasted passages
 
-Pasted text is kept on the service item that uses it, not in a shared cache, so the library never collects a translation over time (plan 7.1). See section 7.
+The service item that uses a pasted passage stores it. No shared cache holds pasted text, so the library never builds up a full translation over time (plan 7.1). See section 7.
 
 ### 1.4 Licensed full text (later)
 
-A `licensed` source reads an imported file from the library folder and uses the same `VerseSource` interface. It's out of scope for Phase 4. The test of the design is that adding it later changes no code above `VerseSource`.
+A `licensed` source reads an imported file from the library folder and implements the same `VerseSource` interface. It's out of scope for Phase 4. The design passes if adding it later changes no code above `VerseSource`.
 
 ## 2. Translation registry and licensing record
 
-Library migration **v9** (`Library::migrations()`) adds `bible_translation`:
+Library migration **v9** (`Library::migrations()`, S3) adds `bible_translation`. Migrations are fixed numbered steps, so the later tables in this spec (`service_item.passage` in S6, `scripture_cache` in S8) each come in the next migration their slice ships, not in v9.
 
 | Column | Values |
 |---|---|
 | `id`, `abbrev`, `name` | |
 | `source` | `bundled`, `api_esv`, `api_nlt`, `api_bible`, `pasted`, `licensed` |
-| `source_config` | JSON, e.g. the API.Bible bible id |
+| `source_config` | JSON, for example the API.Bible bible id |
 | `license_basis` | `public_domain`, `open_license`, `api_terms`, `quotation_limits`, `publisher_license` |
-| `attribution_short` | e.g. "NLT" |
+| `attribution_short` | for example "NLT" |
 | `attribution_full` | optional full notice, for translations that require one |
 | `enabled` | |
 
-- Bundled translations are registered on first run and can't be edited or removed.
-- **The store refuses a translation without a `license_basis`.** This is the Phase 4 acceptance criterion from plan 4.
+- The app registers bundled translations on first run. The operator can't edit or remove them.
+- **The store refuses a translation without a `license_basis`.** This is acceptance criterion 3, carried over from plan 4.
 - **API keys go in the Keychain, never in the library.**
-  - `CredentialStore` becomes a store for generic secrets, keeping the Planning Center use as one entry. Each provider gets its own service name: `org.visualis.Visualis.bible.<provider>`.
-  - The same rule applies as today: no Keychain calls on the GUI thread.
-- **Settings → Bibles:**
+  - `CredentialStore` becomes a store for generic secrets. The Planning Center credentials become one entry in it and keep the service name `org.visualis.Visualis.planning-center`, so an existing token isn't lost. Each provider gets its own service name, for example `org.visualis.Visualis.bible.<provider>`.
+  - As today, no Keychain call runs on the GUI thread.
+- **The Bibles page in Settings:**
   - lists each translation with its source and status
   - takes the keys and has a "Test key" button
   - sets the church's **default translation** (KJV unless changed) and its **fallback translation** (BSB)
@@ -115,20 +115,20 @@ Port `spikes/scripture/refparse.py` into `core/scripture/`. `findScriptureRefere
 
 ### API
 
-- `parseReference(QString)` returns either a list of `VerseRange { book, startChapter, startVerse?, endChapter, endVerse? }` or a `ReferenceError` whose message is fit to show the operator.
-- `formatReference(ranges)` gives the display form: "Romans 8:28–39", "Psalm 23", "Jude 3–5".
-- The book table moves from `reference.cpp`'s anonymous namespace into `core/scripture/books.h`, so the recognizer and the parser share one table.
+- `parseReference(QString)` returns either a list of `VerseRange { book, startChapter, startVerse?, endChapter, endVerse? }` or a `ReferenceError` with a message the operator can read.
+- `formatReference(ranges)` returns the display form, for example "Romans 8:28–39", "Psalm 23" or "Jude 3–5".
+- The book table moves from the anonymous namespace in `reference.cpp` into `core/scripture/books.h`, so the recognizer and the parser share one table.
 
 ### Parsing rules (spike finding 8)
 
 - After a comma, a bare number is a verse ("John 3:16, 18"). After a semicolon, it's a chapter ("John 3:16; 4").
 - In a one-chapter book, "Jude 1" is the whole book and "Jude 3" is verse 3.
-- An ambiguous abbreviation asks instead of guessing: "'Ju' could be Judges or Jude".
+- For an ambiguous abbreviation, the parser asks instead of guessing, for example "'Ju' could be Judges or Jude".
 - A range can cross chapters ("John 3:16-4:2").
 
 ### Validating against a translation
 
-Resolving a reference checks the request against the translation: that the chapter and verse exist, and that the translation has the book. Error messages name the translation: "John 3 has 36 verses in KJV, not 40".
+When the app resolves a reference, it checks that the translation has the book and that the chapter and verse exist. Error messages name the translation, for example "John 3 has 36 verses in KJV, not 40".
 
 ### Tests
 
@@ -147,45 +147,46 @@ Verse   { book, chapter, verse, verseEnd, paragraph, text, markup, missing }
 
 `splitPassage(passage, TextMeasure&, options)` returns `QList<PassageSlide>`. It lives in core.
 
-**`TextMeasure` is an interface, because core links only Qt Core.** There are two implementations:
-- core has one with a budget of characters and lines, for tests
-- the app has one built on `QTextLayout`, which measures against the template's `main` frame at the region's target size
+**`TextMeasure` is an interface, because core links only Qt Core.** It has two implementations:
+- Core has one with a budget of characters and lines, for tests.
+- The app has one built on `QTextLayout`. It measures against the `main` frame of the template the item will use, resolved with the same `chooseTemplate`, item overrides and `effectiveStyle` that `liveItem` applies, at the audience output's aspect ratio.
 
 ### Splitting rules
 
-1. Fill each slide with whole verses. Break at a paragraph mark rather than squeeze one more verse onto the last line.
+1. Fill each slide with whole verses that fit at the region's `maxSize`. Break at a paragraph mark rather than squeeze one more verse onto the last line. (The output can still shrink text toward `minSize`, but filling to `maxSize` keeps scripture slides at a readable size.)
 2. If one verse doesn't fit even at `minSize`, split it at sentence punctuation. If that isn't enough, split at `;`, `:` or `,`.
 3. Verse numbers appear inline as superscripts. A template option turns them off.
-4. A missing verse appears as its number with nothing after it. It never borrows text from a neighboring verse.
+4. A missing verse appears as its number with nothing after it. The splitter never fills it with text from a neighboring verse.
 
 ### Operator adjustments
 
-The operator can move slide breaks in Reflow mode (`ReflowView.qml`). Breaks they move are saved on the item, keyed by verse id, so they survive when the passage is split again.
+The operator can move slide breaks in Reflow mode (`ReflowView.qml`). The item saves each moved break, keyed by verse id, so the break survives when the app splits the passage again.
 
 ## 5. Expansion, templates and outputs
 
 ### Resolution happens before `liveItem`
 
-`liveItem` is pure: it takes an item and a `Song` it already has. Recovery relies on that. The live journal saves the service item and the live `Song`, and on relaunch calls `liveItem(item, song)` again (`app/live/recovery.cpp`).
+`liveItem` is pure. It takes an item and a `Song` it already has, and recovery relies on that. The live journal saves the service item and the live `Song`. On relaunch, `app/live/recovery.cpp` calls `liveItem(item, song)` again.
 
 So for scripture:
 1. `ServiceList` resolves the passage (source lookup and split) into a **synthetic `Song`**, the same way it loads a song from the library today.
-2. `liveItem`'s `Scripture` case renders that Song in the same way as a Song item.
+2. The `Scripture` case in `liveItem` renders that Song the same way it renders a Song item.
 
-The result is that a crash on a scripture slide comes back with no network and no Bible database (acceptance criterion 5).
+After a crash on a scripture slide, the app recovers the slide with no network and without `bibles.sqlite` (acceptance criterion 5).
 
 ### The synthetic Song
 
-- **Groups:** one group per slide chunk. The group label is the verse range ("Romans 8:28–30"), which the stage display shows as the group name.
-- **No arrangement:** play order is group order.
-- **Each slide carries its text for the `reference` and `attribution` regions.** That needs `regionText` (below), and `songjson` has to save it so the journal keeps it.
+- **Groups.** Each slide chunk gets one group. The group label is the verse range ("Romans 8:28–30"), and the stage display shows it as the group name.
+- **No arrangement.** Play order is group order.
+- **Each group carries its text for the `reference` and `attribution` regions** in `Group::regionText` (below). It lives on `Group`, the stored model, because the journal saves the `Song` through `songToJson`. Anything only on `SongSlide` or `LiveSlide` would be lost on recovery.
+- **Template.** The synthetic Song's `defaultTemplate` is `builtInScriptureTemplateId()` unless the item or church picks another scripture template. The `Scripture` case in `liveItem` reads it as the `Song` case does.
 
 ### More than one region
 
-- **Slides:** `SongSlide` / `LiveSlide` gain `QHash<QString, QString> regionText`.
-- **`render()`:** fills every region it has text for, not only `main`.
-- **`AudienceLyrics.qml`:** draws every text region in the template.
-- **Scripture regions:**
+- `Group` gains `QHash<QString, QString> regionText`, one chunk per group. `songjson` reads and writes it as an optional key, `Group::operator==` compares it, and `songLimitError` and the journal's size check cover it.
+- `songSlides()` copies it into `SongSlide`, and `render()` fills every region it has text for, not only `main`. `LiveSlide` needs no copy, because `content.regions[id].text` already holds it.
+- `AudienceLyrics.qml` draws every text region in the template.
+- Scripture uses these regions:
 
   | Region | Text |
   |---|---|
@@ -194,9 +195,13 @@ The result is that a crash on a scripture slide comes back with no network and n
   | `attribution` | `attribution_short`, or the full notice where the translation needs one |
   | `main_2`, `attribution_2` | the second translation, side-by-side layout only |
 
+  In side-by-side layout, verses pair by number and the splitter measures the longer column of each pair. Alternating layout splits each translation on its own and shows each chunk once per translation.
+
 ### Built-in scripture template
 
-`builtInScriptureTemplate()` has the regions `main`, `reference` and `attribution`. A side-by-side variant adds `main_2` and `attribution_2`.
+`builtInScriptureTemplate()` has the regions `main`, `reference` and `attribution`. A side-by-side variant adds `main_2` and `attribution_2`. Both go in `builtInTemplates()`, so `templateSet()` and recovery's built-in check find them.
+
+**Attribution can't silently disappear.** If the template chosen for a Scripture item has no `attribution` region (a lyrics template, say), expansion appends the attribution to the end of `main` and the item gets a warning.
 
 | Template option | Default |
 |---|---|
@@ -205,29 +210,29 @@ The result is that a crash on a scripture slide comes back with no network and n
 | KJV italics for words the translators added | on |
 | LORD in small caps | on |
 | Psalm titles | on |
-| Attribution | every slide (Phase 4 acceptance criterion); "last slide only" is an option |
+| Attribution | every slide (acceptance criterion 2), with "last slide only" as an option |
 
 ### Markup
 
 Expansion turns the spike's markup into Qt `StyledText`.
-- `StyledText` has no small caps, so LORD is drawn uppercase at about 80% size.
-- KJV paragraph marks (`¶`) become the paragraph flag. They are not drawn.
+- `StyledText` has no small caps, so expansion draws LORD in uppercase at about 80% size.
+- Expansion turns KJV paragraph marks (`¶`) into the paragraph flag and doesn't draw them.
 
 ## 6. Scripture items in the operator UI
 
 ### Adding a reading
 
-- **Service list:** `ServiceList::addScripture(serviceId, reference, at)`. The add menu in `ServicePane.qml` gets "Scripture…".
-- **Global search:** gets a **Bible group**. When the query parses as a reference, it offers "Add Romans 8:28–39 (KJV)" in the church's default translation. This fills the place reserved in `GlobalSearch`.
+- **Service list.** Add `ServiceList::addScripture(serviceId, reference, at)`. The add menu in `ServicePane.qml` gets "Scripture…".
+- **Global search.** Search gets a **Bible group**. When the query parses as a reference, it offers "Add Romans 8:28–39 (KJV)" in the church's default translation. This fills the place reserved in `GlobalSearch`.
 
 ### Editing
 
 This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
-- a reference field that re-parses as the operator types and shows errors inline
-- a translation picker, one translation by default, with multi-select as an option
-- a layout choice: **single** (default), **side by side**, or **alternating**
+- a reference field that parses again as the operator types and shows errors inline
+- a translation picker that selects one translation by default and can select several
+- a layout choice of **single** (default), **side by side** or **alternating**
 - "Paste passage…" (section 7)
-- the status of each translation:
+- the status of each translation, which is one of:
   - bundled
   - cached until a date
   - needs fetching
@@ -235,7 +240,7 @@ This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
 
 ### Storage
 
-Migration v9 also adds `service_item.passage`, a JSON column that holds:
+`ServiceItem` gains `passage` (a `QJsonObject`), stored by servicejson and `ServiceStore` in a `service_item.passage` column that S6's migration adds. The live journal saves it with the item. It holds:
 - the translations
 - the layout
 - pasted text for each translation
@@ -247,10 +252,10 @@ Migration v9 also adds `service_item.passage`, a JSON column that holds:
 
 ### Spike first
 
-The P5 spike left this out on purpose ("Not covered"). Text copied from Bible Gateway, YouVersion, a publisher's site or Planning Center notes comes in different shapes.
+The P5 spike left this out on purpose ("Not covered"). Text copied from Bible Gateway, YouVersion, a publisher's site or Planning Center notes arrives in different formats.
 
 - Collect real samples and keep them locally in `spikes/scripture/paste-samples/`, which is git-ignored.
-- Note each shape:
+- Record what each format contains, such as:
   - inline verse numbers
   - footnote letters like `[a]`
   - section headings
@@ -260,8 +265,8 @@ The P5 spike left this out on purpose ("Not covered"). Text copied from Bible Ga
 ### Parser
 
 `parsePastedPassage(text, expectedRanges)` lives in core. It returns a `Passage` plus notes for the operator.
-- Verse numbers are matched against the reference the item already has.
-- Headings and footnote markers are dropped, and the notes report each one, as `lyricspaste` does.
+- The parser matches verse numbers against the reference the item already has.
+- The parser drops headings and footnote markers and reports each one as a warning, as `lyricspaste` does.
 
 ### Dialog
 
@@ -269,87 +274,93 @@ The P5 spike left this out on purpose ("Not covered"). Text copied from Bible Ga
 
 ### Fixtures
 
-Test fixtures are public-domain text (KJV, WEB, BSB) laid out in each site's shape. Copyrighted text is never a fixture.
+Test fixtures use public-domain text (KJV, WEB, BSB) laid out in each site's format. No fixture contains copyrighted text.
 
 ## 8. API translations
 
 ### Where the code goes
 
 - **Core parses each provider's responses into a `Passage`.** Its tests use canned JSON and HTML that hold public-domain text.
-- **The app does the networking** with an async `QNetworkAccessManager`, as `PcoClient` does.
+- **The app does the networking** with an asynchronous `QNetworkAccessManager`, as `PcoClient` does.
 
 ### Cache
 
-`scripture_cache(translation_id, book, chapter, verse, verse_end, text, markup, fetched_at, expires_at)` is part of migration v9.
+S8's migration adds `scripture_cache(translation_id, book, chapter, verse, verse_end, text, markup, fetched_at, expires_at)`.
 
 | Provider | Cache rule |
 |---|---|
-| API.Bible | Expires 30 days after it was fetched. |
-| ESV | At most 500 verses. The oldest go first, but never a verse used by a service in the next 14 days. If the cap can't be met, the fetch is refused with a warning. |
+| API.Bible | Text expires 30 days after the app fetched it. |
+| NLT | To confirm on #208. Until then, text expires 30 days after the app fetched it, as for API.Bible. |
+| ESV | At most 500 verses. The cache evicts the oldest verses first, but never a verse that a service in the next 14 days uses. If the cache can't stay under the cap, the app refuses the fetch and shows a warning. |
 
-### When text is fetched
+### When the app fetches text
 
 1. after a Planning Center import or re-import, for every Scripture item whose translation comes from an API
 2. when an item's reference or translation changes
-3. from "Refresh scripture" on a service
+3. when the operator chooses "Refresh scripture" on a service
 
 ### Rules
 
 - A lookup in the operator's preview times out after **3 s**.
-- **Nothing fetches when a slide goes live.**
-- The text is used exactly as the provider sent it (API.Bible terms). Splitting into slides is allowed; changing words is not.
+- **The app never fetches when a slide goes live.**
+- The app uses the text exactly as the provider sent it (API.Bible terms). It may split the text into slides but never changes a word.
 
 ### Fallback
 
-Expansion uses only text that's already on hand. If a translation's text is missing or expired:
+Expansion uses only text the app already has. For each translation on an item it takes, in order:
+1. pasted text on the item
+2. bundled text, or unexpired cached API text
+3. the fallback translation (below)
+
+If a translation's text is missing or expired:
 - the item expands in the fallback translation (BSB), with BSB's attribution
 - the item shows a warning badge
-- the service's readiness check lists it, as missing media does in Phase 3
+- the service's readiness check lists the item, as it lists missing media in Phase 3
 
 ## 9. Planning Center import and re-import
 
 ### Import
 
-Import already makes Scripture items. Phase 4 adds:
-- parsing `body` with `parseReference`
-- attaching the church's default translation
-- fetching any API translation ahead of time (section 8)
-- a note in `PlanImport.notes` when a reference can't be parsed ("Couldn't read reference '…'"), so a bad reference never fails the import
+Import already creates Scripture items. Phase 4 adds these steps:
+- parse `body` with `parseReference`
+- attach the church's default translation
+- fetch any API translation ahead of time (section 8)
+- add a note to `PlanImport.notes` when a reference can't be parsed ("Couldn't read reference '…'"), so a bad reference never fails the import
 
 ### Re-import
 
 | The reference in Planning Center | What happens |
 |---|---|
-| Unchanged | Local `passage` edits stay: translations, layout, pasted text, slide breaks. |
-| Changed | The diff shows the change. Pasted text is marked stale but kept. Slide breaks are reset. |
+| Unchanged | Re-import keeps local `passage` edits: translations, layout, pasted text and slide breaks. |
+| Changed | The diff shows the change. Re-import marks pasted text stale but keeps it, and resets slide breaks. |
 
-The scripture fields join the property test that re-import never loses local edits (`tests/tst_reimportproperties.cpp`).
+The scripture fields join the property test in `tests/tst_reimportproperties.cpp`, which checks that re-import never loses local edits.
 
 ## Phase 4 acceptance criteria
 
-These replace plan 4's list.
+These replace the list in plan 4.
 
-1. "Rom 8:28-39" gives correctly split slides in KJV plus one API or pasted translation in under 2 s. A bundled lookup takes under 50 ms; the spike measured about 1 ms.
-2. Each slide shows the translation's required attribution.
-3. A translation without a recorded license basis can't be added.
-4. With the network off, a service imported the day before shows its NLT reading from the cache. A reading that has nothing cached shows BSB, with a warning visible before the service. The output never waits on a fetch.
-5. Killing the app on a scripture slide and relaunching returns to the same slide, with the network off.
-6. A scripture slide goes live as fast as a lyric slide (Phase 1 target: under 50 ms).
-7. Re-import keeps local scripture edits (property test).
+1. "Rom 8:28-39" gives correctly split slides in KJV plus one API or pasted translation in under 2 s. A bundled lookup takes under 50 ms, and the spike measured about 1 ms.
+2. Each slide shows the attribution the translation requires.
+3. The app refuses to add a translation without a recorded license basis.
+4. With the network off, a service imported the day before shows its NLT reading from the cache. A reading with nothing cached shows BSB, and a warning appears before the service. The output never waits on a fetch.
+5. If the app is killed on a scripture slide and relaunched with the network off, it returns to the same slide.
+6. A scripture slide goes live as fast as a lyric slide. The Phase 1 target is under 50 ms.
+7. Re-import keeps local scripture edits, as the property test checks.
 
 ## Slices
 
-One GitHub issue per slice, worked roughly in this order.
+Each slice gets one GitHub issue. Work them in about this order.
 
-| # | Slice | Depends on | Seams to test |
+| # | Slice | Depends on | What to test |
 |---|---|---|---|
 | S1 (#201) | Reference parser: port `refparse`, shared book table, display form | none | `parseReference`, `formatReference` |
 | S2 (#202) | USFX importer, `bibles.sqlite` build (KJV, BSB, WEB, LSV), `BundledSource`, license checks, notices | S1 | importer on a tiny synthetic USFX fixture; `verses()` with gaps, merged verses, psalm titles |
-| S3 (#203) | Translation registry (v9), license-basis rule, Settings → Bibles, generic Keychain secrets | S2 | the registry refuses a translation without a basis |
+| S3 (#203) | Translation registry (v9), license-basis rule, Bibles page in Settings, generic Keychain secrets | S2 | the registry refuses a translation without a basis |
 | S4 (#204) | Passage splitter (`TextMeasure`, with budget and `QTextLayout` measures) | S1 | `splitPassage` rules |
-| S5 (#205) | Scripture expansion: synthetic Song, `regionText`, built-in scripture template, multi-region output, markup | S2, S4 | `liveItem` Scripture case; `render` regions; journal round trip |
+| S5 (#205) | Scripture expansion: synthetic Song, `Group::regionText`, built-in scripture template, multi-region output, markup | S2, S3, S4 | `liveItem` Scripture case; `render` regions; journal round trip |
 | S6 (#206) | Scripture items in the UI: `addScripture`, add menu, search Bible group, `PassageDocumentPanel`, moving slide breaks | S5, #181 | `ServiceList::addScripture`; QML tests |
-| S7 (#207) | Paste-in: sample spike, `parsePastedPassage`, `PastePassageDialog` | S5 | parser on public-domain fixtures in each site's shape |
+| S7 (#207) | Paste-in: sample spike, `parsePastedPassage`, `PastePassageDialog` | S5 | parser on public-domain fixtures in each site's format |
 | S8 (#208) | API translations: ESV, NLT, API.Bible parsers, cache with expiry and cap, prefetch, fallback, readiness warnings | S3, S5 | response parsers, cache eviction, fallback expansion |
 | S9 (#209) | More than one translation: side by side (verses paired, gaps, Romans 16:25–27 moved) and alternating | S5 | pairing in expansion |
 | S10 (#210) | Planning Center import and re-import for scripture, plus the property test | S6, S8 | `planimport`; re-import property test |
@@ -358,11 +369,11 @@ One GitHub issue per slice, worked roughly in this order.
 ### Labels
 
 - Every slice gets `area: scripture`.
-- S8 also gets `needs-church`, but only for testing with real keys. It can be built and tested against canned responses.
+- S8 also gets `needs-church`. The label covers only testing with real keys. The rest of S8 can be built and tested against canned responses.
 
 ## Open checks
 
-Each check is tracked on the issue that depends on it.
+The issue that depends on each check tracks it.
 
 | Check | Issue |
 |---|---|
