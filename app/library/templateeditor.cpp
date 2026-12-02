@@ -1,6 +1,7 @@
 #include "library/templateeditor.h"
 
 #include "library/templatelibrary.h"
+#include "output/stagelayout.h"
 #include "template/templatejson.h"
 
 #include <QJsonObject>
@@ -25,20 +26,12 @@ QString idText(const QUuid &id)
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
 }
 
-// What the editor calls a stage box showing `source`.
-QString sourceLabel(RegionSource source)
+// Where an added stage box goes: mid-screen, where it's seen and easy to grab.
+constexpr QRectF kNewBoxFrame{0.3, 0.4, 0.4, 0.2};
+
+QString notASource(const QString &source)
 {
-    switch (source) {
-    case RegionSource::CurrentSlide: return QStringLiteral("Current slide");
-    case RegionSource::NextSlide: return QStringLiteral("Next slide");
-    case RegionSource::ItemTitle: return QStringLiteral("Title");
-    case RegionSource::GroupName: return QStringLiteral("Group");
-    case RegionSource::Clock: return QStringLiteral("Clock");
-    case RegionSource::Notes: return QStringLiteral("Notes");
-    case RegionSource::Message: return QStringLiteral("Message");
-    case RegionSource::Unknown: break;
-    }
-    return QStringLiteral("Box");
+    return QStringLiteral("\"%1\" isn't something a stage box can show.").arg(source.left(40));
 }
 
 } // namespace
@@ -92,7 +85,7 @@ void TemplateEditor::follow()
         // Removed, or another library: an edit waiting for it has nowhere to go. Back to the
         // built-in of its kind, so a stage template's editor stays on stage templates.
         discardPending();
-        load(m_tmpl.kind == TemplateKind::Stage ? builtInStageTemplate() : builtInLyricsTemplate());
+        load(builtInTemplateFor(m_tmpl.kind));
     } else if (!m_pending) {   // an edit waiting here wins over the copy just read
         const QString regionId = m_regionId;
         const QString name = m_tmpl.name;
@@ -144,11 +137,7 @@ bool TemplateEditor::builtIn() const
 
 QVariantList TemplateEditor::regions() const
 {
-    QVariantList list;
-    for (const TextRegion &r : m_tmpl.regions)
-        list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
-                                {"style", QVariant::fromValue(r.style)}});
-    return list;
+    return stageRegionMaps(m_tmpl);
 }
 
 void TemplateEditor::selectRegion(const QString &id)
@@ -170,7 +159,7 @@ QVariantList TemplateEditor::sources()
 {
     QVariantList list;
     for (int i = 0; i < int(RegionSource::Unknown); ++i)
-        list.append(QVariantMap{{"source", regionSourceName(RegionSource(i))}, {"name", sourceLabel(RegionSource(i))}});
+        list.append(QVariantMap{{"source", regionSourceName(RegionSource(i))}, {"name", regionSourceLabel(RegionSource(i))}});
     return list;
 }
 
@@ -208,6 +197,22 @@ Content TemplateEditor::preview() const
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
     set.insert(m_tmpl.id, m_tmpl);
     return liveSong(sample, {}, set).slides.value(0).content.value_or(Content());
+}
+
+bool TemplateEditor::requireStage()
+{
+    if (!requireEditable())
+        return false;
+    if (m_tmpl.kind == TemplateKind::Stage)
+        return true;
+    setProblems({}, QStringLiteral("Only stage templates have boxes to add, remove or point at a source."));
+    return false;
+}
+
+QString TemplateEditor::regionSource() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r ? regionSourceName(r->source) : QString();
 }
 
 bool TemplateEditor::requireEditable()
@@ -289,12 +294,12 @@ void TemplateEditor::setTransition(const QString &layer, const QVariantMap &chan
 
 void TemplateEditor::addRegion(const QString &source)
 {
-    if (!requireEditable())
+    if (!requireStage())
         return;
     const RegionSource src = regionSourceFromName(source);
     QString refused;
     if (src == RegionSource::Unknown)
-        refused = QStringLiteral("\"%1\" isn't something a stage box can show.").arg(source.left(40));
+        refused = notASource(source);
     else if (m_tmpl.regions.size() >= templatelimits::kRegions)
         refused = QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
     if (!refused.isEmpty()) {
@@ -309,13 +314,13 @@ void TemplateEditor::addRegion(const QString &source)
             break;
         }
     }
-    r.style.frame = QRectF(0.3, 0.4, 0.4, 0.2);
+    r.style.frame = kNewBoxFrame;
     // "clock", then "clock2": an id no region has, and a name to match.
     r.id = source;
-    r.name = sourceLabel(src);
+    r.name = regionSourceLabel(src);
     for (int n = 2; m_tmpl.region(r.id); ++n) {
         r.id = source + QString::number(n);
-        r.name = sourceLabel(src) + QLatin1Char(' ') + QString::number(n);
+        r.name = regionSourceLabel(src) + QLatin1Char(' ') + QString::number(n);
     }
     m_tmpl.regions << r;
     m_regionId = r.id;
@@ -327,7 +332,7 @@ void TemplateEditor::removeRegion()
     const qsizetype i = std::find_if(m_tmpl.regions.cbegin(), m_tmpl.regions.cend(),
                                      [this](const TextRegion &r) { return r.id == m_regionId; })
                         - m_tmpl.regions.cbegin();
-    if (i >= m_tmpl.regions.size() || !requireEditable())
+    if (i >= m_tmpl.regions.size() || !requireStage())
         return;
     if (m_tmpl.regions.size() == 1) {
         setProblems({QStringLiteral("A template needs at least one box.")}, {});
@@ -341,11 +346,11 @@ void TemplateEditor::removeRegion()
 void TemplateEditor::setRegionSource(const QString &source)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r || !requireEditable())
+    if (!r || !requireStage())
         return;
     const RegionSource src = regionSourceFromName(source);
     if (src == RegionSource::Unknown) {
-        setProblems({QStringLiteral("\"%1\" isn't something a stage box can show.").arg(source.left(40))}, {});
+        setProblems({notASource(source)}, {});
         emit templateChanged();   // the picker goes back
         return;
     }
@@ -415,7 +420,7 @@ QString TemplateEditor::create(const QString &name, const QString &kind)
     }
     if (!flush())
         return {};
-    Template t = k == TemplateKind::Stage ? builtInStageTemplate() : builtInLyricsTemplate();
+    Template t = builtInTemplateFor(*k);
     t.name = name.trimmed().isEmpty() ? QStringLiteral("New template") : name.trimmed();
     return saveNew(t) ? idText(t.id) : QString();
 }

@@ -10,6 +10,7 @@ namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
+const QStringList kSourceLabels = {"Current slide", "Next slide", "Title", "Group", "Clock", "Notes", "Message"};
 
 // What StageView draws from LiveState. The message line isn't in LiveState yet
 // (plan 3.3), so a region showing it draws nothing for now, like an unknown source.
@@ -173,6 +174,11 @@ QString regionSourceName(RegionSource source)
     return kSourceNames.value(int(source));
 }
 
+QString regionSourceLabel(RegionSource source)
+{
+    return kSourceLabels.value(int(source), QStringLiteral("Box"));
+}
+
 RegionSource regionSourceFromName(const QString &name)
 {
     const qsizetype i = kSourceNames.indexOf(name);
@@ -240,7 +246,7 @@ Template builtInStageTemplate()
     t.safeAreaX = margin;
     t.safeAreaY = 0.03;
 
-    auto region = [&t](const QString &id, const QString &name, RegionSource source, QRectF frame, double maxSize,
+    auto region = [&t](const QString &id, RegionSource source, QRectF frame, double maxSize,
                        double minSize, int weight, const QString &color, HAlign hAlign, VAlign vAlign) {
         RegionStyle s;
         s.frame = frame;
@@ -250,7 +256,7 @@ Template builtInStageTemplate()
         s.color = color;
         s.hAlign = hAlign;
         s.vAlign = vAlign;
-        TextRegion r{id, name, s, {}};
+        TextRegion r{id, regionSourceLabel(source), s, {}};
         r.source = source;
         t.regions << r;
         return &t.regions.last().style;
@@ -259,18 +265,18 @@ Template builtInStageTemplate()
     // The old header was one row: the title followed the group's pill. Frames can't follow a
     // label's width, so the title starts where it did after "Verse 1", and a longer label
     // shrinks to fit its frame. Group and title keep the platform's font, as they had.
-    region("group", "Group", RegionSource::GroupName, {margin, 0.03, 0.115, 0.0743}, 0.05, 0.03, 700, "#ffffff",
+    region("group", RegionSource::GroupName, {margin, 0.03, 0.115, 0.0743}, 0.05, 0.03, 700, "#ffffff",
            HAlign::Left, VAlign::Center)
         ->fontFamily.clear();
-    region("title", "Title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}, 0.045, 0.03, 400,
+    region("title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}, 0.045, 0.03, 400,
            "#9aa4b2", HAlign::Left, VAlign::Center)
         ->fontFamily.clear();
-    region("clock", "Clock", RegionSource::Clock, {0.81, 0.03, 1 - margin - 0.81, 0.0743}, 0.06, 0.04, 400, "#ffffff",
+    region("clock", RegionSource::Clock, {0.81, 0.03, 1 - margin - 0.81, 0.0743}, 0.06, 0.04, 400, "#ffffff",
            HAlign::Right, VAlign::Center)
         ->fontFamily = QStringLiteral("Menlo");
-    region("current", "Current slide", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
+    region("current", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
            "#ffffff", HAlign::Left, VAlign::Top);
-    region("next", "Next slide", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
+    region("next", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
            "#e8b04a", HAlign::Left, VAlign::Top);
     return t;
 }
@@ -292,6 +298,11 @@ std::optional<Template> builtInTemplate(const QUuid &id)
 bool isBuiltInTemplate(const QUuid &id)
 {
     return builtInTemplate(id).has_value();
+}
+
+Template builtInTemplateFor(TemplateKind kind)
+{
+    return kind == TemplateKind::Stage ? builtInStageTemplate() : builtInLyricsTemplate();
 }
 
 TemplateSet templateSet(const QList<Template> &stored)

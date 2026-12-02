@@ -12,7 +12,7 @@ class QJSEngine;
 class QQmlEngine;
 class TemplateLibrary;
 
-// `tmpl`'s regions in drawing order as {id, source, style}: what StageView draws.
+// `tmpl`'s regions in drawing order as {id, name, source, style}: what StageView draws.
 QVariantList stageRegionMaps(const visualis::Template &tmpl);
 
 // The stage template the stage output draws (#140), chosen per output and saved with the
@@ -29,7 +29,7 @@ class StageLayout : public QObject
     // The template drawn: the chosen one or, failing that, Default.
     Q_PROPERTY(QString drawnId READ drawnId NOTIFY changed)
     Q_PROPERTY(QString name READ name NOTIFY changed)
-    // Its regions in order, as {id, source, style}: what StageView draws.
+    // Its regions in order, as {id, name, source, style}: what StageView draws.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     // Why the chosen template isn't the one drawn, for the operator; "" when it is.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)

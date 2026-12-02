@@ -19,7 +19,7 @@ QVariantList stageRegionMaps(const Template &tmpl)
 {
     QVariantList regions;
     for (const TextRegion &r : tmpl.regions) {
-        regions.append(QVariantMap{{"id", r.id}, {"source", regionSourceName(r.source)},
+        regions.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
                                    {"style", QVariant::fromValue(r.style)}});
     }
     return regions;

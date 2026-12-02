@@ -233,6 +233,21 @@ private slots:
         QCOMPARE(region.value("color").toString(), QStringLiteral("#00ff00"));
     }
 
+    // Boxes are a stage template's: a lyrics template keeps its one "main" region, which songs
+    // draw through.
+    void aLyricsTemplateRefusesBoxEdits()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("clock");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->setRegionSource("clock");
+        m_editor->removeRegion();
+        m_editor->flush();
+        QCOMPARE(stored().regions.size(), 1);
+        QCOMPARE(stored().regions[0].id, QStringLiteral("main"));
+        QCOMPARE(stored().regions[0].source, RegionSource::CurrentSlide);
+    }
+
     // Deleted here or elsewhere, a stage template gives way to the built-in Default stage
     // layout, which can only be duplicated.
     void aDeletedStageTemplateGoesBackToTheDefault()
@@ -1064,7 +1079,8 @@ private slots:
         // A lyrics template goes back to the lyrics preview with its one frame.
         click(window, themeItem(window, "template_" + idText(builtInLyricsTemplateId())));
         QCOMPARE(editor->kind(), QStringLiteral("lyrics"));
-        QTRY_VERIFY(!preview->isVisible());
+        QTRY_VERIFY(!themeItem(window, "stageTemplatePreview"));
+        QVERIFY(themeItem(window, "safeAreaGuide"));
         QVERIFY(!themeItem(window, "addStageBox")->isVisible());
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {

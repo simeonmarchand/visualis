@@ -493,9 +493,12 @@ private slots:
         editor->selectRegion("current");
         editor->setRegionSource("notes");
         editor->addRegion("current_slide");
-        editor->dragFrame(QRectF(0.3, 0.4, 0.4, 0.2), Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge, 0.2, 0.3);
+        const QRectF added = editor->regions().last().toMap().value("style").value<RegionStyle>().frame;
+        editor->dragFrame(added, Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge, 0.2, 0.3);
         editor->flush();
-        QTRY_COMPARE(sceneRect(stage, "stageText_current_slide"), QRectF(960, 756, 768, 216));
+        const QRectF moved = added.translated(0.2, 0.3);
+        QTRY_COMPARE(sceneRect(stage, "stageText_current_slide"),
+                     QRectF(moved.x() * 1920, moved.y() * 1080, moved.width() * 1920, moved.height() * 1080));
         QCOMPARE(text(stage, "stageText_current_slide"), QStringLiteral("Joy to the world\nThe Lord is come"));
         QVERIFY(!findItem(stage, "stageText_current")->isVisible() || text(stage, "stageText_current").isEmpty());
 

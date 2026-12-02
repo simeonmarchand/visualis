@@ -37,6 +37,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // StageView draws it.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY templateChanged)
+    // What the selected box shows, as in `regions` (#161).
+    Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
@@ -73,6 +75,7 @@ public:
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
+    QString regionSource() const;
     QVariantMap style() const;
     static QVariantList sources();
     double safeAreaX() const { return m_tmpl.safeAreaX; }
@@ -108,7 +111,7 @@ public:
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began: see draggedFrame.
-    // Stage templates (#161). A new box showing `source` (a name, as in `regions`), styled like
+    // Stage templates (#161); other kinds refuse these, with `error` set. A new box showing `source` (a name, as in `regions`), styled like
     // Default's box for it and placed mid-screen, selected. An unknown source, or one box too
     // many, is refused with `warnings` saying why.
     Q_INVOKABLE void addRegion(const QString &source);
@@ -134,6 +137,7 @@ private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
+    bool requireStage();           // requireEditable, and false for a template without boxes
     void edited();                 // the change saves soon
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.
