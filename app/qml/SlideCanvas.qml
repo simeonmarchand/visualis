@@ -456,6 +456,11 @@ FocusScope {
                         function updateDrag(area: Item, mouseX: real, mouseY: real, edges: int, modifiers: int) {
                             if (dragCanceled)
                                 return
+                            // Switched before the drag got going (the cancel hooks only watch a drag).
+                            if (canvas.dragTarget() !== canvas._dragTarget) {
+                                endDrag(false)
+                                return
+                            }
                             const p = area.mapToItem(null, mouseX, mouseY)
                             const dxPx = p.x - pressAt.x
                             const dyPx = p.y - pressAt.y

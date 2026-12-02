@@ -91,7 +91,7 @@ public:
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
-    // A threshold below 0 snaps at the default distance.
+    // Below 0, X snaps at the default distance and Y at X's.
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                                    bool snap = true, double snapThresholdX = -1.0,
                                                    double snapThresholdY = -1.0) = 0;

@@ -371,6 +371,39 @@ private slots:
         QCOMPARE(m_session->framedRegions, QStringList{"main"});   // the commit on release
     }
 
+    // A real switch mid-drag (another region, another slide) still cancels it: nothing is
+    // moved on release.
+    void switchingRegionOrSlideMidDragCancelsIt_data()
+    {
+        QTest::addColumn<QString>("switchTo");
+        QTest::newRow("region") << "region";
+        QTest::newRow("slide") << "slide";
+    }
+
+    void switchingRegionOrSlideMidDragCancelsIt()
+    {
+        QFETCH(QString, switchTo);
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QVERIFY(box && stage);
+
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(10, 0));
+        QTest::mouseMove(m_window.get(), from + QPoint(20, 0));
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        if (switchTo == "region")
+            m_session->selectRegion(QStringLiteral("reference"));
+        else
+            m_session->selectSlide(m_session->previewSlides().value(1).toMap().value("key").toString(), false);
+        QVERIFY(!stage->property("dragging").toBool());
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 0));
+        QVERIFY(m_session->framedRegions.isEmpty());
+    }
+
     // What's typed in the document panel is applied before a save, before leaving the
     // document, and before a slide changes.
     void documentPanelFieldsApplyOnEveryWayOut()
