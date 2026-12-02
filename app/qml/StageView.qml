@@ -13,10 +13,16 @@ Item {
 
     property string clockText
 
+    // Text by source name to draw instead of LiveState's, for the template editor (#161).
+    // The clock stays live.
+    property var sampleTexts: null
+
     // What `source` shows now. The message line isn't in LiveState yet (plan 3.3),
     // and a source this version doesn't know shows nothing. Keep in step with stageDraws() in
     // core/template/template.cpp, which falls back to Default when a template draws nothing.
     function textFor(source: string): string {
+        if (root.sampleTexts && source !== "clock")
+            return root.sampleTexts[source] ?? ""
         switch (source) {
         case "current_slide":
             return LiveState.currentText

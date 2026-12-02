@@ -6,7 +6,8 @@ import Visualis.Ui
 
 // Theme mode: edit templates (#94, plan 5.4). The list, then a preview at the audience's shape
 // over the live background, then the selected region's look and place. Drag the frame or its
-// handles on the preview to place the region. Every change saves on its own.
+// handles on the preview to place the region. Every change saves on its own. A stage template
+// (#161) shows as the stage draws it, with a box per source: click one to select it.
 Item {
     id: view
     objectName: "themeView"
@@ -81,7 +82,17 @@ Item {
         }
     }
 
+    // A stage box's name, in its top-left corner: on the editor's canvas only.
+    component BoxLabel: Text {
+        x: 3
+        y: 2
+        font: Theme.fontCaption
+        style: Text.Outline
+        styleColor: "black"
+    }
+
     readonly property var style: editor.style
+    readonly property bool stageKind: editor.kind === "stage"
 
     Dialog {
         id: confirmDelete
@@ -91,7 +102,13 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.Cancel
-        Label { text: "Songs using it show with the built-in template instead." }
+        // Set as it opens: a binding re-lays the closed dialog out on every template picked.
+        function ask() {
+            consequence.text = view.stageKind ? "A stage display using it shows the built-in Default instead."
+                                              : "Songs using it show with the built-in template instead."
+            open()
+        }
+        Label { id: consequence }
         onAccepted: editor.remove()
     }
 
@@ -130,6 +147,7 @@ Item {
                         objectName: "duplicateTemplateButton"
                         iconName: "copy"
                         tooltipText: "Duplicate"
+                        enabled: !view.stageKind
                         onClicked: {
                             view.commitPending()
                             editor.duplicate()
@@ -140,8 +158,8 @@ Item {
                         iconName: "trash"
                         tooltipText: "Delete…"
                         danger: true
-                        enabled: !editor.builtIn
-                        onClicked: confirmDelete.open()
+                        enabled: !editor.builtIn && !view.stageKind
+                        onClicked: confirmDelete.ask()
                     }
                 }
             }
@@ -161,11 +179,42 @@ Item {
                     onClicked: view.pick(modelData.id)
                 }
             }
-            // Read-only until the stage editor (#161).
             VSectionHeader {
                 Layout.fillWidth: true
                 title: "Stage"
                 iconName: "monitor"
+
+                RowLayout {
+                    objectName: "stageTemplateActions"
+                    spacing: Theme.xs
+                    VIconButton {
+                        objectName: "newStageTemplateButton"
+                        iconName: "plus"
+                        tooltipText: "New stage layout"
+                        onClicked: {
+                            view.commitPending()
+                            editor.create("New stage layout", "stage")
+                        }
+                    }
+                    VIconButton {
+                        objectName: "duplicateStageTemplateButton"
+                        iconName: "copy"
+                        tooltipText: "Duplicate"
+                        enabled: view.stageKind
+                        onClicked: {
+                            view.commitPending()
+                            editor.duplicate()
+                        }
+                    }
+                    VIconButton {
+                        objectName: "deleteStageTemplateButton"
+                        iconName: "trash"
+                        tooltipText: "Delete…"
+                        danger: true
+                        enabled: !editor.builtIn && view.stageKind
+                        onClicked: confirmDelete.ask()
+                    }
+                }
             }
             ListView {
                 objectName: "stageTemplateList"
@@ -179,16 +228,10 @@ Item {
                     objectName: "stageTemplate_" + modelData.id
                     width: ListView.view.width
                     iconName: "monitor"
-                    enabled: false
-                    text: modelData.name
+                    text: modelData.name + (modelData.builtIn ? " (built in)" : "")
+                    selected: modelData.id === editor.templateId
+                    onClicked: view.pick(modelData.id)
                 }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: "Not editable here yet. Pick the stage display's template under Displays."
-                wrapMode: Text.WordWrap
-                font: Theme.fontCaption
-                color: Theme.textSecondary
             }
             TextField {
                 id: nameField
@@ -247,9 +290,11 @@ Item {
                     Rectangle {
                         id: stage
                         objectName: "templatePreview"
-                        readonly property real fit: Math.min(stageArea.width, stageArea.height * view.aspect)
+                        // A stage template is drawn on the 16:9 canvas the stage output scales.
+                        readonly property real shape: view.stageKind ? 16 / 9 : view.aspect
+                        readonly property real fit: Math.min(stageArea.width, stageArea.height * shape)
                         width: fit
-                        height: fit / view.aspect
+                        height: fit / shape
                         anchors.centerIn: parent
                         color: Theme.canvasBlack
                         clip: true
@@ -258,13 +303,34 @@ Item {
                         BackgroundView { anchors.fill: parent }
                         AudienceLyrics {
                             anchors.fill: parent
+                            visible: !view.stageKind
                             content: editor.preview
                             showsLive: false
                         }
+                        // A stage template as the stage draws it, with sample text.
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: view.stageKind
+                            color: "black"   // the stage output's background
+                            StageView {
+                                objectName: "stageTemplatePreview"
+                                anchors.fill: parent
+                                regions: view.stageKind ? editor.regions : []
+                                sampleTexts: ({
+                                    current_slide: editor.sampleText,
+                                    next_slide: "Through many dangers, toils and snares",
+                                    item_title: "Amazing Grace   1 / 6",
+                                    group_name: "Verse 1",
+                                    notes: "Build into the chorus"
+                                })
+                            }
+                        }
 
-                        // The safe area: a guide only, not drawn on the outputs.
+                        // The safe area: a guide only, not drawn on the outputs. Stage boxes
+                        // are placed on the whole screen, so stage templates don't show it.
                         Rectangle {
                             objectName: "safeAreaGuide"
+                            visible: !view.stageKind
                             x: stage.width * editor.safeAreaX
                             y: stage.height * editor.safeAreaY
                             width: stage.width * (1 - 2 * editor.safeAreaX)
@@ -272,6 +338,47 @@ Item {
                             color: "transparent"
                             border.color: Theme.accentMuted
                             border.width: 1
+                        }
+
+                        // A stage template's boxes, under the selected one's frame: pressing one
+                        // selects it and drags it. By count, not by `regions`, which is a new list
+                        // after every edit: the delegates, and the press being dragged, stay.
+                        Repeater {
+                            model: view.stageKind ? editor.regions.length : 0
+                            delegate: Item {
+                                id: box
+                                required property int index
+                                readonly property var region: editor.regions[index] ?? {id: "", name: "", style: {frame: Qt.rect(0, 0, 0, 0)}}
+                                objectName: "stageBox_" + region.id
+                                readonly property rect frame: region.style.frame
+                                x: stage.width * frame.x
+                                y: stage.height * frame.y
+                                width: stage.width * frame.width
+                                height: stage.height * frame.height
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    border.color: Theme.borderStrong
+                                    border.width: 1
+                                }
+                                BoxLabel {
+                                    text: box.region.name
+                                    color: box.region.id === editor.regionId ? Theme.cued : Theme.textSecondary
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
+                                    onPressed: mouse => {
+                                        editor.regionId = box.region.id
+                                        regionFrame.begin(this, mouse)
+                                    }
+                                    onPositionChanged: mouse => {
+                                        if (!editor.builtIn)
+                                            regionFrame.drag(this, mouse, Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge)
+                                    }
+                                }
+                            }
                         }
 
                         // The region's frame: drag inside to move it, a handle to resize it.
@@ -425,6 +532,90 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
+                    // A stage template's boxes: what the selected one shows, and adding or removing one.
+                    ColumnLayout {
+                        visible: view.stageKind
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Box"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                            VButton {
+                                id: addBox
+                                objectName: "addStageBox"
+                                compact: true
+                                iconName: "plus"
+                                text: "Add box"
+                                onClicked: addBoxMenu.popup(addBox, 0, addBox.height)
+                            }
+                            VIconButton {
+                                objectName: "removeStageBox"
+                                iconName: "trash"
+                                tooltipText: "Delete box"
+                                danger: true
+                                enabled: editor.regions.length > 1
+                                onClicked: editor.removeRegion()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Shows"; color: Theme.textPrimary }
+                            VComboBox {
+                                objectName: "regionSource"
+                                Layout.fillWidth: true
+                                model: editor.sources
+                                textRole: "name"
+                                valueRole: "source"
+                                // A source from a later version matches nothing and shows as such.
+                                currentIndex: indexOfValue(editor.regions.find(r => r.id === editor.regionId)?.source ?? "")
+                                displayText: currentIndex < 0 ? "Unknown (from a later version)" : currentText
+                                onActivated: editor.setRegionSource(currentValue)
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: editor.regions.find(r => r.id === editor.regionId)?.source === "message"
+                            text: "The stage doesn't show messages yet."
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondary
+                        }
+                        Menu {
+                            id: addBoxMenu
+                            padding: Theme.xs
+                            background: Rectangle {
+                                implicitWidth: 180
+                                radius: Theme.radiusMd
+                                color: Theme.bgElevated
+                                border.width: 1
+                                border.color: Theme.borderDefault
+                            }
+                            Repeater {
+                                model: editor.sources
+                                delegate: MenuItem {
+                                    id: sourceItem
+                                    required property var modelData
+                                    objectName: "addStageBox_" + modelData.source
+                                    implicitHeight: 28
+                                    text: modelData.name
+                                    font: Theme.fontBody
+                                    contentItem: Text {
+                                        text: sourceItem.text
+                                        font: sourceItem.font
+                                        color: sourceItem.highlighted ? Theme.textPrimary : Theme.textSecondary
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: Theme.radiusSm
+                                        color: sourceItem.highlighted ? Theme.bgSurfaceHover : "transparent"
+                                    }
+                                    onTriggered: editor.addRegion(modelData.source)
+                                }
+                            }
+                        }
+                    }
+
                     RegionStyleControls {
                         id: regionControls
                         Layout.fillWidth: true
@@ -435,9 +626,11 @@ Item {
                         onEdited: (path, value) => editor.setStyle(regionControls.nested(path, value))
                     }
 
-                    Label { text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                    // The stage draws boxes on the whole screen, without transitions.
+                    Label { visible: !view.stageKind; text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                     // Two to a row when the panel is narrow.
                     GridLayout {
+                        visible: !view.stageKind
                         columns: regionProperties.availableWidth >= 440 ? 4 : 2
                         columnSpacing: 6
                         Label { text: "Sides"; color: Theme.textPrimary }
@@ -446,9 +639,10 @@ Item {
                         PercentField { objectName: "safeAreaY"; to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
                     }
 
-                    Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                    Label { visible: !view.stageKind; text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                     TransitionControls {
                         objectName: "contentTransition"
+                        visible: !view.stageKind
                         label: "Text"
                         maxMs: editor.maxTransitionMs
                         transition: editor.transitions.content
@@ -456,6 +650,7 @@ Item {
                     }
                     TransitionControls {
                         objectName: "backgroundTransition"
+                        visible: !view.stageKind
                         label: "Background"
                         maxMs: editor.maxTransitionMs
                         transition: editor.transitions.background
@@ -463,6 +658,7 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
+                        visible: !view.stageKind
                         text: "Saved with the template. The background transition is used when the background is picked, cleared, or shown again."
                         wrapMode: Text.WordWrap
                         color: Theme.textSecondary
