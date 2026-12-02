@@ -142,6 +142,8 @@ public:
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
+    // A click on item `index` in the sidebar: select() and operatorPicked.
+    Q_INVOKABLE void pick(int index);
     // Takes item `index` of the open service live at `slide` (-1: its last slide), making
     // the open service the live one (#163) with its items as shown. Returns false without
     // changing what's live when the item has no slides or `slide` is out of range.
@@ -203,6 +205,8 @@ signals:
     // while it's live, even when it was already selected; Show brings it into view. Not when
     // the selection follows what's live.
     void itemPicked(int index);
+    // The operator clicked item `index`, and nothing else did: what Edit opens next (#182).
+    void operatorPicked(int index);
 
 private:
     void libraryChanged();

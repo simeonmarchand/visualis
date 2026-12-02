@@ -340,7 +340,7 @@ ColumnLayout {
                 HoverHandler { id: warningHover }
                 TapHandler {
                     onTapped: {
-                        ServiceList.select(row.itemIndex)
+                        ServiceList.pick(row.itemIndex)
                         itemMenu.popup()
                     }
                 }
@@ -375,7 +375,7 @@ ColumnLayout {
                         pane.dragFrom = -1
                         pane.dropAt = -1
                     } else {
-                        ServiceList.select(row.itemIndex)
+                        ServiceList.pick(row.itemIndex)
                         if (mouse.button === Qt.RightButton)
                             (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
