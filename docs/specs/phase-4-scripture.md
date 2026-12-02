@@ -343,17 +343,17 @@ One GitHub issue per slice, worked roughly in this order.
 
 | # | Slice | Depends on | Seams to test |
 |---|---|---|---|
-| S1 | Reference parser: port `refparse`, shared book table, display form | none | `parseReference`, `formatReference` |
-| S2 | USFX importer, `bibles.sqlite` build (KJV, BSB, WEB, LSV), `BundledSource`, license checks, notices | S1 | importer on a tiny synthetic USFX fixture; `verses()` with gaps, merged verses, psalm titles |
-| S3 | Translation registry (v9), license-basis rule, Settings → Bibles, generic Keychain secrets | S2 | the registry refuses a translation without a basis |
-| S4 | Passage splitter (`TextMeasure`, with budget and `QTextLayout` measures) | S1 | `splitPassage` rules |
-| S5 | Scripture expansion: synthetic Song, `regionText`, built-in scripture template, multi-region output, markup | S2, S4 | `liveItem` Scripture case; `render` regions; journal round trip |
-| S6 | Scripture items in the UI: `addScripture`, add menu, search Bible group, `PassageDocumentPanel`, moving slide breaks | S5, #181 | `ServiceList::addScripture`; QML tests |
-| S7 | Paste-in: sample spike, `parsePastedPassage`, `PastePassageDialog` | S5 | parser on public-domain fixtures in each site's shape |
-| S8 | API translations: ESV, NLT, API.Bible parsers, cache with expiry and cap, prefetch, fallback, readiness warnings | S3, S5 | response parsers, cache eviction, fallback expansion |
-| S9 | More than one translation: side by side (verses paired, gaps, Romans 16:25–27 moved) and alternating | S5 | pairing in expansion |
-| S10 | Planning Center import and re-import for scripture, plus the property test | S6, S8 | `planimport`; re-import property test |
-| S11 (stretch) | Full-text Bible search (SQLite FTS5 on `bibles.sqlite`) in global search | S2, S6 | search find step |
+| S1 (#201) | Reference parser: port `refparse`, shared book table, display form | none | `parseReference`, `formatReference` |
+| S2 (#202) | USFX importer, `bibles.sqlite` build (KJV, BSB, WEB, LSV), `BundledSource`, license checks, notices | S1 | importer on a tiny synthetic USFX fixture; `verses()` with gaps, merged verses, psalm titles |
+| S3 (#203) | Translation registry (v9), license-basis rule, Settings → Bibles, generic Keychain secrets | S2 | the registry refuses a translation without a basis |
+| S4 (#204) | Passage splitter (`TextMeasure`, with budget and `QTextLayout` measures) | S1 | `splitPassage` rules |
+| S5 (#205) | Scripture expansion: synthetic Song, `regionText`, built-in scripture template, multi-region output, markup | S2, S4 | `liveItem` Scripture case; `render` regions; journal round trip |
+| S6 (#206) | Scripture items in the UI: `addScripture`, add menu, search Bible group, `PassageDocumentPanel`, moving slide breaks | S5, #181 | `ServiceList::addScripture`; QML tests |
+| S7 (#207) | Paste-in: sample spike, `parsePastedPassage`, `PastePassageDialog` | S5 | parser on public-domain fixtures in each site's shape |
+| S8 (#208) | API translations: ESV, NLT, API.Bible parsers, cache with expiry and cap, prefetch, fallback, readiness warnings | S3, S5 | response parsers, cache eviction, fallback expansion |
+| S9 (#209) | More than one translation: side by side (verses paired, gaps, Romans 16:25–27 moved) and alternating | S5 | pairing in expansion |
+| S10 (#210) | Planning Center import and re-import for scripture, plus the property test | S6, S8 | `planimport`; re-import property test |
+| S11 (#211, stretch) | Full-text Bible search (SQLite FTS5 on `bibles.sqlite`) in global search | S2, S6 | search find step |
 
 ### Labels
 
