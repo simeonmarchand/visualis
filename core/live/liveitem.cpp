@@ -69,6 +69,25 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
     return SlideBackground{asset, t.transitions.background};
 }
 
+// The text of `regionId` on slide `s`: its group's region text, as StyledText, else for "main"
+// the slide's own plain text. A template with no attribution region gets the attribution at
+// the end of "main" (#205), so it can't silently disappear.
+ContentRegion regionText(const Template &t, const SongSlide &s, const QString &regionId)
+{
+    const QString kMain = QStringLiteral("main"), kAttribution = QStringLiteral("attribution");
+    ContentRegion out;
+    if (const auto it = s.regionText.constFind(regionId); it != s.regionText.cend())
+        out = {*it, {}, true};
+    else if (regionId == kMain)
+        out.text = s.text;
+    const QString attribution = s.regionText.value(kAttribution);
+    if (regionId == kMain && !attribution.isEmpty() && !t.region(kAttribution)) {
+        const QString passage = out.styled ? out.text : out.text.toHtmlEscaped();
+        out = {passage.isEmpty() ? attribution : passage + QStringLiteral("<br>") + attribution, {}, true};
+    }
+    return out;
+}
+
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
 // and the background.
@@ -78,6 +97,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
+        if (s.regionText.contains(QStringLiteral("attribution")) && !t.region(QStringLiteral("attribution")))
+            warnings << QStringLiteral("Its template \"%1\" has no attribution region, so the attribution shows at "
+                                       "the end of the text.").arg(t.name);
         Content content;
         const Group *group = live.song.group(s.groupId);
         QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();
@@ -92,8 +114,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (const TextRegion &region : t.regions) {
-            content.regions.insert(region.id, {region.id == QStringLiteral("main") ? s.text : QString(),
-                                               effectiveStyle(t, region.id, layers, &warnings).value_or(region.style)});
+            ContentRegion r = regionText(t, s, region.id);
+            r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
+            content.regions.insert(region.id, r);
         }
         live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
                                  overrides::slideNotes(slideOverride), enabled};
@@ -156,6 +179,17 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     LiveItem live;
     live.source = item;
     switch (item.kind) {
+    case ServiceItem::Kind::Scripture:
+        // The song ServiceList's expansion made from the passage, or recovery's copy of it.
+        if (!song)
+            return live;
+        live.error = songLimitError(*song);
+        if (!live.error.isEmpty()) {
+            live.song.title = song->title;   // for the refusal
+            return live;
+        }
+        live.song = *song;
+        break;
     case ServiceItem::Kind::Song:
         if (!song)
             return live;
@@ -198,9 +232,9 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     default:
         return live;
     }
-    // The item's choice, else (for a song) the song's default.
+    // The item's choice, else (for a song or scripture) the song's default.
     QUuid wanted = overrideTemplateId(item.overrides);
-    if (wanted.isNull() && item.kind == ServiceItem::Kind::Song)
+    if (wanted.isNull() && item.kind != ServiceItem::Kind::Text)
         wanted = live.song.defaultTemplate;
     render(live, templates, wanted, item.overrides);
     return live;

@@ -22,7 +22,8 @@ namespace visualis {
 //   "pcoSongId": "",
 //   "groups": [{"id": "…", "label": "Verse 1", "color": "#0078cc", "slides": ["line\nline", "…"],
 //               "slideOverrides": [{}, {"regions": {"main": {"color": "#ffcc00"}}}],     // optional
-//               "defaultBackground": "<media asset id>"}],                               // optional
+//               "defaultBackground": "<media asset id>",                                 // optional
+//               "regionText": {"reference": "John 3:16", "attribution": "KJV"}}],        // optional
 //   "defaultTemplate": "<template id>",                                                // optional
 //   "defaultBackground": "<media asset id>",                                           // optional
 //   "arrangements": [{"id": "…", "name": "Default", "sequence": ["<group id or label>", …],

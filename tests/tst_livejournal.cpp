@@ -61,6 +61,15 @@ private slots:
         QCOMPARE(r.snapshot->serviceItem, item);
         QCOMPARE(r.snapshot->tmpl, t);
 
+        // #205: a scripture item's song keeps each group's region text.
+        LiveSnapshot scripture = s;
+        scripture.serviceItem->kind = ServiceItem::Kind::Scripture;
+        scripture.song->groups[0].regionText = {{"main", "<i>For</i> God"}, {"reference", "John 3:16"},
+                                                {"attribution", "KJV"}};
+        const SnapshotResult read = snapshotFromJson(snapshotToJson(scripture));
+        QVERIFY2(read.snapshot, qPrintable(read.error));
+        QCOMPARE(read.snapshot->song, scripture.song);
+
         LiveSnapshot plain;   // a library song in the built-in: neither is written
         plain.song = sample();
         const SnapshotResult p = snapshotFromJson(snapshotToJson(plain));
@@ -88,6 +97,7 @@ private slots:
         footerStyle.frame = QRectF(0.1, 0.85, 0.8, 0.1);
         footerStyle.fontFamily = QStringLiteral("Avenir");
         held.regions.insert(QStringLiteral("footer"), {QStringLiteral("Public Domain"), footerStyle});
+        held.regions.insert(QStringLiteral("reference"), {QStringLiteral("<i>John</i> 3:16"), footerStyle, true});
 
         LiveSnapshot s;
         s.serviceItem = ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Media, "Motion", QUuid::createUuid(),

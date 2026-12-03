@@ -203,11 +203,16 @@ QUuid builtInStageTemplateId();
 // The Default stage template: the stage layout from before stage templates (#140). Song,
 // group and position on top with a clock, the current slide large, the next slide below.
 Template builtInStageTemplate();
+// The id of the built-in Scripture template (#205), the same in every library.
+QUuid builtInScriptureTemplateId();
+// The Scripture template: the passage in "main" in the Lyrics template's look, left-aligned
+// and a little smaller, with "reference" and "attribution" in a row along the bottom.
+Template builtInScriptureTemplate();
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
-// template, Lyrics for any other.
+// template, Scripture for a scripture one, Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
 
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.

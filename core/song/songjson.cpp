@@ -87,6 +87,27 @@ void readSlideOverrides(const QJsonValue &v, Group &group, QStringList &warnings
     group.fitSlideOverrides();
 }
 
+// A group's region text (#205): what isn't a string is reported and left out.
+void readRegionText(const QJsonValue &v, Group &group, QStringList &warnings)
+{
+    if (v.isUndefined() || v.isNull())
+        return;
+    const QString name = group.label.isEmpty() ? QStringLiteral("a group without a label")
+                                               : QStringLiteral("group \"%1\"").arg(group.label);
+    if (!v.isObject()) {
+        warnings << QStringLiteral("%1: its region text isn't an object, so it was ignored").arg(name);
+        return;
+    }
+    const QJsonObject o = v.toObject();
+    for (auto it = o.constBegin(); it != o.constEnd(); ++it) {
+        if (it->isString())
+            group.regionText.insert(it.key(), it->toString());
+        else
+            warnings << QStringLiteral("%1: the text for region \"%2\" isn't a string, so it was ignored")
+                            .arg(name, it.key().left(40));
+    }
+}
+
 } // namespace
 
 QByteArray songToJson(const Song &s)
@@ -107,6 +128,12 @@ QByteArray songToJson(const Song &s)
         }
         if (!g.defaultBackground.isNull())
             group["defaultBackground"] = idText(g.defaultBackground);
+        if (!g.regionText.isEmpty()) {
+            QJsonObject regions;
+            for (auto it = g.regionText.cbegin(); it != g.regionText.cend(); ++it)
+                regions[it.key()] = it.value();
+            group["regionText"] = regions;
+        }
         groups.append(group);
     }
     QJsonArray arrangements;
@@ -194,6 +221,7 @@ SongJsonResult songFromJson(const QByteArray &json)
         Group group{id, g.value("label").toString(), g.value("color").toString(), slides};
         readSlideOverrides(g.value("slideOverrides"), group, r.warnings);
         group.defaultBackground = QUuid::fromString(g.value("defaultBackground").toString());
+        readRegionText(g.value("regionText"), group, r.warnings);
         s.groups << group;
     }
 

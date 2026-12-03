@@ -20,6 +20,8 @@ namespace visualis {
 //    arrangement of its own, with a blank group for each lyric-less step the song has no
 //    group for (Intro, Ending);
 //  - a text item is a one-slide song titled as the item (an empty body is a blank slide);
+//  - a scripture item is the song ServiceList's expansion made from its passage (#205), one
+//    group per slide, rendered as a song item is;
 //  - a media item is one slide titled as the item, carrying its asset as the background and
 //    no text (#99); one with no asset yet (from Planning Center) has no slides;
 //  - headers, placeholders, and kinds that can't show yet have no slides, and Next and
@@ -30,16 +32,19 @@ struct ContentRegion {
     Q_GADGET
     Q_PROPERTY(QString text MEMBER text)
     Q_PROPERTY(visualis::RegionStyle style MEMBER style)
+    Q_PROPERTY(bool styled MEMBER styled)
 
 public:
     QString text;
     RegionStyle style;
+    bool styled = false;   // `text` is Qt StyledText (Group::regionText); otherwise plain
 
     bool operator==(const ContentRegion &) const = default;
 };
 
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
-// by region id, with the text in "main", and the transition it changes with.
+// by region id, with the slide's text in "main" and its group's region text in the others,
+// and the transition it changes with.
 struct Content {
     Q_GADGET
     // For QML: content.regions.main.style.fontFamily.

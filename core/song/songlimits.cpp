@@ -31,6 +31,13 @@ QString songLimitError(const Song &song)
             if (s.size() > kCharactersPerSlide)
                 return limitError(QStringLiteral("characters in a slide of \"%1\"").arg(g.label), s.size(), kCharactersPerSlide);
         }
+        if (g.regionText.size() > kRegionTexts)
+            return limitError(QStringLiteral("regions in \"%1\"").arg(g.label), g.regionText.size(), kRegionTexts);
+        for (auto it = g.regionText.cbegin(); it != g.regionText.cend(); ++it) {
+            if (it->size() > kCharactersPerSlide)
+                return limitError(QStringLiteral("characters in region \"%1\" of \"%2\"").arg(it.key().left(40), g.label),
+                                  it->size(), kCharactersPerSlide);
+        }
     }
     if (slides > kSlides)
         return limitError(QStringLiteral("slides"), slides, kSlides);

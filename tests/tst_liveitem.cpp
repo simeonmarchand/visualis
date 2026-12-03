@@ -53,6 +53,32 @@ QList<LiveItem> service(const Template &t, const QList<Song> &songs, const QList
     return out;
 }
 
+// A scripture item and the song expansion made for it (#205): one group per slide, with its
+// passage as StyledText and its reference and attribution in the other regions.
+ServiceItem scriptureItem()
+{
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Scripture;
+    item.title = "John 3:16-17";
+    item.body = "John 3:16-17";
+    return item;
+}
+
+Song scriptureSong()
+{
+    Song s;
+    s.title = "John 3:16-17";
+    s.defaultTemplate = builtInScriptureTemplateId();
+    s.groups = {Group{QUuid::createUuid(), "John 3:16", {}, {"16 For God so loved"}},
+                Group{QUuid::createUuid(), "John 3:17", {}, {"17 For God sent"}}};
+    s.groups[0].regionText = {{"main", "<font size=\"1\">16</font> For God so loved"},
+                              {"reference", "John 3:16"}, {"attribution", "KJV"}};
+    s.groups[1].regionText = {{"main", "<font size=\"1\">17</font> For God sent"},
+                              {"reference", "John 3:17"}, {"attribution", "KJV"}};
+    return s;
+}
+
 QString fontOf(const LiveItem &live) { return live.slides.value(0).content->regions.value("main").style.fontFamily; }
 
 } // namespace
@@ -95,6 +121,70 @@ private slots:
         QCOMPARE(live.templateId(), georgia.id);
         QCOMPARE(fontOf(live), QStringLiteral("Georgia"));
         QVERIFY(!live.templateFellBack);
+    }
+
+    void theBuiltInScriptureTemplateHasItsRegions()
+    {
+        const Template t = builtInScriptureTemplate();
+        QCOMPARE(t.id, builtInScriptureTemplateId());
+        QCOMPARE(t.kind, TemplateKind::Scripture);
+        QVERIFY(t.region("main") && t.region("reference") && t.region("attribution"));
+        QVERIFY(isBuiltInTemplate(t.id));
+        QVERIFY(templateSet({}).contains(t.id));
+        QCOMPARE(builtInTemplateFor(TemplateKind::Scripture).id, t.id);
+        // The passage sits above the reference and attribution.
+        QVERIFY(t.region("main")->style.frame.bottom() <= t.region("reference")->style.frame.top());
+        QVERIFY(t.region("main")->style.frame.bottom() <= t.region("attribution")->style.frame.top());
+    }
+
+    // #205: a scripture item renders the song its expansion made, as a song item does, through
+    // the song's template: the built-in scripture one. Every region gets its text.
+    void aScriptureItemRendersItsSongInEveryRegion()
+    {
+        const LiveItem live = liveItem(scriptureItem(), scriptureSong(), templateSet({}));
+        QCOMPARE(live.templateId(), builtInScriptureTemplateId());
+        QVERIFY(live.warnings.isEmpty());
+        QCOMPARE(live.slides.size(), 2);
+        const Content &c = *live.slides[1].content;
+        QCOMPARE(c.regions["main"].text, QStringLiteral("<font size=\"1\">17</font> For God sent"));
+        QVERIFY(c.regions["main"].styled);
+        QCOMPARE(c.regions["reference"].text, QStringLiteral("John 3:17"));
+        QCOMPARE(c.regions["attribution"].text, QStringLiteral("KJV"));
+        QCOMPARE(c.regions["attribution"].style, builtInScriptureTemplate().region("attribution")->style);
+        QCOMPARE(live.slides[1].slide.text, QStringLiteral("17 For God sent"));   // the stage's, plain
+        QCOMPARE(live.slides[1].slide.groupLabel, QStringLiteral("John 3:17"));
+
+        QVERIFY(liveItem(scriptureItem(), std::nullopt, templateSet({})).slides.isEmpty());
+    }
+
+    // A lyric's text is plain.
+    void aSongsTextIsPlain()
+    {
+        const LiveItem live = liveItem(songItem(sample()), sample(), templateSet({}));
+        QVERIFY(!live.slides[0].content->regions["main"].styled);
+    }
+
+    // #205: attribution can't silently disappear. A template with no attribution region puts
+    // it at the end of the passage, and the item says so.
+    void withNoAttributionRegionTheAttributionEndsThePassage()
+    {
+        const Template georgia = named("Georgia");   // a lyrics template: "main" only
+        ServiceItem item = scriptureItem();
+        item.overrides = pick(georgia);
+        const LiveItem live = liveItem(item, scriptureSong(), templateSet({georgia}));
+        QCOMPARE(live.templateId(), georgia.id);
+        const ContentRegion main = live.slides[0].content->regions["main"];
+        QCOMPARE(main.text, QStringLiteral("<font size=\"1\">16</font> For God so loved<br>KJV"));
+        QVERIFY(main.styled);
+        QCOMPARE(live.warnings.size(), 1);
+        QVERIFY2(live.warnings[0].contains("attribution"), qPrintable(live.warnings[0]));
+
+        // Plain text is escaped before the attribution joins it.
+        Song song = scriptureSong();
+        song.groups[0].regionText.remove("main");
+        song.groups[0].slides = {"1 < 2"};
+        const LiveItem plain = liveItem(item, song, templateSet({georgia}));
+        QCOMPARE(plain.slides[0].content->regions["main"].text, QStringLiteral("1 &lt; 2<br>KJV"));
     }
 
     void aTextItemUsesItsOverrideElseTheBuiltIn()
