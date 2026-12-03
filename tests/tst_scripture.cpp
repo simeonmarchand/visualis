@@ -1,3 +1,4 @@
+#include "scripture/passage.h"
 #include "scripture/reference.h"
 
 #include <QtTest>
@@ -11,6 +12,53 @@ const std::nullopt_t whole = std::nullopt;   // no verse: the whole chapter
 VerseRange R(const char *book, int sc, std::optional<int> sv, int ec, std::optional<int> ev)
 {
     return VerseRange{QString::fromLatin1(book), sc, sv, ec, ev};
+}
+
+// Synthetic verses in John 3; the text is whatever a test needs to measure.
+Verse V(int number, const QString &text, bool paragraph = false)
+{
+    return Verse{QStringLiteral("JHN"), 3, number, number, paragraph, text, text, false};
+}
+
+Verse missingVerse(int number)
+{
+    Verse verse = V(number, QString());
+    verse.missing = true;
+    return verse;
+}
+
+Passage passage(const QList<Verse> &verses)
+{
+    return Passage{QStringLiteral("KJV"), {}, verses};
+}
+
+// Five verses of four letters each: "1 xxxx" is six characters, so three fit in twenty.
+QList<Verse> fiveVerses()
+{
+    QList<Verse> verses;
+    for (int n = 1; n <= 5; ++n)
+        verses << V(n, QStringLiteral("xxxx"));
+    return verses;
+}
+
+// One line of twenty characters at size 0.1.
+const BudgetTextMeasure oneLine(20, 1, 0.1);
+
+// No shrinking: a slide holds what fits at maxSize.
+SplitOptions noShrink()
+{
+    SplitOptions options;
+    options.maxSize = 0.1;
+    options.minSize = 0.1;
+    return options;
+}
+
+QStringList slideTexts(const QList<PassageSlide> &slides)
+{
+    QStringList texts;
+    for (const PassageSlide &slide : slides)
+        texts << slide.text;
+    return texts;
 }
 
 } // namespace
@@ -231,6 +279,269 @@ private slots:
         QVERIFY(!parsed.ok());
         QVERIFY(parsed.ranges.isEmpty());
         QCOMPARE(parsed.error, error);
+    }
+
+    void budgetMeasureWrapsWords()
+    {
+        const BudgetTextMeasure measure(10, 2, 0.1);
+        QVERIFY(measure.fits(QString(), 0.1));
+        QVERIFY(measure.fits(QStringLiteral("aaaa bbbb"), 0.1));
+        QVERIFY(measure.fits(QStringLiteral("aaaa bbbb cccc dddd"), 0.1));
+        QVERIFY(measure.fits(QStringLiteral("aaaaa bbbbb"), 0.1));   // wraps, not cut
+        QVERIFY(!measure.fits(QStringLiteral("aaaa bbbb cccc dddd e"), 0.1));   // a third line
+        QVERIFY(!measure.fits(QStringLiteral("abcdefghijk"), 0.1));   // a word wider than the frame
+        // At half the size, lines hold twice the characters and the frame twice the lines.
+        QVERIFY(measure.fits(QStringLiteral("aaaa bbbb cccc dddd e"), 0.05));
+        QVERIFY(measure.fits(QStringLiteral("abcdefghijk"), 0.05));
+    }
+
+    void verseIds()
+    {
+        QCOMPARE(verseId(V(16, QStringLiteral("x"))), QStringLiteral("JHN.3.16"));
+    }
+
+    void fillsSlidesWithWholeVerses()
+    {
+        const QList<PassageSlide> slides = splitPassage(passage(fiveVerses()), oneLine, noShrink());
+        QCOMPARE(slideTexts(slides),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx"), QStringLiteral("4 xxxx 5 xxxx")}));
+        QCOMPARE(slides[1].verses,
+                 (QList<SlideVerse>{{3, QStringLiteral("xxxx"), false}, {4, QStringLiteral("xxxx"), false}}));
+    }
+
+    void emptyPassageHasNoSlides()
+    {
+        QVERIFY(splitPassage(passage({}), oneLine, noShrink()).isEmpty());
+    }
+
+    void breaksAtAParagraphRatherThanSqueezeInOneMoreVerse()
+    {
+        QList<Verse> verses = fiveVerses();
+        verses[2].paragraph = true;   // verse 3 would end the first slide
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, noShrink())),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx"), QStringLiteral("3 xxxx 4 xxxx 5 xxxx")}));
+    }
+
+    void aParagraphMovesOnlyWhenItSharesTheNextSlide()
+    {
+        // Verse 2 fills most of the slide: moving it would give it a slide of its own.
+        const BudgetTextMeasure threeLines(20, 3, 0.1);
+        const QList<Verse> verses{V(1, QStringLiteral("aaaa")),
+                                  V(2, QStringLiteral("bbbb cccc dddd eeee ffff gggg hhhh iiii"), true),
+                                  V(3, QStringLiteral("jjjj kkkk llll mmmm nnnn"))};
+        QCOMPARE(slideTexts(splitPassage(passage(verses), threeLines, noShrink())),
+                 (QStringList{QStringLiteral("1 aaaa 2 bbbb cccc dddd eeee ffff gggg hhhh iiii"),
+                              QStringLiteral("3 jjjj kkkk llll mmmm nnnn")}));
+    }
+
+    void aParagraphInsideASlideDoesntBreakIt()
+    {
+        QList<Verse> verses = fiveVerses();
+        verses[1].paragraph = true;
+        verses[3].paragraph = true;   // starts the second slide anyway
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, noShrink())),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx"), QStringLiteral("4 xxxx 5 xxxx")}));
+    }
+
+    void aVerseTooBigForMaxSizeGetsASlideOfItsOwn()
+    {
+        // 25 characters: too long for one line at maxSize, fine on two at minSize.
+        const QList<Verse> verses{V(1, QStringLiteral("xxxx")), V(2, QStringLiteral("aaaa bbbb cccc dddd eee")),
+                                  V(3, QStringLiteral("xxxx"))};
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx"), QStringLiteral("2 aaaa bbbb cccc dddd eee"),
+                              QStringLiteral("3 xxxx")}));
+    }
+
+    void splitsAVerseTooLongForMinSize_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("parts");
+
+        QTest::newRow("at sentences") << "Aaaa bbbb. Cccc dddd. Eeee."
+                                      << QStringList{"Aaaa bbbb.", "Cccc dddd. Eeee."};
+        QTest::newRow("question and exclamation") << "Aaaa bbbb? Cccc dddd! Eeee."
+                                                  << QStringList{"Aaaa bbbb?", "Cccc dddd! Eeee."};
+        QTest::newRow("after a closing quote") << "He said, “Go.” Then they went."
+                                               << QStringList{"He said, “Go.”", "Then they went."};
+        QTest::newRow("then at clauses") << "Aaaa bbbb cccc, dddd eeee; ffff gggg."
+                                         << QStringList{"Aaaa bbbb cccc,", "dddd eeee;", "ffff gggg."};
+        QTest::newRow("colon") << "Aaaa bbbb: cccc dddd eeee."
+                               << QStringList{"Aaaa bbbb:", "cccc dddd eeee."};
+        QTest::newRow("then between words") << "Aaaa bbbb cccc dddd eeee ffff gggg"
+                                            << QStringList{"Aaaa bbbb cccc", "dddd eeee ffff gggg"};
+    }
+
+    void splitsAVerseTooLongForMinSize()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, parts);
+        // Verse 2 is too long to share a slide with verse 1's last part.
+        const QList<PassageSlide> slides =
+            splitPassage(passage({V(1, text), V(2, QStringLiteral("xxxxxxxxxxxx"))}), oneLine, noShrink());
+
+        QCOMPARE(slides.size(), parts.size() + 1);
+        for (int i = 0; i < parts.size(); ++i) {
+            QCOMPARE(slides[i].verses, (QList<SlideVerse>{{0, parts[i], i > 0}}));
+            // Only the first part has the verse number.
+            QCOMPARE(slides[i].text, i == 0 ? QStringLiteral("1 ") + parts[i] : parts[i]);
+            QVERIFY2(oneLine.fits(slides[i].text, 0.1), qPrintable(slides[i].text));
+        }
+        QCOMPARE(slides.last().text, QStringLiteral("2 xxxxxxxxxxxx"));
+    }
+
+    void theLastPartOfACutVerseCanShareASlide()
+    {
+        // Six sentences, each its own part at maxSize; the verse doesn't fit even at minSize.
+        const QString cut = QStringLiteral("Aaaa bbbb cccc. Dddd eeee ffff. Gggg hhhh iiii. "
+                                           "Jjjj kkkk llll. Mmmm nnnn oooo. Pppp qqqq rrrr.");
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;   // two lines of forty characters
+
+        // Verse 2 fits beside the last part at maxSize.
+        QList<PassageSlide> slides = splitPassage(passage({V(1, cut), V(2, QStringLiteral("xx"))}), oneLine, options);
+        QCOMPARE(slides.size(), 6);
+        QCOMPARE(slides.last().text, QStringLiteral("Pppp qqqq rrrr. 2 xx"));
+        QCOMPARE(slides.last().verses,
+                 (QList<SlideVerse>{{0, QStringLiteral("Pppp qqqq rrrr."), true}, {1, QStringLiteral("xx"), false}}));
+
+        // Only at minSize, so only when the operator took the break out.
+        const QList<Verse> longer{V(1, cut), V(2, QStringLiteral("xxxxxx"))};
+        QCOMPARE(splitPassage(passage(longer), oneLine, options).size(), 7);
+        options.breaks.insert(QStringLiteral("JHN.3.2"), SlideBreak::NotBefore);
+        slides = splitPassage(passage(longer), oneLine, options);
+        QCOMPARE(slides.size(), 6);
+        QCOMPARE(slides.last().text, QStringLiteral("Pppp qqqq rrrr. 2 xxxxxx"));
+    }
+
+    void aMissingVerseIsItsNumberAlone()
+    {
+        const QList<Verse> verses{V(36, QStringLiteral("xxxx")), missingVerse(37), V(38, QStringLiteral("xxxx"))};
+        const QList<PassageSlide> slides = splitPassage(passage(verses), oneLine, noShrink());
+        QCOMPARE(slideTexts(slides), QStringList{QStringLiteral("36 xxxx 37 38 xxxx")});
+        QCOMPARE(slides[0].verses[1], (SlideVerse{1, QString(), false}));
+
+        // Its number is all it shows, so it keeps it with verse numbers off: a slide holding
+        // only a missing verse is never blank.
+        SplitOptions options = noShrink();
+        options.verseNumbers = false;
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)), QStringList{QStringLiteral("xxxx 37 xxxx")});
+        options.breaks.insert(QStringLiteral("JHN.3.37"), SlideBreak::Before);
+        options.breaks.insert(QStringLiteral("JHN.3.38"), SlideBreak::Before);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("xxxx"), QStringLiteral("37"), QStringLiteral("xxxx")}));
+
+        // Even in a frame too small for its number, it isn't dropped.
+        const BudgetTextMeasure tiny(1, 1, 0.1);
+        QCOMPARE(slideTexts(splitPassage(passage({missingVerse(37)}), tiny, noShrink())), QStringList{QStringLiteral("37")});
+    }
+
+    void verseNumbers()
+    {
+        Verse merged = V(19, QStringLiteral("bbbb"));
+        merged.verseEnd = 27;
+        const QList<Verse> verses{V(0, QStringLiteral("Title")), V(1, QStringLiteral("aaaa")), merged};
+        const BudgetTextMeasure wide(40, 1, 0.1);
+
+        // A psalm title has no number; a merged verse shows its range.
+        SplitOptions options = noShrink();
+        QCOMPARE(slideTexts(splitPassage(passage(verses), wide, options)),
+                 QStringList{QStringLiteral("Title 1 aaaa 19–27 bbbb")});
+
+        options.verseNumbers = false;
+        QCOMPARE(slideTexts(splitPassage(passage(verses), wide, options)),
+                 QStringList{QStringLiteral("Title aaaa bbbb")});
+    }
+
+    void operatorBreakBeforeAlwaysStartsASlide()
+    {
+        SplitOptions options = noShrink();
+        options.breaks.insert(QStringLiteral("JHN.3.2"), SlideBreak::Before);
+        QCOMPARE(slideTexts(splitPassage(passage(fiveVerses()), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx"), QStringLiteral("2 xxxx 3 xxxx 4 xxxx"), QStringLiteral("5 xxxx")}));
+    }
+
+    void notBeforeKeepsAVerseOnTheSlideWhileItFitsAtMinSize()
+    {
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;   // two lines of forty characters
+        options.breaks.insert(QStringLiteral("JHN.3.4"), SlideBreak::NotBefore);
+        QCOMPARE(slideTexts(splitPassage(passage(fiveVerses()), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx 4 xxxx"), QStringLiteral("5 xxxx")}));
+
+        // With no room even at minSize, the break stays where it has to be.
+        options.minSize = 0.1;
+        QCOMPARE(slideTexts(splitPassage(passage(fiveVerses()), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx"), QStringLiteral("4 xxxx 5 xxxx")}));
+    }
+
+    void notBeforeStopsAParagraphBreak()
+    {
+        QList<Verse> verses = fiveVerses();
+        verses[2].paragraph = true;
+        SplitOptions options = noShrink();
+        options.breaks.insert(QStringLiteral("JHN.3.3"), SlideBreak::NotBefore);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx"), QStringLiteral("4 xxxx 5 xxxx")}));
+    }
+
+    void movedBreaksSurviveAResplit()
+    {
+        // The operator moved the break from before verse 4 to before verse 3.
+        SplitOptions options = noShrink();
+        options.breaks.insert(QStringLiteral("JHN.3.3"), SlideBreak::Before);
+        options.breaks.insert(QStringLiteral("JHN.3.4"), SlideBreak::NotBefore);
+        QCOMPARE(slideTexts(splitPassage(passage(fiveVerses()), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx"), QStringLiteral("3 xxxx 4 xxxx 5 xxxx")}));
+
+        // Then the text changed (another translation, say) and the passage split again. On its
+        // own it would split after verse 3; the moved break holds.
+        QList<Verse> changed = fiveVerses();
+        changed[0].text = QStringLiteral("yy");
+        changed[3].text = QStringLiteral("zz");
+        QCOMPARE(slideTexts(splitPassage(passage(changed), oneLine, noShrink())),
+                 (QStringList{QStringLiteral("1 yy 2 xxxx 3 xxxx"), QStringLiteral("4 zz 5 xxxx")}));
+        QCOMPARE(slideTexts(splitPassage(passage(changed), oneLine, options)),
+                 (QStringList{QStringLiteral("1 yy 2 xxxx"), QStringLiteral("3 xxxx 4 zz 5 xxxx")}));
+    }
+
+    void aBreakMovedEarlier()
+    {
+        const QList<Verse> verses{V(1, QStringLiteral("x")), V(2, QStringLiteral("x")),
+                                  V(3, QStringLiteral("aaaa bbbbb")), V(4, QStringLiteral("xxxxxxx"))};
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;   // two lines of forty characters
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x 3 aaaa bbbbb"), QStringLiteral("4 xxxxxxx")}));
+
+        // From before verse 4 to before verse 3. Before on 3 alone leaves the break before 4.
+        options.breaks.insert(QStringLiteral("JHN.3.3"), SlideBreak::Before);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x"), QStringLiteral("3 aaaa bbbbb"), QStringLiteral("4 xxxxxxx")}));
+        // NotBefore on the old place takes it out.
+        options.breaks.insert(QStringLiteral("JHN.3.4"), SlideBreak::NotBefore);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x"), QStringLiteral("3 aaaa bbbbb 4 xxxxxxx")}));
+    }
+
+    void aBreakMovedSeveralVersesLater()
+    {
+        QList<Verse> verses = fiveVerses();
+        verses << V(6, QStringLiteral("xxxx")) << V(7, QStringLiteral("xxxx"));
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;   // two lines of forty characters
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx"), QStringLiteral("4 xxxx 5 xxxx 6 xxxx"),
+                              QStringLiteral("7 xxxx")}));
+
+        // From before verse 4 to before verse 6: NotBefore on 4 and 5, Before on 6.
+        options.breaks.insert(QStringLiteral("JHN.3.4"), SlideBreak::NotBefore);
+        options.breaks.insert(QStringLiteral("JHN.3.5"), SlideBreak::NotBefore);
+        options.breaks.insert(QStringLiteral("JHN.3.6"), SlideBreak::Before);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx 4 xxxx 5 xxxx"), QStringLiteral("6 xxxx 7 xxxx")}));
     }
 };
 
