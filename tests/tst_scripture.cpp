@@ -4,6 +4,17 @@
 
 using namespace visualis;
 
+namespace {
+
+const std::nullopt_t whole = std::nullopt;   // no verse: the whole chapter
+
+VerseRange R(const char *book, int sc, std::optional<int> sv, int ec, std::optional<int> ev)
+{
+    return VerseRange{QString::fromLatin1(book), sc, sv, ec, ev};
+}
+
+} // namespace
+
 class ScriptureTest : public QObject
 {
     Q_OBJECT
@@ -75,6 +86,151 @@ private slots:
         QFETCH(QString, text);
         const std::optional<ScriptureMention> m = findScriptureReference(text);
         QVERIFY2(!m, qPrintable(m ? m->reference : QString()));
+    }
+
+    // The cases from spikes/scripture/test_refparse.py.
+    void parsesReferences_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QList<VerseRange>>("expected");
+
+        QTest::newRow("one verse") << "John 3:16" << QList{R("JHN", 3, 16, 3, 16)};
+        QTest::newRow("verse range") << "Rom 8:28-39" << QList{R("ROM", 8, 28, 8, 39)};
+        QTest::newRow("en dash") << "Rom 8:28–39" << QList{R("ROM", 8, 28, 8, 39)};
+        QTest::newRow("'to'") << "Rom 8:28 to 39" << QList{R("ROM", 8, 28, 8, 39)};
+        QTest::newRow("across chapters") << "John 3:16-4:2" << QList{R("JHN", 3, 16, 4, 2)};
+        QTest::newRow("numbered book, across chapters") << "1 John 1:5–2:2" << QList{R("1JN", 1, 5, 2, 2)};
+        QTest::newRow("whole chapter") << "Ps 23" << QList{R("PSA", 23, whole, 23, whole)};
+        QTest::newRow("chapter range") << "Gen 1-2" << QList{R("GEN", 1, whole, 2, whole)};
+        QTest::newRow("period as separator") << "John 3.16" << QList{R("JHN", 3, 16, 3, 16)};
+        QTest::newRow("verse letter dropped") << "John 3:16a" << QList{R("JHN", 3, 16, 3, 16)};
+        QTest::newRow("abbreviation with a stop") << "1 Cor. 13:4-7" << QList{R("1CO", 13, 4, 13, 7)};
+        QTest::newRow("three-digit verse") << "Psalm 119:105" << QList{R("PSA", 119, 105, 119, 105)};
+        QTest::newRow("loose spacing") << "  rom  8 : 28 - 39 " << QList{R("ROM", 8, 28, 8, 39)};
+        QTest::newRow("non-breaking space") << "John\u00A03:16" << QList{R("JHN", 3, 16, 3, 16)};
+
+        // After a comma a bare number is a verse; after a semicolon, a chapter (spike finding 8).
+        QTest::newRow("comma, verse") << "John 3:16, 18" << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 3, 18)};
+        QTest::newRow("comma, verses into the next chapter") << "John 3:16, 18-4:2"
+                                                             << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 4, 2)};
+        QTest::newRow("comma, verse range") << "John 3:16, 18-20"
+                                            << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 3, 20)};
+        QTest::newRow("semicolon, chapter") << "John 3:16; 4" << QList{R("JHN", 3, 16, 3, 16), R("JHN", 4, whole, 4, whole)};
+        QTest::newRow("semicolon, chapter and verses") << "John 3:16; 4:1-3"
+                                                       << QList{R("JHN", 3, 16, 3, 16), R("JHN", 4, 1, 4, 3)};
+        QTest::newRow("comma after chapters") << "Ps 23, 24"
+                                              << QList{R("PSA", 23, whole, 23, whole), R("PSA", 24, whole, 24, whole)};
+        QTest::newRow("semicolon, another book") << "Rom 8:28; 1 Cor 13:4-7"
+                                                 << QList{R("ROM", 8, 28, 8, 28), R("1CO", 13, 4, 13, 7)};
+        QTest::newRow("comma, another book") << "Rom 8:28, 1 Cor 13:4"
+                                             << QList{R("ROM", 8, 28, 8, 28), R("1CO", 13, 4, 13, 4)};
+
+        // In a one-chapter book, "Jude 1" is the whole book and "Jude 3" is verse 3.
+        QTest::newRow("one-chapter book, verse") << "Jude 3" << QList{R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, verses") << "Jude 3-5" << QList{R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1") << "Jude 1" << QList{R("JUD", 1, whole, 1, whole)};
+        QTest::newRow("one-chapter book, chapter and verse") << "Jude 1:3" << QList{R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, verse to chapter 1 verse") << "Jude 3-1:5" << QList{R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, name only") << "Jude" << QList{R("JUD", 1, whole, 1, whole)};
+        QTest::newRow("one-chapter book, comma") << "Philemon 4, 6"
+                                                 << QList{R("PHM", 1, 4, 1, 4), R("PHM", 1, 6, 1, 6)};
+    }
+
+    void parsesReferences()
+    {
+        QFETCH(QString, text);
+        QFETCH(QList<VerseRange>, expected);
+        const ParsedReference parsed = parseReference(text);
+        QVERIFY2(parsed.ok(), qPrintable(parsed.error));
+        QCOMPARE(parsed.ranges, expected);
+    }
+
+    void parsesBookNames_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("code");
+        const QList<std::pair<const char *, const char *>> cases{
+            {"Romans", "ROM"}, {"Rom", "ROM"}, {"rom.", "ROM"}, {"Ro", "ROM"}, {"1 Cor", "1CO"}, {"1Cor", "1CO"},
+            {"1 Co", "1CO"}, {"I Corinthians", "1CO"}, {"First Corinthians", "1CO"}, {"1st Corinthians", "1CO"},
+            {"II Tim", "2TI"}, {"3 John", "3JN"}, {"iii jn", "3JN"}, {"Song of Songs", "SNG"},
+            {"Song of Solomon", "SNG"}, {"Psalm", "PSA"}, {"Ps", "PSA"}, {"Psalms", "PSA"}, {"Phil", "PHP"},
+            {"Philem", "PHM"}, {"Jude", "JUD"}, {"Judg", "JDG"}, {"Jn", "JHN"}, {"Jon", "JON"}, {"Ezek", "EZK"},
+            {"Rev", "REV"}, {"Revelations", "REV"}, {"Matt", "MAT"}, {"Mk", "MRK"}, {"JHN", "JHN"},
+            {"Phili", "PHP"}, {"Eccl", "ECC"}, {"Deut", "DEU"},
+        };
+        for (const auto &[name, code] : cases)
+            QTest::newRow(name) << QString::fromUtf8(name) << QString::fromLatin1(code);
+    }
+
+    void parsesBookNames()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, code);
+        const ParsedReference parsed = parseReference(name + QStringLiteral(" 1:1"));
+        QVERIFY2(parsed.ok(), qPrintable(parsed.error));
+        QCOMPARE(parsed.ranges.first().book, code);
+    }
+
+    void formatsReferences_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("display");
+        QTest::newRow("verse range") << "rom 8:28-39" << "Romans 8:28–39";
+        QTest::newRow("across chapters") << "jn 3:16-4:2" << "John 3:16–4:2";
+        QTest::newRow("one verse") << "jn 3:16" << "John 3:16";
+        QTest::newRow("one psalm") << "ps 23" << "Psalm 23";
+        QTest::newRow("verses of a psalm") << "ps 23:1-3" << "Psalm 23:1–3";
+        QTest::newRow("several psalms") << "ps 1-2" << "Psalms 1–2";
+        QTest::newRow("chapters") << "gen 1-2" << "Genesis 1–2";
+        QTest::newRow("one-chapter book, verses") << "jude 3-5" << "Jude 3–5";
+        QTest::newRow("one-chapter book, whole") << "jude" << "Jude";
+        QTest::newRow("one-chapter book, verse 1") << "jude 1:1" << "Jude 1:1";
+        QTest::newRow("next chapter, same book") << "1 cor 13:4-7; 14:1" << "1 Corinthians 13:4–7; 14:1";
+        QTest::newRow("verses in the same chapter") << "jn 3:16, 18-20" << "John 3:16, 18–20";
+        QTest::newRow("a verse after a range across chapters") << "jn 3:16-4:2, 5" << "John 3:16–4:2, 5";
+        QTest::newRow("one-chapter book, verse list") << "philemon 4, 6" << "Philemon 4, 6";
+        QTest::newRow("whole chapters, same book") << "ps 23, 24" << "Psalm 23; 24";
+        QTest::newRow("another book") << "rom 8:28, 1 cor 13:4" << "Romans 8:28; 1 Corinthians 13:4";
+    }
+
+    void formatsReferences()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, display);
+        const ParsedReference parsed = parseReference(text);
+        QVERIFY2(parsed.ok(), qPrintable(parsed.error));
+        QCOMPARE(formatReference(parsed.ranges), display);
+        // The display form reads back as the same ranges.
+        QCOMPARE(parseReference(display).ranges, parsed.ranges);
+    }
+
+    void reportsWhatItCantRead_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("ambiguous abbreviation") << "Ju 3" << "'Ju' could be Judges or Jude";
+        QTest::newRow("unknown book") << "Hezekiah 3" << "unknown book 'Hezekiah'";
+        QTest::newRow("no chapter") << "Romans" << "'Romans' needs a chapter";
+        QTest::newRow("no book") << "3:16" << "'3:16' needs a book name";
+        QTest::newRow("verses backwards") << "John 3:18-16" << "'John 3:18-16' ends before it starts";
+        QTest::newRow("chapters backwards") << "John 4-3" << "'John 4-3' ends before it starts";
+        QTest::newRow("trailing comma") << "John 3:16," << "empty part in 'John 3:16,'";
+        QTest::newRow("number as a word") << "John three" << "can't read 'John three'";
+        QTest::newRow("second chapter of a one-chapter book") << "Jude 1-2:3" << "Jude has one chapter";
+        QTest::newRow("one-chapter book, chapter 2") << "Jude 2:3" << "Jude has one chapter";
+        QTest::newRow("one-chapter book, range into chapter 2") << "Jude 1:3-2:1" << "Jude has one chapter";
+        QTest::newRow("empty") << "" << "empty part in ''";
+        QTest::newRow("overlong number") << "John 3:16-99999999999" << "can't read 'John 3:16-99999999999'";
+    }
+
+    void reportsWhatItCantRead()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, error);
+        const ParsedReference parsed = parseReference(text);
+        QVERIFY(!parsed.ok());
+        QVERIFY(parsed.ranges.isEmpty());
+        QCOMPARE(parsed.error, error);
     }
 };
 

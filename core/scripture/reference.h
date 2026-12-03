@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <optional>
 
@@ -7,7 +8,7 @@ namespace visualis {
 
 // A scripture reference found in some text, such as a Planning Center item title (P3
 // finding 6). This only *recognizes* a reference; parsing it into verse ranges and looking
-// the verses up is Phase 4's (spikes/scripture/refparse.py).
+// the verses up is for parseReference and the translation.
 struct ScriptureMention {
     QString reference;   // as written, from the book name to the last number: "Acts 2:38"
     QString book;        // the book's full name: "Acts", "1 Corinthians"
@@ -21,5 +22,35 @@ struct ScriptureMention {
 //    book must be written with at least three letters, so "Psalm 23 Choir" or "Service is
 //    10:30" aren't taken for references. A time ("Mark 10:30 am") isn't one either.
 std::optional<ScriptureMention> findScriptureReference(const QString &text);
+
+// A run of verses in one book. Both verses are set, or neither for whole chapters. Whether the
+// chapters and verses exist depends on the translation, so the parser doesn't check that.
+struct VerseRange {
+    QString book;   // the book's code: "JHN"
+    int startChapter = 0;
+    std::optional<int> startVerse;
+    int endChapter = 0;
+    std::optional<int> endVerse;
+
+    bool operator==(const VerseRange &) const = default;
+};
+
+struct ParsedReference {
+    QList<VerseRange> ranges;
+    QString error;   // for the operator: "'Ju' could be Judges or Jude"; empty when it parsed
+
+    bool ok() const { return error.isEmpty(); }
+};
+
+// Parses what an operator types: "Rom 8:28-39", "1 Cor 13:4-7; 14:1", "John 3:16-4:2".
+//  - After a comma a bare number is a verse ("John 3:16, 18"), unless the part before named
+//    only chapters ("Ps 23, 24"). After a semicolon it's a chapter ("John 3:16; 4").
+//  - In a one-chapter book, "Jude 3" is verse 3 and "Jude 1" or "Jude" the whole book.
+//  - An abbreviation that fits more than one book is an error that names them.
+//  - Verse letters ("16a") are accepted and dropped: slides show whole verses.
+ParsedReference parseReference(const QString &text);
+
+// The display form: "Romans 8:28–39", "Psalm 23", "Jude 3–5", ranges joined by "; ".
+QString formatReference(const QList<VerseRange> &ranges);
 
 } // namespace visualis
