@@ -69,7 +69,8 @@ public:
     Result registerBundled(const QList<BundledTranslation> &bundled);
 
     // The stored choice while it holds: the default a registered, enabled translation, the
-    // fallback a registered bundled one. Otherwise KJV and BSB.
+    // fallback a registered bundled one. Otherwise KJV for the default; for the fallback the
+    // bundled BSB, or else the first registered bundled translation.
     QString defaultTranslation() const;
     QString fallbackTranslation() const;
     // A registered, enabled translation.

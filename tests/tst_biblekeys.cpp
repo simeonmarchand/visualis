@@ -3,6 +3,7 @@
 
 #include <QDirIterator>
 #include <QLoggingCategory>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -290,6 +291,11 @@ private slots:
             messages << m;
         });
         QLoggingCategory::setFilterRules(QStringLiteral("visualis.*=true"));   // debug and info too
+        // Restored however the test ends, so a failure here doesn't swallow later tests' messages.
+        const auto restore = qScopeGuard([previous] {
+            qInstallMessageHandler(previous);
+            QLoggingCategory::setFilterRules(QString());
+        });
 
         FakeProvider works;
         FakeProvider rejects;
@@ -317,8 +323,6 @@ private slots:
         k->removeKey("nlt");
         QTRY_VERIFY(!provider(*k, "nlt").value("hasKey").toBool());
 
-        qInstallMessageHandler(previous);
-        QLoggingCategory::setFilterRules(QString());
         std::lock_guard lock(mutex);
         QVERIFY(!messages.isEmpty());   // it did log
         for (const QString &m : std::as_const(messages))

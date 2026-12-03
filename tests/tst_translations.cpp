@@ -251,6 +251,18 @@ private slots:
         QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
     }
 
+    // The fallback has to work without the network: a "BSB" that's the church's own (an API
+    // translation, say, with the bundled BSB skipped) isn't it.
+    void theFallbackIsNeverATranslationThatIsntBundled()
+    {
+        TranslationStore store(*m_library);
+        BibleTranslation mine = esv();
+        mine.abbrev = QStringLiteral("BSB");
+        QVERIFY(store.save(mine).ok);
+        QCOMPARE(store.registerBundled({kjv(), bsb()}).skipped, QStringList{QStringLiteral("BSB")});
+        QCOMPARE(store.fallbackTranslation(), QStringLiteral("KJV"));
+    }
+
     void aBundledIdCantBeClaimed()
     {
         TranslationStore store(*m_library);

@@ -211,10 +211,19 @@ QString TranslationStore::defaultTranslation() const
     return t && t->enabled ? t->abbrev : QString::fromLatin1(kDefaultTranslation);
 }
 
+// Always a bundled translation when one is registered: a "BSB" that's the church's own (the
+// bundled one skipped for it) would need the network.
 QString TranslationStore::fallbackTranslation() const
 {
-    const std::optional<BibleTranslation> t = find(list(), m_library.setting(QString::fromLatin1(kFallbackSetting)));
-    return t && t->bundled() ? t->abbrev : QString::fromLatin1(kFallbackTranslation);
+    const QList<BibleTranslation> all = list();
+    for (const QString &abbrev : {m_library.setting(QString::fromLatin1(kFallbackSetting)),
+                                  QString::fromLatin1(kFallbackTranslation)})
+        if (const std::optional<BibleTranslation> t = find(all, abbrev); t && t->bundled())
+            return t->abbrev;
+    for (const BibleTranslation &t : all)   // bundled first
+        if (t.bundled())
+            return t.abbrev;
+    return QString::fromLatin1(kFallbackTranslation);
 }
 
 TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &abbrev)

@@ -37,7 +37,7 @@ public:
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }
     QString fallbackTranslation() const { return m_fallback; }
-    QString status() const { return m_status; }
+    QString status() const;
 
     // As TranslationStore's, and refused for a bundled translation missing from this build.
     Q_INVOKABLE bool setDefaultTranslation(const QString &abbrev);
@@ -59,5 +59,6 @@ private:
     QVariantList m_translations;
     QString m_default;
     QString m_fallback;
-    QString m_status;
+    QString m_status;           // what the last action or registration reported
+    QString m_choiceProblems;   // a default or fallback this build doesn't have
 };

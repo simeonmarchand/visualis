@@ -130,11 +130,53 @@ private slots:
         QVERIFY(songs.openLibrary(folder));
         QCOMPARE(entry(bibles, "BSB").value("ready").toBool(), false);
         QCOMPARE(entry(bibles, "KJV").value("ready").toBool(), true);
+        // Still the church's choice, but the page says it isn't there.
+        QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("BSB"));
+        QVERIFY2(bibles.status().contains("fallback"), qPrintable(bibles.status()));
         QVERIFY(!bibles.setFallbackTranslation("BSB"));
         QVERIFY(!bibles.setDefaultTranslation("BSB"));
         QVERIFY2(bibles.status().contains("BSB"), qPrintable(bibles.status()));
         QVERIFY(bibles.setFallbackTranslation("WEB"));
         QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("WEB"));
+    }
+
+    void aDefaultMissingFromThisBuildIsReported()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+            QVERIFY(songs.openLibrary(folder));
+            QVERIFY(bibles.setDefaultTranslation("WEB"));
+            QVERIFY(bibles.status().isEmpty());
+        }
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        QVERIFY(songs.openLibrary(folder));
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
+        QVERIFY2(bibles.status().contains("default") && bibles.status().contains("WEB"), qPrintable(bibles.status()));
+    }
+
+    void twoSkippedBundledTranslationsAreNamedTogether()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            for (const char *abbrev : {"BSB", "WEB"}) {
+                BibleTranslation mine;
+                mine.abbrev = QString::fromLatin1(abbrev);
+                mine.name = QStringLiteral("The church's own");
+                mine.source = QStringLiteral("pasted");
+                mine.licenseBasis = QStringLiteral("quotation_limits");
+                mine.attributionShort = mine.abbrev;
+                QVERIFY(TranslationStore(*songs.library()).save(mine).ok);
+            }
+        }
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY2(bibles.status().contains("BSB, WEB weren't added"), qPrintable(bibles.status()));
     }
 
     void aBundledTranslationSkippedForTheChurchsOwnIsNamed()

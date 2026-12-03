@@ -69,9 +69,13 @@ void BibleLibrary::libraryChanged()
             m_status = r.error;
             qCWarning(lcBibles).noquote() << m_status;
         } else if (!r.skipped.isEmpty()) {
-            m_status = QStringLiteral("The bundled %1 wasn't added: the library already has another translation "
-                                      "called that. Rename it to use the bundled one.")
-                           .arg(r.skipped.join(QStringLiteral(", ")));
+            m_status = r.skipped.size() == 1
+                           ? QStringLiteral("The bundled %1 wasn't added: the library already has another translation "
+                                            "called that. Rename it to use the bundled one.")
+                                 .arg(r.skipped.first())
+                           : QStringLiteral("The bundled %1 weren't added: the library already has other translations "
+                                            "called those. Rename them to use the bundled ones.")
+                                 .arg(r.skipped.join(QStringLiteral(", ")));
             qCWarning(lcBibles).noquote() << m_status;
         }
     }
@@ -81,6 +85,7 @@ void BibleLibrary::libraryChanged()
 void BibleLibrary::reload()
 {
     m_translations.clear();
+    m_choiceProblems.clear();
     m_default = QString::fromLatin1(TranslationStore::kDefaultTranslation);
     m_fallback = QString::fromLatin1(TranslationStore::kFallbackTranslation);
     if (Library *library = m_songs ? m_songs->library() : nullptr) {
@@ -99,8 +104,24 @@ void BibleLibrary::reload()
         }
         m_default = store.defaultTranslation();
         m_fallback = store.fallbackTranslation();
+        // Chosen under an earlier build whose bundle had it: still the choice, but say so.
+        QStringList problems;
+        if (const QString missing = missingFromThisBuild(m_default); !missing.isEmpty())
+            problems << QStringLiteral("The default translation, %1, isn't in this build; choose another.").arg(m_default);
+        if (const QString missing = missingFromThisBuild(m_fallback); !missing.isEmpty())
+            problems << QStringLiteral("The fallback translation, %1, isn't in this build; choose another.").arg(m_fallback);
+        m_choiceProblems = problems.join(QLatin1Char('\n'));
     }
     emit changed();
+}
+
+QString BibleLibrary::status() const
+{
+    QStringList parts;
+    for (const QString &s : {m_status, m_choiceProblems})
+        if (!s.isEmpty())
+            parts << s;
+    return parts.join(QLatin1Char('\n'));
 }
 
 bool BibleLibrary::apply(const TranslationStore::Result &result)
