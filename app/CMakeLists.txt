@@ -151,9 +151,13 @@ else()
     )
 endif()
 
-qt_add_executable(Visualis MACOSX_BUNDLE WIN32 main.cpp)
+# Rendered from assets/visualis-logo.svg; regenerate it when the logo changes.
+set(VISUALIS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/Visualis.icns)
+set_source_files_properties(${VISUALIS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+qt_add_executable(Visualis MACOSX_BUNDLE WIN32 main.cpp ${VISUALIS_ICON})
 set_target_properties(Visualis PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER org.visualis.Visualis
+    MACOSX_BUNDLE_ICON_FILE Visualis.icns
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
