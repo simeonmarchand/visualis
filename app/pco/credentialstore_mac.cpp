@@ -1,16 +1,9 @@
 #include "pco/credentialstore.h"
 
-#include <QJsonDocument>
-#include <QJsonObject>
-
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
-using namespace visualis;
-
 namespace {
-
-constexpr char kAccount[] = "personal-access-token";
 
 QString message(OSStatus status)
 {
@@ -22,17 +15,17 @@ QString message(OSStatus status)
 }
 
 // A base query for this entry; the caller owns the result.
-CFMutableDictionaryRef query(const QString &service)
+CFMutableDictionaryRef query(const QString &service, const QString &account)
 {
     CFMutableDictionaryRef q = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                                          &kCFTypeDictionaryValueCallBacks);
     CFStringRef svc = service.toCFString();
-    CFStringRef account = QString::fromLatin1(kAccount).toCFString();
+    CFStringRef acct = account.toCFString();
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
-    CFDictionarySetValue(q, kSecAttrAccount, account);
+    CFDictionarySetValue(q, kSecAttrAccount, acct);
     CFRelease(svc);
-    CFRelease(account);
+    CFRelease(acct);
     return q;
 }
 
@@ -43,21 +36,19 @@ bool CredentialStore::isSupported()
     return true;
 }
 
-CredentialStore::Result CredentialStore::save(const PcoCredentials &credentials) const
+CredentialStore::Result CredentialStore::saveSecret(const QByteArray &data) const
 {
-    const QByteArray data = QJsonDocument(QJsonObject{{"appId", credentials.appId.trimmed()},
-                                                      {"secret", credentials.secret.trimmed()}}).toJson(QJsonDocument::Compact);
     CFMutableDictionaryRef attributes = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                                                   &kCFTypeDictionaryValueCallBacks);
     CFDataRef value = CFDataCreate(nullptr, reinterpret_cast<const UInt8 *>(data.constData()), data.size());
-    CFStringRef label = QStringLiteral("Visualis: Planning Center").toCFString();
+    CFStringRef label = m_label.toCFString();
     CFDictionarySetValue(attributes, kSecValueData, value);
     CFDictionarySetValue(attributes, kSecAttrLabel, label);
     // Readable only on this Mac and only while it's unlocked; never synced to iCloud.
     CFDictionarySetValue(attributes, kSecAttrAccessible, kSecAttrAccessibleWhenUnlockedThisDeviceOnly);
 
     // Update in place rather than delete and add, so a failure never loses the working token.
-    CFMutableDictionaryRef q = query(m_service);
+    CFMutableDictionaryRef q = query(m_service, m_account);
     OSStatus status = SecItemUpdate(q, attributes);
     if (status == errSecItemNotFound) {
         CFDictionaryApplyFunction(attributes, [](const void *key, const void *v, void *target) {
@@ -74,9 +65,9 @@ CredentialStore::Result CredentialStore::save(const PcoCredentials &credentials)
     return {};
 }
 
-std::optional<PcoCredentials> CredentialStore::load(QString *error) const
+std::optional<QByteArray> CredentialStore::loadSecret(QString *error) const
 {
-    CFMutableDictionaryRef q = query(m_service);
+    CFMutableDictionaryRef q = query(m_service, m_account);
     CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
     CFTypeRef result = nullptr;
@@ -91,19 +82,12 @@ std::optional<PcoCredentials> CredentialStore::load(QString *error) const
     }
     const QByteArray data = QByteArray::fromCFData(static_cast<CFDataRef>(result));
     CFRelease(result);
-    const QJsonObject o = QJsonDocument::fromJson(data).object();
-    PcoCredentials c{o.value("appId").toString(), o.value("secret").toString()};
-    if (!c.isValid()) {
-        if (error)
-            *error = QStringLiteral("The saved Planning Center token is damaged; sign in again.");
-        return std::nullopt;
-    }
-    return c;
+    return data;
 }
 
 CredentialStore::Result CredentialStore::remove() const
 {
-    CFMutableDictionaryRef q = query(m_service);
+    CFMutableDictionaryRef q = query(m_service, m_account);
     const OSStatus status = SecItemDelete(q);
     CFRelease(q);
     if (status != errSecSuccess && status != errSecItemNotFound)

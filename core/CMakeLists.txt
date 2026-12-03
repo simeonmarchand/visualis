@@ -48,6 +48,7 @@ qt_add_library(visualis_core STATIC
     scripture/usfx.h scripture/usfx.cpp
     scripture/versesource.h
     scripture/bundledsource.h scripture/bundledsource.cpp
+    scripture/translationstore.h scripture/translationstore.cpp
     output/displayplacement.h output/displayplacement.cpp
     output/displaysettle.h output/displaysettle.cpp
     video/framewatchdog.h video/framewatchdog.cpp

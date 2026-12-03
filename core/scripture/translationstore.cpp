@@ -1,0 +1,220 @@
+#include "scripture/translationstore.h"
+
+#include "library/library.h"
+
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUuid>
+#include <QVariant>
+
+#include <optional>
+
+namespace visualis {
+
+namespace {
+
+constexpr char kColumns[] = "id, abbrev, name, source, source_config, license_basis, attribution_short, "
+                            "attribution_full, enabled";
+
+QString validate(const BibleTranslation &t)
+{
+    const QString who = t.abbrev.trimmed().isEmpty() ? QStringLiteral("A translation") : t.abbrev;
+    if (t.licenseBasis.isEmpty())   // plan 4 acceptance: no translation without a recorded basis
+        return QStringLiteral("%1 has no license basis; record why the church may use it.").arg(who);
+    if (!kLicenseBases.contains(t.licenseBasis))
+        return QStringLiteral("%1 has an unknown license basis \"%2\".").arg(who, t.licenseBasis);
+    if (!kTranslationSources.contains(t.source))
+        return QStringLiteral("%1 has an unknown source \"%2\".").arg(who, t.source);
+    if (t.abbrev.trimmed().isEmpty() || t.name.trimmed().isEmpty())
+        return QStringLiteral("A translation needs an abbreviation and a name.");
+    if (t.attributionShort.trimmed().isEmpty())
+        return QStringLiteral("%1 needs the attribution shown on slides.").arg(who);
+    return {};
+}
+
+// A null QString binds as SQL NULL; the columns hold empty text instead.
+QString notNull(const QString &s)
+{
+    return s.isNull() ? QStringLiteral("") : s;
+}
+
+void bind(QSqlQuery &q, const BibleTranslation &t)
+{
+    for (const QString &value : {t.id, t.abbrev, t.name, t.source, t.sourceConfig, t.licenseBasis,
+                                 t.attributionShort, t.attributionFull})
+        q.addBindValue(notNull(value));
+    q.addBindValue(t.enabled ? 1 : 0);
+}
+
+TranslationStore::Result fromWrite(const Library::WriteNow &w, const QString &what)
+{
+    if (w.busy())
+        return {false, QStringLiteral("%1: the library is in use by another program").arg(what), true};
+    if (w.outcome == Library::WriteNow::Outcome::UniqueViolation)
+        return {false, QStringLiteral("%1: another translation has that abbreviation.").arg(what)};
+    if (!w.ok())
+        return {false, QStringLiteral("%1: %2").arg(what, w.error)};
+    return {};
+}
+
+bool isBundledId(Library &library, const QString &id)
+{
+    QSqlQuery q(library.database());
+    q.prepare(QStringLiteral("SELECT 1 FROM bible_translation WHERE id = ? AND source = 'bundled'"));
+    q.addBindValue(id);
+    return q.exec() && q.next();
+}
+
+std::optional<BibleTranslation> find(const QList<BibleTranslation> &all, const QString &abbrev)
+{
+    for (const BibleTranslation &t : all)
+        if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
+            return t;
+    return std::nullopt;
+}
+
+TranslationStore::Result setSetting(Library &library, const char *key, const QString &abbrev)
+{
+    return fromWrite(library.setSetting(QString::fromLatin1(key), abbrev),
+                     QStringLiteral("Couldn't choose %1").arg(abbrev));
+}
+
+} // namespace
+
+TranslationStore::TranslationStore(Library &library)
+    : m_library(library)
+{
+}
+
+QList<BibleTranslation> TranslationStore::list() const
+{
+    QSqlQuery q(m_library.database());
+    q.exec(QStringLiteral("SELECT %1 FROM bible_translation ORDER BY source <> 'bundled', abbrev COLLATE NOCASE")
+               .arg(QLatin1String(kColumns)));
+    QList<BibleTranslation> out;
+    while (q.next()) {
+        BibleTranslation t;
+        t.id = q.value(0).toString();
+        t.abbrev = q.value(1).toString();
+        t.name = q.value(2).toString();
+        t.source = q.value(3).toString();
+        t.sourceConfig = q.value(4).toString();
+        t.licenseBasis = q.value(5).toString();
+        t.attributionShort = q.value(6).toString();
+        t.attributionFull = q.value(7).toString();
+        t.enabled = q.value(8).toInt() != 0;
+        out << t;
+    }
+    return out;
+}
+
+TranslationStore::Result TranslationStore::save(BibleTranslation &translation)
+{
+    if (translation.bundled() || isBundledId(m_library, translation.id))
+        return {false, QStringLiteral("%1 is bundled with Visualis and can't be changed.").arg(translation.abbrev)};
+    BibleTranslation t = translation;
+    t.abbrev = t.abbrev.trimmed();
+    t.name = t.name.trimmed();
+    if (const QString error = validate(t); !error.isEmpty())
+        return {false, error};
+    if (t.id.isEmpty())
+        t.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+    QSqlQuery q(m_library.database());
+    q.prepare(QStringLiteral("INSERT INTO bible_translation (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                             "ON CONFLICT(id) DO UPDATE SET abbrev = excluded.abbrev, name = excluded.name, "
+                             "source = excluded.source, source_config = excluded.source_config, "
+                             "license_basis = excluded.license_basis, attribution_short = excluded.attribution_short, "
+                             "attribution_full = excluded.attribution_full, enabled = excluded.enabled")
+                  .arg(QLatin1String(kColumns)));
+    bind(q, t);
+    if (const Result r = fromWrite(Library::writeNow(m_library.database(), q),
+                                   QStringLiteral("Couldn't save %1").arg(t.abbrev));
+        !r.ok)
+        return r;
+    translation = t;
+    return {};
+}
+
+TranslationStore::Result TranslationStore::remove(const QString &id)
+{
+    if (isBundledId(m_library, id))
+        return {false, QStringLiteral("A bundled translation can't be removed.")};
+    QSqlQuery q(m_library.database());
+    q.prepare(QStringLiteral("DELETE FROM bible_translation WHERE id = ?"));
+    q.addBindValue(id);
+    const Library::WriteNow w = Library::writeNow(m_library.database(), q);
+    if (const Result r = fromWrite(w, QStringLiteral("Couldn't remove the translation")); !r.ok)
+        return r;
+    if (w.rowsAffected == 0)
+        return {false, QStringLiteral("That translation is no longer in the library.")};
+    return {};
+}
+
+TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTranslation> &bundled)
+{
+    QList<BibleTranslation> records;
+    for (const BundledTranslation &b : bundled) {
+        BibleTranslation t;
+        t.id = QStringLiteral("bundled:") + b.abbrev;
+        t.abbrev = b.abbrev;
+        t.name = b.name;
+        t.source = QStringLiteral("bundled");
+        t.licenseBasis = b.licenseBasis;
+        t.attributionShort = b.attributionShort;
+        t.attributionFull = b.attributionFull;
+        if (const QString error = validate(t); !error.isEmpty())
+            return {false, error};
+        records << t;
+    }
+
+    Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+    if (!tx.ok())
+        return {false, QStringLiteral("Couldn't register the bundled Bibles: %1").arg(tx.error()), tx.busy()};
+    QSqlQuery q(m_library.database());
+    // `enabled` is kept: it's the church's choice, not the bundle's.
+    q.prepare(QStringLiteral("INSERT INTO bible_translation (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                             "ON CONFLICT(id) DO UPDATE SET abbrev = excluded.abbrev, name = excluded.name, "
+                             "license_basis = excluded.license_basis, attribution_short = excluded.attribution_short, "
+                             "attribution_full = excluded.attribution_full")
+                  .arg(QLatin1String(kColumns)));
+    for (const BibleTranslation &t : std::as_const(records)) {
+        bind(q, t);
+        if (!q.exec())
+            return {false, QStringLiteral("Couldn't register %1: %2").arg(t.abbrev, q.lastError().text())};
+    }
+    if (const QString error = tx.commit(); !error.isEmpty())
+        return {false, QStringLiteral("Couldn't register the bundled Bibles: %1").arg(error)};
+    return {};
+}
+
+QString TranslationStore::defaultTranslation() const
+{
+    return m_library.setting(QString::fromLatin1(kDefaultSetting), QString::fromLatin1(kDefaultTranslation));
+}
+
+QString TranslationStore::fallbackTranslation() const
+{
+    return m_library.setting(QString::fromLatin1(kFallbackSetting), QString::fromLatin1(kFallbackTranslation));
+}
+
+TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &abbrev)
+{
+    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    if (!t)
+        return {false, QStringLiteral("%1 isn't one of the church's translations.").arg(abbrev)};
+    if (!t->enabled)
+        return {false, QStringLiteral("%1 is turned off; turn it on first.").arg(t->abbrev)};
+    return setSetting(m_library, kDefaultSetting, t->abbrev);
+}
+
+TranslationStore::Result TranslationStore::setFallbackTranslation(const QString &abbrev)
+{
+    const std::optional<BibleTranslation> t = find(list(), abbrev);
+    if (!t || !t->bundled())
+        return {false, QStringLiteral("The fallback has to be a bundled translation, so it's there without the "
+                                      "network.")};
+    return setSetting(m_library, kFallbackSetting, t->abbrev);
+}
+
+} // namespace visualis

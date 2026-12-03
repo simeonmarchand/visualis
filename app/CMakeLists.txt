@@ -88,7 +88,7 @@ qt_add_qml_module(visualis_ui
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
         live/recovery.h live/recovery.cpp
-        pco/credentialstore.h
+        pco/credentialstore.h pco/credentialstore.cpp
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
