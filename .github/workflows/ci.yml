@@ -32,6 +32,17 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
+      # The bundled Bibles (spec 1.1). The cache spares eBible.org a download on every run; the
+      # script checks the pinned SHA-256s either way.
+      - name: Cache Bible downloads
+        uses: actions/cache@v4
+        with:
+          path: data/bibles
+          key: bibles-${{ hashFiles('scripts/fetch-bibles.sh') }}
+
+      - name: Fetch Bibles
+        run: scripts/fetch-bibles.sh
+
       - name: Configure
         run: cmake --preset ci
 

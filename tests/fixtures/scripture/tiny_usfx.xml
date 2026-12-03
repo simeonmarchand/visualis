@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<usfx xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><languageCode>eng</languageCode>
+<book id="FRT"><id id="FRT">Preface</id><p sfm="ip" style="ip">An introduction outside any verse.</p></book>
+<book id="PSA"><id id="PSA">- Test Bible
+</id><h>Psalms
+</h><toc level="1">Psalms</toc><p sfm="mt" style="mt1">Psalms
+</p>
+<c id="1" />
+<s style="s1">A heading
+</s>
+<d style="d">A song for <nd>the Keeper</nd>.
+</d>
+<q style="q1"><v id="1" bcv="PSA.1.1" /><w s="H1">First</w> line,
+</q>
+<q level="2" style="q2">second line.
+<ve /></q>
+<q style="q1"><v id="2" bcv="PSA.1.2" />Only line<f caller="+"><fr>1:2 </fr><ft>A note.</ft></f>.
+<ve /></q>
+<c id="2" />
+<p sfm="r" style="r">(Somewhere 1:1)
+</p>
+<p style="p"><v id="1" bcv="PSA.2.1" />Chapter two begins.<ve />
+<v id="2" bcv="PSA.2.2" />Then <add>more</add> words<x caller="-"><xt>Elsewhere 3:4</xt></x> &amp; so on.<ve /></p>
+</book>
+<book id="ACT"><id id="ACT">- Test Bible</id>
+<c id="8" />
+<p style="p"><v id="36" bcv="ACT.8.36" />A verse.<ve /><v id="37" bcv="ACT.8.37" /><f caller="+"><ft>Some copies add a verse here.</ft></f><ve />
+<v id="38" bcv="ACT.8.38" />&#x00B6; Then <wj> words <add>of</add> red </wj>said he.<ve />
+<wj><v id="39" bcv="ACT.8.39" />Spoken across<ve />
+<v id="40" bcv="ACT.8.40" />two verses.</wj><ve /></p>
+<c id="9" />
+<p style="p"><v id="1-2" bcv="ACT.9.1" />Two verses merged into one.<ve />
+<v id="3" bcv="ACT.9.3" />Last &lt;one&gt;.<ve />
+<v id="5" bcv="ACT.9.5" />After a verse with no marker at all (BSB Acts 8:37).<ve /></p>
+</book>
+</usfx>

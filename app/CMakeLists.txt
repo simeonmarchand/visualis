@@ -155,7 +155,25 @@ endif()
 # Rendered from assets/visualis-logo.svg; regenerate it when the logo changes.
 set(VISUALIS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/Visualis.icns)
 set_source_files_properties(${VISUALIS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-qt_add_executable(Visualis MACOSX_BUNDLE WIN32 main.cpp ${VISUALIS_ICON})
+
+# The bundled Bibles (docs/specs/phase-4-scripture.md 1.1): tools/bible-build turns the
+# downloads from scripts/fetch-bibles.sh into bibles.sqlite in the bundle's Resources. Without
+# the downloads the app still builds, and scripture lookups report the Bibles missing.
+set(VISUALIS_BIBLE_DOWNLOADS "${CMAKE_SOURCE_DIR}/data/bibles" CACHE PATH "Where scripts/fetch-bibles.sh put the USFX files")
+set(VISUALIS_BIBLES)
+if(EXISTS "${VISUALIS_BIBLE_DOWNLOADS}/fetched.stamp")
+    set(VISUALIS_BIBLES ${CMAKE_CURRENT_BINARY_DIR}/bibles.sqlite)
+    add_custom_command(OUTPUT ${VISUALIS_BIBLES}
+        COMMAND bible-build "${VISUALIS_BIBLE_DOWNLOADS}" "${VISUALIS_BIBLES}"
+        DEPENDS bible-build "${VISUALIS_BIBLE_DOWNLOADS}/fetched.stamp"
+        COMMENT "Building bibles.sqlite"
+        VERBATIM)
+    set_source_files_properties(${VISUALIS_BIBLES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+else()
+    message(STATUS "Bundled Bibles: not built. Run scripts/fetch-bibles.sh, then configure again.")
+endif()
+
+qt_add_executable(Visualis MACOSX_BUNDLE WIN32 main.cpp ${VISUALIS_ICON} ${VISUALIS_BIBLES})
 set_target_properties(Visualis PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER org.visualis.Visualis
     MACOSX_BUNDLE_ICON_FILE Visualis.icns

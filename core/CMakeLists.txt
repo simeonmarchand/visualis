@@ -45,6 +45,9 @@ qt_add_library(visualis_core STATIC
     pco/songlink.h pco/songlink.cpp
     scripture/books.h scripture/books.cpp
     scripture/reference.h scripture/reference.cpp
+    scripture/usfx.h scripture/usfx.cpp
+    scripture/versesource.h
+    scripture/bundledsource.h scripture/bundledsource.cpp
     scripture/passage.h scripture/passage.cpp
     output/displayplacement.h output/displayplacement.cpp
     output/displaysettle.h output/displaysettle.cpp

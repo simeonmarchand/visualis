@@ -1,35 +1,14 @@
 #pragma once
 
-#include "scripture/reference.h"
+#include "scripture/versesource.h"
 #include "template/template.h"
 
 #include <QHash>
 #include <QList>
 #include <QString>
 
-// Passages and splitting them into slides (Phase 4 spec, section 4).
+// Splitting a passage into slides (Phase 4 spec, section 4).
 namespace visualis {
-
-struct Verse {
-    QString book;           // the book's code: "JHN"
-    int chapter = 0;
-    int verse = 0;          // 0 is a psalm title
-    int verseEnd = 0;       // greater than `verse` for a merged verse ("19–27"); else equal
-    bool paragraph = false; // a new paragraph starts at this verse
-    QString text;           // plain
-    QString markup;         // with <wj> <i> <sc> <br>, as the Bible data has it
-    bool missing = false;   // the translation leaves it out (Acts 8:37 in WEB): no text
-
-    bool operator==(const Verse &) const = default;
-};
-
-struct Passage {
-    QString translation;    // "KJV"
-    QList<VerseRange> ranges;
-    QList<Verse> verses;
-
-    bool operator==(const Passage &) const = default;
-};
 
 // A verse's id, the same in every translation: "JHN.3.16". Moved slide breaks key by it.
 QString verseId(const Verse &verse);
