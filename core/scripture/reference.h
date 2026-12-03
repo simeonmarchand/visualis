@@ -8,7 +8,7 @@ namespace visualis {
 
 // A scripture reference found in some text, such as a Planning Center item title (P3
 // finding 6). This only *recognizes* a reference; parsing it into verse ranges and looking
-// the verses up is parseReference's job.
+// the verses up is for parseReference and the translation.
 struct ScriptureMention {
     QString reference;   // as written, from the book name to the last number: "Acts 2:38"
     QString book;        // the book's full name: "Acts", "1 Corinthians"
@@ -23,9 +23,8 @@ struct ScriptureMention {
 //    10:30" aren't taken for references. A time ("Mark 10:30 am") isn't one either.
 std::optional<ScriptureMention> findScriptureReference(const QString &text);
 
-// A run of verses in one book. A missing verse means the whole chapter: from its start, or to
-// its end. Whether the chapters and verses exist depends on the translation, so the parser
-// doesn't check that.
+// A run of verses in one book. Both verses are set, or neither for whole chapters. Whether the
+// chapters and verses exist depends on the translation, so the parser doesn't check that.
 struct VerseRange {
     QString book;   // the book's code: "JHN"
     int startChapter = 0;

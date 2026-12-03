@@ -91,19 +91,39 @@ QString foldBookName(const QString &name)
     return s.replace(numbered, QStringLiteral("\\1 "));
 }
 
-const ScriptureBook *scriptureBookByFoldedName(const QString &folded)
+const ScriptureBook *scriptureBookByName(const QString &name)
 {
     static const QHash<QString, const ScriptureBook *> map = [] {
         QHash<QString, const ScriptureBook *> m;
         for (const ScriptureBook &b : scriptureBooks()) {
             m.insert(foldBookName(QString::fromLatin1(b.name)), &b);
-            m.insert(foldBookName(QString::fromLatin1(b.code)), &b);
             for (const QString &alias : b.aliases)
                 m.insert(foldBookName(alias), &b);
         }
         return m;
     }();
-    return map.value(folded);
+    return map.value(foldBookName(name));
+}
+
+BookMatch findScriptureBook(const QString &name)
+{
+    if (const ScriptureBook *book = scriptureBookByName(name))
+        return {book, {}};
+    static const QList<std::pair<QString, const ScriptureBook *>> fullNames = [] {
+        QList<std::pair<QString, const ScriptureBook *>> names;
+        for (const ScriptureBook &b : scriptureBooks())
+            names.append({foldBookName(QString::fromLatin1(b.name)), &b});
+        return names;
+    }();
+    const QString key = foldBookName(name);
+    BookMatch match;
+    if (QString(key).remove(QLatin1Char(' ')).size() >= 2)   // one letter is too little to go on
+        for (const auto &[full, book] : fullNames)
+            if (full.startsWith(key))
+                match.candidates << book;
+    if (match.candidates.size() == 1)
+        match.book = match.candidates.takeFirst();
+    return match;
 }
 
 const ScriptureBook *scriptureBookByCode(const QString &code)

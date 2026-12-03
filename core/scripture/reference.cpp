@@ -19,6 +19,56 @@ int letters(const QString &folded)
     return n;
 }
 
+const QString enDash = QStringLiteral("–");
+
+QString unknownBookError(const QString &name, const BookMatch &match)
+{
+    if (match.candidates.isEmpty())
+        return QStringLiteral("unknown book '%1'").arg(name.trimmed());
+    QStringList names;
+    for (const ScriptureBook *book : match.candidates)
+        names << QString::fromLatin1(book->name);
+    return QStringLiteral("'%1' could be %2").arg(name.trimmed(), names.join(QStringLiteral(" or ")));
+}
+
+QString normalized(const QString &text)
+{
+    static const QRegularExpression dash(QStringLiteral("[\\x{2010}-\\x{2015}\\x{2212}]"));
+    static const QRegularExpression to(QStringLiteral("\\s+(?:to|through|thru)\\s+"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression verses(QStringLiteral("\\b(?:verses?|vv?)\\b\\.?"), QRegularExpression::CaseInsensitiveOption);
+    return QString(text).replace(dash, QStringLiteral("-")).replace(to, QStringLiteral("-")).replace(verses, QStringLiteral(" "));
+}
+
+std::optional<int> number(const QRegularExpressionMatch &m, const char *group)
+{
+    const QString n = m.captured(QLatin1String(group));
+    return n.isEmpty() ? std::nullopt : std::optional<int>(n.toInt());
+}
+
+// "3" or "3–5".
+QString span(int first, int last)
+{
+    return first == last ? QString::number(first) : QString::number(first) + enDash + QString::number(last);
+}
+
+bool oneChapter(const VerseRange &r)
+{
+    const ScriptureBook *book = scriptureBookByCode(r.book);
+    return book && book->chapters == 1;
+}
+
+// The range without its book: "8:28–39", "23", "3:16–4:2", or "3–5" in a one-chapter book.
+QString rangeText(const VerseRange &r)
+{
+    if (!r.startVerse || !r.endVerse)
+        return oneChapter(r) ? QString() : span(r.startChapter, r.endChapter);
+    if (oneChapter(r))
+        return span(*r.startVerse, *r.endVerse);
+    if (r.startChapter == r.endChapter)
+        return QStringLiteral("%1:%2").arg(r.startChapter).arg(span(*r.startVerse, *r.endVerse));
+    return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
+}
+
 } // namespace
 
 std::optional<ScriptureMention> findScriptureReference(const QString &text)
@@ -48,7 +98,7 @@ std::optional<ScriptureMention> findScriptureReference(const QString &text)
         for (qsizetype k = qMin<qsizetype>(4, starts.size()); k >= 1; --k) {
             const qsizetype from = starts[starts.size() - k];
             const QString key = foldBookName(text.mid(from, at - from));
-            const ScriptureBook *book = scriptureBookByFoldedName(key);
+            const ScriptureBook *book = scriptureBookByName(key);
             if (!book)
                 continue;
             const bool whole = from == first && m.capturedEnd() >= last;
@@ -70,85 +120,25 @@ std::optional<ScriptureMention> findScriptureReference(const QString &text)
     return std::nullopt;
 }
 
-namespace {
-
-QString bookName(const QString &code)
-{
-    const ScriptureBook *book = scriptureBookByCode(code);
-    return book ? QString::fromLatin1(book->name) : code;
-}
-
-bool oneChapter(const QString &code)
-{
-    const ScriptureBook *book = scriptureBookByCode(code);
-    return book && book->chapters == 1;
-}
-
-// A name, code or alias, else a unique prefix of a full name: "Phili" is Philippians, but
-// "Ju" could be Judges or Jude. Null, with `error` set, when it isn't one book.
-const ScriptureBook *findBook(const QString &name, QString *error = nullptr)
-{
-    const QString key = foldBookName(name);
-    if (const ScriptureBook *book = scriptureBookByFoldedName(key))
-        return book;
-    QList<const ScriptureBook *> hits;
-    if (QString(key).remove(QLatin1Char(' ')).size() >= 2)
-        for (const ScriptureBook &book : scriptureBooks())
-            if (foldBookName(QString::fromLatin1(book.name)).startsWith(key))
-                hits << &book;
-    if (hits.size() == 1)
-        return hits.first();
-    if (error) {
-        QStringList names;
-        for (const ScriptureBook *book : hits)
-            names << QString::fromLatin1(book->name);
-        *error = hits.isEmpty() ? QStringLiteral("unknown book '%1'").arg(name.trimmed())
-                                : QStringLiteral("'%1' could be %2").arg(name.trimmed(), names.join(QStringLiteral(" or ")));
-    }
-    return nullptr;
-}
-
-QString normalized(const QString &text)
-{
-    static const QRegularExpression dash(QStringLiteral("[\\x{2010}-\\x{2015}\\x{2212}]"));
-    static const QRegularExpression to(QStringLiteral("\\s+(?:to|through|thru)\\s+"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression verses(QStringLiteral("\\b(?:verses?|vv?)\\b\\.?"), QRegularExpression::CaseInsensitiveOption);
-    return QString(text).replace(dash, QStringLiteral("-")).replace(to, QStringLiteral("-")).replace(verses, QStringLiteral(" "));
-}
-
-std::optional<int> number(const QRegularExpressionMatch &m, const char *group)
-{
-    const QString n = m.captured(QLatin1String(group));
-    return n.isEmpty() ? std::nullopt : std::optional<int>(n.toInt());
-}
-
-} // namespace
-
 ParsedReference parseReference(const QString &text)
 {
-    static const QString bookPattern =
-        QStringLiteral("(?<book>(?:[123]|iii|ii|i|first|second|third|1st|2nd|3rd)?\\s*[a-z][a-z .]*?)");
+    static const QString bookPattern = QStringLiteral("(?<book>[123]?\\s*[a-z][a-z .]*?)");
     static const QString spec = QStringLiteral("(?<c1>\\d+)[a-z]?(?:\\s*[:.]\\s*(?<v1>\\d+)[a-z]?)?"
                                                "(?:\\s*-\\s*(?:(?<c2>\\d+)\\s*[:.]\\s*)?(?<n2>\\d+)[a-z]?)?");
     static const QRegularExpression partPattern(
         QStringLiteral("^\\s*(?:%1\\s*(?=\\d))?%2\\s*$").arg(bookPattern, spec), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression wholeBookPattern(QStringLiteral("^\\s*%1\\s*$").arg(bookPattern),
                                                      QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression separator(QStringLiteral("[;,]"));
+    // Each part with the separator before it; the first counts as after a semicolon.
+    static const QRegularExpression piece(QStringLiteral("(^|[;,])([^;,]*)"));
 
     const auto fail = [](const QString &message) { return ParsedReference{{}, message}; };
     QList<VerseRange> ranges;
-    QString book;
-    int chapter = 0;          // the current chapter, for bare verses after a comma
-    bool verseMode = false;   // whether the part before named verses
-    const QString s = normalized(text);
-    QChar sep = QLatin1Char(';');
-    qsizetype from = 0;
-    while (from <= s.size()) {
-        qsizetype to = s.indexOf(separator, from);
-        if (to < 0)
-            to = s.size();
-        const QString part = s.mid(from, to - from).trimmed();
+    const ScriptureBook *book = nullptr;   // the last book named, for parts that name none
+    for (auto pieces = piece.globalMatch(normalized(text)); pieces.hasNext();) {
+        const QRegularExpressionMatch p = pieces.next();
+        const bool afterComma = p.captured(1) == QLatin1String(",");
+        const QString part = p.captured(2).trimmed();
         if (part.isEmpty())
             return fail(QStringLiteral("empty part in '%1'").arg(text.trimmed()));
 
@@ -159,96 +149,60 @@ ParsedReference parseReference(const QString &text)
                 return fail(QStringLiteral("can't read '%1'").arg(part));
             // "Philemon", "Jude": a whole book only makes sense for a one-chapter book.
             const QString name = whole.captured(QStringLiteral("book"));
-            QString error;
-            const ScriptureBook *found = findBook(name, &error);
-            if (!found) {
+            const BookMatch match = findScriptureBook(name);
+            if (!match.book) {
                 const QStringList words = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
                 for (qsizetype n = 1; n < words.size(); ++n)
-                    if (findBook(words.first(n).join(QLatin1Char(' '))))
+                    if (findScriptureBook(words.first(n).join(QLatin1Char(' '))).book)
                         return fail(QStringLiteral("can't read '%1'").arg(part));   // "John three"
-                return fail(error);
+                return fail(unknownBookError(name, match));
             }
-            if (found->chapters != 1)
+            if (match.book->chapters != 1)
                 return fail(QStringLiteral("'%1' needs a chapter").arg(part));
-            book = QString::fromLatin1(found->code);
-            chapter = 1;
-            verseMode = false;
-            ranges << VerseRange{book, 1, std::nullopt, 1, std::nullopt};
-        } else {
-            const bool named = m.hasCaptured(QStringLiteral("book"));
-            if (named) {
-                QString error;
-                const ScriptureBook *found = findBook(m.captured(QStringLiteral("book")), &error);
-                if (!found)
-                    return fail(error);
-                book = QString::fromLatin1(found->code);
-                chapter = 0;
-                verseMode = false;
-            } else if (book.isEmpty()) {
-                return fail(QStringLiteral("'%1' needs a book name").arg(part));
-            }
-
-            const int c1 = m.captured(QStringLiteral("c1")).toInt();
-            const std::optional<int> v1 = number(m, "v1"), c2 = number(m, "c2"), n2 = number(m, "n2");
-            const bool bareVerse = !named && !v1 && sep == QLatin1Char(',') && verseMode;
-
-            VerseRange r;
-            if (oneChapter(book) && !v1 && !bareVerse) {
-                if (c2)
-                    return fail(QStringLiteral("%1 has one chapter").arg(bookName(book)));
-                if (c1 == 1 && !n2) {   // "Jude 1": the whole book
-                    r = {book, 1, std::nullopt, 1, std::nullopt};
-                    verseMode = false;
-                } else {                // "Jude 3", "Jude 3-5"
-                    r = {book, 1, c1, 1, n2.value_or(c1)};
-                    verseMode = true;
-                }
-            } else if (bareVerse) {     // "John 3:16, 18-20"
-                r = c2 ? VerseRange{book, chapter, c1, *c2, n2} : VerseRange{book, chapter, c1, chapter, n2.value_or(c1)};
-            } else if (!v1) {           // chapters: "Ps 23", "Gen 1-2"
-                if (c2)
-                    return fail(QStringLiteral("can't read '%1'").arg(part));
-                r = {book, c1, std::nullopt, n2.value_or(c1), std::nullopt};
-                verseMode = false;
-            } else {                    // "John 3:16", "3:16-18", "3:16-4:2"
-                r = {book, c1, v1, c2.value_or(c1), n2 ? n2 : v1};
-                verseMode = true;
-            }
-            if (std::pair(r.endChapter, r.endVerse.value_or(INT_MAX)) < std::pair(r.startChapter, r.startVerse.value_or(0)))
-                return fail(QStringLiteral("'%1' ends before it starts").arg(part));
-            chapter = r.endChapter;
-            ranges << r;
+            book = match.book;
+            ranges << VerseRange{QString::fromLatin1(book->code), 1, std::nullopt, 1, std::nullopt};
+            continue;
         }
-        if (to < s.size())
-            sep = s.at(to);
-        from = to + 1;
+
+        const bool named = m.hasCaptured(QStringLiteral("book"));
+        if (named) {
+            const BookMatch match = findScriptureBook(m.captured(QStringLiteral("book")));
+            if (!match.book)
+                return fail(unknownBookError(m.captured(QStringLiteral("book")), match));
+            book = match.book;
+        } else if (!book) {
+            return fail(QStringLiteral("'%1' needs a book name").arg(part));
+        }
+
+        const QString code = QString::fromLatin1(book->code);
+        const int c1 = m.captured(QStringLiteral("c1")).toInt();
+        const std::optional<int> v1 = number(m, "v1"), c2 = number(m, "c2"), n2 = number(m, "n2");
+        // After a comma a bare number is a verse, if the part before named verses.
+        const VerseRange *previous = named || ranges.isEmpty() ? nullptr : &ranges.last();
+        const bool bareVerse = previous && afterComma && !v1 && previous->startVerse;
+
+        VerseRange r;
+        if (book->chapters == 1 && !v1 && !bareVerse) {
+            if (c2)
+                return fail(QStringLiteral("%1 has one chapter").arg(QString::fromLatin1(book->name)));
+            r = c1 == 1 && !n2 ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
+                               : VerseRange{code, 1, c1, 1, n2.value_or(c1)};        // "Jude 3", "Jude 3-5"
+        } else if (bareVerse) {   // "John 3:16, 18-20"
+            const int chapter = previous->endChapter;
+            r = {code, chapter, c1, c2.value_or(chapter), n2.value_or(c1)};
+        } else if (!v1) {         // chapters: "Ps 23", "Gen 1-2"
+            if (c2)
+                return fail(QStringLiteral("can't read '%1'").arg(part));
+            r = {code, c1, std::nullopt, n2.value_or(c1), std::nullopt};
+        } else {                  // "John 3:16", "3:16-18", "3:16-4:2"
+            r = {code, c1, v1, c2.value_or(c1), n2 ? n2 : v1};
+        }
+        if (std::pair(r.endChapter, r.endVerse.value_or(INT_MAX)) < std::pair(r.startChapter, r.startVerse.value_or(0)))
+            return fail(QStringLiteral("'%1' ends before it starts").arg(part));
+        ranges << r;
     }
     return {ranges, {}};
 }
-
-namespace {
-
-const QString dash = QStringLiteral("\u2013");
-
-QString versesText(const VerseRange &r)
-{
-    return QString::number(*r.startVerse) + (r.endVerse != r.startVerse ? dash + QString::number(*r.endVerse) : QString());
-}
-
-// The range without its book: "8:28–39", "23", "3:16–4:2", or "3–5" in a one-chapter book.
-QString rangeText(const VerseRange &r)
-{
-    if (oneChapter(r.book))
-        return r.startVerse ? versesText(r) : QString();
-    if (!r.startVerse && !r.endVerse)
-        return QString::number(r.startChapter) + (r.endChapter != r.startChapter ? dash + QString::number(r.endChapter) : QString());
-    const QString start = QStringLiteral("%1:%2").arg(r.startChapter).arg(r.startVerse.value_or(1));
-    if (r.endChapter == r.startChapter)
-        return start + (r.endVerse && r.endVerse != r.startVerse ? dash + QString::number(*r.endVerse) : QString());
-    return start + dash + QString::number(r.endChapter) + (r.endVerse ? QStringLiteral(":%1").arg(*r.endVerse) : QString());
-}
-
-} // namespace
 
 QString formatReference(const QList<VerseRange> &ranges)
 {
@@ -257,12 +211,13 @@ QString formatReference(const QList<VerseRange> &ranges)
     for (const VerseRange &r : ranges) {
         const QString text = rangeText(r);
         if (previous && previous->book == r.book && !text.isEmpty()) {
-            // Read back by parseReference: after a comma a bare number is a verse in the chapter before.
-            const bool sameChapter = previous->endVerse && r.startVerse && r.endVerse
-                                     && r.startChapter == previous->endChapter && r.endChapter == r.startChapter;
-            out += sameChapter ? QStringLiteral(", ") + versesText(r) : QStringLiteral("; ") + text;
+            // parseReference reads a bare number after a comma as a verse in the chapter before.
+            const bool sameChapter = previous->endVerse && r.startVerse && r.startChapter == previous->endChapter
+                                     && r.endChapter == r.startChapter;
+            out += sameChapter ? QStringLiteral(", ") + span(*r.startVerse, *r.endVerse) : QStringLiteral("; ") + text;
         } else {
-            QString name = bookName(r.book);
+            const ScriptureBook *book = scriptureBookByCode(r.book);
+            QString name = book ? QString::fromLatin1(book->name) : r.book;
             if (r.book == QLatin1String("PSA") && r.startChapter == r.endChapter)
                 name = QStringLiteral("Psalm");   // "Psalm 23", "Psalms 1–2"
             if (previous)

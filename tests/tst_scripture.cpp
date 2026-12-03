@@ -88,7 +88,6 @@ private slots:
         QVERIFY2(!m, qPrintable(m ? m->reference : QString()));
     }
 
-
     // The cases from spikes/scripture/test_refparse.py.
     void parsesReferences_data()
     {
@@ -183,6 +182,7 @@ private slots:
         QTest::newRow("one-chapter book, whole") << "jude" << "Jude";
         QTest::newRow("next chapter, same book") << "1 cor 13:4-7; 14:1" << "1 Corinthians 13:4–7; 14:1";
         QTest::newRow("verses in the same chapter") << "jn 3:16, 18-20" << "John 3:16, 18–20";
+        QTest::newRow("a verse after a range across chapters") << "jn 3:16-4:2, 5" << "John 3:16–4:2, 5";
         QTest::newRow("one-chapter book, verse list") << "philemon 4, 6" << "Philemon 4, 6";
         QTest::newRow("whole chapters, same book") << "ps 23, 24" << "Psalm 23; 24";
         QTest::newRow("another book") << "rom 8:28, 1 cor 13:4" << "Romans 8:28; 1 Corinthians 13:4";
