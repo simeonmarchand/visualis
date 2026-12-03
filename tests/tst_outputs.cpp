@@ -74,6 +74,27 @@ LiveItem throughTemplate(Song song, Edit edit)
     return liveSong(song, {}, templateSet({t}));
 }
 
+// A scripture item through the built-in scripture template (#205), as its expansion makes
+// it: each slide's passage styled in "main", with its reference and attribution.
+LiveItem scriptureReading()
+{
+    Song s;
+    s.title = "John 3:16-17";
+    s.defaultTemplate = builtInScriptureTemplateId();
+    for (const auto &[verse, text] : {std::pair{16, "For God so loved the world"}, std::pair{17, "For God sent not"}}) {
+        Group g{QUuid::createUuid(), QStringLiteral("John 3:%1").arg(verse), {}, {QStringLiteral("%1 %2").arg(verse).arg(text)}};
+        g.regionText = {{"main", QStringLiteral("<font size=\"1\">%1</font> <i>%2</i>").arg(verse).arg(text)},
+                        {"reference", g.label}, {"attribution", "KJV"}};
+        s.groups << g;
+    }
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Scripture;
+    item.title = s.title;
+    item.body = s.title;
+    return liveItem(item, s, templateSet({}));
+}
+
 int pixelSize(const QObject *text)
 {
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
@@ -234,6 +255,40 @@ private slots:
         QCOMPARE(fillRect->property("color").value<QColor>(), QColor("#223344"));
         QVERIFY(qAbs(fillRect->opacity() - (0.75 * 0.8)) < 1e-4);
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
+    }
+
+    // #205: every text region of the template draws, each in its own frame and style, and
+    // scripture's passage draws its markup. A lyric stays plain text.
+    void everyRegionDrawsAndScriptureKeepsItsMarkup()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(scriptureReading(), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("<font size=\"1\">16</font> <i>For God so loved the world</i>"));
+        QCOMPARE(visibleLyrics(w)->property("textFormat").toInt(), 4);   // Text.StyledText
+        const QString layer = visibleLyrics(w)->objectName();
+        QQuickItem *reference = findItem(w, qPrintable(layer + "_reference"));
+        QQuickItem *attribution = findItem(w, qPrintable(layer + "_attribution"));
+        QVERIFY(reference && attribution);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("John 3:16"));
+        QCOMPARE(attribution->property("text").toString(), QStringLiteral("KJV"));
+        const RegionStyle style = builtInScriptureTemplate().region("attribution")->style;
+        QCOMPARE(attribution->parentItem()->y(), 1080 * style.frame.y());
+        QCOMPARE(attribution->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+        snapshot(w, "audience-scripture");
+
+        m_live->next();
+        QTRY_COMPARE(findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference"))->property("text").toString(),
+                     QStringLiteral("John 3:17"));
+
+        // Cleared, every region goes.
+        m_live->clearText();
+        QTRY_COMPARE(shownLyrics(w), QString());
+        QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
+
+        m_live->show(libraryItem(oneSlide("1 < 2")), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("1 < 2"));
+        QCOMPARE(visibleLyrics(w)->property("textFormat").toInt(), 0);   // Text.PlainText
+        QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
     }
 
     // #180: Stage display templates with a Notes region render LiveState.currentNotes.
@@ -647,11 +702,22 @@ private slots:
 
     // #24 acceptance: a command reaches the output's next frame in under 50 ms. The first
     // command after the probe connects is a warm-up and isn't checked: on a loaded CI runner
-    // its cold frame took 79 ms (#173).
+    // its cold frame took 79 ms (#173). A scripture slide goes live as fast as a lyric (#205).
+    void commandsReachTheOutputQuickly_data()
+    {
+        QTest::addColumn<bool>("scripture");
+        QTest::newRow("lyrics") << false;
+        QTest::newRow("scripture") << true;
+    }
+
     void commandsReachTheOutputQuickly()
     {
+        QFETCH(bool, scripture);
         QQuickWindow *w = output("audience");
-        m_live->show(libraryItem(sample()), 1);
+        if (scripture)
+            m_live->show(scriptureReading(), 0);
+        else
+            m_live->show(libraryItem(sample()), 1);
         QTest::qWait(200);
         LatencyProbe probe(w, "audience");
         QSignalSpy measured(&probe, &LatencyProbe::measured);

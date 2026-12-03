@@ -1,10 +1,12 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Visualis.Ui
 
-// The text layer of a slide, drawn from its content (#93): the main region's text in the
-// template's frame and style, with the item's and the slide's overrides already applied.
-// Two Text items take turns, each keeping its own slide's text and style. With a "fade"
+// The text layer of a slide, drawn from its content (#93): every text region of the template
+// in its frame and style, with the item's and the slide's overrides already applied. A
+// region's text is plain unless the content marks it styled (scripture's markup, #205).
+// Two layers take turns, each keeping its own slide's text and style. With a "fade"
 // transition the new slide fades in on one while the old one fades out on the other; with
 // "cut" the swap is instant, with no animation frames. Clearing the text uses the live
 // slide's transition (#96).
@@ -16,31 +18,49 @@ Item {
     // The output hides cleared text; a preview always shows its slide, and always cuts.
     property bool showsLive: true
     // Optional normalized frame override for zero-churn live resize previews in the editor.
+    // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
 
     property contentRegion blank
-    // What's showing now, or fading in; empty when the text is cleared or there's no slide.
+    // The main region's text showing now, or fading in; empty when the text is cleared or
+    // there's no slide.
     readonly property string text: root.incomingText()
     property bool showingA: true
 
     readonly property bool cleared: root.showsLive && LiveState.textCleared
 
     // Functions, not bindings, so sync() always reads what `content` holds now.
-    function mainRegion() {
+    function mainRegion(): contentRegion {
         return root.content.regions.main ?? root.blank
     }
-    function incomingText() {
+    function incomingText(): string {
         return root.cleared ? "" : root.mainRegion().text
     }
+    // {id, text, style, styled} for each region but main that has text, by id; none when cleared.
+    function otherRegions(): var {
+        if (root.cleared)
+            return []
+        const regions = root.content.regions
+        return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").sort().map(id => ({
+            id: id, text: regions[id].text, style: regions[id].style, styled: regions[id].styled
+        }))
+    }
+    // What tells one slide's text from another's, in every region.
+    function textKey(main: string, others: var): string {
+        return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled])])
+    }
 
-    // Brings the Text items up to date with `content`. Reads everything from `content` itself,
+    // Brings the layers up to date with `content`. Reads everything from `content` itself,
     // so it doesn't matter which change notified first.
     function sync() {
         const region = root.mainRegion()
         const text = root.incomingText()
+        const others = root.otherRegions()
+        const key = root.textKey(text, others)
         const shown = root.showingA ? layerA : layerB
-        if (text === shown.text) {
+        if (key === shown.textKey) {
             shown.textStyle = region.style   // a template edit: restyle in place
+            shown.others = others
             return
         }
         const incoming = root.showingA ? layerB : layerA
@@ -48,8 +68,7 @@ Item {
         // A Next mid-fade lands on the slide still fading out: it goes at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.text = text
-        incoming.textStyle = region.style
+        incoming.show(text, region, others, key)
         root.showingA = !root.showingA
         const transition = root.content.transition
         if (root.showsLive && transition.kind === "fade" && transition.ms > 0) {
@@ -67,8 +86,8 @@ Item {
     onClearedChanged: sync()
     // Shown at once: a window opening (or reopening) shows what's live without a fade.
     Component.onCompleted: {
-        layerA.text = incomingText()
-        layerA.textStyle = mainRegion().style
+        const others = otherRegions()
+        layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others))
     }
 
     ParallelAnimation {
@@ -79,13 +98,14 @@ Item {
         NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
     }
 
-    // One slide's text in its frame and style, with optional box fill and shadow.
-    component Layer: Item {
+    // One region's text in its frame and style, with optional box fill and shadow.
+    component RegionText: Item {
         id: slot
-        required property string lyricName
+        required property string textName
         property string text
         property regionStyle textStyle
-        property real lyricOpacity
+        property bool styled
+        property real textOpacity
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
@@ -95,17 +115,16 @@ Item {
                        Math.floor(Math.max(0, Math.min(width * activeFrame.width, height * activeFrame.height) - 2) / 2))
             : 0
         anchors.fill: parent
-        visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
 
         Rectangle {
-            objectName: slot.lyricName + "Fill"
+            objectName: slot.textName + "Fill"
             x: slot.width * slot.activeFrame.x
             y: slot.height * slot.activeFrame.y
             width: slot.width * slot.activeFrame.width
             height: slot.height * slot.activeFrame.height
             visible: slot.textStyle.fill.enabled && slot.text !== ""
             color: slot.textStyle.fill.color
-            opacity: slot.lyricOpacity * slot.textStyle.opacity * slot.textStyle.fill.opacity
+            opacity: slot.textOpacity * slot.textStyle.opacity * slot.textStyle.fill.opacity
             radius: Math.round(slot.height * slot.textStyle.fill.radius)
         }
 
@@ -118,14 +137,15 @@ Item {
             visible: !slot.textStyle.shadow.enabled   // drawn through the shadow effect instead
 
             Text {
-                objectName: slot.lyricName
+                objectName: slot.textName
                 anchors.fill: parent
                 anchors.margins: slot.padPx
                 text: slot.text
-                opacity: slot.lyricOpacity * slot.textStyle.opacity
+                opacity: slot.textOpacity * slot.textStyle.opacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
-                textFormat: Text.PlainText   // lyrics are never markup
+                // Lyrics are never markup; scripture's comes styled from its expansion.
+                textFormat: slot.styled ? Text.StyledText : Text.PlainText
                 wrapMode: Text.WordWrap
                 // Shrink to fit the frame; at the smallest size, elide rather than overflow.
                 fontSizeMode: Text.Fit
@@ -158,6 +178,51 @@ Item {
             shadowHorizontalOffset: slot.height * slot.textStyle.shadow.offset
             shadowVerticalOffset: slot.height * slot.textStyle.shadow.offset
             autoPaddingEnabled: true
+        }
+    }
+
+    // One slide's text: its main region, which the tests and the editor find by `lyricName`,
+    // and each other region as `lyricName` + "_" + its id ("lyricsA_reference").
+    component Layer: Item {
+        id: textLayer
+        required property string lyricName
+        property string text
+        property regionStyle textStyle
+        property bool styled
+        property var others: []
+        property string textKey
+        property real lyricOpacity
+        property rect frameOverride: Qt.rect(0, 0, 0, 0)
+        anchors.fill: parent
+        visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
+
+        function show(main: string, region: contentRegion, regions: var, key: string) {
+            textLayer.text = main
+            textLayer.textStyle = region.style
+            textLayer.styled = region.styled
+            textLayer.others = regions
+            textLayer.textKey = key
+        }
+
+        RegionText {
+            textName: textLayer.lyricName
+            text: textLayer.text
+            textStyle: textLayer.textStyle
+            styled: textLayer.styled
+            textOpacity: textLayer.lyricOpacity
+            frameOverride: textLayer.frameOverride
+        }
+
+        Repeater {
+            model: textLayer.others
+            delegate: RegionText {
+                required property var modelData
+                textName: textLayer.lyricName + "_" + modelData.id
+                text: modelData.text
+                textStyle: modelData.style
+                styled: modelData.styled
+                textOpacity: textLayer.lyricOpacity
+            }
         }
     }
 
