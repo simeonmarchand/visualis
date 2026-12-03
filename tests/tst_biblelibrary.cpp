@@ -146,6 +146,63 @@ private slots:
 
     // Round 2: a reading kept through a Bibles change in a service that isn't open any more
     // is let go too once the service moves on, so going back to it shows the new translation.
+    // Round 3: a reading kept for any other reason (its service opened again) still follows
+    // its template's scripture options, which are applied when it's expanded.
+    void aReadingKeptByReopeningFollowsItsTemplate()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template ours = builtInScriptureTemplate();
+        ours.id = QUuid();
+        ours.name = QStringLiteral("Ours");
+        QVERIFY(songs.templateLibrary()->save(ours).ok);
+        openReading(songs, services, QStringLiteral("Acts 8:36"), {{"template", ours.id.toString(QUuid::WithoutBraces)}});
+        const QString running = services.openId();
+        QVERIFY(services.goLive(0));
+        QVERIFY(live.content().regions.value("main").text.contains("<font size=\"1\">36</font>"));
+
+        QVERIFY(services.createService(QStringLiteral("Next week")));
+        QVERIFY(services.openService(running));   // keeps the live reading
+        ours.extra["scripture"] = QJsonObject{{"verseNumbers", false}};
+        QVERIFY(songs.templateLibrary()->save(ours).ok);
+        QCOMPARE(live.content().regions.value("main").text, QStringLiteral("A verse."));
+    }
+
+    // Round 3: a reading frozen by a Bibles change keeps its expansion's warnings (here, the
+    // fallback) through a later refresh.
+    void aFrozenReadingKeepsItsWarnings()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        BibleTranslation pasted;
+        pasted.abbrev = QStringLiteral("NIV");
+        pasted.name = QStringLiteral("Pasted");
+        pasted.source = QStringLiteral("pasted");
+        pasted.licenseBasis = QStringLiteral("quotation_limits");
+        pasted.attributionShort = QStringLiteral("NIV");
+        QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
+        QVERIFY(bibles.setDefaultTranslation("NIV"));   // shows in BSB, with a warning
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(services.goLive(0));
+        QVERIFY2(itemWarnings(services).contains("BSB"), qPrintable(itemWarnings(services)));
+
+        QVERIFY(bibles.setDefaultTranslation("KJV"));   // the live reading is frozen in BSB
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(songs.saveSong(song).ok);
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+    }
+
     void aKeptReadingInAServiceNotOpenIsLetGo()
     {
         SongLibrary songs;

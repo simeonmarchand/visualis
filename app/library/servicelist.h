@@ -301,5 +301,9 @@ private:
     // goes live (#176): its service was reloaded, after another program may have changed it.
     // Only an edit of that item, or a Planning Center import, takes in the stored one.
     QUuid m_keptLive;
+    // The live reading kept as it went live through a Bibles change (#205), and its
+    // expansion's warnings; null once something else goes live.
+    QUuid m_frozenReading;
+    QStringList m_frozenWarnings;
     QString m_report;
 };
