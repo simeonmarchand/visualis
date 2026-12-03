@@ -54,11 +54,16 @@ private:
     [[nodiscard]] static bool dragChip(QQuickWindow *window, QQuickItem *bar, QQuickItem *chip, QPointF grab,
                                        QQuickItem *target, const QString &label, int slot)
     {
-        // A frame renders only after every pending polish (the chips' Flow layout) has run.
-        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
-        window->update();
-        if (!frame.wait())
-            return false;
+        // A frame renders only after every pending polish (the chips' Flow layout) has run. The
+        // first frame may have been polished before the last change, so wait for a second.
+        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+        for (int n = 1; n <= 2; ++n) {
+            window->update();
+            if (!QTest::qWaitFor([&] { return frames.count() >= n; })) {
+                qWarning() << "no frame rendered before the drag";
+                return false;
+            }
+        }
         const QPoint from = chip->mapToScene(grab).toPoint();
         const QPoint to = target->mapToScene(QPointF(4, target->height() / 2)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, {}, from);

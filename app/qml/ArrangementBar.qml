@@ -24,7 +24,7 @@ Rectangle {
     signal focusRestored()
 
     readonly property bool dragging: dragState.source !== ""
-    // Where a drop would land now: a slot in the sequence, or -1 when it would do nothing.
+    // Where a drop would land now: a slot in the sequence, or -1 when the pointer isn't over it.
     readonly property int dropSlot: dragState.dropSlot
     readonly property string activeArrangementName: editor.activeArrangementName
 
