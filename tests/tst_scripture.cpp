@@ -107,9 +107,12 @@ private slots:
         QTest::newRow("abbreviation with a stop") << "1 Cor. 13:4-7" << QList{R("1CO", 13, 4, 13, 7)};
         QTest::newRow("three-digit verse") << "Psalm 119:105" << QList{R("PSA", 119, 105, 119, 105)};
         QTest::newRow("loose spacing") << "  rom  8 : 28 - 39 " << QList{R("ROM", 8, 28, 8, 39)};
+        QTest::newRow("non-breaking space") << "John\u00A03:16" << QList{R("JHN", 3, 16, 3, 16)};
 
         // After a comma a bare number is a verse; after a semicolon, a chapter (spike finding 8).
         QTest::newRow("comma, verse") << "John 3:16, 18" << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 3, 18)};
+        QTest::newRow("comma, verses into the next chapter") << "John 3:16, 18-4:2"
+                                                             << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 4, 2)};
         QTest::newRow("comma, verse range") << "John 3:16, 18-20"
                                             << QList{R("JHN", 3, 16, 3, 16), R("JHN", 3, 18, 3, 20)};
         QTest::newRow("semicolon, chapter") << "John 3:16; 4" << QList{R("JHN", 3, 16, 3, 16), R("JHN", 4, whole, 4, whole)};
@@ -180,6 +183,7 @@ private slots:
         QTest::newRow("chapters") << "gen 1-2" << "Genesis 1–2";
         QTest::newRow("one-chapter book, verses") << "jude 3-5" << "Jude 3–5";
         QTest::newRow("one-chapter book, whole") << "jude" << "Jude";
+        QTest::newRow("one-chapter book, verse 1") << "jude 1:1" << "Jude 1:1";
         QTest::newRow("next chapter, same book") << "1 cor 13:4-7; 14:1" << "1 Corinthians 13:4–7; 14:1";
         QTest::newRow("verses in the same chapter") << "jn 3:16, 18-20" << "John 3:16, 18–20";
         QTest::newRow("a verse after a range across chapters") << "jn 3:16-4:2, 5" << "John 3:16–4:2, 5";
@@ -213,6 +217,7 @@ private slots:
         QTest::newRow("number as a word") << "John three" << "can't read 'John three'";
         QTest::newRow("second chapter of a one-chapter book") << "Jude 1-2:3" << "Jude has one chapter";
         QTest::newRow("empty") << "" << "empty part in ''";
+        QTest::newRow("overlong number") << "John 3:16-99999999999" << "can't read 'John 3:16-99999999999'";
     }
 
     void reportsWhatItCantRead()

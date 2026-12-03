@@ -36,7 +36,9 @@ QString normalized(const QString &text)
     static const QRegularExpression dash(QStringLiteral("[\\x{2010}-\\x{2015}\\x{2212}]"));
     static const QRegularExpression to(QStringLiteral("\\s+(?:to|through|thru)\\s+"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression verses(QStringLiteral("\\b(?:verses?|vv?)\\b\\.?"), QRegularExpression::CaseInsensitiveOption);
-    return QString(text).replace(dash, QStringLiteral("-")).replace(to, QStringLiteral("-")).replace(verses, QStringLiteral(" "));
+    // Pasted titles bring non-breaking and other Unicode spaces; the patterns below match ASCII ones.
+    static const QRegularExpression space(QStringLiteral("\\s"), QRegularExpression::UseUnicodePropertiesOption);
+    return QString(text).replace(space, QStringLiteral(" ")).replace(dash, QStringLiteral("-")).replace(to, QStringLiteral("-")).replace(verses, QStringLiteral(" "));
 }
 
 std::optional<int> number(const QRegularExpressionMatch &m, const char *group)
@@ -60,10 +62,11 @@ bool oneChapter(const VerseRange &r)
 // The range without its book: "8:28–39", "23", "3:16–4:2", or "3–5" in a one-chapter book.
 QString rangeText(const VerseRange &r)
 {
+    Q_ASSERT(r.startVerse.has_value() == r.endVerse.has_value());
     if (!r.startVerse || !r.endVerse)
         return oneChapter(r) ? QString() : span(r.startChapter, r.endChapter);
-    if (oneChapter(r))
-        return span(*r.startVerse, *r.endVerse);
+    if (oneChapter(r))   // "Jude 1" would read back as the whole book
+        return r.startVerse == 1 && r.endVerse == 1 ? QStringLiteral("1:1") : span(*r.startVerse, *r.endVerse);
     if (r.startChapter == r.endChapter)
         return QStringLiteral("%1:%2").arg(r.startChapter).arg(span(*r.startVerse, *r.endVerse));
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
@@ -123,8 +126,8 @@ std::optional<ScriptureMention> findScriptureReference(const QString &text)
 ParsedReference parseReference(const QString &text)
 {
     static const QString bookPattern = QStringLiteral("(?<book>[123]?\\s*[a-z][a-z .]*?)");
-    static const QString spec = QStringLiteral("(?<c1>\\d+)[a-z]?(?:\\s*[:.]\\s*(?<v1>\\d+)[a-z]?)?"
-                                               "(?:\\s*-\\s*(?:(?<c2>\\d+)\\s*[:.]\\s*)?(?<n2>\\d+)[a-z]?)?");
+    static const QString spec = QStringLiteral("(?<c1>\\d{1,3})[a-z]?(?:\\s*[:.]\\s*(?<v1>\\d{1,3})[a-z]?)?"
+                                               "(?:\\s*-\\s*(?:(?<c2>\\d{1,3})\\s*[:.]\\s*)?(?<n2>\\d{1,3})[a-z]?)?");
     static const QRegularExpression partPattern(
         QStringLiteral("^\\s*(?:%1\\s*(?=\\d))?%2\\s*$").arg(bookPattern, spec), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression wholeBookPattern(QStringLiteral("^\\s*%1\\s*$").arg(bookPattern),
