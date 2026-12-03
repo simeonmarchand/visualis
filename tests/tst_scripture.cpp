@@ -1,5 +1,7 @@
+#include "scripture/expansion.h"
 #include "scripture/passage.h"
 #include "scripture/reference.h"
+#include "song/songlimits.h"
 
 #include <QtTest>
 
@@ -59,6 +61,46 @@ QStringList slideTexts(const QList<PassageSlide> &slides)
     for (const PassageSlide &slide : slides)
         texts << slide.text;
     return texts;
+}
+
+// A source that has whole passages, whatever the ranges (#205).
+struct FakeSource : VerseSource {
+    QHash<QString, QList<Verse>> passages;   // by translation
+    PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
+    {
+        if (!passages.contains(translation))
+            return {{}, QStringLiteral("no such translation: %1").arg(translation)};
+        return {Passage{translation, ranges, passages[translation]}, {}};
+    }
+};
+
+// John 3:16–18, cut short (KJV, public domain).
+QList<Verse> john3()
+{
+    return {Verse{"JHN", 3, 16, 16, false, "For God so loved", "For God so loved", false},
+            Verse{"JHN", 3, 17, 17, false, "For God sent", "For God sent", false},
+            Verse{"JHN", 3, 18, 18, true, "He that believeth on him is not Lord",
+                  "He that believeth on him is not <sc>Lord</sc>", false}};
+}
+
+ServiceItem item(const QString &reference, const QUuid &id = QUuid::fromString(QStringLiteral("8d2b9c0e-6a1f-4e3b-9c7d-2f5e8a1b3c4d")))
+{
+    ServiceItem i;
+    i.id = id;
+    i.kind = ServiceItem::Kind::Scripture;
+    i.title = reference;
+    i.body = reference;
+    return i;
+}
+
+// Two lines of twenty characters, with no shrinking.
+const BudgetTextMeasure twoLines(20, 2, 0.1);
+RegionStyle noShrinkStyle()
+{
+    RegionStyle s;
+    s.maxSize = 0.1;
+    s.minSize = 0.1;
+    return s;
 }
 
 } // namespace
@@ -542,6 +584,193 @@ private slots:
         options.breaks.insert(QStringLiteral("JHN.3.6"), SlideBreak::Before);
         QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
                  (QStringList{QStringLiteral("1 xxxx 2 xxxx 3 xxxx 4 xxxx 5 xxxx"), QStringLiteral("6 xxxx 7 xxxx")}));
+    }
+
+    // #205: the template options for scripture, from the template's "scripture" key.
+    void scriptureOptionsComeFromTheTemplate()
+    {
+        Template t = builtInScriptureTemplate();
+        QCOMPARE(scriptureOptions(t), ScriptureOptions{});
+        t.extra["scripture"] = QJsonObject{{"verseNumbers", false}, {"wordsOfJesusInRed", true},
+                                           {"wordsOfJesusColor", "#cc0000"}, {"translatorsItalics", false},
+                                           {"lordInSmallCaps", false}, {"psalmTitles", false},
+                                           {"attribution", "last_slide"}};
+        const ScriptureOptions o = scriptureOptions(t);
+        QVERIFY(!o.verseNumbers && o.wordsOfJesusInRed && !o.translatorsItalics && !o.lordInSmallCaps
+                && !o.psalmTitles && !o.attributionOnEverySlide);
+        QCOMPARE(o.wordsOfJesusColor, QStringLiteral("#cc0000"));
+
+        // A value of the wrong type keeps the default.
+        t.extra["scripture"] = QJsonObject{{"verseNumbers", "no"}, {"wordsOfJesusColor", "red"}, {"attribution", 3}};
+        QCOMPARE(scriptureOptions(t), ScriptureOptions{});
+    }
+
+    void styledVerseMarkup_data()
+    {
+        QTest::addColumn<QString>("markup");
+        QTest::addColumn<bool>("on");   // every option on, or every one off
+        QTest::addColumn<QString>("styled");
+
+        QTest::newRow("words of Jesus, red") << "said, <wj>Follow me</wj>." << true
+                                             << "said, <font color=\"#ff5a5a\">Follow me</font>.";
+        QTest::newRow("words of Jesus, plain") << "said, <wj>Follow me</wj>." << false << "said, Follow me.";
+        QTest::newRow("translators' words") << "Then <i>more</i> words" << true << "Then <i>more</i> words";
+        QTest::newRow("translators' words, plain") << "Then <i>more</i> words" << false << "Then more words";
+        QTest::newRow("small caps") << "the <sc>Lord</sc> is" << true << "the L<font size=\"2\">ORD</font> is";
+        QTest::newRow("small caps, two words") << "<sc>Lord God</sc>" << true
+                                               << "L<font size=\"2\">ORD</font> G<font size=\"2\">OD</font>";
+        QTest::newRow("small caps, plain") << "the <sc>Lord</sc> is" << false << "the Lord is";
+        QTest::newRow("nested") << "<wj>words <i>of</i> red</wj>" << true
+                                << "<font color=\"#ff5a5a\">words <i>of</i> red</font>";
+        QTest::newRow("poetry break") << "First line,<br>second line." << true << "First line, second line.";
+        QTest::newRow("escaped text stays escaped") << "Last &lt;one&gt; &amp; more." << true
+                                                    << "Last &lt;one&gt; &amp; more.";
+    }
+
+    void styledVerseMarkup()
+    {
+        QFETCH(QString, markup);
+        QFETCH(bool, on);
+        QFETCH(QString, styled);
+        ScriptureOptions options;
+        options.wordsOfJesusInRed = on;
+        options.translatorsItalics = on;
+        options.lordInSmallCaps = on;
+        QCOMPARE(visualis::styledVerseMarkup(markup, options), styled);
+    }
+
+    // #205: each slide becomes a group labelled with its verses, carrying its passage plain for
+    // the stage and styled for the audience, and its reference and attribution.
+    void aPassageExpandsToOneGroupPerSlide()
+    {
+        FakeSource source;
+        source.passages["KJV"] = john3();
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(),
+                                                     twoLines);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY(e.warnings.isEmpty());
+        const Song &song = *e.song;
+        QCOMPARE(song.title, QStringLiteral("John 3:16-18"));
+        QCOMPARE(song.defaultTemplate, builtInScriptureTemplateId());
+        QVERIFY(song.arrangements.isEmpty());
+        QCOMPARE(song.groups.size(), 2);
+        QCOMPARE(song.groups[0].label, QStringLiteral("John 3:16–17"));
+        QCOMPARE(song.groups[1].label, QStringLiteral("John 3:18"));
+        QCOMPARE(song.groups[0].slides, QStringList{QStringLiteral("16 For God so loved 17 For God sent")});
+        QCOMPARE(song.groups[0].regionText["main"],
+                 QStringLiteral("<font size=\"1\">16</font> For God so loved <font size=\"1\">17</font> For God sent"));
+        QCOMPARE(song.groups[1].regionText["main"],
+                 QStringLiteral("<font size=\"1\">18</font> He that believeth on him is not L<font size=\"2\">ORD</font>"));
+        for (const Group &g : song.groups) {
+            QCOMPARE(g.regionText["reference"], g.label);
+            QCOMPARE(g.regionText["attribution"], QStringLiteral("KJV"));   // on every slide by default
+        }
+        QVERIFY(songLimitError(song).isEmpty());
+
+        // The same groups each time the service loads.
+        const ScriptureExpansion again = expandScripture(item("John 3:16-18"), source, {{"KJV", "KJV"}}, {},
+                                                         noShrinkStyle(), twoLines);
+        QVERIFY(again.song);
+        QCOMPARE(again.song->groups[0].id, song.groups[0].id);
+        QVERIFY(song.groups[0].id != song.groups[1].id);
+    }
+
+    void theAttributionCanBeOnTheLastSlideOnly()
+    {
+        FakeSource source;
+        source.passages["KJV"] = john3();
+        ScriptureOptions options;
+        options.attributionOnEverySlide = false;
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"KJV", "King & James"}}, options,
+                                                     noShrinkStyle(), twoLines);
+        QVERIFY(e.song);
+        QVERIFY(!e.song->groups[0].regionText.contains("attribution"));
+        QCOMPARE(e.song->groups[1].regionText["attribution"], QStringLiteral("King &amp; James"));
+    }
+
+    void verseNumbersAndPsalmTitlesAreOptions()
+    {
+        FakeSource source;
+        source.passages["KJV"] = {Verse{"PSA", 23, 0, 0, false, "A Psalm of David.", "A Psalm of David.", false},
+                                  Verse{"PSA", 23, 1, 1, false, "The Lord is my shepherd",
+                                        "The <sc>Lord</sc> is my shepherd", false}};
+        const BudgetTextMeasure wide(80, 2, 0.1);
+        ScriptureExpansion e = expandScripture(item("Psalm 23:1"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(), wide);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups[0].slides[0], QStringLiteral("A Psalm of David. 1 The Lord is my shepherd"));
+        QCOMPARE(e.song->groups[0].label, QStringLiteral("Psalm 23:1"));   // the title isn't a verse
+
+        ScriptureOptions options;
+        options.psalmTitles = false;
+        options.verseNumbers = false;
+        e = expandScripture(item("Psalm 23:1"), source, {{"KJV", "KJV"}}, options, noShrinkStyle(), wide);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups[0].slides[0], QStringLiteral("The Lord is my shepherd"));
+        QCOMPARE(e.song->groups[0].regionText["main"], QStringLiteral("The L<font size=\"2\">ORD</font> is my shepherd"));
+    }
+
+    // A verse cut across slides keeps its markup on neither part: the parts are plain text.
+    void aCutVerseIsPlainText()
+    {
+        FakeSource source;
+        source.passages["KJV"] = {Verse{"JHN", 3, 16, 16, false, "Aaaa bbbb. Cccc < dddd.",
+                                        "<wj>Aaaa bbbb. Cccc &lt; dddd.</wj>", false}};
+        const BudgetTextMeasure narrow(14, 1, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:16"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(),
+                                                     narrow);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups.size(), 2);
+        QCOMPARE(e.song->groups[0].regionText["main"], QStringLiteral("<font size=\"1\">16</font> Aaaa bbbb."));
+        QCOMPARE(e.song->groups[1].regionText["main"], QStringLiteral("Cccc &lt; dddd."));
+        QCOMPARE(e.song->groups[1].label, QStringLiteral("John 3:16"));
+    }
+
+    // A missing verse is its number alone, as the splitter shows it.
+    void aMissingVerseIsItsNumber()
+    {
+        FakeSource source;
+        Verse missing{"ACT", 8, 37, 37, false, {}, {}, true};
+        source.passages["WEB"] = {Verse{"ACT", 8, 36, 36, false, "A verse.", "A verse.", false}, missing};
+        const ScriptureExpansion e = expandScripture(item("Acts 8:36-37"), source, {{"WEB", "WEB"}}, {},
+                                                     noShrinkStyle(), twoLines);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups[0].regionText["main"],
+                 QStringLiteral("<font size=\"1\">36</font> A verse. <font size=\"1\">37</font>"));
+    }
+
+    // A translation that can't give the passage gives way to the next, and the item says so.
+    void aMissingTranslationFallsBack()
+    {
+        FakeSource source;
+        source.passages["BSB"] = john3();
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"ESV", "ESV"}, {"BSB", "BSB"}}, {},
+                                                     noShrinkStyle(), twoLines);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups[0].regionText["attribution"], QStringLiteral("BSB"));
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains("ESV") && e.warnings[0].contains("BSB"), qPrintable(e.warnings[0]));
+    }
+
+    void whatCantBeShownIsSaid_data()
+    {
+        QTest::addColumn<QString>("reference");
+        QTest::addColumn<QString>("warning");
+        QTest::newRow("unreadable reference") << "Ju 3" << "Couldn't read the reference";
+        QTest::newRow("no translation has it") << "John 3:16" << "no such translation";
+        QTest::newRow("no reference") << "" << "has no reference";
+    }
+
+    void whatCantBeShownIsSaid()
+    {
+        QFETCH(QString, reference);
+        QFETCH(QString, warning);
+        FakeSource source;   // has nothing
+        ServiceItem i = item(reference);
+        i.title.clear();
+        const ScriptureExpansion e = expandScripture(i, source, {{"KJV", "KJV"}}, {}, noShrinkStyle(), twoLines);
+        QVERIFY(!e.song);
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains(warning), qPrintable(e.warnings[0]));
     }
 };
 
