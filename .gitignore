@@ -39,6 +39,9 @@ spike-logs/
 spikes/scripture/data/
 __pycache__/
 
+# Bibles downloaded by scripts/fetch-bibles.sh. No Bible text is committed, public domain included.
+/data/bibles/
+
 # Planning Center tokens (never commit; plan 7.2)
 PAT PCO.rtf
 *.rtf

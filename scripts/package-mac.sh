@@ -181,12 +181,15 @@ deploy() {
 }
 
 echo "== Visualis $version ($rev)"
+# The bundled Bibles: CMake builds bibles.sqlite into the bundle only when the downloads are there.
+scripts/fetch-bibles.sh > /dev/null
 cmake --preset release > /dev/null
 cmake --build --preset release
 ctest --preset release --output-on-failure > "$out/ctest.log" 2>&1 \
     || { tail -30 "$out/ctest.log" >&2; fail "tests failed; not packaging a red tree"; }
 tail -1 "$out/ctest.log"
 cp -R build/release/app/Visualis.app "$out/$name/"
+[[ -s $out/$name/Visualis.app/Contents/Resources/bibles.sqlite ]] || fail "the bundle has no bibles.sqlite"
 deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
 smoke=$out/smoke && rm -rf "$smoke" && mkdir -p "$smoke/app"
 smoke_launch "$out/$name/Visualis.app/Contents/MacOS/Visualis" "$smoke/app.log" \
