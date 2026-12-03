@@ -130,6 +130,7 @@ private slots:
         QTest::newRow("one-chapter book, verses") << "Jude 3-5" << QList{R("JUD", 1, 3, 1, 5)};
         QTest::newRow("one-chapter book, 1") << "Jude 1" << QList{R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, chapter and verse") << "Jude 1:3" << QList{R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, verse to chapter 1 verse") << "Jude 3-1:5" << QList{R("JUD", 1, 3, 1, 5)};
         QTest::newRow("one-chapter book, name only") << "Jude" << QList{R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, comma") << "Philemon 4, 6"
                                                  << QList{R("PHM", 1, 4, 1, 4), R("PHM", 1, 6, 1, 6)};
