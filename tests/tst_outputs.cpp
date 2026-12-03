@@ -554,6 +554,25 @@ private slots:
                  QStringLiteral("Default"));
     }
 
+    // Settings → Bibles shows the library's default and fallback translation, even when this
+    // build has no bundled Bibles to list.
+    void theBiblesPageShowsTheDefaultAndFallback()
+    {
+        openLibrary();
+        std::unique_ptr<QObject> settings = outputSettings();
+        auto *dialog = settings->findChild<QObject *>("biblesDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        QQuickItem *defaultChoice = findItem(content, QLatin1String("defaultTranslationChoice"));
+        QQuickItem *fallbackChoice = findItem(content, QLatin1String("fallbackTranslationChoice"));
+        QVERIFY(defaultChoice && fallbackChoice);
+        QCOMPARE(defaultChoice->property("displayText").toString(), QStringLiteral("KJV"));
+        QCOMPARE(fallbackChoice->property("displayText").toString(), QStringLiteral("BSB"));
+        QVERIFY(findItem(content, QLatin1String("esvKeyField")));
+    }
+
     void removingTheChosenStageTemplateFallsBack()
     {
         const Template t = saveStageTemplate();

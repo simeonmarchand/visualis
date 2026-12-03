@@ -1,0 +1,59 @@
+#pragma once
+
+#include "scripture/translationstore.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+class QJSEngine;
+class QQmlEngine;
+class SongLibrary;
+
+// The library's translation registry for the Bibles settings page (Phase 4 spec section 2).
+// It follows SongLibrary's library: when one opens, the translations in the bundled
+// bibles.sqlite are registered in it. Missing bundled Bibles are reported, not fatal.
+class BibleLibrary : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    // {id, abbrev, name, source, bundled, enabled, licenseBasis, status}: bundled first, then
+    // by abbreviation. `source` and `status` are for the operator.
+    Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
+    Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
+    Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
+    // What went wrong last, for the operator; empty when all is well.
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+
+public:
+    BibleLibrary(SongLibrary *songs, QString biblesPath, QObject *parent = nullptr);
+    static BibleLibrary *create(QQmlEngine *qml, QJSEngine *);
+    // bibles.sqlite in the app bundle's Resources (next to the executable elsewhere).
+    static QString bundledPath();
+
+    QVariantList translations() const { return m_translations; }
+    QString defaultTranslation() const { return m_default; }
+    QString fallbackTranslation() const { return m_fallback; }
+    QString status() const { return m_status; }
+
+    Q_INVOKABLE bool setDefaultTranslation(const QString &abbrev);
+    Q_INVOKABLE bool setFallbackTranslation(const QString &abbrev);
+
+signals:
+    void changed();
+
+private:
+    void libraryChanged();
+    void reload();
+    bool apply(const visualis::TranslationStore::Result &result);
+
+    QPointer<SongLibrary> m_songs;
+    QString m_biblesPath;
+    QStringList m_present;   // abbreviations in bibles.sqlite
+    QVariantList m_translations;
+    QString m_default;
+    QString m_fallback;
+    QString m_status;
+};
