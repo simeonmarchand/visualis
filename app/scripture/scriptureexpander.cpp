@@ -4,6 +4,9 @@
 #include "scripture/layouttextmeasure.h"
 #include "scripture/translationstore.h"
 
+#include <QCryptographicHash>
+#include <QJsonDocument>
+
 #include <algorithm>
 
 namespace visualis {
@@ -13,6 +16,8 @@ namespace {
 // The audience output's shape: outputs don't report theirs to the service list yet, so this
 // assumes 16:9. Text sizes are fractions of the height, so only the shape matters.
 const QSize kOutputSize(1920, 1080);
+// Expansions kept: far more than a service has readings. Past it they're all made again.
+constexpr qsizetype kKept = 200;
 
 // The default translation, then the fallback, each with what its slides credit.
 QList<ScriptureTranslation> translations(Library *library)
@@ -57,10 +62,27 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     QUuid wanted = overrideTemplateId(item.overrides);
     if (wanted.isNull())
         wanted = builtInScriptureTemplateId();
-    const Template tmpl = chooseTemplate(templates, wanted).tmpl;
+    const Template tmpl = chooseTemplate(templates, wanted, TemplateKind::Scripture).tmpl;
+    const QList<ScriptureTranslation> choices = translations(library);
+
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
+                                QString::number(tmpl.revision)})
+        hash.addData((part + QChar(0)).toUtf8());
+    hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
+    for (const ScriptureTranslation &t : choices)
+        hash.addData((QChar(0) + t.abbrev + QChar(0) + t.attribution).toUtf8());
+    const QByteArray key = hash.result();
+    if (const auto it = m_made.constFind(key); it != m_made.cend())
+        return *it;
+
     const RegionStyle main = effectiveStyle(tmpl, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
     const LayoutTextMeasure measure(main, kOutputSize);
-    return expandScripture(item, *m_source, translations(library), scriptureOptions(tmpl), main, measure);
+    const ScriptureExpansion made = expandScripture(item, *m_source, choices, scriptureOptions(tmpl), main, measure);
+    if (m_made.size() >= kKept)
+        m_made.clear();
+    m_made.insert(key, made);
+    return made;
 }
 
 } // namespace visualis

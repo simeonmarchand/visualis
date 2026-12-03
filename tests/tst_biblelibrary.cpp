@@ -1,6 +1,8 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "library/templatelibrary.h"
 #include "live/livestate.h"
+#include "live/recovery.h"
 #include "service/servicestore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
@@ -61,19 +63,26 @@ class BibleLibraryTest : public QObject
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
 
     // Saves a service holding one scripture item for `reference` and opens it in `services`.
-    static void openReading(SongLibrary &songs, ServiceList &services, const QString &reference)
+    static void openReading(SongLibrary &songs, ServiceList &services, const QString &reference,
+                            const QJsonObject &overrides = {})
     {
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Scripture;
         item.title = QStringLiteral("Scripture Reading: %1").arg(reference);
         item.body = reference;
+        item.overrides = overrides;
         Service service;
         service.title = QStringLiteral("Sunday");
         service.date = QDate(2026, 12, 6);
         service.items = {item};
         QVERIFY(ServiceStore(*songs.library()).save(service).ok);
         QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+    }
+
+    static QString attributionOf(const QVariantList &slides)
+    {
+        return slides.value(0).toMap().value("content").value<Content>().regions.value("attribution").text;
     }
 
     static QString itemWarnings(const ServiceList &services)
@@ -111,10 +120,79 @@ private slots:
         QCOMPARE(live.content(), content);
         QCOMPARE(live.song().groups.value(0).regionText.value("reference"), QStringLiteral("Acts 8:36–38"));
 
-        // Another default translation shows on the next look.
+        // Another default translation leaves the live reading as it is on screen, so the slide
+        // under the reader doesn't change. It shows once something else has gone live.
+        const LiveItem shown = live.item();
         QVERIFY(bibles.setDefaultTranslation("BSB"));
-        QCOMPARE(services.slidesFor(0).value(0).toMap().value("content").value<Content>().regions.value("attribution").text,
-                 QStringLiteral("BSB"));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content(), content);
+        QVERIFY(!bibles.setDefaultTranslation("NIV"));   // refused: nothing on screen moves either
+        QCOMPARE(live.item(), shown);
+
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        live.show(liveSong(song, {}, templateSet({})), 0);
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
+        QVERIFY(services.goLive(0));
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+    }
+
+    // #205 review: an expansion is kept between refreshes, but a template edit splits again.
+    void editingTheReadingsTemplateSplitsItAgain()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template narrow = builtInScriptureTemplate();
+        narrow.id = QUuid();
+        narrow.name = QStringLiteral("Narrow");
+        QVERIFY(songs.templateLibrary()->save(narrow).ok);
+        openReading(songs, services, QStringLiteral("Acts 8:36-38"),
+                    {{"template", narrow.id.toString(QUuid::WithoutBraces)}});
+        QCOMPARE(services.slidesFor(0).size(), 1);
+
+        narrow.regions[0].style.frame = QRectF(0.06, 0.08, 0.2, 0.1);   // one verse a slide at most
+        QVERIFY(songs.templateLibrary()->save(narrow).ok);
+        QVERIFY(services.slidesFor(0).size() > 1);
+    }
+
+    // #205 review: after a crash on a reading, the app comes back to it with the bundled
+    // Bibles gone; the service keeps it as it was on screen rather than drop it.
+    void aReadingComesBackAfterACrashWithoutTheBibles()
+    {
+        const QString folder = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        LiveItem shown;
+        {
+            SongLibrary songs;
+            LiveState live;
+            BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+            ServiceList services(&songs, &live);
+            services.followBibles(&bibles);
+            QVERIFY(songs.openLibrary(folder));
+            Recovery recovery;
+            recovery.start(journal, &live);
+            openReading(songs, services, QStringLiteral("Acts 8:36-38"));
+            QVERIFY(services.goLive(0));
+            shown = live.item();
+        }   // no finish(): the process died
+
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, m_dir.filePath("nowhere/bibles.sqlite"));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions.value("reference").text, QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(services.slidesFor(0).size(), 1);   // the grid shows what's live
     }
 
     // A default translation the bundle hasn't got falls back to the fallback, and says so.

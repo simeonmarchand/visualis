@@ -42,7 +42,9 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
-    const TemplateChoice choice = chooseTemplate(templates, wanted);
+    // A reading whose template is gone keeps its reference and attribution regions.
+    const bool scripture = live.source && live.source->kind == ServiceItem::Kind::Scripture;
+    const TemplateChoice choice = chooseTemplate(templates, wanted, scripture ? TemplateKind::Scripture : TemplateKind::Lyrics);
     if (!choice.problem.isEmpty()) {
         live.templateFellBack = true;
         warnings << choice.problem;
@@ -128,14 +130,14 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
 
 } // namespace
 
-TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted)
+TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted, TemplateKind kind)
 {
-    const QUuid id = wanted.isNull() ? builtInLyricsTemplateId() : wanted;
+    const Template builtIn = builtInTemplateFor(kind);
+    const QUuid id = wanted.isNull() ? builtIn.id : wanted;
     const auto found = templates.constFind(id);
     // The text goes in "main": a template without one can't hold it.
     if (found != templates.cend() && found->region(QStringLiteral("main")))
         return {*found, {}};
-    const Template builtIn = builtInLyricsTemplate();
     return {builtIn, found == templates.cend()
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
                          : QStringLiteral("Its template \"%1\" has no lyrics region, so it shows with the built-in \"%2\" template.")

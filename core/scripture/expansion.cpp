@@ -97,6 +97,22 @@ QList<VerseRange> slideRanges(const Passage &passage, const PassageSlide &slide)
     return ranges;
 }
 
+// Measures a slide with the attribution on a line after it, as liveItem draws it in a
+// template with no attribution region.
+class WithAttribution : public TextMeasure
+{
+public:
+    WithAttribution(const TextMeasure &measure, const QString &attribution)
+        : m_measure(measure), m_suffix(QChar(QChar::LineSeparator) + attribution)
+    {
+    }
+    bool fits(const QString &text, double size) const override { return m_measure.fits(text + m_suffix, size); }
+
+private:
+    const TextMeasure &m_measure;
+    QString m_suffix;
+};
+
 bool option(const QJsonObject &o, const char *key, bool fallback)
 {
     const QJsonValue v = o.value(QLatin1String(key));
@@ -118,6 +134,7 @@ ScriptureOptions scriptureOptions(const Template &tmpl)
     if (const QString c = o.value(QStringLiteral("wordsOfJesusColor")).toString(); color.match(c).hasMatch())
         out.wordsOfJesusColor = c;
     out.attributionOnEverySlide = o.value(QStringLiteral("attribution")).toString() != QLatin1String("last_slide");
+    out.attributionInPassage = !tmpl.region(QStringLiteral("attribution"));
     return out;
 }
 
@@ -178,33 +195,45 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         }
         problems << r.error;
     }
+    const QString shown = formatReference(parsed.ranges);
     if (!passage) {
         out.warnings << QStringLiteral("%1 can't be shown: %2")
-                            .arg(formatReference(parsed.ranges), problems.value(0, QStringLiteral("no translation")));
+                            .arg(shown, problems.isEmpty() ? QStringLiteral("no translation") : problems.join(QStringLiteral("; ")));
         return out;
     }
     if (!problems.isEmpty())
-        out.warnings << QStringLiteral("%1 shows in %2: %3").arg(formatReference(parsed.ranges), used.abbrev, problems.first());
+        out.warnings << QStringLiteral("%1 shows in %2: %3").arg(shown, used.abbrev, problems.join(QStringLiteral("; ")));
 
     if (!options.psalmTitles)
         passage->verses.removeIf([](const Verse &v) { return v.verse == 0; });
+    if (passage->verses.size() > kMaxScriptureVerses) {
+        out.warnings << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
+                            .arg(shown).arg(passage->verses.size()).arg(kMaxScriptureVerses);
+        passage->verses.resize(kMaxScriptureVerses);
+    }
     SplitOptions split;
     split.maxSize = mainStyle.maxSize;
     split.minSize = mainStyle.minSize;
     split.verseNumbers = options.verseNumbers;
-    const QList<PassageSlide> slides = splitPassage(*passage, measure, split);
+    const QString attribution = used.attribution.toHtmlEscaped();
+    const QList<PassageSlide> slides = options.attributionInPassage
+        ? splitPassage(*passage, WithAttribution(measure, used.attribution), split)
+        : splitPassage(*passage, measure, split);
 
     Song song;
     song.title = item.title.trimmed().isEmpty() ? formatReference(parsed.ranges) : item.title;
     song.defaultTemplate = builtInScriptureTemplateId();
-    const QString attribution = used.attribution.toHtmlEscaped();
+    QHash<QString, int> starts;   // how many slides so far start with each verse
     for (int i = 0; i < slides.size(); ++i) {
         const PassageSlide &slide = slides[i];
         const QString label = formatReference(slideRanges(*passage, slide));
         Group g;
-        // Named from the item, the slide and its first verse, so it's the same each time the
-        // service loads and what's live keeps its place.
-        g.id = QUuid::createUuidV5(item.id, QStringLiteral("%1/%2").arg(i).arg(verseId(passage->verses[slide.verses[0].index])));
+        // Named from the item and the verse it starts with (and which of the slides starting
+        // there it is: a cut verse's later parts, or a verse the reference names twice), not
+        // its place, so a re-split leaves the slides after a moved break as they were and
+        // what's live keeps its place.
+        const QString first = verseId(passage->verses[slide.verses[0].index]);
+        g.id = QUuid::createUuidV5(item.id, QStringLiteral("%1/%2").arg(first).arg(starts[first]++));
         g.label = label;
         g.slides = {slide.text};
         g.regionText.insert(QStringLiteral("main"), styledSlide(*passage, slide, options));

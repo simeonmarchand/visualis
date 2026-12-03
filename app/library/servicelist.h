@@ -87,7 +87,8 @@ public:
     ~ServiceList() override;
     static ServiceList *create(QQmlEngine *qml, QJSEngine *);
     // Where scripture items get their passages and translations (#205); until it's set, they
-    // have no slides. A change to the church's translations shows on the next slide.
+    // have no slides. A change to the church's translations shows at once, except in a reading
+    // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
 
     Q_INVOKABLE bool createService(const QString &title);
@@ -262,6 +263,7 @@ private:
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
+    void biblesChanged();
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     void setReport(const QString &report);
@@ -281,6 +283,7 @@ private:
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
     std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
+    QMetaObject::Connection m_biblesChanged;
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged

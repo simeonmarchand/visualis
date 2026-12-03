@@ -157,6 +157,19 @@ private slots:
         QVERIFY(liveItem(scriptureItem(), std::nullopt, templateSet({})).slides.isEmpty());
     }
 
+    // A reading whose template is gone falls back to the built-in scripture template, not
+    // Lyrics, so its reference and attribution keep their regions.
+    void aScriptureItemWithAMissingTemplateFallsBackToScripture()
+    {
+        Song song = scriptureSong();
+        song.defaultTemplate = QUuid::createUuid();
+        const LiveItem live = liveItem(scriptureItem(), song, templateSet({}));
+        QVERIFY(live.templateFellBack);
+        QCOMPARE(live.templateId(), builtInScriptureTemplateId());
+        QCOMPARE(live.slides[0].content->regions["attribution"].text, QStringLiteral("KJV"));
+        QCOMPARE(chooseTemplate(templateSet({}), {}, TemplateKind::Scripture).tmpl.id, builtInScriptureTemplateId());
+    }
+
     // A lyric's text is plain.
     void aSongsTextIsPlain()
     {

@@ -603,6 +603,68 @@ private slots:
         // A value of the wrong type keeps the default.
         t.extra["scripture"] = QJsonObject{{"verseNumbers", "no"}, {"wordsOfJesusColor", "red"}, {"attribution", 3}};
         QCOMPARE(scriptureOptions(t), ScriptureOptions{});
+
+        // A template with no attribution region gets it at the end of the passage (liveItem).
+        QVERIFY(scriptureOptions(builtInLyricsTemplate()).attributionInPassage);
+    }
+
+    // The splitter leaves room for an attribution that ends the passage, so it isn't elided.
+    void anAttributionInThePassageIsMeasured()
+    {
+        FakeSource source;
+        source.passages["KJV"] = john3();
+        ScriptureOptions options;
+        const auto expand = [&] {
+            return expandScripture(item("John 3:16-18"), source, {{"KJV", "King James Version"}}, options,
+                                   noShrinkStyle(), twoLines);
+        };
+        QCOMPARE(expand().song->groups.size(), 2);
+        options.attributionInPassage = true;
+        const ScriptureExpansion e = expand();
+        // "17 For God sent" no longer fits beside verse 16 with "King James Version" after it.
+        QVERIFY(e.song->groups.size() > 2);
+        QCOMPARE(e.song->groups[0].slides[0], QStringLiteral("16 For God so loved"));
+    }
+
+    // #205 review: a group's id comes from the verse it starts with, not its place, so a
+    // re-split that moves earlier breaks leaves later slides' ids alone and what's live
+    // keeps its place.
+    void aSlidesIdFollowsItsFirstVerse()
+    {
+        FakeSource source;
+        source.passages["KJV"] = {Verse{"PSA", 23, 0, 0, false, "Tttttttt", "Tttttttt", false},
+                                  Verse{"PSA", 23, 1, 1, false, "aaaa", "aaaa", false},
+                                  Verse{"PSA", 23, 2, 2, false, "bbbb", "bbbb", false},
+                                  Verse{"PSA", 23, 2, 2, false, "bbbb", "bbbb", false}};   // "Ps 23:2; 23:2"
+        const BudgetTextMeasure narrow(10, 1, 0.1);
+        ScriptureOptions options;
+        const ScriptureExpansion withTitle = expandScripture(item("Psalm 23"), source, {{"KJV", "KJV"}}, options,
+                                                             noShrinkStyle(), narrow);
+        options.psalmTitles = false;
+        const ScriptureExpansion without = expandScripture(item("Psalm 23"), source, {{"KJV", "KJV"}}, options,
+                                                           noShrinkStyle(), narrow);
+        QVERIFY(withTitle.song && without.song);
+        QCOMPARE(withTitle.song->groups.size(), 4);
+        QCOMPARE(without.song->groups.size(), 3);
+        QCOMPARE(withTitle.song->groups[2].id, without.song->groups[1].id);   // starts with verse 2
+        QCOMPARE(withTitle.song->groups[3].id, without.song->groups[2].id);   // verse 2 again
+        QVERIFY(without.song->groups[1].id != without.song->groups[2].id);
+    }
+
+    // A passage too long to be a reading shows its start, and says so, rather than tie up the
+    // operator's screen splitting all of it.
+    void aVeryLongPassageIsCut()
+    {
+        FakeSource source;
+        for (int v = 1; v <= kMaxScriptureVerses + 1; ++v)
+            source.passages["KJV"] << Verse{"PSA", 119, v, v, false, "xxxx", "xxxx", false};
+        const BudgetTextMeasure wide(80, 1, 0.1);
+        const ScriptureExpansion e = expandScripture(item("Psalm 119"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QVERIFY(e.song->groups.last().label.endsWith(QString::number(kMaxScriptureVerses)));
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains(QString::number(kMaxScriptureVerses)), qPrintable(e.warnings[0]));
     }
 
     void styledVerseMarkup_data()
@@ -756,7 +818,9 @@ private slots:
         QTest::addColumn<QString>("reference");
         QTest::addColumn<QString>("warning");
         QTest::newRow("unreadable reference") << "Ju 3" << "Couldn't read the reference";
-        QTest::newRow("no translation has it") << "John 3:16" << "no such translation";
+        // Every translation tried says why: the fallback's reason matters as much as the default's.
+        QTest::newRow("no translation has it, default") << "John 3:16" << "no such translation: KJV";
+        QTest::newRow("no translation has it, fallback") << "John 3:16" << "no such translation: BSB";
         QTest::newRow("no reference") << "" << "has no reference";
     }
 
@@ -767,7 +831,8 @@ private slots:
         FakeSource source;   // has nothing
         ServiceItem i = item(reference);
         i.title.clear();
-        const ScriptureExpansion e = expandScripture(i, source, {{"KJV", "KJV"}}, {}, noShrinkStyle(), twoLines);
+        const ScriptureExpansion e = expandScripture(i, source, {{"KJV", "KJV"}, {"BSB", "BSB"}}, {}, noShrinkStyle(),
+                                                     twoLines);
         QVERIFY(!e.song);
         QCOMPARE(e.warnings.size(), 1);
         QVERIFY2(e.warnings[0].contains(warning), qPrintable(e.warnings[0]));

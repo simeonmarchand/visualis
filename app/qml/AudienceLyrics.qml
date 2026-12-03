@@ -46,6 +46,12 @@ Item {
         }))
     }
     // What tells one slide's text from another's, in every region.
+    // Whether two regions lists draw the same, styles included, so a restyle that changes
+    // nothing doesn't rebuild the regions' items.
+    function sameRegions(a: var, b: var): bool {
+        return a.length === b.length && a.every((r, i) => r.id === b[i].id && r.text === b[i].text
+                                                && r.styled === b[i].styled && r.style == b[i].style)
+    }
     function textKey(main: string, others: var): string {
         return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled])])
     }
@@ -60,7 +66,8 @@ Item {
         const shown = root.showingA ? layerA : layerB
         if (key === shown.textKey) {
             shown.textStyle = region.style   // a template edit: restyle in place
-            shown.others = others
+            if (!root.sameRegions(shown.others, others))
+                shown.others = others
             return
         }
         const incoming = root.showingA ? layerB : layerA

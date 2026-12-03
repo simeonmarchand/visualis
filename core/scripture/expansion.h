@@ -29,10 +29,17 @@ struct ScriptureOptions {
     bool lordInSmallCaps = true;
     bool psalmTitles = true;
     bool attributionOnEverySlide = true;   // false: the last slide only
+    // Not an option: the template has no attribution region, so liveItem ends the passage
+    // with it, and the splitter leaves room for it.
+    bool attributionInPassage = false;
 
     bool operator==(const ScriptureOptions &) const = default;
 };
 ScriptureOptions scriptureOptions(const Template &tmpl);
+
+// The most verses a reading shows (Psalm 119, the longest chapter, has 176), so a reference
+// like "Psalm 1-150" can't tie up the GUI thread splitting thousands of verses.
+constexpr int kMaxScriptureVerses = 400;
 
 // A verse's markup (<wj> <i> <sc> <br>, the rest escaped) as Qt StyledText. StyledText has no
 // small caps, so LORD is drawn in capitals with all but the first letter at 80% size. A poetry
@@ -55,8 +62,9 @@ struct ScriptureExpansion {
 // slides with `measure` at `mainStyle`'s sizes. Each slide is a group labelled with its verse
 // range, with the passage as plain text in its slide and as StyledText in regionText "main",
 // and its "reference" and "attribution". Its template is the built-in scripture one; the
-// item's own choice wins in liveItem. Group ids come from the item and the slide, so they're
-// the same each time the service loads.
+// item's own choice wins in liveItem. Group ids come from the item and each slide's first
+// verse, so they're the same each time the service loads. A passage over kMaxScriptureVerses
+// shows its start, with a warning.
 ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                    const QList<ScriptureTranslation> &translations, const ScriptureOptions &options,
                                    const RegionStyle &mainStyle, const TextMeasure &measure);

@@ -74,13 +74,13 @@ LiveItem throughTemplate(Song song, Edit edit)
     return liveSong(song, {}, templateSet({t}));
 }
 
-// A scripture item through the built-in scripture template (#205), as its expansion makes
-// it: each slide's passage styled in "main", with its reference and attribution.
-LiveItem scriptureReading()
+// A scripture item through `tmpl` (#205), as its expansion makes it: each slide's passage
+// styled in "main", with its reference and attribution.
+LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
 {
     Song s;
     s.title = "John 3:16-17";
-    s.defaultTemplate = builtInScriptureTemplateId();
+    s.defaultTemplate = tmpl.id;
     for (const auto &[verse, text] : {std::pair{16, "For God so loved the world"}, std::pair{17, "For God sent not"}}) {
         Group g{QUuid::createUuid(), QStringLiteral("John 3:%1").arg(verse), {}, {QStringLiteral("%1 %2").arg(verse).arg(text)}};
         g.regionText = {{"main", QStringLiteral("<font size=\"1\">%1</font> <i>%2</i>").arg(verse).arg(text)},
@@ -92,7 +92,7 @@ LiveItem scriptureReading()
     item.kind = ServiceItem::Kind::Scripture;
     item.title = s.title;
     item.body = s.title;
-    return liveItem(item, s, templateSet({}));
+    return liveItem(item, s, templateSet({tmpl}));
 }
 
 int pixelSize(const QObject *text)
@@ -276,6 +276,14 @@ private slots:
         QCOMPARE(attribution->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
         snapshot(w, "audience-scripture");
 
+        // A template edit restyles the other regions in place, as it does the passage.
+        Template gold = builtInScriptureTemplate();
+        gold.id = QUuid::createUuid();
+        gold.region("reference")->style.color = "#ffcc00";
+        m_live->show(scriptureReading(gold), 0);
+        QTRY_COMPARE(findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference"))->property("color").value<QColor>(),
+                     QColor("#ffcc00"));
+
         m_live->next();
         QTRY_COMPARE(findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference"))->property("text").toString(),
                      QStringLiteral("John 3:17"));
@@ -332,6 +340,26 @@ private slots:
         QVERIFY(visibleLyrics(w)->opacity() < 1.0);   // still fading in
         QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
         QTRY_COMPARE(hiddenLyrics(w)->opacity(), 0.0);
+    }
+
+    // #205 review: in a fade between two readings' slides, each layer keeps its own reference,
+    // so the old one fades out with its passage rather than take the new one's.
+    void eachFadingLayerKeepsItsOwnRegions()
+    {
+        QQuickWindow *w = output("audience");
+        Template t = builtInScriptureTemplate();
+        t.id = QUuid::createUuid();
+        t.name = "Fading";
+        t.transitions.content = {TransitionKind::Fade, kLongFadeMs};
+        m_live->show(scriptureReading(t), 0);
+        QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
+        m_live->next();
+        QTRY_VERIFY(visibleLyrics(w)->opacity() > 0 && visibleLyrics(w)->opacity() < 1);
+        const QString in = visibleLyrics(w)->objectName(), out = hiddenLyrics(w)->objectName();
+        QCOMPARE(findItem(w, qPrintable(in + "_reference"))->property("text").toString(), QStringLiteral("John 3:17"));
+        QCOMPARE(findItem(w, qPrintable(out + "_reference"))->property("text").toString(), QStringLiteral("John 3:16"));
+        QVERIFY(hiddenLyrics(w)->opacity() > 0);   // still fading out
+        QTRY_COMPARE_WITH_TIMEOUT(hiddenLyrics(w)->opacity(), 0.0, 3 * kLongFadeMs);
     }
 
     // #96: Next mid-fade ends on the newest slide. The slide that was fading out goes at

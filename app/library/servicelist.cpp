@@ -145,14 +145,28 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 
 void ServiceList::followBibles(BibleLibrary *bibles)
 {
+    disconnect(m_biblesChanged);
     m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
-    const auto expandAgain = [this] {
-        if (m_open || (m_live && !m_live->serviceId().isNull()))
-            refresh(true);
-    };
     if (bibles)
-        connect(bibles, &BibleLibrary::changed, this, expandAgain);
-    expandAgain();
+        m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
+    biblesChanged();
+}
+
+void ServiceList::biblesChanged()
+{
+    // The service's readings are expanded again in the church's translations as they are now,
+    // but a live reading is kept exactly as it is on screen: split again, it could put other
+    // verses under the reader. It's let go once something else goes live (followLive).
+    if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture)
+        m_keptLive = m_live->itemId();
+    const std::optional<LiveItem> kept = keptLive(false);
+    if (m_open) {
+        rebuild(kept ? &*kept : nullptr);
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());
+    }
+    if (m_live)
+        syncLiveService(kept, false);
 }
 
 // No service is open any more: stop checking its media and drop what was found.
@@ -1028,8 +1042,10 @@ void ServiceList::followLive()
     if (item == m_lastLiveItem)
         return;
     m_lastLiveItem = item;
-    if (item != m_keptLive)
-        m_keptLive = QUuid();   // the stored copy shows from the next rebuild
+    if (!m_keptLive.isNull() && item != m_keptLive) {
+        m_keptLive = QUuid();
+        refresh(false);   // the stored copy shows now, so it's what goes live next
+    }
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
 }
