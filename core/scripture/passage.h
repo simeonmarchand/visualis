@@ -40,8 +40,8 @@ private:
 
 // A slide break the operator moved in Reflow mode, keyed by the verse id it sits before.
 // Moving a break later marks every verse it passed NotBefore: from before verse 18 to before
-// verse 20 is {18: NotBefore, 19: NotBefore, 20: Before}. Moving it earlier, to before verse
-// 16, is {16: Before}.
+// verse 20 is {18: NotBefore, 19: NotBefore, 20: Before}. Moving it earlier takes it out of
+// its old place too: from before verse 18 to before verse 16 is {16: Before, 18: NotBefore}.
 enum class SlideBreak { Before, NotBefore };
 
 struct SplitOptions {

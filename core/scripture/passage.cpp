@@ -162,7 +162,8 @@ QList<PassageSlide> Splitter::split()
             }
         }
 
-        if (m_current.isEmpty() && !fits({whole}, m_options.minSize)) {
+        // A verse with no text (a missing one) has nothing to cut, however small the frame.
+        if (m_current.isEmpty() && !whole.text.isEmpty() && !fits({whole}, m_options.minSize)) {
             // Every part but the last fills a slide; the last can share one with what follows.
             const QStringList parts = splitVerse(i, whole.text, Cut::Sentence, true);
             for (int part = 0; part < parts.size(); ++part) {

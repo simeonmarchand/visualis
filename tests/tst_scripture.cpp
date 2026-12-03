@@ -432,6 +432,10 @@ private slots:
         options.breaks.insert(QStringLiteral("JHN.3.38"), SlideBreak::Before);
         QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
                  (QStringList{QStringLiteral("xxxx"), QStringLiteral("37"), QStringLiteral("xxxx")}));
+
+        // Even in a frame too small for its number, it isn't dropped.
+        const BudgetTextMeasure tiny(1, 1, 0.1);
+        QCOMPARE(slideTexts(splitPassage(passage({missingVerse(37)}), tiny, noShrink())), QStringList{QStringLiteral("37")});
     }
 
     void verseNumbers()
@@ -501,6 +505,25 @@ private slots:
                  (QStringList{QStringLiteral("1 yy 2 xxxx 3 xxxx"), QStringLiteral("4 zz 5 xxxx")}));
         QCOMPARE(slideTexts(splitPassage(passage(changed), oneLine, options)),
                  (QStringList{QStringLiteral("1 yy 2 xxxx"), QStringLiteral("3 xxxx 4 zz 5 xxxx")}));
+    }
+
+    void aBreakMovedEarlier()
+    {
+        const QList<Verse> verses{V(1, QStringLiteral("x")), V(2, QStringLiteral("x")),
+                                  V(3, QStringLiteral("aaaa bbbbb")), V(4, QStringLiteral("xxxxxxx"))};
+        SplitOptions options = noShrink();
+        options.minSize = 0.05;   // two lines of forty characters
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x 3 aaaa bbbbb"), QStringLiteral("4 xxxxxxx")}));
+
+        // From before verse 4 to before verse 3. Before on 3 alone leaves the break before 4.
+        options.breaks.insert(QStringLiteral("JHN.3.3"), SlideBreak::Before);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x"), QStringLiteral("3 aaaa bbbbb"), QStringLiteral("4 xxxxxxx")}));
+        // NotBefore on the old place takes it out.
+        options.breaks.insert(QStringLiteral("JHN.3.4"), SlideBreak::NotBefore);
+        QCOMPARE(slideTexts(splitPassage(passage(verses), oneLine, options)),
+                 (QStringList{QStringLiteral("1 x 2 x"), QStringLiteral("3 aaaa bbbbb 4 xxxxxxx")}));
     }
 
     void aBreakMovedSeveralVersesLater()
