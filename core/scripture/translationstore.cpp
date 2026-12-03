@@ -57,6 +57,8 @@ TranslationStore::Result fromWrite(const Library::WriteNow &w, const QString &wh
     return {};
 }
 
+constexpr char kBundledIdPrefix[] = "bundled:";
+
 bool isBundledId(Library &library, const QString &id)
 {
     QSqlQuery q(library.database());
@@ -110,7 +112,8 @@ QList<BibleTranslation> TranslationStore::list() const
 
 TranslationStore::Result TranslationStore::save(BibleTranslation &translation)
 {
-    if (translation.bundled() || isBundledId(m_library, translation.id))
+    if (translation.bundled() || translation.id.startsWith(QLatin1String(kBundledIdPrefix))
+        || isBundledId(m_library, translation.id))
         return {false, QStringLiteral("%1 is bundled with Visualis and can't be changed.").arg(translation.abbrev)};
     BibleTranslation t = translation;
     t.abbrev = t.abbrev.trimmed();
@@ -156,7 +159,7 @@ TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTr
     QList<BibleTranslation> records;
     for (const BundledTranslation &b : bundled) {
         BibleTranslation t;
-        t.id = QStringLiteral("bundled:") + b.abbrev;
+        t.id = QLatin1String(kBundledIdPrefix) + b.abbrev;
         t.abbrev = b.abbrev;
         t.name = b.name;
         t.source = QStringLiteral("bundled");
@@ -171,31 +174,47 @@ TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTr
     Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
     if (!tx.ok())
         return {false, QStringLiteral("Couldn't register the bundled Bibles: %1").arg(tx.error()), tx.busy()};
+    Result result;
+    QSqlQuery taken(m_library.database());
+    taken.prepare(QStringLiteral("SELECT 1 FROM bible_translation WHERE abbrev = ? COLLATE NOCASE AND id <> ?"));
     QSqlQuery q(m_library.database());
     // `enabled` is kept: it's the church's choice, not the bundle's.
     q.prepare(QStringLiteral("INSERT INTO bible_translation (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                              "ON CONFLICT(id) DO UPDATE SET abbrev = excluded.abbrev, name = excluded.name, "
-                             "license_basis = excluded.license_basis, attribution_short = excluded.attribution_short, "
+                             "source = excluded.source, license_basis = excluded.license_basis, attribution_short = excluded.attribution_short, "
                              "attribution_full = excluded.attribution_full")
                   .arg(QLatin1String(kColumns)));
     for (const BibleTranslation &t : std::as_const(records)) {
+        // The church's own translation keeps the abbreviation; this bundled one waits until it's renamed.
+        taken.addBindValue(t.abbrev);
+        taken.addBindValue(t.id);
+        if (!taken.exec())
+            return {false, QStringLiteral("Couldn't register %1: %2").arg(t.abbrev, taken.lastError().text())};
+        if (taken.next()) {
+            result.skipped << t.abbrev;
+            continue;
+        }
         bind(q, t);
         if (!q.exec())
             return {false, QStringLiteral("Couldn't register %1: %2").arg(t.abbrev, q.lastError().text())};
     }
     if (const QString error = tx.commit(); !error.isEmpty())
         return {false, QStringLiteral("Couldn't register the bundled Bibles: %1").arg(error)};
-    return {};
+    return result;
 }
 
+// A choice that no longer holds (turned off, renamed, removed) reads as the built-in one, so
+// scripture never asks for a translation the church no longer has.
 QString TranslationStore::defaultTranslation() const
 {
-    return m_library.setting(QString::fromLatin1(kDefaultSetting), QString::fromLatin1(kDefaultTranslation));
+    const std::optional<BibleTranslation> t = find(list(), m_library.setting(QString::fromLatin1(kDefaultSetting)));
+    return t && t->enabled ? t->abbrev : QString::fromLatin1(kDefaultTranslation);
 }
 
 QString TranslationStore::fallbackTranslation() const
 {
-    return m_library.setting(QString::fromLatin1(kFallbackSetting), QString::fromLatin1(kFallbackTranslation));
+    const std::optional<BibleTranslation> t = find(list(), m_library.setting(QString::fromLatin1(kFallbackSetting)));
+    return t && t->bundled() ? t->abbrev : QString::fromLatin1(kFallbackTranslation);
 }
 
 TranslationStore::Result TranslationStore::setDefaultTranslation(const QString &abbrev)

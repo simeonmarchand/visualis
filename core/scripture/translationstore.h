@@ -44,6 +44,7 @@ public:
         bool ok = true;
         QString error;      // for the operator
         bool busy = false;  // another program holds the library's write lock; try again
+        QStringList skipped;   // registerBundled: abbreviations the church already uses for another translation
     };
 
     // The church's choices, by abbreviation, as library settings.
@@ -55,16 +56,20 @@ public:
     // Every registered translation: bundled first, then by abbreviation.
     QList<BibleTranslation> list() const;
 
-    // Adds or replaces a translation that isn't bundled. Gives a new one an id; on failure the
-    // caller's translation is left as it was.
+    // Adds or replaces a translation that isn't bundled (nor has a "bundled:" id). Gives a new
+    // one an id; on failure the caller's translation is left as it was.
     Result save(BibleTranslation &translation);
     // Not ok for a bundled translation, or if there was no such translation.
     Result remove(const QString &id);
 
     // Adds the bundled translations that aren't registered yet and refreshes the record of
-    // those that are, all or nothing. One without a license basis fails the whole call.
+    // those that are, all or nothing. One without a license basis fails the whole call. One
+    // whose abbreviation the church already uses for another translation is left out and
+    // named in `skipped`.
     Result registerBundled(const QList<BundledTranslation> &bundled);
 
+    // The stored choice while it holds: the default a registered, enabled translation, the
+    // fallback a registered bundled one. Otherwise KJV and BSB.
     QString defaultTranslation() const;
     QString fallbackTranslation() const;
     // A registered, enabled translation.

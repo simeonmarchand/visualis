@@ -19,8 +19,9 @@ Dialog {
     height: parent ? Math.min(implicitHeight, Math.max(240, parent.height - 48)) : implicitHeight
     padding: 20
 
-    readonly property var enabledAbbrevs: BibleLibrary.translations.filter(t => t.enabled).map(t => t.abbrev)
-    readonly property var bundledAbbrevs: BibleLibrary.translations.filter(t => t.bundled).map(t => t.abbrev)
+    // Only what this build can show: no bundled translation missing from it, nothing turned off.
+    readonly property var enabledAbbrevs: BibleLibrary.translations.filter(t => t.ready).map(t => t.abbrev)
+    readonly property var bundledAbbrevs: BibleLibrary.translations.filter(t => t.bundled && t.ready).map(t => t.abbrev)
 
     onOpened: BibleKeys.refresh()
 

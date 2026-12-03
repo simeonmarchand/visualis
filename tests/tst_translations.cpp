@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "scripture/translationstore.h"
 
+#include <QElapsedTimer>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -207,6 +208,128 @@ private slots:
         QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
         QVERIFY(store.setFallbackTranslation(QStringLiteral("KJV")).ok);
         QCOMPARE(store.fallbackTranslation(), QStringLiteral("KJV"));
+    }
+
+    // A default that's turned off, renamed or removed afterwards falls back to KJV, so scripture
+    // never asks for a translation the church no longer has.
+    void aDefaultThatsGoneOrOffFallsBackToKjv_data()
+    {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("disabled") << "disable";
+        QTest::newRow("renamed") << "rename";
+        QTest::newRow("removed") << "remove";
+    }
+
+    void aDefaultThatsGoneOrOffFallsBackToKjv()
+    {
+        QFETCH(QString, change);
+        TranslationStore store(*m_library);
+        QVERIFY(store.registerBundled({kjv(), bsb()}).ok);
+        BibleTranslation api = esv();
+        QVERIFY(store.save(api).ok);
+        QVERIFY(store.setDefaultTranslation(QStringLiteral("ESV")).ok);
+
+        if (change == "remove") {
+            QVERIFY(store.remove(api.id).ok);
+        } else {
+            if (change == "disable")
+                api.enabled = false;
+            else
+                api.abbrev = QStringLiteral("ESV2016");
+            QVERIFY(store.save(api).ok);
+        }
+        QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
+    }
+
+    void aFallbackThatsNoLongerBundledFallsBackToBsb()
+    {
+        TranslationStore store(*m_library);
+        QVERIFY(store.registerBundled({kjv(), bsb()}).ok);
+        QVERIFY(store.setFallbackTranslation(QStringLiteral("KJV")).ok);
+        // A library opened by a build whose bundle never had KJV, written by hand here.
+        QVERIFY(QSqlQuery(m_library->database()).exec("DELETE FROM bible_translation WHERE abbrev = 'KJV'"));
+        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
+    }
+
+    void aBundledIdCantBeClaimed()
+    {
+        TranslationStore store(*m_library);
+        BibleTranslation t = esv();
+        t.id = QStringLiteral("bundled:ESV");
+        QVERIFY(!store.save(t).ok);
+        QVERIFY(store.list().isEmpty());
+    }
+
+    void registeringABundledTranslationRestoresItsSource()
+    {
+        TranslationStore store(*m_library);
+        QVERIFY(store.registerBundled({kjv()}).ok);
+        QVERIFY(QSqlQuery(m_library->database()).exec("UPDATE bible_translation SET source = 'pasted'"));
+        QVERIFY(store.registerBundled({kjv()}).ok);
+        QCOMPARE(store.list().value(0).source, QStringLiteral("bundled"));
+    }
+
+    // The church added a translation under an abbreviation a later bundle uses: the church's
+    // stays, that bundled one is skipped and named, and the rest register.
+    void aBundledTranslationWhoseAbbreviationIsTakenIsSkipped()
+    {
+        TranslationStore store(*m_library);
+        BibleTranslation mine = esv();
+        mine.abbrev = QStringLiteral("bsb");
+        QVERIFY(store.save(mine).ok);
+        const TranslationStore::Result r = store.registerBundled({kjv(), bsb()});
+        QVERIFY(r.ok);
+        QCOMPARE(r.skipped, QStringList{QStringLiteral("BSB")});
+        const QList<BibleTranslation> all = store.list();
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(all[0].id, QStringLiteral("bundled:KJV"));
+        QCOMPARE(all[1].id, mine.id);
+    }
+
+    // Another program holding the write lock makes every write fail at once with `busy`, so
+    // the GUI thread never waits out the busy timeout, and nothing changes.
+    void everyWriteIsBusyAtOnceWhileAnotherProgramWrites()
+    {
+        TranslationStore store(*m_library);
+        QVERIFY(store.registerBundled({kjv(), bsb()}).ok);
+        BibleTranslation api = esv();
+        QVERIFY(store.save(api).ok);
+        const QList<BibleTranslation> before = store.list();
+        {
+            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
+            other.setDatabaseName(m_library->databasePath());
+            QVERIFY(other.open());
+            QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+
+            QElapsedTimer t;
+            t.start();
+            BibleTranslation renamed = api;
+            renamed.name = QStringLiteral("Renamed");
+            BibleTranslation added = esv();
+            added.abbrev = QStringLiteral("NLT");
+            BundledTranslation web = kjv();
+            web.abbrev = QStringLiteral("WEB");
+            const QList<TranslationStore::Result> results = {
+                store.save(renamed),
+                store.save(added),
+                store.remove(api.id),
+                store.registerBundled({kjv(), web}),
+                store.setDefaultTranslation(QStringLiteral("ESV")),
+                store.setFallbackTranslation(QStringLiteral("KJV")),
+            };
+            const qint64 elapsed = t.elapsed();
+            for (qsizetype i = 0; i < results.size(); ++i)
+                QVERIFY2(!results[i].ok && results[i].busy, qPrintable(QStringLiteral("write %1: %2").arg(i).arg(results[i].error)));
+            QVERIFY2(elapsed < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(elapsed)));
+            QVERIFY(added.id.isEmpty());
+
+            QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
+            other.close();
+        }
+        QSqlDatabase::removeDatabase("other-program");
+        QCOMPARE(store.list(), before);
+        QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));
     }
 };
 

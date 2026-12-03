@@ -114,6 +114,50 @@ private slots:
         QVERIFY(bibles.translations().isEmpty());
         QVERIFY(!bibles.setDefaultTranslation("KJV"));
     }
+
+    // A library registered BSB under an earlier build; this one's bundle has no BSB. It's
+    // listed as missing, isn't offered, and can't be chosen.
+    void aBundledTranslationMissingFromThisBuildCantBeChosen()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+            QVERIFY(songs.openLibrary(folder));
+        }
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "WEB"}));
+        QVERIFY(songs.openLibrary(folder));
+        QCOMPARE(entry(bibles, "BSB").value("ready").toBool(), false);
+        QCOMPARE(entry(bibles, "KJV").value("ready").toBool(), true);
+        QVERIFY(!bibles.setFallbackTranslation("BSB"));
+        QVERIFY(!bibles.setDefaultTranslation("BSB"));
+        QVERIFY2(bibles.status().contains("BSB"), qPrintable(bibles.status()));
+        QVERIFY(bibles.setFallbackTranslation("WEB"));
+        QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("WEB"));
+    }
+
+    void aBundledTranslationSkippedForTheChurchsOwnIsNamed()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation mine;
+            mine.abbrev = QStringLiteral("BSB");
+            mine.name = QStringLiteral("The church's own");
+            mine.source = QStringLiteral("pasted");
+            mine.licenseBasis = QStringLiteral("quotation_limits");
+            mine.attributionShort = QStringLiteral("BSB");
+            QVERIFY(TranslationStore(*songs.library()).save(mine).ok);
+        }
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY2(bibles.status().contains("BSB"), qPrintable(bibles.status()));
+        QCOMPARE(entry(bibles, "KJV").value("bundled").toBool(), true);
+        QCOMPARE(entry(bibles, "BSB").value("bundled").toBool(), false);
+    }
 };
 
 QTEST_MAIN(BibleLibraryTest)

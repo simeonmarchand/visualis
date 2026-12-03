@@ -2,6 +2,7 @@
 #include "scripture/biblekeys.h"
 
 #include <QDirIterator>
+#include <QLoggingCategory>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -261,6 +262,67 @@ private slots:
             QVERIFY(f.open(QIODevice::ReadOnly));
             QVERIFY2(!f.readAll().contains(kKey.toUtf8()), qPrintable(f.fileName()));
         }
+    }
+
+    // The Planning Center token already in the Keychain must still load: same service, same
+    // account, whichever constructor wrote it.
+    void thePlanningCenterEntryKeepsItsServiceAndAccount()
+    {
+        QCOMPARE(QString::fromLatin1(CredentialStore::kDefaultService),
+                 QStringLiteral("org.visualis.Visualis.planning-center"));
+        const QString service = m_prefix + "planning-center";
+        const CredentialStore generic(service, "personal-access-token", "Visualis: Planning Center");
+        QVERIFY(generic.save({"app-id", "secret"}).ok);
+        const std::optional<visualis::PcoCredentials> loaded = CredentialStore(service).load();
+        generic.remove();
+        QVERIFY(loaded);
+        QCOMPARE(loaded->appId, QStringLiteral("app-id"));
+        QCOMPARE(loaded->secret, QStringLiteral("secret"));
+    }
+
+    void theKeyNeverReachesTheLogs()
+    {
+        static std::mutex mutex;
+        static QStringList messages;
+        messages.clear();
+        const QtMessageHandler previous = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &m) {
+            std::lock_guard lock(mutex);
+            messages << m;
+        });
+        QLoggingCategory::setFilterRules(QStringLiteral("visualis.*=true"));   // debug and info too
+
+        FakeProvider works;
+        FakeProvider rejects;
+        rejects.status = 403;
+        QTcpServer closed;
+        closed.listen(QHostAddress::LocalHost);
+        const QUrl unreachable(QStringLiteral("http://127.0.0.1:%1").arg(closed.serverPort()));
+        closed.close();
+
+        auto k = keys();
+        QSignalSpy saved(k.get(), &BibleKeys::keySaved);
+        QSignalSpy tested(k.get(), &BibleKeys::keyTested);
+        k->saveKey("nlt", kKey);   // NLT: the key goes in the URL
+        QTRY_COMPARE(saved.size(), 1);
+        int tests = 0;
+        for (const QUrl &url : {works.url(), rejects.url(), unreachable}) {
+            k->setBaseUrl("nlt", url);
+            k->testKey("nlt");
+            ++tests;
+            QTRY_COMPARE(tested.size(), tests);
+        }
+        QCOMPARE(tested.at(0).value(1).toBool(), true);
+        QCOMPARE(tested.at(1).value(1).toBool(), false);
+        QCOMPARE(tested.at(2).value(1).toBool(), false);
+        k->removeKey("nlt");
+        QTRY_VERIFY(!provider(*k, "nlt").value("hasKey").toBool());
+
+        qInstallMessageHandler(previous);
+        QLoggingCategory::setFilterRules(QString());
+        std::lock_guard lock(mutex);
+        QVERIFY(!messages.isEmpty());   // it did log
+        for (const QString &m : std::as_const(messages))
+            QVERIFY2(!m.contains(kKey), qPrintable(m));
     }
 
     void theKeychainIsOnlyUsedOffTheGuiThread()

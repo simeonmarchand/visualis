@@ -19,8 +19,9 @@ class BibleLibrary : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, abbrev, name, source, bundled, enabled, licenseBasis, status}: bundled first, then
-    // by abbreviation. `source` and `status` are for the operator.
+    // {id, abbrev, name, source, bundled, enabled, ready, licenseBasis, status}: bundled first,
+    // then by abbreviation. `source` and `status` are for the operator. `ready` is false for a
+    // bundled translation this build doesn't have, and for one that's turned off.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
@@ -38,6 +39,7 @@ public:
     QString fallbackTranslation() const { return m_fallback; }
     QString status() const { return m_status; }
 
+    // As TranslationStore's, and refused for a bundled translation missing from this build.
     Q_INVOKABLE bool setDefaultTranslation(const QString &abbrev);
     Q_INVOKABLE bool setFallbackTranslation(const QString &abbrev);
 
@@ -48,6 +50,8 @@ private:
     void libraryChanged();
     void reload();
     bool apply(const visualis::TranslationStore::Result &result);
+    // Why `abbrev` can't be chosen in this build, or empty.
+    QString missingFromThisBuild(const QString &abbrev) const;
 
     QPointer<SongLibrary> m_songs;
     QString m_biblesPath;

@@ -68,6 +68,11 @@ void BibleLibrary::libraryChanged()
         } else if (const TranslationStore::Result r = TranslationStore(*library).registerBundled(translations); !r.ok) {
             m_status = r.error;
             qCWarning(lcBibles).noquote() << m_status;
+        } else if (!r.skipped.isEmpty()) {
+            m_status = QStringLiteral("The bundled %1 wasn't added: the library already has another translation "
+                                      "called that. Rename it to use the bundled one.")
+                           .arg(r.skipped.join(QStringLiteral(", ")));
+            qCWarning(lcBibles).noquote() << m_status;
         }
     }
     reload();
@@ -81,15 +86,16 @@ void BibleLibrary::reload()
     if (Library *library = m_songs ? m_songs->library() : nullptr) {
         const TranslationStore store(*library);
         for (const BibleTranslation &t : store.list()) {
+            const bool ready = t.bundled() ? m_present.contains(t.abbrev) : t.enabled;
             QString status;
             if (t.bundled())
-                status = m_present.contains(t.abbrev) ? QStringLiteral("Ready") : QStringLiteral("Missing from this build");
+                status = ready ? QStringLiteral("Ready") : QStringLiteral("Missing from this build");
             else
                 status = t.enabled ? QStringLiteral("On") : QStringLiteral("Off");
             m_translations << QVariantMap{{"id", t.id}, {"abbrev", t.abbrev}, {"name", t.name},
                                           {"source", sourceLabel(t.source)}, {"bundled", t.bundled()},
-                                          {"enabled", t.enabled}, {"licenseBasis", t.licenseBasis},
-                                          {"status", status}};
+                                          {"enabled", t.enabled}, {"ready", ready},
+                                          {"licenseBasis", t.licenseBasis}, {"status", status}};
         }
         m_default = store.defaultTranslation();
         m_fallback = store.fallbackTranslation();
@@ -104,11 +110,24 @@ bool BibleLibrary::apply(const TranslationStore::Result &result)
     return result.ok;
 }
 
+QString BibleLibrary::missingFromThisBuild(const QString &abbrev) const
+{
+    for (const QVariant &v : m_translations) {
+        const QVariantMap t = v.toMap();
+        if (t.value("bundled").toBool() && !t.value("ready").toBool()
+            && t.value("abbrev").toString().compare(abbrev, Qt::CaseInsensitive) == 0)
+            return QStringLiteral("%1 isn't in this build's bundled Bibles.").arg(t.value("abbrev").toString());
+    }
+    return {};
+}
+
 bool BibleLibrary::setDefaultTranslation(const QString &abbrev)
 {
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return apply({false, QStringLiteral("The library isn't open.")});
+    if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
+        return apply({false, missing});
     return apply(TranslationStore(*library).setDefaultTranslation(abbrev));
 }
 
@@ -117,5 +136,7 @@ bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return apply({false, QStringLiteral("The library isn't open.")});
+    if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
+        return apply({false, missing});
     return apply(TranslationStore(*library).setFallbackTranslation(abbrev));
 }
