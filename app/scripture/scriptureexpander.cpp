@@ -4,12 +4,14 @@
 #include "scripture/layouttextmeasure.h"
 #include "scripture/translationstore.h"
 
+#include <algorithm>
+
 namespace visualis {
 
 namespace {
 
-// The audience output's shape. Outputs don't report theirs yet, and every one the church
-// uses is 16:9; text sizes are fractions of the height, so only the shape matters.
+// The audience output's shape: outputs don't report theirs to the service list yet, so this
+// assumes 16:9. Text sizes are fractions of the height, so only the shape matters.
 const QSize kOutputSize(1920, 1080);
 
 // The default translation, then the fallback, each with what its slides credit.

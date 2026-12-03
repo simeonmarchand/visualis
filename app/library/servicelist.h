@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 
+class BibleLibrary;
 class MediaLibrary;
 class MediaPreflight;
 class QJSEngine;
@@ -25,6 +26,7 @@ class QTimer;
 class SongLibrary;
 namespace visualis {
 class LiveState;
+class ScriptureExpander;
 }
 
 // The operator window's services (#51, W9): the list of services, the open one's items,
@@ -32,11 +34,6 @@ class LiveState;
 // taking one of its items live makes it the service LiveState runs, so Next at an item's
 // last slide carries on into that service's next item. Every edit saves to the library at
 // once, as songs do, and updates LiveState without moving what's live.
-class BibleLibrary;
-namespace visualis {
-class ScriptureExpander;
-}
-
 class ServiceList : public QObject
 {
     Q_OBJECT
@@ -281,9 +278,9 @@ private:
     int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
-    std::unique_ptr<visualis::ScriptureExpander> m_scripture;
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
+    std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged

@@ -96,8 +96,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
 {
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
+    const bool attributionInMain = !t.region(QStringLiteral("attribution"));
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
-        if (s.regionText.contains(QStringLiteral("attribution")) && !t.region(QStringLiteral("attribution")))
+        if (attributionInMain && s.regionText.contains(QStringLiteral("attribution")))
             warnings << QStringLiteral("Its template \"%1\" has no attribution region, so the attribution shows at "
                                        "the end of the text.").arg(t.name);
         Content content;
