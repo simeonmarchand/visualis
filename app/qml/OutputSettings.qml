@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Output displays, stage template, background, and Planning Center controls.
+// Output displays, stage template, background, Planning Center, and Bibles controls.
 // Designed for the right rail and standalone test instantiation (tst_outputs).
 ColumnLayout {
     id: settings
@@ -14,6 +14,7 @@ ColumnLayout {
     // always-visible top safety banner strip so collapsing the right rail never hides them.
     property bool showInlineAlerts: true
     readonly property bool dialogOpen: backgroundPicker.visible || pcoDialog.visible || planPicker.visible
+                                        || biblesDialog.visible
 
     signal templatesRequested()
 
@@ -89,6 +90,7 @@ ColumnLayout {
     }
     PlanningCenterDialog { id: pcoDialog }
     PlanPickerDialog { id: planPicker }
+    BiblesDialog { id: biblesDialog }
 
     // Card 1: Displays & Stage Template
     SettingsCard {
@@ -401,6 +403,26 @@ ColumnLayout {
                 focusPolicy: Qt.NoFocus
                 onClicked: planPicker.open()
             }
+        }
+    }
+
+    // Card 4: Bibles (Phase 4 spec section 2)
+    SettingsCard {
+        title: "Bibles"
+        iconName: "file-text"
+        headerExtra: VBadge {
+            tone: "neutral"
+            text: BibleLibrary.defaultTranslation
+        }
+
+        VButton {
+            objectName: "biblesButton"
+            Layout.fillWidth: true
+            text: "Translations and keys…"
+            variant: "secondary"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            onClicked: biblesDialog.open()
         }
     }
 }

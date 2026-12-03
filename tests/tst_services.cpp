@@ -102,12 +102,12 @@ private slots:
     {
         QTemporaryDir dir;
         const std::vector<Migration> &all = Library::migrations();
-        QCOMPARE(all.back().version, 8);
+        QCOMPARE(all.at(7).version, 8);
         const QString song = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QString group = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QString service = QUuid::createUuid().toString(QUuid::WithoutBraces);
         {
-            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), all.end() - 1));
+            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), all.begin() + 7));
             QVERIFY2(old.library, qPrintable(old.message));
             QSqlQuery q(old.library->database());
             QVERIFY(q.exec(QStringLiteral("INSERT INTO song (id, title, created_at, updated_at) VALUES ('%1', 'Kept', '', '')").arg(song)));

@@ -258,6 +258,17 @@ const std::vector<Migration> &Library::migrations()
         {8, {"ALTER TABLE song ADD COLUMN default_background TEXT NOT NULL DEFAULT ''",
              "ALTER TABLE song_group ADD COLUMN default_background TEXT NOT NULL DEFAULT ''",
              "ALTER TABLE service ADD COLUMN default_background TEXT NOT NULL DEFAULT ''"}},
+        // The translation registry and its licensing record (Phase 4 spec section 2, #203).
+        // TranslationStore checks `source` and `license_basis` against the known values; the
+        // table only refuses an empty basis, so a new value needs no table rebuild. API keys
+        // are never stored here: they're in the Keychain.
+        {9, {"CREATE TABLE bible_translation ("
+             " id TEXT PRIMARY KEY, abbrev TEXT NOT NULL, name TEXT NOT NULL,"
+             " source TEXT NOT NULL, source_config TEXT NOT NULL DEFAULT '{}',"
+             " license_basis TEXT NOT NULL CHECK (license_basis <> ''),"
+             " attribution_short TEXT NOT NULL, attribution_full TEXT NOT NULL DEFAULT '',"
+             " enabled INTEGER NOT NULL DEFAULT 1)",
+             "CREATE UNIQUE INDEX bible_translation_abbrev ON bible_translation(abbrev COLLATE NOCASE)"}},
     };
     return all;
 }
