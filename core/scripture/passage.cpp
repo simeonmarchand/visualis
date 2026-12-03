@@ -82,9 +82,11 @@ private:
     // Where a verse too long for minSize is cut, finest last.
     enum class Cut { Sentence, Clause, Word };
 
+    // A missing verse keeps its number with verse numbers off: it's all the verse shows.
     QString number(int index) const
     {
-        return m_options.verseNumbers ? verseNumber(m_passage.verses[index]) : QString();
+        const Verse &verse = m_passage.verses[index];
+        return m_options.verseNumbers || verse.missing ? verseNumber(verse) : QString();
     }
     QString text(const QList<SlideVerse> &verses) const;
     bool fits(const QList<SlideVerse> &verses, double size) const { return m_measure.fits(text(verses), size); }
@@ -148,24 +150,24 @@ QList<PassageSlide> Splitter::split()
         if (!m_current.isEmpty() && !fits(withVerse(m_current, whole), m_options.maxSize)) {
             const bool keep = operatorBreak == SlideBreak::NotBefore && fits(withVerse(m_current, whole), m_options.minSize);
             if (!keep) {
-                // A paragraph that would start on the full slide's last line starts the next one.
+                // A paragraph that would start on the full slide's last line starts the next
+                // one, if it can share it with this verse rather than get a slide of its own.
                 std::optional<SlideVerse> moved;
-                if (m_current.size() > 1 && startsParagraph(m_current.last()))
+                if (m_current.size() > 1 && startsParagraph(m_current.last())
+                    && fits({m_current.last(), whole}, m_options.maxSize))
                     moved = m_current.takeLast();
                 flush();
-                if (moved) {
+                if (moved)
                     m_current << *moved;
-                    if (!fits(withVerse(m_current, whole), m_options.maxSize))
-                        flush();
-                }
             }
         }
 
         if (m_current.isEmpty() && !fits({whole}, m_options.minSize)) {
+            // Every part but the last fills a slide; the last can share one with what follows.
             const QStringList parts = splitVerse(i, whole.text, Cut::Sentence, true);
             for (int part = 0; part < parts.size(); ++part) {
-                m_current << SlideVerse{i, parts[part], part > 0};
                 flush();
+                m_current << SlideVerse{i, parts[part], part > 0};
             }
             continue;
         }

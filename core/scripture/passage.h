@@ -39,7 +39,9 @@ private:
 };
 
 // A slide break the operator moved in Reflow mode, keyed by the verse id it sits before.
-// Moving a break from before verse 18 to before verse 20 is {18: NotBefore, 20: Before}.
+// Moving a break later marks every verse it passed NotBefore: from before verse 18 to before
+// verse 20 is {18: NotBefore, 19: NotBefore, 20: Before}. Moving it earlier, to before verse
+// 16, is {16: Before}.
 enum class SlideBreak { Before, NotBefore };
 
 struct SplitOptions {
@@ -67,11 +69,14 @@ struct PassageSlide {
 
 // Splits a passage into slides:
 //  - Each slide gets the whole verses that fit at maxSize. When the verse that would end a
-//    full slide starts a paragraph, it starts the next slide instead.
+//    full slide starts a paragraph, it starts the next slide instead, if it fits there beside
+//    the verse after it.
 //  - A verse that doesn't fit at maxSize alone gets a slide of its own. One that doesn't fit
 //    even at minSize splits at sentence punctuation, then at ; : and , (then between words),
-//    into parts that each fit at maxSize where they can.
-//  - A missing verse shows as its number with nothing after it.
+//    into parts that each fit at maxSize where they can. Each part fills a slide, but the
+//    last can share one with the verses after it.
+//  - A missing verse shows as its number with nothing after it, even with verseNumbers off,
+//    so a slide holding only a missing verse isn't blank.
 //  - The operator's breaks win: Before always starts a slide; NotBefore keeps the verse on
 //    the slide before as long as that slide still fits at minSize.
 QList<PassageSlide> splitPassage(const Passage &passage, const TextMeasure &measure,
