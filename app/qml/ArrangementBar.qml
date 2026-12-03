@@ -24,6 +24,8 @@ Rectangle {
     signal focusRestored()
 
     readonly property bool dragging: dragState.source !== ""
+    // Where a drop would land now: a slot in the sequence, or -1 when the pointer isn't over it.
+    readonly property int dropSlot: dragState.dropSlot
     readonly property string activeArrangementName: editor.activeArrangementName
 
     visible: open
@@ -228,10 +230,9 @@ Rectangle {
         const src = dragState.source
         const gid = dragState.groupId
         const from = dragState.fromIndex
-        const slot = dragState.dropSlot
-        const canDrop = dragState.overZone && slot >= 0
+        const slot = bar.dropSlot
         cancelDrag()
-        if (!canDrop)
+        if (slot < 0)
             return
         if (src === "master") {
             editor.insertStep(gid, slot)
@@ -700,7 +701,7 @@ Rectangle {
                 Rectangle {
                     id: dropIndicator
                     objectName: "arrangementDropIndicator"
-                    visible: bar.dragging && dragState.overZone && dragState.dropSlot >= 0
+                    visible: bar.dropSlot >= 0
                     x: sequenceFlow.x + dragState.indicatorX
                     y: sequenceFlow.y + dragState.indicatorY - 1
                     width: 2
@@ -752,6 +753,7 @@ Rectangle {
 
         Text {
             id: ghostText
+            objectName: "arrangementDragGhostLabel"
             anchors.centerIn: parent
             text: dragState.label
             font: Theme.fontCaption

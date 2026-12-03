@@ -47,6 +47,41 @@ private:
         return labels;
     }
 
+    // Drags `chip` from `grab` onto the left edge of `target` in steps, like a hand, and releases.
+    // False if it picked up another chip or wouldn't drop in `slot`. On a slow CI runner a drag
+    // once pressed a Chorus chip instead of Bridge (#216), so positions are read only once the
+    // window has finished laying out.
+    [[nodiscard]] static bool dragChip(QQuickWindow *window, QQuickItem *bar, QQuickItem *chip, QPointF grab,
+                                       QQuickItem *target, const QString &label, int slot)
+    {
+        // A frame renders only after every pending polish (the chips' Flow layout) has run. The
+        // first frame may have been polished before the last change, so wait for a second.
+        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+        for (int n = 1; n <= 2; ++n) {
+            window->update();
+            if (!QTest::qWaitFor([&] { return frames.count() >= n; })) {
+                qWarning() << "no frame rendered before the drag";
+                return false;
+            }
+        }
+        const QPoint from = chip->mapToScene(grab).toPoint();
+        const QPoint to = target->mapToScene(QPointF(4, target->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        constexpr int steps = 5;
+        for (int i = 1; i <= steps; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / steps);
+        // Mouse events are delivered synchronously, so the bar's drag state is final here.
+        QQuickItem *ghost = findItem(bar, "arrangementDragGhostLabel");
+        const QString dragged = ghost && bar->property("dragging").toBool() ? ghost->property("text").toString() : QString();
+        const int dropSlot = bar->property("dropSlot").toInt();
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        if (dragged != label || dropSlot != slot) {
+            qWarning() << "dragged" << dragged << "to slot" << dropSlot << "instead of" << label << "to slot" << slot;
+            return false;
+        }
+        return QTest::qWaitFor([bar] { return !bar->property("dragging").toBool(); });
+    }
+
 private slots:
     void initTestCase() { useTestKeychainEntry(); }
     void init() { QVERIFY(initHarness()); }
@@ -300,13 +335,7 @@ private slots:
         QQuickItem *step0 = findItem(bar, "sequenceStepChip_0");
         QQuickItem *step2 = findItem(bar, "sequenceStepChip_2");
         QVERIFY(step0 && step2);
-        const QPoint dragFrom = step2->mapToScene(QPointF(10, step2->height() / 2)).toPoint();
-        const QPoint dragTo = step0->mapToScene(QPointF(4, step0->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, dragFrom);
-        QTest::mouseMove(window, dragTo);
-        QTRY_VERIFY(bar->property("dragging").toBool());
-        QTest::mouseRelease(window, Qt::LeftButton, {}, dragTo);
-        QTRY_VERIFY(!bar->property("dragging").toBool());
+        QVERIFY(dragChip(window, bar, step2, QPointF(10, step2->height() / 2), step0, QStringLiteral("Bridge"), 0));
         QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
                      (QStringList{"Bridge", "Verse 1", "Chorus", "Chorus"}));
 
@@ -314,12 +343,8 @@ private slots:
         QQuickItem *masterVerse = findItem(bar, "masterGroupChip_0");
         QQuickItem *firstStep = findItem(bar, "sequenceStepChip_0");
         QVERIFY(masterVerse && firstStep);
-        const QPoint mFrom = masterVerse->mapToScene(QPointF(masterVerse->width() / 2, masterVerse->height() / 2)).toPoint();
-        const QPoint mTo = firstStep->mapToScene(QPointF(4, firstStep->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, mFrom);
-        QTest::mouseMove(window, mTo);
-        QTRY_VERIFY(bar->property("dragging").toBool());
-        QTest::mouseRelease(window, Qt::LeftButton, {}, mTo);
+        QVERIFY(dragChip(window, bar, masterVerse, QPointF(masterVerse->width() / 2, masterVerse->height() / 2), firstStep,
+                         QStringLiteral("Verse 1"), 0));
         QTRY_COMPARE(slideLabels(m_songs->selectedSlides()),
                      (QStringList{"Verse 1", "Bridge", "Verse 1", "Chorus", "Chorus"}));
 
