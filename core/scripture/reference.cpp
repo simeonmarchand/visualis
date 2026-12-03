@@ -186,10 +186,8 @@ ParsedReference parseReference(const QString &text)
 
         VerseRange r;
         if (book->chapters == 1 && !v1 && !bareVerse) {
-            if (c2)
-                return fail(QStringLiteral("%1 has one chapter").arg(QString::fromLatin1(book->name)));
-            r = c1 == 1 && !n2 ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
-                               : VerseRange{code, 1, c1, 1, n2.value_or(c1)};        // "Jude 3", "Jude 3-5"
+            r = c1 == 1 && !c2 && !n2 ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
+                                      : VerseRange{code, 1, c1, c2.value_or(1), n2.value_or(c1)};   // "Jude 3", "Jude 3-5"
         } else if (bareVerse) {   // "John 3:16, 18-20"
             const int chapter = previous->endChapter;
             r = {code, chapter, c1, c2.value_or(chapter), n2.value_or(c1)};
@@ -200,6 +198,8 @@ ParsedReference parseReference(const QString &text)
         } else {                  // "John 3:16", "3:16-18", "3:16-4:2"
             r = {code, c1, v1, c2.value_or(c1), n2 ? n2 : v1};
         }
+        if (book->chapters == 1 && (r.startChapter != 1 || r.endChapter != 1))
+            return fail(QStringLiteral("%1 has one chapter").arg(QString::fromLatin1(book->name)));
         if (std::pair(r.endChapter, r.endVerse.value_or(INT_MAX)) < std::pair(r.startChapter, r.startVerse.value_or(0)))
             return fail(QStringLiteral("'%1' ends before it starts").arg(part));
         ranges << r;

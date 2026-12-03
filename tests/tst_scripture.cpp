@@ -216,6 +216,8 @@ private slots:
         QTest::newRow("trailing comma") << "John 3:16," << "empty part in 'John 3:16,'";
         QTest::newRow("number as a word") << "John three" << "can't read 'John three'";
         QTest::newRow("second chapter of a one-chapter book") << "Jude 1-2:3" << "Jude has one chapter";
+        QTest::newRow("one-chapter book, chapter 2") << "Jude 2:3" << "Jude has one chapter";
+        QTest::newRow("one-chapter book, range into chapter 2") << "Jude 1:3-2:1" << "Jude has one chapter";
         QTest::newRow("empty") << "" << "empty part in ''";
         QTest::newRow("overlong number") << "John 3:16-99999999999" << "can't read 'John 3:16-99999999999'";
     }
