@@ -93,6 +93,7 @@ qt_add_qml_module(visualis_ui
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
+        scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
