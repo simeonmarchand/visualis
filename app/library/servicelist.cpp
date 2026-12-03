@@ -6,6 +6,8 @@
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "pco/songlink.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/scriptureexpander.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "song/songmatch.h"
@@ -135,8 +137,22 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 {
     // MediaLibrary first, so it follows a library change before the service reopens.
     auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-    return new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                           qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
+    auto *list = new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                                 qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
+    list->followBibles(qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    return list;
+}
+
+void ServiceList::followBibles(BibleLibrary *bibles)
+{
+    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
+    const auto expandAgain = [this] {
+        if (m_open || (m_live && !m_live->serviceId().isNull()))
+            refresh(true);
+    };
+    if (bibles)
+        connect(bibles, &BibleLibrary::changed, this, expandAgain);
+    expandAgain();
 }
 
 // No service is open any more: stop checking its media and drop what was found.
@@ -919,6 +935,15 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
     QList<LiveItem> built;
     const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
     for (const ServiceItem &item : std::as_const(service.items)) {
+        if (item.kind == ServiceItem::Kind::Scripture) {
+            // Expanded here, so the song is what the journal saves and recovery renders again.
+            ScriptureExpansion scripture;
+            if (m_scripture)
+                scripture = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
+            built << liveItem(item, scripture.song, templates);
+            built.last().warnings = scripture.warnings + built.last().warnings;
+            continue;
+        }
         const bool isSong = item.kind == ServiceItem::Kind::Song;
         built << liveItem(item, isSong && m_songs ? m_songs->loadSong(item.ref) : std::nullopt, templates);
     }

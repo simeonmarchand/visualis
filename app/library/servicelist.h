@@ -32,6 +32,11 @@ class LiveState;
 // taking one of its items live makes it the service LiveState runs, so Next at an item's
 // last slide carries on into that service's next item. Every edit saves to the library at
 // once, as songs do, and updates LiveState without moving what's live.
+class BibleLibrary;
+namespace visualis {
+class ScriptureExpander;
+}
+
 class ServiceList : public QObject
 {
     Q_OBJECT
@@ -84,6 +89,9 @@ public:
     ServiceList(SongLibrary *songs, visualis::LiveState *live, MediaLibrary *media = nullptr, QObject *parent = nullptr);
     ~ServiceList() override;
     static ServiceList *create(QQmlEngine *qml, QJSEngine *);
+    // Where scripture items get their passages and translations (#205); until it's set, they
+    // have no slides. A change to the church's translations shows on the next slide.
+    void followBibles(BibleLibrary *bibles);
 
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
@@ -273,6 +281,7 @@ private:
     int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
+    std::unique_ptr<visualis::ScriptureExpander> m_scripture;
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
     std::optional<visualis::Service> m_open;

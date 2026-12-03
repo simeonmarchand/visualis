@@ -1,4 +1,7 @@
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "service/servicestore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
 #include "scripture/translationstore.h"
@@ -57,7 +60,101 @@ class BibleLibraryTest : public QObject
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
 
+    // Saves a service holding one scripture item for `reference` and opens it in `services`.
+    static void openReading(SongLibrary &songs, ServiceList &services, const QString &reference)
+    {
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = QStringLiteral("Scripture Reading: %1").arg(reference);
+        item.body = reference;
+        Service service;
+        service.title = QStringLiteral("Sunday");
+        service.date = QDate(2026, 12, 6);
+        service.items = {item};
+        QVERIFY(ServiceStore(*songs.library()).save(service).ok);
+        QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+    }
+
+    static QString itemWarnings(const ServiceList &services)
+    {
+        return services.items().value(0).toMap().value("warnings").toString();
+    }
+
 private slots:
+    // #205: a scripture item in a service shows its passage in the church's default
+    // translation, split into slides, each with its reference and attribution.
+    void aReadingInAServiceShowsItsPassage()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        openReading(songs, services, QStringLiteral("Acts 8:36-38"));
+
+        QVERIFY2(itemWarnings(services).isEmpty(), qPrintable(itemWarnings(services)));
+        QCOMPARE(services.items().value(0).toMap().value("hasSlides").toBool(), true);
+        const QVariantList slides = services.slidesFor(0);
+        QCOMPARE(slides.size(), 1);   // three short verses fit on one
+        const QVariantMap slide = slides[0].toMap();
+        QCOMPARE(slide.value("groupLabel").toString(), QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(slide.value("text").toString(), QStringLiteral("36 A verse. 37 38 Then words of red said he."));
+        const Content content = slide.value("content").value<Content>();
+        QCOMPARE(content.regions.value("reference").text, QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(content.regions.value("attribution").text, QStringLiteral("KJV"));
+        QVERIFY(content.regions.value("main").text.contains("<i>of</i>"));   // KJV italics
+
+        // Going live shows it; the song it made is what the journal keeps.
+        QVERIFY(services.goLive(0));
+        QCOMPARE(live.content(), content);
+        QCOMPARE(live.song().groups.value(0).regionText.value("reference"), QStringLiteral("Acts 8:36–38"));
+
+        // Another default translation shows on the next look.
+        QVERIFY(bibles.setDefaultTranslation("BSB"));
+        QCOMPARE(services.slidesFor(0).value(0).toMap().value("content").value<Content>().regions.value("attribution").text,
+                 QStringLiteral("BSB"));
+    }
+
+    // A default translation the bundle hasn't got falls back to the fallback, and says so.
+    void aDefaultThatCantShowFallsBack()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        BibleTranslation pasted;
+        pasted.abbrev = QStringLiteral("NIV");
+        pasted.name = QStringLiteral("Pasted");
+        pasted.source = QStringLiteral("pasted");
+        pasted.licenseBasis = QStringLiteral("quotation_limits");
+        pasted.attributionShort = QStringLiteral("NIV");
+        QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
+        QVERIFY(TranslationStore(*songs.library()).setDefaultTranslation("NIV").ok);
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+
+        const Content content = services.slidesFor(0).value(0).toMap().value("content").value<Content>();
+        QCOMPARE(content.regions.value("attribution").text, QStringLiteral("BSB"));
+        QVERIFY2(itemWarnings(services).contains("BSB"), qPrintable(itemWarnings(services)));
+    }
+
+    // Without the bundled Bibles a reading has no slides and says why; the service still opens.
+    void withoutTheBiblesAReadingSaysWhy()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, m_dir.filePath("nowhere/bibles.sqlite"));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(services.slidesFor(0).isEmpty());
+        QVERIFY2(itemWarnings(services).contains("missing"), qPrintable(itemWarnings(services)));
+    }
+
     void openingALibraryRegistersTheBundledTranslations()
     {
         SongLibrary songs;

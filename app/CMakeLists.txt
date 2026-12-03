@@ -96,6 +96,7 @@ qt_add_qml_module(visualis_ui
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
+        scripture/scriptureexpander.h scripture/scriptureexpander.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
         library/globalsearch.h
