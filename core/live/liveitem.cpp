@@ -140,7 +140,7 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
         return {*found, {}};
     return {builtIn, found == templates.cend()
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
-                         : QStringLiteral("Its template \"%1\" has no lyrics region, so it shows with the built-in \"%2\" template.")
+                         : QStringLiteral("Its template \"%1\" has no main text region, so it shows with the built-in \"%2\" template.")
                                .arg(found->name, builtIn.name)};
 }
 

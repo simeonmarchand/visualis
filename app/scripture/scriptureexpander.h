@@ -28,6 +28,8 @@ public:
 
     // `library` gives the church's translations; without one, KJV then BSB.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates);
+    // Drops the expansions kept, for another library.
+    void forget() { m_made.clear(); }
 
 private:
     QString m_biblesPath;

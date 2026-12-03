@@ -168,6 +168,16 @@ private slots:
         QCOMPARE(live.templateId(), builtInScriptureTemplateId());
         QCOMPARE(live.slides[0].content->regions["attribution"].text, QStringLiteral("KJV"));
         QCOMPARE(chooseTemplate(templateSet({}), {}, TemplateKind::Scripture).tmpl.id, builtInScriptureTemplateId());
+
+        // One with no main region says so in words that fit a reading.
+        Template empty = builtInScriptureTemplate();
+        empty.id = QUuid::createUuid();
+        empty.name = "Empty";
+        empty.regions.removeFirst();
+        const TemplateChoice choice = chooseTemplate(templateSet({empty}), empty.id, TemplateKind::Scripture);
+        QCOMPARE(choice.tmpl.id, builtInScriptureTemplateId());
+        QVERIFY2(!choice.problem.contains("lyrics") && choice.problem.contains("main text region"),
+                 qPrintable(choice.problem));
     }
 
     // A lyric's text is plain.

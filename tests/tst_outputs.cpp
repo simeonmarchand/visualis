@@ -342,6 +342,29 @@ private slots:
         QTRY_COMPARE(hiddenLyrics(w)->opacity(), 0.0);
     }
 
+    // AudienceLyrics skips rebuilding regions whose style hasn't changed by comparing styles
+    // with ==, so QML must compare them by value.
+    void qmlComparesRegionStylesByValue()
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\nimport Visualis.Ui\nQtObject {\n"
+                          "    property regionStyle a\n    property regionStyle b\n"
+                          "    function same(): bool { return a == b }\n}",
+                          QUrl());
+        std::unique_ptr<QObject> o(component.create());
+        QVERIFY2(o, qPrintable(component.errorString()));
+        RegionStyle style = builtInScriptureTemplate().region("reference")->style;
+        o->setProperty("a", QVariant::fromValue(style));
+        o->setProperty("b", QVariant::fromValue(style));
+        bool same = false;
+        QVERIFY(QMetaObject::invokeMethod(o.get(), "same", Q_RETURN_ARG(bool, same)));
+        QVERIFY(same);
+        style.color = "#ffcc00";
+        o->setProperty("b", QVariant::fromValue(style));
+        QVERIFY(QMetaObject::invokeMethod(o.get(), "same", Q_RETURN_ARG(bool, same)));
+        QVERIFY(!same);
+    }
+
     // #205 review: in a fade between two readings' slides, each layer keeps its own reference,
     // so the old one fades out with its passage rather than take the new one's.
     void eachFadingLayerKeepsItsOwnRegions()

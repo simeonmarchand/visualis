@@ -191,6 +191,8 @@ void ServiceList::libraryChanged()
         m_live->clearService();
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_store = library ? std::make_unique<ServiceStore>(*library) : nullptr;
+    if (m_scripture)
+        m_scripture->forget();   // another library's templates may share ids and revisions
     emit servicesChanged();
     // Back to the service the operator had open last time.
     if (!library || !openService(library->setting(kLastServiceSetting))) {
@@ -912,6 +914,10 @@ std::optional<LiveItem> ServiceList::keptLive(bool render) const
     const LiveItem &live = m_live->item();
     if (!render)
         return live;
+    // A reading renders again from the song it went live with: expanded again, it could be in
+    // another translation or split another way, putting other verses under the reader.
+    if (live.source->kind == ServiceItem::Kind::Scripture)
+        return liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}));
     Service one;   // the item as it was when it went live, with its song and template as now
     one.items = {*live.source};
     return buildLiveItems(one).value(0);
@@ -1045,6 +1051,9 @@ void ServiceList::followLive()
     if (!m_keptLive.isNull() && item != m_keptLive) {
         m_keptLive = QUuid();
         refresh(false);   // the stored copy shows now, so it's what goes live next
+        // refresh() syncs only the open service; Previous mustn't bring the kept copy back.
+        if (!m_open || m_live->serviceId() != m_open->id)
+            syncLiveService(std::nullopt, false);
     }
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);

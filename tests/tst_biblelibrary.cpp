@@ -129,12 +129,43 @@ private slots:
         QVERIFY(!bibles.setDefaultTranslation("NIV"));   // refused: nothing on screen moves either
         QCOMPARE(live.item(), shown);
 
+        // Round 2: saving an unrelated song renders what's live again, but the reading keeps
+        // its translation and split; only the template's look would change.
         Song song;
         song.title = QStringLiteral("Joy to the World");
         song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(songs.saveSong(song).ok);
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+        QCOMPARE(live.item().song, shown.song);
+
         live.show(liveSong(song, {}, templateSet({})), 0);
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
         QVERIFY(services.goLive(0));
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+    }
+
+    // Round 2: a reading kept through a Bibles change in a service that isn't open any more
+    // is let go too once the service moves on, so going back to it shows the new translation.
+    void aKeptReadingInAServiceNotOpenIsLetGo()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        const QString running = services.openId();
+        QVERIFY(services.addText(running, QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(services.goLive(0));
+        QVERIFY(bibles.setDefaultTranslation("BSB"));
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+
+        QVERIFY(services.createService(QStringLiteral("Next week")));   // the running one isn't open now
+        QVERIFY(services.openId() != running);
+        QVERIFY(live.next());   // on to "Welcome"
+        QCOMPARE(live.currentText(), QStringLiteral("Good morning"));
+        QVERIFY(live.previous());   // back to the reading
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
     }
 
