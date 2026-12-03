@@ -10,6 +10,32 @@ App
 - ProPresenter 7 file field numbers (core/import/propresenter.cpp), from
   github.com/greyshirtguy/ProPresenter7-Proto, MIT License, Copyright (c) 2023 greyshirtguy.
 
+Bible texts (bibles.sqlite)
+---------------------------
+The app bundle's bibles.sqlite holds four translations, built from the USFX files eBible.org
+publishes (https://ebible.org) by scripts/fetch-bibles.sh and tools/bible-build. It is a separate
+work shipped alongside Visualis, not part of the GPLv3 program. The build keeps the 66-book canon
+and the verse text, and leaves out footnotes, cross-references and section headings. The words of
+each verse are unchanged.
+
+- King James Version (KJV), eBible.org "eng-kjv2006" (1769 text). Public domain outside the
+  United Kingdom. In the UK the KJV is under Crown letters patent: printing it there, or
+  importing printed copies, needs permission from the Queen's/King's Printers (Cambridge
+  University Press, Oxford University Press and Collins). See
+  https://www.cambridge.org/about-us/who-we-are/queens-printers-patent
+- Berean Standard Bible (BSB), eBible.org "engbsb". Dedicated to the public domain by BSB
+  Publishing on 30 April 2023 (https://berean.bible/terms.htm). Attribution is appreciated but not
+  required.
+- World English Bible (WEB), eBible.org "eng-web". Public domain. "World English Bible" is a
+  trademark of eBible.org; the text here is unchanged, so it keeps the name.
+- Literal Standard Version (LSV), eBible.org "englsv". Literal Standard Version (LSV),
+  © 2020 Covenant Press and the Covenant Christian Coalition. Licensed under the Creative Commons
+  Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0),
+  https://creativecommons.org/licenses/by-sa/4.0/. Source: https://www.lsvbible.com and
+  https://ebible.org/find/details.php?id=englsv. Changes: converted from USFX to SQLite, with
+  footnotes and headings left out; the verse text is unchanged. The converted LSV text is under
+  CC BY-SA 4.0 too.
+
 Spikes (Phase 0)
 ----------------
 - Qt 6 (Qt Quick, Qt Multimedia), LGPLv3. https://www.qt.io/licensing

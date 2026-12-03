@@ -1,0 +1,280 @@
+#include "scripture/bundledsource.h"
+
+#include "scripture/books.h"
+
+#include <QAtomicInteger>
+#include <QFileInfo>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QVariant>
+
+#include <limits>
+
+namespace visualis {
+
+namespace {
+
+// The spike's schema (spikes/scripture/import_usfx.py), with the attribution split the way the
+// translation registry stores it (spec section 2).
+const char *const kSchema[] = {
+    R"(CREATE TABLE IF NOT EXISTS translation (
+        id INTEGER PRIMARY KEY,
+        abbrev TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        license_basis TEXT NOT NULL CHECK (license_basis <> ''),
+        attribution_short TEXT NOT NULL,
+        attribution_full TEXT NOT NULL,
+        source TEXT NOT NULL
+    ))",
+    R"(CREATE TABLE IF NOT EXISTS book (
+        translation_id INTEGER NOT NULL REFERENCES translation(id),
+        code TEXT NOT NULL,
+        ord INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (translation_id, code)
+    ))",
+    R"(CREATE TABLE IF NOT EXISTS verse (
+        translation_id INTEGER NOT NULL REFERENCES translation(id),
+        book TEXT NOT NULL,
+        chapter INTEGER NOT NULL,
+        verse INTEGER NOT NULL,
+        verse_end INTEGER NOT NULL,
+        paragraph INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        markup TEXT NOT NULL,
+        PRIMARY KEY (translation_id, book, chapter, verse)
+    ) WITHOUT ROWID)",
+};
+
+QString bookName(const QString &code)
+{
+    const ScriptureBook *book = scriptureBookByCode(code);
+    return book ? QString::fromUtf8(book->name) : code;
+}
+
+QString plural(int n, const char *word)
+{
+    return QStringLiteral("%1 %2%3").arg(n).arg(QLatin1String(word)).arg(n == 1 ? "" : "s");
+}
+
+// A null QString binds as SQL NULL; the columns hold empty text instead.
+QString notNull(const QString &s)
+{
+    return s.isNull() ? QStringLiteral("") : s;
+}
+
+QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport &imported)
+{
+    QSqlQuery q(db);
+    for (const char *statement : kSchema)
+        if (!q.exec(QString::fromLatin1(statement)))
+            return q.lastError().text();
+
+    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"));
+    q.addBindValue(t.abbrev);
+    if (!q.exec())
+        return q.lastError().text();
+    if (q.next()) {
+        const QVariant old = q.value(0);
+        for (const char *table : {"verse", "book"}) {
+            q.prepare(QStringLiteral("DELETE FROM %1 WHERE translation_id = ?").arg(QLatin1String(table)));
+            q.addBindValue(old);
+            if (!q.exec())
+                return q.lastError().text();
+        }
+        q.prepare(QStringLiteral("DELETE FROM translation WHERE id = ?"));
+        q.addBindValue(old);
+        if (!q.exec())
+            return q.lastError().text();
+    }
+
+    q.prepare(QStringLiteral("INSERT INTO translation (abbrev, name, license_basis, attribution_short, "
+                             "attribution_full, source) VALUES (?, ?, ?, ?, ?, ?)"));
+    for (const QString &value : {t.abbrev, t.name, t.licenseBasis, t.attributionShort, t.attributionFull, t.source})
+        q.addBindValue(notNull(value));
+    if (!q.exec())
+        return q.lastError().text();
+    const QVariant id = q.lastInsertId();
+
+    QStringList books;
+    for (const UsfxVerse &v : imported.verses)
+        if (!books.contains(v.book))
+            books << v.book;
+    q.prepare(QStringLiteral("INSERT INTO book (translation_id, code, ord, name) VALUES (?, ?, ?, ?)"));
+    for (qsizetype i = 0; i < books.size(); ++i) {
+        q.addBindValue(id);
+        q.addBindValue(books[i]);
+        q.addBindValue(int(i + 1));
+        q.addBindValue(bookName(books[i]));
+        if (!q.exec())
+            return q.lastError().text();
+    }
+
+    q.prepare(QStringLiteral("INSERT INTO verse (translation_id, book, chapter, verse, verse_end, paragraph, text, "
+                             "markup) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
+    for (const UsfxVerse &v : imported.verses) {
+        q.addBindValue(id);
+        q.addBindValue(v.book);
+        q.addBindValue(v.chapter);
+        q.addBindValue(v.verse);
+        q.addBindValue(v.verseEnd);
+        q.addBindValue(v.paragraph ? 1 : 0);
+        q.addBindValue(notNull(v.text));
+        q.addBindValue(notNull(v.markup));
+        if (!q.exec())
+            return QStringLiteral("%1 %2:%3: %4").arg(v.book).arg(v.chapter).arg(v.verse).arg(q.lastError().text());
+    }
+    return {};
+}
+
+} // namespace
+
+QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported)
+{
+    if (translation.licenseBasis.isEmpty())   // plan 7.1: no text without a recorded basis
+        return QStringLiteral("%1 has no license basis; it can't be bundled.").arg(translation.abbrev);
+    if (!imported.ok())
+        return imported.error;
+    if (!db.transaction())
+        return db.lastError().text();
+    const QString error = writeAll(db, translation, imported);
+    if (!error.isEmpty()) {
+        db.rollback();
+        return error;
+    }
+    if (!db.commit())
+        return db.lastError().text();
+    return {};
+}
+
+BundledSource::BundledSource(const QString &path)
+{
+    static QAtomicInteger<int> next = 0;
+    m_connectionName = QStringLiteral("visualis-bibles-%1").arg(next.fetchAndAddRelaxed(1));
+    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
+    if (!QFileInfo(path).isFile()) {
+        m_openError = QStringLiteral("The bundled Bibles are missing (%1).").arg(path);
+        return;
+    }
+    db.setDatabaseName(path);
+    db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+    if (!db.open()) {
+        m_openError = QStringLiteral("Can't open the bundled Bibles (%1): %2").arg(path, db.lastError().text());
+        return;
+    }
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT id, abbrev FROM translation LIMIT 0"))
+        || !q.exec(QStringLiteral("SELECT verse_end, markup FROM verse LIMIT 0")))
+        m_openError = QStringLiteral("%1 isn't a bundled Bibles database: %2").arg(path, q.lastError().text());
+}
+
+BundledSource::~BundledSource()
+{
+    database().close();
+    QSqlDatabase::removeDatabase(m_connectionName);
+}
+
+QSqlDatabase BundledSource::database() const
+{
+    return QSqlDatabase::database(m_connectionName, false);
+}
+
+QList<BundledTranslation> BundledSource::translations() const
+{
+    if (!m_openError.isEmpty())
+        return {};
+    QSqlQuery q(database());
+    q.exec(QStringLiteral("SELECT abbrev, name, license_basis, attribution_short, attribution_full, source "
+                          "FROM translation ORDER BY id"));
+    QList<BundledTranslation> out;
+    while (q.next())
+        out << BundledTranslation{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
+                                  q.value(3).toString(), q.value(4).toString(), q.value(5).toString()};
+    return out;
+}
+
+PassageResult BundledSource::verses(const QString &translation, const QList<VerseRange> &ranges)
+{
+    PassageResult result;
+    result.passage.translation = translation;
+    result.passage.ranges = ranges;
+    const auto failed = [&result](const QString &error) {
+        result.passage.verses.clear();
+        result.error = error;
+        return result;
+    };
+    if (!m_openError.isEmpty())
+        return failed(m_openError);
+
+    QSqlQuery q(database());
+    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"));
+    q.addBindValue(translation);
+    if (!q.exec() || !q.next())
+        return failed(QStringLiteral("There's no bundled translation '%1'.").arg(translation));
+    const QVariant id = q.value(0);
+
+    // The largest value in a chapter or book, or 0 when it has no verses.
+    const auto largest = [&](const char *sql, const QString &book, std::optional<int> chapter) {
+        QSqlQuery m(database());
+        m.prepare(QString::fromLatin1(sql));
+        m.addBindValue(id);
+        m.addBindValue(book);
+        if (chapter)
+            m.addBindValue(*chapter);
+        return m.exec() && m.next() ? m.value(0).toInt() : 0;
+    };
+
+    for (const VerseRange &r : ranges) {
+        const QString name = bookName(r.book);
+        const int lastChapter = largest("SELECT max(chapter) FROM verse WHERE translation_id = ? AND book = ?", r.book, {});
+        if (lastChapter == 0)
+            return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, name));
+        for (int c : {r.startChapter, r.endChapter})
+            if (c < 1 || c > lastChapter)
+                return failed(QStringLiteral("%1 has %2 in %3, not %4.")
+                                  .arg(name, plural(lastChapter, "chapter"), translation).arg(c));
+        for (const auto &[c, v] : {std::pair{r.startChapter, r.startVerse}, std::pair{r.endChapter, r.endVerse}}) {
+            const int lastVerse = largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? "
+                                          "AND chapter = ? AND verse > 0", r.book, c);
+            const QString where = formatReference({VerseRange{r.book, c, {}, c, {}}});
+            if (lastVerse == 0)
+                return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, where));
+            if (v && (*v < 1 || *v > lastVerse))
+                return failed(QStringLiteral("%1 has %2 in %3, not %4.")
+                                  .arg(where, plural(lastVerse, "verse"), translation).arg(*v));
+        }
+
+        // A merged verse comes when any verse in it is in range; a psalm title (verse 0) when
+        // verse 1 of its chapter is.
+        const int startVerse = r.startVerse.value_or(1) == 1 ? 0 : *r.startVerse;
+        const int endVerse = r.endVerse.value_or(std::numeric_limits<int>::max());
+        q.prepare(QStringLiteral(
+            "SELECT book, chapter, verse, verse_end, paragraph, text, markup FROM verse "
+            "WHERE translation_id = ? AND book = ? "
+            "AND (chapter > ? OR (chapter = ? AND verse_end >= ?)) "
+            "AND (chapter < ? OR (chapter = ? AND verse <= ?)) "
+            "ORDER BY chapter, verse"));
+        for (const QVariant &value : {id, QVariant(r.book), QVariant(r.startChapter), QVariant(r.startChapter),
+                                      QVariant(startVerse), QVariant(r.endChapter), QVariant(r.endChapter),
+                                      QVariant(endVerse)})
+            q.addBindValue(value);
+        if (!q.exec())
+            return failed(QStringLiteral("Couldn't read %1 from the bundled Bibles: %2")
+                              .arg(formatReference({r}), q.lastError().text()));
+        while (q.next()) {
+            Verse v;
+            v.book = q.value(0).toString();
+            v.chapter = q.value(1).toInt();
+            v.verse = q.value(2).toInt();
+            v.verseEnd = q.value(3).toInt();
+            v.paragraph = q.value(4).toBool();
+            v.text = q.value(5).toString();
+            v.markup = q.value(6).toString();
+            v.missing = v.verse > 0 && v.text.isEmpty();
+            result.passage.verses << v;
+        }
+    }
+    return result;
+}
+
+} // namespace visualis
