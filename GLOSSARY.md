@@ -6,6 +6,10 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Content layer**: a slide's text layer: the template's regions with the item's and the slide's overrides applied, and the transition it changes with. `Content` in `core/live/liveitem.h`.
 
+**Region text**: a group's text for the template's regions other than its slides' own, as Qt StyledText: a scripture slide's reference and attribution, and its passage with markup. `Group::regionText` in `core/song/song.h`.
+
+**Expansion**: turning a scripture item into a Song before `liveItem` runs: the passage looked up, split into slides, one group per slide. The journal keeps that Song, so recovery needs no lookup. `expandScripture` in `core/scripture/expansion.h`.
+
 **Override**: a stored partial set of template properties, on a service item or a slide. An overridden property sticks and everything else follows the template. Written only through `core/template/overrides.h`, which documents the format.
 
 **Media snapshot**: the library's assets and media folder as a value, safe to read on any thread. `MediaSnapshot` in `core/media/mediaresolve.h`.
