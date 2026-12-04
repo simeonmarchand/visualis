@@ -803,7 +803,7 @@ private slots:
             if (i % 2 == 0) {
                 Song song = sample();
                 song.title = QStringLiteral("Song %1").arg(i);
-                for (int g = 0; g < 8; ++g)   // a long hymn: ten groups in all
+                for (int g = 0; g < 8; ++g)   // a long hymn: eleven groups in all
                     song.groups << Group{QUuid::createUuid(), QStringLiteral("Verse %1").arg(g + 2), {}, {"Joy to the world", "The Lord is come"}};
                 QVERIFY(songs->saveSong(song).ok);
                 item.kind = ServiceItem::Kind::Song;
