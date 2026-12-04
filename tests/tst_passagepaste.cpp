@@ -1,7 +1,10 @@
 #include "scripture/passagepaste.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QtTest>
+
+#include <limits>
 
 using namespace visualis;
 
@@ -303,12 +306,13 @@ private slots:
         QVERIFY(!p.mismatches.isEmpty());
     }
 
-    // The dialog parses as the operator types, so a huge paste is cut short, with a warning.
+    // The dialog parses as the operator types, so a huge paste is cut short. Cut in the notes
+    // after the passage, that's a warning; aPasteCutInsideThePassageIsAMismatch has the rest.
     void aHugePasteIsReadOnlyInPart()
     {
-        QString text = QStringLiteral("16 ") + john316 + QStringLiteral(" 17 ") + john317;
-        for (int i = 0; i < 40000; ++i)
-            text += QStringLiteral(" and 2 x 3");
+        QString text = QStringLiteral("16 ") + john316 + QStringLiteral(" 17 ") + john317 + QStringLiteral("\n\nFootnotes");
+        for (int i = 0; i < 10000; ++i)
+            text += QStringLiteral("\n3:16 Or only, 2 x 3");
         const PastedPassage p = parsePastedPassage(text, ref("John 3:16-17"));
         QVERIFY(p.ok());
         QVERIFY(warned(p, {"Only the first", "characters were read"}));
@@ -356,6 +360,162 @@ private slots:
         QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
         QCOMPARE(numbers(p), (QStringList{"PSA 23:1", "JHN 3:16"}));
         QCOMPARE(textOf(p, 3, 16), john316);
+    }
+
+    // #232 review 1: a poetry line ending in a cross-reference letter, "(C)" or "(AB)", is
+    // scripture, not a copyright or credit line.
+    void poetryLinesEndingInCrossReferencesAreKept()
+    {
+        const PastedPassage p = parsePastedPassage(fixture("biblegateway-crossrefs-kjv-psalm23.txt"), ref("Psalm 23:1-3"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(textOf(p, 23, 1), QStringLiteral("The Lord is my shepherd; I shall not want."));
+        QCOMPARE(textOf(p, 23, 2),
+                 QStringLiteral("He maketh me to lie down in green pastures: he leadeth me beside the still waters."));
+        QVERIFY(warned(p, {"(AB)", "Psalm 23:1"}));
+        QVERIFY(warned(p, {"(C)", "Psalm 23:2"}));
+        QVERIFY(warned(p, {"credit", "King James Version (KJV)"}));
+        QVERIFY(warned(p, {"credit", "Public Domain"}));
+    }
+
+    void copyrightLinesStillGo_data()
+    {
+        QTest::addColumn<QString>("line");
+        QTest::newRow("symbol") << QStringLiteral("Scripture quotations © 2011 by a publisher.");
+        QTest::newRow("(c) and a year") << QStringLiteral("Text (c) 1995 a publisher");
+        QTest::newRow("word") << QStringLiteral("Copyright 1982 by a publisher. Used by permission.");
+        QTest::newRow("rights") << QStringLiteral("All rights reserved.");
+    }
+    void copyrightLinesStillGo()
+    {
+        QFETCH(QString, line);
+        const PastedPassage p = parsePastedPassage(QStringLiteral("16 ") + john316 + '\n' + line, ref("John 3:16"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(textOf(p, 3, 16), john316);
+        QVERIFY(warned(p, {"credit"}));
+    }
+
+    // #232 review 2: a whole chapter ends where the Bible says, not where the paste stops.
+    void aWholeChapterCutShortIsAMismatch()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 23}, 6}};
+        const QString verses1to4 = QStringLiteral(
+            "1 The LORD is my shepherd; I shall not want.\n2 He maketh me to lie down in green pastures.\n"
+            "3 He restoreth my soul.\n4 Yea, though I walk through the valley of the shadow of death.");
+        const PastedPassage p = parsePastedPassage(verses1to4, ref("Psalm 23"), lengths);
+        QVERIFY(!p.ok());
+        QCOMPARE(p.mismatches, QStringList{"Psalm 23:5–6 isn't in the pasted text."});
+    }
+
+    // Without a Bible to count them, the end can't be checked, and the operator is told.
+    void aWholeChapterWithoutItsLengthIsAWarning()
+    {
+        const PastedPassage p = parsePastedPassage(QStringLiteral("1 The LORD is my shepherd; I shall not want."),
+                                                   ref("Psalm 23"));
+        QVERIFY(warned(p, {"Psalm 23", "end"}));
+    }
+
+    // "Romans 8" pasted from verse 8: the 8 is verse 8, since no 2 follows it.
+    void theChapterNumberIsVerseOneOnlyBeforeATwo()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("ROM"), 8}, 39}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("8 So then they that are in the flesh cannot please God. 9 But ye are not in the flesh, but in "
+                           "the Spirit."),
+            ref("Romans 8"), lengths);
+        QVERIFY(!p.ok());
+        QCOMPARE(numbers(p), (QStringList{"ROM 8:8", "ROM 8:9"}));
+        QCOMPARE(p.mismatches, QStringList{"Romans 8:1–7, 10–39 isn't in the pasted text."});
+    }
+
+    // #232 review 3: an ordinal, or a number after a comma, doesn't move a verse boundary.
+    void ordinalsAndNumbersAfterCommasStayText()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 And on the 2nd day he rose. 2 And he fed them, 3 loaves for all. 3 And they ate, "
+                           "4 men at a table. 4 And they went."),
+            ref("Mark 6:1-4"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(textOf(p, 6, 1), QStringLiteral("And on the 2nd day he rose."));
+        QCOMPARE(textOf(p, 6, 2), QStringLiteral("And he fed them, 3 loaves for all."));
+        QCOMPARE(textOf(p, 6, 3), QStringLiteral("And they ate, 4 men at a table."));
+    }
+
+    void aVerseNumberThatComesTwiceIsAMismatch()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("16 ") + john316 + QStringLiteral("\n17 ") + john317 + QStringLiteral("\n17 ") + john317,
+            ref("John 3:16-17"));
+        QVERIFY(!p.ok());
+        QCOMPARE(p.mismatches, QStringList{"John 3:17 comes twice in the pasted text."});
+    }
+
+    // #232 review 4: long lines are never tried as references or credit lines, which could
+    // take quadratic time. The best of several runs, so a loaded runner doesn't fail it.
+    void aLongLineIsQuick()
+    {
+        QString line;
+        while (line.size() < 99'000)
+            line += QStringLiteral("Word ");
+        const QString text = QStringLiteral("16 ") + john316 + '\n' + line;
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer timer;
+            timer.start();
+            parsePastedPassage(text, ref("John 3:16"));
+            best = std::min(best, timer.elapsed());
+        }
+        QVERIFY2(best < 500, qPrintable(QString::number(best)));
+    }
+
+    // #232 review 5: Bible Gateway puts a notes section under each passage of several; the
+    // next passage's reference line ends it.
+    void aNotesSectionEndsAtTheNextPassage()
+    {
+        const QString text = QStringLiteral(
+            "Psalm 23:1\nKing James Version\n23 The LORD is my shepherd; I shall not want.(A)\n\nCross references\n\n"
+            "Psalm 23:1 : Isaiah 40:11\n\nJohn 3:16\nKing James Version\n16 ") + john316
+            + QStringLiteral("\n\nFootnotes\n\n3:16 Or only\n\nKing James Version (KJV)\nPublic Domain");
+        const PastedPassage p = parsePastedPassage(text, ref("Ps 23:1; John 3:16"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p), (QStringList{"PSA 23:1", "JHN 3:16"}));
+        QCOMPARE(textOf(p, 3, 16), john316);
+        QVERIFY(warned(p, {"3:16 Or only"}));
+    }
+
+    // #232 review 6: lines dropped between verses are kept with the verse they followed, so
+    // the preview can show them in place.
+    void linesDroppedBetweenVersesAreKeptInPlace()
+    {
+        const PastedPassage headings = parsePastedPassage(fixture("biblegateway-headings-kjv-matthew5.txt"),
+                                                          ref("Matt 5:1-4"));
+        QCOMPARE(headings.droppedInside, (QList<DroppedLine>{{1, QStringLiteral("The Beatitudes")}}));
+
+        const PastedPassage selah = parsePastedPassage(
+            QStringLiteral("2 Many there be which say of my soul,\nThere is no help for him in God.\nSelah\n"
+                           "3 But thou, O LORD, art a shield for me."),
+            ref("Psalm 3:2-3"));
+        QCOMPARE(selah.droppedInside, (QList<DroppedLine>{{0, QStringLiteral("Selah")}}));
+    }
+
+    // #232 review 9: a superscript digit touching a word is a footnote mark, not text.
+    void aSuperscriptTouchingAWordIsAFootnote()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("¹⁶ For God so loved the world,¹ that he gave his only begotten Son"), ref("John 3:16"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(textOf(p, 3, 16), QStringLiteral("For God so loved the world, that he gave his only begotten Son"));
+        QVERIFY(warned(p, {"footnote", "¹", "John 3:16"}));
+    }
+
+    // #232 review 10: a paste cut at the length limit inside the passage is incomplete.
+    void aPasteCutInsideThePassageIsAMismatch()
+    {
+        QString text = QStringLiteral("16 ") + john316 + QStringLiteral(" 17");
+        while (text.size() < 120'000)
+            text += QStringLiteral(" and the world");
+        const PastedPassage p = parsePastedPassage(text, ref("John 3:16-17"));
+        QVERIFY(!p.ok());
+        QVERIFY2(p.mismatches.join('\n').contains("cut"), qPrintable(p.mismatches.join('\n')));
     }
 };
 

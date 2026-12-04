@@ -6,7 +6,15 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include "scripture/bundledsource.h"
+#include "scripture/passagepastepreview.h"
+#include "scripture/usfx.h"
 #include "testkeychain.h"
+
+#include <QSqlDatabase>
+#include <QTemporaryDir>
+
+using namespace visualis;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -143,6 +151,78 @@ private slots:
         openFor(QStringLiteral("John 3:16"));
         QCOMPARE(child("passageText")->property("text").toString(), QString());
         QCOMPARE(child("passagePreview")->property("count").toInt(), 0);
+    }
+
+    // #232 review 6: a line dropped between verses shows under the verse it followed.
+    void aLineDroppedBetweenVersesShowsInPlace()
+    {
+        openFor(QStringLiteral("Psalm 3:2-3"));
+        child("passageText")->setProperty("text", QStringLiteral("2 Many there be which say of my soul,\n"
+                                                                 "There is no help for him in God.\nSelah\n"
+                                                                 "3 But thou, O LORD, art a shield for me."));
+        QObject *preview = child("passagePreview");
+        QTRY_COMPARE(preview->property("count").toInt(), 2);
+        const QList<QQuickItem *> rows = qobject_cast<QQuickItem *>(preview)->parentItem()->childItems();
+        QStringList shown;
+        for (QQuickItem *row : rows)
+            for (QObject *label : row->findChildren<QObject *>("passageDroppedHere"))
+                if (qobject_cast<QQuickItem *>(label)->isVisible())
+                    shown << label->property("text").toString();
+        QCOMPARE(shown, QStringList{"Dropped: Selah"});
+    }
+
+    // #232 review 7: a long list of mismatches scrolls instead of squeezing the paste.
+    void manyMismatchesScrollInACappedBanner()
+    {
+        openFor(QStringLiteral("Gen 1-50"));
+        child("passageText")->setProperty("text", QStringLiteral("1 In the beginning God created the heaven and the earth."));
+        QTRY_VERIFY(child("passageMismatches")->property("text").toString().count('\n') > 20);
+        auto *banner = qobject_cast<QQuickItem *>(child("passageMismatchBanner"));
+        QTRY_VERIFY(banner->height() > 0);
+        QVERIFY2(banner->height() <= 110, qPrintable(QString::number(banner->height())));
+    }
+
+    // #232 review 2: a whole chapter is counted in the bundled Bible, so a paste that stops
+    // early is a mismatch.
+    void aWholeChapterIsCountedInTheBundledBible()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("bibles.sqlite");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const BundledTranslation kjv{"KJV", "King James Version", "public_domain", "KJV", {}, "test_usfx.xml"};
+            QCOMPARE(writeBundledTranslation(db, kjv, importUsfx(f)), QString());
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("build"));
+
+        PassagePastePreview preview;
+        preview.setBiblesPath(path);
+        preview.setReference(QStringLiteral("Psalm 1"));   // two verses in the fixture
+        preview.setText(QStringLiteral("1 Blessed is the man."));
+        QCOMPARE(preview.mismatches(), QStringList{"Psalm 1:2 isn't in the pasted text."});
+        preview.setText(QStringLiteral("1 Blessed is the man.\n2 But his delight is in the law."));
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+
+        preview.setBiblesPath(dir.filePath("missing.sqlite"));
+        QVERIFY(preview.ok());
+        QVERIFY(preview.warnings().join('\n').contains("Couldn't check that the paste reaches the end of Psalm 1"));
+    }
+
+    // #232 review 8: typing that doesn't change the parse doesn't rebuild the preview.
+    void anUnchangedParseIsNotAnnounced()
+    {
+        PassagePastePreview preview;
+        preview.setReference(QStringLiteral("John 3:16"));
+        preview.setText(QStringLiteral("16 For God so loved the world."));
+        QSignalSpy changed(&preview, &PassagePastePreview::resultChanged);
+        preview.setText(QStringLiteral("16 For God so loved the world.\n"));
+        QCOMPARE(changed.size(), 0);
+        preview.setText(QStringLiteral("16 For God so loved the world, that"));
+        QCOMPARE(changed.size(), 1);
     }
 };
 

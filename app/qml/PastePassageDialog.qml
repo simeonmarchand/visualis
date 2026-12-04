@@ -123,35 +123,46 @@ Dialog {
 
         // Verse numbers that don't match the reference: shown, never guessed at.
         Rectangle {
+            objectName: "passageMismatchBanner"
             Layout.fillWidth: true
             visible: preview.mismatches.length > 0
             radius: Theme.radiusMd
             color: Theme.cuedMuted
             border.width: 1
             border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
-            Layout.preferredHeight: mismatchRow.implicitHeight + Theme.md * 2
+            Layout.preferredHeight: Math.min(mismatchRow.implicitHeight + Theme.md * 2, 110)
+            Layout.maximumHeight: 110
 
-            RowLayout {
-                id: mismatchRow
+            ScrollView {
+                id: mismatchScroll
                 anchors.fill: parent
                 anchors.margins: Theme.md
-                spacing: Theme.sm
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: VScrollBar {}
 
-                VIcon {
-                    name: "alert-triangle"
-                    size: 16
-                    color: Theme.cued
-                    Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: 1
-                }
+                RowLayout {
+                    id: mismatchRow
+                    width: mismatchScroll.availableWidth
+                    spacing: Theme.sm
 
-                Label {
-                    objectName: "passageMismatches"
-                    Layout.fillWidth: true
-                    text: preview.mismatches.join("\n")
-                    font: Theme.fontBody
-                    wrapMode: Text.WordWrap
-                    color: Theme.cued
+                    VIcon {
+                        name: "alert-triangle"
+                        size: 16
+                        color: Theme.cued
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 1
+                    }
+
+                    Label {
+                        objectName: "passageMismatches"
+                        Layout.fillWidth: true
+                        text: preview.mismatches.join("\n")
+                        font: Theme.fontBody
+                        wrapMode: Text.WordWrap
+                        color: Theme.cued
+                    }
                 }
             }
         }
@@ -268,12 +279,29 @@ Dialog {
                                         horizontalAlignment: Text.AlignRight
                                     }
 
-                                    Label {
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        text: verseRow.modelData.missing ? "(not in this translation)" : verseRow.modelData.text
-                                        font: Theme.fontBody
-                                        color: verseRow.modelData.missing ? Theme.textTertiary : Theme.textPrimary
-                                        wrapMode: Text.WordWrap
+                                        spacing: 2
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: verseRow.modelData.missing ? "(not in this translation)" : verseRow.modelData.text
+                                            font: Theme.fontBody
+                                            color: verseRow.modelData.missing ? Theme.textTertiary : Theme.textPrimary
+                                            wrapMode: Text.WordWrap
+                                        }
+
+                                        // Lines dropped here, such as a heading or "Selah", so
+                                        // the operator can see a real line wasn't lost.
+                                        Label {
+                                            objectName: "passageDroppedHere"
+                                            Layout.fillWidth: true
+                                            visible: verseRow.modelData.dropped.length > 0
+                                            text: "Dropped: " + verseRow.modelData.dropped.join(" · ")
+                                            font: Theme.fontCaption
+                                            color: Theme.cued
+                                            wrapMode: Text.WordWrap
+                                        }
                                     }
                                 }
                             }
