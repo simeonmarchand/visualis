@@ -1195,7 +1195,8 @@ private slots:
         QVERIFY(store.load(QUuid::fromString(easter)).has_value());
     }
 
-    // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones.
+    // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones,
+    // and names the reading's own choice for what it is.
     void theTemplateMenuListsTemplatesOfTheItemsKind()
     {
         Service s;
@@ -1234,8 +1235,10 @@ private slots:
         };
         listed(1);
         QVERIFY2(names.contains("Scripture") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
+        QCOMPARE(names.value(0), QStringLiteral("The reading's default"));
         listed(0);
         QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture"), qPrintable(names.join(", ")));
+        QCOMPARE(names.value(0), QStringLiteral("The song's own"));
     }
 
     // #130: item and resolve menus bind both display and actions to their snapshot, close

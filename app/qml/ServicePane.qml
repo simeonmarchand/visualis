@@ -699,7 +699,7 @@ ColumnLayout {
 
             DarkMenuItem {
                 objectName: "itemTemplateOwn"
-                text: "The song's own"
+                text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
                 checkable: true
                 checked: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
