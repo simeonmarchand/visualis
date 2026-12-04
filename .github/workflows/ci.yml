@@ -12,15 +12,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
+  # the queue. While the Mac is asleep or the runner is stopped, this job waits in the queue.
+  # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
+  #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
+  #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
+  #   ./svc.sh install && ./svc.sh start      # restart: ./svc.sh stop && ./svc.sh start
+  # Checkout's default clean (git clean -ffdx) wipes build/ci, so every run is still a clean build.
   macos:
     name: Build and test (macOS)
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
+        # Its setup-python step otherwise installs into /Users/runner/hostedtoolcache,
+        # which exists only on GitHub-hosted Macs.
+        env:
+          AGENT_TOOLSDIRECTORY: ${{ runner.tool_cache }}
         with:
           version: "6.12.0"   # matches Homebrew's Qt on the development Mac
           host: mac
@@ -30,7 +41,7 @@ jobs:
           cache: true
 
       - name: Install Ninja
-        run: brew install ninja
+        run: command -v ninja || brew install ninja
 
       # The bundled Bibles (spec 1.1). The cache spares eBible.org a download on every run; the
       # script checks the pinned SHA-256s either way.
