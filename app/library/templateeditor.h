@@ -120,7 +120,14 @@ public:
     Q_INVOKABLE void removeRegion();
     // What the selected box shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
-    Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy);
+    // With `snap`, the frame's center snaps to the output's on each axis within that axis's
+    // threshold (see snappedDraggedFrame); a threshold below zero takes the default.
+    Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy,
+                               bool snap = false, double snapThresholdX = -1, double snapThresholdY = -1);
+    // What dragFrame would set, as {frame, snapX, snapY}, changing nothing: the canvas shows
+    // this while a drag is under way and calls dragFrame once on release. Empty on a built-in.
+    Q_INVOKABLE QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
+                                             bool snap, double snapThresholdX, double snapThresholdY) const;
 
     // Saves an edit that's waiting to. False if it couldn't be saved; the edit then stays
     // here, and a busy library is tried again.

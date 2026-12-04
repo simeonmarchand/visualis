@@ -36,24 +36,8 @@ FocusScope {
     // 0 means Fit; positive values are exact zoom multipliers against refWidth x refHeight.
     property real zoomScale: 0
 
-    // Live magnetic center-snap & local drag preview state (avoids rebuilding SlideStrip mid-drag).
-    property bool dragging: false
-    property bool snapX: false
-    property bool snapY: false
-    property rect _dragFrame: Qt.rect(0.06, 0.08, 0.88, 0.84)
-    property bool _dragIsMove: false
-    // What a drag edits: the slide, region and selection when it began. A save landing
-    // mid-drag refreshes previewSlides and signals selectionChanged with all three the same,
-    // and mustn't cancel it.
-    property string _dragTarget: ""
-    function dragTarget(): string {
-        return (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
-               + "|" + canvas.session.selectedKeys.join(",")
-    }
-
-    // Soft ~5 screen-px center snap thresholds on BOTH axes regardless of aspect ratio or zoom.
-    readonly property real screenSnapThresholdX: Math.min(0.0085, Math.max(0.003, 5.0 / Math.max(1, slideArtboard.width)))
-    readonly property real screenSnapThresholdY: Math.min(0.015, Math.max(0.005, 5.0 / Math.max(1, slideArtboard.height)))
+    // A frame drag previews locally and commits on release (avoids rebuilding SlideStrip mid-drag).
+    readonly property bool dragging: regionBox.dragging
 
     signal beforeMutate()
     signal objectPicked(string regionId)
@@ -71,9 +55,9 @@ FocusScope {
         return regs[canvas.session.regionId] ?? regs.main ?? null
     }
 
-    readonly property rect activeFrame: {
-        if (canvas.dragging)
-            return canvas._dragFrame
+    readonly property rect activeFrame: regionBox.shownFrame
+    // The frame with no drag under way.
+    readonly property rect restingFrame: {
         if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame) {
             const f = canvas.session.slideStyle.frame
             return Qt.rect(f.x, f.y, f.w, f.h)
@@ -137,25 +121,22 @@ FocusScope {
         canvas.session.nudgeSlideFrame(dxPx / canvas.refWidth, dyPx / canvas.refHeight, false)
     }
 
-    // If the operator switches slides, clears object selection, or switches regions while editing
-    // or dragging, commit outgoing inline text and cancel any in-progress drag cleanly.
+    // If the operator switches slides, clears object selection, or switches regions while editing,
+    // commit outgoing inline text. A drag cancels itself on a switch (regionBox.dragKey), and here
+    // when the object is deselected.
     onActiveSlideChanged: {
-        if (canvas.dragging && canvas.dragTarget() !== canvas._dragTarget)
-            regionBox.endDrag(false)
         if (canvas._editingKey !== "" && (!canvas.activeSlide || canvas.activeSlide.key !== canvas._editingKey))
             commitInlineEdit()
     }
     onObjectSelectedChanged: {
         if (!canvas.objectSelected && canvas.dragging)
-            regionBox.endDrag(false)
+            regionBox.cancelDrag()
         if (!canvas.objectSelected && canvas.editingText)
             commitInlineEdit()
     }
     Connections {
         target: canvas.session
         function onSelectionChanged() {
-            if (canvas.dragging && canvas.dragTarget() !== canvas._dragTarget)
-                regionBox.endDrag(false)
             if (canvas.editingText && canvas.session.regionId !== "main")
                 canvas.commitInlineEdit()
         }
@@ -167,7 +148,7 @@ FocusScope {
             return
         if (canvas.dragging) {
             if (event.key === Qt.Key_Escape) {
-                regionBox.endDrag(false)
+                regionBox.cancelDrag()
                 event.accepted = true
             }
             return
@@ -322,16 +303,16 @@ FocusScope {
                         // zero SlideStrip thumbnail rebuilds until mouse release.
                         AudienceLyrics {
                             readonly property bool mainRegionDragging: canvas.dragging && canvas.session.regionId === "main"
-                            x: mainRegionDragging && canvas._dragIsMove
-                               ? (canvas._dragFrame.x - regionBox.dragStart.x) * artboardContent.width : 0
-                            y: mainRegionDragging && canvas._dragIsMove
-                               ? (canvas._dragFrame.y - regionBox.dragStart.y) * artboardContent.height : 0
+                            x: mainRegionDragging && regionBox.dragIsMove
+                               ? (regionBox.dragFrame.x - regionBox.dragStart.x) * artboardContent.width : 0
+                            y: mainRegionDragging && regionBox.dragIsMove
+                               ? (regionBox.dragFrame.y - regionBox.dragStart.y) * artboardContent.height : 0
                             width: artboardContent.width
                             height: artboardContent.height
                             visible: !canvas.editingText
                             content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
-                            frameOverride: mainRegionDragging && !canvas._dragIsMove
-                                ? canvas._dragFrame : Qt.rect(0, 0, 0, 0)
+                            frameOverride: mainRegionDragging && !regionBox.dragIsMove
+                                ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
                             showsLive: false
                         }
 
@@ -378,66 +359,34 @@ FocusScope {
                                 }
                             }
                         }
-
-                        // Photoshop-style magnetic vertical center alignment guide.
-                        Rectangle {
-                            objectName: "snapGuideX"
-                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapX
-                            x: Math.round(parent.width / 2)
-                            y: 0
-                            width: 1.5
-                            height: parent.height
-                            color: Theme.accent
-                            z: 20
-                        }
-
-                        // Photoshop-style magnetic horizontal center alignment guide.
-                        Rectangle {
-                            objectName: "snapGuideY"
-                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapY
-                            x: 0
-                            y: Math.round(parent.height / 2)
-                            width: parent.width
-                            height: 1.5
-                            color: Theme.accent
-                            z: 20
-                        }
-
-                        // Center crosshair accent dot when snapped on both axes simultaneously.
-                        Rectangle {
-                            visible: canvas.guidesVisible && canvas.dragging && canvas.snapX && canvas.snapY
-                            anchors.centerIn: parent
-                            width: 7
-                            height: 7
-                            radius: 4
-                            color: Theme.accent
-                            z: 21
-                        }
                     }
 
                     // Interactive text region frame with 8 resize handles and inline WYSIWYG editor.
-                    Item {
+                    RegionFrameOverlay {
                         id: regionBox
                         objectName: "canvasRegionBox"
+                        artboard: slideArtboard
                         visible: canvas.activeSlide !== null
-                        x: slideArtboard.width * canvas.activeFrame.x
-                        y: slideArtboard.height * canvas.activeFrame.y
-                        width: Math.max(16, slideArtboard.width * canvas.activeFrame.width)
-                        height: Math.max(16, slideArtboard.height * canvas.activeFrame.height)
                         z: 10
+                        frame: canvas.restingFrame
+                        preview: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
+                            canvas.session.previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
+                        // What a drag edits. A save landing mid-drag refreshes previewSlides and
+                        // signals selectionChanged with all three the same, and mustn't cancel it.
+                        dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
+                                 + "|" + canvas.session.selectedKeys.join(",")
+                        snapEnabled: canvas.guidesVisible
+                        handlesVisible: canvas.objectSelected && !canvas.editingText
+                        moveEnabled: !canvas.editingText
+                        moveCursor: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
+                        // Crisp when selected, a faint hover cue otherwise.
+                        fillColor: canvas.editingText ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : "transparent"
+                        borderWidth: canvas.objectSelected || canvas.editingText ? 1.5 : 1
+                        borderColor: canvas.editingText ? Theme.cued
+                                   : (canvas.objectSelected ? Theme.accent
+                                   : (regionBox.hovered ? Theme.borderStrong : "transparent"))
 
-                        property rect dragStart
-                        property point pressAt
-                        property bool moved: false
-                        property bool dragCanceled: false
-                        property int lastEdges: 0
-                        property real lastDx: 0
-                        property real lastDy: 0
-                        property bool lastSnapAllowed: true
-                        property real lastSnapThresholdX: 0
-                        property real lastSnapThresholdY: 0
-
-                        function beginDrag(area: Item, mouseX: real, mouseY: real) {
+                        onDragStarting: {
                             canvas.commitInlineEdit()
                             if (canvas.session.selectedKeys.length === 0 && canvas.activeSlide) {
                                 canvas.beforeMutate()
@@ -445,149 +394,10 @@ FocusScope {
                             }
                             canvas.objectPicked(canvas.session.regionId)
                             canvas.focusCanvasRequested()
-                            dragStart = canvas.activeFrame
-                            canvas._dragFrame = dragStart
-                            canvas._dragTarget = canvas.dragTarget()
-                            pressAt = area.mapToItem(null, mouseX, mouseY)
-                            moved = false
-                            dragCanceled = false
                         }
-
-                        function updateDrag(area: Item, mouseX: real, mouseY: real, edges: int, modifiers: int) {
-                            if (dragCanceled)
-                                return
-                            // Switched before the drag got going (the cancel hooks only watch a drag).
-                            if (canvas.dragTarget() !== canvas._dragTarget) {
-                                endDrag(false)
-                                return
-                            }
-                            const p = area.mapToItem(null, mouseX, mouseY)
-                            const dxPx = p.x - pressAt.x
-                            const dyPx = p.y - pressAt.y
-                            if (!moved && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
-                                return
-                            const dx = dxPx / slideArtboard.width
-                            const dy = dyPx / slideArtboard.height
-                            const snapAllowed = canvas.guidesVisible && ((modifiers & Qt.AltModifier) === 0)
-                            const threshX = canvas.screenSnapThresholdX
-                            const threshY = canvas.screenSnapThresholdY
-                            const res = canvas.session.previewDragFrame(
-                                dragStart, edges, dx, dy, snapAllowed, threshX, threshY)
-                            if (res && res.frame !== undefined) {
-                                const allEdges = Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge
-                                moved = true
-                                lastEdges = edges
-                                lastDx = dx
-                                lastDy = dy
-                                lastSnapAllowed = snapAllowed
-                                lastSnapThresholdX = threshX
-                                lastSnapThresholdY = threshY
-                                canvas._dragIsMove = (edges === allEdges)
-                                canvas._dragFrame = res.frame
-                                canvas.snapX = !!res.snapX
-                                canvas.snapY = !!res.snapY
-                                canvas.dragging = true
-                            }
-                        }
-
-                        function endDrag(commit: bool) {
-                            const shouldCommit = commit && moved && !dragCanceled
-                            const start = dragStart
-                            const edges = lastEdges
-                            const dx = lastDx
-                            const dy = lastDy
-                            const snapAllowed = lastSnapAllowed
-                            const threshX = lastSnapThresholdX
-                            const threshY = lastSnapThresholdY
-                            if (!commit)
-                                dragCanceled = true
-                            canvas.dragging = false
-                            canvas._dragIsMove = false
-                            canvas.snapX = false
-                            canvas.snapY = false
-                            moved = false
-                            if (shouldCommit) {
-                                canvas.session.dragSlideFrame(
-                                    start, edges, dx, dy, snapAllowed, threshX, threshY)
-                            }
-                        }
-
-                        // Subtle bounding frame (always crisp when selected; faint hover cue otherwise).
-                        Rectangle {
-                            anchors.fill: parent
-                            color: canvas.editingText ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : "transparent"
-                            border.width: canvas.objectSelected || canvas.editingText ? 1.5 : 1
-                            border.color: canvas.editingText ? Theme.cued
-                                        : (canvas.objectSelected ? Theme.accent
-                                        : (boxArea.containsMouse ? Theme.borderStrong : "transparent"))
-                        }
-
-                        // Drag interior to move; double-click to edit slide text inline.
-                        MouseArea {
-                            id: boxArea
-                            anchors.fill: parent
-                            enabled: !canvas.editingText
-                            hoverEnabled: true
-                            preventStealing: true
-                            cursorShape: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
-                            onPressed: mouse => regionBox.beginDrag(boxArea, mouse.x, mouse.y)
-                            onPositionChanged: mouse => {
-                                if (pressed)
-                                    regionBox.updateDrag(boxArea, mouse.x, mouse.y,
-                                                         Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge,
-                                                         mouse.modifiers)
-                            }
-                            onReleased: regionBox.endDrag(true)
-                            onCanceled: regionBox.endDrag(false)
-                            onDoubleClicked: {
-                                regionBox.endDrag(false)
-                                canvas.startInlineEdit()
-                            }
-                        }
-
-                        // 8 square resize handles (4 corners + 4 edge midpoints).
-                        Repeater {
-                            model: [
-                                { name: "handle_nw", edges: Qt.LeftEdge | Qt.TopEdge, fx: 0, fy: 0, cursor: Qt.SizeFDiagCursor },
-                                { name: "handle_n",  edges: Qt.TopEdge, fx: 0.5, fy: 0, cursor: Qt.SizeVerCursor },
-                                { name: "handle_ne", edges: Qt.RightEdge | Qt.TopEdge, fx: 1, fy: 0, cursor: Qt.SizeBDiagCursor },
-                                { name: "handle_e",  edges: Qt.RightEdge, fx: 1, fy: 0.5, cursor: Qt.SizeHorCursor },
-                                { name: "handle_se", edges: Qt.RightEdge | Qt.BottomEdge, fx: 1, fy: 1, cursor: Qt.SizeFDiagCursor },
-                                { name: "handle_s",  edges: Qt.BottomEdge, fx: 0.5, fy: 1, cursor: Qt.SizeVerCursor },
-                                { name: "handle_sw", edges: Qt.LeftEdge | Qt.BottomEdge, fx: 0, fy: 1, cursor: Qt.SizeBDiagCursor },
-                                { name: "handle_w",  edges: Qt.LeftEdge, fx: 0, fy: 0.5, cursor: Qt.SizeHorCursor }
-                            ]
-                            delegate: Rectangle {
-                                id: handle
-                                required property var modelData
-                                objectName: modelData.name
-                                visible: canvas.objectSelected && !canvas.editingText
-                                width: 9
-                                height: 9
-                                x: regionBox.width * modelData.fx - width / 2
-                                y: regionBox.height * modelData.fy - height / 2
-                                color: Theme.textOnAccent
-                                border.width: 1.5
-                                border.color: Theme.accent
-                                z: 12
-
-                                MouseArea {
-                                    id: handleArea
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    preventStealing: true
-                                    cursorShape: handle.modelData.cursor
-                                    onPressed: mouse => regionBox.beginDrag(handleArea, mouse.x, mouse.y)
-                                    onPositionChanged: mouse => {
-                                        if (pressed)
-                                            regionBox.updateDrag(handleArea, mouse.x, mouse.y,
-                                                                 handle.modelData.edges, mouse.modifiers)
-                                    }
-                                    onReleased: regionBox.endDrag(true)
-                                    onCanceled: regionBox.endDrag(false)
-                                }
-                            }
-                        }
+                        onDragCommitted: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
+                            canvas.session.dragSlideFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
+                        onDoubleClicked: canvas.startInlineEdit()
 
                         // Inline WYSIWYG text editor filling the box so clicks inside never fall through.
                         Item {

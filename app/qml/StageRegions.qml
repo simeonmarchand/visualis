@@ -20,6 +20,9 @@ Item {
     property bool textCleared
 
     property string clockText
+    // The template editor's drag preview (#200): this region draws at draggedFrame, not its own.
+    property string draggedRegionId
+    property rect draggedFrame
 
     function textFor(source: string): string {
         return source === "clock" ? root.clockText : root.texts[source] ?? ""
@@ -50,11 +53,13 @@ Item {
             readonly property bool onPill: source === "group_name"
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
+            readonly property rect frame: regionId !== "" && regionId === root.draggedRegionId
+                                          ? root.draggedFrame : textStyle.frame
 
-            x: root.width * textStyle.frame.x
-            y: root.height * textStyle.frame.y
-            width: root.width * textStyle.frame.width
-            height: root.height * textStyle.frame.height
+            x: root.width * frame.x
+            y: root.height * frame.y
+            width: root.width * frame.width
+            height: root.height * frame.height
             visible: source !== ""
 
             Rectangle {

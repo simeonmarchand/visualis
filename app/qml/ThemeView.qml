@@ -38,6 +38,14 @@ Item {
 
     TemplateEditor { id: editor }
 
+    // A drag takes focus (commitPending), so Escape reaches here.
+    Keys.onEscapePressed: event => {
+        if (regionFrame.dragging)
+            regionFrame.cancelDrag()
+        else
+            event.accepted = false
+    }
+
     // A row in the template lists, styled like the sidebar's.
     component TemplateRow: ItemDelegate {
         id: row
@@ -287,6 +295,7 @@ Item {
                                     anchors.fill: parent
                                     content: editor.preview
                                     showsLive: false
+                                    frameOverride: regionFrame.dragging ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                                 }
                                 // A guide only, not drawn on the outputs.
                                 Rectangle {
@@ -322,6 +331,8 @@ Item {
                                         notes: "Build into the chorus"
                                     })
                                     hasSlide: true
+                                    draggedRegionId: regionFrame.dragging ? editor.regionId : ""
+                                    draggedFrame: regionFrame.dragFrame
                                 }
 
                                 // Pressing a box selects it and drags it. Smaller boxes stack higher,
@@ -336,7 +347,8 @@ Item {
                                         required property int index
                                         readonly property var region: view.regions[index] ?? {id: "", name: "", style: {frame: Qt.rect(0, 0, 0, 0)}}
                                         objectName: "stageBox_" + region.id
-                                        readonly property rect frame: region.style.frame
+                                        readonly property rect frame: regionFrame.dragging && region.id === editor.regionId
+                                                                      ? regionFrame.dragFrame : region.style.frame
                                         z: 1 - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
@@ -360,6 +372,7 @@ Item {
                                             styleColor: "black"
                                         }
                                         MouseArea {
+                                            id: boxArea
                                             anchors.fill: parent
                                             cursorShape: editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                                             onPressed: mouse => {
@@ -367,12 +380,15 @@ Item {
                                                 // value being typed lands on the box it was typed for.
                                                 view.commitPending()
                                                 editor.regionId = box.region.id
-                                                regionFrame.begin(this, mouse)
+                                                regionFrame.beginDrag(boxArea, mouse.x, mouse.y)
                                             }
                                             onPositionChanged: mouse => {
-                                                if (!editor.builtIn)
-                                                    regionFrame.drag(this, mouse, regionFrame.allEdges)
+                                                if (pressed && !editor.builtIn)
+                                                    regionFrame.updateDrag(boxArea, mouse.x, mouse.y,
+                                                                           regionFrame.allEdges, mouse.modifiers)
                                             }
+                                            onReleased: regionFrame.endDrag(true)
+                                            onCanceled: regionFrame.cancelDrag()
                                         }
                                     }
                                 }
@@ -381,72 +397,26 @@ Item {
 
                         // The region's frame: drag inside to move it, a handle to resize it. Its
                         // handles sit above a stage template's boxes; moving one is the boxes' own
-                        // job, so a smaller box inside the selected one can still be pressed.
-                        Item {
+                        // job, so a smaller box inside the selected one can still be pressed. The
+                        // template changes once, on release.
+                        RegionFrameOverlay {
                             id: regionFrame
                             objectName: "regionFrame"
-                            readonly property var frame: view.style.frame ?? {x: 0, y: 0, w: 1, h: 1}
-                            x: stage.width * frame.x
-                            y: stage.height * frame.y
-                            width: stage.width * frame.w
-                            height: stage.height * frame.h
+                            artboard: stage
+                            frame: {
+                                const f = view.style.frame
+                                return f ? Qt.rect(f.x, f.y, f.w, f.h) : Qt.rect(0, 0, 1, 1)
+                            }
+                            preview: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
+                                editor.previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
+                            dragKey: editor.templateId + "|" + editor.regionId
+                            minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
-                            readonly property int allEdges: Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge
-
-                            property rect dragStart
-                            property point pressAt
-
-                            // In window coordinates, so the preview re-centring mid-drag doesn't move the frame.
-                            function begin(area, mouse) {
-                                dragStart = Qt.rect(frame.x, frame.y, frame.w, frame.h)
-                                pressAt = area.mapToItem(null, mouse.x, mouse.y)
-                            }
-                            function drag(area, mouse, edges) {
-                                const p = area.mapToItem(null, mouse.x, mouse.y)
-                                editor.dragFrame(dragStart, edges, (p.x - pressAt.x) / stage.width, (p.y - pressAt.y) / stage.height)
-                            }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                color: "transparent"
-                                border.color: Theme.cued
-                                border.width: 1
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: !view.stageKind
-                                cursorShape: Qt.SizeAllCursor
-                                onPressed: mouse => regionFrame.begin(this, mouse)
-                                onPositionChanged: mouse => regionFrame.drag(this, mouse, regionFrame.allEdges)
-                            }
-                            Repeater {
-                                model: [
-                                    {edges: Qt.LeftEdge | Qt.TopEdge, fx: 0, fy: 0, cursor: Qt.SizeFDiagCursor},
-                                    {edges: Qt.TopEdge, fx: 0.5, fy: 0, cursor: Qt.SizeVerCursor},
-                                    {edges: Qt.RightEdge | Qt.TopEdge, fx: 1, fy: 0, cursor: Qt.SizeBDiagCursor},
-                                    {edges: Qt.RightEdge, fx: 1, fy: 0.5, cursor: Qt.SizeHorCursor},
-                                    {edges: Qt.RightEdge | Qt.BottomEdge, fx: 1, fy: 1, cursor: Qt.SizeFDiagCursor},
-                                    {edges: Qt.BottomEdge, fx: 0.5, fy: 1, cursor: Qt.SizeVerCursor},
-                                    {edges: Qt.LeftEdge | Qt.BottomEdge, fx: 0, fy: 1, cursor: Qt.SizeBDiagCursor},
-                                    {edges: Qt.LeftEdge, fx: 0, fy: 0.5, cursor: Qt.SizeHorCursor}
-                                ]
-                                delegate: Rectangle {
-                                    id: handle
-                                    required property var modelData
-                                    width: 10
-                                    height: 10
-                                    x: regionFrame.width * modelData.fx - width / 2
-                                    y: regionFrame.height * modelData.fy - height / 2
-                                    color: Theme.cued
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        anchors.margins: -4
-                                        cursorShape: handle.modelData.cursor
-                                        onPressed: mouse => regionFrame.begin(this, mouse)
-                                        onPositionChanged: mouse => regionFrame.drag(this, mouse, handle.modelData.edges)
-                                    }
-                                }
-                            }
+                            moveEnabled: !view.stageKind
+                            accentColor: Theme.cued
+                            onDragStarting: view.commitPending()
+                            onDragCommitted: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
+                                editor.dragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
                         }
                     }
                 }
