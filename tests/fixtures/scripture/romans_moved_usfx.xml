@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic text, numbered like eng-web_usfx.xml: the doxology is Romans 14:24-26, and
+     16:25 holds only a footnote (#209). -->
+<usfx xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><languageCode>eng</languageCode>
+<book id="ROM"><id id="ROM">- Test Bible</id>
+<c id="14" />
+<p style="p"><v id="22" bcv="ROM.14.22" />Web fourteen twenty-two.<ve />
+<v id="23" bcv="ROM.14.23" />Web fourteen twenty-three.<ve /></p>
+<p style="p"><v id="24" bcv="ROM.14.24" />Web doxology one.<ve />
+<v id="25" bcv="ROM.14.25" />Web doxology two.<ve />
+<v id="26" bcv="ROM.14.26" />Web doxology three.<f caller="+"><fr>14:26 </fr><ft>Some place these verses at the end.</ft></f><ve /></p>
+<c id="16" />
+<p style="p"><v id="24" bcv="ROM.16.24" />Web sixteen twenty-four.<ve />
+<v id="25" bcv="ROM.16.25" /><f caller="+"><fr>16:25 </fr><ft>Some place 14:24-26 here.</ft></f><ve /></p>
+</book>
+</usfx>

@@ -319,9 +319,53 @@ Template builtInScriptureTemplate()
     return t;
 }
 
+QUuid builtInSideBySideScriptureTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("0c6f3a52-91d4-4e8b-a7f1-3d2e9b84c160"));
+}
+
+Template builtInSideBySideScriptureTemplate()
+{
+    Template t = builtInScriptureTemplate();
+    t.id = builtInSideBySideScriptureTemplateId();
+    t.name = QStringLiteral("Scripture side by side");
+    const double width = 1 - 2 * t.safeAreaX;
+    const double gap = 0.03;
+    const double column = (width - gap) / 2;
+
+    // Half the width, so a little smaller to keep a few words to a line.
+    TextRegion *main = t.region(QStringLiteral("main"));
+    main->style.frame.setWidth(column);
+    main->style.maxSize = 0.055;
+    main->style.minSize = 0.03;
+    TextRegion second = *main;
+    second.id = QStringLiteral("main_2");
+    second.name = QStringLiteral("Second passage");
+    second.style.frame.moveLeft(t.safeAreaX + column + gap);
+
+    // The footer in thirds: each attribution under its column, the reference between them.
+    TextRegion *reference = t.region(QStringLiteral("reference"));
+    TextRegion *attribution = t.region(QStringLiteral("attribution"));
+    const double third = width / 3;
+    attribution->style.frame.setLeft(t.safeAreaX);
+    attribution->style.frame.setWidth(third);
+    attribution->style.hAlign = HAlign::Left;
+    reference->style.frame.setLeft(t.safeAreaX + third);
+    reference->style.frame.setWidth(third);
+    reference->style.hAlign = HAlign::Center;
+    TextRegion secondAttribution = *attribution;
+    secondAttribution.id = QStringLiteral("attribution_2");
+    secondAttribution.name = QStringLiteral("Second attribution");
+    secondAttribution.style.frame.moveLeft(t.safeAreaX + 2 * third);
+    secondAttribution.style.hAlign = HAlign::Right;
+    t.regions << second << secondAttribution;
+    return t;
+}
+
 QList<Template> builtInTemplates()
 {
-    return {builtInLyricsTemplate(), builtInScriptureTemplate(), builtInStageTemplate()};
+    return {builtInLyricsTemplate(), builtInScriptureTemplate(), builtInSideBySideScriptureTemplate(),
+            builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)

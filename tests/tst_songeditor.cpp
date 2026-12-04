@@ -503,13 +503,14 @@ private slots:
     {
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));   // by default
-        QCOMPARE(strings(templates->entries(), "name"), (QStringList{"Lyrics", "Scripture"}));
+        QCOMPARE(strings(templates->entries(), "name"), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
         Template t = builtInLyricsTemplate();
         t.id = QUuid();
         t.name = "Christmas";
         t.regions[0].style.color = "#ff0000";
         QVERIFY(templates->save(t).ok);
-        QCOMPARE(strings(templates->entries(), "name"), (QStringList{"Lyrics", "Scripture", "Christmas"}));
+        QCOMPARE(strings(templates->entries(), "name"),
+                 (QStringList{"Lyrics", "Scripture", "Scripture side by side", "Christmas"}));
 
         m_editor->setTemplateId(idText(t.id));
         QCOMPARE(m_editor->templateId(), idText(t.id));
