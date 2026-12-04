@@ -9,7 +9,6 @@
 #include <QQmlEngine>
 
 #include <cmath>
-#include <optional>
 
 using namespace visualis;
 
@@ -33,19 +32,6 @@ constexpr QRectF kNewBoxFrame{0.3, 0.4, 0.4, 0.2};
 QString notASource(const QString &source)
 {
     return QStringLiteral("\"%1\" isn't something a stage box can show.").arg(source.left(40));
-}
-
-// A drag from QML, as dragFrame and previewDragFrame take it; nothing for a non-finite one.
-std::optional<SnappedFrame> snappedFrame(const QRectF &start, int edges, double dx, double dy,
-                                         bool snap, double thresholdX, double thresholdY)
-{
-    for (const double v : {start.x(), start.y(), start.width(), start.height(), dx, dy})
-        if (!std::isfinite(v))
-            return std::nullopt;
-    const auto threshold = [snap](double t) {
-        return !snap ? 0.0 : (std::isfinite(t) && t >= 0 ? t : kCenterSnapThreshold);
-    };
-    return snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy}, threshold(thresholdX), threshold(thresholdY));
 }
 
 } // namespace
@@ -378,7 +364,7 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
-    const auto res = snappedFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -390,7 +376,7 @@ QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, dou
 {
     if (!m_tmpl.region(m_regionId) || builtIn())
         return {};
-    const auto res = snappedFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
     if (!res)
         return {};
     return {

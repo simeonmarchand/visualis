@@ -1077,6 +1077,28 @@ private slots:
         QVERIFY(!impossible.snapX);
     }
 
+    // #200: a drag as both editors' canvases send it, so the Theme and Edit canvases agree.
+    void canvasDraggedFrameTakesTheCanvasInput()
+    {
+        constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
+        const QRectF start(0.1, 0.1, 0.4, 0.3);   // centre (0.3, 0.25)
+        // Rounded to 4 places: 0.1 + 0.19731 is 0.29731, not float noise.
+        const auto free = canvasDraggedFrame(start, kAll, {0.19731, 0.0}, false, 0.005, 0.005);
+        QVERIFY(free);
+        QCOMPARE(free->frame.x(), 0.2973);
+        QVERIFY(!free->snapX);
+        // Snap uses each axis's threshold; a negative Y one takes X's, a negative X one the default.
+        const auto snapped = canvasDraggedFrame(start, kAll, {0.197, 0.247}, true, 0.005, -1);
+        QVERIFY(snapped && snapped->snapX && snapped->snapY);
+        QCOMPARE(snapped->frame, QRectF(0.3, 0.35, 0.4, 0.3));
+        const auto byDefault = canvasDraggedFrame(start, kAll, {0.2 - kCenterSnapThreshold / 2, 0}, true, -1, -1);
+        QVERIFY(byDefault && byDefault->snapX);
+        QVERIFY(!canvasDraggedFrame(start, kAll, {0.197, 0}, true, 0.001, 0.001)->snapX);
+        // Not a drag at all.
+        QVERIFY(!canvasDraggedFrame(start, kAll, {qQNaN(), 0}, true, 0.005, 0.005));
+        QVERIFY(!canvasDraggedFrame(QRectF(qInf(), 0, 0.4, 0.3), kAll, {0, 0}, true, 0.005, 0.005));
+    }
+
 private:
     void storeOverridesRaw(const QUuid &group, const QJsonArray &overrides)
     {

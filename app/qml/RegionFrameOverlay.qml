@@ -5,8 +5,8 @@ import Visualis.Ui
 // A region's frame on an editor canvas (#200): drag inside to move it, one of 8 handles to
 // resize it, with the center snap guides. Shared by the Theme editor and the slide canvas.
 // It holds the drag itself: while one is under way it shows `preview`'s frame and changes
-// nothing, and on release it signals dragCommitted once with the arguments the preview had,
-// so the view's commit lands where the preview showed. A child of `artboard`.
+// nothing, and on release it calls `commit` once with the arguments the preview had, so the
+// edit lands where the preview showed. A child of `artboard`.
 Item {
     id: root
 
@@ -17,6 +17,8 @@ Item {
     // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY) => {frame, snapX, snapY},
     // changing nothing; an empty result is no drag (nothing editable).
     property var preview: null
+    // Takes the same arguments as `preview` and makes the edit.
+    property var commit: null
     // What a drag edits (slide, region, ...). A change while the mouse is down cancels it; a
     // refresh that leaves it the same doesn't.
     property string dragKey
@@ -32,14 +34,14 @@ Item {
     property color fillColor: "transparent"
 
     readonly property int allEdges: Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge
-    readonly property bool dragging: _dragging
-    readonly property bool dragIsMove: _dragging && _lastEdges === allEdges
-    readonly property bool snapX: _snapX
-    readonly property bool snapY: _snapY
+    readonly property bool dragging: _shown !== null
+    readonly property bool dragIsMove: dragging && _args[1] === allEdges
+    readonly property bool snapX: dragging && !!_shown.snapX
+    readonly property bool snapY: dragging && !!_shown.snapY
     readonly property rect dragStart: _dragStart
-    readonly property rect dragFrame: _dragFrame
+    readonly property rect dragFrame: dragging ? _shown.frame : frame
     // The frame drawn now: the preview mid-drag, `frame` otherwise.
-    readonly property rect shownFrame: _dragging ? _dragFrame : frame
+    readonly property rect shownFrame: dragFrame
     readonly property bool hovered: moveArea.containsMouse
 
     // About ~5 screen pixels on each axis, whatever the zoom or the output's shape.
@@ -48,23 +50,15 @@ Item {
 
     // On a press, before the drag reads `frame` and `dragKey`: select what's pressed here.
     signal dragStarting()
-    signal dragCommitted(rect start, int edges, real dx, real dy, bool snap, real snapThresholdX, real snapThresholdY)
     signal doubleClicked()
 
     property bool _pressed: false
-    property bool _dragging: false
-    property bool _snapX: false
-    property bool _snapY: false
     property rect _dragStart
-    property rect _dragFrame
     property string _startKey
     property point _pressAt
-    property int _lastEdges: 0
-    property real _lastDx: 0
-    property real _lastDy: 0
-    property bool _lastSnap: false
-    property real _lastThresholdX: 0
-    property real _lastThresholdY: 0
+    // The preview showing, and the `preview` arguments it came from; null with none.
+    property var _shown: null
+    property var _args: null
 
     x: artboard.width * shownFrame.x
     y: artboard.height * shownFrame.y
@@ -73,12 +67,11 @@ Item {
 
     onDragKeyChanged: if (_pressed && dragKey !== _startKey) cancelDrag()
 
-    // `area` is the item (x, y) is in. Positions are taken in window coordinates, so a canvas
-    // that re-centres mid-drag doesn't move the frame.
+    // The press, moves and release of a drag; `area` is the item (x, y) is in. Positions are
+    // taken in window coordinates, so a canvas that re-centres mid-drag doesn't move the frame.
     function beginDrag(area: Item, x: real, y: real) {
         root.dragStarting()
         _dragStart = frame
-        _dragFrame = frame
         _startKey = dragKey
         _pressAt = area.mapToItem(null, x, y)
         _pressed = true
@@ -90,41 +83,29 @@ Item {
         const p = area.mapToItem(null, x, y)
         const dxPx = p.x - _pressAt.x
         const dyPx = p.y - _pressAt.y
-        if (!_dragging && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
+        if (!dragging && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
             return
-        const dx = dxPx / artboard.width
-        const dy = dyPx / artboard.height
-        const snap = snapEnabled && (modifiers & Qt.AltModifier) === 0
-        const thresholdX = snapThresholdX
-        const thresholdY = snapThresholdY
-        const res = preview ? preview(_dragStart, edges, dx, dy, snap, thresholdX, thresholdY) : null
+        const args = [_dragStart, edges, dxPx / artboard.width, dyPx / artboard.height,
+                      snapEnabled && (modifiers & Qt.AltModifier) === 0, snapThresholdX, snapThresholdY]
+        const res = preview ? preview(...args) : null
         if (!res || res.frame === undefined)
             return
-        _lastEdges = edges
-        _lastDx = dx
-        _lastDy = dy
-        _lastSnap = snap
-        _lastThresholdX = thresholdX
-        _lastThresholdY = thresholdY
-        _dragFrame = res.frame
-        _snapX = !!res.snapX
-        _snapY = !!res.snapY
-        _dragging = true
+        _args = args
+        _shown = res
     }
 
-    // Commits a drag that moved (on release), or drops it (Escape, a cancelled press).
-    function endDrag(commit: bool) {
-        const moved = _dragging
-        _pressed = false
-        _dragging = false
-        _snapX = false
-        _snapY = false
-        if (commit && moved)
-            root.dragCommitted(_dragStart, _lastEdges, _lastDx, _lastDy, _lastSnap, _lastThresholdX, _lastThresholdY)
+    function endDrag() {
+        const args = dragging ? _args : null
+        cancelDrag()
+        if (args && commit)
+            commit(...args)
     }
 
+    // Escape, a switch to something else, a press taken away: the frame goes back, unedited.
     function cancelDrag() {
-        endDrag(false)
+        _pressed = false
+        _shown = null
+        _args = null
     }
 
     Rectangle {
@@ -175,7 +156,7 @@ Item {
             if (pressed)
                 root.updateDrag(moveArea, mouse.x, mouse.y, root.allEdges, mouse.modifiers)
         }
-        onReleased: root.endDrag(true)
+        onReleased: root.endDrag()
         onCanceled: root.cancelDrag()
         onDoubleClicked: {
             root.cancelDrag()
@@ -219,7 +200,7 @@ Item {
                     if (pressed)
                         root.updateDrag(handleArea, mouse.x, mouse.y, handle.modelData.edges, mouse.modifiers)
                 }
-                onReleased: root.endDrag(true)
+                onReleased: root.endDrag()
                 onCanceled: root.cancelDrag()
             }
         }

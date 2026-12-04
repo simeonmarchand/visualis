@@ -109,8 +109,6 @@ public:
     // that. A kind other than "cut" or "fade", or a length out of range, is refused, with
     // `warnings` saying why.
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
-    // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
-    // (dx, dy) from `start`, the frame when the drag began: see draggedFrame.
     // Stage templates (#161); other kinds refuse these, with `error` set. A new box showing `source` (a name, as in `regions`), styled like
     // Default's box for it and placed mid-screen, selected. An unknown source, or one box too
     // many, is refused with `warnings` saying why.
@@ -120,8 +118,9 @@ public:
     Q_INVOKABLE void removeRegion();
     // What the selected box shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
-    // With `snap`, the frame's center snaps to the output's on each axis within that axis's
-    // threshold (see snappedDraggedFrame); a threshold below zero takes the default.
+    // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
+    // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as
+    // canvasDraggedFrame takes them.
     Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = false, double snapThresholdX = -1, double snapThresholdY = -1);
     // What dragFrame would set, as {frame, snapX, snapY}, changing nothing: the canvas shows

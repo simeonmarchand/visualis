@@ -159,6 +159,27 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
     return out;
 }
 
+std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                               bool snap, double snapThresholdX, double snapThresholdY)
+{
+    for (const double v : {start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()})
+        if (!std::isfinite(v))
+            return std::nullopt;
+    const double threshX = !snap ? 0.0
+        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
+    const double threshY = !snap ? 0.0
+        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
+    SnappedFrame res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
+    const auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
+    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
+    const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
+    const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
+    res.frame = QRectF(x, y, std::clamp(round4(res.frame.width()), kMinFrameSize, maxW),
+                       std::clamp(round4(res.frame.height()), kMinFrameSize, maxH));
+    return res;
+}
+
 TextRegion *Template::region(const QString &id)
 {
     return const_cast<TextRegion *>(std::as_const(*this).region(id));

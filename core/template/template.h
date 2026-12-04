@@ -231,6 +231,12 @@ struct SnappedFrame {
 SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                  double snapThresholdX = kCenterSnapThreshold,
                                  double snapThresholdY = -1.0);
+// A drag as an editor's canvas sends it (#200), the same for every editor: with `snap`, the
+// center snaps within each axis's threshold (one that isn't finite or is below zero takes
+// the default; Y's, X's); without it, never. The frame is rounded to 4 places and kept on
+// the output. nullopt if any input isn't finite.
+std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                               bool snap, double snapThresholdX, double snapThresholdY);
 
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).
 using TemplateSet = QHash<QUuid, Template>;

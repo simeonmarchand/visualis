@@ -690,26 +690,14 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
 {
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return {};
-    if (!std::isfinite(start.x()) || !std::isfinite(start.y())
-        || !std::isfinite(start.width()) || !std::isfinite(start.height())
-        || !std::isfinite(dx) || !std::isfinite(dy))
+    const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
+                                                               snapThresholdX, snapThresholdY);
+    if (!res)
         return {};
-    const double threshX = !snap ? 0.0
-        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
-    const double threshY = !snap ? 0.0
-        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
-    const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy}, threshX, threshY);
-    auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
-    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
-    const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
-    const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
-    const double w = std::clamp(round4(res.frame.width()), kMinFrameSize, maxW);
-    const double h = std::clamp(round4(res.frame.height()), kMinFrameSize, maxH);
     return {
-        {QStringLiteral("frame"), QRectF(x, y, w, h)},
-        {QStringLiteral("snapX"), res.snapX},
-        {QStringLiteral("snapY"), res.snapY},
+        {QStringLiteral("frame"), res->frame},
+        {QStringLiteral("snapX"), res->snapX},
+        {QStringLiteral("snapY"), res->snapY},
     };
 }
 

@@ -369,8 +369,8 @@ FocusScope {
                         visible: canvas.activeSlide !== null
                         z: 10
                         frame: canvas.restingFrame
-                        preview: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
-                            canvas.session.previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
+                        preview: canvas.session.previewDragFrame
+                        commit: canvas.session.dragSlideFrame
                         // What a drag edits. A save landing mid-drag refreshes previewSlides and
                         // signals selectionChanged with all three the same, and mustn't cancel it.
                         dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
@@ -395,8 +395,6 @@ FocusScope {
                             canvas.objectPicked(canvas.session.regionId)
                             canvas.focusCanvasRequested()
                         }
-                        onDragCommitted: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
-                            canvas.session.dragSlideFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
                         onDoubleClicked: canvas.startInlineEdit()
 
                         // Inline WYSIWYG text editor filling the box so clicks inside never fall through.

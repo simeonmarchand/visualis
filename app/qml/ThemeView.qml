@@ -331,8 +331,8 @@ Item {
                                         notes: "Build into the chorus"
                                     })
                                     hasSlide: true
-                                    draggedRegionId: regionFrame.dragging ? editor.regionId : ""
-                                    draggedFrame: regionFrame.dragFrame
+                                    frameOverrideRegionId: editor.regionId
+                                    frameOverride: regionFrame.dragging ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                                 }
 
                                 // Pressing a box selects it and drags it. Smaller boxes stack higher,
@@ -377,17 +377,16 @@ Item {
                                             cursorShape: editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                                             onPressed: mouse => {
                                                 // A MouseArea takes no focus: out of a field first, so a
-                                                // value being typed lands on the box it was typed for.
+                                                // value being typed lands on the box it was typed for,
+                                                // before this box is selected (the drag's own
+                                                // commitPending comes after).
                                                 view.commitPending()
                                                 editor.regionId = box.region.id
                                                 regionFrame.beginDrag(boxArea, mouse.x, mouse.y)
                                             }
-                                            onPositionChanged: mouse => {
-                                                if (pressed && !editor.builtIn)
-                                                    regionFrame.updateDrag(boxArea, mouse.x, mouse.y,
-                                                                           regionFrame.allEdges, mouse.modifiers)
-                                            }
-                                            onReleased: regionFrame.endDrag(true)
+                                            onPositionChanged: mouse => regionFrame.updateDrag(boxArea, mouse.x, mouse.y,
+                                                                                               regionFrame.allEdges, mouse.modifiers)
+                                            onReleased: regionFrame.endDrag()
                                             onCanceled: regionFrame.cancelDrag()
                                         }
                                     }
@@ -407,16 +406,14 @@ Item {
                                 const f = view.style.frame
                                 return f ? Qt.rect(f.x, f.y, f.w, f.h) : Qt.rect(0, 0, 1, 1)
                             }
-                            preview: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
-                                editor.previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
+                            preview: editor.previewDragFrame
+                            commit: editor.dragFrame
                             dragKey: editor.templateId + "|" + editor.regionId
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
                             moveEnabled: !view.stageKind
                             accentColor: Theme.cued
                             onDragStarting: view.commitPending()
-                            onDragCommitted: (start, edges, dx, dy, snap, thresholdX, thresholdY) =>
-                                editor.dragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY)
                         }
                     }
                 }

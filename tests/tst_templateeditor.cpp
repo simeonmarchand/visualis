@@ -1273,6 +1273,67 @@ private slots:
         QCOMPARE(frameOf(editor, "next"), nextBefore);
     }
 
+    // A stage box and its text follow a drag before the template changes, once, on release (#200).
+    void aStageBoxDragPreviewsUntilRelease()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *box = nullptr;
+        QTRY_VERIFY((box = themeItem(window, "stageBox_clock")) && box->width() > 0);
+        QQuickItem *text = themeItem(window, "stageText_clock");
+        auto *canvas = themeItem(window, "templatePreview");
+        QVERIFY(text && canvas);
+        const QRectF before = frameOf(editor, "clock");
+        const qreal boxX = box->mapToScene(QPointF(0, 0)).x();
+        const qreal textX = text->mapToScene(QPointF(0, 0)).x();
+
+        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(-int(canvas->width() / 10), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        changed.clear();   // the press selects the box
+        for (int i = 1; i <= 5; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 5);
+        QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).x() < boxX - 10);
+        QVERIFY(text->mapToScene(QPointF(0, 0)).x() < textX - 10);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(frameOf(editor, "clock"), before);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(qAbs(frameOf(editor, "clock").x() - (before.x() - 0.1)) < 0.01);
+    }
+
+    // Choosing another box mid-drag cancels the drag: nothing moves on release.
+    void choosingAnotherBoxMidDragCancelsIt()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *box = nullptr;
+        QTRY_VERIFY((box = themeItem(window, "stageBox_next")) && box->width() > 0);
+        auto *frame = themeItem(window, "regionFrame");
+        QVERIFY(frame);
+        const QRectF next = frameOf(editor, "next");
+        const QRectF current = frameOf(editor, "current");
+
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(20, 10));
+        QTest::mouseMove(window, from + QPoint(40, 20));
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        editor->selectRegion("current");
+        QVERIFY(!frame->property("dragging").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(40, 20));
+        QCOMPARE(frameOf(editor, "next"), next);
+        QCOMPARE(frameOf(editor, "current"), current);
+    }
+
     // #217 review: a box inside the selected one can still be picked and dragged; a press
     // goes to the smallest box under it.
     void aBoxInsideTheSelectedOneCanBePicked()
