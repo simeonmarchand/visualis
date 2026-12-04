@@ -310,6 +310,48 @@ private slots:
         QCOMPARE(services.slidesFor(0).size(), 1);   // the grid shows what's live
     }
 
+    // #226 review: a reading recovered after a crash still says what its expansion warned
+    // about (here, the fallback), as it did before the crash.
+    void aRecoveredReadingKeepsItsWarnings()
+    {
+        const QString folder = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString biblesPath = buildBibles({"KJV", "BSB"});
+        {
+            SongLibrary songs;
+            LiveState live;
+            BibleLibrary bibles(&songs, biblesPath);
+            ServiceList services(&songs, &live);
+            services.followBibles(&bibles);
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation pasted;
+            pasted.abbrev = QStringLiteral("NIV");
+            pasted.name = QStringLiteral("Pasted");
+            pasted.source = QStringLiteral("pasted");
+            pasted.licenseBasis = QStringLiteral("quotation_limits");
+            pasted.attributionShort = QStringLiteral("NIV");
+            QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
+            QVERIFY(bibles.setDefaultTranslation("NIV"));   // shows in BSB, with a warning
+            Recovery recovery;
+            recovery.start(journal, &live);
+            openReading(songs, services, QStringLiteral("Acts 8:36"));
+            QVERIFY(services.goLive(0));
+            QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+        }   // no finish(): the process died
+
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, biblesPath);
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+    }
+
     // A default translation the bundle hasn't got falls back to the fallback, and says so.
     void aDefaultThatCantShowFallsBack()
     {
