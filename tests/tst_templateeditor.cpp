@@ -845,6 +845,9 @@ private slots:
         QTRY_VERIFY(frame->width() > 0);
         const QRectF before = QRectF(frame->position(), frame->size());
         const QVariantMap styleBefore = editor->style();
+        auto *fieldX = themeItem(window, "frame_x");
+        QVERIFY(fieldX);
+        const double xBefore = fieldX->property("fraction").toDouble();
 
         QSignalSpy changed(editor, &TemplateEditor::templateChanged);
         const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
@@ -853,14 +856,49 @@ private slots:
         QTest::mouseMove(window, from + QPoint(-20, 10));
         QTest::mouseMove(window, to);
         QTRY_VERIFY(frame->property("dragging").toBool());
+        QVERIFY(fieldX->property("fraction").toDouble() < xBefore);   // the X field follows the drag
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!frame->property("dragging").toBool());
         QCOMPARE(QRectF(frame->position(), frame->size()), before);
+        QCOMPARE(fieldX->property("fraction").toDouble(), xBefore);
         QTest::mouseMove(window, to + QPoint(-10, 0));   // still held: stays cancelled
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
         QCOMPARE(changed.count(), 0);
         QCOMPARE(editor->style(), styleBefore);
         QCOMPARE(QRectF(frame->position(), frame->size()), before);
+    }
+
+    // The lyrics preview draws only the main region, so dragging another one doesn't move it.
+    void draggingAnotherLyricsRegionLeavesTheLyricsWhereTheyAre()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QVERIFY(editor->flush());
+        Template t = m_templates->templates().value(QUuid::fromString(editor->templateId()));
+        TextRegion extra = t.regions[0];
+        extra.id = QStringLiteral("extra");
+        extra.name = QStringLiteral("Extra");
+        extra.style.frame = QRectF(0.1, 0.1, 0.3, 0.2);
+        t.regions << extra;
+        QVERIFY(m_templates->save(t).ok);
+        QTRY_COMPARE(editor->regions().size(), 2);
+        editor->selectRegion("extra");
+        auto *frame = themeItem(window, "regionFrame");
+        auto *lyrics = themeItem(window, "lyricsA");
+        QVERIFY(frame && lyrics);
+        QTRY_VERIFY(frame->width() > 0 && lyrics->width() > 0);
+        const QPointF lyricsAt = lyrics->mapToScene(QPointF(0, 0));
+
+        const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(20, 10));
+        QTest::mouseMove(window, from + QPoint(40, 20));
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QCOMPARE(lyrics->mapToScene(QPointF(0, 0)), lyricsAt);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(40, 20));
     }
 
     void theSampleTextFieldKeepsItsPlaceWhateverItHolds()

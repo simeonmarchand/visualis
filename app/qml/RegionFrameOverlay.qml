@@ -39,9 +39,8 @@ Item {
     readonly property bool snapX: dragging && !!_shown.snapX
     readonly property bool snapY: dragging && !!_shown.snapY
     readonly property rect dragStart: _dragStart
-    readonly property rect dragFrame: dragging ? _shown.frame : frame
     // The frame drawn now: the preview mid-drag, `frame` otherwise.
-    readonly property rect shownFrame: dragFrame
+    readonly property rect dragFrame: dragging ? _shown.frame : frame
     readonly property bool hovered: moveArea.containsMouse
 
     // About ~5 screen pixels on each axis, whatever the zoom or the output's shape.
@@ -60,10 +59,10 @@ Item {
     property var _shown: null
     property var _args: null
 
-    x: artboard.width * shownFrame.x
-    y: artboard.height * shownFrame.y
-    width: Math.max(minimumSize, artboard.width * shownFrame.width)
-    height: Math.max(minimumSize, artboard.height * shownFrame.height)
+    x: artboard.width * dragFrame.x
+    y: artboard.height * dragFrame.y
+    width: Math.max(minimumSize, artboard.width * dragFrame.width)
+    height: Math.max(minimumSize, artboard.height * dragFrame.height)
 
     onDragKeyChanged: if (_pressed && dragKey !== _startKey) cancelDrag()
 

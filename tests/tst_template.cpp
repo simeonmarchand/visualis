@@ -1093,7 +1093,8 @@ private slots:
         QCOMPARE(snapped->frame, QRectF(0.3, 0.35, 0.4, 0.3));
         const auto byDefault = canvasDraggedFrame(start, kAll, {0.2 - kCenterSnapThreshold / 2, 0}, true, -1, -1);
         QVERIFY(byDefault && byDefault->snapX);
-        QVERIFY(!canvasDraggedFrame(start, kAll, {0.197, 0}, true, 0.001, 0.001)->snapX);
+        const auto tight = canvasDraggedFrame(start, kAll, {0.197, 0}, true, 0.001, 0.001);
+        QVERIFY(tight && !tight->snapX);
         // Not a drag at all.
         QVERIFY(!canvasDraggedFrame(start, kAll, {qQNaN(), 0}, true, 0.005, 0.005));
         QVERIFY(!canvasDraggedFrame(QRectF(qInf(), 0, 0.4, 0.3), kAll, {0, 0}, true, 0.005, 0.005));

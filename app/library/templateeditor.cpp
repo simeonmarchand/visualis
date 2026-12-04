@@ -228,7 +228,7 @@ void TemplateEditor::edited()
     setProblems({}, {});
     m_pending = true;
     if (!m_save.isActive())
-        m_save.start();   // not restarted by later edits, so a long drag still saves as it goes
+        m_save.start();   // not restarted by later edits, so a long slider drag still saves as it goes
     emit templateChanged();
 }
 

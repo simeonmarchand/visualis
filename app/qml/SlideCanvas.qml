@@ -55,7 +55,7 @@ FocusScope {
         return regs[canvas.session.regionId] ?? regs.main ?? null
     }
 
-    readonly property rect activeFrame: regionBox.shownFrame
+    readonly property rect activeFrame: regionBox.dragFrame
     // The frame with no drag under way.
     readonly property rect restingFrame: {
         if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame) {

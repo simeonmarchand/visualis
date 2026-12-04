@@ -295,7 +295,9 @@ Item {
                                     anchors.fill: parent
                                     content: editor.preview
                                     showsLive: false
-                                    frameOverride: regionFrame.dragging ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
+                                    // It draws only the main region.
+                                    frameOverride: regionFrame.dragging && editor.regionId === "main"
+                                                   ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                                 }
                                 // A guide only, not drawn on the outputs.
                                 Rectangle {
@@ -588,7 +590,13 @@ Item {
                     RegionStyleControls {
                         id: regionControls
                         Layout.fillWidth: true
-                        style: view.style
+                        // Mid-drag, the fields show the frame being dragged, as the canvas does.
+                        style: {
+                            if (!regionFrame.dragging)
+                                return view.style
+                            const f = regionFrame.dragFrame
+                            return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
+                        }
                         regions: view.regions
                         regionId: editor.regionId
                         onRegionChosen: id => editor.regionId = id
