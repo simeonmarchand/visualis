@@ -71,21 +71,29 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
     return SlideBackground{asset, t.transitions.background};
 }
 
+// A passage region and the attribution that goes with it: scripture's "main", and side by
+// side's second column (#209).
+const std::pair<QString, QString> kPassageAttributions[] = {
+    {QStringLiteral("main"), QStringLiteral("attribution")},
+    {QStringLiteral("main_2"), QStringLiteral("attribution_2")},
+};
+
 // The text of `regionId` on slide `s`: its group's region text, as StyledText, else for "main"
-// the slide's own plain text. A template with no attribution region gets the attribution at
-// the end of "main" (#205), so it can't silently disappear.
+// the slide's own plain text. A template with no region for a passage's attribution gets it at
+// the end of the passage (#205), so it can't silently disappear.
 ContentRegion regionText(const Template &t, const SongSlide &s, const QString &regionId)
 {
-    const QString kMain = QStringLiteral("main"), kAttribution = QStringLiteral("attribution");
     ContentRegion out;
     if (const auto it = s.regionText.constFind(regionId); it != s.regionText.cend())
         out = {*it, {}, true};
-    else if (regionId == kMain)
+    else if (regionId == QLatin1String("main"))
         out.text = s.text;
-    const QString attribution = s.regionText.value(kAttribution);
-    if (regionId == kMain && !attribution.isEmpty() && !t.region(kAttribution)) {
-        const QString passage = out.styled ? out.text : out.text.toHtmlEscaped();
-        out = {passage.isEmpty() ? attribution : passage + QStringLiteral("<br>") + attribution, {}, true};
+    for (const auto &[passageId, attributionId] : kPassageAttributions) {
+        const QString attribution = s.regionText.value(attributionId);
+        if (regionId == passageId && !attribution.isEmpty() && !t.region(attributionId)) {
+            const QString passage = out.styled ? out.text : out.text.toHtmlEscaped();
+            out = {passage.isEmpty() ? attribution : passage + QStringLiteral("<br>") + attribution, {}, true};
+        }
     }
     return out;
 }
@@ -98,11 +106,12 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
 {
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
-    const bool attributionInMain = !t.region(QStringLiteral("attribution"));
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
-        if (attributionInMain && s.regionText.contains(QStringLiteral("attribution")))
-            warnings << QStringLiteral("Its template \"%1\" has no attribution region, so the attribution shows at "
-                                       "the end of the text.").arg(t.name);
+        for (const auto &[passageId, attributionId] : kPassageAttributions) {
+            if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
+                warnings << QStringLiteral("Its template \"%1\" has no %2 region, so the attribution shows at the "
+                                           "end of the text.").arg(t.name, attributionId);
+        }
         Content content;
         const Group *group = live.song.group(s.groupId);
         QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();

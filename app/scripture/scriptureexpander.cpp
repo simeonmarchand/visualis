@@ -117,16 +117,17 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
 
     const RegionStyle main = effectiveStyle(tmpl, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
     const LayoutTextMeasure measure(main, kOutputSize);
-    const ScriptureOptions options = scriptureOptions(tmpl);
-    const std::optional<RegionStyle> second = effectiveStyle(tmpl, QStringLiteral("main_2"), item.overrides);
-    ScriptureExpansion made;
-    if (display.layout == ScriptureLayout::SideBySide && second) {
-        const LayoutTextMeasure secondMeasure(*second, kOutputSize);
-        made = expandScripture(item, *m_source, shown, display.layout, options, main,
-                               BothColumns(measure, secondMeasure));
-    } else {
-        made = expandScripture(item, *m_source, shown, display.layout, options, main, measure);
+    // Side by side fits each slide to both columns; without a second column it alternates.
+    std::optional<LayoutTextMeasure> secondMeasure;
+    std::optional<BothColumns> both;
+    if (display.layout == ScriptureLayout::SideBySide) {
+        if (const auto second = effectiveStyle(tmpl, QStringLiteral("main_2"), item.overrides)) {
+            secondMeasure.emplace(*second, kOutputSize);
+            both.emplace(measure, *secondMeasure);
+        }
     }
+    const ScriptureExpansion made = expandScripture(item, *m_source, shown, display.layout, scriptureOptions(tmpl),
+                                                    main, both ? static_cast<const TextMeasure &>(*both) : measure);
     if (m_made.size() >= kKept)
         m_made.clear();
     m_made.insert(key, made);
