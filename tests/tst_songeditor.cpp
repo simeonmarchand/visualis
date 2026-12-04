@@ -94,6 +94,47 @@ private slots:
         QVERIFY(strings(m_songs->selectedSlides(), "text").contains("My chains are gone\nI've been set free, my God my Savior"));
     }
 
+    // #185: Reflow shows each group once, in the song's group order, whatever the arrangement
+    // repeats; a group's slides share their keys with the arrangement's preview.
+    void groupSlidesShowEachGroupOnce()
+    {
+        const QVariantList once = m_editor->groupSlides();
+        QCOMPARE(strings(once, "groupLabel"), (QStringList{"Intro", "Verse 1", "Chorus"}));
+        QCOMPARE(strings(once, "text")[2], QStringLiteral("My chains are gone\nI've been set free"));
+        QCOMPARE(strings(once, "key")[2], strings(m_editor->previewSlides(), "key")[2]);
+
+        // The arrangement shown in Edit doesn't change it.
+        m_editor->selectArrangement(m_editor->addArrangement("Chorus twice"));
+        const QString chorusId = strings(m_editor->groups(), "id")[2];
+        m_editor->addStep(chorusId);
+        m_editor->addStep(chorusId);
+        QCOMPARE(strings(m_editor->groupSlides(), "groupLabel"), (QStringList{"Intro", "Verse 1", "Chorus"}));
+    }
+
+    // Editing the Chorus once in Reflow's text changes every place the arrangement plays it.
+    void editingAGroupOnceChangesEveryRepeat()
+    {
+        m_editor->applyLyrics(m_editor->lyrics().replace("set free", "set free!"));
+        QCOMPARE(strings(m_editor->groupSlides(), "text")[2], QStringLiteral("My chains are gone\nI've been set free!"));
+        const QStringList played = strings(m_editor->previewSlides(), "text");
+        QCOMPARE(played.size(), 5);
+        QCOMPARE(played[2], QStringLiteral("My chains are gone\nI've been set free!"));
+        QCOMPARE(played[4], QStringLiteral("My chains are gone\nI've been set free!"));
+    }
+
+    // The text cursor names a slide by the same key, for the preview to follow.
+    void slideKeyAtFollowsTheCursor()
+    {
+        const QString text = m_editor->lyrics();
+        const QStringList keys = strings(m_editor->groupSlides(), "key");
+        QCOMPARE(m_editor->slideKeyAt(text, int(text.indexOf("[Intro]"))), keys[0]);
+        QCOMPARE(m_editor->slideKeyAt(text, int(text.indexOf("That saved"))), keys[1]);
+        QCOMPARE(m_editor->slideKeyAt(text, int(text.size())), keys[2]);
+        // A group typed but not yet applied has no slide to show.
+        const QString typed = text + "\n\n[Bridge]\nnew";
+        QCOMPARE(m_editor->slideKeyAt(typed, int(typed.size())), QString());
+    }
+
     void titleAndCreditsSave()
     {
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");

@@ -11,7 +11,7 @@ using namespace visualis;
 
 // Cmd+2 (#182): Edit always shows the picked song's editing tools, or an empty state that says
 // what to do. The pick is whichever the operator made last: a library song in the sidebar or
-// search, or a song item in the service.
+// search, or a song item in the service. Cmd+3 opens Reflow on that pick the same way (#185).
 class EditModeEntryTest : public OperatorHarness
 {
     Q_OBJECT
@@ -36,6 +36,30 @@ private slots:
         QQuickWindow *window = serviceWindow();
         QVERIFY(pickRow(window, kSong2Item));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QVERIFY(toolsShowFor(window, m_songIds[1]));
+    }
+
+    // #185: Reflow (Cmd+3) opens the service song item picked, as Edit does.
+    void aServiceSongItemOpensInReflow()
+    {
+        QQuickWindow *window = serviceWindow();
+        pickLibrarySong(m_songIds[0]);   // an older library pick doesn't win
+        QVERIFY(pickRow(window, kSong2Item));
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QVERIFY(reflowShows(window, m_songIds[1]));
+    }
+
+    // In Reflow the sidebar stays, and picking a service song item there opens it, as picking
+    // a library song does.
+    void aServiceSongItemPickedInReflowOpensThere()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QVERIFY(reflowShows(window, m_songIds[0]));
+        QVERIFY(pickRow(window, kSong2Item));
+        QVERIFY(reflowShows(window, m_songIds[1]));
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);   // and Edit stays on it
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
 
@@ -399,6 +423,20 @@ private:
             qWarning("mode %s, editing \"%s\" (wanted \"%s\"), strip showing %d, inspector showing %d",
                      qPrintable(window->property("mode").toString()), qPrintable(session(window)->songId()),
                      qPrintable(songId), showing(tools[0]), showing(tools[1]));
+        return shown;
+    }
+
+    // Reflow on that song, its lyrics in the text.
+    [[nodiscard]] static bool reflowShows(QQuickWindow *window, const QString &songId)
+    {
+        QQuickItem *text = findItem(item(window, "reflowView"), "lyricsText");
+        const bool shown = QTest::qWaitFor([&] {
+            return window->property("mode").toString() == "reflow" && session(window)->songId() == songId
+                   && text->isVisible() && text->property("text").toString() == session(window)->lyrics();
+        }, 2000);
+        if (!shown)
+            qWarning("mode %s, editing \"%s\" (wanted \"%s\")", qPrintable(window->property("mode").toString()),
+                     qPrintable(session(window)->songId()), qPrintable(songId));
         return shown;
     }
 

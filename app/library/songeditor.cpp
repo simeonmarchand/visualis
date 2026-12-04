@@ -234,6 +234,16 @@ void SongEditor::applyLyrics(const QString &text)
     save();
 }
 
+QString SongEditor::slideKeyAt(const QString &text, int position) const
+{
+    // applyLyricsText keeps the text's group order, so the nth group in the text is the nth here.
+    const LyricsPosition at = lyricsPositionAt(text, position);
+    if (at.group < 0 || at.group >= m_song.groups.size())
+        return {};
+    const Group &g = m_song.groups[at.group];
+    return at.slide < g.slides.size() ? slideKey(g.id, at.slide) : QString();
+}
+
 QVariantList SongEditor::groups() const
 {
     QVariantList list;
@@ -352,14 +362,28 @@ QVariantList SongEditor::sequence() const
 
 QVariantList SongEditor::previewSlides() const
 {
+    return slidesOf(m_song, m_arrangement);
+}
+
+QVariantList SongEditor::groupSlides() const
+{
+    // With no arrangements the play order is each group once, in order (Song::playOrder).
+    Song once = m_song;
+    once.arrangements.clear();
+    once.defaultArrangement = QUuid();
+    return slidesOf(once, QUuid());
+}
+
+QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) const
+{
     // Through the song's template, as it will show (#93), keeping disabled slides visible for Edit mode (#180).
     SongLibrary *songs = library();
-    const QList<LiveSlide> slides = liveSong(m_song, m_arrangement, songs ? songs->templates() : templateSet({}),
+    const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
                                              /*includeDisabled=*/true).slides;
     QVariantList list = slideMaps(slides);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
-        const Group *g = m_song.group(s.groupId);
+        const Group *g = song.group(s.groupId);
         const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
         const QString slideBg = idText(overrideBackgroundId(shown));
         QVariantMap map = list[i].toMap();

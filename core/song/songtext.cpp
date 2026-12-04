@@ -173,4 +173,14 @@ LyricsEdit applyLyricsText(const Song &song, const QString &text)
     return out;
 }
 
+LyricsPosition lyricsPositionAt(const QString &text, int position)
+{
+    // To the end of the cursor's line, so a header the cursor is inside still reads as one.
+    const qsizetype lineEnd = text.indexOf(QLatin1Char('\n'), qBound(0, position, int(text.size())));
+    const PastedLyrics parsed = parsePastedLyrics(text.left(lineEnd < 0 ? text.size() : lineEnd), editorOptions());
+    if (parsed.groups.isEmpty())
+        return {};
+    return {int(parsed.groups.size() - 1), int(std::max<qsizetype>(0, parsed.groups.last().slides.size() - 1))};
+}
+
 } // namespace visualis

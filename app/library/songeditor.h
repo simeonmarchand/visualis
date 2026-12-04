@@ -45,6 +45,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QVariantList sequence READ sequence NOTIFY changed)
     // previewSlides follow that arrangement's order; a group's repeats share a key, and
     // `overrides` counts the template properties a slide overrides.
+    // groupSlides (Reflow, #185): the same, but each group once, in the song's group order.
+    Q_PROPERTY(QVariantList groupSlides READ groupSlides NOTIFY changed)
     Q_PROPERTY(QString templateTransitionText READ templateTransitionText NOTIFY changed)
     // The template it shows with (#94); the built-in's id when it has none of its own.
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
@@ -74,6 +76,7 @@ public:
     void selectArrangement(const QString &id);
     QVariantList sequence() const;
     QVariantList previewSlides() const override;
+    QVariantList groupSlides() const;
     QString templateId() const;
     void setTemplateId(const QString &id);
     QString backgroundId() const;
@@ -107,6 +110,9 @@ public:
     Q_INVOKABLE void setTitle(const QString &title);
     Q_INVOKABLE void setCredits(const QString &ccliNumber, const QString &authors, const QString &copyright);
     Q_INVOKABLE void applyLyrics(const QString &text);
+    // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads
+    // the text; "" if the song has no such slide (yet).
+    Q_INVOKABLE QString slideKeyAt(const QString &text, int position) const;
 
     Q_INVOKABLE void renameGroup(const QString &id, const QString &label);
     Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
@@ -211,6 +217,8 @@ private:
     visualis::Arrangement *shownArrangement(bool create);
     void save();
     visualis::Template songTemplate() const;
+    // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
+    QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
     // A slide by its group and place in it, so a group's repeats in the play order are one.
     struct SlideRef {
         QUuid group;

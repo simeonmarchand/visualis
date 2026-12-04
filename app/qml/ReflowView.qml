@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Reflow mode (#158): the song's lyrics as plain text, "[Label]" headers and blank-line slide
-// breaks, beside a preview that follows each typing pause.
+// breaks, each group once in the song's group order (#185), beside a preview of those slides
+// that follows each typing pause and shows the slide the cursor is on.
 SongSessionView {
     id: view
     objectName: "reflowView"
@@ -25,13 +26,23 @@ SongSessionView {
         }
     }
 
+    // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
+    property string cursorKey
+
+    function followCursor() {
+        cursorKey = view.session.slideKeyAt(lyricsArea.text, lyricsArea.cursorPosition)
+    }
+
     Connections {
         target: view.session
         function onLeavingDocument() { view.applyPendingLyrics() }
         function onLyricsReset() {
             lyricsArea.text = view.session.lyrics
             lyricsDirty.stop()
+            view.followCursor()
         }
+        // A group typed in has a slide once the typing pause applies it.
+        function onChanged() { view.followCursor() }
     }
 
     // Typing saves after a short pause, not on every key.
@@ -89,7 +100,10 @@ SongSessionView {
                         radius: Theme.radiusSm
                         border.color: lyricsArea.activeFocus ? Theme.accent : Theme.borderDefault
                     }
+                    // The song may have opened before this view was made, missing its lyricsReset.
+                    Component.onCompleted: text = view.session.lyrics
                     onTextChanged: if (activeFocus) lyricsDirty.restart()
+                    onCursorPositionChanged: view.followCursor()
                     onActiveFocusChanged: if (!activeFocus) view.applyPendingLyrics()
                 }
             }
@@ -100,6 +114,8 @@ SongSessionView {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 session: view.session
+                slides: view.session.groupSlides   // each group once, as the text has them
+                currentKey: view.cursorKey
             }
         }
     }
