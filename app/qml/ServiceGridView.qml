@@ -22,6 +22,7 @@ ListView {
     ScrollBar.vertical: VScrollBar {}
 
     signal editRequested(string songId)
+    signal readingEditRequested(string itemId)   // #206
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -140,6 +141,7 @@ ListView {
                 }
                 onFocusRestored: list.forceActiveFocus()
                 onEditRequested: songId => list.editRequested(songId)
+                onReadingEditRequested: itemId => list.readingEditRequested(itemId)
             }
         }
 

@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One search over the libraries (#160, #183): songs and media, best match first. A popover
+// One search over the libraries (#160, #183): a reading (#206), songs and media, best match first. A popover
 // off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
 // never takes anything live; only Show does.
@@ -30,8 +30,10 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
-    // The Bible and sermons join as rows here once GlobalSearch has them.
+    // A query that reads as a reference comes first (#206): it's what the operator meant.
+    // Sermons join as rows here once GlobalSearch has them.
     readonly property var groups: [
+        { group: "bible", label: "Bible", list: GlobalSearch.bible },
         { group: "songs", label: "Songs", list: GlobalSearch.songs },
         { group: "media", label: "Media", list: GlobalSearch.media }
     ]
@@ -60,7 +62,7 @@ Popup {
         const highlighted = rows[current]
         GlobalSearch.searchNow()
         const again = highlighted ? rows.findIndex(r => r.group === highlighted.group
-                                                        && r.data.id === highlighted.data.id) : -1
+                                                        && keyOf(r) === keyOf(highlighted)) : -1
         const row = rows[again >= 0 ? again : current]
         if (row)
             openResult(row)
@@ -73,9 +75,20 @@ Popup {
         return total > shown ? shown + " of " + total : ""
     }
 
-    // Opens a result without taking it live: a song in Edit. Media has no Open yet: #164
-    // decides what a click on library media does.
+    // Names a result within its group: a reading has no id, only its reference.
+    function keyOf(row: var): string {
+        return row.group === "bible" ? row.data.reference : row.data.id
+    }
+
+    // Opens a result without taking it live: a song in Edit; a reading, which has nothing
+    // else to open, goes into the service. Media has no Open yet: #164 decides what a click on
+    // library media does.
     function openResult(row: var) {
+        if (row.group === "bible") {
+            if (ServiceList.openId !== "")
+                add(row)
+            return
+        }
         if (row.group !== "songs")
             return
         leaveRequested()
@@ -97,6 +110,8 @@ Popup {
     function add(row: var) {
         if (row.group === "songs")
             ServiceList.addSong(row.data.id)
+        else if (row.group === "bible")
+            ServiceList.addScripture(ServiceList.openId, row.data.query, -1)
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
     }
@@ -122,14 +137,20 @@ Popup {
     function iconFor(row: var): string {
         if (row.group === "songs")
             return "music"
+        if (row.group === "bible")
+            return "file-text"
         return row.data.kind === "video" ? "video" : "image"
     }
 
     function titleOf(row: var): string {
+        if (row.group === "bible")
+            return "Add " + row.data.reference + " (" + row.data.translation + ")"
         return row.group === "media" ? row.data.name : row.data.title
     }
 
     function detailOf(row: var): string {
+        if (row.group === "bible")
+            return ServiceList.openId !== "" ? "A reading, after the selected item" : "Open a service to add it"
         return row.group === "songs" ? row.data.snippet : row.data.details
     }
 
@@ -187,7 +208,7 @@ Popup {
             id: row
             required property var modelData
             required property int index
-            readonly property string objectPrefix: ({ songs: "searchSong", media: "searchMedia" })[modelData.group]
+            readonly property string objectPrefix: ({ bible: "searchBible", songs: "searchSong", media: "searchMedia" })[modelData.group]
 
             width: ListView.view.width
             implicitHeight: result.implicitHeight

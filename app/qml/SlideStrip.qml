@@ -207,6 +207,7 @@ Rectangle {
                 VIconButton {
                     id: addSlideButton
                     objectName: "addSlideButton"
+                    visible: strip.session.slidesEditable
                     iconName: "plus"
                     compact: true
                     tooltipText: "Add slide"
@@ -219,6 +220,7 @@ Rectangle {
                 VIconButton {
                     id: slideStripMenuButton
                     objectName: "slideStripMenuButton"
+                    visible: strip.session.slidesEditable
                     iconName: "more-horizontal"
                     compact: true
                     tooltipText: "Slide & group actions"
@@ -438,7 +440,7 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
                                 strip.beforeMutate()
-                                if (mouse.button === Qt.RightButton) {
+                                if (mouse.button === Qt.RightButton && strip.session.slidesEditable) {
                                     if (!rowItem.isSelected)
                                         strip.session.selectSlide(rowItem.slide.key, false)
                                     slideContextMenu.targetKey = rowItem.slide.key
@@ -446,6 +448,8 @@ Rectangle {
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
                                     slideContextMenu.targetEnabled = !rowItem.isDisabled
                                     slideContextMenu.popup()
+                                } else if (mouse.button === Qt.RightButton) {
+                                    strip.session.selectSlide(rowItem.slide.key, false)   // nothing to edit: it's only picked
                                 } else {
                                     const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
                                     strip.session.selectSlide(rowItem.slide.key, extend)

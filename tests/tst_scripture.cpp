@@ -1,4 +1,5 @@
 #include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 #include "scripture/passage.h"
 #include "scripture/reference.h"
 #include "song/songlimits.h"
@@ -701,6 +702,135 @@ private slots:
         QCOMPARE(visualis::styledVerseMarkup(markup, options), styled);
     }
 
+    // #206: what an operator types, read once for the add menu, search and the Reading tab.
+    void readsWhatTheOperatorTyped_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("display");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("a reference") << "  rom 8:28-39 " << "Romans 8:28–39" << "";
+        QTest::newRow("nothing") << "   " << "" << "Type a reference";
+        QTest::newRow("two books") << "Ju 3" << "" << "Judges or Jude";
+    }
+
+    void readsWhatTheOperatorTyped()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, display);
+        QFETCH(QString, error);
+        const ReadReference read = readReference(typed);
+        QCOMPARE(read.written, typed.trimmed());
+        QCOMPARE(read.display, display);
+        QCOMPARE(read.ok(), error.isEmpty());
+        QVERIFY2(read.error.contains(error), qPrintable(read.error));
+        QCOMPARE(read.ranges.isEmpty(), !read.ok());
+    }
+
+    // #206: what a reading stores in ServiceItem::passage, read and written in one place.
+    void anEmptyPassageIsTheDefaults()
+    {
+        const QJsonObject empty;
+        QVERIFY(itempassage::translations(empty).isEmpty());   // the church's default
+        QCOMPARE(itempassage::layout(empty), PassageLayout::Single);
+        QVERIFY(itempassage::pastedTranslations(empty).isEmpty());
+        QVERIFY(itempassage::breaks(empty).isEmpty());
+    }
+
+    void aPassageRoundTripsEveryKey()
+    {
+        QJsonObject p;
+        itempassage::setTranslations(p, {"KJV", "WEB"});
+        itempassage::setLayout(p, PassageLayout::SideBySide);
+        itempassage::setPastedText(p, "NLT", "16 For God so loved");
+        itempassage::setBreak(p, "JHN.3.17", SlideBreak::Before);
+        itempassage::setBreak(p, "JHN.3.18", SlideBreak::NotBefore);
+
+        // The stored shape the other slices (#207, #209) read.
+        const QJsonObject expected{
+            {"translations", QJsonArray{"KJV", "WEB"}},
+            {"layout", "side_by_side"},
+            {"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}},
+            {"breaks", QJsonObject{{"JHN.3.17", "before"}, {"JHN.3.18", "not_before"}}},
+        };
+        QCOMPARE(p, expected);
+
+        QCOMPARE(itempassage::translations(p), (QStringList{"KJV", "WEB"}));
+        QCOMPARE(itempassage::layout(p), PassageLayout::SideBySide);
+        QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God so loved"));
+        QCOMPARE(itempassage::pastedTranslations(p), QStringList{"NLT"});
+        const QHash<QString, SlideBreak> breaks{{"JHN.3.17", SlideBreak::Before}, {"JHN.3.18", SlideBreak::NotBefore}};
+        QCOMPARE(itempassage::breaks(p), breaks);
+
+        // Clearing a value takes its key out, so a reading back at the defaults is {}.
+        itempassage::setTranslations(p, {});
+        itempassage::setLayout(p, PassageLayout::Single);
+        itempassage::setPastedText(p, "NLT", {});
+        itempassage::setBreak(p, "JHN.3.17", std::nullopt);
+        itempassage::clearBreaks(p);
+        QCOMPARE(p, QJsonObject());
+    }
+
+    // Stored by an older or newer Visualis, or edited by hand: what can't be read is the default.
+    void aPassageReadsWhatItCan()
+    {
+        const QJsonObject p{
+            {"translations", QJsonArray{"KJV", 3, "", "kjv", "WEB"}},
+            {"layout", "diagonal"},
+            {"pasted", QJsonObject{{"NLT", "not an object"}, {"ESV", QJsonObject{{"text", "ok"}}}}},
+            {"breaks", QJsonObject{{"JHN.3.17", "sideways"}, {"JHN.3.18", "before"}}},
+            {"future", true},
+        };
+        QCOMPARE(itempassage::translations(p), (QStringList{"KJV", "WEB"}));   // once each, ignoring case
+        QCOMPARE(itempassage::layout(p), PassageLayout::Single);
+        QCOMPARE(itempassage::pastedTranslations(p), QStringList{"ESV"});
+        QCOMPARE(itempassage::breaks(p), (QHash<QString, SlideBreak>{{"JHN.3.18", SlideBreak::Before}}));
+
+        // An edit keeps the keys it doesn't know.
+        QJsonObject edited = p;
+        itempassage::setLayout(edited, PassageLayout::Alternating);
+        QCOMPARE(edited.value("future"), QJsonValue(true));
+        QCOMPARE(edited.value("layout"), QJsonValue("alternating"));
+    }
+
+    // The Reading tab's picker: one translation in the single layout, several in the others.
+    void choosingATranslation()
+    {
+        QJsonObject p;
+        itempassage::chooseTranslation(p, "WEB", true, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"WEB"});
+        itempassage::chooseTranslation(p, "BSB", true, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"BSB"});   // replaces it
+        itempassage::chooseTranslation(p, "BSB", false, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"BSB"});   // one always shows
+
+        QJsonObject several;
+        itempassage::setLayout(several, PassageLayout::SideBySide);
+        itempassage::chooseTranslation(several, "WEB", true, "KJV");
+        QCOMPARE(itempassage::translations(several), (QStringList{"KJV", "WEB"}));   // beside the default it showed
+        itempassage::chooseTranslation(several, "web", true, "KJV");
+        QCOMPARE(itempassage::translations(several), (QStringList{"KJV", "WEB"}));
+        itempassage::chooseTranslation(several, "KJV", false, "KJV");
+        itempassage::chooseTranslation(several, "WEB", false, "KJV");
+        QVERIFY(itempassage::translations(several).isEmpty());   // the church's default again
+    }
+
+    void layoutNames_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("single") << int(PassageLayout::Single) << "single";
+        QTest::newRow("side by side") << int(PassageLayout::SideBySide) << "side_by_side";
+        QTest::newRow("alternating") << int(PassageLayout::Alternating) << "alternating";
+    }
+
+    void layoutNames()
+    {
+        QFETCH(int, layout);
+        QFETCH(QString, name);
+        QCOMPARE(itempassage::layoutName(PassageLayout(layout)), name);
+        QCOMPARE(itempassage::layoutFromName(name), std::optional(PassageLayout(layout)));
+    }
+
     // #205: each slide becomes a group labelled with its verses, carrying its passage plain for
     // the stage and styled for the audience, and its reference and attribution.
     void aPassageExpandsToOneGroupPerSlide()
@@ -735,6 +865,70 @@ private slots:
         QVERIFY(again.song);
         QCOMPARE(again.song->groups[0].id, song.groups[0].id);
         QVERIFY(song.groups[0].id != song.groups[1].id);
+    }
+
+    // #206: the breaks the operator moved are the reading's, and survive each expansion.
+    void theReadingsMovedBreaksAreKept()
+    {
+        FakeSource source;
+        source.passages["KJV"] = john3();
+        ServiceItem reading = item("John 3:16-18");
+        itempassage::setBreak(reading.passage, "JHN.3.17", SlideBreak::Before);
+        const ScriptureExpansion e = expandScripture(reading, source, {{"KJV", "KJV"}}, {}, noShrinkStyle(), twoLines);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups.size(), 3);
+        QCOMPARE(e.song->groups[1].label, QStringLiteral("John 3:17"));
+    }
+
+    // What Reflow mode lists: each verse, where it shows, and whether it starts a slide.
+    void anExpansionSaysWhatItShows()
+    {
+        FakeSource source;
+        source.passages["BSB"] = john3();
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"ESV", "ESV"}, {"BSB", "BSB"}}, {},
+                                                     noShrinkStyle(), twoLines);
+        QVERIFY(e.song);
+        QCOMPARE(e.translation, QStringLiteral("BSB"));
+        QCOMPARE(e.verses.size(), 3);
+        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "For God so loved", 0, true}));
+        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.17", "17", "For God sent", 0, false}));
+        QCOMPARE(e.verses[2], (ReadingVerse{"JHN.3.18", "18", "He that believeth on him is not Lord", 1, true}));
+    }
+
+    // A verse cut across slides is listed once, on the slide it starts on.
+    void aCutVerseIsListedOnce()
+    {
+        FakeSource source;
+        source.passages["KJV"] = {Verse{"JHN", 3, 16, 16, false, "Aaaa bbbb. Cccc dddd.", "Aaaa bbbb. Cccc dddd.", false},
+                                  Verse{"JHN", 3, 17, 17, false, "Eeee.", "Eeee.", false}};
+        const BudgetTextMeasure narrow(14, 1, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:16-17"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(),
+                                                     narrow);
+        QVERIFY(e.song);
+        QCOMPARE(e.verses.size(), 2);
+        QCOMPARE(e.verses[0].slide, 0);
+        QVERIFY(e.verses[1].slide > 0);
+    }
+
+    // The translation a reading shows: its own first choice, else the church's default, then
+    // the fallback if that can't give the passage.
+    void aReadingsTranslations_data()
+    {
+        QTest::addColumn<QStringList>("chosen");
+        QTest::addColumn<QStringList>("tried");
+        QTest::newRow("the church's default") << QStringList{} << QStringList{"KJV", "BSB"};
+        QTest::newRow("its own") << QStringList{"WEB"} << QStringList{"WEB", "BSB"};
+        QTest::newRow("its first, in the single layout") << QStringList{"LSV", "WEB"} << QStringList{"LSV", "BSB"};
+        QTest::newRow("the fallback once") << QStringList{"bsb"} << QStringList{"bsb"};
+    }
+
+    void aReadingsTranslations()
+    {
+        QFETCH(QStringList, chosen);
+        QFETCH(QStringList, tried);
+        QJsonObject passage;
+        itempassage::setTranslations(passage, chosen);
+        QCOMPARE(readingTranslations(passage, "KJV", "BSB"), tried);
     }
 
     void theAttributionCanBeOnTheLastSlideOnly()

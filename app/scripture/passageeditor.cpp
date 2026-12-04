@@ -1,0 +1,299 @@
+#include "scripture/passageeditor.h"
+
+#include "library/songlibrary.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/itempassage.h"
+#include "scripture/translationstore.h"
+
+#include <QQmlEngine>
+
+#include <algorithm>
+
+using namespace visualis;
+
+namespace {
+
+QString idText(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
+
+} // namespace
+
+PassageEditor::PassageEditor(QObject *parent)
+    : ReadOnlySlideSession(parent)
+{
+}
+
+PassageEditor::PassageEditor(SongLibrary *songs, ServiceList *services, BibleLibrary *bibles, QObject *parent)
+    : ReadOnlySlideSession(parent), m_songs(songs), m_services(services), m_bibles(bibles)
+{
+}
+
+// The QML engine sets itself after the constructor, so its singletons are found on first use.
+SongLibrary *PassageEditor::songs() const
+{
+    if (m_songs)
+        return m_songs;
+    QQmlEngine *engine = qmlEngine(this);
+    return engine ? engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary") : nullptr;
+}
+
+ServiceList *PassageEditor::services() const
+{
+    if (m_services)
+        return m_services;
+    QQmlEngine *engine = qmlEngine(this);
+    return engine ? engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList") : nullptr;
+}
+
+BibleLibrary *PassageEditor::bibles() const
+{
+    if (m_bibles)
+        return m_bibles;
+    QQmlEngine *engine = qmlEngine(this);
+    return engine ? engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary") : nullptr;
+}
+
+void PassageEditor::connectSources()
+{
+    if (m_connected)
+        return;
+    m_songs = songs();
+    m_services = services();
+    m_bibles = bibles();
+    if (!m_services)
+        return;
+    m_connected = true;
+    // An edit here, another program's, a re-import: each reaches the open service.
+    connect(m_services, &ServiceList::serviceChanged, this, &PassageEditor::reload);
+    if (m_songs)
+        connect(m_songs, &SongLibrary::templatesChanged, this, &PassageEditor::reload);
+    if (m_bibles)
+        connect(m_bibles, &BibleLibrary::changed, this, &PassageEditor::reload);
+}
+
+QString PassageEditor::itemId() const
+{
+    return idText(m_itemId);
+}
+
+void PassageEditor::setItemId(const QString &id)
+{
+    const QUuid wanted = QUuid::fromString(id);
+    if (wanted == m_itemId && m_connected)
+        return;
+    emit leavingDocument();   // a reference typed but not applied goes to the reading it was typed for
+    connectSources();
+    m_itemId = wanted;
+    m_selected.clear();
+    m_regionId.clear();
+    reload();
+}
+
+void PassageEditor::reload()
+{
+    const std::optional<ServiceItem> before = m_reading ? std::optional(m_reading->item) : std::nullopt;
+    m_reading = m_services ? m_services->reading(m_itemId) : std::nullopt;
+    const QList<LiveSlide> shown = m_reading ? m_reading->live.slides : QList<LiveSlide>{};
+    m_slides = slideMaps(shown);
+    QStringList keys;
+    for (int i = 0; i < m_slides.size(); ++i) {
+        // A reading's group has one slide: the group's id names it.
+        const SongSlide &s = shown[i].slide;
+        QVariantMap map = m_slides[i].toMap();
+        keys << idText(s.groupId);
+        map.insert("key", keys.last());
+        map.insert("groupId", idText(s.groupId));
+        map.insert("indexInGroup", s.indexInGroup);
+        map.insert("overrides", 0);
+        map.insert("enabled", true);
+        map.insert("backgroundId", QString());
+        map.insert("hasBackground", false);
+        map.insert("notes", QString());
+        map.insert("hasNotes", false);
+        m_slides[i] = map;
+    }
+    // A re-split keeps the slides whose first verse stayed (expansion.h), so they stay selected.
+    m_selected.removeIf([&](const QString &key) { return !keys.contains(key); });
+    const Template &tmpl = m_reading ? m_reading->live.tmpl : Template{};
+    if (!tmpl.region(m_regionId))
+        m_regionId = tmpl.regions.value(0).id;
+    emit changed();
+    emit selectionChanged();
+    if (!m_reading || !before || before->id != m_reading->item.id || before->body != m_reading->item.body)
+        emit fieldsReset();
+}
+
+QString PassageEditor::title() const
+{
+    return m_reading ? m_reading->item.title : QString();
+}
+
+QString PassageEditor::reference() const
+{
+    return m_reading ? m_reading->item.body : QString();
+}
+
+QStringList PassageEditor::warnings() const
+{
+    return m_reading ? m_reading->expansion.warnings : QStringList();
+}
+
+QVariantList PassageEditor::translations() const
+{
+    QVariantList out;
+    if (!m_reading)
+        return out;
+    const QJsonObject &passage = m_reading->item.passage;
+    const QString shownIn = m_reading->expansion.translation;
+    const QStringList own = itempassage::translations(passage);
+    const QStringList chosen = own.isEmpty()
+        ? QStringList{m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation)}
+        : own;
+    QStringList listed;
+    const QVariantList church = m_bibles ? m_bibles->translations() : QVariantList();
+    for (const QVariant &v : church) {
+        const QVariantMap t = v.toMap();
+        const QString abbrev = t.value("abbrev").toString();
+        const bool isChosen = chosen.contains(abbrev, Qt::CaseInsensitive);
+        if (!t.value("ready").toBool() && !isChosen)
+            continue;   // one the church can't show is listed only while the reading picks it
+        listed << abbrev;
+        const bool shown = shownIn.compare(abbrev, Qt::CaseInsensitive) == 0;
+        // Where each translation's text comes from (spec section 6): bundled now; pasted text
+        // (#207) and API caches (#208) as they land.
+        QString status;
+        if (!t.value("ready").toBool())
+            status = t.value("status").toString();
+        else if (t.value("bundled").toBool())
+            status = tr("Bundled");
+        else if (t.value("source").toString() == QLatin1String("Pasted"))
+            status = itempassage::pastedText(passage, abbrev).isEmpty() ? tr("Needs pasted text") : tr("Pasted");
+        else
+            status = tr("Needs fetching");
+        if (abbrev.compare(chosen.first(), Qt::CaseInsensitive) == 0 && !shownIn.isEmpty() && !shown)
+            status = tr("Showing the fallback, %1").arg(shownIn);
+        out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
+                           {"status", status}};
+    }
+    // Picked once but no longer in the church's list (renamed, removed): still shown, so it
+    // can be taken out.
+    for (const QString &abbrev : own) {
+        if (!listed.contains(abbrev, Qt::CaseInsensitive))
+            out << QVariantMap{{"abbrev", abbrev}, {"name", abbrev}, {"chosen", true}, {"shown", false},
+                               {"status", tr("Not in this library")}};
+    }
+    return out;
+}
+
+bool PassageEditor::ownTranslations() const
+{
+    return m_reading && !itempassage::translations(m_reading->item.passage).isEmpty();
+}
+
+QString PassageEditor::layout() const
+{
+    return itempassage::layoutName(m_reading ? itempassage::layout(m_reading->item.passage) : PassageLayout::Single);
+}
+
+QVariantList PassageEditor::verses() const
+{
+    QVariantList out;
+    if (!m_reading)
+        return out;
+    const QHash<QString, SlideBreak> moved = itempassage::breaks(m_reading->item.passage);
+    for (const ReadingVerse &v : m_reading->expansion.verses)
+        out << QVariantMap{{"id", v.id}, {"number", v.number}, {"text", v.text}, {"slide", v.slide},
+                           {"startsSlide", v.startsSlide}, {"moved", moved.contains(v.id)}};
+    return out;
+}
+
+bool PassageEditor::breaksMoved() const
+{
+    return m_reading && !itempassage::breaks(m_reading->item.passage).isEmpty();
+}
+
+bool PassageEditor::setReference(const QString &text)
+{
+    if (!m_reading)
+        return false;
+    if (text.trimmed() == m_reading->item.body.trimmed())
+        return true;
+    return m_services->setReadingReference(m_services->openId(), itemId(), text);
+}
+
+bool PassageEditor::chooseTranslation(const QString &abbrev, bool chosen)
+{
+    return m_reading && m_services->chooseReadingTranslation(m_services->openId(), itemId(), abbrev, chosen);
+}
+
+bool PassageEditor::setLayout(const QString &layout)
+{
+    return m_reading && m_services->setReadingLayout(m_services->openId(), itemId(), layout);
+}
+
+bool PassageEditor::setSlideStart(const QString &verseId, bool startsSlide)
+{
+    return m_reading && m_services->setReadingBreak(m_services->openId(), itemId(), verseId, startsSlide);
+}
+
+bool PassageEditor::resetBreaks()
+{
+    return m_reading && m_services->resetReadingBreaks(m_services->openId(), itemId());
+}
+
+QString PassageEditor::activeSlideKey() const
+{
+    if (!m_selected.isEmpty())
+        return m_selected.first();
+    return m_slides.isEmpty() ? QString() : m_slides.first().toMap().value("key").toString();
+}
+
+QVariantList PassageEditor::regions() const
+{
+    QVariantList list;
+    if (m_reading) {
+        for (const TextRegion &r : m_reading->live.tmpl.regions)
+            list.append(QVariantMap{{"id", r.id}, {"name", r.name}});
+    }
+    return list;
+}
+
+double PassageEditor::safeAreaX() const
+{
+    return m_reading ? m_reading->live.tmpl.safeAreaX : Template{}.safeAreaX;
+}
+
+double PassageEditor::safeAreaY() const
+{
+    return m_reading ? m_reading->live.tmpl.safeAreaY : Template{}.safeAreaY;
+}
+
+void PassageEditor::selectRegion(const QString &id)
+{
+    if (id == m_regionId || !m_reading || !m_reading->live.tmpl.region(id))
+        return;
+    m_regionId = id;
+    emit selectionChanged();
+}
+
+void PassageEditor::selectSlide(const QString &key, bool extend)
+{
+    const bool known = std::any_of(m_slides.cbegin(), m_slides.cend(),
+                                   [&](const QVariant &s) { return s.toMap().value("key").toString() == key; });
+    if (!known)
+        return;
+    if (!extend)
+        m_selected = {key};
+    else if (m_selected.contains(key))
+        m_selected.removeAll(key);
+    else
+        m_selected << key;
+    emit selectionChanged();
+}
+
+void PassageEditor::clearSelection()
+{
+    if (m_selected.isEmpty())
+        return;
+    m_selected.clear();
+    emit selectionChanged();
+}

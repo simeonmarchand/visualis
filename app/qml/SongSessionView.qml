@@ -14,6 +14,8 @@ Pane {
     // The view contract (#154); each view adds `dialogOpen` and `commitPending()`.
     property bool available: true
     property string emptyPrompt: "Pick a song in the sidebar"
+    // Whether the view has its document; a view that also edits a reading (#206) says which.
+    property bool documentLoaded: session.loaded
 
     // What went wrong with the song, for the view to show.
     readonly property string problems: [session.error].concat(session.warnings).filter(s => s !== "").join("\n")
@@ -54,7 +56,7 @@ Pane {
     Label {
         objectName: "pickASong"
         anchors.centerIn: parent
-        visible: !view.session.loaded
+        visible: !view.documentLoaded
         text: view.emptyPrompt
         font: Theme.fontBody
         color: Theme.textSecondary

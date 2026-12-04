@@ -6,26 +6,36 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Edit mode (#158, #177-#181): the slide editor (SlideEditorShell) on the song session, with
-// the Song tab (SongDocumentPanel) as its document panel and the song's own dialogs.
+// the Song tab (SongDocumentPanel) as its document panel and the song's own dialogs; or on a
+// reading of the service (#206), with the Reading tab (PassageDocumentPanel).
 SongSessionView {
     id: view
     objectName: "editView"
     padding: 0
+    documentLoaded: showsReading ? readingSession.loaded : session.loaded
     // A song that couldn't open says why (#182).
-    emptyPrompt: session.error !== "" ? session.error + " Return to Show or press ⌘F to search."
-                                      : "No song selected — return to Show or press ⌘F to search"
+    emptyPrompt: showsReading ? "That reading is no longer in the open service — return to Show."
+               : session.error !== "" ? session.error + " Return to Show or press ⌘F to search."
+               : "No song selected — return to Show or press ⌘F to search"
 
     property real aspect: 16 / 9
     property alias objectSelected: shell.objectSelected
     property slideContent emptyContent
+    // A reading of the service (#206) instead of the song, while `showsReading`.
+    required property PassageEditor readingSession
+    property bool showsReading: false
 
     signal showRequested()
     signal themeRequested()
 
     readonly property bool dialogOpen: confirmDelete.visible || colorDialog.visible || shell.dialogOpen
+                                       || readingShell.dialogOpen
 
     function commitPending() {
-        shell.commitPending()
+        if (showsReading)
+            readingShell.commitPending()
+        else
+            shell.commitPending()
     }
 
     ColorDialog {
@@ -100,7 +110,7 @@ SongSessionView {
 
     // Quick escape back to Show when Edit mode is opened without a song selected.
     VButton {
-        visible: !view.session.loaded
+        visible: view.showsReading ? !view.readingSession.loaded : !view.session.loaded
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.verticalCenter
         anchors.topMargin: 24
@@ -114,7 +124,7 @@ SongSessionView {
         id: shell
         objectName: "slideEditorShell"
         anchors.fill: parent
-        visible: view.session.loaded
+        visible: view.session.loaded && !view.showsReading
         focus: true
         session: view.session
         aspect: view.aspect
@@ -135,6 +145,27 @@ SongSessionView {
                 }
                 onDeleteSongRequested: confirmDelete.open()
                 onThemeRequested: view.themeRequested()
+            }
+        }
+        onShowRequested: view.showRequested()
+    }
+
+    // A reading: its slides come from the Bible, so they're shown, not edited; the Reading tab
+    // edits its reference, translation and layout.
+    SlideEditorShell {
+        id: readingShell
+        objectName: "readingEditorShell"
+        anchors.fill: parent
+        visible: view.showsReading && view.readingSession.loaded
+        session: view.readingSession
+        aspect: view.aspect
+        problems: view.readingSession.warnings.join("\n")
+        emptyContent: view.emptyContent
+        documentTabTitle: "Reading"
+        documentTabObjectName: "readingInspectorTab"
+        documentPanel: Component {
+            PassageDocumentPanel {
+                session: view.readingSession
             }
         }
         onShowRequested: view.showRequested()

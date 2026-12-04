@@ -2,6 +2,7 @@
 
 #include "library/songlibrary.h"
 #include "scripture/bundledsource.h"
+#include "scripture/reference.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -160,4 +161,16 @@ bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
     if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
         return apply({false, missing});
     return apply(TranslationStore(*library).setFallbackTranslation(abbrev));
+}
+
+QVariantMap BibleLibrary::checkReference(const QString &text) const
+{
+    const ReadReference read = readReference(text);
+    return {{"ok", read.ok()}, {"reference", read.display}, {"error", read.error}};
+}
+
+void BibleLibrary::setBiblesPath(const QString &path)
+{
+    m_biblesPath = path;
+    libraryChanged();
 }

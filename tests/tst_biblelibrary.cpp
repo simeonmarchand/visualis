@@ -6,11 +6,13 @@
 #include "service/servicestore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
+#include "scripture/passageeditor.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 
 #include <QBuffer>
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QTemporaryDir>
@@ -462,6 +464,226 @@ private slots:
         song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
         QVERIFY(songs.saveSong(song).ok);   // renders what's live again
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+    }
+
+    // #206: a reading added from a reference as typed, titled with its display form.
+    void addScriptureAddsAReading()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addHeader(services.openId(), QStringLiteral("Word")));
+        QVERIFY(services.addHeader(services.openId(), QStringLiteral("Response")));
+        services.select(0);
+
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("acts 8:36-38")));
+        QCOMPARE(services.selectedIndex(), 1);   // after the selection, and selected
+        const QVariantMap added = services.items().value(1).toMap();
+        QCOMPARE(added.value("kind").toString(), QStringLiteral("scripture"));
+        QCOMPARE(added.value("title").toString(), QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(added.value("hasSlides").toBool(), true);
+        QCOMPARE(attributionOf(services.slidesFor(1)), QStringLiteral("KJV"));
+        const Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        QCOMPARE(stored.items[1].body, QStringLiteral("acts 8:36-38"));   // as written
+        QCOMPARE(stored.items[1].passage, QJsonObject());   // the church's default translation
+
+        // Where it's asked for, as a drop is.
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Psalm 2:1"), 0));
+        QCOMPARE(services.items().value(0).toMap().value("title").toString(), QStringLiteral("Psalm 2:1"));
+
+        // A reference that can't be read adds nothing, and says why.
+        QVERIFY(!services.addScripture(services.openId(), QStringLiteral("Ju 3")));
+        QVERIFY2(services.report().contains("Judges or Jude"), qPrintable(services.report()));
+        QVERIFY(!services.addScripture(services.openId(), QStringLiteral("  ")));
+        QCOMPARE(services.items().size(), 4);
+        // Nor into a service that isn't open any more.
+        QVERIFY(!services.addScripture(QUuid::createUuid().toString(QUuid::WithoutBraces), QStringLiteral("Acts 8:36")));
+        QCOMPARE(services.items().size(), 4);
+    }
+
+    // #206: editing a reading's reference splits it again; a title that was the old reference
+    // follows it, one the operator or Planning Center wrote stays.
+    void aReadingsReferenceCanBeEdited()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        QVERIFY(services.setReadingReference(services.openId(), id, QStringLiteral("Acts 9:1-3")));
+        QCOMPARE(services.items().value(0).toMap().value("title").toString(), QStringLiteral("Acts 9:1–3"));
+        QVERIFY(services.slidesFor(0).value(0).toMap().value("text").toString().contains("Two verses merged"));
+
+        // Refused, with the reason, and nothing changes.
+        QVERIFY(!services.setReadingReference(services.openId(), id, QStringLiteral("Ju 3")));
+        QVERIFY2(services.report().contains("Judges or Jude"), qPrintable(services.report()));
+        const Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        QCOMPARE(stored.items[0].body, QStringLiteral("Acts 9:1-3"));
+
+        // A title of the operator's own stays.
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        const QString imported = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setReadingReference(services.openId(), imported, QStringLiteral("Acts 8:38")));
+        QCOMPARE(services.items().value(0).toMap().value("title").toString(), QStringLiteral("Scripture Reading: Acts 8:36"));
+        QVERIFY(services.slidesFor(0).value(0).toMap().value("text").toString().startsWith("38 "));
+
+        // Only a reading has a reference.
+        QVERIFY(services.addHeader(services.openId(), QStringLiteral("Word")));
+        const QString header = services.items().value(1).toMap().value("id").toString();
+        QVERIFY(!services.setReadingReference(services.openId(), header, QStringLiteral("Acts 8:36")));
+    }
+
+    // #206: a reading in a translation of its own keeps it when the church's default changes.
+    void aReadingsTranslationCanBeChanged()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        QVERIFY(services.setReadingTranslations(services.openId(), id, {QStringLiteral("WEB")}));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
+        QVERIFY(bibles.setDefaultTranslation("BSB"));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
+
+        // None of its own: the church's default again.
+        QVERIFY(services.setReadingTranslations(services.openId(), id, {}));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
+        const Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        QCOMPARE(stored.items[0].passage, QJsonObject());
+
+        // The layout is kept for #209; one it doesn't know is refused.
+        QVERIFY(services.setReadingLayout(services.openId(), id, QStringLiteral("side_by_side")));
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage,
+                 (QJsonObject{{"layout", "side_by_side"}}));
+        QVERIFY(!services.setReadingLayout(services.openId(), id, QStringLiteral("diagonal")));
+    }
+
+    // #206: Reflow mode moves a reading's slide breaks; they survive the next split.
+    void aReadingsSlideBreaksCanBeMoved()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        QCOMPARE(services.slidesFor(0).size(), 1);
+
+        QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
+        QCOMPARE(services.slidesFor(0).size(), 2);
+        QCOMPARE(services.slidesFor(0).value(1).toMap().value("groupLabel").toString(), QStringLiteral("Acts 8:38"));
+
+        QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), false));
+        QCOMPARE(services.slidesFor(0).size(), 1);
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage,
+                 (QJsonObject{{"breaks", QJsonObject{{"ACT.8.38", "not_before"}}}}));
+
+        QVERIFY(services.resetReadingBreaks(services.openId(), id));
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
+    }
+
+    // #206: the passage editor shows a reading's slides read-only, and edits its passage.
+    void thePassageEditorEditsAReading()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(services.items().value(0).toMap().value("id").toString());
+
+        QVERIFY(editor.loaded());
+        QVERIFY(!editor.slidesEditable());
+        QCOMPARE(editor.title(), QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36-38"));
+        QCOMPARE(editor.previewSlides().size(), 1);
+        QCOMPARE(editor.regions().size(), 3);   // main, reference, attribution
+        QCOMPARE(editor.layout(), QStringLiteral("single"));
+        const auto chosen = [&] {
+            QStringList out;
+            for (const QVariant &t : editor.translations())
+                if (t.toMap().value("chosen").toBool())
+                    out << t.toMap().value("abbrev").toString();
+            return out;
+        };
+        QCOMPARE(chosen(), QStringList{"KJV"});   // the church's default
+        QVERIFY(!editor.ownTranslations());
+
+        // Its slides are the Bible's: edits to them are refused.
+        const QString key = editor.activeSlideKey();
+        QVERIFY(!key.isEmpty());
+        QVERIFY(!editor.setSlideText(key, QStringLiteral("Something else")));
+        QVERIFY(editor.addSlide({}, -1).isEmpty());
+        QVERIFY(!editor.removeSlide(key));
+        editor.selectSlide(key, false);
+        QCOMPARE(editor.selectedKeys(), QStringList{key});
+
+        // The reference: read as typed, saved when it reads.
+        QCOMPARE(bibles.checkReference(QStringLiteral("Ju 3")).value("ok").toBool(), false);
+        QVERIFY(bibles.checkReference(QStringLiteral("Ju 3")).value("error").toString().contains("Judges or Jude"));
+        QCOMPARE(bibles.checkReference(QStringLiteral("acts 9:1-3")).value("reference").toString(), QStringLiteral("Acts 9:1–3"));
+        QSignalSpy reset(&editor, &SlideSession::fieldsReset);
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-40")));
+        QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36-40"));
+        QCOMPARE(reset.count(), 1);
+        QVERIFY(!editor.setReference(QStringLiteral("Ju 3")));
+        QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36-40"));
+
+        // In the single layout, choosing a translation replaces the one shown.
+        QVERIFY(editor.chooseTranslation(QStringLiteral("WEB"), true));
+        QCOMPARE(chosen(), QStringList{"WEB"});
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
+        QVERIFY(editor.chooseTranslation(QStringLiteral("BSB"), true));
+        QCOMPARE(chosen(), QStringList{"BSB"});
+        QVERIFY(editor.ownTranslations());
+        // In another layout (#209) it adds one, or takes it out.
+        QVERIFY(editor.setLayout(QStringLiteral("alternating")));
+        QVERIFY(editor.chooseTranslation(QStringLiteral("KJV"), true));
+        QCOMPARE(chosen(), (QStringList{"BSB", "KJV"}));   // in the Bibles page's order
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage
+                     .value("translations").toArray().size(), 2);
+        QVERIFY(editor.chooseTranslation(QStringLiteral("BSB"), false));
+        QCOMPARE(chosen(), QStringList{"KJV"});
+
+        // Reflow: each verse once, and whether it starts a slide.
+        const QVariantList verses = editor.verses();
+        QCOMPARE(verses.size(), 5);
+        QCOMPARE(verses[0].toMap().value("id").toString(), QStringLiteral("ACT.8.36"));
+        QVERIFY(verses[0].toMap().value("startsSlide").toBool());
+        QVERIFY(!editor.breaksMoved());
+        QVERIFY(editor.setSlideStart(QStringLiteral("ACT.8.38"), true));
+        QVERIFY(editor.breaksMoved());
+        QCOMPARE(editor.previewSlides().size(), 2);
+        QVERIFY(editor.verses()[2].toMap().value("moved").toBool());
+        QVERIFY(editor.resetBreaks());
+        QVERIFY(!editor.breaksMoved());
+
+        // Gone from the service: nothing to edit.
+        QVERIFY(services.removeItem(services.openId(), editor.itemId()));
+        QVERIFY(!editor.loaded());
+        QVERIFY(editor.previewSlides().isEmpty());
     }
 
     // A default translation the bundle hasn't got falls back to the fallback, and says so.

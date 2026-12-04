@@ -5,7 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Asks for a name, and optionally some text: new and renamed services, headers, text items.
+// Asks for a name, and optionally some text: new and renamed services, headers, text items,
+// and a reading's reference (#206).
 Dialog {
     id: dialog
     modal: true
@@ -18,6 +19,11 @@ Dialog {
     property string placeholder: "Name"
     property bool withBody: false
     property string initialName: ""
+    property string nameLabel: withBody ? "Title" : "Name"
+    // Reads the name as it's typed: (text) => {ok, message}. The message shows under the field
+    // (what it reads as, or why it can't be read), and OK waits until it's ok.
+    property var check: null
+    readonly property var checked: check ? check(nameField.text) : ({ ok: true, message: "" })
 
     signal chosen(string name, string body)
 
@@ -114,7 +120,7 @@ Dialog {
             spacing: Theme.xs + 2
 
             Label {
-                text: dialog.withBody ? "Title" : "Name"
+                text: dialog.nameLabel
                 font: Theme.fontSection
                 color: Theme.textTertiary
             }
@@ -135,7 +141,7 @@ Dialog {
                 rightPadding: Theme.md - 2
                 placeholderText: dialog.placeholder
                 KeyNavigation.tab: dialog.withBody ? bodyArea : null
-                onAccepted: dialog.accept()
+                onAccepted: if (dialog.checked.ok) dialog.accept()
 
                 background: Rectangle {
                     radius: Theme.radiusSm
@@ -152,6 +158,16 @@ Dialog {
                         }
                     }
                 }
+            }
+
+            Label {
+                objectName: "nameCheck"
+                Layout.fillWidth: true
+                visible: dialog.check !== null && text !== ""
+                text: dialog.checked.message
+                color: dialog.checked.ok ? Theme.textSecondary : Theme.cued
+                font: Theme.fontCaption
+                wrapMode: Text.WordWrap
             }
         }
 
@@ -246,8 +262,10 @@ Dialog {
             Item { Layout.fillWidth: true }
 
             VButton {
+                objectName: "nameOk"
                 text: "OK"
                 variant: "primary"
+                enabled: dialog.checked.ok
                 onClicked: dialog.accept()
             }
         }
