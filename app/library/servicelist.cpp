@@ -6,6 +6,8 @@
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "pco/songlink.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/scriptureexpander.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "song/songmatch.h"
@@ -135,8 +137,47 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 {
     // MediaLibrary first, so it follows a library change before the service reopens.
     auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-    return new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                           qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
+    auto *list = new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                                 qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
+    list->followBibles(qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    return list;
+}
+
+void ServiceList::followBibles(BibleLibrary *bibles)
+{
+    disconnect(m_biblesChanged);
+    m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
+    if (bibles)
+        m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
+    biblesChanged();
+}
+
+void ServiceList::biblesChanged()
+{
+    // The service's readings are expanded again in the church's translations as they are now,
+    // but a live reading is kept exactly as it is on screen: split again, it could put other
+    // verses under the reader. It's let go once something else goes live (followLive).
+    if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture
+        && m_frozenReading != m_live->itemId()) {
+        // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:
+        // the item's warnings less those rendering it again gives.
+        const std::optional<LiveItem> kept = keptLive(false);
+        const LiveItem live = kept ? *kept : m_live->item();
+        const QStringList rendered = liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({})).warnings;
+        m_keptWarnings.clear();
+        for (const QString &w : live.warnings)
+            if (!rendered.contains(w))
+                m_keptWarnings << w;
+        m_keptLive = m_frozenReading = live.id();
+    }
+    const std::optional<LiveItem> kept = keptLive(false);
+    if (m_open) {
+        rebuild(kept ? &*kept : nullptr);
+        if (m_preflight)
+            m_preflight->verifyNew(serviceAssets());
+    }
+    if (m_live)
+        syncLiveService(kept, false);
 }
 
 // No service is open any more: stop checking its media and drop what was found.
@@ -154,6 +195,7 @@ void ServiceList::libraryChanged()
     m_open.reset();
     m_liveItems.clear();
     m_keptLive = QUuid();
+    letGoOfKeptReading();
     m_problems.clear();
     m_selected = -1;
     m_libraryShown = false;
@@ -161,6 +203,8 @@ void ServiceList::libraryChanged()
         m_live->clearService();
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_store = library ? std::make_unique<ServiceStore>(*library) : nullptr;
+    if (m_scripture)
+        m_scripture->forget();   // another library's templates may share ids and revisions
     emit servicesChanged();
     // Back to the service the operator had open last time.
     if (!library || !openService(library->setting(kLastServiceSetting))) {
@@ -228,9 +272,14 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     // order, but the live item stays as it's shown until it's taken live again.
     const bool isLive = m_live && m_live->serviceId() == m_open->id;
     const bool keep = isLive && live == LiveCopy::Keep;
-    if (isLive)
-        m_keptLive = keep ? m_live->itemId() : QUuid();
-    rebuild(keep ? &m_live->item() : nullptr);
+    if (isLive) {
+        const QUuid keptId = keep ? m_live->itemId() : QUuid();
+        if (keptId != m_keptLive)
+            letGoOfKeptReading();
+        m_keptLive = keptId;
+    }
+    const std::optional<LiveItem> kept = keep ? keptLive(false) : std::nullopt;
+    rebuild(kept ? &*kept : nullptr);
     startPreflight();
     if (keep)
         m_live->reloadService(m_open->id, m_liveItems, m_open->defaultBackground);
@@ -719,8 +768,10 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
     // An edit that changes or removes the kept live item takes in the item as stored, as an
     // edit of any live item does; what another program changed before doesn't count.
-    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
+    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore)) {
         m_keptLive = QUuid();
+        letGoOfKeptReading();   // so the next Bibles change freezes the edited reading again
+    }
     m_open = saved;
     m_selected = -1;
     for (int n = 0; !selectedId.isNull() && n < m_open->items.size(); ++n) {
@@ -861,6 +912,18 @@ void ServiceList::resumeLive()
     const std::optional<ServiceItem> &source = m_live->item().source;
     const bool complete = source && (source->kind != ServiceItem::Kind::Song || !source->ref.isNull());
     m_keptLive = complete ? source->id : QUuid();
+    letGoOfKeptReading();
+    // The journal keeps a reading's song but not what its expansion warned about (a fallback,
+    // a cut passage). Expanded again to the same song, those warnings still hold. Expanded to
+    // another, it was frozen through a Bibles change before the crash, and stays frozen.
+    if (complete && source->kind == ServiceItem::Kind::Scripture && m_scripture) {
+        const ScriptureExpansion again = m_scripture->expand(*source, m_songs ? m_songs->library() : nullptr,
+                                                             m_songs ? m_songs->templates() : templateSet({}));
+        if (again.song == m_live->item().song)
+            m_keptWarnings = again.warnings;
+        else
+            m_frozenReading = source->id;
+    }
     const std::optional<LiveItem> keep = keptLive(false);
     const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
     if (m_open && m_open->id == liveId) {
@@ -875,13 +938,30 @@ void ServiceList::resumeLive()
         select(index);
 }
 
+void ServiceList::letGoOfKeptReading()
+{
+    m_frozenReading = QUuid();
+    m_keptWarnings.clear();
+}
+
 std::optional<LiveItem> ServiceList::keptLive(bool render) const
 {
     if (!m_live || m_keptLive.isNull() || m_live->itemId() != m_keptLive)
         return std::nullopt;
     const LiveItem &live = m_live->item();
+    // LiveState's live item never takes in m_keptWarnings (reloadService keeps it as it is).
+    const auto withKeptWarnings = [this](LiveItem item) {
+        for (qsizetype i = m_keptWarnings.size() - 1; i >= 0; --i)
+            if (!item.warnings.contains(m_keptWarnings[i]))
+                item.warnings.prepend(m_keptWarnings[i]);
+        return item;
+    };
     if (!render)
-        return live;
+        return withKeptWarnings(live);
+    // A reading frozen by a Bibles change renders again from the song it went live with:
+    // expanded again, it would be in another translation, with other verses under the reader.
+    if (live.id() == m_frozenReading)
+        return withKeptWarnings(liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({})));
     Service one;   // the item as it was when it went live, with its song and template as now
     one.items = {*live.source};
     return buildLiveItems(one).value(0);
@@ -919,6 +999,15 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
     QList<LiveItem> built;
     const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
     for (const ServiceItem &item : std::as_const(service.items)) {
+        if (item.kind == ServiceItem::Kind::Scripture) {
+            // Expanded here, so the song is what the journal saves and recovery renders again.
+            ScriptureExpansion scripture;
+            if (m_scripture)
+                scripture = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
+            built << liveItem(item, scripture.song, templates);
+            built.last().warnings = scripture.warnings + built.last().warnings;
+            continue;
+        }
         const bool isSong = item.kind == ServiceItem::Kind::Song;
         built << liveItem(item, isSong && m_songs ? m_songs->loadSong(item.ref) : std::nullopt, templates);
     }
@@ -1003,10 +1092,48 @@ void ServiceList::followLive()
     if (item == m_lastLiveItem)
         return;
     m_lastLiveItem = item;
-    if (item != m_keptLive)
+    if (!m_keptLive.isNull() && item != m_keptLive) {
+        const QUuid kept = m_keptLive;
+        const bool frozen = m_frozenReading == kept;
         m_keptLive = QUuid();   // the stored copy shows from the next rebuild
+        letGoOfKeptReading();
+        // A reading frozen through a Bibles change shows in the new translation now, so it's
+        // what goes live next. Any other kept item, such as one recovered after a crash, can
+        // wait for the next rebuild.
+        if (frozen)
+            takeInStoredCopy(kept);
+    }
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
+}
+
+void ServiceList::takeInStoredCopy(const QUuid &itemId)
+{
+    // Only that item is rendered again: this runs as the next item goes live, and rendering
+    // the whole service holds up its frame (about 30 ms for 20 items in a release build).
+    const QUuid serviceId = m_live->serviceId();
+    const bool isOpen = m_open && m_open->id == serviceId;
+    const std::optional<Service> stored = isOpen ? m_open : (m_store ? m_store->load(serviceId) : std::nullopt);
+    const qsizetype i = stored ? findItem(stored->items, itemId) : -1;
+    if (i < 0)
+        return;
+    Service one;
+    one.items = {stored->items[i]};
+    const LiveItem built = buildLiveItems(one).value(0);
+    QList<LiveItem> items = m_live->serviceItems();
+    for (LiveItem &item : items) {
+        if (item.id() == itemId)
+            item = built;
+    }
+    if (isOpen) {
+        m_liveItems[i] = built;
+        m_loggedWarnings[itemId] = logNewWarnings(stored->items[i], built.warnings);
+        updateItemProblems();
+        announceService();
+        emit selectionChanged();
+    }
+    // Previous mustn't bring the kept copy back.
+    m_live->reloadService(serviceId, items, stored->defaultBackground);
 }
 
 void ServiceList::importServices(const QUrl &folder)

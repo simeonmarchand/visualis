@@ -56,7 +56,7 @@ QList<SongSlide> songSlides(const Song &song, const QUuid &arrangement, QString 
             continue;
         const QStringList slides = g->slides.isEmpty() ? QStringList{QString()} : g->slides;
         for (int i = 0; i < slides.size(); ++i)
-            out << SongSlide{slides[i], g->id, g->label, g->color, step, i, int(slides.size())};
+            out << SongSlide{slides[i], g->id, g->label, g->color, step, i, int(slides.size()), g->regionText};
     }
     return out;
 }
@@ -94,7 +94,7 @@ QList<SongSlide> songSlides(const Song &song, const QStringList &sequence, QStri
         }
         const QStringList slides = g->slides.isEmpty() ? QStringList{QString()} : g->slides;
         for (int i = 0; i < slides.size(); ++i)
-            out << SongSlide{slides[i], g->id, g->label, g->color, step, i, int(slides.size())};
+            out << SongSlide{slides[i], g->id, g->label, g->color, step, i, int(slides.size()), g->regionText};
     }
     return out;
 }

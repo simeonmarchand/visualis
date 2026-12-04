@@ -33,6 +33,7 @@ public:
     static BibleLibrary *create(QQmlEngine *qml, QJSEngine *);
     // bibles.sqlite in the app bundle's Resources (next to the executable elsewhere).
     static QString bundledPath();
+    QString biblesPath() const { return m_biblesPath; }
 
     QVariantList translations() const { return m_translations; }
     QString defaultTranslation() const { return m_default; }

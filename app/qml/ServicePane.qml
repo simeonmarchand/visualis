@@ -699,7 +699,7 @@ ColumnLayout {
 
             DarkMenuItem {
                 objectName: "itemTemplateOwn"
-                text: "The song's own"
+                text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
                 checkable: true
                 checked: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
@@ -707,7 +707,11 @@ ColumnLayout {
             }
             DarkMenuSeparator {}
             Instantiator {
-                model: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
+                // A reading's own kind, so its attribution has a region to go in.
+                model: {
+                    const kind = itemMenu.item?.kind === "scripture" ? "scripture" : "lyrics"
+                    return TemplateLibrary.entries.filter(t => t.kind === kind)
+                }
                 delegate: DarkMenuItem {
                     required property var modelData
                     text: modelData.name

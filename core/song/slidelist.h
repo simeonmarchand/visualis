@@ -17,6 +17,7 @@ struct SongSlide {
     int step = 0;           // index into the arrangement's sequence: tells repeats of a group apart
     int indexInGroup = 0;   // 0-based
     int groupSlideCount = 1;
+    QHash<QString, QString> regionText;   // its group's (Group::regionText)
 
     bool isBlank() const { return text.trimmed().isEmpty(); }
     bool operator==(const SongSlide &) const = default;

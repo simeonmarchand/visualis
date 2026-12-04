@@ -80,6 +80,23 @@ private slots:
         QVERIFY(!second.isBlank());
     }
 
+    // #205: each slide carries its group's text for the template's other regions.
+    void eachSlideCarriesItsGroupsRegionText()
+    {
+        Song s = sample();
+        s.groups[1].regionText = {{"reference", "Verse one"}};
+        const QList<SongSlide> slides = songSlides(s);
+        QCOMPARE(slides[1].regionText, s.groups[1].regionText);
+        QCOMPARE(slides[2].regionText, s.groups[1].regionText);
+        QVERIFY(slides[3].regionText.isEmpty());
+        QCOMPARE(songSlides(s, QStringList{"Verse 1"}).value(0).regionText, s.groups[1].regionText);
+
+        // A group's equality takes it in.
+        Group other = s.groups[1];
+        other.regionText["reference"] = "Verse two";
+        QVERIFY(!(other == s.groups[1]));
+    }
+
     void noArrangementPlaysGroupsInOrder()
     {
         Song s = sample();

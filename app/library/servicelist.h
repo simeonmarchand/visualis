@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 
+class BibleLibrary;
 class MediaLibrary;
 class MediaPreflight;
 class QJSEngine;
@@ -25,6 +26,7 @@ class QTimer;
 class SongLibrary;
 namespace visualis {
 class LiveState;
+class ScriptureExpander;
 }
 
 // The operator window's services (#51, W9): the list of services, the open one's items,
@@ -84,6 +86,10 @@ public:
     ServiceList(SongLibrary *songs, visualis::LiveState *live, MediaLibrary *media = nullptr, QObject *parent = nullptr);
     ~ServiceList() override;
     static ServiceList *create(QQmlEngine *qml, QJSEngine *);
+    // Where scripture items get their passages and translations (#205); until it's set, they
+    // have no slides. A change to the church's translations shows at once, except in a reading
+    // that's live: that one stays as it is on screen until something else goes live.
+    void followBibles(BibleLibrary *bibles);
 
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
@@ -244,6 +250,12 @@ private:
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.
     std::optional<visualis::LiveItem> keptLive(bool render) const;
+    // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
+    // again) and drops the kept reading's expansion warnings.
+    void letGoOfKeptReading();
+    // Puts the stored copy of the live service's item `itemId`, rendered again, in place of
+    // the copy kept as it was on screen.
+    void takeInStoredCopy(const QUuid &itemId);
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
@@ -257,6 +269,7 @@ private:
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
+    void biblesChanged();
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     void setReport(const QString &report);
@@ -275,6 +288,8 @@ private:
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
+    std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
+    QMetaObject::Connection m_biblesChanged;
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged
@@ -292,5 +307,11 @@ private:
     // goes live (#176): its service was reloaded, after another program may have changed it.
     // Only an edit of that item, or a Planning Center import, takes in the stored one.
     QUuid m_keptLive;
+    // The live reading kept as it went live through a Bibles change (#205); null once
+    // something else goes live.
+    QUuid m_frozenReading;
+    // What the kept reading's expansion warned about (a fallback, a cut passage), which the
+    // copy on screen doesn't carry: after a Bibles change or a crash. keptLive adds them.
+    QStringList m_keptWarnings;
     QString m_report;
 };

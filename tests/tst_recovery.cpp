@@ -3,6 +3,7 @@
 #include "library/songlibrary.h"
 #include "template/templatejson.h"
 #include "live/recovery.h"
+#include "scripture/expansion.h"
 
 #include <QDir>
 #include <QProcess>
@@ -252,6 +253,50 @@ private slots:
         QCOMPARE(live.slideIndex(), 2);
         QCOMPARE(live.serviceId(), service);
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
+    }
+
+    // #205: a scripture slide comes back from the journal alone: its passage, reference and
+    // attribution are in the song the expansion made, so nothing is looked up again (no
+    // network, no bibles.sqlite).
+    void aScriptureSlideComesBackFromTheJournalAlone()
+    {
+        struct OneVerseAtATime : VerseSource {
+            PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
+            {
+                return {Passage{translation, ranges,
+                                {Verse{"JHN", 3, 16, 16, false, "For God so loved the world",
+                                       "For God so loved the <i>world</i>", false},
+                                 Verse{"JHN", 3, 17, 17, false, "For God sent not his Son", "For God sent not his Son",
+                                       false}}},
+                        {}};
+            }
+        } source;
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = item.body = QStringLiteral("John 3:16-17");
+        RegionStyle style;
+        style.maxSize = style.minSize = 0.1;
+        const ScriptureExpansion expanded = expandScripture(item, source, {{"KJV", "KJV"}}, {}, style,
+                                                            BudgetTextMeasure(30, 1, 0.1));
+        QVERIFY(expanded.song && expanded.song->groups.size() == 2);
+        const LiveItem shown = liveItem(item, expanded.song, templateSet({}));
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(QUuid::createUuid(), {shown});
+            QVERIFY(live.goToItem(0, 1));
+        }   // no finish(): the process died
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.slideIndex(), 1);
+        QCOMPARE(live.content().regions["reference"].text, QStringLiteral("John 3:17"));
+        QCOMPARE(live.content().regions["attribution"].text, QStringLiteral("KJV"));
+        QCOMPARE(live.item().templateId(), builtInScriptureTemplateId());
     }
 
     void aLibrarySongComesBackInItsTemplate()

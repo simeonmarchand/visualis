@@ -19,10 +19,13 @@ QJsonObject contentToJson(const Content &content)
 {
     QJsonObject regions;
     for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
-        regions[it.key()] = QJsonObject{
+        QJsonObject region{
             {"text", it.value().text},
             {"style", regionStyleToJson(it.value().style)},
         };
+        if (it.value().styled)
+            region["styled"] = true;
+        regions[it.key()] = region;
     }
     return {
         {"transition", transitionToJson(content.transition)},
@@ -83,7 +86,7 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
                 warn(QStringLiteral("held content region \"%1\" style isn't an object; using defaults").arg(id));
             }
         }
-        content.regions.insert(id, {text, style});
+        content.regions.insert(id, {text, style, ro.value("styled").toBool()});
     };
 
     // Take "main" first so extra keys sorting before 'm' cannot crowd out the lyrics.

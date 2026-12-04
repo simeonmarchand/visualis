@@ -281,9 +281,47 @@ Template builtInStageTemplate()
     return t;
 }
 
+QUuid builtInScriptureTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("5b0e6f8d-2c47-4d1a-b3e9-8a6c1f20d475"));
+}
+
+Template builtInScriptureTemplate()
+{
+    // Lyrics' look, so a reading sits beside the songs; prose reads better left-aligned.
+    Template t = builtInLyricsTemplate();
+    t.id = builtInScriptureTemplateId();
+    t.name = QStringLiteral("Scripture");
+    t.kind = TemplateKind::Scripture;
+    const double width = 1 - 2 * t.safeAreaX;
+    const double footer = 0.07;   // the reference and attribution row
+    const double bottom = 1 - t.safeAreaY;
+
+    RegionStyle &main = t.regions[0].style;
+    main.frame = QRectF(t.safeAreaX, t.safeAreaY, width, bottom - footer - 0.02 - t.safeAreaY);
+    main.maxSize = 0.07;
+    main.minSize = 0.035;
+    main.hAlign = HAlign::Left;
+    t.regions[0].name = QStringLiteral("Passage");
+
+    RegionStyle small = main;
+    small.frame = QRectF(t.safeAreaX, bottom - footer, width / 2, footer);
+    small.maxSize = 0.045;
+    small.minSize = 0.025;
+    small.vAlign = VAlign::Bottom;
+    t.regions << TextRegion{QStringLiteral("reference"), QStringLiteral("Reference"), small, {}};
+    small.frame.moveLeft(t.safeAreaX + width / 2);
+    small.hAlign = HAlign::Right;
+    small.weight = 400;
+    small.maxSize = 0.035;
+    small.minSize = 0.02;
+    t.regions << TextRegion{QStringLiteral("attribution"), QStringLiteral("Attribution"), small, {}};
+    return t;
+}
+
 QList<Template> builtInTemplates()
 {
-    return {builtInLyricsTemplate(), builtInStageTemplate()};
+    return {builtInLyricsTemplate(), builtInScriptureTemplate(), builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)
@@ -302,7 +340,14 @@ bool isBuiltInTemplate(const QUuid &id)
 
 Template builtInTemplateFor(TemplateKind kind)
 {
-    return kind == TemplateKind::Stage ? builtInStageTemplate() : builtInLyricsTemplate();
+    switch (kind) {
+    case TemplateKind::Stage:
+        return builtInStageTemplate();
+    case TemplateKind::Scripture:
+        return builtInScriptureTemplate();
+    default:
+        return builtInLyricsTemplate();
+    }
 }
 
 TemplateSet templateSet(const QList<Template> &stored)

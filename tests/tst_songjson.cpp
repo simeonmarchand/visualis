@@ -41,6 +41,7 @@ Song fullSong()
     s.updated = s.created.addSecs(3600);
     s.defaultBackground = QUuid::createUuid();   // #99
     s.groups[0].defaultBackground = QUuid::createUuid();
+    s.groups[1].regionText = {{"reference", "John 3:16"}, {"attribution", "KJV &amp; more"}};   // #205
     return s;
 }
 
@@ -72,6 +73,21 @@ private slots:
         QVERIFY(json.contains("\"label\": \"Verse 1\""));
         QVERIFY(json.contains("That saved a wretch like me"));
         QVERIFY(json.count('\n') > 20);   // indented, one field per line
+    }
+
+    // #205: region text is written only for a group that has some, so older files read the same.
+    void regionTextIsOptional()
+    {
+        const Song s = fullSong();
+        const QByteArray json = songToJson(s);
+        QCOMPARE(json.count("\"regionText\""), 1);
+        QVERIFY(!fixture("Amazing Grace").groups[0].regionText.size());
+        const QByteArray bad = R"({"format": "visualis-song", "version": 1, "title": "T",
+                                   "groups": [{"label": "Verse", "slides": ["a"], "regionText": {"reference": 3}}]})";
+        const SongJsonResult r = songFromJson(bad);
+        QVERIFY2(r.song, qPrintable(r.error));
+        QVERIFY(r.song->groups[0].regionText.isEmpty());
+        QCOMPARE(r.warnings.size(), 1);
     }
 
     void handWrittenFixturesUseLabels()
@@ -443,6 +459,9 @@ private slots:
         QTest::newRow("steps") << "steps" << QStringLiteral("too many steps in arrangement \"Long\": 1,001; the limit is 1,000");
         QTest::newRow("characters") << "characters"
             << QStringLiteral("too many characters in a slide of \"Verse 1\": 10,001; the limit is 10,000");
+        QTest::newRow("region text") << "region text"
+            << QStringLiteral("too many characters in region \"reference\" of \"Verse 1\": 10,001; the limit is 10,000");
+        QTest::newRow("regions") << "regions" << QStringLiteral("too many regions in \"Verse 1\": 33; the limit is 32");
     }
     void theReaderRefusesASongOverAnyLimit()
     {
@@ -465,6 +484,11 @@ private slots:
                 s.arrangements << Arrangement{QUuid::createUuid(), QStringLiteral("A %1").arg(i), {s.groups[0].id}, {}};
         } else if (limit == "steps") {
             s.arrangements = {Arrangement{QUuid::createUuid(), "Long", QList<QUuid>(kSteps + 1, s.groups[0].id), {}}};
+        } else if (limit == "region text") {
+            s.groups[0].regionText = {{"reference", QString(kCharactersPerSlide + 1, QChar('a'))}};
+        } else if (limit == "regions") {
+            for (int i = 0; i <= kRegionTexts; ++i)
+                s.groups[0].regionText.insert(QStringLiteral("r%1").arg(i), "a");
         } else {
             s.groups[0].slides = {QString(kCharactersPerSlide + 1, QChar('a'))};
         }

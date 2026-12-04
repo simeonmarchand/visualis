@@ -1,5 +1,7 @@
 #include "songlimits.h"
 
+#include "template/templatejson.h"
+
 #include <QJsonDocument>
 
 #include <algorithm>
@@ -8,6 +10,8 @@
 namespace visualis {
 
 using namespace songlimits;
+
+static_assert(kRegionTexts == templatelimits::kRegions, "a group holds text for each region a template may have");
 
 namespace {
 QString number(qint64 n) { return QLocale(QLocale::English).toString(n); }
@@ -30,6 +34,13 @@ QString songLimitError(const Song &song)
         for (const QString &s : g.slides) {
             if (s.size() > kCharactersPerSlide)
                 return limitError(QStringLiteral("characters in a slide of \"%1\"").arg(g.label), s.size(), kCharactersPerSlide);
+        }
+        if (g.regionText.size() > kRegionTexts)
+            return limitError(QStringLiteral("regions in \"%1\"").arg(g.label), g.regionText.size(), kRegionTexts);
+        for (auto it = g.regionText.cbegin(); it != g.regionText.cend(); ++it) {
+            if (it->size() > kCharactersPerSlide)
+                return limitError(QStringLiteral("characters in region \"%1\" of \"%2\"").arg(it.key().left(40), g.label),
+                                  it->size(), kCharactersPerSlide);
         }
     }
     if (slides > kSlides)

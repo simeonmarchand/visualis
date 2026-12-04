@@ -1,7 +1,9 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
 #include "output/stagelayout.h"
+#include "service/servicestore.h"
 #include "background/backgroundplayer.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templateeditor.h"
 #include "library/templatelibrary.h"
@@ -72,6 +74,27 @@ LiveItem throughTemplate(Song song, Edit edit)
     edit(t);
     song.defaultTemplate = t.id;
     return liveSong(song, {}, templateSet({t}));
+}
+
+// A scripture item through `tmpl` (#205), as its expansion makes it: each slide's passage
+// styled in "main", with its reference and attribution.
+LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
+{
+    Song s;
+    s.title = "John 3:16-17";
+    s.defaultTemplate = tmpl.id;
+    for (const auto &[verse, text] : {std::pair{16, "For God so loved the world"}, std::pair{17, "For God sent not"}}) {
+        Group g{QUuid::createUuid(), QStringLiteral("John 3:%1").arg(verse), {}, {QStringLiteral("%1 %2").arg(verse).arg(text)}};
+        g.regionText = {{"main", QStringLiteral("<font size=\"1\">%1</font> <i>%2</i>").arg(verse).arg(text)},
+                        {"reference", g.label}, {"attribution", "KJV"}};
+        s.groups << g;
+    }
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Scripture;
+    item.title = s.title;
+    item.body = s.title;
+    return liveItem(item, s, templateSet({tmpl}));
 }
 
 int pixelSize(const QObject *text)
@@ -236,6 +259,48 @@ private slots:
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
     }
 
+    // #205: every text region of the template draws, each in its own frame and style, and
+    // scripture's passage draws its markup. A lyric stays plain text.
+    void everyRegionDrawsAndScriptureKeepsItsMarkup()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(scriptureReading(), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("<font size=\"1\">16</font> <i>For God so loved the world</i>"));
+        QCOMPARE(visibleLyrics(w)->property("textFormat").toInt(), 4);   // Text.StyledText
+        const QString layer = visibleLyrics(w)->objectName();
+        QQuickItem *reference = findItem(w, qPrintable(layer + "_reference"));
+        QQuickItem *attribution = findItem(w, qPrintable(layer + "_attribution"));
+        QVERIFY(reference && attribution);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("John 3:16"));
+        QCOMPARE(attribution->property("text").toString(), QStringLiteral("KJV"));
+        const RegionStyle style = builtInScriptureTemplate().region("attribution")->style;
+        QCOMPARE(attribution->parentItem()->y(), 1080 * style.frame.y());
+        QCOMPARE(attribution->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+        snapshot(w, "audience-scripture");
+
+        // A template edit restyles the other regions in place, as it does the passage.
+        Template gold = builtInScriptureTemplate();
+        gold.id = QUuid::createUuid();
+        gold.region("reference")->style.color = "#ffcc00";
+        m_live->show(scriptureReading(gold), 0);
+        QTRY_COMPARE(findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference"))->property("color").value<QColor>(),
+                     QColor("#ffcc00"));
+
+        m_live->next();
+        QTRY_COMPARE(findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference"))->property("text").toString(),
+                     QStringLiteral("John 3:17"));
+
+        // Cleared, every region goes.
+        m_live->clearText();
+        QTRY_COMPARE(shownLyrics(w), QString());
+        QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
+
+        m_live->show(libraryItem(oneSlide("1 < 2")), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("1 < 2"));
+        QCOMPARE(visibleLyrics(w)->property("textFormat").toInt(), 0);   // Text.PlainText
+        QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
+    }
+
     // #180: Stage display templates with a Notes region render LiveState.currentNotes.
     void stageDisplayRendersSlideNotes()
     {
@@ -277,6 +342,49 @@ private slots:
         QVERIFY(visibleLyrics(w)->opacity() < 1.0);   // still fading in
         QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
         QTRY_COMPARE(hiddenLyrics(w)->opacity(), 0.0);
+    }
+
+    // AudienceLyrics skips rebuilding regions whose style hasn't changed by comparing styles
+    // with ==, so QML must compare them by value.
+    void qmlComparesRegionStylesByValue()
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\nimport Visualis.Ui\nQtObject {\n"
+                          "    property regionStyle a\n    property regionStyle b\n"
+                          "    function same(): bool { return a == b }\n}",
+                          QUrl());
+        std::unique_ptr<QObject> o(component.create());
+        QVERIFY2(o, qPrintable(component.errorString()));
+        RegionStyle style = builtInScriptureTemplate().region("reference")->style;
+        o->setProperty("a", QVariant::fromValue(style));
+        o->setProperty("b", QVariant::fromValue(style));
+        bool same = false;
+        QVERIFY(QMetaObject::invokeMethod(o.get(), "same", Q_RETURN_ARG(bool, same)));
+        QVERIFY(same);
+        style.color = "#ffcc00";
+        o->setProperty("b", QVariant::fromValue(style));
+        QVERIFY(QMetaObject::invokeMethod(o.get(), "same", Q_RETURN_ARG(bool, same)));
+        QVERIFY(!same);
+    }
+
+    // #205 review: in a fade between two readings' slides, each layer keeps its own reference,
+    // so the old one fades out with its passage rather than take the new one's.
+    void eachFadingLayerKeepsItsOwnRegions()
+    {
+        QQuickWindow *w = output("audience");
+        Template t = builtInScriptureTemplate();
+        t.id = QUuid::createUuid();
+        t.name = "Fading";
+        t.transitions.content = {TransitionKind::Fade, kLongFadeMs};
+        m_live->show(scriptureReading(t), 0);
+        QTRY_COMPARE(visibleLyrics(w)->opacity(), 1.0);
+        m_live->next();
+        QTRY_VERIFY(visibleLyrics(w)->opacity() > 0 && visibleLyrics(w)->opacity() < 1);
+        const QString in = visibleLyrics(w)->objectName(), out = hiddenLyrics(w)->objectName();
+        QCOMPARE(findItem(w, qPrintable(in + "_reference"))->property("text").toString(), QStringLiteral("John 3:17"));
+        QCOMPARE(findItem(w, qPrintable(out + "_reference"))->property("text").toString(), QStringLiteral("John 3:16"));
+        QVERIFY(hiddenLyrics(w)->opacity() > 0);   // still fading out
+        QTRY_COMPARE_WITH_TIMEOUT(hiddenLyrics(w)->opacity(), 0.0, 3 * kLongFadeMs);
     }
 
     // #96: Next mid-fade ends on the newest slide. The slide that was fading out goes at
@@ -647,11 +755,22 @@ private slots:
 
     // #24 acceptance: a command reaches the output's next frame in under 50 ms. The first
     // command after the probe connects is a warm-up and isn't checked: on a loaded CI runner
-    // its cold frame took 79 ms (#173).
+    // its cold frame took 79 ms (#173). A scripture slide goes live as fast as a lyric (#205).
+    void commandsReachTheOutputQuickly_data()
+    {
+        QTest::addColumn<bool>("scripture");
+        QTest::newRow("lyrics") << false;
+        QTest::newRow("scripture") << true;
+    }
+
     void commandsReachTheOutputQuickly()
     {
+        QFETCH(bool, scripture);
         QQuickWindow *w = output("audience");
-        m_live->show(libraryItem(sample()), 1);
+        if (scripture)
+            m_live->show(scriptureReading(), 0);
+        else
+            m_live->show(libraryItem(sample()), 1);
         QTest::qWait(200);
         LatencyProbe probe(w, "audience");
         QSignalSpy measured(&probe, &LatencyProbe::measured);
@@ -666,6 +785,62 @@ private slots:
         qInfo() << "command -> frame, ms (first is the warm-up):" << times;
         for (double ms : times.sliced(1))
             QVERIFY2(ms < 50, qPrintable(QString::number(ms)));
+    }
+
+    // #226 review: Next past an item kept as it was on screen (#176; after a crash, every
+    // recovered item) lets it go, which renders the whole service again. That mustn't hold
+    // up the frame with the next item: a service of songs, the first one kept.
+    void nextPastAKeptItemReachesTheOutputQuickly()
+    {
+        openLibrary();
+        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        Service running;
+        running.title = "Sunday";
+        for (int i = 0; i < 20; ++i) {
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            if (i % 2 == 0) {
+                Song song = sample();
+                song.title = QStringLiteral("Song %1").arg(i);
+                for (int g = 0; g < 8; ++g)   // a long hymn: eleven groups in all
+                    song.groups << Group{QUuid::createUuid(), QStringLiteral("Verse %1").arg(g + 2), {}, {"Joy to the world", "The Lord is come"}};
+                QVERIFY(songs->saveSong(song).ok);
+                item.kind = ServiceItem::Kind::Song;
+                item.ref = song.id;
+                item.title = song.title;
+            } else {
+                item.kind = ServiceItem::Kind::Text;
+                item.title = "Welcome";
+                item.body = "Good morning";
+            }
+            running.items << item;
+        }
+        QVERIFY(ServiceStore(*songs->library()).save(running).ok);
+        const QString runningId = running.id.toString(QUuid::WithoutBraces);
+        QVERIFY(services->createService("Next week"));
+        const QString other = services->openId();
+
+        QQuickWindow *w = output("audience");
+        LatencyProbe probe(w, "audience");
+        QSignalSpy measured(&probe, &LatencyProbe::measured);
+        QList<double> times;
+        for (int i = 0; i < 6; ++i) {
+            QVERIFY(services->openService(runningId));
+            QVERIFY(services->goLive(0, -1));
+            QVERIFY(services->openService(other));
+            QVERIFY(services->openService(runningId));   // keeps the live song as on screen
+            QTest::qWait(50);
+            probe.arm("next_item");
+            QVERIFY(m_live->next());
+            QVERIFY(measured.wait(1000));
+            times << measured.takeFirst().at(2).toDouble();
+        }
+        qInfo() << "Next past a kept item -> frame, ms (first is the warm-up):" << times;
+        QList<double> checked = times.sliced(1);
+        std::sort(checked.begin(), checked.end());
+        const double median = checked[checked.size() / 2];
+        QVERIFY2(median < 50, qPrintable(QString::number(median)));
     }
 
     // #96, plan 5.5: a fade drops no frames. The P1 benchmarks' check: a frame interval over

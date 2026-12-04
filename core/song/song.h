@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -22,6 +23,11 @@ struct Group {
     // The background when one of its slides goes live (#99), unless the service item sets
     // one; null: the song's default.
     QUuid defaultBackground;
+    // Text for the template's regions other than the slides' own (#205), by region id, as Qt
+    // StyledText: a scripture slide's "reference" and "attribution", and its passage with
+    // markup as "main" (the slides keep it plain, for the stage and the grids). Only
+    // scripture's songs have it, made fresh each time; SongStore doesn't store it.
+    QHash<QString, QString> regionText;
 
     // Overrides compare as fitted to the slides: a missing entry is the same as {}.
     bool operator==(const Group &other) const;
