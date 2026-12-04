@@ -487,6 +487,70 @@ private slots:
         QCOMPARE(e.song->groups[0].regionText["main_2"], numbered({{16, "B16"}, {17, "B17"}, {18, "B18"}}));
     }
 
+    // Review round 2: a reference past a chapter's end in every translation shown stops at its
+    // last verse and says so, as one translation reports it.
+    void aRangePastTheEndInEveryTranslationIsReported_data()
+    {
+        QTest::addColumn<QString>("reference");
+        QTest::addColumn<QString>("lastShown");
+        QTest::newRow("John 3:16-99") << "John 3:16-99" << "18";
+        QTest::newRow("Romans 14:22-26, KJV and WEB") << "Romans 14:22-26" << "23";
+    }
+
+    void aRangePastTheEndInEveryTranslationIsReported()
+    {
+        QFETCH(QString, reference);
+        QFETCH(QString, lastShown);
+        RangedSource source;
+        source.bibles["KJV"] = romansStandard() + QList<Verse>{V(16, "A16"), V(17, "A17"), V(18, "A18")};
+        source.bibles["WEB"] = romansMoved() + QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18")};
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item(reference), source, {only("KJV"), only("WEB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains("stops at verse " + lastShown), qPrintable(e.warnings[0]));
+    }
+
+    // Review round 2: a range retried past a chapter's end keeps the psalm titles of the
+    // chapters after its first, as the exact lookup does.
+    void aRetriedRangeKeepsLaterPsalmTitles()
+    {
+        RangedSource source;
+        for (int psalm : {22, 23, 24}) {
+            source.bibles["KJV"] << Verse{"PSA", psalm, 0, 0, false, "Title", "Title", false};
+            for (int v = 1; v <= 3; ++v)
+                source.bibles["KJV"] << Verse{"PSA", psalm, v, v, false, "x", "x", false};
+        }
+        const PassageResult r = pairableVerses(source, "KJV", VerseRange{"PSA", 22, 2, 24, 9});
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QList<int> titles;
+        for (const Verse &v : r.passage.verses) {
+            if (v.verse == 0)
+                titles << v.chapter;
+        }
+        QCOMPARE(titles, (QList<int>{23, 24}));   // not 22: the range starts at verse 2
+    }
+
+    // Review round 2: side by side has two columns; a third translation isn't shown, and
+    // the item says so.
+    void sideBySideShowsTwoTranslations()
+    {
+        RangedSource source;
+        for (const char *t : {"KJV", "WEB", "BSB"})
+            source.bibles[t] = john3();
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source,
+                                                     {only("KJV"), only("WEB"), only("BSB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     twoLines);
+        QVERIFY(e.song);
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains("BSB"), qPrintable(e.warnings[0]));
+        for (const Group &g : e.song->groups)
+            QCOMPARE(g.regionText["attribution_2"], QStringLiteral("WEB"));
+    }
+
     // Review round 1: a translation with none of the passage falls back, and a fallback already
     // shown says so. With one translation left, the reading fills the screen, not half of it.
     void sideBySideWithOneTranslationLeftIsSingle()

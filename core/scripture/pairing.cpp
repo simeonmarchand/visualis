@@ -37,10 +37,12 @@ PassageResult versesOrGaps(VerseSource &source, const QString &translation, cons
                                                                 range.endChapter, std::nullopt}});
     if (!open.ok())
         return exact;
-    const bool withTitle = range.startVerse.value_or(1) == 1;   // the source adds a psalm title then
+    // As the exact lookup: a psalm title with every chapter after the first, and with the
+    // first when the range starts at its verse 1.
+    const bool withTitle = range.startVerse.value_or(1) == 1;
     open.passage.verses.removeIf([&](const Verse &v) {
         if (v.verse == 0)
-            return !(withTitle && v.chapter == range.startChapter);
+            return v.chapter == range.startChapter && !withTitle;
         return !covers(range, v.chapter, v.verse) && !covers(range, v.chapter, v.verseEnd);
     });
     if (open.passage.verses.isEmpty())

@@ -61,7 +61,8 @@ struct ScriptureTranslation {
 //  - Single: one translation.
 //  - SideBySide: two columns, "main" and "main_2", with "attribution" and "attribution_2".
 //    Verses pair by number, and a verse one translation leaves out is a gap (its number alone).
-//    A slide holds what the longer of each pair of verses fits.
+//    A slide holds what the longer of each pair of verses fits. Translations past the first two
+//    that can be shown aren't, with a warning.
 //  - Alternating: each slide's verses in the first translation, then the same verses in each
 //    other translation, split on their own.
 enum class ScriptureLayout { Single, SideBySide, Alternating };

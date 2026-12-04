@@ -490,6 +490,16 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     if (columns.isEmpty())
         return out;
+    // Side by side has two columns; a translation after them stood in for one that couldn't
+    // show, or isn't shown.
+    if (layout == ScriptureLayout::SideBySide && columns.size() > 2) {
+        QStringList left;
+        for (qsizetype c = 2; c < columns.size(); ++c)
+            left << columns[c].translation.abbrev;
+        out.warnings << QStringLiteral("Side by side shows two translations, so %1 isn't shown.")
+                            .arg(left.join(QStringLiteral(", ")));
+        columns.resize(2);
+    }
     // One translation left shows as one, across the whole screen.
     if (columns.size() == 1)
         layout = ScriptureLayout::Single;
@@ -511,6 +521,25 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         passages = pairVerses(verses, *ranges);
     }
     const QString reference = formatReference(*ranges);
+    if (!single) {
+        // Each translation was read up to its chapter's end (pairableVerses), so a range past
+        // the end in all of them comes back short: say so, as one translation's lookup does.
+        for (const VerseRange &r : *ranges) {
+            if (!r.endVerse)
+                continue;
+            int last = 0;
+            for (const Verse &v : passages[0].verses) {
+                if (v.book == r.book && v.chapter == r.endChapter)
+                    last = qMax(last, qMax(v.verse, v.verseEnd));
+            }
+            if (last > 0 && last < *r.endVerse)
+                out.warnings << QStringLiteral("%1 goes past the end of %2 in every translation shown, so it stops "
+                                               "at verse %3.")
+                                    .arg(formatReference({r}),
+                                         formatReference({VerseRange{r.book, r.endChapter, {}, r.endChapter, {}}}))
+                                    .arg(last);
+        }
+    }
     // Alternating shows each verse once per translation, so they share the cap and the song
     // stays within songlimits' groups.
     const qsizetype cap = layout == ScriptureLayout::Alternating ? kMaxScriptureVerses / columns.size()
