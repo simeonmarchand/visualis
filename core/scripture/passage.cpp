@@ -40,9 +40,6 @@ bool BudgetTextMeasure::fits(const QString &text, double size) const
     return used <= lines;
 }
 
-namespace {
-
-// "16", "19–27" for a merged verse, and nothing for a psalm title.
 QString verseNumber(const Verse &verse)
 {
     if (verse.verse == 0)
@@ -51,6 +48,8 @@ QString verseNumber(const Verse &verse)
         return QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd);
     return QString::number(verse.verse);
 }
+
+namespace {
 
 // A verse, or part of one, as a slide shows it: "16 For God so loved…".
 QString shown(const QString &number, const QString &text)

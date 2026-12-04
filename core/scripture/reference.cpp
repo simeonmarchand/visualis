@@ -232,4 +232,21 @@ QString formatReference(const QList<VerseRange> &ranges)
     return out;
 }
 
+ReadReference readReference(const QString &text)
+{
+    ReadReference out;
+    out.written = text.trimmed();
+    if (out.written.isEmpty()) {
+        out.error = QStringLiteral("Type a reference, such as Romans 8:28-39.");
+        return out;
+    }
+    ParsedReference parsed = parseReference(out.written);
+    out.error = parsed.error;
+    if (parsed.ok()) {
+        out.ranges = std::move(parsed.ranges);
+        out.display = formatReference(out.ranges);
+    }
+    return out;
+}
+
 } // namespace visualis

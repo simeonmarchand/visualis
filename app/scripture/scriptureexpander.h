@@ -31,6 +31,7 @@ public:
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates);
     // Drops the expansions kept, for another library.
     void forget() { m_made.clear(); }
+    QString biblesPath() const { return m_biblesPath; }
 
 private:
     QString m_biblesPath;

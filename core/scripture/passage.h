@@ -12,6 +12,8 @@ namespace visualis {
 
 // A verse's id, the same in every translation: "JHN.3.16". Moved slide breaks key by it.
 QString verseId(const Verse &verse);
+// Its number as a slide shows it: "16", "19–27" for a merged verse; empty for a psalm title.
+QString verseNumber(const Verse &verse);
 
 // How big text can be in a template region's frame. Core links only Qt Core, so the app
 // measures with QTextLayout (app/scripture/layouttextmeasure.h) and tests with a budget.

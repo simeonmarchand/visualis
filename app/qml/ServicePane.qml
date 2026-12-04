@@ -677,13 +677,15 @@ ColumnLayout {
             onTriggered: {
                 const serviceId = addMenu.serviceId
                 pane.ask("New reading", "e.g. Romans 8:28-39", false, "",
-                         reference => ServiceList.addScripture(serviceId, reference, -1))
-                nameDialog.nameLabel = "Reference"
-                nameDialog.check = text => {
-                    const r = BibleLibrary.checkReference(text)
-                    return { ok: r.ok, message: r.ok ? r.reference + " (" + BibleLibrary.defaultTranslation + ")"
-                                                     : text.trim() === "" ? "" : r.error }
-                }
+                         reference => ServiceList.addScripture(serviceId, reference, -1),
+                         {
+                             label: "Reference",
+                             check: text => {
+                                 const r = BibleLibrary.checkReference(text)
+                                 return { ok: r.ok, message: r.ok ? r.reference + " (" + BibleLibrary.defaultTranslation + ")"
+                                                                  : text.trim() === "" ? "" : r.error }
+                             }
+                         })
             }
         }
         DarkMenuItem {
@@ -841,13 +843,14 @@ ColumnLayout {
     }
 
     property var pendingChoice: null
-    function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var) {
+    // `options`: {label, check} as NameDialog's nameLabel and check; both optional.
+    function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder
         nameDialog.withBody = withBody
         nameDialog.initialName = initial
-        nameDialog.nameLabel = withBody ? "Title" : "Name"
-        nameDialog.check = null
+        nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
+        nameDialog.check = options?.check ?? null
         pane.pendingChoice = then
         nameDialog.open()
     }

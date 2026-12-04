@@ -41,6 +41,11 @@ std::optional<PassageLayout> layoutFromName(const QString &name);
 // Once each (ignoring case), in order; what isn't a non-empty string is skipped.
 QStringList translations(const QJsonObject &passage);
 void setTranslations(QJsonObject &passage, const QStringList &abbrevs);
+// The Reading tab's translation picker. In the single layout choosing a translation replaces
+// the one chosen, and taking it out does nothing: one always shows. In the others choosing one
+// adds it (beside the church's default, when the reading followed it) and taking one out
+// removes it; taking out the last goes back to the church's default.
+void chooseTranslation(QJsonObject &passage, const QString &abbrev, bool chosen, const QString &churchDefault);
 
 PassageLayout layout(const QJsonObject &passage);
 void setLayout(QJsonObject &passage, PassageLayout layout);

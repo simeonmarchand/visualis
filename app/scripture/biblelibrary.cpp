@@ -165,12 +165,8 @@ bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
 
 QVariantMap BibleLibrary::checkReference(const QString &text) const
 {
-    const QString written = text.trimmed();
-    if (written.isEmpty())
-        return {{"ok", false}, {"reference", QString()}, {"error", QStringLiteral("Type a reference, such as Romans 8:28-39.")}};
-    const ParsedReference parsed = parseReference(written);
-    return {{"ok", parsed.ok()}, {"reference", parsed.ok() ? formatReference(parsed.ranges) : QString()},
-            {"error", parsed.error}};
+    const ReadReference read = readReference(text);
+    return {{"ok", read.ok()}, {"reference", read.display}, {"error", read.error}};
 }
 
 void BibleLibrary::setBiblesPath(const QString &path)

@@ -80,6 +80,8 @@ private:
     void refreshSoon();
     void run();
     void clearResults();
+    // Songs and media only, and their totals: the Bible row needs no cache.
+    void clearLibraryResults();
     // The song cache is read and folded a batch at a time, for at most kBuildBudgetMs per
     // event, so a big library never holds the GUI thread (docs/benchmarks/2026-11-30-global-search.md).
     void startBuild();

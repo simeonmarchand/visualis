@@ -702,6 +702,30 @@ private slots:
         QCOMPARE(visualis::styledVerseMarkup(markup, options), styled);
     }
 
+    // #206: what an operator types, read once for the add menu, search and the Reading tab.
+    void readsWhatTheOperatorTyped_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("display");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("a reference") << "  rom 8:28-39 " << "Romans 8:28–39" << "";
+        QTest::newRow("nothing") << "   " << "" << "Type a reference";
+        QTest::newRow("two books") << "Ju 3" << "" << "Judges or Jude";
+    }
+
+    void readsWhatTheOperatorTyped()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, display);
+        QFETCH(QString, error);
+        const ReadReference read = readReference(typed);
+        QCOMPARE(read.written, typed.trimmed());
+        QCOMPARE(read.display, display);
+        QCOMPARE(read.ok(), error.isEmpty());
+        QVERIFY2(read.error.contains(error), qPrintable(read.error));
+        QCOMPARE(read.ranges.isEmpty(), !read.ok());
+    }
+
     // #206: what a reading stores in ServiceItem::passage, read and written in one place.
     void anEmptyPassageIsTheDefaults()
     {
@@ -766,6 +790,28 @@ private slots:
         itempassage::setLayout(edited, PassageLayout::Alternating);
         QCOMPARE(edited.value("future"), QJsonValue(true));
         QCOMPARE(edited.value("layout"), QJsonValue("alternating"));
+    }
+
+    // The Reading tab's picker: one translation in the single layout, several in the others.
+    void choosingATranslation()
+    {
+        QJsonObject p;
+        itempassage::chooseTranslation(p, "WEB", true, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"WEB"});
+        itempassage::chooseTranslation(p, "BSB", true, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"BSB"});   // replaces it
+        itempassage::chooseTranslation(p, "BSB", false, "KJV");
+        QCOMPARE(itempassage::translations(p), QStringList{"BSB"});   // one always shows
+
+        QJsonObject several;
+        itempassage::setLayout(several, PassageLayout::SideBySide);
+        itempassage::chooseTranslation(several, "WEB", true, "KJV");
+        QCOMPARE(itempassage::translations(several), (QStringList{"KJV", "WEB"}));   // beside the default it showed
+        itempassage::chooseTranslation(several, "web", true, "KJV");
+        QCOMPARE(itempassage::translations(several), (QStringList{"KJV", "WEB"}));
+        itempassage::chooseTranslation(several, "KJV", false, "KJV");
+        itempassage::chooseTranslation(several, "WEB", false, "KJV");
+        QVERIFY(itempassage::translations(several).isEmpty());   // the church's default again
     }
 
     void layoutNames_data()

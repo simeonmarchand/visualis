@@ -42,11 +42,9 @@ QString smallCaps(const QString &escaped)
 }
 
 // The number a slide shows before a verse, smaller than the text: StyledText has no superscript.
-QString verseNumber(const Verse &verse)
+QString styledVerseNumber(const Verse &verse)
 {
-    const QString n = verse.verseEnd > verse.verse ? QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd)
-                                                   : QString::number(verse.verse);
-    return QStringLiteral("<font size=\"1\">%1</font>").arg(n);
+    return QStringLiteral("<font size=\"1\">%1</font>").arg(verseNumber(verse));
 }
 
 // A slide's passage as StyledText, as the splitter laid it out. A whole verse keeps its
@@ -58,7 +56,7 @@ QString styledSlide(const Passage &passage, const PassageSlide &slide, const Scr
         const Verse &verse = passage.verses[sv.index];
         QString shown;
         if (!sv.continued && verse.verse > 0 && (options.verseNumbers || verse.missing))
-            shown = verseNumber(verse);
+            shown = styledVerseNumber(verse);
         const bool whole = !sv.continued && sv.text == verse.text && !verse.markup.isEmpty();
         const QString text = whole ? styledVerseMarkup(verse.markup, options) : sv.text.toHtmlEscaped();
         if (!text.isEmpty())
@@ -125,10 +123,7 @@ QList<ReadingVerse> readingVerses(const Passage &passage, const QList<PassageSli
             if (sv.continued)
                 continue;
             const Verse &verse = passage.verses[sv.index];
-            const QString number = verse.verse == 0 ? QString()
-                                   : verse.verseEnd > verse.verse ? QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd)
-                                                                  : QString::number(verse.verse);
-            out << ReadingVerse{verseId(verse), number, verse.text, s, v == 0};
+            out << ReadingVerse{verseId(verse), verseNumber(verse), verse.text, s, v == 0};
         }
     }
     return out;

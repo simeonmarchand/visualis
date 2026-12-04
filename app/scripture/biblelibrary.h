@@ -47,6 +47,7 @@ public:
     // form ("Romans 8:28–39") or why it can't be read.
     Q_INVOKABLE QVariantMap checkReference(const QString &text) const;
     // For tests: Bibles from another bibles.sqlite, registered in the open library again.
+    // ServiceList follows it (changed).
     void setBiblesPath(const QString &path);
 
 signals:

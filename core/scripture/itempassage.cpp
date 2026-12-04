@@ -73,6 +73,26 @@ void setTranslations(QJsonObject &passage, const QStringList &abbrevs)
     setOrRemove(passage, kTranslations, QJsonArray::fromStringList(translations(read)));
 }
 
+void chooseTranslation(QJsonObject &passage, const QString &abbrev, bool chosen, const QString &churchDefault)
+{
+    if (abbrev.trimmed().isEmpty())
+        return;
+    QStringList own = translations(passage);
+    if (layout(passage) == PassageLayout::Single) {
+        if (chosen)
+            setTranslations(passage, {abbrev});
+        return;
+    }
+    if (chosen) {
+        if (own.isEmpty() && !churchDefault.isEmpty())
+            own << churchDefault;   // the default it showed stays, and this one joins it
+        own << abbrev;              // a second copy is dropped by setTranslations
+    } else {
+        own.removeIf([&](const QString &a) { return a.compare(abbrev, Qt::CaseInsensitive) == 0; });
+    }
+    setTranslations(passage, own);
+}
+
 PassageLayout layout(const QJsonObject &passage)
 {
     return layoutFromName(passage.value(kLayout).toString()).value_or(PassageLayout::Single);

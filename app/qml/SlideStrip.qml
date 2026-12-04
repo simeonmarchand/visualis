@@ -440,15 +440,16 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
                                 strip.beforeMutate()
-                                if (mouse.button === Qt.RightButton) {
+                                if (mouse.button === Qt.RightButton && strip.session.slidesEditable) {
                                     if (!rowItem.isSelected)
                                         strip.session.selectSlide(rowItem.slide.key, false)
                                     slideContextMenu.targetKey = rowItem.slide.key
                                     slideContextMenu.targetGroupId = rowItem.slide.groupId
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
                                     slideContextMenu.targetEnabled = !rowItem.isDisabled
-                                    if (strip.session.slidesEditable)
-                                        slideContextMenu.popup()
+                                    slideContextMenu.popup()
+                                } else if (mouse.button === Qt.RightButton) {
+                                    strip.session.selectSlide(rowItem.slide.key, false)   // nothing to edit: it's only picked
                                 } else {
                                     const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
                                     strip.session.selectSlide(rowItem.slide.key, extend)

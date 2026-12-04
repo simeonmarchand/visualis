@@ -103,8 +103,16 @@ Window {
         enterMode(m)
     }
 
-    function editSong(songId: string) {
+    // Back to the song session; what was typed for the reading is applied, or reported, first.
+    function leaveReading() {
+        if (!editingReading)
+            return
+        viewFor(mode).commitPending()
         editingReading = false
+    }
+
+    function editSong(songId: string) {
+        leaveReading()
         pickedServiceSong = ""
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
@@ -247,7 +255,7 @@ Window {
     }
     // A song picked in the sidebar is what Edit and Reflow show again.
     readonly property string librarySong: SongLibrary.selectedId
-    onLibrarySongChanged: if (librarySong !== "") editingReading = false
+    onLibrarySongChanged: if (librarySong !== "") leaveReading()
 
     Component.onCompleted: {
         OutputController.setOperatorWindow(root)

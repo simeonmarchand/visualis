@@ -66,12 +66,19 @@ void GlobalSearch::setQuery(const QString &query)
 
 void GlobalSearch::clearResults()
 {
-    m_resultsKey.clear();
-    m_songResults.clear();
-    m_mediaResults.clear();
+    clearLibraryResults();
     m_bibleResults.clear();
     m_totals.clear();
     emit resultsChanged();
+}
+
+void GlobalSearch::clearLibraryResults()
+{
+    m_resultsKey.clear();
+    m_songResults.clear();
+    m_mediaResults.clear();
+    m_totals.remove(QStringLiteral("songs"));
+    m_totals.remove(QStringLiteral("media"));
 }
 
 void GlobalSearch::searchNow()
@@ -93,26 +100,23 @@ void GlobalSearch::run()
     const QString queryKey = searchKey(m_query);
     const QVariantList songs = m_songResults, media = m_mediaResults, bible = m_bibleResults;
     const QVariantMap totals = m_totals;
-    findBible();   // needs no cache
-    if (m_songCacheStale) {
-        // Searches the libraries once the cache is built. Until then their results stay, if
-        // they're this query's: another query's would be wrong.
-        if (!m_building)
-            startBuild();
-        if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey) {
-            m_resultsKey.clear();
-            m_songResults.clear();
-            m_mediaResults.clear();
-            m_totals.remove(QStringLiteral("songs"));
-            m_totals.remove(QStringLiteral("media"));
-        }
-    } else {
+    // 1. The Bible row, which needs no cache.
+    findBible();
+    // 2. The libraries, once the cache is built. Until then their results stay if they're this
+    //    query's: another query's would be wrong.
+    if (!m_songCacheStale) {
         m_resultsKey = queryKey;
         findSongs(queryKey);
         findMedia(queryKey);
+    } else {
+        if (!m_building)
+            startBuild();
+        if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey)
+            clearLibraryResults();
     }
-    // The same results again (a media change that matches nothing, say) aren't news to the panel;
-    // nor are totals alone while the cache builds, since the next run brings them all.
+    // 3. Tell the panel what changed. The same results again (a media change that matches
+    //    nothing, say) aren't news; nor are totals alone while the cache builds, since the run
+    //    after it brings them all.
     const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults;
     if (listsChanged || (!m_songCacheStale && totals != m_totals))
         emit resultsChanged();
@@ -230,14 +234,10 @@ void GlobalSearch::findBible()
     m_bibleResults.clear();
     // A chapter after the book's name, so a book alone ("John", "1 John") stays a song search.
     static const QRegularExpression chapter(QStringLiteral("\\p{L}.*\\d"));
-    const QString query = m_query.trimmed();
-    if (chapter.match(query).hasMatch()) {
-        if (const ParsedReference parsed = parseReference(query); parsed.ok() && !parsed.ranges.isEmpty()) {
-            const QString translation = m_bibles ? m_bibles->defaultTranslation()
-                                                 : QString::fromLatin1(TranslationStore::kDefaultTranslation);
-            m_bibleResults << QVariantMap{{"reference", formatReference(parsed.ranges)}, {"query", query},
-                                          {"translation", translation}};
-        }
+    if (const ReadReference read = readReference(m_query); read.ok() && chapter.match(read.written).hasMatch()) {
+        const QString translation = m_bibles ? m_bibles->defaultTranslation()
+                                             : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+        m_bibleResults << QVariantMap{{"reference", read.display}, {"query", read.written}, {"translation", translation}};
     }
     m_totals.insert("bible", int(m_bibleResults.size()));
 }

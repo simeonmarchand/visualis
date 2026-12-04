@@ -135,3 +135,58 @@ signals:
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
 };
+
+// A SlideSession whose slides are shown but not edited (slidesEditable is false), such as a
+// reading's, which come from the Bible: every slide edit is refused, and there is no slide
+// style, transition, background or notes to show. It has no slide edits to save.
+class ReadOnlySlideSession : public SlideSession
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("ReadOnlySlideSession is an interface: use PassageEditor")
+
+public:
+    using SlideSession::SlideSession;
+
+    bool slidesEditable() const override { return false; }
+    bool hasCopiedStyle() const override { return false; }
+    QVariantMap slideStyle() const override { return {}; }
+    QStringList overriddenProperties() const override { return {}; }
+    QStringList mixedProperties() const override { return {}; }
+    QVariantMap slideTransition() const override { return {}; }
+    bool slideTransitionOverridden() const override { return false; }
+    bool slideTransitionMixed() const override { return false; }
+    int maxTransitionMs() const override { return 0; }
+    bool slideEnabled() const override { return true; }
+    bool slideEnabledMixed() const override { return false; }
+    QString slideBackgroundId() const override { return {}; }
+    bool slideBackgroundMixed() const override { return false; }
+    QString slideNotes() const override { return {}; }
+    bool slideNotesMixed() const override { return false; }
+    int maxSlideNotesLength() const override { return 0; }
+
+    QString addSlide(const QString &, int) override { return {}; }
+    QString addGroup(const QString &, const QString &) override { return {}; }
+    QString duplicateSlide(const QString &) override { return {}; }
+    bool removeSlide(const QString &) override { return false; }
+    bool setSlideText(const QString &, const QString &) override { return false; }
+    QString splitSlideText(const QString &, const QString &, int) override { return {}; }
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double) override { return {}; }
+    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double) const override { return {}; }
+    QVariantMap nudgeSlideFrame(double, double, bool) override { return {}; }
+    void alignSelectedFrame(const QString &) override {}
+    void resetSlideFrame() override {}
+    bool copySlideStyle(const QString &) override { return false; }
+    bool pasteSlideStyle() override { return false; }
+    void setSlideTextSize(double, bool) override {}
+    void setSlideFixedScaling(bool) override {}
+    void setSlideProperty(const QString &, const QVariant &) override {}
+    void resetSlideProperty(const QString &) override {}
+    void resetSlides() override {}
+    void setSlideTransition(const QVariantMap &) override {}
+    void resetSlideTransition() override {}
+    void setSlideEnabled(bool) override {}
+    void setSlideBackground(const QString &) override {}
+    void setSlideNotes(const QString &) override {}
+    bool flush() override { return true; }
+};
