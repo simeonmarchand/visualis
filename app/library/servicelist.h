@@ -250,8 +250,9 @@ private:
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.
     std::optional<visualis::LiveItem> keptLive(bool render) const;
-    // Ends the freeze of a reading kept through a Bibles change; the next change freezes it again.
-    void letGoOfFrozenReading();
+    // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
+    // again) and drops the kept reading's expansion warnings.
+    void letGoOfKeptReading();
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
@@ -303,9 +304,11 @@ private:
     // goes live (#176): its service was reloaded, after another program may have changed it.
     // Only an edit of that item, or a Planning Center import, takes in the stored one.
     QUuid m_keptLive;
-    // The live reading kept as it went live through a Bibles change (#205), and its
-    // expansion's warnings; null once something else goes live.
+    // The live reading kept as it went live through a Bibles change (#205); null once
+    // something else goes live.
     QUuid m_frozenReading;
-    QStringList m_frozenWarnings;
+    // What the kept reading's expansion warned about (a fallback, a cut passage), which the
+    // copy on screen doesn't carry: after a Bibles change or a crash. keptLive adds them.
+    QStringList m_keptWarnings;
     QString m_report;
 };

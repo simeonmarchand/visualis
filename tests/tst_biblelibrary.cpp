@@ -350,6 +350,15 @@ private slots:
         services.resumeLive();
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+
+        // Round 2: and through the rebuilds that keep it as on screen: another service and
+        // back, and an edit of the service.
+        const QString running = services.openId();
+        QVERIFY(services.createService(QStringLiteral("Next week")));
+        QVERIFY(services.openService(running));
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+        QVERIFY(services.addText(running, QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
     }
 
     // A default translation the bundle hasn't got falls back to the fallback, and says so.
