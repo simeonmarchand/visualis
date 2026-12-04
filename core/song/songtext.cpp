@@ -180,7 +180,8 @@ LyricsPosition lyricsPositionAt(const QString &text, int position)
     const PastedLyrics parsed = parsePastedLyrics(text.left(lineEnd < 0 ? text.size() : lineEnd), editorOptions());
     if (parsed.groups.isEmpty())
         return {};
-    return {int(parsed.groups.size() - 1), int(std::max<qsizetype>(0, parsed.groups.last().slides.size() - 1))};
+    const Group &g = parsed.groups.last();
+    return {int(parsed.groups.size() - 1), g.label, int(std::max<qsizetype>(0, g.slides.size() - 1))};
 }
 
 } // namespace visualis

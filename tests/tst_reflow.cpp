@@ -42,11 +42,11 @@ private slots:
         QFETCH(int, tile);
         QQuickWindow *window = reflowWindow();
         putCursorAt(window, at);
-        QTRY_COMPARE(preview(window)->property("currentIndex").toInt(), tile);
+        QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), tile);
         QQuickItem *picked = nullptr;   // in view: the preview scrolled to it
         QTRY_VERIFY((picked = findItem(preview(window), QStringLiteral("previewTile%1").arg(tile))));
         QTRY_VERIFY(picked->property("isSelected").toBool());
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < labels(window).size(); ++i) {
             const QQuickItem *other = findItem(preview(window), QStringLiteral("previewTile%1").arg(i));
             if (i != tile && other)   // a tile scrolled out of view may not exist
                 QVERIFY(!other->property("isSelected").toBool());
@@ -59,7 +59,7 @@ private slots:
         QQuickWindow *window = reflowWindow();
         const QStringList before = session(window)->selectedKeys();
         putCursorAt(window, "third verse");
-        QTRY_COMPARE(preview(window)->property("currentIndex").toInt(), 3);
+        QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 3);
         QCOMPARE(session(window)->selectedKeys(), before);
     }
 
@@ -77,7 +77,7 @@ private slots:
                 QTest::keyClick(window, ch);
         }
         QTRY_COMPARE(labels(window).size(), 6);
-        QTRY_COMPARE(preview(window)->property("currentIndex").toInt(), 5);
+        QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 5);
     }
 
     // Moving through the text never touches what's live, and the live keys stay off.

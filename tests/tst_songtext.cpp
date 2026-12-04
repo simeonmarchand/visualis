@@ -418,6 +418,14 @@ private slots:
         QCOMPARE(at.slide, slide);
     }
 
+    // The label, so a caller can tell the nth group in the text from the nth it has stored.
+    void aPositionNamesItsGroupsLabel()
+    {
+        const QString text = lyricsText(sample());
+        QCOMPARE(lyricsPositionAt(text, int(text.indexOf("I once"))).label, QStringLiteral("Verse 1"));
+        QCOMPARE(lyricsPositionAt("one\n\n[Chorus]\nsing", 0).label, QString());   // before any header
+    }
+
     void noTextHasNoPosition()
     {
         const LyricsPosition at = lyricsPositionAt(QString(), 0);

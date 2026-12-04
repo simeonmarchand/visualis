@@ -40,11 +40,12 @@ struct LyricsEdit {
 LyricsEdit applyLyricsText(const Song &song, const QString &text);
 
 // Where a cursor at `position` is in editor text: the index of its group among the text's
-// groups and of its slide in that group, as applyLyricsText reads them, so after an apply they
-// index song.groups and its slides. A header line is its group's first slide; a blank line
-// between slides, the slide before it. Both -1 for text with no groups.
+// groups, that group's label, and the index of its slide in it, as applyLyricsText reads them,
+// so after an apply they index song.groups and its slides. A header line is its group's first
+// slide; a blank line between slides, the slide before it. Both -1 for text with no groups.
 struct LyricsPosition {
     int group = -1;
+    QString label;
     int slide = -1;
 };
 LyricsPosition lyricsPositionAt(const QString &text, int position);

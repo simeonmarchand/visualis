@@ -211,13 +211,7 @@ Window {
     }
     Connections {
         target: ServiceList
-        function onOperatorPicked() {
-            // Reflow keeps the sidebar, so a song item picked there opens at once, as a library song does.
-            if (root.mode === "reflow" && ServiceList.selectedSongId !== "")
-                root.openSongIn(ServiceList.selectedSongId, "reflow")
-            else
-                root.pickedServiceSong = ServiceList.selectedSongId
-        }
+        function onOperatorPicked() { root.pickedServiceSong = ServiceList.selectedSongId }
     }
 
     Component.onCompleted: {

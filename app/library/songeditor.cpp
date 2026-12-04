@@ -236,12 +236,16 @@ void SongEditor::applyLyrics(const QString &text)
 
 QString SongEditor::slideKeyAt(const QString &text, int position) const
 {
-    // applyLyricsText keeps the text's group order, so the nth group in the text is the nth here.
+    // applyLyricsText keeps the text's group order, so the nth group in the text is the nth
+    // here once applied. Before that (mid typing pause) a group added or removed above shifts
+    // the count, so the label must match too, as applyLyricsText matches it.
     const LyricsPosition at = lyricsPositionAt(text, position);
     if (at.group < 0 || at.group >= m_song.groups.size())
         return {};
     const Group &g = m_song.groups[at.group];
-    return at.slide < g.slides.size() ? slideKey(g.id, at.slide) : QString();
+    if (g.label.compare(at.label, Qt::CaseInsensitive) != 0 || at.slide >= g.slides.size())
+        return {};
+    return slideKey(g.id, at.slide);
 }
 
 QVariantList SongEditor::groups() const
@@ -367,11 +371,13 @@ QVariantList SongEditor::previewSlides() const
 
 QVariantList SongEditor::groupSlides() const
 {
-    // With no arrangements the play order is each group once, in order (Song::playOrder).
+    // Played through an arrangement of its own: each group once, in order.
     Song once = m_song;
-    once.arrangements.clear();
-    once.defaultArrangement = QUuid();
-    return slidesOf(once, QUuid());
+    Arrangement eachOnce{QUuid::createUuid(), QStringLiteral("Each group once"), {}, {}};
+    for (const Group &g : m_song.groups)
+        eachOnce.sequence << g.id;
+    once.arrangements = {eachOnce};   // in place of the song's, so the song's limits still hold
+    return slidesOf(once, eachOnce.id);
 }
 
 QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) const

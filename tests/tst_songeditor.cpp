@@ -133,6 +133,9 @@ private slots:
         // A group typed but not yet applied has no slide to show.
         const QString typed = text + "\n\n[Bridge]\nnew";
         QCOMPARE(m_editor->slideKeyAt(typed, int(typed.size())), QString());
+        // Nor one typed in the middle: it isn't the group that's there now (the Chorus).
+        const QString inserted = QString(text).replace("[Chorus]", "[Bridge]\nnew\n\n[Chorus]");
+        QCOMPARE(m_editor->slideKeyAt(inserted, int(inserted.indexOf("new"))), QString());
     }
 
     void titleAndCreditsSave()

@@ -3,23 +3,27 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The song's slides through its template, in play order. Edit selects slides here to style
-// them (#95; Command or Shift for more); Reflow only shows them, with the one its text cursor
-// is on picked (currentKey, #185).
+// Reflow's preview: slides through the song's template, with the one its text cursor is on
+// (currentKey, #185) picked and scrolled into view. It only shows; nothing here goes live.
 GridView {
     id: preview
     objectName: "editorPreview"
 
-    required property SongEditor session
-    property bool selectable: false
+    required property var slides
     property string currentKey
-    property var slides: session.previewSlides
+    // Not currentIndex: the view resets that itself when the model changes.
+    readonly property int pickedIndex: slides.findIndex(s => s.key === currentKey)
+
+    function showPicked() {
+        if (pickedIndex >= 0)
+            positionViewAtIndex(pickedIndex, GridView.Contain)
+    }
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     model: slides
-    currentIndex: slides.findIndex(s => s.key === currentKey)
-    onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
+    onPickedIndexChanged: showPicked()
+    onSlidesChanged: showPicked()
     readonly property int columns: Math.max(1, Math.floor(width / 200))
     cellWidth: Math.floor(width / columns)
     cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 34
@@ -34,12 +38,7 @@ GridView {
         content: modelData.content
         groupLabel: modelData.groupLabel
         groupColor: modelData.groupColor
-        isSelected: preview.selectable ? preview.session.selectedKeys.includes(modelData.key)
-                                       : modelData.key === preview.currentKey
+        isSelected: modelData.key === preview.currentKey
         overrideCount: modelData.overrides
-        onClicked: modifiers => {
-            if (preview.selectable)
-                preview.session.selectSlide(modelData.key, (modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0)
-        }
     }
 }

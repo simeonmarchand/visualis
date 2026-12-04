@@ -27,11 +27,10 @@ SongSessionView {
     }
 
     // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
-    property string cursorKey
-
-    function followCursor() {
-        cursorKey = view.session.slideKeyAt(lyricsArea.text, lyricsArea.cursorPosition)
-    }
+    // Through `groups` too, so it's found again once a typing pause applies the text: a new
+    // group has a slide then.
+    readonly property string cursorKey: view.session.groups.length > 0
+        ? view.session.slideKeyAt(lyricsArea.text, lyricsArea.cursorPosition) : ""
 
     Connections {
         target: view.session
@@ -39,10 +38,7 @@ SongSessionView {
         function onLyricsReset() {
             lyricsArea.text = view.session.lyrics
             lyricsDirty.stop()
-            view.followCursor()
         }
-        // A group typed in has a slide once the typing pause applies it.
-        function onChanged() { view.followCursor() }
     }
 
     // Typing saves after a short pause, not on every key.
@@ -103,7 +99,6 @@ SongSessionView {
                     // The song may have opened before this view was made, missing its lyricsReset.
                     Component.onCompleted: text = view.session.lyrics
                     onTextChanged: if (activeFocus) lyricsDirty.restart()
-                    onCursorPositionChanged: view.followCursor()
                     onActiveFocusChanged: if (!activeFocus) view.applyPendingLyrics()
                 }
             }
@@ -113,7 +108,6 @@ SongSessionView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                session: view.session
                 slides: view.session.groupSlides   // each group once, as the text has them
                 currentKey: view.cursorKey
             }
