@@ -446,6 +446,101 @@ private slots:
         QCOMPARE(e.song->groups.last().label, QStringLiteral("Psalm 119:1–%1").arg(kMaxScriptureVerses));
     }
 
+    // Review round 1: alternating shows each verse once per translation, so its cap is shared
+    // among them, and the song stays within the group limit.
+    void aVeryLongAlternatingPassageStaysWithinTheGroupLimit()
+    {
+        RangedSource source;
+        for (int v = 1; v <= kMaxScriptureVerses; ++v) {
+            source.bibles["KJV"] << Verse{"PSA", 119, v, v, false, "xxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxx", false};
+            source.bibles["WEB"] << Verse{"PSA", 119, v, v, false, "yyyyyyyyyyyyyyy", "yyyyyyyyyyyyyyy", false};
+        }
+        const ScriptureExpansion e = expandScripture(item("Psalm 119"), source, {only("KJV"), only("WEB")},
+                                                     ScriptureLayout::Alternating, ScriptureOptions{}, noShrinkStyle(),
+                                                     oneLine);   // a verse to a slide
+        QVERIFY(e.song);
+        QCOMPARE(e.warnings.size(), 1);
+        QVERIFY2(e.warnings[0].contains(QString::number(kMaxScriptureVerses / 2)), qPrintable(e.warnings[0]));
+        QCOMPARE(e.song->groups.size(), kMaxScriptureVerses);
+        QVERIFY2(songLimitError(*e.song).isEmpty(), qPrintable(songLimitError(*e.song)));
+    }
+
+    // Review round 1: KJV ends Revelation 12 at verse 17 where BSB has an 18th. A range past a
+    // translation's last verse leaves that verse a gap rather than drop the translation.
+    void aVersePastOneTranslationsChapterEndIsAGap()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = {Verse{"REV", 12, 16, 16, false, "K16", "K16", false},
+                                Verse{"REV", 12, 17, 17, false, "K17", "K17", false}};
+        source.bibles["BSB"] = {Verse{"REV", 12, 16, 16, false, "B16", "B16", false},
+                                Verse{"REV", 12, 17, 17, false, "B17", "B17", false},
+                                Verse{"REV", 12, 18, 18, false, "B18", "B18", false}};
+        const BudgetTextMeasure wide(80, 4, 0.1);
+        // As the app asks: each translation, then the church's fallback.
+        const ScriptureExpansion e = expandScripture(item("Revelation 12:16-18"), source,
+                                                     {{{"KJV", "KJV"}, {"BSB", "BSB"}}, only("BSB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QCOMPARE(e.song->groups[0].regionText["main"], numbered({{16, "K16"}, {17, "K17"}, {18, ""}}));
+        QCOMPARE(e.song->groups[0].regionText["main_2"], numbered({{16, "B16"}, {17, "B17"}, {18, "B18"}}));
+    }
+
+    // Review round 1: a translation with none of the passage falls back, and a fallback already
+    // shown says so. With one translation left, the reading fills the screen, not half of it.
+    void sideBySideWithOneTranslationLeftIsSingle()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = {Verse{"3JN", 1, 14, 14, false, "K14", "K14", false}};
+        source.bibles["BSB"] = {Verse{"3JN", 1, 14, 14, false, "B14", "B14", false},
+                                Verse{"3JN", 1, 15, 15, false, "B15", "B15", false}};
+        const BudgetTextMeasure wide(80, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("3 John 1:15"), source,
+                                                     {{{"KJV", "KJV"}, {"BSB", "BSB"}}, only("BSB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
+        QVERIFY(!e.song->groups[0].regionText.contains("main_2"));
+        QCOMPARE(e.song->groups[0].regionText["main"], numbered({{15, "B15"}}));
+        const QString warnings = e.warnings.join('\n');
+        QVERIFY2(warnings.contains("KJV") && warnings.contains("already shown"), qPrintable(warnings));
+    }
+
+    // Review round 1: a verse whose longer translation is cut after a short first sentence
+    // still starts with a word in the other column, so it doesn't look missing there.
+    void aCutVersesFirstPartHasAWordInEveryColumn()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = {V(16, "Amen. Xxxxxxxxxxxxxxx yyyy.")};
+        source.bibles["WEB"] = {V(16, "Bbbbbbbb cccccccc")};
+        const BudgetTextMeasure narrow(24, 1, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:16"), source, {only("KJV"), only("WEB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     narrow);
+        QVERIFY(e.song);
+        QCOMPARE(e.song->groups.size(), 2);
+        QCOMPARE(e.song->groups[0].regionText["main"], numbered({{16, "Amen."}}));
+        QCOMPARE(e.song->groups[0].regionText["main_2"], numbered({{16, "Bbbbbbbb"}}));
+        QCOMPARE(e.song->groups[1].regionText["main_2"], QStringLiteral("cccccccc"));
+    }
+
+    // Review round 1: a song with a second column in a template without one says it's gone.
+    void aSecondColumnTheTemplateCantShowIsReported()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = {V(16, "A sixteen")};
+        source.bibles["WEB"] = {V(16, "B sixteen")};
+        const BudgetTextMeasure wide(80, 4, 0.1);
+        ScriptureExpansion e = expandScripture(item("John 3:16"), source, {only("KJV"), only("WEB")},
+                                               ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), wide);
+        QVERIFY(e.song);
+        e.song->defaultTemplate = builtInScriptureTemplateId();   // its template lost main_2
+        const LiveItem live = liveItem(item("John 3:16"), e.song, templateSet({}));
+        QVERIFY2(live.warnings.join(' ').contains("main_2"), qPrintable(live.warnings.join('\n')));
+    }
+
     // A row spans a verse one translation merges, and the other's verses in it merge too.
     void aMergedVerseSpansItsRow()
     {

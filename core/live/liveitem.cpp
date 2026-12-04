@@ -112,6 +112,11 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
                 warnings << QStringLiteral("Its template \"%1\" has no %2 region, so the attribution shows at the "
                                            "end of the text.").arg(t.name, attributionId);
         }
+        // A side-by-side reading in a template with one column would lose its second
+        // translation: it can't silently disappear.
+        if (!t.region(QStringLiteral("main_2")) && s.regionText.contains(QStringLiteral("main_2")))
+            warnings << QStringLiteral("Its template \"%1\" has no main_2 region, so the second translation doesn't "
+                                       "show.").arg(t.name);
         Content content;
         const Group *group = live.song.group(s.groupId);
         QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();

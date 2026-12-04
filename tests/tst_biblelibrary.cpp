@@ -705,6 +705,20 @@ private slots:
             expander.expand(item, nullptr, templates, {ScriptureLayout::Alternating, {"KJV", "WEB"}});
         QVERIFY(alternating.song);
         QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
+
+        // Review round 1: the layout alone is part of what's kept. With the template fixed by
+        // an override and the same translations, side by side and alternating differ.
+        ServiceItem fixed = item;
+        fixed.overrides = QJsonObject{
+            {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
+        const ScriptureExpansion pairedUp =
+            expander.expand(fixed, nullptr, templates, {ScriptureLayout::SideBySide, {"KJV", "WEB"}});
+        const ScriptureExpansion takingTurns =
+            expander.expand(fixed, nullptr, templates, {ScriptureLayout::Alternating, {"KJV", "WEB"}});
+        QVERIFY(pairedUp.song && takingTurns.song);
+        QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
+        QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
+        QVERIFY(takingTurns.song->groups.last().label.endsWith("(WEB)"));
     }
 };
 

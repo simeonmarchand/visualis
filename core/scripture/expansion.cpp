@@ -217,8 +217,11 @@ QString proportionalPart(const QString &text, const QStringList &parts, int k)
     qsizetype at = 0;
     for (const QString &w : words) {
         const double middle = (at + w.size() / 2.0) / length;
+        // The first word is always the first part's, so a verse doesn't look missing beside
+        // a short first sentence.
+        const auto part = at == 0 ? ends.cbegin()
+                                  : std::find_if(ends.cbegin(), ends.cend(), [&](double e) { return middle < e; });
         at += w.size() + 1;
-        const auto part = std::find_if(ends.cbegin(), ends.cend(), [&](double e) { return middle < e; });
         if (std::min<qsizetype>(part - ends.cbegin(), ends.size() - 1) == k)
             mine << w;
     }
@@ -298,8 +301,10 @@ QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, con
         QStringList problems;
         for (const ScriptureTranslation &t : choices) {
             if (std::any_of(columns.cbegin(), columns.cend(),
-                            [&](const Column &c) { return c.translation.abbrev == t.abbrev; }))
+                            [&](const Column &c) { return c.translation.abbrev == t.abbrev; })) {
+                problems << QStringLiteral("%1 is already shown").arg(t.abbrev);
                 continue;
+            }
             Column c{t, {t.abbrev, {}}};
             QString error;
             for (const VerseRange &range : ranges) {
@@ -485,6 +490,9 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     if (columns.isEmpty())
         return out;
+    // One translation left shows as one, across the whole screen.
+    if (columns.size() == 1)
+        layout = ScriptureLayout::Single;
     for (Column &c : columns) {
         for (QList<Verse> &verses : c.verses.ranges) {
             if (!options.psalmTitles)
@@ -503,11 +511,15 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         passages = pairVerses(verses, *ranges);
     }
     const QString reference = formatReference(*ranges);
-    if (passages[0].verses.size() > kMaxScriptureVerses) {
+    // Alternating shows each verse once per translation, so they share the cap and the song
+    // stays within songlimits' groups.
+    const qsizetype cap = layout == ScriptureLayout::Alternating ? kMaxScriptureVerses / columns.size()
+                                                                 : kMaxScriptureVerses;
+    if (passages[0].verses.size() > cap) {
         out.warnings << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
-                            .arg(reference).arg(passages[0].verses.size()).arg(kMaxScriptureVerses);
+                            .arg(reference).arg(passages[0].verses.size()).arg(cap);
         for (Passage &p : passages)
-            p.verses.resize(kMaxScriptureVerses);
+            p.verses.resize(cap);
     }
 
     SongBuilder b{options, measure, {}, GroupMaker(item.id), {}};

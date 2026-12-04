@@ -25,6 +25,30 @@ bool covers(const VerseRange &r, int chapter, int verse)
     return fromStart && toEnd;
 }
 
+// The verses of `range` in `translation`. Where the range runs past a chapter's end that
+// another translation reaches (KJV ends Revelation 12 at 17, BSB at 18), the verses it has,
+// so pairing shows the rest as gaps. The source's own error when it has none of them.
+PassageResult versesOrGaps(VerseSource &source, const QString &translation, const VerseRange &range)
+{
+    const PassageResult exact = source.verses(translation, {range});
+    if (exact.ok())
+        return exact;
+    PassageResult open = source.verses(translation, {VerseRange{range.book, range.startChapter, std::nullopt,
+                                                                range.endChapter, std::nullopt}});
+    if (!open.ok())
+        return exact;
+    const bool withTitle = range.startVerse.value_or(1) == 1;   // the source adds a psalm title then
+    open.passage.verses.removeIf([&](const Verse &v) {
+        if (v.verse == 0)
+            return !(withTitle && v.chapter == range.startChapter);
+        return !covers(range, v.chapter, v.verse) && !covers(range, v.chapter, v.verseEnd);
+    });
+    if (open.passage.verses.isEmpty())
+        return exact;
+    open.passage.ranges = {range};
+    return open;
+}
+
 // The verses of one row of a pairing, as one: a gap when there are none, merged when the
 // row spans verses another translation merges.
 Verse cell(const QList<Verse> &verses, const QString &book, int chapter, int from, int to)
@@ -74,7 +98,7 @@ PassageResult pairableVerses(VerseSource &source, const QString &translation, co
         if (rest.endChapter == m.toChapter && rest.endVerse.value_or(std::numeric_limits<int>::max()) >= m.toVerse)
             rest.endVerse = m.toVerse - 1;
         if (!(rest.startChapter == rest.endChapter && rest.startVerse.value_or(1) > rest.endVerse.value_or(0))) {
-            PassageResult r = source.verses(translation, {rest});
+            PassageResult r = versesOrGaps(source, translation, rest);
             if (!r.ok())
                 return r;
             r.passage.verses.removeIf([&](const Verse &v) {
@@ -98,7 +122,7 @@ PassageResult pairableVerses(VerseSource &source, const QString &translation, co
             out.error = QStringLiteral("%1 numbers %2 apart from most translations.").arg(translation, formatReference({range}));
         return out;
     }
-    return source.verses(translation, {range});
+    return versesOrGaps(source, translation, range);
 }
 
 QList<Passage> pairVerses(const QList<RangedVerses> &translations, const QList<VerseRange> &ranges)

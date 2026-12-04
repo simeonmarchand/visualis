@@ -97,7 +97,9 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
 // shown isn't tried again. With more than one translation, verses pair in the numbering most
 // translations use: where WEB has Romans 16:25-27 at 14:24-26, those verses show as 16:25-27.
 // Group ids come from each slide's first verse, as for one translation, and in Alternating
-// from its translation too. Side by side's template is the built-in side-by-side one.
+// from its translation too. Side by side's template is the built-in side-by-side one. When
+// only one translation can be shown, it shows as Single. Alternating shares
+// kMaxScriptureVerses among its translations.
 ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                    const QList<QList<ScriptureTranslation>> &shown, ScriptureLayout layout,
                                    const ScriptureOptions &options, const RegionStyle &mainStyle,
