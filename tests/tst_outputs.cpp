@@ -1,7 +1,9 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
 #include "output/stagelayout.h"
+#include "service/servicestore.h"
 #include "background/backgroundplayer.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templateeditor.h"
 #include "library/templatelibrary.h"
@@ -783,6 +785,62 @@ private slots:
         qInfo() << "command -> frame, ms (first is the warm-up):" << times;
         for (double ms : times.sliced(1))
             QVERIFY2(ms < 50, qPrintable(QString::number(ms)));
+    }
+
+    // #226 review: Next past an item kept as it was on screen (#176; after a crash, every
+    // recovered item) lets it go, which renders the whole service again. That mustn't hold
+    // up the frame with the next item: a service of songs, the first one kept.
+    void nextPastAKeptItemReachesTheOutputQuickly()
+    {
+        openLibrary();
+        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        Service running;
+        running.title = "Sunday";
+        for (int i = 0; i < 20; ++i) {
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            if (i % 2 == 0) {
+                Song song = sample();
+                song.title = QStringLiteral("Song %1").arg(i);
+                for (int g = 0; g < 8; ++g)   // a long hymn: ten groups in all
+                    song.groups << Group{QUuid::createUuid(), QStringLiteral("Verse %1").arg(g + 2), {}, {"Joy to the world", "The Lord is come"}};
+                QVERIFY(songs->saveSong(song).ok);
+                item.kind = ServiceItem::Kind::Song;
+                item.ref = song.id;
+                item.title = song.title;
+            } else {
+                item.kind = ServiceItem::Kind::Text;
+                item.title = "Welcome";
+                item.body = "Good morning";
+            }
+            running.items << item;
+        }
+        QVERIFY(ServiceStore(*songs->library()).save(running).ok);
+        const QString runningId = running.id.toString(QUuid::WithoutBraces);
+        QVERIFY(services->createService("Next week"));
+        const QString other = services->openId();
+
+        QQuickWindow *w = output("audience");
+        LatencyProbe probe(w, "audience");
+        QSignalSpy measured(&probe, &LatencyProbe::measured);
+        QList<double> times;
+        for (int i = 0; i < 6; ++i) {
+            QVERIFY(services->openService(runningId));
+            QVERIFY(services->goLive(0, -1));
+            QVERIFY(services->openService(other));
+            QVERIFY(services->openService(runningId));   // keeps the live song as on screen
+            QTest::qWait(50);
+            probe.arm("next_item");
+            QVERIFY(m_live->next());
+            QVERIFY(measured.wait(1000));
+            times << measured.takeFirst().at(2).toDouble();
+        }
+        qInfo() << "Next past a kept item -> frame, ms (first is the warm-up):" << times;
+        QList<double> checked = times.sliced(1);
+        std::sort(checked.begin(), checked.end());
+        const double median = checked[checked.size() / 2];
+        QVERIFY2(median < 50, qPrintable(QString::number(median)));
     }
 
     // #96, plan 5.5: a fade drops no frames. The P1 benchmarks' check: a frame interval over

@@ -1083,12 +1083,19 @@ void ServiceList::followLive()
         return;
     m_lastLiveItem = item;
     if (!m_keptLive.isNull() && item != m_keptLive) {
-        m_keptLive = QUuid();
+        const bool frozen = m_frozenReading == m_keptLive;
+        m_keptLive = QUuid();   // the stored copy shows from the next rebuild
         letGoOfFrozenReading();
-        refresh(false);   // the stored copy shows now, so it's what goes live next
-        // refresh() syncs only the open service; Previous mustn't bring the kept copy back.
-        if (!m_open || m_live->serviceId() != m_open->id)
-            syncLiveService(std::nullopt, false);
+        // A reading frozen through a Bibles change shows in the new translation now, so it's
+        // what goes live next. Only that one: rendering the whole service again holds up the
+        // frame with the next item (about 30 ms for 20 items in a release build), and any other
+        // kept item, such as one recovered after a crash, can wait for the next rebuild.
+        if (frozen) {
+            refresh(false);
+            // refresh() syncs only the open service; Previous mustn't bring the kept copy back.
+            if (!m_open || m_live->serviceId() != m_open->id)
+                syncLiveService(std::nullopt, false);
+        }
     }
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
