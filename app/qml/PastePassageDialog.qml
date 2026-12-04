@@ -35,7 +35,7 @@ Dialog {
         pasted(result)
     }
 
-    PassagePaste {
+    PassagePastePreview {
         id: preview
         reference: dialog.reference
         text: passageArea.text
@@ -124,7 +124,7 @@ Dialog {
         // Verse numbers that don't match the reference: shown, never guessed at.
         Rectangle {
             Layout.fillWidth: true
-            visible: passageArea.text.trim() !== "" && preview.mismatches.length > 0
+            visible: preview.mismatches.length > 0
             radius: Theme.radiusMd
             color: Theme.cuedMuted
             border.width: 1

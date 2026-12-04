@@ -1,4 +1,4 @@
-#include "scripture/pastedpassage.h"
+#include "scripture/passagepaste.h"
 
 #include <QFile>
 #include <QtTest>

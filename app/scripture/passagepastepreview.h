@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scripture/pastedpassage.h"
+#include "scripture/passagepaste.h"
 
 #include <QObject>
 #include <QStringList>
@@ -10,7 +10,7 @@
 
 // PastePassageDialog's preview (Phase 4 spec, section 7): parses the pasted text against the
 // reading's reference each time either changes.
-class PassagePaste : public QObject
+class PassagePastePreview : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
@@ -20,7 +20,8 @@ class PassagePaste : public QObject
     // number, or chapter:verse when the passage covers more than one chapter.
     Q_PROPERTY(QVariantList verses READ verses NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
-    // A reference that can't be read is one of these too.
+    // A reference that can't be read is one of these, even before anything is pasted. Blank
+    // text adds none: there's nothing to match yet, and `ok` is false.
     Q_PROPERTY(QStringList mismatches READ mismatches NOTIFY changed)
     Q_PROPERTY(bool ok READ ok NOTIFY changed)
     // The parsed passage: {reference, text, verses: [{book, chapter, verse, text, markup,
@@ -28,7 +29,7 @@ class PassagePaste : public QObject
     Q_PROPERTY(QVariantMap passage READ passage NOTIFY changed)
 
 public:
-    explicit PassagePaste(QObject *parent = nullptr);
+    explicit PassagePastePreview(QObject *parent = nullptr);
 
     QString reference() const { return m_reference; }
     void setReference(const QString &reference);

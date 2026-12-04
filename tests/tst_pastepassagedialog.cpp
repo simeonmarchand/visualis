@@ -119,9 +119,17 @@ private slots:
 
     void aReferenceThatCantBeReadIsShown()
     {
-        openFor(QStringLiteral("Ju 3"));
-        child("passageText")->setProperty("text", john3("16"));
-        QTRY_VERIFY(child("passageMismatches")->property("text").toString().contains("could be Judges or Jude"));
+        openFor(QStringLiteral("Ju 3"));   // shown before anything is pasted
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
+        QVERIFY(child("passageMismatches")->property("text").toString().contains("could be Judges or Jude"));
+        QVERIFY(!child("passageAccept")->property("enabled").toBool());
+    }
+
+    // Before a paste there's nothing to flag, but nothing to accept either.
+    void anEmptyPasteShowsNoMismatch()
+    {
+        openFor(QStringLiteral("John 3:16-17"));
+        QVERIFY(!qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
         QVERIFY(!child("passageAccept")->property("enabled").toBool());
     }
 

@@ -1,16 +1,16 @@
-#include "passagepaste.h"
+#include "passagepastepreview.h"
 
 #include <QSet>
 
 using namespace visualis;
 
-PassagePaste::PassagePaste(QObject *parent)
+PassagePastePreview::PassagePastePreview(QObject *parent)
     : QObject(parent)
 {
     parse();
 }
 
-void PassagePaste::setReference(const QString &reference)
+void PassagePastePreview::setReference(const QString &reference)
 {
     if (reference == m_reference)
         return;
@@ -18,7 +18,7 @@ void PassagePaste::setReference(const QString &reference)
     parse();
 }
 
-void PassagePaste::setText(const QString &text)
+void PassagePastePreview::setText(const QString &text)
 {
     if (text == m_text)
         return;
@@ -26,25 +26,24 @@ void PassagePaste::setText(const QString &text)
     parse();
 }
 
-void PassagePaste::parse()
+void PassagePastePreview::parse()
 {
+    // A blank reference goes to the parser, which says there's nothing to match against.
+    const bool blank = m_reference.trimmed().isEmpty();
     const ParsedReference reference = parseReference(m_reference);
-    if (reference.ok()) {
+    m_parsed = {};
+    if (!blank && !reference.ok())
+        m_parsed.mismatches << QStringLiteral("The reference can't be read: %1.").arg(reference.error);
+    else if (blank || !m_text.trimmed().isEmpty())
         m_parsed = parsePastedPassage(m_text, reference.ranges);
-    } else {
-        m_parsed = {};
-        m_parsed.mismatches << (m_reference.trimmed().isEmpty()
-                                    ? QStringLiteral("The reading has no reference to match the verses against.")
-                                    : QStringLiteral("The reference can't be read: %1.").arg(reference.error));
-    }
     emit changed();
 }
 
-QVariantList PassagePaste::verses() const
+QVariantList PassagePastePreview::verses() const
 {
-    QSet<QString> chapters;
+    QSet<std::pair<QString, int>> chapters;
     for (const Verse &v : m_parsed.passage.verses)
-        chapters.insert(v.book + QString::number(v.chapter));
+        chapters.insert({v.book, v.chapter});
     QVariantList out;
     for (const Verse &v : m_parsed.passage.verses) {
         const QString label = chapters.size() > 1 ? QStringLiteral("%1:%2").arg(v.chapter).arg(v.verse)
@@ -54,7 +53,7 @@ QVariantList PassagePaste::verses() const
     return out;
 }
 
-QVariantMap PassagePaste::passage() const
+QVariantMap PassagePastePreview::passage() const
 {
     QVariantList verses;
     for (const Verse &v : m_parsed.passage.verses)
