@@ -1,5 +1,7 @@
 #include "songlimits.h"
 
+#include "template/templatejson.h"
+
 #include <QJsonDocument>
 
 #include <algorithm>
@@ -8,6 +10,8 @@
 namespace visualis {
 
 using namespace songlimits;
+
+static_assert(kRegionTexts == templatelimits::kRegions, "a group holds text for each region a template may have");
 
 namespace {
 QString number(qint64 n) { return QLocale(QLocale::English).toString(n); }
