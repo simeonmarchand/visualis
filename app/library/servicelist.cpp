@@ -1093,22 +1093,47 @@ void ServiceList::followLive()
         return;
     m_lastLiveItem = item;
     if (!m_keptLive.isNull() && item != m_keptLive) {
-        const bool frozen = m_frozenReading == m_keptLive;
+        const QUuid kept = m_keptLive;
+        const bool frozen = m_frozenReading == kept;
         m_keptLive = QUuid();   // the stored copy shows from the next rebuild
         letGoOfKeptReading();
         // A reading frozen through a Bibles change shows in the new translation now, so it's
-        // what goes live next. Only that one: rendering the whole service again holds up the
-        // frame with the next item (about 30 ms for 20 items in a release build), and any other
-        // kept item, such as one recovered after a crash, can wait for the next rebuild.
-        if (frozen) {
-            refresh(false);
-            // refresh() syncs only the open service; Previous mustn't bring the kept copy back.
-            if (!m_open || m_live->serviceId() != m_open->id)
-                syncLiveService(std::nullopt, false);
-        }
+        // what goes live next. Any other kept item, such as one recovered after a crash, can
+        // wait for the next rebuild.
+        if (frozen)
+            takeInStoredCopy(kept);
     }
     if (const int index = openLiveIndex(); index >= 0)
         setSelection(index);
+}
+
+void ServiceList::takeInStoredCopy(const QUuid &itemId)
+{
+    // Only that item is rendered again: this runs as the next item goes live, and rendering
+    // the whole service holds up its frame (about 30 ms for 20 items in a release build).
+    const QUuid serviceId = m_live->serviceId();
+    const bool isOpen = m_open && m_open->id == serviceId;
+    const std::optional<Service> stored = isOpen ? m_open : (m_store ? m_store->load(serviceId) : std::nullopt);
+    const qsizetype i = stored ? findItem(stored->items, itemId) : -1;
+    if (i < 0)
+        return;
+    Service one;
+    one.items = {stored->items[i]};
+    const LiveItem built = buildLiveItems(one).value(0);
+    QList<LiveItem> items = m_live->serviceItems();
+    for (LiveItem &item : items) {
+        if (item.id() == itemId)
+            item = built;
+    }
+    if (isOpen) {
+        m_liveItems[i] = built;
+        m_loggedWarnings[itemId] = logNewWarnings(stored->items[i], built.warnings);
+        updateItemProblems();
+        announceService();
+        emit selectionChanged();
+    }
+    // Previous mustn't bring the kept copy back.
+    m_live->reloadService(serviceId, items, stored->defaultBackground);
 }
 
 void ServiceList::importServices(const QUrl &folder)

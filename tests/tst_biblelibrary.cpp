@@ -10,6 +10,7 @@
 #include "scripture/usfx.h"
 
 #include <QBuffer>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QTemporaryDir>
@@ -228,6 +229,68 @@ private slots:
 
         QVERIFY(bibles.setDefaultTranslation("WEB"));
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+    }
+
+    // #226 review round 2: Next past a reading frozen through a Bibles change takes in its
+    // stored copy before the next item's frame, so only that reading is rendered again, not
+    // the whole service (20 items, 10 long songs here). The time is Next's own: the frame
+    // with the next item waits for it (tst_outputs' nextPastAKeptItemReachesTheOutputQuickly
+    // measures the frame for a kept song). The median, so a loaded runner's slow round
+    // doesn't count.
+    void nextPastAFrozenReadingIsQuick()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Service service;
+        service.title = QStringLiteral("Sunday");
+        for (int i = 0; i < 20; ++i) {
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            if (i == 0) {
+                item.kind = ServiceItem::Kind::Scripture;
+                item.title = QStringLiteral("Scripture Reading");
+                item.body = QStringLiteral("Acts 8:36-38");
+            } else if (i % 2 == 1) {
+                Song song;
+                song.title = QStringLiteral("Song %1").arg(i);
+                for (int g = 0; g < 11; ++g)
+                    song.groups << Group{QUuid::createUuid(), QStringLiteral("Verse %1").arg(g + 1), {},
+                                         {QStringLiteral("Joy to the world"), QStringLiteral("The Lord is come")}};
+                QVERIFY(songs.saveSong(song).ok);
+                item.kind = ServiceItem::Kind::Song;
+                item.ref = song.id;
+                item.title = song.title;
+            } else {
+                item.kind = ServiceItem::Kind::Text;
+                item.title = QStringLiteral("Welcome");
+                item.body = QStringLiteral("Good morning");
+            }
+            service.items << item;
+        }
+        QVERIFY(ServiceStore(*songs.library()).save(service).ok);
+        QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+
+        const QStringList translations = {"BSB", "WEB", "KJV"};
+        QList<double> times;
+        for (int round = 0; round < 6; ++round) {
+            QVERIFY(services.goLive(0, -1));
+            QVERIFY(bibles.setDefaultTranslation(translations[round % 3]));   // freezes the reading
+            const QString shown = live.content().regions.value("attribution").text;
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(live.next());   // past the frozen reading
+            times << t.nsecsElapsed() / 1e6;
+            QVERIFY(live.previous());   // back to it, in the new translation
+            QCOMPARE(live.content().regions.value("attribution").text, translations[round % 3]);
+            QVERIFY(shown != translations[round % 3]);
+        }
+        qInfo() << "Next past a frozen reading, ms:" << times;
+        std::sort(times.begin(), times.end());
+        QVERIFY2(times[times.size() / 2] < 20, qPrintable(QString::number(times[times.size() / 2])));
     }
 
     void aKeptReadingInAServiceNotOpenIsLetGo()

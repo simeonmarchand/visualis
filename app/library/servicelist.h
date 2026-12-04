@@ -253,6 +253,9 @@ private:
     // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
     // again) and drops the kept reading's expansion warnings.
     void letGoOfKeptReading();
+    // Puts the stored copy of the live service's item `itemId`, rendered again, in place of
+    // the copy kept as it was on screen.
+    void takeInStoredCopy(const QUuid &itemId);
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
