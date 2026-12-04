@@ -234,6 +234,22 @@ void SongEditor::applyLyrics(const QString &text)
     save();
 }
 
+QString SongEditor::slideKeyAt(const QString &text, int position) const
+{
+    // applyLyricsText keeps the text's group order, so the nth group in the text is the nth
+    // here once applied. Before that (mid typing pause) a group added or removed above shifts
+    // the count, so the label must match too, as applyLyricsText matches it. That can't catch a
+    // slide break typed above the cursor in the same group, or a shift between two groups with
+    // the same label: the highlight is a slide off until the pause applies the text. Display only.
+    const LyricsPosition at = lyricsPositionAt(text, position);
+    if (at.group < 0 || at.group >= m_song.groups.size())
+        return {};
+    const Group &g = m_song.groups[at.group];
+    if (g.label.compare(at.label, Qt::CaseInsensitive) != 0 || at.slide >= g.slides.size())
+        return {};
+    return slideKey(g.id, at.slide);
+}
+
 QVariantList SongEditor::groups() const
 {
     QVariantList list;
@@ -352,14 +368,30 @@ QVariantList SongEditor::sequence() const
 
 QVariantList SongEditor::previewSlides() const
 {
+    return slidesOf(m_song, m_arrangement);
+}
+
+QVariantList SongEditor::groupSlides() const
+{
+    // Played through an arrangement of its own: each group once, in order.
+    Song once = m_song;
+    Arrangement eachOnce{QUuid::createUuid(), QStringLiteral("Each group once"), {}, {}};
+    for (const Group &g : m_song.groups)
+        eachOnce.sequence << g.id;
+    once.arrangements = {eachOnce};   // in place of the song's, so the song's limits still hold
+    return slidesOf(once, eachOnce.id);
+}
+
+QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) const
+{
     // Through the song's template, as it will show (#93), keeping disabled slides visible for Edit mode (#180).
     SongLibrary *songs = library();
-    const QList<LiveSlide> slides = liveSong(m_song, m_arrangement, songs ? songs->templates() : templateSet({}),
+    const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
                                              /*includeDisabled=*/true).slides;
     QVariantList list = slideMaps(slides);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
-        const Group *g = m_song.group(s.groupId);
+        const Group *g = song.group(s.groupId);
         const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
         const QString slideBg = idText(overrideBackgroundId(shown));
         QVariantMap map = list[i].toMap();
