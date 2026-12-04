@@ -1195,6 +1195,49 @@ private slots:
         QVERIFY(store.load(QUuid::fromString(easter)).has_value());
     }
 
+    // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones.
+    void theTemplateMenuListsTemplatesOfTheItemsKind()
+    {
+        Service s;
+        s.title = "Sunday";
+        ServiceItem song;
+        song.id = QUuid::createUuid();
+        song.kind = ServiceItem::Kind::Text;
+        song.title = "Welcome";
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.title = "Scripture Reading";
+        reading.body = "John 3:16";
+        s.items = {song, reading};
+        QVERIFY(ServiceStore(*m_songs->library()).save(s).ok);
+        QVERIFY(m_services->openService(s.id.toString(QUuid::WithoutBraces)));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
+        QVERIFY(itemMenu && templateMenu);
+        QStringList names;
+        auto listed = [&](int index) {
+            names.clear();
+            m_services->select(index);
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+            QTRY_VERIFY(itemMenu->property("visible").toBool());
+            for (int i = 0; i < templateMenu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
+                if (entry)
+                    names << entry->property("text").toString();
+            }
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+            QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        };
+        listed(1);
+        QVERIFY2(names.contains("Scripture") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
+        listed(0);
+        QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture"), qPrintable(names.join(", ")));
+    }
+
     // #130: item and resolve menus bind both display and actions to their snapshot, close
     // when the open service or selected item changes, follow moved items by id, and refuse
     // when another service opens or the target item was removed.
