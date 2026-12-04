@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic text, numbered like the KJV: the doxology is Romans 16:25-27 (#209). -->
+<usfx xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><languageCode>eng</languageCode>
+<book id="ROM"><id id="ROM">- Test Bible</id>
+<c id="14" />
+<p style="p"><v id="22" bcv="ROM.14.22" />Std fourteen twenty-two.<ve />
+<v id="23" bcv="ROM.14.23" />Std fourteen twenty-three.<ve /></p>
+<c id="16" />
+<p style="p"><v id="24" bcv="ROM.16.24" />Std sixteen twenty-four.<ve />
+<v id="25" bcv="ROM.16.25" />Std doxology one.<ve />
+<v id="26" bcv="ROM.16.26" />Std doxology two.<ve />
+<v id="27" bcv="ROM.16.27" />Std doxology three.<ve /></p>
+</book>
+</usfx>

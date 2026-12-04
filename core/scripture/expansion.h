@@ -32,6 +32,11 @@ struct ScriptureOptions {
     // Not an option: the template has no attribution region, so liveItem ends the passage
     // with it, and the splitter leaves room for it.
     bool attributionInPassage = false;
+    // Not options either: the template has "main_2" and "attribution_2", side by side's second
+    // column (#209). Without main_2, side by side alternates; without attribution_2, the second
+    // translation's attribution ends its column.
+    bool secondColumn = false;
+    bool secondAttribution = false;
 
     bool operator==(const ScriptureOptions &) const = default;
 };
@@ -52,6 +57,24 @@ struct ScriptureTranslation {
     QString attribution;   // attribution_short, or the full notice where one is required
 };
 
+// How a reading shows more than one translation (spec section 5, #209).
+//  - Single: one translation.
+//  - SideBySide: two columns, "main" and "main_2", with "attribution" and "attribution_2".
+//    Verses pair by number, and a verse one translation leaves out is a gap (its number alone).
+//    A slide holds what the longer of each pair of verses fits.
+//  - Alternating: each slide's verses in the first translation, then the same verses in each
+//    other translation, split on their own.
+enum class ScriptureLayout { Single, SideBySide, Alternating };
+
+// What a reading shows: its layout and its translations, in order. No translations: the
+// church's default. (#206 stores these on the item.)
+struct ScriptureDisplay {
+    ScriptureLayout layout = ScriptureLayout::Single;
+    QStringList translations;
+
+    bool operator==(const ScriptureDisplay &) const = default;
+};
+
 struct ScriptureExpansion {
     std::optional<Song> song;   // none when the passage can't be shown
     QStringList warnings;       // for the operator: a reference that can't be read, a fallback
@@ -68,5 +91,16 @@ struct ScriptureExpansion {
 ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                    const QList<ScriptureTranslation> &translations, const ScriptureOptions &options,
                                    const RegionStyle &mainStyle, const TextMeasure &measure);
+
+// The same for one or more translations shown in `layout`. Each entry of `shown` is a
+// translation to show followed by the ones to try in its place (its fallback); one already
+// shown isn't tried again. With more than one translation, verses pair in the numbering most
+// translations use: where WEB has Romans 16:25-27 at 14:24-26, those verses show as 16:25-27.
+// Group ids come from each slide's first verse, as for one translation, and in Alternating
+// from its translation too. Side by side's template is the built-in side-by-side one.
+ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
+                                   const QList<QList<ScriptureTranslation>> &shown, ScriptureLayout layout,
+                                   const ScriptureOptions &options, const RegionStyle &mainStyle,
+                                   const TextMeasure &measure);
 
 } // namespace visualis
