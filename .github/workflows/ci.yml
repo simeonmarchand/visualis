@@ -28,6 +28,10 @@ jobs:
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
+        # Its setup-python step otherwise installs into /Users/runner/hostedtoolcache,
+        # which exists only on GitHub-hosted Macs.
+        env:
+          AGENT_TOOLSDIRECTORY: ${{ runner.tool_cache }}
         with:
           version: "6.12.0"   # matches Homebrew's Qt on the development Mac
           host: mac
