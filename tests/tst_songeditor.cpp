@@ -1356,7 +1356,11 @@ private slots:
         QTest::mouseRelease(main, Qt::LeftButton, {}, nearCenter);
         QTRY_VERIFY(!snapX->isVisible());
         QTRY_VERIFY(centeredBadge->isVisible());
-        QCOMPARE(dragChangedSpy.count(), 1);
+        // The commit signals once, then its style save signals again: within kSaveDelayMs, or
+        // here, whichever comes first. On a loaded machine the timer can win the race (#218),
+        // so save now and count both.
+        QVERIFY(windowEditor->flush());
+        QCOMPARE(dragChangedSpy.count(), 2);
 
         // Pressing Escape mid-drag cancels the drag without mutating the slide on release.
         const double xBeforeCancel = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
