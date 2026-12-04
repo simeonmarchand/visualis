@@ -1,0 +1,353 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// A reading's text pasted from Bible Gateway, YouVersion, a publisher's site or Planning
+// Center notes, for a translation the app can't look up (Phase 4 spec, section 7). The
+// preview numbers each verse so the operator can check the parse; verse numbers that don't
+// match the reference block OK until the paste or the reference is fixed.
+Dialog {
+    id: dialog
+    title: "Paste " + (reference !== "" ? reference : "passage") + (translation !== "" ? " (" + translation + ")" : "")
+    modal: true
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: parent ? Math.min(820, parent.width - 48) : 820
+    height: parent ? Math.min(620, parent.height - 48) : 620
+    padding: 20
+
+    // The reading's reference as written ("Romans 8:28-39") and the translation pasted.
+    property string reference: ""
+    property string translation: ""
+    // On OK: preview.passage with the translation, {translation, reference, text, verses}.
+    signal pasted(var passage)
+
+    onOpened: {
+        passageArea.text = ""
+        passageArea.forceActiveFocus()
+    }
+    onAccepted: {
+        const result = preview.passage
+        result.translation = translation
+        pasted(result)
+    }
+
+    PassagePaste {
+        id: preview
+        reference: dialog.reference
+        text: passageArea.text
+    }
+
+    Overlay.modal: Rectangle {
+        color: Theme.scrim
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusLg
+        color: Theme.bgElevated
+        border.width: 1
+        border.color: Theme.borderDefault
+
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                leftMargin: Theme.radiusLg
+                rightMargin: Theme.radiusLg
+                topMargin: 1
+            }
+            height: 1
+            color: Theme.innerHighlight
+        }
+    }
+
+    header: Item {
+        implicitHeight: headerRow.implicitHeight + Theme.lg * 2
+
+        RowLayout {
+            id: headerRow
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: 20
+                rightMargin: 16
+            }
+            spacing: Theme.sm + 2
+
+            VIcon {
+                name: "file-text"
+                size: 18
+                color: Theme.accent
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Label {
+                text: dialog.title
+                font: Theme.fontTitle
+                color: Theme.textPrimary
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            VIconButton {
+                iconName: "x"
+                iconSize: 15
+                tooltipText: "Close"
+                shortcutText: "Esc"
+                Layout.alignment: Qt.AlignVCenter
+                onClicked: dialog.reject()
+            }
+        }
+
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                leftMargin: 1
+                rightMargin: 1
+            }
+            height: 1
+            color: Theme.borderSubtle
+        }
+    }
+
+    contentItem: ColumnLayout {
+        spacing: Theme.md
+
+        // Verse numbers that don't match the reference: shown, never guessed at.
+        Rectangle {
+            Layout.fillWidth: true
+            visible: passageArea.text.trim() !== "" && preview.mismatches.length > 0
+            radius: Theme.radiusMd
+            color: Theme.cuedMuted
+            border.width: 1
+            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            Layout.preferredHeight: mismatchRow.implicitHeight + Theme.md * 2
+
+            RowLayout {
+                id: mismatchRow
+                anchors.fill: parent
+                anchors.margins: Theme.md
+                spacing: Theme.sm
+
+                VIcon {
+                    name: "alert-triangle"
+                    size: 16
+                    color: Theme.cued
+                    Layout.alignment: Qt.AlignTop
+                    Layout.topMargin: 1
+                }
+
+                Label {
+                    objectName: "passageMismatches"
+                    Layout.fillWidth: true
+                    text: preview.mismatches.join("\n")
+                    font: Theme.fontBody
+                    wrapMode: Text.WordWrap
+                    color: Theme.cued
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: Theme.md
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                spacing: Theme.xs + 2
+
+                Label {
+                    text: "Pasted text"
+                    font: Theme.fontSection
+                    color: Theme.textTertiary
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: Theme.radiusSm
+                    color: Theme.bgSurface
+                    border.width: passageArea.activeFocus ? 1.5 : 1
+                    border.color: passageArea.activeFocus
+                                  ? Theme.accent
+                                  : (passageArea.hovered ? Theme.borderStrong : Theme.borderDefault)
+
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: Theme.durationFast
+                            easing.type: Theme.easingType
+                        }
+                    }
+
+                    ScrollView {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: VScrollBar {}
+
+                        TextArea {
+                            id: passageArea
+                            objectName: "passageText"
+                            font: Theme.fontBody
+                            color: Theme.textPrimary
+                            placeholderTextColor: Theme.textTertiary
+                            selectionColor: Theme.accentMuted
+                            selectedTextColor: Theme.textPrimary
+                            selectByMouse: true
+                            padding: Theme.md - 2
+                            placeholderText: "Paste the passage with its verse numbers, as copied from Bible Gateway, YouVersion or the publisher's site."
+                            wrapMode: TextArea.Wrap
+                            background: Item {}
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                spacing: Theme.xs + 2
+
+                Label {
+                    text: "Verses"
+                    font: Theme.fontSection
+                    color: Theme.textTertiary
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: Theme.radiusSm
+                    color: Theme.bgSurface
+                    border.width: 1
+                    border.color: Theme.borderDefault
+
+                    ScrollView {
+                        id: previewScroll
+                        anchors.fill: parent
+                        anchors.margins: Theme.md - 2
+                        clip: true
+                        contentWidth: availableWidth
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical: VScrollBar {}
+
+                        ColumnLayout {
+                            width: previewScroll.availableWidth
+                            spacing: Theme.xs
+
+                            Repeater {
+                                objectName: "passagePreview"
+                                model: preview.verses
+
+                                RowLayout {
+                                    id: verseRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: modelData.paragraph ? Theme.sm : 0
+                                    spacing: Theme.sm
+
+                                    Label {
+                                        text: verseRow.modelData.label
+                                        font: Theme.fontCaption
+                                        color: Theme.accent
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.preferredWidth: 32
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: verseRow.modelData.missing ? "(not in this translation)" : verseRow.modelData.text
+                                        font: Theme.fontBody
+                                        color: verseRow.modelData.missing ? Theme.textTertiary : Theme.textPrimary
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // What the parse dropped: headings, footnote marks, references, credit lines.
+                ScrollView {
+                    id: warningsScroll
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(warningsLabel.implicitHeight, 90)
+                    visible: warningsLabel.text !== ""
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical: VScrollBar {}
+
+                    Label {
+                        id: warningsLabel
+                        objectName: "passageWarnings"
+                        width: warningsScroll.availableWidth
+                        text: preview.warnings.join("\n")
+                        font: Theme.fontCaption
+                        color: Theme.textTertiary
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+    }
+
+    footer: Item {
+        implicitHeight: footerRow.implicitHeight + Theme.lg * 2
+
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                leftMargin: 1
+                rightMargin: 1
+            }
+            height: 1
+            color: Theme.borderSubtle
+        }
+
+        RowLayout {
+            id: footerRow
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: 20
+                rightMargin: 20
+            }
+            spacing: Theme.sm
+
+            VButton {
+                text: "Cancel"
+                variant: "secondary"
+                onClicked: dialog.reject()
+            }
+
+            Item { Layout.fillWidth: true }
+
+            VButton {
+                objectName: "passageAccept"
+                text: "Use Passage"
+                iconName: "check"
+                variant: "primary"
+                enabled: preview.ok
+                onClicked: dialog.accept()
+            }
+        }
+    }
+}

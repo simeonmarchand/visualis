@@ -47,8 +47,13 @@ Measured on the development Mac (M1), 2026-11-21.
    - Ambiguous abbreviations ask instead of guessing ("'Ju' could be Judges or Jude").
    - A single psalm displays as "Psalm 23".
 
+9. **Pasted passages come in a few shapes** (#207, 2026-12-04). Samples of KJV and WEB stay in the git-ignored `paste-samples/`, with notes; `tests/fixtures/scripture/paste/` copies their layout.
+   - Bible Gateway: "16 " numbers inline, the chapter number in place of verse 1, footnote letters "[a]", cross-reference letters "(A)", "37 [a]" for a verse the translation leaves out, headings on their own line (copyrighted translations only), then "Read full chapter", Footnotes and Cross references sections, and a credit block ("World English Bible (WEB)", "Public Domain").
+   - eBible.org: a chapter label line, numbers followed by a non-breaking space, † ‡ footnote marks, a footnote list and a copyright paragraph.
+   - YouVersion: no space after a page's numbers ("16For"); Share > Copy gives "[16]" numbers, a "John 3:16-18 KJV" line and a bible.com link, or one quoted verse followed by its reference. bible.com refuses automated fetches, so these samples are written by hand.
+   - Planning Center notes: not fetched (it needs the church's account). Synthetic samples cover a reference line first or last, "28." numbering, and superscript digits; a real sample is on the church-visit checklist.
+
 ## Not covered
 
 - Splitting a passage into slides by length (Phase 4).
-- Paste-in passages for licensed translations (plan 7.1). Text copied from Bible Gateway, YouVersion, or a publisher's site comes in different shapes, and needs its own small spike on real pasted samples.
 - The deuterocanonical books in the reference parser. The church uses the 66-book canon.
