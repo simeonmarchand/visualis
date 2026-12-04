@@ -28,17 +28,6 @@ Pane {
             session.songId = pickedId
     }
 
-    // A song item picked in the service while the mode shows (Reflow keeps the sidebar) is a
-    // pick too (#185): selecting it in the library opens it through pickedId.
-    Connections {
-        target: ServiceList
-        enabled: view.visible
-        function onOperatorPicked() {
-            if (ServiceList.selectedSongId !== "")
-                SongLibrary.select(ServiceList.selectedSongId)
-        }
-    }
-
     padding: Theme.lg
     background: Rectangle { color: Theme.bgPanel }
     palette {

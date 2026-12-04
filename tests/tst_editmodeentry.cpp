@@ -63,6 +63,34 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
 
+    // A song item Reflow opened is a pick used up: a library song opened after it stays when
+    // the live item later moves the grid's highlight back onto that item.
+    void aPickReflowOpenedIsUsedUp_data()
+    {
+        QTest::addColumn<int>("back");
+        QTest::newRow("to Edit") << int(Qt::Key_2);
+        QTest::newRow("to Reflow") << int(Qt::Key_3);
+    }
+    void aPickReflowOpenedIsUsedUp()
+    {
+        QFETCH(int, back);
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QVERIFY(pickRow(window, kSong2Item));
+        QVERIFY(reflowShows(window, m_songIds[1]));
+        pickLibrarySong(m_songIds[0]);
+        QVERIFY(reflowShows(window, m_songIds[0]));
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QVERIFY(m_services->goLive(kSong2Item));
+        QTRY_VERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
+        QTest::keyClick(window, Qt::Key(back), Qt::ControlModifier);
+        if (back == Qt::Key_2)
+            QVERIFY(toolsShowFor(window, m_songIds[0]));
+        else
+            QVERIFY(reflowShows(window, m_songIds[0]));
+    }
+
     // Planning Center's group order for the day (customSequence) doesn't stop the song opening.
     void aServiceSongItemInItsOwnOrderOpensInEdit()
     {

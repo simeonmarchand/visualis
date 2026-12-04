@@ -238,7 +238,9 @@ QString SongEditor::slideKeyAt(const QString &text, int position) const
 {
     // applyLyricsText keeps the text's group order, so the nth group in the text is the nth
     // here once applied. Before that (mid typing pause) a group added or removed above shifts
-    // the count, so the label must match too, as applyLyricsText matches it.
+    // the count, so the label must match too, as applyLyricsText matches it. That can't catch a
+    // slide break typed above the cursor in the same group, or a shift between two groups with
+    // the same label: the highlight is a slide off until the pause applies the text. Display only.
     const LyricsPosition at = lyricsPositionAt(text, position);
     if (at.group < 0 || at.group >= m_song.groups.size())
         return {};
