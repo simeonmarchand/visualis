@@ -361,6 +361,46 @@ private slots:
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
     }
 
+    // #226 review round 2: a reading frozen through a Bibles change when the app crashed
+    // comes back frozen, so a later song or template save doesn't swap in the new translation.
+    void aReadingFrozenAtACrashComesBackFrozen()
+    {
+        const QString folder = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString biblesPath = buildBibles({"KJV", "BSB"});
+        {
+            SongLibrary songs;
+            LiveState live;
+            BibleLibrary bibles(&songs, biblesPath);
+            ServiceList services(&songs, &live);
+            services.followBibles(&bibles);
+            QVERIFY(songs.openLibrary(folder));
+            Recovery recovery;
+            recovery.start(journal, &live);
+            openReading(songs, services, QStringLiteral("Acts 8:36"));
+            QVERIFY(services.goLive(0));
+            QVERIFY(bibles.setDefaultTranslation("BSB"));   // frozen in KJV
+            QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+        }   // no finish(): the process died
+
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, biblesPath);
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(songs.saveSong(song).ok);   // renders what's live again
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+    }
+
     // A default translation the bundle hasn't got falls back to the fallback, and says so.
     void aDefaultThatCantShowFallsBack()
     {

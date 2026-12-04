@@ -912,14 +912,17 @@ void ServiceList::resumeLive()
     const std::optional<ServiceItem> &source = m_live->item().source;
     const bool complete = source && (source->kind != ServiceItem::Kind::Song || !source->ref.isNull());
     m_keptLive = complete ? source->id : QUuid();
-    letGoOfKeptReading();   // recovered as it went live; it follows its template again
+    letGoOfKeptReading();
     // The journal keeps a reading's song but not what its expansion warned about (a fallback,
-    // a cut passage). Expanded again to the same song, those warnings still hold.
+    // a cut passage). Expanded again to the same song, those warnings still hold. Expanded to
+    // another, it was frozen through a Bibles change before the crash, and stays frozen.
     if (complete && source->kind == ServiceItem::Kind::Scripture && m_scripture) {
         const ScriptureExpansion again = m_scripture->expand(*source, m_songs ? m_songs->library() : nullptr,
                                                              m_songs ? m_songs->templates() : templateSet({}));
         if (again.song == m_live->item().song)
             m_keptWarnings = again.warnings;
+        else
+            m_frozenReading = source->id;
     }
     const std::optional<LiveItem> keep = keptLive(false);
     const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
