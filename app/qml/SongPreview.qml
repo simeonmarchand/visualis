@@ -7,7 +7,7 @@ import Visualis.Ui
 // (currentKey, #185) picked and scrolled into view. It only shows; nothing here goes live.
 GridView {
     id: preview
-    objectName: "editorPreview"
+    objectName: "songPreview"
 
     required property var slides
     property string currentKey
@@ -23,7 +23,10 @@ GridView {
     boundsBehavior: Flickable.StopAtBounds
     model: slides
     onPickedIndexChanged: showPicked()
-    onSlidesChanged: showPicked()
+    // Each save makes a new model, and a new model scrolls the view back to the top: scroll
+    // once it has. Laid out again (first shown, resized), the picked tile moves too.
+    onModelChanged: Qt.callLater(showPicked)
+    onHeightChanged: Qt.callLater(showPicked)
     readonly property int columns: Math.max(1, Math.floor(width / 200))
     cellWidth: Math.floor(width / columns)
     cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 34

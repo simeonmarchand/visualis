@@ -43,8 +43,8 @@ private slots:
         QQuickWindow *window = reflowWindow();
         putCursorAt(window, at);
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), tile);
-        QQuickItem *picked = nullptr;   // in view: the preview scrolled to it
-        QTRY_VERIFY((picked = findItem(preview(window), QStringLiteral("previewTile%1").arg(tile))));
+        QTRY_VERIFY(tileInView(window, tile));
+        QQuickItem *picked = findItem(preview(window), QStringLiteral("previewTile%1").arg(tile));
         QTRY_VERIFY(picked->property("isSelected").toBool());
         for (int i = 0; i < labels(window).size(); ++i) {
             const QQuickItem *other = findItem(preview(window), QStringLiteral("previewTile%1").arg(i));
@@ -61,6 +61,20 @@ private slots:
         putCursorAt(window, "third verse");
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 3);
         QCOMPARE(session(window)->selectedKeys(), before);
+    }
+
+    // The save after a typing pause rebuilds the preview; it stays on the slide being edited.
+    void theSlideStaysInViewAfterATypingPause()
+    {
+        QQuickWindow *window = reflowWindow();
+        QVERIFY(!tileInView(window, 4));   // below the fold until the cursor goes there
+        putCursorAt(window, "its second slide");
+        QTRY_VERIFY(tileInView(window, 4));
+        QTest::keyClick(window, 'x');
+        QTRY_VERIFY(session(window)->lyrics().contains("xits second slide"));
+        QTRY_VERIFY(tileInView(window, 4));
+        QTest::qWait(100);   // and doesn't jump away a moment later
+        QVERIFY(tileInView(window, 4));
     }
 
     // A group typed in is followed once the typing pause applies it.
@@ -111,6 +125,9 @@ private:
         QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
         if (!QTest::qWaitFor([&] { return window->property("mode").toString() == "reflow" && session(window)->loaded(); }))
             qFatal("Reflow didn't open the song");
+        // Laid out, as when the operator clicks into the text.
+        if (!QTest::qWaitFor([&] { return preview(window)->height() > 0 && preview(window)->property("contentHeight").toReal() > preview(window)->height(); }))
+            qFatal("the preview wasn't laid out");
         return window;
     }
 
@@ -119,6 +136,15 @@ private:
     static SongEditor *session(QQuickWindow *window)
     {
         return item(window, "reflowView")->property("session").value<SongEditor *>();
+    }
+
+    // Tile `index` exists and lies wholly within the preview's visible area.
+    static bool tileInView(QQuickWindow *window, int index)
+    {
+        QQuickItem *view = preview(window);
+        const QQuickItem *tile = findItem(view, QStringLiteral("previewTile%1").arg(index));
+        const qreal top = view->property("contentY").toReal();
+        return tile && tile->isVisible() && tile->y() >= top && tile->y() + tile->height() <= top + view->height();
     }
 
     // The preview's group labels, tile by tile.
