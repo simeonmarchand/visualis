@@ -25,6 +25,16 @@ constexpr std::array<std::pair<PassageLayout, const char *>, 3> kLayouts{{
 const QString kBefore = QStringLiteral("before");
 const QString kNotBefore = QStringLiteral("not_before");
 
+// The stored key of `abbrev`'s pasted entry, whatever case it was written in; empty for none.
+QString pastedKey(const QJsonObject &pasted, const QString &abbrev)
+{
+    for (auto it = pasted.begin(); it != pasted.end(); ++it) {
+        if (it.key().compare(abbrev, Qt::CaseInsensitive) == 0)
+            return it.key();
+    }
+    return {};
+}
+
 // Sets `key` to `value`, or takes it out when `value` is empty, so the defaults store as {}.
 void setOrRemove(QJsonObject &o, const QString &key, const QJsonValue &value)
 {
@@ -109,7 +119,7 @@ QStringList pastedTranslations(const QJsonObject &passage)
     const QJsonObject pasted = passage.value(kPasted).toObject();
     for (auto it = pasted.begin(); it != pasted.end(); ++it) {
         if (it.value().isObject() && !it.value().toObject().value(kText).toString().isEmpty())
-            out << it.key();
+            out << it.key().toUpper();
     }
     std::sort(out.begin(), out.end());
     return out;
@@ -117,20 +127,31 @@ QStringList pastedTranslations(const QJsonObject &passage)
 
 QString pastedText(const QJsonObject &passage, const QString &abbrev)
 {
-    return passage.value(kPasted).toObject().value(abbrev).toObject().value(kText).toString();
+    const QJsonObject pasted = passage.value(kPasted).toObject();
+    const QString key = pastedKey(pasted, abbrev);
+    return key.isEmpty() ? QString() : pasted.value(key).toObject().value(kText).toString();
 }
 
-void setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text)
+QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text)
 {
     QJsonObject pasted = passage.value(kPasted).toObject();
-    if (text.isEmpty()) {
-        pasted.remove(abbrev);
-    } else {
-        QJsonObject entry = pasted.value(abbrev).toObject();   // keeps keys this version doesn't know
+    const QString old = pastedKey(pasted, abbrev);
+    if (text.size() > kMaxPastedLength)
+        return QStringLiteral("The pasted %1 is %2 characters long; a reading keeps at most %3.")
+            .arg(abbrev.toUpper())
+            .arg(text.size())
+            .arg(kMaxPastedLength);
+    if (!text.isEmpty() && old.isEmpty() && pastedTranslations(passage).size() >= kMaxPastedTranslations)
+        return QStringLiteral("A reading keeps pasted text for at most %1 translations.").arg(kMaxPastedTranslations);
+    QJsonObject entry = old.isEmpty() ? QJsonObject() : pasted.value(old).toObject();   // keeps keys this version doesn't know
+    if (!old.isEmpty())
+        pasted.remove(old);
+    if (!text.isEmpty()) {
         entry.insert(kText, text);
-        pasted.insert(abbrev, entry);
+        pasted.insert(abbrev.toUpper(), entry);
     }
     setOrRemove(passage, kPasted, pasted);
+    return {};
 }
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage)
@@ -147,19 +168,63 @@ QHash<QString, SlideBreak> breaks(const QJsonObject &passage)
     return out;
 }
 
-void setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak)
+bool setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak)
 {
     QJsonObject stored = passage.value(kBreaks).toObject();
-    if (!slideBreak)
+    if (!slideBreak) {
         stored.remove(verseId);
-    else
+    } else {
+        if (!stored.contains(verseId) && stored.size() >= kMaxBreaks)
+            return false;
         stored.insert(verseId, *slideBreak == SlideBreak::Before ? kBefore : kNotBefore);
+    }
     setOrRemove(passage, kBreaks, stored);
+    return true;
 }
 
 void clearBreaks(QJsonObject &passage)
 {
     passage.remove(kBreaks);
+}
+
+QStringList trimToLimits(QJsonObject &passage)
+{
+    QStringList warnings;
+    if (passage.contains(kPasted)) {
+        QJsonObject pasted = passage.value(kPasted).toObject();
+        QStringList tooLong;
+        for (const QString &key : pasted.keys()) {
+            if (pasted.value(key).toObject().value(kText).toString().size() > kMaxPastedLength) {
+                pasted.remove(key);
+                tooLong << key;
+            }
+        }
+        if (!tooLong.isEmpty())
+            warnings << QStringLiteral("The pasted %1 was over %2 characters long, so it was left out.")
+                            .arg(tooLong.join(QStringLiteral(", ")))
+                            .arg(kMaxPastedLength);
+        const QStringList kept = pasted.keys();   // sorted
+        if (kept.size() > kMaxPastedTranslations) {
+            const QStringList dropped = kept.mid(kMaxPastedTranslations);
+            for (const QString &key : dropped)
+                pasted.remove(key);
+            warnings << QStringLiteral("Pasted text for %1 was left out: a reading keeps at most %2 translations.")
+                            .arg(dropped.join(QStringLiteral(", ")))
+                            .arg(kMaxPastedTranslations);
+        }
+        setOrRemove(passage, kPasted, pasted);
+    }
+    QJsonObject stored = passage.value(kBreaks).toObject();
+    if (stored.size() > kMaxBreaks) {
+        const QStringList ids = stored.keys();
+        for (const QString &id : ids.mid(kMaxBreaks))
+            stored.remove(id);
+        passage.insert(kBreaks, stored);
+        warnings << QStringLiteral("%1 moved slide breaks were left out: a reading keeps at most %2.")
+                        .arg(ids.size() - kMaxBreaks)
+                        .arg(kMaxBreaks);
+    }
+    return warnings;
 }
 
 } // namespace visualis::itempassage

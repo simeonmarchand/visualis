@@ -741,7 +741,7 @@ private slots:
         QJsonObject p;
         itempassage::setTranslations(p, {"KJV", "WEB"});
         itempassage::setLayout(p, PassageLayout::SideBySide);
-        itempassage::setPastedText(p, "NLT", "16 For God so loved");
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved").isEmpty());
         itempassage::setBreak(p, "JHN.3.17", SlideBreak::Before);
         itempassage::setBreak(p, "JHN.3.18", SlideBreak::NotBefore);
 
@@ -764,7 +764,7 @@ private slots:
         // Clearing a value takes its key out, so a reading back at the defaults is {}.
         itempassage::setTranslations(p, {});
         itempassage::setLayout(p, PassageLayout::Single);
-        itempassage::setPastedText(p, "NLT", {});
+        QVERIFY(itempassage::setPastedText(p, "NLT", {}).isEmpty());
         itempassage::setBreak(p, "JHN.3.17", std::nullopt);
         itempassage::clearBreaks(p);
         QCOMPARE(p, QJsonObject());
@@ -896,7 +896,9 @@ private slots:
     }
 
     // A verse cut across slides is listed once, on the slide it starts on.
-    void aCutVerseIsListedOnce()
+    // A slide that starts with the rest of a cut verse is listed too (review #233), marked
+    // continued, so every slide has a row to head it and none is skipped.
+    void aCutVerseStartsItsLaterSlides()
     {
         FakeSource source;
         source.passages["KJV"] = {Verse{"JHN", 3, 16, 16, false, "Aaaa bbbb. Cccc dddd.", "Aaaa bbbb. Cccc dddd.", false},
@@ -905,9 +907,70 @@ private slots:
         const ScriptureExpansion e = expandScripture(item("John 3:16-17"), source, {{"KJV", "KJV"}}, {}, noShrinkStyle(),
                                                      narrow);
         QVERIFY(e.song);
-        QCOMPARE(e.verses.size(), 2);
-        QCOMPARE(e.verses[0].slide, 0);
-        QVERIFY(e.verses[1].slide > 0);
+        QList<int> slidesStarted;
+        for (const ReadingVerse &v : e.verses)
+            if (v.startsSlide)
+                slidesStarted << v.slide;
+        QList<int> every;
+        for (int i = 0; i < e.song->groups.size(); ++i)
+            every << i;
+        QCOMPARE(slidesStarted, every);
+        QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "Aaaa bbbb.", 0, true, false}));
+        QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.16", "16", "Cccc dddd.", 1, true, true}));
+        QCOMPARE(e.verses.last().id, QStringLiteral("JHN.3.17"));
+    }
+
+    // #206 review: what a reading stores is capped, so one passage can't make the live journal
+    // too big to read back after a crash.
+    void aPassageIsCapped()
+    {
+        QJsonObject p;
+        QVERIFY(itempassage::setPastedText(p, "NLT", QString(itempassage::kMaxPastedLength, u'a')).isEmpty());
+        QVERIFY(!itempassage::setPastedText(p, "ESV", QString(itempassage::kMaxPastedLength + 1, u'a')).isEmpty());
+        QCOMPARE(itempassage::pastedTranslations(p), QStringList{"NLT"});
+        for (int i = 1; i < itempassage::kMaxPastedTranslations; ++i)
+            QVERIFY(itempassage::setPastedText(p, QStringLiteral("T%1").arg(i), "x").isEmpty());
+        QVERIFY(!itempassage::setPastedText(p, "ONEMORE", "x").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", "replaced").isEmpty());   // replacing one is fine
+
+        QJsonObject b;
+        for (int i = 0; i < itempassage::kMaxBreaks; ++i)
+            QVERIFY(itempassage::setBreak(b, QStringLiteral("PSA.119.%1").arg(i), SlideBreak::Before));
+        QVERIFY(!itempassage::setBreak(b, "PSA.120.1", SlideBreak::Before));
+        QVERIFY(itempassage::setBreak(b, "PSA.119.3", SlideBreak::NotBefore));   // changing one is fine
+        QVERIFY(itempassage::setBreak(b, "PSA.119.3", std::nullopt));
+    }
+
+    // Read from a file, the journal or the library: what's over the caps is dropped, and said.
+    void aPassageOverTheCapsIsTrimmed()
+    {
+        QJsonObject pasted;
+        for (int i = 0; i <= itempassage::kMaxPastedTranslations; ++i)
+            pasted.insert(QStringLiteral("T%1").arg(i), QJsonObject{{"text", "x"}});
+        pasted.insert("BIG", QJsonObject{{"text", QString(itempassage::kMaxPastedLength + 1, u'a')}});
+        QJsonObject breaks;
+        for (int i = 0; i <= itempassage::kMaxBreaks; ++i)
+            breaks.insert(QStringLiteral("PSA.119.%1").arg(i), "before");
+        QJsonObject p{{"pasted", pasted}, {"breaks", breaks}, {"layout", "alternating"}};
+
+        const QStringList warnings = itempassage::trimToLimits(p);
+        QCOMPARE(warnings.size(), 3);   // the big one, the translations past the cap, the breaks
+        QVERIFY(!itempassage::pastedTranslations(p).contains("BIG"));
+        QCOMPARE(itempassage::pastedTranslations(p).size(), itempassage::kMaxPastedTranslations);
+        QCOMPARE(itempassage::breaks(p).size(), itempassage::kMaxBreaks);
+        QCOMPARE(p.value("layout"), QJsonValue("alternating"));
+        QVERIFY(itempassage::trimToLimits(p).isEmpty());   // within the caps now
+    }
+
+    // A translation's pasted text is found whatever case its abbreviation was written in.
+    void pastedTextIgnoresCase()
+    {
+        QJsonObject p;
+        QVERIFY(itempassage::setPastedText(p, "nlt", "16 For God").isEmpty());
+        QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God"));
+        QCOMPARE(itempassage::pastedTranslations(p), QStringList{"NLT"});
+        QVERIFY(itempassage::setPastedText(p, "Nlt", {}).isEmpty());
+        QCOMPARE(p, QJsonObject());
     }
 
     // The translation a reading shows: its own first choice, else the church's default, then

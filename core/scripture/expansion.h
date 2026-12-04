@@ -56,13 +56,16 @@ struct ScriptureTranslation {
 // layout shows one), else the church's default; then the fallback, unless it's that one.
 QStringList readingTranslations(const QJsonObject &passage, const QString &churchDefault, const QString &fallback);
 
-// A verse as Reflow mode lists it, to move the slide breaks between verses (#206).
+// A verse as Reflow mode lists it, to move the slide breaks between verses (#206). A verse cut
+// across slides is listed on each slide it's on, its later parts marked `continued`, so every
+// slide has a first row.
 struct ReadingVerse {
     QString id;               // verseId: where a moved break is kept
     QString number;           // "16", "1–2"; empty for a psalm title
-    QString text;             // plain, the whole verse
-    int slide = 0;            // the slide it starts on
-    bool startsSlide = false; // the first verse of that slide
+    QString text;             // plain: the verse, or this slide's part of it
+    int slide = 0;            // the slide it's on
+    bool startsSlide = false; // the first on that slide
+    bool continued = false;   // a later part of a cut verse: no break can be moved before it
 
     bool operator==(const ReadingVerse &) const = default;
 };
@@ -71,7 +74,7 @@ struct ScriptureExpansion {
     std::optional<Song> song;   // none when the passage can't be shown
     QStringList warnings;       // for the operator: a reference that can't be read, a fallback
     QString translation;        // the one it shows; empty with no song
-    QList<ReadingVerse> verses; // in reading order, once each
+    QList<ReadingVerse> verses; // in reading order, slide by slide
 };
 
 // The Song a scripture item shows: its reference (`body`, else its title) looked up in the

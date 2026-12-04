@@ -113,17 +113,15 @@ private:
     QString m_suffix;
 };
 
-// Each verse once, on the slide its first part is on.
+// Each verse, or part of one, on the slide it shows on.
 QList<ReadingVerse> readingVerses(const Passage &passage, const QList<PassageSlide> &slides)
 {
     QList<ReadingVerse> out;
     for (int s = 0; s < slides.size(); ++s) {
         for (int v = 0; v < slides[s].verses.size(); ++v) {
             const SlideVerse &sv = slides[s].verses[v];
-            if (sv.continued)
-                continue;
             const Verse &verse = passage.verses[sv.index];
-            out << ReadingVerse{verseId(verse), verseNumber(verse), verse.text, s, v == 0};
+            out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, s, v == 0, sv.continued};
         }
     }
     return out;

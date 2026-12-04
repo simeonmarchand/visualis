@@ -50,16 +50,30 @@ void chooseTranslation(QJsonObject &passage, const QString &abbrev, bool chosen,
 PassageLayout layout(const QJsonObject &passage);
 void setLayout(QJsonObject &passage, PassageLayout layout);
 
-// The translations with pasted text, sorted.
+// Caps on what a reading stores, so one passage can't make the live journal too big to read
+// after a crash (it refuses files over 4 MB): about 1 MB of pasted text at most, and far more
+// breaks than kMaxScriptureVerses needs.
+constexpr int kMaxPastedLength = 50'000;     // characters of one translation's pasted text
+constexpr int kMaxPastedTranslations = 8;
+constexpr int kMaxBreaks = 1'000;
+
+// The translations with pasted text, sorted. Abbreviations are kept in capitals, so "nlt"
+// and "NLT" are one.
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
-// Empty text takes the translation's pasted text out.
-void setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
+// Empty text takes the translation's pasted text out. Over the caps it changes nothing and
+// says why.
+[[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
-// No break: the splitter decides there again.
-void setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak);
+// No break: the splitter decides there again. False, changing nothing, for a new break past
+// kMaxBreaks.
+bool setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak);
 void clearBreaks(QJsonObject &passage);
+
+// For a passage read from a file, the journal or the library: drops what's over the caps,
+// with a line for the operator per kind of thing dropped.
+QStringList trimToLimits(QJsonObject &passage);
 
 } // namespace itempassage
 } // namespace visualis

@@ -1,5 +1,6 @@
 #include "live/livejournal.h"
 #include "live/livestate.h"
+#include "scripture/itempassage.h"
 #include "song/songlimits.h"
 #include "template/templatejson.h"
 
@@ -41,6 +42,36 @@ class LiveJournalTest : public QObject
     Q_OBJECT
 
 private slots:
+    // #206 review: a reading's passage over the caps is left out on reading the journal, with a
+    // warning, and the journal still restores; capped, the biggest passage keeps it well under
+    // the 4 MB readJournal accepts.
+    void anOversizedPassageIsTrimmedNotFatal()
+    {
+        ServiceItem reading{QUuid::createUuid(), ServiceItem::Kind::Scripture, "Psalm 119", {}, {}, {}, "Psalm 119"};
+        QJsonObject pasted;
+        for (int i = 0; i < itempassage::kMaxPastedTranslations; ++i)
+            pasted.insert(QStringLiteral("T%1").arg(i), QJsonObject{{"text", QString(itempassage::kMaxPastedLength, u'x')}});
+        pasted.insert("BIG", QJsonObject{{"text", QString(itempassage::kMaxPastedLength * 4, u'x')}});
+        reading.passage = {{"pasted", pasted}};
+        LiveSnapshot s;
+        s.song = sample();
+        s.serviceItem = reading;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+
+        const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY2(r.snapshot->warnings.join('\n').contains("BIG"), qPrintable(r.snapshot->warnings.join('\n')));
+        QVERIFY(!itempassage::pastedTranslations(r.snapshot->serviceItem->passage).contains("BIG"));
+
+        // At the caps, the whole journal stays readable.
+        LiveSnapshot capped = s;
+        capped.serviceItem->passage = r.snapshot->serviceItem->passage;
+        QVERIFY(snapshotToJson(capped).size() < 4 * 1024 * 1024);
+        const SnapshotResult again = snapshotFromJson(snapshotToJson(capped));
+        QVERIFY(again.snapshot);
+        QVERIFY(again.snapshot->warnings.isEmpty());
+    }
+
     // #93: the live item's service item and template, so recovery can render it again.
     void roundTripsTheServiceItemAndTemplate()
     {

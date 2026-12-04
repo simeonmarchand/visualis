@@ -1,5 +1,7 @@
 #include "service/servicejson.h"
 
+#include "scripture/itempassage.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -43,6 +45,10 @@ ServiceItem serviceItemFromJson(const QJsonObject &i, QStringList *warnings)
     it.importSnapshot = i.value("importSnapshot").toObject();
     it.pcoRemoved = i.value("pcoRemoved").toBool();
     it.passage = i.value("passage").toObject();
+    for (const QString &w : itempassage::trimToLimits(it.passage)) {   // a file or journal from elsewhere
+        if (warnings)
+            *warnings << QStringLiteral("\"%1\": %2").arg(it.title, w);
+    }
     return it;
 }
 

@@ -1,7 +1,9 @@
 #include "service/servicestore.h"
 
 #include "library/library.h"
+#include "scripture/itempassage.h"
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -274,6 +276,8 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         it.importSnapshot = objectFrom(items.value(10));
         it.pcoRemoved = items.value(11).toInt() != 0;
         it.passage = objectFrom(items.value(12));
+        for (const QString &w : itempassage::trimToLimits(it.passage))   // written by another program
+            qWarning().noquote() << QStringLiteral("\"%1\": %2").arg(it.title, w);
         if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
             // The song was deleted from the library: keep the place, ask for a song again.
             it.kind = ServiceItem::Kind::Placeholder;
