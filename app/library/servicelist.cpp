@@ -7,6 +7,7 @@
 #include "live/livestate.h"
 #include "pco/songlink.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/itempassage.h"
 #include "scripture/scriptureexpander.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
@@ -397,6 +398,141 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
     item.title = title.trimmed().isEmpty() ? QStringLiteral("Media") : title.trimmed();
     item.ref = asset;
     return insert(item, at);
+}
+
+bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at)
+{
+    if (!isOpen(serviceId) || at < -1 || at > m_open->items.size())
+        return false;
+    const QString written = reference.trimmed();
+    const ParsedReference parsed = parseReference(written);
+    if (written.isEmpty() || !parsed.ok()) {
+        setReport(written.isEmpty() ? tr("Nothing was added: type a reference, such as Romans 8:28-39.")
+                                    : tr("Nothing was added: %1.").arg(parsed.error));
+        return false;
+    }
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Scripture;
+    item.title = formatReference(parsed.ranges);
+    item.body = written;
+    return insert(item, at);
+}
+
+namespace {
+
+// The title a reading gets from its reference when the operator hasn't named it.
+QString readingTitle(const QString &reference)
+{
+    const ParsedReference parsed = parseReference(reference);
+    return parsed.ok() ? formatReference(parsed.ranges) : reference.trimmed();
+}
+
+} // namespace
+
+bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId,
+                                 const std::function<QString(ServiceItem &)> &edit, const QString &busy)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind != ServiceItem::Kind::Scripture)
+                return tr("Nothing was changed: that item isn't a reading.");
+            return edit(s.items[i]);
+        },
+        busy);
+}
+
+bool ServiceList::setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference)
+{
+    const QString written = reference.trimmed();
+    const ParsedReference parsed = parseReference(written);
+    if (written.isEmpty() || !parsed.ok()) {
+        if (isOpen(serviceId))
+            setReport(written.isEmpty() ? tr("The reference wasn't changed: a reading needs one.")
+                                        : tr("The reference wasn't changed: %1.").arg(parsed.error));
+        return false;
+    }
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            const QString title = item.title.trimmed();
+            if (title.isEmpty() || title == item.body.trimmed() || title == readingTitle(item.body))
+                item.title = formatReference(parsed.ranges);
+            item.body = written;
+            return QString();
+        },
+        tr("The reference wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
+{
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::setTranslations(item.passage, abbrevs);
+            return QString();
+        },
+        tr("The translation wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingLayout(const QString &serviceId, const QString &itemId, const QString &layout)
+{
+    const std::optional<PassageLayout> chosen = itempassage::layoutFromName(layout);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: there's no \"%1\" layout.").arg(layout));
+        return false;
+    }
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::setLayout(item.passage, *chosen);
+            return QString();
+        },
+        tr("The layout wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingBreak(const QString &serviceId, const QString &itemId, const QString &verseId,
+                                  bool startsSlide)
+{
+    if (verseId.isEmpty())
+        return false;
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::setBreak(item.passage, verseId, startsSlide ? SlideBreak::Before : SlideBreak::NotBefore);
+            return QString();
+        },
+        tr("The slide break wasn't moved: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::resetReadingBreaks(const QString &serviceId, const QString &itemId)
+{
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::clearBreaks(item.passage);
+            return QString();
+        },
+        tr("The slide breaks weren't reset: the library is in use by another program. Try again."));
+}
+
+std::optional<ServiceItem> ServiceList::openItem(const QUuid &itemId) const
+{
+    const qsizetype i = m_open ? findItem(m_open->items, itemId) : -1;
+    return i >= 0 ? std::optional(m_open->items[i]) : std::nullopt;
+}
+
+ScriptureExpansion ServiceList::readingExpansion(const QUuid &itemId) const
+{
+    const std::optional<ServiceItem> item = openItem(itemId);
+    if (!item || item->kind != ServiceItem::Kind::Scripture || !m_scripture)
+        return {};
+    // Cached by the expander: the same one the service's slides were made from.
+    return m_scripture->expand(*item, m_songs ? m_songs->library() : nullptr,
+                               m_songs ? m_songs->templates() : templateSet({}));
 }
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)

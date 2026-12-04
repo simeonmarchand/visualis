@@ -207,6 +207,7 @@ Rectangle {
                 VIconButton {
                     id: addSlideButton
                     objectName: "addSlideButton"
+                    visible: strip.session.slidesEditable
                     iconName: "plus"
                     compact: true
                     tooltipText: "Add slide"
@@ -219,6 +220,7 @@ Rectangle {
                 VIconButton {
                     id: slideStripMenuButton
                     objectName: "slideStripMenuButton"
+                    visible: strip.session.slidesEditable
                     iconName: "more-horizontal"
                     compact: true
                     tooltipText: "Slide & group actions"
@@ -445,7 +447,8 @@ Rectangle {
                                     slideContextMenu.targetGroupId = rowItem.slide.groupId
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
                                     slideContextMenu.targetEnabled = !rowItem.isDisabled
-                                    slideContextMenu.popup()
+                                    if (strip.session.slidesEditable)
+                                        slideContextMenu.popup()
                                 } else {
                                     const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
                                     strip.session.selectSlide(rowItem.slide.key, extend)

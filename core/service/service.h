@@ -28,6 +28,9 @@ struct ServiceItem {
     QJsonObject overrides;      // template, background, slide edits (plan 5.2; shaped in Phase 3)
     QJsonObject importSnapshot; // Planning Center's fields at the last import, for re-import
     bool pcoRemoved = false;    // gone from the plan at the last re-import: flagged, not deleted (#56)
+    // Scripture: its translations, layout, pasted text and moved slide breaks (#206). Read and
+    // written only through scripture/itempassage.h, which documents the keys.
+    QJsonObject passage;
 
     bool operator==(const ServiceItem &) const = default;
 };

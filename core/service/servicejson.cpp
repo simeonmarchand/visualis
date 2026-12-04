@@ -19,6 +19,7 @@ QJsonObject serviceItemToJson(const ServiceItem &it)
         {"arrangement", idText(it.arrangement)}, {"customSequence", QJsonArray::fromStringList(it.customSequence)},
         {"body", it.body}, {"servicePosition", it.servicePosition}, {"pcoItemId", it.pcoItemId},
         {"overrides", it.overrides}, {"importSnapshot", it.importSnapshot}, {"pcoRemoved", it.pcoRemoved},
+        {"passage", it.passage},
     };
 }
 
@@ -41,6 +42,7 @@ ServiceItem serviceItemFromJson(const QJsonObject &i, QStringList *warnings)
     it.overrides = i.value("overrides").toObject();
     it.importSnapshot = i.value("importSnapshot").toObject();
     it.pcoRemoved = i.value("pcoRemoved").toBool();
+    it.passage = i.value("passage").toObject();
     return it;
 }
 

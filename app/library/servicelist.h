@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "live/preflight.h"
+#include "scripture/expansion.h"
 #include "service/service.h"
 #include "service/servicestore.h"
 
@@ -109,7 +110,30 @@ public:
     // A media item showing the asset (#99), at index `at` (where it was dropped; -1: after
     // the selection, as the others).
     Q_INVOKABLE bool addMedia(const QString &serviceId, const QString &assetId, const QString &title, int at);
+    // A reading (#206) of `reference` as written ("rom 8:28-39"), titled with its display form
+    // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
+    // with `report` saying why, when the reference can't be read.
+    Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
+    // A reading's passage (#206). Each saves at once and never waits on another program's
+    // lock, as setItemTemplate; each is refused for an item that isn't a reading.
+    // Its reference as written: refused, with the reason in `report`, when it can't be read. A
+    // title that was the old reference's display form follows; one of the operator's stays.
+    Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
+    // Its translations by abbreviation, in order; none: the church's default.
+    Q_INVOKABLE bool setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs);
+    // "single", "side_by_side" or "alternating" (itempassage.h).
+    Q_INVOKABLE bool setReadingLayout(const QString &serviceId, const QString &itemId, const QString &layout);
+    // Reflow mode: whether the verse starts a slide (true) or joins the slide before (false).
+    Q_INVOKABLE bool setReadingBreak(const QString &serviceId, const QString &itemId, const QString &verseId,
+                                     bool startsSlide);
+    // Back to the splitter's own breaks.
+    Q_INVOKABLE bool resetReadingBreaks(const QString &serviceId, const QString &itemId);
+    // The open service's item `itemId`, as stored; none when it isn't there.
+    std::optional<visualis::ServiceItem> openItem(const QUuid &itemId) const;
+    // What reading `itemId` of the open service expands to now: its verses, translation and
+    // warnings, for the passage editor (#206). Empty for an item that isn't a reading.
+    visualis::ScriptureExpansion readingExpansion(const QUuid &itemId) const;
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
     // imported song remembers its Planning Center id on the library song, so it matches at
@@ -237,6 +261,9 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
+    // applyToOpenItem for a reading of the open service `serviceId`: refused for any other kind.
+    bool applyToReading(const QString &serviceId, const QString &itemId,
+                        const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // Applies `edit` to the open service as stored, without waiting on another program's
     // lock (`busy` is the report then). `edit` returns false to save nothing.
     bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);

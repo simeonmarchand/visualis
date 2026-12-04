@@ -1,0 +1,60 @@
+#pragma once
+
+#include "scripture/passage.h"
+
+#include <QHash>
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+// What a scripture item keeps about its passage besides its reference (Phase 4 spec, section 6
+// "Storage"): ServiceItem::passage, stored by servicejson, ServiceStore (service_item.passage)
+// and the live journal. `body` stays the reference as written.
+//
+//   {"translations": ["KJV", "WEB"],
+//    "layout": "single" | "side_by_side" | "alternating",
+//    "pasted": {"NLT": {"text": "16 For God so loved the world…"}},
+//    "breaks": {"JHN.3.17": "before", "JHN.3.18": "not_before"}}
+//
+// Every key is optional, and a reading at the defaults is {}. Keys Visualis doesn't know are
+// kept through every edit.
+//  - "translations": abbreviations, in the order the reading shows them. Empty: the church's
+//    default translation, whatever it is when the reading shows. The single layout shows the
+//    first; the others show two (#209).
+//  - "layout": how more than one translation shows (#209). Missing or unknown: single.
+//  - "pasted": text the operator pasted for a translation, by its abbreviation (#207), as
+//    pasted; the parser reads it each time the reading expands.
+//  - "breaks": slide breaks the operator moved in Reflow mode, by verseId (passage.h), as
+//    SplitOptions::breaks has them. Verse ids are the same in every translation.
+// This is the only code that reads or writes it.
+namespace visualis {
+
+enum class PassageLayout { Single, SideBySide, Alternating };
+
+namespace itempassage {
+
+QString layoutName(PassageLayout layout);   // "single", "side_by_side", "alternating"
+std::optional<PassageLayout> layoutFromName(const QString &name);
+
+// Once each (ignoring case), in order; what isn't a non-empty string is skipped.
+QStringList translations(const QJsonObject &passage);
+void setTranslations(QJsonObject &passage, const QStringList &abbrevs);
+
+PassageLayout layout(const QJsonObject &passage);
+void setLayout(QJsonObject &passage, PassageLayout layout);
+
+// The translations with pasted text, sorted.
+QStringList pastedTranslations(const QJsonObject &passage);
+QString pastedText(const QJsonObject &passage, const QString &abbrev);
+// Empty text takes the translation's pasted text out.
+void setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
+
+QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
+// No break: the splitter decides there again.
+void setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak);
+void clearBreaks(QJsonObject &passage);
+
+} // namespace itempassage
+} // namespace visualis

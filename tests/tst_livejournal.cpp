@@ -3,6 +3,7 @@
 #include "song/songlimits.h"
 #include "template/templatejson.h"
 
+#include <QJsonArray>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -64,11 +65,13 @@ private slots:
         // #205: a scripture item's song keeps each group's region text.
         LiveSnapshot scripture = s;
         scripture.serviceItem->kind = ServiceItem::Kind::Scripture;
+        scripture.serviceItem->passage = {{"translations", QJsonArray{"WEB"}}, {"breaks", QJsonObject{{"JHN.3.17", "before"}}}};
         scripture.song->groups[0].regionText = {{"main", "<i>For</i> God"}, {"reference", "John 3:16"},
                                                 {"attribution", "KJV"}};
         const SnapshotResult read = snapshotFromJson(snapshotToJson(scripture));
         QVERIFY2(read.snapshot, qPrintable(read.error));
         QCOMPARE(read.snapshot->song, scripture.song);
+        QCOMPARE(read.snapshot->serviceItem, scripture.serviceItem);   // its passage too (#206)
 
         LiveSnapshot plain;   // a library song in the built-in: neither is written
         plain.song = sample();

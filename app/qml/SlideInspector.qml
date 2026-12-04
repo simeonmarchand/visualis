@@ -55,7 +55,7 @@ Rectangle {
             const n = inspector.session.selectedKeys.length
             if (n === 0)
                 inspector.contextATab = "document"
-            else if (inspector._prevSelectedCount === 0 && !inspector.objectSelected)
+            else if (inspector._prevSelectedCount === 0 && !inspector.objectSelected && inspector.session.slidesEditable)
                 inspector.contextATab = "slide"
             inspector._prevSelectedCount = n
             const selKey = inspector.session.selectedKeys.join(",")
@@ -140,7 +140,9 @@ Rectangle {
                 segmentFocusPolicy: Qt.NoFocus
                 model: inspector.objectSelected
                     ? [{ text: "Box", value: "box" }, { text: "Text", value: "text" }]
-                    : [{ text: inspector.documentTabTitle, value: "document" }, { text: "Slide", value: "slide" }]
+                    : inspector.session.slidesEditable
+                    ? [{ text: inspector.documentTabTitle, value: "document" }, { text: "Slide", value: "slide" }]
+                    : [{ text: inspector.documentTabTitle, value: "document" }]   // a reading's slides are the Bible's
                 currentIndex: inspector.objectSelected
                     ? (inspector.contextBTab === "box" ? 0 : 1)
                     : (inspector.contextATab === "document" ? 0 : 1)
@@ -549,6 +551,7 @@ Rectangle {
 
                 VButton {
                     objectName: "slideNotesToggle"
+                    visible: inspector.session.slidesEditable
                     text: "Slide Notes"
                     iconName: "file-text"
                     compact: true

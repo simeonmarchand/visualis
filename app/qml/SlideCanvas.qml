@@ -96,7 +96,7 @@ FocusScope {
     readonly property real effectiveScale: zoomScale > 0 ? zoomScale : fitScale
 
     function startInlineEdit() {
-        if (!canvas.activeSlide || canvas.session.regionId !== "main")
+        if (!canvas.activeSlide || canvas.session.regionId !== "main" || !canvas.session.slidesEditable)
             return
         if (canvas.session.selectedKeys.length === 0) {
             canvas.beforeMutate()
@@ -526,7 +526,7 @@ FocusScope {
                         MouseArea {
                             id: boxArea
                             anchors.fill: parent
-                            enabled: !canvas.editingText
+                            enabled: !canvas.editingText && canvas.session.slidesEditable
                             hoverEnabled: true
                             preventStealing: true
                             cursorShape: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor

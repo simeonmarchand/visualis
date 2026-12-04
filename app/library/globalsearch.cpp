@@ -4,10 +4,14 @@
 #include "songlibrary.h"
 
 #include "library/searchtext.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/reference.h"
+#include "scripture/translationstore.h"
 #include "song/songstore.h"
 
 #include <QElapsedTimer>
 #include <QQmlEngine>
+#include <QRegularExpression>
 
 using namespace visualis;
 
@@ -17,8 +21,8 @@ QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 
 } // namespace
 
-GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, QObject *parent)
-    : QObject(parent), m_songs(songs), m_media(media)
+GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary *bibles, QObject *parent)
+    : QObject(parent), m_songs(songs), m_media(media), m_bibles(bibles)
 {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(kDebounceMs);
@@ -35,12 +39,15 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, QObject *par
     }
     if (m_media)
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
+    if (m_bibles)
+        connect(m_bibles, &BibleLibrary::changed, this, &GlobalSearch::refreshSoon);   // another default translation
 }
 
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {
     return new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"));
+                            qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"),
+                            qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
 }
 
 void GlobalSearch::setQuery(const QString &query)
@@ -62,6 +69,7 @@ void GlobalSearch::clearResults()
     m_resultsKey.clear();
     m_songResults.clear();
     m_mediaResults.clear();
+    m_bibleResults.clear();
     m_totals.clear();
     emit resultsChanged();
 }
@@ -83,22 +91,30 @@ void GlobalSearch::refreshSoon()
 void GlobalSearch::run()
 {
     const QString queryKey = searchKey(m_query);
+    const QVariantList songs = m_songResults, media = m_mediaResults, bible = m_bibleResults;
+    const QVariantMap totals = m_totals;
+    findBible();   // needs no cache
     if (m_songCacheStale) {
-        // Searches once the cache is built. Until then the results stay, if they're this
-        // query's: another query's would be wrong.
+        // Searches the libraries once the cache is built. Until then their results stay, if
+        // they're this query's: another query's would be wrong.
         if (!m_building)
             startBuild();
-        if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey)
-            clearResults();
-        return;
+        if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey) {
+            m_resultsKey.clear();
+            m_songResults.clear();
+            m_mediaResults.clear();
+            m_totals.remove(QStringLiteral("songs"));
+            m_totals.remove(QStringLiteral("media"));
+        }
+    } else {
+        m_resultsKey = queryKey;
+        findSongs(queryKey);
+        findMedia(queryKey);
     }
-    const QVariantList songs = m_songResults, media = m_mediaResults;
-    const QVariantMap totals = m_totals;
-    m_resultsKey = queryKey;
-    findSongs(queryKey);
-    findMedia(queryKey);
-    // The same results again (a media change that matches nothing, say) aren't news to the panel.
-    if (songs != m_songResults || media != m_mediaResults || totals != m_totals)
+    // The same results again (a media change that matches nothing, say) aren't news to the panel;
+    // nor are totals alone while the cache builds, since the next run brings them all.
+    const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults;
+    if (listsChanged || (!m_songCacheStale && totals != m_totals))
         emit resultsChanged();
 }
 
@@ -207,4 +223,21 @@ void GlobalSearch::findMedia(const QString &queryKey)
     m_mediaResults.clear();
     for (const auto &[score, asset] : found.first(std::min<qsizetype>(found.size(), kGroupLimit)))
         m_mediaResults << m_media->assetMap(asset);
+}
+
+void GlobalSearch::findBible()
+{
+    m_bibleResults.clear();
+    // A chapter after the book's name, so a book alone ("John", "1 John") stays a song search.
+    static const QRegularExpression chapter(QStringLiteral("\\p{L}.*\\d"));
+    const QString query = m_query.trimmed();
+    if (chapter.match(query).hasMatch()) {
+        if (const ParsedReference parsed = parseReference(query); parsed.ok() && !parsed.ranges.isEmpty()) {
+            const QString translation = m_bibles ? m_bibles->defaultTranslation()
+                                                 : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+            m_bibleResults << QVariantMap{{"reference", formatReference(parsed.ranges)}, {"query", query},
+                                          {"translation", translation}};
+        }
+    }
+    m_totals.insert("bible", int(m_bibleResults.size()));
 }

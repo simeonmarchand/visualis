@@ -1,5 +1,7 @@
 #include "scripture/expansion.h"
 
+#include "scripture/itempassage.h"
+
 #include <QJsonObject>
 #include <QRegularExpression>
 
@@ -113,6 +115,25 @@ private:
     QString m_suffix;
 };
 
+// Each verse once, on the slide its first part is on.
+QList<ReadingVerse> readingVerses(const Passage &passage, const QList<PassageSlide> &slides)
+{
+    QList<ReadingVerse> out;
+    for (int s = 0; s < slides.size(); ++s) {
+        for (int v = 0; v < slides[s].verses.size(); ++v) {
+            const SlideVerse &sv = slides[s].verses[v];
+            if (sv.continued)
+                continue;
+            const Verse &verse = passage.verses[sv.index];
+            const QString number = verse.verse == 0 ? QString()
+                                   : verse.verseEnd > verse.verse ? QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd)
+                                                                  : QString::number(verse.verse);
+            out << ReadingVerse{verseId(verse), number, verse.text, s, v == 0};
+        }
+    }
+    return out;
+}
+
 bool option(const QJsonObject &o, const char *key, bool fallback)
 {
     const QJsonValue v = o.value(QLatin1String(key));
@@ -120,6 +141,15 @@ bool option(const QJsonObject &o, const char *key, bool fallback)
 }
 
 } // namespace
+
+QStringList readingTranslations(const QJsonObject &passage, const QString &churchDefault, const QString &fallback)
+{
+    const QStringList chosen = itempassage::translations(passage);
+    QStringList out{chosen.isEmpty() ? churchDefault : chosen.first()};
+    if (!fallback.isEmpty() && out.first().compare(fallback, Qt::CaseInsensitive) != 0)
+        out << fallback;
+    return out;
+}
 
 ScriptureOptions scriptureOptions(const Template &tmpl)
 {
@@ -215,6 +245,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     split.maxSize = mainStyle.maxSize;
     split.minSize = mainStyle.minSize;
     split.verseNumbers = options.verseNumbers;
+    split.breaks = itempassage::breaks(item.passage);
     const QString attribution = used.attribution.toHtmlEscaped();
     const QList<PassageSlide> slides = options.attributionInPassage
         ? splitPassage(*passage, WithAttribution(measure, used.attribution), split)
@@ -243,6 +274,8 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         song.groups << g;
     }
     out.song = song;
+    out.translation = used.abbrev;
+    out.verses = readingVerses(*passage, slides);
     return out;
 }
 
