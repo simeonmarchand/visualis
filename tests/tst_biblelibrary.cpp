@@ -203,6 +203,33 @@ private slots:
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
     }
 
+    // #226 review: a reading taken in again by an edit is frozen again by the next Bibles
+    // change, so the verses under the reader don't move.
+    void anEditedReadingIsFrozenAgainByTheNextBiblesChange()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template ours = builtInScriptureTemplate();
+        ours.id = QUuid();
+        ours.name = QStringLiteral("Ours");
+        QVERIFY(songs.templateLibrary()->save(ours).ok);
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(services.goLive(0));
+        QVERIFY(bibles.setDefaultTranslation("BSB"));   // frozen in KJV
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+
+        const QString itemId = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setItemTemplate(services.openId(), itemId, ours.id.toString(QUuid::WithoutBraces)));
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));   // the edit takes it in
+
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+    }
+
     void aKeptReadingInAServiceNotOpenIsLetGo()
     {
         SongLibrary songs;

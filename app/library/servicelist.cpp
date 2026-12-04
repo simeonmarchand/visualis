@@ -193,7 +193,8 @@ void ServiceList::libraryChanged()
     closePreflight();
     m_open.reset();
     m_liveItems.clear();
-    m_keptLive = m_frozenReading = QUuid();
+    m_keptLive = QUuid();
+    letGoOfFrozenReading();
     m_problems.clear();
     m_selected = -1;
     m_libraryShown = false;
@@ -270,8 +271,11 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     // order, but the live item stays as it's shown until it's taken live again.
     const bool isLive = m_live && m_live->serviceId() == m_open->id;
     const bool keep = isLive && live == LiveCopy::Keep;
-    if (isLive)
+    if (isLive) {
         m_keptLive = keep ? m_live->itemId() : QUuid();
+        if (m_frozenReading != m_keptLive)
+            letGoOfFrozenReading();
+    }
     rebuild(keep ? &m_live->item() : nullptr);
     startPreflight();
     if (keep)
@@ -761,8 +765,10 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
     // An edit that changes or removes the kept live item takes in the item as stored, as an
     // edit of any live item does; what another program changed before doesn't count.
-    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
+    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore)) {
         m_keptLive = QUuid();
+        letGoOfFrozenReading();   // so the next Bibles change freezes the edited reading again
+    }
     m_open = saved;
     m_selected = -1;
     for (int n = 0; !selectedId.isNull() && n < m_open->items.size(); ++n) {
@@ -903,7 +909,7 @@ void ServiceList::resumeLive()
     const std::optional<ServiceItem> &source = m_live->item().source;
     const bool complete = source && (source->kind != ServiceItem::Kind::Song || !source->ref.isNull());
     m_keptLive = complete ? source->id : QUuid();
-    m_frozenReading = QUuid();   // recovered as it went live; it follows its template again
+    letGoOfFrozenReading();   // recovered as it went live; it follows its template again
     const std::optional<LiveItem> keep = keptLive(false);
     const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
     if (m_open && m_open->id == liveId) {
@@ -916,6 +922,12 @@ void ServiceList::resumeLive()
         openService(braceless(m_live->liveServiceId()));
     if (const int index = openLiveIndex(); index >= 0)
         select(index);
+}
+
+void ServiceList::letGoOfFrozenReading()
+{
+    m_frozenReading = QUuid();
+    m_frozenWarnings.clear();
 }
 
 std::optional<LiveItem> ServiceList::keptLive(bool render) const
@@ -1063,7 +1075,8 @@ void ServiceList::followLive()
         return;
     m_lastLiveItem = item;
     if (!m_keptLive.isNull() && item != m_keptLive) {
-        m_keptLive = m_frozenReading = QUuid();
+        m_keptLive = QUuid();
+        letGoOfFrozenReading();
         refresh(false);   // the stored copy shows now, so it's what goes live next
         // refresh() syncs only the open service; Previous mustn't bring the kept copy back.
         if (!m_open || m_live->serviceId() != m_open->id)

@@ -250,6 +250,8 @@ private:
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.
     std::optional<visualis::LiveItem> keptLive(bool render) const;
+    // Ends the freeze of a reading kept through a Bibles change; the next change freezes it again.
+    void letGoOfFrozenReading();
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
