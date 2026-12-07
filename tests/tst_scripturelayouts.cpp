@@ -492,25 +492,46 @@ private slots:
     void aRangePastTheEndInEveryTranslationIsReported_data()
     {
         QTest::addColumn<QString>("reference");
-        QTest::addColumn<QString>("lastShown");
-        QTest::newRow("John 3:16-99") << "John 3:16-99" << "18";
-        QTest::newRow("Romans 14:22-26, KJV and WEB") << "Romans 14:22-26" << "23";
+        QTest::addColumn<QString>("warning");
+        QTest::newRow("John 3:16-99") << "John 3:16-99" << "stops at verse 18";
+        QTest::newRow("Romans 14:22-26, KJV and WEB") << "Romans 14:22-26" << "stops at verse 23";
+        // Round 3: the start side. Single reports it as a lookup error; this layout must too.
+        QTest::newRow("John 3:40-4:3") << "John 3:40-4:3" << "starts past the end of John 3";
     }
 
     void aRangePastTheEndInEveryTranslationIsReported()
     {
         QFETCH(QString, reference);
-        QFETCH(QString, lastShown);
+        QFETCH(QString, warning);
         RangedSource source;
-        source.bibles["KJV"] = romansStandard() + QList<Verse>{V(16, "A16"), V(17, "A17"), V(18, "A18")};
-        source.bibles["WEB"] = romansMoved() + QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18")};
+        const QList<Verse> john4{Verse{"JHN", 4, 1, 1, false, "4:1", "4:1", false},
+                                 Verse{"JHN", 4, 2, 2, false, "4:2", "4:2", false},
+                                 Verse{"JHN", 4, 3, 3, false, "4:3", "4:3", false}};
+        source.bibles["KJV"] = romansStandard() + QList<Verse>{V(16, "A16"), V(17, "A17"), V(18, "A18")} + john4;
+        source.bibles["WEB"] = romansMoved() + QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18")} + john4;
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item(reference), source, {only("KJV"), only("WEB")},
                                                      ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
-        QVERIFY2(e.warnings[0].contains("stops at verse " + lastShown), qPrintable(e.warnings[0]));
+        QVERIFY2(e.warnings[0].contains(warning), qPrintable(e.warnings[0]));
+    }
+
+    // Round 3: a start verse that one translation has is shown, as a gap in the other, with
+    // no warning (KJV ends Revelation 12 at 17, BSB has 12:18).
+    void aStartOneTranslationHasIsNotReported()
+    {
+        RangedSource source;
+        const Verse john41{"JHN", 4, 1, 1, false, "4:1", "4:1", false};
+        source.bibles["KJV"] = QList<Verse>{V(16, "A16"), V(17, "A17"), john41};
+        source.bibles["BSB"] = QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18"), john41};
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:18-4:1"), source, {only("KJV"), only("BSB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
     }
 
     // Review round 2: a range retried past a chapter's end keeps the psalm titles of the
@@ -523,14 +544,19 @@ private slots:
             for (int v = 1; v <= 3; ++v)
                 source.bibles["KJV"] << Verse{"PSA", psalm, v, v, false, "x", "x", false};
         }
-        const PassageResult r = pairableVerses(source, "KJV", VerseRange{"PSA", 22, 2, 24, 9});
-        QVERIFY2(r.ok(), qPrintable(r.error));
-        QList<int> titles;
-        for (const Verse &v : r.passage.verses) {
-            if (v.verse == 0)
-                titles << v.chapter;
-        }
-        QCOMPARE(titles, (QList<int>{23, 24}));   // not 22: the range starts at verse 2
+        const auto titlesOf = [&](const VerseRange &range) {
+            const PassageResult r = pairableVerses(source, "KJV", range);
+            QList<int> titles;
+            for (const Verse &v : r.passage.verses) {
+                if (v.verse == 0)
+                    titles << v.chapter;
+            }
+            return titles;
+        };
+        QVERIFY(pairableVerses(source, "KJV", VerseRange{"PSA", 22, 2, 24, 9}).ok());
+        QCOMPARE(titlesOf(VerseRange{"PSA", 22, 2, 24, 9}), (QList<int>{23, 24}));   // not 22: it starts at verse 2
+        // Round 3: from verse 1, the first chapter's title stays too.
+        QCOMPARE(titlesOf(VerseRange{"PSA", 22, 1, 24, 9}), (QList<int>{22, 23, 24}));
     }
 
     // Review round 2: side by side has two columns; a third translation isn't shown, and

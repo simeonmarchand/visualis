@@ -525,6 +525,18 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         // Each translation was read up to its chapter's end (pairableVerses), so a range past
         // the end in all of them comes back short: say so, as one translation's lookup does.
         for (const VerseRange &r : *ranges) {
+            // The start side, for a range into the next chapter ("John 3:40-4:3"): one inside
+            // a chapter that starts past its end finds nothing and reports the lookup's error.
+            // "Reaches": a merged verse covering the start counts.
+            if (r.startVerse && r.endChapter > r.startChapter
+                && std::none_of(passages[0].verses.cbegin(), passages[0].verses.cend(), [&](const Verse &v) {
+                       return v.book == r.book && v.chapter == r.startChapter
+                              && qMax(v.verse, v.verseEnd) >= *r.startVerse;
+                   }))
+                out.warnings << QStringLiteral("%1 starts past the end of %2 in every translation shown, so none of "
+                                               "%2 shows.")
+                                    .arg(formatReference({r}),
+                                         formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
             if (!r.endVerse)
                 continue;
             int last = 0;
