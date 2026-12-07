@@ -1,3 +1,5 @@
+#include "otherprogram.h"
+
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -15,6 +17,7 @@
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -598,6 +601,122 @@ private slots:
 
         QVERIFY(services.resetReadingBreaks(services.openId(), id));
         QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
+    }
+
+    // Review #233: moved breaks name verses of the old passage, so a reference that reads as
+    // other verses clears them, as re-import does; one written another way keeps them.
+    void aNewReferenceClearsTheMovedBreaks()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
+        const auto storedPassage = [&] {
+            return ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
+        };
+
+        QVERIFY(services.setReadingReference(services.openId(), id, QStringLiteral("acts 8:36-38")));
+        QVERIFY(storedPassage().contains("breaks"));
+
+        QVERIFY(services.setReadingReference(services.openId(), id, QStringLiteral("Acts 9:1-3")));
+        QVERIFY(!storedPassage().contains("breaks"));
+    }
+
+    // Review #233: with another program holding the library, a reading's edits are refused at
+    // once and say why; nothing waits on the lock.
+    void aBusyLibraryRefusesAReadingsEdits()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        const QString folder = newLibrary();
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        {
+            OtherProgram other(folder);
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer timer;
+            timer.start();
+            QVERIFY(!services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
+            QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
+            QVERIFY(!services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
+            QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
+            QVERIFY2(timer.elapsed() < 1000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
+
+        QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
+        QVERIFY(services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
+    }
+
+    // Review #233: an edit applies to the reading as stored, so a change another program saved
+    // in the meantime stays.
+    void aReadingsEditKeepsAnotherProgramsChange()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        // Saved behind ServiceList's back, as another program would.
+        Service elsewhere = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        elsewhere.items[0].passage = QJsonObject{{"layout", "alternating"}};
+        QVERIFY(ServiceStore(*songs.library()).save(elsewhere).ok);
+
+        QVERIFY(services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
+        const QJsonObject stored = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
+        QCOMPARE(stored.value("layout").toString(), QStringLiteral("alternating"));
+        QVERIFY(stored.value("translations").toArray().contains(QJsonValue("WEB")));
+    }
+
+    // Review #233: while no view shows it, the passage editor doesn't expand the reading again
+    // at each change to the service; it catches up on turning on.
+    void anInactivePassageEditorWaitsToReload()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(id);
+        QSignalSpy changed(&editor, &PassageEditor::changed);
+
+        editor.setActive(false);
+        QVERIFY(services.setReadingLayout(services.openId(), id, QStringLiteral("alternating")));
+        QVERIFY(services.addHeader(services.openId(), QStringLiteral("Word")));
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(editor.layout(), QStringLiteral("single"));
+
+        editor.setActive(true);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(editor.layout(), QStringLiteral("alternating"));
+
+        // Nothing missed, nothing to do.
+        editor.setActive(false);
+        editor.setActive(true);
+        QCOMPARE(changed.count(), 1);
     }
 
     // #206: the passage editor shows a reading's slides read-only, and edits its passage.

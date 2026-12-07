@@ -13,6 +13,8 @@ ColumnLayout {
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
+    signal songPicked()   // as SongListPane's
+
     SplitView {
         orientation: Qt.Vertical
         Layout.fillWidth: true
@@ -42,6 +44,7 @@ ColumnLayout {
 
                 SongListPane {
                     id: songList
+                    onSongPicked: leftRail.songPicked()
                 }
                 MediaPane {
                     id: mediaPane

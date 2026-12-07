@@ -119,7 +119,12 @@ public:
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
     // title that was the old reference's display form follows; one of the operator's stays.
+    // Moved slide breaks are cleared when it reads as other verses, as re-import does (spec
+    // section 9): they name verses of the old passage.
     Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
+    // Reports that a reference typed for a reading was lost because the reading went away
+    // (another program, a re-import) before it was saved.
+    Q_INVOKABLE void reportUnsavedReference(const QString &typed);
     // Its translations by abbreviation, in order; none: the church's default.
     Q_INVOKABLE bool setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs);
     // The Reading tab's picker (itempassage::chooseTranslation), on the reading as stored.

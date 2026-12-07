@@ -32,10 +32,14 @@ class PassageEditor : public ReadOnlySlideSession
     Q_PROPERTY(QString layout READ layout NOTIFY changed)   // itempassage.h's names
     // What the expansion warned about: an unknown verse, a fallback, a cut passage.
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
-    // {id, number, text, slide, startsSlide, moved} per verse, for Reflow mode. `moved`: the
+    // {id, number, text, slide, startsSlide, continued, moved} per verse part, for Reflow mode:
+    // a verse cut across slides is listed on each, its later parts `continued`. `moved`: the
     // operator's break, not the splitter's.
     Q_PROPERTY(QVariantList verses READ verses NOTIFY changed)
     Q_PROPERTY(bool breaksMoved READ breaksMoved NOTIFY changed)
+    // Whether a view shows it. While it doesn't, a change to the service isn't expanded again
+    // (that would add work to the frame the next item goes live in); it reloads on turning on.
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
 
 public:
     explicit PassageEditor(QObject *parent = nullptr);
@@ -51,6 +55,8 @@ public:
     QStringList warnings() const;
     QVariantList verses() const;
     bool breaksMoved() const;
+    bool active() const { return m_active; }
+    void setActive(bool active);
 
     // Each saves at once (BibleLibrary::checkReference reads a reference as it's typed);
     // false, with ServiceList's report saying why, when it didn't.
@@ -76,6 +82,9 @@ public:
     void selectSlide(const QString &key, bool extend) override;
     void clearSelection() override;
 
+signals:
+    void activeChanged();
+
 private:
     void connectSources();
     SongLibrary *songs() const;
@@ -88,6 +97,8 @@ private:
     QPointer<ServiceList> m_services;
     QPointer<BibleLibrary> m_bibles;
     bool m_connected = false;
+    bool m_active = true;
+    bool m_stale = false;   // a reload was skipped while inactive
     QUuid m_itemId;
     // As stored, expanded and rendered; none when it isn't a reading of the open service.
     std::optional<ServiceList::Reading> m_reading;

@@ -19,15 +19,31 @@ ColumnLayout {
     readonly property var check: BibleLibrary.checkReference(referenceField.text)
 
     property bool _referenceTyped: false
+    // The stored reference changed (another program, a re-import) while this one was typed.
+    property bool _changedElsewhere: false
+    // The reading the field was filled from, so a reset for another reading isn't taken for a
+    // change to this one.
+    property string _shownItemId: ""
+    readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
 
-    // Saves a reference typed but not yet applied. One that can't be read isn't saved:
-    // ServiceList's report says so, and so does the line under the field.
+    // Saves a reference typed but not yet applied. One that can't be read, or that a busy
+    // library refused, isn't saved: ServiceList's report says so, the line under the field
+    // says "Not saved", and leaving the reading tries again.
     function applyPendingFields() {
         if (!_referenceTyped)
             return
         _referenceTyped = false
-        referencePause.stop()
-        panel.session.setReference(referenceField.text)
+        if (panel.session.setReference(referenceField.text))
+            _changedElsewhere = false
+        else
+            _referenceTyped = true
+    }
+
+    function showStoredReference() {
+        _referenceTyped = false
+        _changedElsewhere = false
+        _shownItemId = panel.session.itemId
+        referenceField.text = panel.session.reference
     }
 
     component SectionLabel: Label {
@@ -38,24 +54,20 @@ ColumnLayout {
     Connections {
         target: panel.session
         function onFieldsReset() {
-            panel._referenceTyped = false
-            referencePause.stop()
-            referenceField.text = panel.session.reference
+            const sameReading = panel.session.itemId === panel._shownItemId
+            if (panel._referenceTyped && sameReading && panel._unsaved) {
+                // What was typed stays, marked, rather than vanish under the stored reference.
+                if (panel.session.loaded) {
+                    panel._changedElsewhere = true
+                    return
+                }
+                ServiceList.reportUnsavedReference(referenceField.text)
+            }
+            panel.showStoredReference()
         }
         function onLeavingDocument() { panel.applyPendingFields() }
     }
-    Component.onCompleted: referenceField.text = panel.session.reference
-
-    // A reference saves after a typing pause once it reads; until then the error shows, and
-    // leaving the field or the reading reports it wasn't saved.
-    Timer {
-        id: referencePause
-        interval: 600
-        onTriggered: {
-            if (panel.check.ok)
-                panel.applyPendingFields()
-        }
-    }
+    Component.onCompleted: showStoredReference()
 
     SectionLabel { text: "Reference" }
 
@@ -65,21 +77,21 @@ ColumnLayout {
         Layout.fillWidth: true
         placeholderText: "e.g. Romans 8:28-39"
         selectByMouse: true
-        onTextEdited: {
-            panel._referenceTyped = true
-            referencePause.restart()
-        }
+        onTextEdited: panel._referenceTyped = true
+        // Saved only on Return, leaving the field or leaving the reading: a save changes a
+        // live reading on screen, so a pause mid-typing ("Rom 8:3") mustn't (review #233).
         onEditingFinished: panel.applyPendingFields()
     }
 
     Label {
         objectName: "passageReferenceCheck"
         Layout.fillWidth: true
-        // The display form when it reads; the reason when it doesn't, saying it isn't saved.
-        text: panel.check.ok ? panel.check.reference
-              : referenceField.text === panel.session.reference ? panel.check.error
-              : panel.check.error + " Not saved."
-        color: panel.check.ok ? Theme.textSecondary : Theme.cued
+        // The display form when it reads; the reason when it doesn't; "Not saved" until the
+        // field matches the stored reference.
+        text: panel._unsaved && panel._changedElsewhere ? "Not saved: the reference was changed elsewhere."
+              : !panel._unsaved ? (panel.check.ok ? panel.check.reference : panel.check.error)
+              : (panel.check.ok ? panel.check.reference + ". " : panel.check.error + " ") + "Not saved."
+        color: panel.check.ok && !panel._unsaved ? Theme.textSecondary : Theme.cued
         font: Theme.fontCaption
         wrapMode: Text.WordWrap
     }

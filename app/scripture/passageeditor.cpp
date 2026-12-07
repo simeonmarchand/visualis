@@ -88,8 +88,23 @@ void PassageEditor::setItemId(const QString &id)
     reload();
 }
 
+void PassageEditor::setActive(bool active)
+{
+    if (active == m_active)
+        return;
+    m_active = active;
+    emit activeChanged();
+    if (m_active && m_stale)
+        reload();
+}
+
 void PassageEditor::reload()
 {
+    if (!m_active) {
+        m_stale = true;
+        return;
+    }
+    m_stale = false;
     const std::optional<ServiceItem> before = m_reading ? std::optional(m_reading->item) : std::nullopt;
     m_reading = m_services ? m_services->reading(m_itemId) : std::nullopt;
     const QList<LiveSlide> shown = m_reading ? m_reading->live.slides : QList<LiveSlide>{};
@@ -202,7 +217,8 @@ QVariantList PassageEditor::verses() const
     const QHash<QString, SlideBreak> moved = itempassage::breaks(m_reading->item.passage);
     for (const ReadingVerse &v : m_reading->expansion.verses)
         out << QVariantMap{{"id", v.id}, {"number", v.number}, {"text", v.text}, {"slide", v.slide},
-                           {"startsSlide", v.startsSlide}, {"moved", moved.contains(v.id)}};
+                           {"startsSlide", v.startsSlide}, {"continued", v.continued},
+                           {"moved", !v.continued && moved.contains(v.id)}};
     return out;
 }
 

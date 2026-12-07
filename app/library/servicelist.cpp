@@ -454,9 +454,16 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             const ReadReference old = readReference(item.body);
             if (title.isEmpty() || title == old.written || (old.ok() && title == old.display))
                 item.title = read.display;
+            if (!old.ok() || old.display != read.display)
+                itempassage::clearBreaks(item.passage);
             item.body = read.written;
         },
         tr("The reference wasn't changed: the library is in use by another program. Try again."));
+}
+
+void ServiceList::reportUnsavedReference(const QString &typed)
+{
+    setReport(tr("The reference \"%1\" wasn't saved: its reading was removed.").arg(typed.trimmed()));
 }
 
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)

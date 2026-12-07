@@ -81,12 +81,14 @@ Popup {
     }
 
     // Opens a result without taking it live: a song in Edit; a reading, which has nothing
-    // else to open, goes into the service. Media has no Open yet: #164 decides what a click on
-    // library media does.
+    // else to open, goes into the service and closes the panel, so a second Return can't add
+    // it twice. Media has no Open yet: #164 decides what a click on library media does.
     function openResult(row: var) {
         if (row.group === "bible") {
-            if (ServiceList.openId !== "")
+            if (ServiceList.openId !== "") {
                 add(row)
+                leaveRequested()
+            }
             return
         }
         if (row.group !== "songs")

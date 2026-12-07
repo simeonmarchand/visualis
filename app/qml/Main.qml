@@ -248,6 +248,7 @@ Window {
     // A reading of the open service, for Edit and Reflow (#206).
     PassageEditor {
         id: readingEditor
+        active: root.editingReading && (root.mode === "edit" || root.mode === "reflow")
     }
     Connections {
         target: ServiceList
@@ -321,6 +322,8 @@ Window {
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
                 SplitView.maximumWidth: 420
+                // Even the song already selected: Edit and Reflow show it again, not the reading.
+                onSongPicked: root.leaveReading()
             }
 
             StackLayout {

@@ -190,9 +190,11 @@ SongSessionView {
                     spacing: Theme.sm
 
                     CheckBox {
-                        objectName: "verseBreak_" + verseRow.modelData.id
-                        // The first verse always starts the first slide.
-                        enabled: verseRow.index > 0
+                        objectName: "verseBreak_" + verseRow.modelData.id + (verseRow.modelData.continued ? "_continued" : "")
+                        // The first verse always starts the first slide, and no break goes inside
+                        // a verse: a cut verse's later part keeps the space but has no box.
+                        enabled: verseRow.index > 0 && !verseRow.modelData.continued
+                        opacity: verseRow.modelData.continued ? 0 : 1
                         checked: verseRow.modelData.startsSlide
                         focusPolicy: Qt.NoFocus
                         ToolTip.visible: hovered && enabled
