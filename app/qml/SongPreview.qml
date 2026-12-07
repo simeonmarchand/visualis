@@ -3,18 +3,30 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The song's slides through its template, in play order. Edit selects slides here to style
-// them (#95; Command or Shift for more); Reflow only shows them.
+// Reflow's preview: slides through the song's template, with the one its text cursor is on
+// (currentKey, #185) picked and scrolled into view. It only shows; nothing here goes live.
 GridView {
     id: preview
-    objectName: "editorPreview"
+    objectName: "songPreview"
 
-    required property SongEditor session
-    property bool selectable: false
+    required property var slides
+    property string currentKey
+    // Not currentIndex: the view resets that itself when the model changes.
+    readonly property int pickedIndex: slides.findIndex(s => s.key === currentKey)
+
+    function showPicked() {
+        if (pickedIndex >= 0)
+            positionViewAtIndex(pickedIndex, GridView.Contain)
+    }
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    model: session.previewSlides
+    model: slides
+    onPickedIndexChanged: showPicked()
+    // Each save makes a new model, and a new model scrolls the view back to the top: scroll
+    // once it has. Laid out again (first shown, resized), the picked tile moves too.
+    onModelChanged: Qt.callLater(showPicked)
+    onHeightChanged: Qt.callLater(showPicked)
     readonly property int columns: Math.max(1, Math.floor(width / 200))
     cellWidth: Math.floor(width / columns)
     cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 34
@@ -29,11 +41,7 @@ GridView {
         content: modelData.content
         groupLabel: modelData.groupLabel
         groupColor: modelData.groupColor
-        isSelected: preview.selectable && preview.session.selectedKeys.includes(modelData.key)
+        isSelected: modelData.key === preview.currentKey
         overrideCount: modelData.overrides
-        onClicked: modifiers => {
-            if (preview.selectable)
-                preview.session.selectSlide(modelData.key, (modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0)
-        }
     }
 }

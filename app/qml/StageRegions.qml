@@ -20,6 +20,10 @@ Item {
     property bool textCleared
 
     property string clockText
+    // Draws region frameOverrideRegionId at frameOverride instead of its own frame; an empty
+    // rect is none.
+    property string frameOverrideRegionId
+    property rect frameOverride: Qt.rect(0, 0, 0, 0)
 
     function textFor(source: string): string {
         return source === "clock" ? root.clockText : root.texts[source] ?? ""
@@ -50,11 +54,14 @@ Item {
             readonly property bool onPill: source === "group_name"
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
+            readonly property rect frame: regionId === root.frameOverrideRegionId
+                                          && root.frameOverride.width > 0 && root.frameOverride.height > 0
+                                          ? root.frameOverride : textStyle.frame
 
-            x: root.width * textStyle.frame.x
-            y: root.height * textStyle.frame.y
-            width: root.width * textStyle.frame.width
-            height: root.height * textStyle.frame.height
+            x: root.width * frame.x
+            y: root.height * frame.y
+            width: root.width * frame.width
+            height: root.height * frame.height
             visible: source !== ""
 
             Rectangle {

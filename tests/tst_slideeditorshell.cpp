@@ -50,6 +50,8 @@ public:
     QStringList editedPaths;
     QString lastRegionEdited;
     QStringList framedRegions;   // the region each drag or nudge moved
+    QList<int> draggedEdges;     // the edges each committed drag moved
+    QRectF draggedFrame;         // where the last committed drag put the frame
     QStringList textWrites;      // "<document>: <text>" per setSlideText
 
     // Opens another document the way SongEditor::setSongId does: leavingDocument while the
@@ -142,14 +144,21 @@ public:
         return true;
     }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
-    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double) override
+    QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
+                               double thresholdX, double thresholdY) override
     {
         framedRegions << m_regionId;
-        return {};
+        draggedEdges << edges;
+        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY);
+        draggedFrame = preview.value("frame").toRectF();
+        return preview;
     }
-    QVariantMap previewDragFrame(const QRectF &start, int, double dx, double dy, bool, double, double) const override
+    QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
+                                 double thresholdX, double thresholdY) const override
     {
-        return {{"frame", start.translated(dx, dy)}, {"snapX", false}, {"snapY", false}};
+        const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
+                                                     snap ? thresholdX : 0, snap ? thresholdY : 0);
+        return {{"frame", res.frame}, {"snapX", res.snapX}, {"snapY", res.snapY}};
     }
     QVariantMap nudgeSlideFrame(double, double, bool) override
     {
@@ -402,6 +411,99 @@ private slots:
         QVERIFY(!stage->property("dragging").toBool());
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 0));
         QVERIFY(m_session->framedRegions.isEmpty());
+    }
+
+    // Each handle drags its own edges; the session hears of it once, on release (#200).
+    void eachCanvasHandleDragsItsEdges_data()
+    {
+        QTest::addColumn<QByteArray>("handle");
+        QTest::addColumn<int>("edges");
+        QTest::newRow("nw") << QByteArray("handle_nw") << int(Qt::LeftEdge | Qt::TopEdge);
+        QTest::newRow("n") << QByteArray("handle_n") << int(Qt::TopEdge);
+        QTest::newRow("ne") << QByteArray("handle_ne") << int(Qt::RightEdge | Qt::TopEdge);
+        QTest::newRow("e") << QByteArray("handle_e") << int(Qt::RightEdge);
+        QTest::newRow("se") << QByteArray("handle_se") << int(Qt::RightEdge | Qt::BottomEdge);
+        QTest::newRow("s") << QByteArray("handle_s") << int(Qt::BottomEdge);
+        QTest::newRow("sw") << QByteArray("handle_sw") << int(Qt::LeftEdge | Qt::BottomEdge);
+        QTest::newRow("w") << QByteArray("handle_w") << int(Qt::LeftEdge);
+    }
+
+    void eachCanvasHandleDragsItsEdges()
+    {
+        QFETCH(QByteArray, handle);
+        QFETCH(int, edges);
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QVERIFY(box && stage);
+        QQuickItem *grip = findItem(box, handle.constData());
+        QVERIFY(grip);
+        QTRY_VERIFY(grip->isVisible());
+
+        const QRectF before(box->position(), box->size());
+        const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(10, 10));
+        QTest::mouseMove(m_window.get(), from + QPoint(20, 20));
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        QVERIFY(QRectF(box->position(), box->size()) != before);   // the preview
+        QVERIFY(m_session->framedRegions.isEmpty());
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 20));
+        QCOMPARE(m_session->draggedEdges, QList<int>{edges});
+    }
+
+    // Dragged near the middle, the box snaps to it with the guides showing.
+    void aCanvasDragSnapsToTheCentre()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QVERIFY(box && artboard);
+        QQuickItem *guideX = findItem(box, "snapGuideX");
+        QQuickItem *guideY = findItem(box, "snapGuideY");
+        QVERIFY(guideX && guideY);
+
+        // Main is (0.1, 0.1, 0.8, 0.5): centred across, its middle 0.15 above the artboard's.
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        const QPoint mid = artboard->mapToScene(QPointF(artboard->width() / 2, artboard->height() / 2)).toPoint();
+        const QPoint near = mid + QPoint(2, -2);
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + (near - from) / 2);
+        QTest::mouseMove(m_window.get(), near);
+        QTRY_VERIFY(guideX->isVisible());
+        QVERIFY(guideY->isVisible());
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, near);
+        QVERIFY(!guideX->isVisible());
+        QCOMPARE(m_session->draggedFrame, QRectF(0.1, 0.25, 0.8, 0.5));
+    }
+
+    // Escape mid-drag puts the box back, and nothing reaches the session on release.
+    void escapeCancelsACanvasDrag()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QVERIFY(box && stage);
+
+        const QRectF before(box->position(), box->size());
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(20, 10));
+        QTest::mouseMove(m_window.get(), from + QPoint(40, 20));
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        QTest::keyClick(m_window.get(), Qt::Key_Escape);
+        QVERIFY(!stage->property("dragging").toBool());
+        QCOMPARE(QRectF(box->position(), box->size()), before);
+        QTest::mouseMove(m_window.get(), from + QPoint(50, 20));   // still held: stays cancelled
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(50, 20));
+        QVERIFY(m_session->framedRegions.isEmpty());
+        QCOMPARE(QRectF(box->position(), box->size()), before);
     }
 
     // What's typed in the document panel is applied before a save, before leaving the
