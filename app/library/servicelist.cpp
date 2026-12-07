@@ -463,9 +463,11 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
 
 void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
 {
-    setReport(tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
-                  .arg(typed.trimmed()));
-    qCWarning(lcServices).noquote() << m_report;   // at quit, the report is all that's left of it
+    // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
+    m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
+                   .arg(typed.trimmed());
+    qCWarning(lcServices).noquote() << m_report;
+    emit reportChanged();
 }
 
 void ServiceList::reportUnsavedReference(const QString &typed)

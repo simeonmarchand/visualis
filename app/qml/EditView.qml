@@ -31,11 +31,14 @@ SongSessionView {
     readonly property bool dialogOpen: confirmDelete.visible || colorDialog.visible || shell.dialogOpen
                                        || readingShell.dialogOpen
 
+    // Main calls this on leaving what Edit shows: another mode or item, or quitting.
     function commitPending() {
-        if (showsReading)
+        if (showsReading) {
             readingShell.commitPending()
-        else
+            view.readingSession.leavingDocument()   // the Reading tab drops a live reading's typing, reported
+        } else {
             shell.commitPending()
+        }
     }
 
     ColorDialog {

@@ -28,11 +28,19 @@ ColumnLayout {
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
 
-    // Leaving the reading (another mode, item or reading, or quitting) saves a reference typed
-    // but not yet applied, unless the reading is live: leaving mustn't change what the audience
-    // sees. Then the report quotes what was typed and the field shows the stored reference
-    // again, so the typing can't be saved later, once the reading isn't live, unannounced.
+    // The shell's call before a slide click or an edit: saves a reference typed but not yet
+    // applied, unless the reading is live, where only Return changes what the audience sees
+    // and the typing stays in the field.
     function applyPendingFields() {
+        if (!_live)
+            commitReference()
+    }
+
+    // Leaving the reading (another mode, item or reading, or quitting): saves the typing as
+    // applyPendingFields does. For a live reading, the report quotes what was typed and the
+    // field shows the stored reference again, so the typing can't be saved later, once the
+    // reading isn't live, unannounced.
+    function leaveReference() {
         if (!_referenceTyped)
             return
         if (_live) {
@@ -82,7 +90,7 @@ ColumnLayout {
             }
             panel.showStoredReference()
         }
-        function onLeavingDocument() { panel.applyPendingFields() }
+        function onLeavingDocument() { panel.leaveReference() }
     }
     Component.onCompleted: showStoredReference()
 

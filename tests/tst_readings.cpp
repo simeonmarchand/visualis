@@ -355,6 +355,12 @@ private slots:
         QCOMPARE(m_live->item(), before);
         QVERIFY2(check->property("text").toString().contains("press Return"), qPrintable(check->property("text").toString()));
 
+        // Review round 5: a click on a slide in the strip isn't leaving: the typing stays.
+        click(window, item(window, "previewTile0"));
+        QTest::qWait(100);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
+        QVERIFY2(!m_services->report().contains("Rom 8:3"), qPrintable(m_services->report()));
+
         // Leaving Edit doesn't save it either: the report quotes it and the field shows the
         // stored reference, so it can't be saved later, once something else is live.
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
