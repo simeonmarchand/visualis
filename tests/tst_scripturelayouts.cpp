@@ -519,7 +519,7 @@ private slots:
     }
 
     // Round 3: a start verse that one translation has is shown, as a gap in the other, with
-    // no warning (KJV ends Revelation 12 at 17, BSB has 12:18).
+    // no warning, as with Revelation 12:18 (KJV ends the chapter at 17, BSB has 18).
     void aStartOneTranslationHasIsNotReported()
     {
         RangedSource source;
@@ -528,6 +528,40 @@ private slots:
         source.bibles["BSB"] = QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18"), john41};
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:18-4:1"), source, {only("KJV"), only("BSB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+    }
+
+    // Round 4: past the end on both sides, each chapter is named once, in its own warning.
+    void aRangePastBothEndsWarnsForEach()
+    {
+        RangedSource source;
+        const QList<Verse> john4{Verse{"JHN", 4, 1, 1, false, "4:1", "4:1", false},
+                                 Verse{"JHN", 4, 2, 2, false, "4:2", "4:2", false}};
+        source.bibles["KJV"] = QList<Verse>{V(16, "A16"), V(17, "A17")} + john4;
+        source.bibles["WEB"] = QList<Verse>{V(16, "B16"), V(17, "B17")} + john4;
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:40-4:99"), source, {only("KJV"), only("WEB")},
+                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY(e.song);
+        QCOMPARE(e.warnings.size(), 2);
+        QVERIFY2(e.warnings[0].contains("starts past the end of John 3"), qPrintable(e.warnings[0]));
+        QVERIFY2(e.warnings[1].contains("stops at verse 2"), qPrintable(e.warnings[1]));
+    }
+
+    // Round 4: a merged verse that covers the start verse reaches it, so nothing is reported.
+    void aMergedVerseCoveringTheStartReachesIt()
+    {
+        RangedSource source;
+        const Verse merged{"JHN", 3, 35, 37, false, "35-37", "35-37", false};
+        const Verse john41{"JHN", 4, 1, 1, false, "4:1", "4:1", false};
+        source.bibles["KJV"] = QList<Verse>{V(34, "A34"), merged, john41};
+        source.bibles["WEB"] = QList<Verse>{V(34, "B34"), merged, john41};
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:37-4:1"), source, {only("KJV"), only("WEB")},
                                                      ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
