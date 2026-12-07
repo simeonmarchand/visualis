@@ -637,6 +637,24 @@ private slots:
                  qPrintable(p.mismatches.join('\n')));
     }
 
+    // #232 review round 6: a long numbered list past a counted chapter is checked in one pass
+    // per chapter, not once per verse.
+    void aLongNumberedListPastTheCountIsQuick()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        QString text;
+        for (int n = 0; text.size() < 99'000; ++n)   // verse numbers have at most 3 digits
+            text += QString::number(n % 999 + 1) + QStringLiteral(" x\n");
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer timer;
+            timer.start();
+            parsePastedPassage(text, ref("Psalm 117"), lengths);
+            best = std::min(best, timer.elapsed());
+        }
+        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
+    }
+
     // #232 review round 3: one verse past the count is a translation's numbering; two or more
     // is something else (the next chapter, an outline item) and stays a mismatch.
     void onlyOneVersePastTheCountIsKept()

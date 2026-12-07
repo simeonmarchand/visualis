@@ -626,6 +626,18 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     QSet<std::pair<std::pair<QString, int>, int>> pasted;
     for (const Verse &v : std::as_const(verses))
         pasted.insert({{v.book, v.chapter}, v.verse});
+    // How far the pasted verses run on unbroken past each chapter's count, found once per
+    // chapter so a long numbered list stays linear.
+    QHash<std::pair<QString, int>, int> runEnd;
+    const auto unbrokenTo = [&](const QString &book, int chapter, int length) {
+        const std::pair<QString, int> key{book, chapter};
+        if (const auto it = runEnd.constFind(key); it != runEnd.cend())
+            return *it;
+        int end = length;
+        while (pasted.contains({key, end + 1}))
+            ++end;
+        return runEnd[key] = end;
+    };
     for (const Verse &v : std::as_const(verses)) {
         const int length = chapterLengths.value({v.book, v.chapter});
         const auto range = std::find_if(expected.begin(), expected.end(), [&](const VerseRange &r) {
@@ -646,9 +658,7 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         kept << (named ? int(out.passage.verses.size()) : -1);
         (named ? out.passage.verses : outside) << v;
         if (!named && length > 0 && v.verse > length + 1) {
-            bool unbroken = true;
-            for (int n = length + 1; n < v.verse && unbroken; ++n)
-                unbroken = pasted.contains({{v.book, v.chapter}, n});
+            const bool unbroken = v.verse <= unbrokenTo(v.book, v.chapter, length);
             for (int i = 0; i < expected.size() && unbroken; ++i) {
                 const VerseRange &r = expected[i];
                 if (r.book == v.book && v.chapter == r.endChapter && !r.endVerse)

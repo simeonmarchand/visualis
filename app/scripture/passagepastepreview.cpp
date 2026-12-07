@@ -55,8 +55,9 @@ void PassagePastePreview::setBiblesPath(const QString &path)
     parse();
 }
 
-// Reads the reference, and counts the verses of each chapter it names whole, in the bundled
-// KJV (or the first bundled translation). Done when the reference changes, not per keystroke.
+// Reads the reference, and counts the verses of each chapter it touches, in the bundled KJV
+// (or the first bundled translation): a whole chapter is checked to that end, and a verse
+// past it under a typed end is warned about. Done when the reference changes, not per keystroke.
 void PassagePastePreview::countChapters()
 {
     const ParsedReference parsed = parseReference(m_reference);
@@ -67,8 +68,7 @@ void PassagePastePreview::countChapters()
     QList<VerseRange> open;
     for (const VerseRange &r : std::as_const(m_ranges))
         for (int ch = r.startChapter; ch <= r.endChapter; ++ch)
-            if (!(ch == r.endChapter && r.endVerse))
-                open << VerseRange{r.book, ch, std::nullopt, ch, std::nullopt};
+            open << VerseRange{r.book, ch, std::nullopt, ch, std::nullopt};
     if (open.isEmpty() || !QFileInfo::exists(m_biblesPath))
         return;
     BundledSource bundled(m_biblesPath);
