@@ -941,7 +941,7 @@ private slots:
         QVERIFY(itempassage::setBreak(b, "PSA.119.3", std::nullopt));
     }
 
-    // Read from a file, the journal or the library: what's over the caps is dropped, and said.
+    // Read from a file or the journal: what's over the caps is dropped, and said.
     void aPassageOverTheCapsIsTrimmed()
     {
         QJsonObject pasted;
@@ -960,6 +960,22 @@ private slots:
         QCOMPARE(itempassage::breaks(p).size(), itempassage::kMaxBreaks);
         QCOMPARE(p.value("layout"), QJsonValue("alternating"));
         QVERIFY(itempassage::trimToLimits(p).isEmpty());   // within the caps now
+    }
+
+    // Review #233: a hand-edited file with "nlt" and "NLT" has one translation, and a key in
+    // another case takes capitals.
+    void pastedKeysInAnotherCaseAreOneTranslation()
+    {
+        QJsonObject p{{"pasted", QJsonObject{{"nlt", QJsonObject{{"text", "lower"}}},
+                                             {"NLT", QJsonObject{{"text", "upper"}}},
+                                             {"web", QJsonObject{{"text", "16 For God"}}}}}};
+        QCOMPARE(itempassage::pastedTranslations(p), (QStringList{"NLT", "WEB"}));
+        const QStringList warnings = itempassage::trimToLimits(p);
+        QCOMPARE(warnings.size(), 1);
+        QVERIFY2(warnings[0].contains("nlt"), qPrintable(warnings[0]));
+        QCOMPARE(p.value("pasted").toObject().keys(), (QStringList{"NLT", "WEB"}));
+        QCOMPARE(itempassage::pastedText(p, "nlt"), QStringLiteral("upper"));
+        QCOMPARE(itempassage::pastedText(p, "WEB"), QStringLiteral("16 For God"));
     }
 
     // A translation's pasted text is found whatever case its abbreviation was written in.

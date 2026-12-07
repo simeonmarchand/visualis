@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
+#include "scripture/itempassage.h"
 #include "song/songstore.h"
 
 #include <QJsonArray>
@@ -581,6 +582,27 @@ private slots:
         s->items[0].passage = QJsonObject{{"translations", QJsonArray{"BSB"}}};
         QVERIFY(store.save(*s).ok);
         QCOMPARE(store.load(id)->items[0].passage, s->items[0].passage);
+    }
+
+    // Review #233: a passage past this build's caps, saved by a later build that allows more,
+    // loads as stored, so this build's next save doesn't delete its pasted text.
+    void aPassagePastTheCapsLoadsAsStored()
+    {
+        Service s;
+        s.title = "From a later build";
+        ServiceItem reading = item(Kind::Scripture, "John 3:16");
+        QJsonObject pasted;
+        for (int i = 0; i <= visualis::itempassage::kMaxPastedTranslations; ++i)
+            pasted.insert(QStringLiteral("T%1").arg(i), QJsonObject{{"text", "16 For God so loved the world"}});
+        reading.passage = QJsonObject{{"pasted", pasted}};
+        s.items = {reading};
+        QVERIFY(m_services->save(s).ok);
+
+        std::optional<Service> loaded = m_services->load(s.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->items[0].passage, reading.passage);
+        QVERIFY(m_services->save(*loaded).ok);
+        QCOMPARE(m_services->load(s.id)->items[0].passage, reading.passage);
     }
 
     // #56: deleting an imported item is an edit a re-import must keep.

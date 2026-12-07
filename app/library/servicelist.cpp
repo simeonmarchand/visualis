@@ -502,12 +502,20 @@ bool ServiceList::setReadingBreak(const QString &serviceId, const QString &itemI
 {
     if (verseId.isEmpty())
         return false;
-    return applyToReading(
+    bool overCap = false;
+    const bool saved = applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {
-            itempassage::setBreak(item.passage, verseId, startsSlide ? SlideBreak::Before : SlideBreak::NotBefore);
+            overCap = !itempassage::setBreak(item.passage, verseId,
+                                             startsSlide ? SlideBreak::Before : SlideBreak::NotBefore);
         },
         tr("The slide break wasn't moved: the library is in use by another program. Try again."));
+    if (saved && overCap) {   // nothing changed, so nothing was lost by the save
+        setReport(tr("The slide break wasn't moved: a reading keeps at most %1 moved breaks. Reset them first.")
+                      .arg(itempassage::kMaxBreaks));
+        return false;
+    }
+    return saved;
 }
 
 bool ServiceList::resetReadingBreaks(const QString &serviceId, const QString &itemId)

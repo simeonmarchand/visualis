@@ -25,6 +25,9 @@ ColumnLayout {
     // change to this one.
     property string _shownItemId: ""
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
+    // On screen now: a save would change what the audience sees, so only Return or leaving the
+    // reading saves it, never a click elsewhere.
+    readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
 
     // Saves a reference typed but not yet applied. One that can't be read, or that a busy
     // library refused, isn't saved: ServiceList's report says so, the line under the field
@@ -78,9 +81,25 @@ ColumnLayout {
         placeholderText: "e.g. Romans 8:28-39"
         selectByMouse: true
         onTextEdited: panel._referenceTyped = true
-        // Saved only on Return, leaving the field or leaving the reading: a save changes a
-        // live reading on screen, so a pause mid-typing ("Rom 8:3") mustn't (review #233).
-        onEditingFinished: panel.applyPendingFields()
+        // Saved on Return, on leaving the field while the reading isn't live, or on leaving the
+        // reading; never at a typing pause, since a save changes a live reading on screen.
+        onAccepted: panel.applyPendingFields()
+        onActiveFocusChanged: {
+            if (activeFocus)
+                return
+            if (_cancelled)
+                panel.showStoredReference()
+            else if (!panel._live)
+                panel.applyPendingFields()
+            _cancelled = false
+        }
+        // Esc backs out of what was typed: Main's Esc shortcut leaves the field, and leaving
+        // puts the stored reference back instead of saving.
+        property bool _cancelled: false
+        Keys.onShortcutOverride: event => {
+            _cancelled = event.key === Qt.Key_Escape
+            event.accepted = false   // a Keys handler accepts by default; the shortcut must still run
+        }
     }
 
     Label {
@@ -90,7 +109,8 @@ ColumnLayout {
         // field matches the stored reference.
         text: panel._unsaved && panel._changedElsewhere ? "Not saved: the reference was changed elsewhere."
               : !panel._unsaved ? (panel.check.ok ? panel.check.reference : panel.check.error)
-              : (panel.check.ok ? panel.check.reference + ". " : panel.check.error + " ") + "Not saved."
+              : (panel.check.ok ? panel.check.reference + ". " : panel.check.error + " ")
+                + (panel._live && panel.check.ok ? "Not saved: press Return to show it." : "Not saved.")
         color: panel.check.ok && !panel._unsaved ? Theme.textSecondary : Theme.cued
         font: Theme.fontCaption
         wrapMode: Text.WordWrap

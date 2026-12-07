@@ -248,6 +248,7 @@ Window {
     // A reading of the open service, for Edit and Reflow (#206).
     PassageEditor {
         id: readingEditor
+        objectName: "readingEditor"
         active: root.editingReading && (root.mode === "edit" || root.mode === "reflow")
     }
     Connections {

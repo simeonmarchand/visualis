@@ -275,9 +275,9 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         it.overrides = objectFrom(items.value(9));
         it.importSnapshot = objectFrom(items.value(10));
         it.pcoRemoved = items.value(11).toInt() != 0;
+        // As stored, even past this build's caps: a later build may allow more, and trimming
+        // here would delete its pasted text at the next save. Writes are capped instead.
         it.passage = objectFrom(items.value(12));
-        for (const QString &w : itempassage::trimToLimits(it.passage))   // written by another program
-            qWarning().noquote() << QStringLiteral("\"%1\": %2").arg(it.title, w);
         if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
             // The song was deleted from the library: keep the place, ask for a song again.
             it.kind = ServiceItem::Kind::Placeholder;

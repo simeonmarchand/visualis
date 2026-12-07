@@ -122,6 +122,7 @@ QStringList pastedTranslations(const QJsonObject &passage)
             out << it.key().toUpper();
     }
     std::sort(out.begin(), out.end());
+    out.removeDuplicates();   // "nlt" and "NLT" from a hand-edited file are one translation
     return out;
 }
 
@@ -192,6 +193,23 @@ QStringList trimToLimits(QJsonObject &passage)
     QStringList warnings;
     if (passage.contains(kPasted)) {
         QJsonObject pasted = passage.value(kPasted).toObject();
+        // Keys are stored upper-case; one in another case ("nlt", from a hand-edited file)
+        // takes that form, or goes when the upper-case one is already there.
+        QStringList sameTranslation;
+        for (const QString &key : pasted.keys()) {
+            const QString upper = key.toUpper();
+            if (key == upper)
+                continue;
+            if (pasted.contains(upper))
+                sameTranslation << key;
+            else
+                pasted.insert(upper, pasted.value(key));
+            pasted.remove(key);
+        }
+        if (!sameTranslation.isEmpty())
+            warnings << QStringLiteral("Pasted text under %1 was left out: the reading has it under the same name "
+                                       "in capitals.")
+                            .arg(sameTranslation.join(QStringLiteral(", ")));
         QStringList tooLong;
         for (const QString &key : pasted.keys()) {
             if (pasted.value(key).toObject().value(kText).toString().size() > kMaxPastedLength) {

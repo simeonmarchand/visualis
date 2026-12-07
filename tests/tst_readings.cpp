@@ -2,6 +2,8 @@
 #include "otherprogram.h"
 
 #include "library/globalsearch.h"
+#include "library/templatelibrary.h"
+#include "template/template.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
 #include "scripture/usfx.h"
@@ -23,7 +25,7 @@ using namespace visualis;
 
 namespace {
 
-// Romans 8:28–39, KJV (public domain).
+// Romans 8:28–39 and Esther 8:9–10 (the Bible's longest verse), KJV (public domain).
 const char *kRomans8 = R"(<?xml version="1.0" encoding="utf-8"?>
 <usfx><book id="ROM"><id id="ROM">- Test Bible</id>
 <c id="8" />
@@ -39,6 +41,11 @@ const char *kRomans8 = R"(<?xml version="1.0" encoding="utf-8"?>
 <v id="37" bcv="ROM.8.37" />Nay, in all these things we are more than conquerors through him that loved us.<ve />
 <v id="38" bcv="ROM.8.38" />For I am persuaded, that neither death, nor life, nor angels, nor principalities, nor powers, nor things present, nor things to come,<ve />
 <v id="39" bcv="ROM.8.39" />Nor height, nor depth, nor any other creature, shall be able to separate us from the love of God, which is in Christ Jesus our Lord.<ve /></p>
+</book>
+<book id="EST"><id id="EST">- Test Bible</id>
+<c id="8" />
+<p style="p"><v id="9" bcv="EST.8.9" />Then were the king's scribes called at that time in the third month, that is, the month Sivan, on the three and twentieth day thereof; and it was written according to all that Mordecai commanded unto the Jews, and to the lieutenants, and the deputies and rulers of the provinces which are from India unto Ethiopia, an hundred twenty and seven provinces, unto every province according to the writing thereof, and unto every people after their language, and to the Jews according to their writing, and according to their language.<ve />
+<v id="10" bcv="EST.8.10" />And he wrote in the king Ahasuerus' name, and sealed it with the king's ring, and sent letters by posts on horseback, and riders on mules, camels, and young dromedaries:<ve /></p>
 </book></usfx>
 )";
 
@@ -148,7 +155,7 @@ private slots:
 
     // Edit opens a reading from its header in Show: its slides as they show, and the Reading
     // tab. A reference that can't be read says why under the field, saves nothing, and leaves
-    // the editor as it was; one that reads is saved after the typing pause.
+    // the editor as it was; one that reads is saved on Return, not at a typing pause.
     void editingAReadingsReference()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
@@ -319,6 +326,121 @@ private slots:
         click(window, item(window, "librarySong0"));
         QTRY_VERIFY(!window->property("editingReading").toBool());
         QVERIFY(!item(window, "reflowReading")->isVisible());
+    }
+
+    // Review #233 round 2: Esc backs out of a half-typed reference, and while the reading is
+    // live a click elsewhere doesn't save it either: only Return or leaving the reading does.
+    void escAndClickingAwayDontChangeALiveReading()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        const LiveItem before = m_live->item();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        QQuickItem *check = item(window, "passageReferenceCheck");
+
+        retype(window, reference, "Rom 8:3");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+        QVERIFY(m_live->hasSlide());   // Esc while typing isn't the panic key either
+
+        retype(window, reference, "Rom 8:3");
+        reference->setFocus(false);   // a click elsewhere
+        QTRY_VERIFY(!reference->hasActiveFocus());
+        QTest::qWait(100);
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+        QVERIFY2(check->property("text").toString().contains("press Return"), qPrintable(check->property("text").toString()));
+    }
+
+    // Review #233 round 2: a reference typed for a reading that's then removed is reported.
+    void typingForARemovedReadingIsReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        const QString id = m_services->items().value(0).toMap().value("id").toString();
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        retype(window, item(window, "passageReference"), "Rom 8:33");
+        QVERIFY(m_services->removeItem(m_services->openId(), id));   // elsewhere
+        QTRY_VERIFY2(m_services->report().contains("Rom 8:33"), qPrintable(m_services->report()));
+        QVERIFY(m_services->report().contains("removed"));
+    }
+
+    // Review #233 round 2: the passage editor works only while Edit or Reflow shows a reading.
+    void thePassageEditorIsActiveOnlyWhileShown()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *editor = window->findChild<QObject *>("readingEditor");
+        QVERIFY(editor);
+        QVERIFY(!editor->property("active").toBool());
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(editor->property("active").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY(!editor->property("active").toBool());
+    }
+
+    // Review #233 round 2: Reflow keeps the sidebar, so a reading picked there while a song
+    // is open opens at once (#185's rule for songs, merged with #206's).
+    void aReadingPickedInReflowOpensAtOnce()
+    {
+        const QString song = makeSongs({"Song 1"}).first();
+        m_services->addSong(song);
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(!window->property("editingReading").toBool());
+        QVERIFY(!item(window, "reflowReading")->isVisible());
+
+        m_services->pick(1);
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QVERIFY(window->property("editingReading").toBool());
+    }
+
+    // Review #233 round 2: a verse cut across slides lists its later part on its own slide,
+    // with no break box: no break goes inside a verse.
+    void aCutVersesLaterPartHasNoBreakBox()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Esther 8:9-10")));
+        Template narrow = builtInScriptureTemplate();   // too small for one long verse
+        narrow.id = QUuid::createUuid();
+        narrow.name = QStringLiteral("Narrow");
+        narrow.regions[0].style.frame = QRectF(0.06, 0.08, 0.3, 0.15);
+        QVERIFY(m_songs->templateLibrary()->save(narrow).ok);
+        QVERIFY(m_services->setItemTemplate(m_services->openId(), m_services->items().value(0).toMap().value("id").toString(),
+                                            narrow.id.toString(QUuid::WithoutBraces)));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        // Esther 8:9 is cut across slides: its later parts are listed, each without a box.
+        QQuickItem *cont = item(window, "verseBreak_EST.8.9_continued");
+        QVERIFY(!cont->property("enabled").toBool());
+        QCOMPARE(cont->property("opacity").toReal(), 0.0);
+        QVERIFY(item(window, "verseBreak_EST.8.10")->property("enabled").toBool());
+    }
+
+    // Review #233 round 2: a song titled like a reference opens on Return, ahead of the reading.
+    void aSongTitledLikeAReferenceOpensFromSearch()
+    {
+        const QString song = makeSongs({"Romans 8"}).first();
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("Romans 8"))
+            QTest::keyClick(window, ch.toLatin1());
+        QTRY_VERIFY(item(window, "searchBible0")->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(m_songs->selectedId(), song);
     }
 
     // Reflow lists the reading's verses slide by slide; ticking a verse starts a slide there.

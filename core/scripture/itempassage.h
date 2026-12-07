@@ -71,8 +71,9 @@ QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 bool setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak);
 void clearBreaks(QJsonObject &passage);
 
-// For a passage read from a file, the journal or the library: drops what's over the caps,
-// with a line for the operator per kind of thing dropped.
+// For a passage read from a file or the journal: drops what's over the caps, with a line for
+// the operator per kind of thing dropped, and puts pasted keys in capitals. The library's own
+// is loaded as stored, so a later build's larger caps survive this one.
 QStringList trimToLimits(QJsonObject &passage);
 
 } // namespace itempassage

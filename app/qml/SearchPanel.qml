@@ -30,13 +30,17 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
-    // A query that reads as a reference comes first (#206): it's what the operator meant.
+    // A query that reads as a reference comes first (#206): it's what the operator meant,
+    // unless a song has exactly that title ("Psalm 23"), so Return opens the song.
     // Sermons join as rows here once GlobalSearch has them.
-    readonly property var groups: [
-        { group: "bible", label: "Bible", list: GlobalSearch.bible },
-        { group: "songs", label: "Songs", list: GlobalSearch.songs },
-        { group: "media", label: "Media", list: GlobalSearch.media }
-    ]
+    readonly property bool _songTitled: GlobalSearch.songs.length > 0
+        && GlobalSearch.songs[0].title.trim().toLowerCase() === field.text.trim().toLowerCase()
+    readonly property var groups: {
+        const bible = { group: "bible", label: "Bible", list: GlobalSearch.bible }
+        const songs = { group: "songs", label: "Songs", list: GlobalSearch.songs }
+        const media = { group: "media", label: "Media", list: GlobalSearch.media }
+        return _songTitled ? [songs, bible, media] : [bible, songs, media]
+    }
 
     // Every result, group by group: {group, index, data}. The list's sections draw the
     // group headers.
