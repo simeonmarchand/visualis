@@ -29,13 +29,15 @@ ColumnLayout {
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
 
     // Leaving the reading (another mode, item or reading, or quitting) saves a reference typed
-    // but not yet applied, unless the reading is live: then it stays in the field, unsaved,
-    // and ServiceList's report says so, since leaving mustn't change what the audience sees.
+    // but not yet applied, unless the reading is live: leaving mustn't change what the audience
+    // sees. Then the report quotes what was typed and the field shows the stored reference
+    // again, so the typing can't be saved later, once the reading isn't live, unannounced.
     function applyPendingFields() {
         if (!_referenceTyped)
             return
         if (_live) {
             ServiceList.reportLiveReferenceNotSaved(referenceField.text)
+            showStoredReference()
             return
         }
         commitReference()

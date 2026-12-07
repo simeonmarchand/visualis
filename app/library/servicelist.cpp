@@ -463,9 +463,9 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
 
 void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
 {
-    setReport(tr("The reference \"%1\" wasn't saved: its reading is live. Press Return in the reading's Reference "
-                 "field to show it.")
+    setReport(tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
                   .arg(typed.trimmed()));
+    qCWarning(lcServices).noquote() << m_report;   // at quit, the report is all that's left of it
 }
 
 void ServiceList::reportUnsavedReference(const QString &typed)

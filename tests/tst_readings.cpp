@@ -355,11 +355,21 @@ private slots:
         QCOMPARE(m_live->item(), before);
         QVERIFY2(check->property("text").toString().contains("press Return"), qPrintable(check->property("text").toString()));
 
-        // Leaving Edit keeps it unsaved too, and says so: only Return changes the screen.
+        // Leaving Edit doesn't save it either: the report quotes it and the field shows the
+        // stored reference, so it can't be saved later, once something else is live.
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        QTRY_VERIFY2(m_services->report().contains("is live"), qPrintable(m_services->report()));
+        QTRY_VERIFY2(m_services->report().contains("\"Rom 8:3\""), qPrintable(m_services->report()));
+        QVERIFY(m_services->report().contains("is live"));
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
         QCOMPARE(m_live->item(), before);
+
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:35")));
+        QVERIFY(m_services->goLive(1));   // the first reading isn't live any more
+        const QString second = m_services->items().value(1).toMap().value("id").toString();
+        QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, second), Q_ARG(QString, "edit")));
+        QTRY_COMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
     }
 
     // Review #233 round 3: a reading that isn't live is saved when the field loses focus.
@@ -452,7 +462,7 @@ private slots:
         QQuickItem *field = item(window, "globalSearchField");
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QTRY_VERIFY(field->hasActiveFocus());
-        for (const QChar ch : QStringLiteral("Romans 8"))
+        for (const QChar ch : QStringLiteral("Romans  8"))   // extra spaces still match the title
             QTest::keyClick(window, ch.toLatin1());
         // The song row is built a step after the first search: wait for it, not the Bible row.
         QTRY_VERIFY(item(window, "searchSong0")->property("visible").toBool());
