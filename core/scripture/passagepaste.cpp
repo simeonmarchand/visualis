@@ -89,18 +89,29 @@ bool isLink(const QString &line)
     return link.match(line.trimmed()).hasMatch();
 }
 
+bool startsWithNumber(const QString &line)
+{
+    static const QRegularExpression start(QStringLiteral("^\\s*\\[?\\d"));
+    return start.match(line).hasMatch();
+}
+
 // Copyright notices and the translation's name: "King James Version (KJV)", "Public Domain".
 // Judged on the line as pasted, marks and all: stripping "(MSG)" as a cross-reference would
 // leave "The Message" looking like scripture. The name's abbreviation has a space before it,
 // which Bible Gateway's cross-reference letters ("want.(AB)") don't.
 bool isCredit(const QString &line)
 {
+    // A name may start with a year or an ordinal ("1599 Geneva Bible", "21st Century King
+    // James Version"); any other number starts a verse, which is never a credit.
+    static const QRegularExpression numberedName(QStringLiteral("^\\s*(?:\\d{4}|\\d{1,3}(?:st|nd|rd|th))\\s"));
+    if (startsWithNumber(line) && !numberedName.match(line).hasMatch())
+        return false;
     // "(c)" only with a year: "(C)" alone is Bible Gateway's third cross-reference.
     static const QRegularExpression notice(
         QStringLiteral("©|\\(c\\)\\s*\\d{4}|\\bcopyright\\b|\\bpublic domain\\b|\\ball rights reserved\\b|\\bused by permission\\b|\\btrademark"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression name(
-        QStringLiteral("^[A-Z][\\w’' .-]{2,60}(?:\\s\\([A-Z0-9]{2,8}\\)|\\b(?:Version|Bible|Translation))$"));
+        QStringLiteral("^[A-Z0-9][\\w’' .,-]{2,60}(?:\\s\\([A-Z0-9]{2,8}\\)|\\b(?:Version|Bible|Translation))$"));
     const QString s = line.trimmed();
     return notice.match(s).hasMatch() || (s.size() <= kMaxLabelLength && name.match(s).hasMatch());
 }
@@ -125,12 +136,6 @@ bool isNotesSection(const QString &line)
     static const QRegularExpression section(QStringLiteral("^(?:footnotes|cross[ -]references)$"),
                                             QRegularExpression::CaseInsensitiveOption);
     return section.match(line.trimmed()).hasMatch();
-}
-
-bool startsWithNumber(const QString &line)
-{
-    static const QRegularExpression start(QStringLiteral("^\\s*\\[?\\d"));
-    return start.match(line).hasMatch();
 }
 
 // A section heading between verses: short, capitalized, no closing punctuation, and the line
@@ -168,7 +173,7 @@ std::optional<QString> nonScripture(const QString &line, const QString &next, co
     // ("1 Corinthians 13") is still a reference line.
     if (reference)
         return QStringLiteral("Dropped the reference %1.").arg(quoted(line));
-    if (!startsWithNumber(line) && isCredit(line))
+    if (isCredit(line))
         return QStringLiteral("Dropped the credit line %1.").arg(quoted(line));
     if (inNotes || isNoteEntry(s))
         return QStringLiteral("Dropped the note %1.").arg(quoted(line));
@@ -365,22 +370,32 @@ std::optional<Place> nextPlace(const QList<VerseRange> &ranges, const Place &at,
 QList<Marker> placeMarkers(const QString &body, const QList<VerseRange> &expected, QStringList &twice)
 {
     const QList<Candidate> all = candidates(body);
+    // For the first marker: after each candidate, where the next 2 of any kind is and where a
+    // strong n+1 is, found in one backward pass so a long paste with no match stays linear.
+    QList<qsizetype> nextTwo(all.size(), -1), nextStrongFollower(all.size(), -1);
+    {
+        qsizetype two = -1;
+        QHash<int, qsizetype> strongAt;
+        for (qsizetype i = all.size() - 1; i >= 0; --i) {
+            nextTwo[i] = two;
+            nextStrongFollower[i] = strongAt.value(all[i].number + 1, -1);
+            if (all[i].number == 2)
+                two = i;
+            if (all[i].strong)
+                strongAt[all[i].number] = i;
+        }
+    }
     QList<Marker> markers;
     qsizetype chapterStart = 0;   // the current chapter's first marker
     for (qsizetype i = 0; i < all.size(); ++i) {
         const Candidate &c = all[i];
         std::optional<Place> at;
         if (markers.isEmpty()) {
-            // Weak numbers count too: verse 2's number often follows verse 1's closing comma.
-            bool followsOn = false;
-            for (qsizetype j = i + 1; j < all.size(); ++j) {
-                if (all[j].number == 2)
-                    break;
-                if (all[j].number == c.number + 1) {
-                    followsOn = true;
-                    break;
-                }
-            }
+            // Any 2 stops the look-ahead, weak ones too: verse 2's number often follows verse
+            // 1's closing comma. Only a strong n+1 follows on: a weak one may be a number in
+            // verse 1's text ("the 3 of them"). Either wrong guess shows as a mismatch.
+            const bool followsOn = nextStrongFollower[i] >= 0
+                                   && (nextTwo[i] < 0 || nextStrongFollower[i] < nextTwo[i]);
             at = firstPlace(expected, c.number, followsOn);
         } else {
             at = nextPlace(expected, markers.last().place, c);
@@ -484,11 +499,14 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
             }
             // Translations end some chapters sooner than the bundled Bible counts (NRSV ends
             // 2 Corinthians 13 at 13): when only the end is lacking, a typed range skips the count.
-            if (open && lengths.value(chapter) > 0 && pastedEnd >= lo && pastedEnd < hi && !gapBeforeEnd)
+            // The whole range with that end, so a range across chapters keeps its start.
+            if (open && ch == r.endChapter && lengths.value(chapter) > 0 && pastedEnd >= lo && pastedEnd < hi
+                && !gapBeforeEnd)
                 hints << QStringLiteral("If this translation ends %1 at verse %2, type the reference as %3.")
                              .arg(whole)
                              .arg(pastedEnd)
-                             .arg(formatReference({VerseRange{r.book, ch, lo, ch, pastedEnd}}));
+                             .arg(formatReference(
+                                 {VerseRange{r.book, r.startChapter, r.startVerse.value_or(1), ch, pastedEnd}}));
         }
     }
     if (!lacking.isEmpty())
@@ -598,14 +616,18 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
 
     QList<Verse> outside;
     QList<int> kept;   // for each of `verses`, its index in passage.verses, or -1
+    QStringList pastTheEnd;   // shown first: the one warning that says a verse may not belong
     for (const Verse &v : std::as_const(verses)) {
-        const bool named = std::any_of(expected.begin(), expected.end(), [&](const VerseRange &r) {
-            return inRange(r, v.book, v.chapter, v.verse);
-        });
-        // Kept: translations number some chapters' ends differently (3 John 1:15 in modern
-        // translations, 14 verses in the KJV), so the count can't rule a verse out.
-        if (const int length = chapterLengths.value({v.book, v.chapter}); named && length > 0 && v.verse > length)
-            out.warnings << QStringLiteral("%1 is past the end of %2 in the bundled Bible, which counts %3 verses. "
+        const int length = chapterLengths.value({v.book, v.chapter});
+        // One past the count is kept: translations number some chapters' ends differently
+        // (3 John 1:15 in modern translations, 14 verses in the KJV). Two or more is something
+        // else, such as the next chapter or an outline item, and stays outside.
+        const bool named = (length == 0 || v.verse <= length + 1)
+                           && std::any_of(expected.begin(), expected.end(), [&](const VerseRange &r) {
+                                  return inRange(r, v.book, v.chapter, v.verse);
+                              });
+        if (named && length > 0 && v.verse > length)
+            pastTheEnd << QStringLiteral("%1 is past the end of %2 in the bundled Bible, which counts %3 verses. "
                                            "Check that this translation has it.")
                                 .arg(verseName(v.book, v.chapter, v.verse),
                                      formatReference({VerseRange{v.book, v.chapter, std::nullopt, v.chapter, std::nullopt}}))
@@ -621,6 +643,7 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         if (kept[k] >= 0)
             out.droppedInside << DroppedLine{kept[k], line};
     }
+    out.warnings = pastTheEnd + out.warnings;
     if (std::all_of(verses.begin(), verses.end(), [](const Verse &v) { return v.missing; }))
         out.mismatches << QStringLiteral("The pasted text has verse numbers but no verse text.");
     out.mismatches << twice;

@@ -390,6 +390,10 @@ private slots:
         QTest::newRow("JUB") << QStringLiteral("Jubilee Bible 2000 (JUB)");
         QTest::newRow("DRA") << QStringLiteral("Douay-Rheims 1899 American Edition (DRA)");
         QTest::newRow("(C) and a year first") << QStringLiteral("(C) 2011 Biblica, Inc.");
+        // #232 review round 3: a comma in the name, and names starting with a number.
+        QTest::newRow("AMPC") << QStringLiteral("Amplified Bible, Classic Edition (AMPC)");
+        QTest::newRow("KJ21") << QStringLiteral("21st Century King James Version (KJ21)");
+        QTest::newRow("GNV") << QStringLiteral("1599 Geneva Bible (GNV)");
     }
     void copyrightLinesStillGo()
     {
@@ -426,6 +430,7 @@ private slots:
         QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
         QCOMPARE(numbers(p), (QStringList{"PSA 117:1", "PSA 117:2"}));
         QVERIFY2(warned(p, {"Psalm 117:2", "past the end"}), qPrintable(p.warnings.join('\n')));
+        QVERIFY(p.warnings.first().contains("past the end"));   // first, where it's seen
     }
 
     // Without a Bible to count them, the end can't be checked, and the operator is told.
@@ -548,6 +553,63 @@ private slots:
         QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
         QVERIFY2(textOf(p, 13, 1).startsWith(QStringLiteral("Though I speak")), qPrintable(textOf(p, 13, 1)));
         QVERIFY(warned(p, {"reference", "1 Corinthians 13:1-2"}));
+    }
+
+    // #232 review round 3: a number one past the chapter in verse 1's text ("the 3 of them")
+    // doesn't stop the chapter number standing for verse 1; only one right after it could.
+    void aTextNumberInVerseOneDoesntMoveTheChapterNumber()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("2 And the 3 of them went up, and came to the city. 2 And it came to pass in the morning."),
+            ref("Ruth 2:1-2"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QVERIFY(textOf(p, 2, 1).startsWith(QStringLiteral("And the 3 of them")));
+    }
+
+    // #232 review round 3: a range across chapters that ends early is hinted as the whole
+    // range with its new end, not its last chapter alone.
+    void theHintForARangeAcrossChaptersKeepsItsStart()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}, {{QStringLiteral("PSA"), 118}, 3}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations.\n2 For his merciful kindness is great toward us.\n"
+                           "118 O give thanks unto the LORD; for he is good.\n2 Let Israel now say."),
+            ref("Psalm 117-118"), lengths);
+        QCOMPARE(p.mismatches.size(), 1);
+        QVERIFY2(p.mismatches[0].endsWith(QStringLiteral("type the reference as Psalms 117:1–118:2.")),
+                 qPrintable(p.mismatches[0]));
+    }
+
+    // #232 review round 3: one verse past the count is a translation's numbering; two or more
+    // is something else (the next chapter, an outline item) and stays a mismatch.
+    void onlyOneVersePastTheCountIsKept()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations.\n2 For his merciful kindness is great toward us.\n"
+                           "4 Pray for the week ahead."),
+            ref("Psalm 117"), lengths);
+        QVERIFY(!p.ok());
+        QVERIFY2(p.mismatches.join(' ').contains("117:4"), qPrintable(p.mismatches.join('\n')));
+        QVERIFY(p.warnings.isEmpty() || !p.warnings[0].contains("past the end"));
+    }
+
+    // #232 review round 3: the first marker's look-ahead is one pass, not one per number.
+    void manyRepeatedNumbersAreQuick()
+    {
+        QString text;
+        while (text.size() < 99'000)
+            text += QStringLiteral("5\n");
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer timer;
+            timer.start();
+            parsePastedPassage(text, ref("John 3:16"));
+            best = std::min(best, timer.elapsed());
+        }
+        // Linear, about 0.3 s in debug for 50,000 lines; the per-number look-ahead it replaced
+        // took 20 s. The bound leaves room for a loaded runner and asan.
+        QVERIFY2(best < 3000, qPrintable(QString::number(best)));
     }
 
     // #232 review 6: lines dropped between verses are kept with the verse they followed, so
