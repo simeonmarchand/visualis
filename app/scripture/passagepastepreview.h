@@ -64,6 +64,6 @@ private:
     QString m_biblesPath;
     QList<visualis::VerseRange> m_ranges;
     QString m_referenceError;
-    visualis::ChapterLengths m_lengths;   // the reference's whole chapters
+    visualis::ChapterLengths m_lengths;   // every chapter the reference touches
     visualis::PastedPassage m_parsed;
 };

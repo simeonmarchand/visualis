@@ -617,7 +617,7 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
 
     QList<Verse> outside;
     QList<int> kept;   // for each of `verses`, its index in passage.verses, or -1
-    QStringList pastTheEnd;   // shown first: the one warning that says a verse may not belong
+    QList<Verse> pastTheEndVerses;   // warned about first: the one warning that says a verse may not belong
     // A whole chapter the paste numbers further than the count, every verse from count+1 to
     // the last there: a translation numbering it that way (NABRE's Malachi 3:1-24, KJV
     // 3:1-18 and 4:1-6) gets through with the range typed out. A gap (an outline item "4.
@@ -650,11 +650,7 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         // more is something else, such as the next chapter or an outline item, and stays outside.
         const bool named = range != expected.end() && (length == 0 || typedEnd || v.verse <= length + 1);
         if (named && length > 0 && v.verse > length)
-            pastTheEnd << QStringLiteral("%1 is past the end of %2 in the bundled Bible, which counts %3 verses. "
-                                           "Check that this translation has it.")
-                                .arg(verseName(v.book, v.chapter, v.verse),
-                                     formatReference({VerseRange{v.book, v.chapter, std::nullopt, v.chapter, std::nullopt}}))
-                                .arg(length);
+            pastTheEndVerses << v;
         kept << (named ? int(out.passage.verses.size()) : -1);
         (named ? out.passage.verses : outside) << v;
         if (!named && length > 0 && v.verse > length + 1) {
@@ -673,6 +669,20 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         const qsizetype k = std::upper_bound(starts.begin(), starts.end(), where) - starts.begin() - 1;
         if (kept[k] >= 0)
             out.droppedInside << DroppedLine{kept[k], line};
+    }
+    // One line per run of verses, so a translation numbering a chapter further (NABRE's
+    // Malachi 3:19-24) doesn't push the other warnings out of view.
+    QStringList pastTheEnd;
+    for (const VerseRange &run : runs(pastTheEndVerses)) {
+        const int length = chapterLengths.value({run.book, run.startChapter});
+        const bool one = run.startVerse == run.endVerse;
+        pastTheEnd << QStringLiteral("%1 %2 past the end of %3 in the bundled Bible, which counts %4 verses. "
+                                     "Check that this translation has %5.")
+                          .arg(formatReference({run}), one ? QStringLiteral("is") : QStringLiteral("are"),
+                               formatReference({VerseRange{run.book, run.startChapter, std::nullopt, run.startChapter,
+                                                           std::nullopt}}))
+                          .arg(length)
+                          .arg(one ? QStringLiteral("it") : QStringLiteral("them"));
     }
     out.warnings = pastTheEnd + out.warnings;
     if (std::all_of(verses.begin(), verses.end(), [](const Verse &v) { return v.missing; }))

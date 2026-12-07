@@ -208,6 +208,16 @@ private slots:
         preview.setText(QStringLiteral("1 Blessed is the man.\n2 But his delight is in the law."));
         QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
 
+        // #232 review round 7: a typed end is counted too, so verses past the count are
+        // taken as written but still warned about, first.
+        preview.setReference(QStringLiteral("Psalm 1:1-4"));
+        preview.setText(QStringLiteral("1 Blessed is the man.\n2 But his delight is in the law.\n3 And he shall be like "
+                                       "a tree.\n4 The ungodly are not so."));
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+        QVERIFY2(preview.warnings().value(0).contains("Psalm 1:3–4 are past the end of Psalm 1"),
+                 qPrintable(preview.warnings().join('\n')));
+        preview.setReference(QStringLiteral("Psalm 1"));
+
         preview.setBiblesPath(dir.filePath("missing.sqlite"));
         QVERIFY(preview.ok());
         QVERIFY(preview.warnings().join('\n').contains("Couldn't check that the paste reaches the end of Psalm 1"));

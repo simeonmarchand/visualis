@@ -620,7 +620,7 @@ private slots:
             ref("Psalm 117:1-4"), lengths);
         QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
         QCOMPARE(numbers(p).size(), 4);
-        QVERIFY(warned(p, {"Psalm 117:4", "past the end"}));
+        QVERIFY(warned(p, {"Psalm 117:3–4 are past the end"}));   // one line for the run
     }
 
     // #232 review round 5: with two chapters numbered further, one corrected reference keeps
@@ -637,8 +637,8 @@ private slots:
                  qPrintable(p.mismatches.join('\n')));
     }
 
-    // #232 review round 6: a long numbered list past a counted chapter is checked in one pass
-    // per chapter, not once per verse.
+    // #232 review round 6: a long numbered list past a counted chapter stays quick. (Verse
+    // numbers stop at 999, so this bounds the parse rather than catching the old rescan.)
     void aLongNumberedListPastTheCountIsQuick()
     {
         const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
