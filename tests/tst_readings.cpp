@@ -405,6 +405,7 @@ private slots:
         reference->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_End);
         QTest::keyClick(window, Qt::Key_1);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-301"));   // the typing landed
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));

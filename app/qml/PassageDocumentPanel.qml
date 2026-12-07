@@ -44,7 +44,7 @@ ColumnLayout {
         if (!_referenceTyped)
             return
         if (!_unsaved) {   // typed, then put back as stored: nothing to save or report
-            _referenceTyped = false
+            showStoredReference()
             return
         }
         if (_live) {
