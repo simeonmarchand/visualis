@@ -609,6 +609,34 @@ private slots:
                  qPrintable(p.mismatches.join('\n')));
     }
 
+    // #232 review round 5: a typed end is taken as written, so following the hint works even
+    // with the chapter counted.
+    void aTypedEndPastTheCountIsTakenAsWritten()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations.\n2 For his merciful kindness is great toward us.\n"
+                           "3 Praise ye the LORD.\n4 Praise him."),
+            ref("Psalm 117:1-4"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p).size(), 4);
+        QVERIFY(warned(p, {"Psalm 117:4", "past the end"}));
+    }
+
+    // #232 review round 5: with two chapters numbered further, one corrected reference keeps
+    // every range, in order.
+    void oneHintKeepsEveryRange()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 1}, {{QStringLiteral("PSA"), 23}, 1}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD.\n2 For his merciful kindness.\n3 Praise ye the LORD.\n"
+                           "23 The LORD is my shepherd.\n2 He maketh me to lie down.\n3 He restoreth my soul."),
+            ref("Psalm 117; Psalm 23"), lengths);
+        QVERIFY(!p.ok());
+        QVERIFY2(p.mismatches.join(' ').contains("type the reference as Psalm 117:1–3; 23:1–3."),
+                 qPrintable(p.mismatches.join('\n')));
+    }
+
     // #232 review round 3: one verse past the count is a translation's numbering; two or more
     // is something else (the next chapter, an outline item) and stays a mismatch.
     void onlyOneVersePastTheCountIsKept()
@@ -620,6 +648,7 @@ private slots:
             ref("Psalm 117"), lengths);
         QVERIFY(!p.ok());
         QVERIFY2(p.mismatches.join(' ').contains("117:4"), qPrintable(p.mismatches.join('\n')));
+        QVERIFY2(!p.mismatches.join(' ').contains("type the reference"), "a gap before it: no hint");
         QVERIFY(p.warnings.isEmpty() || !p.warnings[0].contains("past the end"));
     }
 
@@ -637,8 +666,7 @@ private slots:
             best = std::min(best, timer.elapsed());
         }
         // Linear, about 0.3 s in debug for 50,000 lines; the per-number look-ahead it replaced
-        // took 20 s. The bound leaves room for a loaded runner and asan (13 s seen for the
-        // whole file with two suites and an asan build running beside it).
+        // took 20 s. The bound leaves room for a machine running other suites beside it.
         QVERIFY2(best < 8000, qPrintable(QString::number(best)));
     }
 

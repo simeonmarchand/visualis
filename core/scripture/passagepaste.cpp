@@ -1,6 +1,7 @@
 #include "passagepaste.h"
 
 #include <QHash>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -617,19 +618,25 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     QList<Verse> outside;
     QList<int> kept;   // for each of `verses`, its index in passage.verses, or -1
     QStringList pastTheEnd;   // shown first: the one warning that says a verse may not belong
-    // A range that names a whole chapter the paste numbers further than the count, with the
-    // paste's last verse there: a translation numbering it that way (NABRE's Malachi 3:1-24,
-    // KJV 3:1-18 and 4:1-6) gets through with the range typed out.
-    QHash<std::pair<QString, int>, std::pair<int, int>> numberedFurther;   // chapter -> (range, last verse)
+    // A whole chapter the paste numbers further than the count, every verse from count+1 to
+    // the last there: a translation numbering it that way (NABRE's Malachi 3:1-24, KJV
+    // 3:1-18 and 4:1-6) gets through with the range typed out. A gap (an outline item "4.
+    // Pray" after Psalm 117:2) is something else, and gets no hint.
+    QMap<int, int> furtherEnd;   // index in `expected` -> the paste's last verse in its end chapter
+    QSet<std::pair<std::pair<QString, int>, int>> pasted;
+    for (const Verse &v : std::as_const(verses))
+        pasted.insert({{v.book, v.chapter}, v.verse});
     for (const Verse &v : std::as_const(verses)) {
         const int length = chapterLengths.value({v.book, v.chapter});
-        // One past the count is kept: translations number some chapters' ends differently
-        // (3 John 1:15 in modern translations, 14 verses in the KJV). Two or more is something
-        // else, such as the next chapter or an outline item, and stays outside.
-        const bool named = (length == 0 || v.verse <= length + 1)
-                           && std::any_of(expected.begin(), expected.end(), [&](const VerseRange &r) {
-                                  return inRange(r, v.book, v.chapter, v.verse);
-                              });
+        const auto range = std::find_if(expected.begin(), expected.end(), [&](const VerseRange &r) {
+            return inRange(r, v.book, v.chapter, v.verse);
+        });
+        // A typed end ("Malachi 3:1-24") is taken as written, past the count or not.
+        const bool typedEnd = range != expected.end() && range->endVerse && v.chapter == range->endChapter;
+        // In a whole chapter, one past the count is kept: translations number some chapters'
+        // ends differently (3 John 1:15 in modern translations, 14 verses in the KJV). Two or
+        // more is something else, such as the next chapter or an outline item, and stays outside.
+        const bool named = range != expected.end() && (length == 0 || typedEnd || v.verse <= length + 1);
         if (named && length > 0 && v.verse > length)
             pastTheEnd << QStringLiteral("%1 is past the end of %2 in the bundled Bible, which counts %3 verses. "
                                            "Check that this translation has it.")
@@ -639,12 +646,13 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         kept << (named ? int(out.passage.verses.size()) : -1);
         (named ? out.passage.verses : outside) << v;
         if (!named && length > 0 && v.verse > length + 1) {
-            for (int i = 0; i < expected.size(); ++i) {
+            bool unbroken = true;
+            for (int n = length + 1; n < v.verse && unbroken; ++n)
+                unbroken = pasted.contains({{v.book, v.chapter}, n});
+            for (int i = 0; i < expected.size() && unbroken; ++i) {
                 const VerseRange &r = expected[i];
-                if (r.book == v.book && v.chapter == r.endChapter && !r.endVerse && v.chapter >= r.startChapter) {
-                    auto &further = numberedFurther[{v.book, v.chapter}];
-                    further = {i, std::max(further.second, v.verse)};
-                }
+                if (r.book == v.book && v.chapter == r.endChapter && !r.endVerse)
+                    furtherEnd[i] = std::max(furtherEnd.value(i), v.verse);
             }
         }
     }
@@ -664,14 +672,20 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     if (!outside.isEmpty()) {
         QString message = QStringLiteral("The pasted text has %1, which %2 doesn't include; it was left out.")
                               .arg(formatReference(runs(outside)), formatReference(expected));
-        for (auto it = numberedFurther.cbegin(); it != numberedFurther.cend(); ++it) {
-            const VerseRange &r = expected[it.value().first];
-            const int ch = it.key().second;
-            message += QStringLiteral(" If this translation numbers %1 to verse %2, type the reference as %3.")
-                           .arg(formatReference({VerseRange{r.book, ch, std::nullopt, ch, std::nullopt}}))
-                           .arg(it.value().second)
-                           .arg(formatReference(
-                               {VerseRange{r.book, r.startChapter, r.startVerse.value_or(1), ch, it.value().second}}));
+        // One corrected reference, every range kept and in order, so following it loses none.
+        if (!furtherEnd.isEmpty()) {
+            QList<VerseRange> corrected = expected;
+            QStringList chapters;
+            for (auto it = furtherEnd.cbegin(); it != furtherEnd.cend(); ++it) {
+                VerseRange &r = corrected[it.key()];
+                chapters << QStringLiteral("%1 to verse %2")
+                                .arg(formatReference({VerseRange{r.book, r.endChapter, std::nullopt, r.endChapter, std::nullopt}}))
+                                .arg(it.value());
+                r.startVerse = r.startVerse.value_or(1);
+                r.endVerse = it.value();
+            }
+            message += QStringLiteral(" If this translation numbers %1, type the reference as %2.")
+                           .arg(chapters.join(QStringLiteral(" and ")), formatReference(corrected));
         }
         out.mismatches << message;
     }
