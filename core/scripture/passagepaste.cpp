@@ -322,7 +322,7 @@ std::optional<Place> rangeStart(const VerseRange &r, int index, int n, bool chap
 }
 
 // Where `n` falls as the paste's first verse number: in the first range that holds it. It's
-// the chapter number in place of verse 1 unless `followsOn`, a number n+1 comes before any 2:
+// the chapter number in place of verse 1 unless `followsOn`, a strong n+1 comes before any 2:
 // "Romans 8" pasted from "8 So then… 9 But" starts at verse 8.
 std::optional<Place> firstPlace(const QList<VerseRange> &ranges, int n, bool followsOn)
 {
@@ -617,6 +617,10 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     QList<Verse> outside;
     QList<int> kept;   // for each of `verses`, its index in passage.verses, or -1
     QStringList pastTheEnd;   // shown first: the one warning that says a verse may not belong
+    // A range that names a whole chapter the paste numbers further than the count, with the
+    // paste's last verse there: a translation numbering it that way (NABRE's Malachi 3:1-24,
+    // KJV 3:1-18 and 4:1-6) gets through with the range typed out.
+    QHash<std::pair<QString, int>, std::pair<int, int>> numberedFurther;   // chapter -> (range, last verse)
     for (const Verse &v : std::as_const(verses)) {
         const int length = chapterLengths.value({v.book, v.chapter});
         // One past the count is kept: translations number some chapters' ends differently
@@ -634,6 +638,15 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
                                 .arg(length);
         kept << (named ? int(out.passage.verses.size()) : -1);
         (named ? out.passage.verses : outside) << v;
+        if (!named && length > 0 && v.verse > length + 1) {
+            for (int i = 0; i < expected.size(); ++i) {
+                const VerseRange &r = expected[i];
+                if (r.book == v.book && v.chapter == r.endChapter && !r.endVerse && v.chapter >= r.startChapter) {
+                    auto &further = numberedFurther[{v.book, v.chapter}];
+                    further = {i, std::max(further.second, v.verse)};
+                }
+            }
+        }
     }
     // Lines dropped inside the passage go with the verse they were dropped in or after.
     for (const auto &[where, line] : std::as_const(lines.dropped)) {
@@ -648,9 +661,20 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
         out.mismatches << QStringLiteral("The pasted text has verse numbers but no verse text.");
     out.mismatches << twice;
     out.mismatches << absent(expected, out.passage.verses, chapterLengths, out.warnings);
-    if (!outside.isEmpty())
-        out.mismatches << QStringLiteral("The pasted text has %1, which %2 doesn't include; it was left out.")
+    if (!outside.isEmpty()) {
+        QString message = QStringLiteral("The pasted text has %1, which %2 doesn't include; it was left out.")
                               .arg(formatReference(runs(outside)), formatReference(expected));
+        for (auto it = numberedFurther.cbegin(); it != numberedFurther.cend(); ++it) {
+            const VerseRange &r = expected[it.value().first];
+            const int ch = it.key().second;
+            message += QStringLiteral(" If this translation numbers %1 to verse %2, type the reference as %3.")
+                           .arg(formatReference({VerseRange{r.book, ch, std::nullopt, ch, std::nullopt}}))
+                           .arg(it.value().second)
+                           .arg(formatReference(
+                               {VerseRange{r.book, r.startChapter, r.startVerse.value_or(1), ch, it.value().second}}));
+        }
+        out.mismatches << message;
+    }
     return out;
 }
 

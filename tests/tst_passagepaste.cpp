@@ -424,10 +424,11 @@ private slots:
     {
         const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 1}};
         const PastedPassage p = parsePastedPassage(
-            QStringLiteral("1 O praise the LORD, all ye nations: praise him, all ye people.\n2 For his merciful kindness "
-                           "is great toward us: and the truth of the LORD endureth for ever. Praise ye the LORD."),
+            QStringLiteral("1 O praise the LORD, all ye nations[a]: praise him, all ye people.\n2 For his merciful "
+                           "kindness is great toward us: and the truth of the LORD endureth for ever. Praise ye the LORD."),
             ref("Psalm 117"), lengths);
         QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QVERIFY(warned(p, {"footnote"}));   // so there's another warning to come first
         QCOMPARE(numbers(p), (QStringList{"PSA 117:1", "PSA 117:2"}));
         QVERIFY2(warned(p, {"Psalm 117:2", "past the end"}), qPrintable(p.warnings.join('\n')));
         QVERIFY(p.warnings.first().contains("past the end"));   // first, where it's seen
@@ -580,6 +581,34 @@ private slots:
                  qPrintable(p.mismatches[0]));
     }
 
+    // #232 review round 4: the early-end hint is for a range's last chapter only; earlier
+    // chapters that end where the count says get none.
+    void noHintForAnEarlierChapterOfARange()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 3}, {{QStringLiteral("PSA"), 118}, 2}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations.\n2 For his merciful kindness is great toward us.\n"
+                           "118 O give thanks unto the LORD; for he is good.\n2 Let Israel now say."),
+            ref("Psalm 117-118"), lengths);
+        QCOMPARE(p.mismatches.size(), 1);
+        QVERIFY2(!p.mismatches[0].contains("type the reference"), qPrintable(p.mismatches[0]));
+    }
+
+    // #232 review round 4: a translation that numbers a chapter well past the count (NABRE's
+    // Malachi 3:1-24, KJV 3:1-18 and 4:1-6) is told how to get it through: type the range.
+    void aChapterNumberedFurtherSaysToTypeTheRange()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations.\n2 For his merciful kindness is great toward us.\n"
+                           "3 Praise ye the LORD.\n4 Praise him."),
+            ref("Psalm 117"), lengths);
+        QVERIFY(!p.ok());
+        QVERIFY2(p.mismatches.join(' ').contains("If this translation numbers Psalm 117 to verse 4, type the reference "
+                                                 "as Psalm 117:1–4."),
+                 qPrintable(p.mismatches.join('\n')));
+    }
+
     // #232 review round 3: one verse past the count is a translation's numbering; two or more
     // is something else (the next chapter, an outline item) and stays a mismatch.
     void onlyOneVersePastTheCountIsKept()
@@ -608,8 +637,9 @@ private slots:
             best = std::min(best, timer.elapsed());
         }
         // Linear, about 0.3 s in debug for 50,000 lines; the per-number look-ahead it replaced
-        // took 20 s. The bound leaves room for a loaded runner and asan.
-        QVERIFY2(best < 3000, qPrintable(QString::number(best)));
+        // took 20 s. The bound leaves room for a loaded runner and asan (13 s seen for the
+        // whole file with two suites and an asan build running beside it).
+        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
     }
 
     // #232 review 6: lines dropped between verses are kept with the verse they followed, so
