@@ -234,6 +234,22 @@ void SongEditor::applyLyrics(const QString &text)
     save();
 }
 
+QString SongEditor::slideKeyAt(const QString &text, int position) const
+{
+    // applyLyricsText keeps the text's group order, so the nth group in the text is the nth
+    // here once applied. Before that (mid typing pause) a group added or removed above shifts
+    // the count, so the label must match too, as applyLyricsText matches it. That can't catch a
+    // slide break typed above the cursor in the same group, or a shift between two groups with
+    // the same label: the highlight is a slide off until the pause applies the text. Display only.
+    const LyricsPosition at = lyricsPositionAt(text, position);
+    if (at.group < 0 || at.group >= m_song.groups.size())
+        return {};
+    const Group &g = m_song.groups[at.group];
+    if (g.label.compare(at.label, Qt::CaseInsensitive) != 0 || at.slide >= g.slides.size())
+        return {};
+    return slideKey(g.id, at.slide);
+}
+
 QVariantList SongEditor::groups() const
 {
     QVariantList list;
@@ -352,14 +368,30 @@ QVariantList SongEditor::sequence() const
 
 QVariantList SongEditor::previewSlides() const
 {
+    return slidesOf(m_song, m_arrangement);
+}
+
+QVariantList SongEditor::groupSlides() const
+{
+    // Played through an arrangement of its own: each group once, in order.
+    Song once = m_song;
+    Arrangement eachOnce{QUuid::createUuid(), QStringLiteral("Each group once"), {}, {}};
+    for (const Group &g : m_song.groups)
+        eachOnce.sequence << g.id;
+    once.arrangements = {eachOnce};   // in place of the song's, so the song's limits still hold
+    return slidesOf(once, eachOnce.id);
+}
+
+QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) const
+{
     // Through the song's template, as it will show (#93), keeping disabled slides visible for Edit mode (#180).
     SongLibrary *songs = library();
-    const QList<LiveSlide> slides = liveSong(m_song, m_arrangement, songs ? songs->templates() : templateSet({}),
+    const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
                                              /*includeDisabled=*/true).slides;
     QVariantList list = slideMaps(slides);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
-        const Group *g = m_song.group(s.groupId);
+        const Group *g = song.group(s.groupId);
         const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
         const QString slideBg = idText(overrideBackgroundId(shown));
         QVariantMap map = list[i].toMap();
@@ -690,26 +722,14 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
 {
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return {};
-    if (!std::isfinite(start.x()) || !std::isfinite(start.y())
-        || !std::isfinite(start.width()) || !std::isfinite(start.height())
-        || !std::isfinite(dx) || !std::isfinite(dy))
+    const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
+                                                               snapThresholdX, snapThresholdY);
+    if (!res)
         return {};
-    const double threshX = !snap ? 0.0
-        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
-    const double threshY = !snap ? 0.0
-        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
-    const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy}, threshX, threshY);
-    auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
-    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
-    const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
-    const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
-    const double w = std::clamp(round4(res.frame.width()), kMinFrameSize, maxW);
-    const double h = std::clamp(round4(res.frame.height()), kMinFrameSize, maxH);
     return {
-        {QStringLiteral("frame"), QRectF(x, y, w, h)},
-        {QStringLiteral("snapX"), res.snapX},
-        {QStringLiteral("snapY"), res.snapY},
+        {QStringLiteral("frame"), res->frame},
+        {QStringLiteral("snapX"), res->snapX},
+        {QStringLiteral("snapY"), res->snapY},
     };
 }
 

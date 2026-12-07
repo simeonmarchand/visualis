@@ -383,6 +383,55 @@ private slots:
         QCOMPARE(e.song.groups[1].slideOverrides, s.groups[1].slideOverrides);
         QCOMPARE(e.warnings.size(), 1);
     }
+
+    // #185: Reflow's preview follows the text cursor, so the cursor names a group and a slide
+    // in it, counted as applyLyricsText reads the text.
+    void aCursorPositionNamesItsGroupAndSlide_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("before");   // the cursor goes just before this, or at the end if ""
+        QTest::addColumn<int>("group");
+        QTest::addColumn<int>("slide");
+        const QString song = lyricsText(sample());   // [Intro], [Verse 1] of 2 slides, [Chorus]
+        QTest::newRow("start of the text") << song << "[Intro]" << 0 << 0;
+        QTest::newRow("a group's first slide") << song << "Amazing" << 1 << 0;
+        QTest::newRow("a group's second slide") << song << "I once" << 1 << 1;
+        QTest::newRow("mid-line in the second slide") << song << "but now I see" << 1 << 1;
+        QTest::newRow("the blank line between slides") << song << "\nI once" << 1 << 0;
+        QTest::newRow("inside a header") << song << "orus]" << 2 << 0;
+        QTest::newRow("end of the text") << song << "" << 2 << 0;
+        QTest::newRow("before any header") << "one\n\ntwo\n\n[Chorus]\nsing" << "two" << 0 << 1;
+        QTest::newRow("after a blank slide") << "[Verse 1]\n(blank)\n\nFirst" << "First" << 0 << 1;
+        QTest::newRow("a lyric that looks like a header") << "[Verse 1]\none\n\n\\[Chorus]" << "\\[Chorus]" << 0 << 1;
+        QTest::newRow("a header-only group") << "[Intro]\n\n[Verse 1]\none" << "\n[Verse 1]" << 0 << 0;
+    }
+    void aCursorPositionNamesItsGroupAndSlide()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, before);
+        QFETCH(int, group);
+        QFETCH(int, slide);
+        const qsizetype position = before.isEmpty() ? text.size() : text.indexOf(before);
+        QVERIFY(position >= 0);
+        const LyricsPosition at = lyricsPositionAt(text, int(position));
+        QCOMPARE(at.group, group);
+        QCOMPARE(at.slide, slide);
+    }
+
+    // The label, so a caller can tell the nth group in the text from the nth it has stored.
+    void aPositionNamesItsGroupsLabel()
+    {
+        const QString text = lyricsText(sample());
+        QCOMPARE(lyricsPositionAt(text, int(text.indexOf("I once"))).label, QStringLiteral("Verse 1"));
+        QCOMPARE(lyricsPositionAt("one\n\n[Chorus]\nsing", 0).label, QString());   // before any header
+    }
+
+    void noTextHasNoPosition()
+    {
+        const LyricsPosition at = lyricsPositionAt(QString(), 0);
+        QCOMPARE(at.group, -1);
+        QCOMPARE(at.slide, -1);
+    }
 };
 
 QTEST_GUILESS_MAIN(SongTextTest)

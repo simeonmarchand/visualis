@@ -417,6 +417,38 @@ private slots:
                  qPrintable(QStringLiteral("%1 %2 %3 %4").arg(f.x()).arg(f.y()).arg(f.width()).arg(f.height())));
     }
 
+    // The canvas previews a drag without editing the template, then commits the same frame once (#200).
+    void aDragPreviewSnapsToTheCentreAndChangesNothing()
+    {
+        m_editor->create("Ours");
+        const QRectF start(0.1, 0.1, 0.4, 0.3);   // centre (0.3, 0.25)
+        m_editor->dragFrame(start, kAllEdges, 0, 0);
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+
+        // 0.003 short of centre on x and y: inside a 0.005 threshold, so it lands on 0.5.
+        const QVariantMap snapped = m_editor->previewDragFrame(start, kAllEdges, 0.197, 0.247, true, 0.005, 0.005);
+        QCOMPARE(snapped["frame"].toRectF(), QRectF(0.3, 0.35, 0.4, 0.3));
+        QVERIFY(snapped["snapX"].toBool() && snapped["snapY"].toBool());
+        const QVariantMap free = m_editor->previewDragFrame(start, kAllEdges, 0.197, 0.247, false, 0.005, 0.005);
+        QVERIFY(qAbs(free["frame"].toRectF().x() - 0.297) < 1e-9);
+        QVERIFY(!free["snapX"].toBool());
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(m_editor->style()["frame"].toMap()["x"].toDouble(), 0.1);
+
+        m_editor->dragFrame(start, kAllEdges, 0.197, 0.247, true, 0.005, 0.005);
+        QCOMPARE(changed.count(), 1);
+        m_editor->flush();
+        QCOMPARE(storedStyle().frame, QRectF(0.3, 0.35, 0.4, 0.3));
+    }
+
+    // Nothing to drag on a built-in, so no preview either.
+    void aBuiltInHasNoDragPreview()
+    {
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        QVERIFY(m_editor->builtIn());
+        QVERIFY(m_editor->previewDragFrame(QRectF(0.1, 0.1, 0.4, 0.3), kAllEdges, 0.1, 0, true, 0.005, 0.005).isEmpty());
+    }
+
     // A slider or a drag changes the style many times a second; the library isn't written each time.
     void quickEditsSaveTogether()
     {
@@ -698,6 +730,176 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/template-editor.png");
         }
+    }
+
+    // Each handle resizes its edges. The frame follows the mouse without editing the template,
+    // which changes once, on release (#200).
+    void eachThemeHandleResizesItsEdges_data()
+    {
+        QTest::addColumn<QString>("handle");
+        QTest::addColumn<QRectF>("expected");
+        // From (0.3, 0.3, 0.4, 0.4), dragged 0.05 right and down.
+        QTest::newRow("nw") << "handle_nw" << QRectF(0.35, 0.35, 0.35, 0.35);
+        QTest::newRow("n") << "handle_n" << QRectF(0.3, 0.35, 0.4, 0.35);
+        QTest::newRow("ne") << "handle_ne" << QRectF(0.3, 0.35, 0.45, 0.35);
+        QTest::newRow("e") << "handle_e" << QRectF(0.3, 0.3, 0.45, 0.4);
+        QTest::newRow("se") << "handle_se" << QRectF(0.3, 0.3, 0.45, 0.45);
+        QTest::newRow("s") << "handle_s" << QRectF(0.3, 0.3, 0.4, 0.45);
+        QTest::newRow("sw") << "handle_sw" << QRectF(0.35, 0.3, 0.35, 0.45);
+        QTest::newRow("w") << "handle_w" << QRectF(0.35, 0.3, 0.35, 0.4);
+    }
+
+    void eachThemeHandleResizesItsEdges()
+    {
+        QFETCH(QString, handle);
+        QFETCH(QRectF, expected);
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->dragFrame(QRectF(0.3, 0.3, 0.4, 0.4), kAllEdges, 0, 0);
+        QVERIFY(editor->flush());
+        auto *frame = themeItem(window, "regionFrame");
+        auto *stage = themeItem(window, "templatePreview");
+        QVERIFY(frame && stage);
+        QQuickItem *grip = findItem(frame, handle);
+        QVERIFY(grip);
+        QTRY_VERIFY(grip->isVisible() && frame->width() > 0);   // laid out
+
+        const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(qRound(stage->width() * 0.05), qRound(stage->height() * 0.05));
+        const QRectF before = QRectF(frame->position(), frame->size());
+        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 5; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 5);
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QVERIFY(QRectF(frame->position(), frame->size()) != before);   // the preview
+        QCOMPARE(changed.count(), 0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(changed.count(), 1);
+
+        const QVariantMap f = editor->style()["frame"].toMap();
+        const QRectF got(f["x"].toDouble(), f["y"].toDouble(), f["w"].toDouble(), f["h"].toDouble());
+        const double px = 1.5 / stage->width();   // the mouse moves in whole pixels
+        QVERIFY2(qAbs(got.x() - expected.x()) < px && qAbs(got.y() - expected.y()) < px
+                     && qAbs(got.width() - expected.width()) < px && qAbs(got.height() - expected.height()) < px,
+                 qPrintable(QStringLiteral("%1 %2 %3 %4").arg(got.x()).arg(got.y()).arg(got.width()).arg(got.height())));
+    }
+
+    // Dragged near the middle, the frame snaps to it with the guides showing; Option drags freely.
+    void aThemeFrameDragSnapsToTheCentre()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->dragFrame(QRectF(0.1, 0.1, 0.4, 0.3), kAllEdges, 0, 0);
+        auto *frame = themeItem(window, "regionFrame");
+        auto *stage = themeItem(window, "templatePreview");
+        QVERIFY(frame && stage);
+        QQuickItem *guideX = findItem(frame, "snapGuideX");
+        QQuickItem *guideY = findItem(frame, "snapGuideY");
+        QVERIFY(guideX && guideY);
+        QTRY_VERIFY(frame->width() > 0);   // laid out
+
+        const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
+        const QPoint mid = stage->mapToScene(QPointF(stage->width() / 2, stage->height() / 2)).toPoint();
+        const QPoint near = mid + QPoint(2, -2);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + (near - from) / 2);
+        QTest::mouseMove(window, near);
+        QTRY_VERIFY(guideX->isVisible());
+        QVERIFY(guideY->isVisible());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, near);
+        QVERIFY(!guideX->isVisible());
+        QVariantMap f = editor->style()["frame"].toMap();
+        QCOMPARE(f["x"].toDouble(), 0.3);
+        QCOMPARE(f["y"].toDouble(), 0.35);
+
+        // The same drag with Option held stays off the centre.
+        editor->dragFrame(QRectF(0.1, 0.1, 0.4, 0.3), kAllEdges, 0, 0);
+        QTRY_COMPARE(frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint(), from);
+        QTest::mousePress(window, Qt::LeftButton, Qt::AltModifier, from);
+        QTest::mouseEvent(QTest::MouseMove, window, Qt::NoButton, Qt::AltModifier, from + (near - from) / 2);
+        QTest::mouseEvent(QTest::MouseMove, window, Qt::NoButton, Qt::AltModifier, near);
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QVERIFY(!guideX->isVisible());
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::AltModifier, near);
+        f = editor->style()["frame"].toMap();
+        QVERIFY(f["x"].toDouble() != 0.3);
+    }
+
+    // Escape mid-drag puts the frame back and leaves the template as it was.
+    void escapeCancelsAThemeFrameDrag()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QVERIFY(editor->flush());
+        auto *frame = themeItem(window, "regionFrame");
+        QVERIFY(frame);
+        QTRY_VERIFY(frame->width() > 0);
+        const QRectF before = QRectF(frame->position(), frame->size());
+        const QVariantMap styleBefore = editor->style();
+        auto *fieldX = themeItem(window, "frame_x");
+        QVERIFY(fieldX);
+        const double xBefore = fieldX->property("fraction").toDouble();
+
+        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(-40, 20);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(-20, 10));
+        QTest::mouseMove(window, to);
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QVERIFY(fieldX->property("fraction").toDouble() < xBefore);   // the X field follows the drag
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!frame->property("dragging").toBool());
+        QCOMPARE(QRectF(frame->position(), frame->size()), before);
+        QCOMPARE(fieldX->property("fraction").toDouble(), xBefore);
+        QTest::mouseMove(window, to + QPoint(-10, 0));   // still held: stays cancelled
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(editor->style(), styleBefore);
+        QCOMPARE(QRectF(frame->position(), frame->size()), before);
+    }
+
+    // The lyrics preview draws only the main region, so dragging another one doesn't move it.
+    void draggingAnotherLyricsRegionLeavesTheLyricsWhereTheyAre()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QVERIFY(editor->flush());
+        Template t = m_templates->templates().value(QUuid::fromString(editor->templateId()));
+        TextRegion extra = t.regions[0];
+        extra.id = QStringLiteral("extra");
+        extra.name = QStringLiteral("Extra");
+        extra.style.frame = QRectF(0.1, 0.1, 0.3, 0.2);
+        t.regions << extra;
+        QVERIFY(m_templates->save(t).ok);
+        QTRY_COMPARE(editor->regions().size(), 2);
+        editor->selectRegion("extra");
+        auto *frame = themeItem(window, "regionFrame");
+        auto *lyrics = themeItem(window, "lyricsA");
+        QVERIFY(frame && lyrics);
+        QTRY_VERIFY(frame->width() > 0 && lyrics->width() > 0);
+        const QPointF lyricsAt = lyrics->mapToScene(QPointF(0, 0));
+
+        const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(20, 10));
+        QTest::mouseMove(window, from + QPoint(40, 20));
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QCOMPARE(lyrics->mapToScene(QPointF(0, 0)), lyricsAt);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(40, 20));
     }
 
     void theSampleTextFieldKeepsItsPlaceWhateverItHolds()
@@ -1108,6 +1310,67 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(frameOf(editor, "group").x(), 0.3);
         QCOMPARE(frameOf(editor, "next"), nextBefore);
+    }
+
+    // A stage box and its text follow a drag before the template changes, once, on release (#200).
+    void aStageBoxDragPreviewsUntilRelease()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *box = nullptr;
+        QTRY_VERIFY((box = themeItem(window, "stageBox_clock")) && box->width() > 0);
+        QQuickItem *text = themeItem(window, "stageText_clock");
+        auto *canvas = themeItem(window, "templatePreview");
+        QVERIFY(text && canvas);
+        const QRectF before = frameOf(editor, "clock");
+        const qreal boxX = box->mapToScene(QPointF(0, 0)).x();
+        const qreal textX = text->mapToScene(QPointF(0, 0)).x();
+
+        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(-int(canvas->width() / 10), 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        changed.clear();   // the press selects the box
+        for (int i = 1; i <= 5; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 5);
+        QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).x() < boxX - 10);
+        QVERIFY(text->mapToScene(QPointF(0, 0)).x() < textX - 10);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(frameOf(editor, "clock"), before);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(qAbs(frameOf(editor, "clock").x() - (before.x() - 0.1)) < 0.01);
+    }
+
+    // Choosing another box mid-drag cancels the drag: nothing moves on release.
+    void choosingAnotherBoxMidDragCancelsIt()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *box = nullptr;
+        QTRY_VERIFY((box = themeItem(window, "stageBox_next")) && box->width() > 0);
+        auto *frame = themeItem(window, "regionFrame");
+        QVERIFY(frame);
+        const QRectF next = frameOf(editor, "next");
+        const QRectF current = frameOf(editor, "current");
+
+        const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, from + QPoint(20, 10));
+        QTest::mouseMove(window, from + QPoint(40, 20));
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        editor->selectRegion("current");
+        QVERIFY(!frame->property("dragging").toBool());
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(40, 20));
+        QCOMPARE(frameOf(editor, "next"), next);
+        QCOMPARE(frameOf(editor, "current"), current);
     }
 
     // #217 review: a box inside the selected one can still be picked and dragged; a press

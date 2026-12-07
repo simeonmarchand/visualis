@@ -228,7 +228,7 @@ void TemplateEditor::edited()
     setProblems({}, {});
     m_pending = true;
     if (!m_save.isActive())
-        m_save.start();   // not restarted by later edits, so a long drag still saves as it goes
+        m_save.start();   // not restarted by later edits, so a long slider drag still saves as it goes
     emit templateChanged();
 }
 
@@ -358,13 +358,32 @@ void TemplateEditor::setRegionSource(const QString &source)
     edited();
 }
 
-void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy)
+void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
+                               bool snap, double snapThresholdX, double snapThresholdY)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
-    r->style.frame = draggedFrame(start, Qt::Edges(edges), {dx, dy});
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    if (!res)
+        return;
+    r->style.frame = res->frame;
     edited();
+}
+
+QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
+                                             bool snap, double snapThresholdX, double snapThresholdY) const
+{
+    if (!m_tmpl.region(m_regionId) || builtIn())
+        return {};
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    if (!res)
+        return {};
+    return {
+        {QStringLiteral("frame"), res->frame},
+        {QStringLiteral("snapX"), res->snapX},
+        {QStringLiteral("snapY"), res->snapY},
+    };
 }
 
 bool TemplateEditor::flush()
