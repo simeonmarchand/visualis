@@ -461,6 +461,13 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
         tr("The reference wasn't changed: the library is in use by another program. Try again."));
 }
 
+void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
+{
+    setReport(tr("The reference \"%1\" wasn't saved: its reading is live. Press Return in the reading's Reference "
+                 "field to show it.")
+                  .arg(typed.trimmed()));
+}
+
 void ServiceList::reportUnsavedReference(const QString &typed)
 {
     setReport(tr("The reference \"%1\" wasn't saved: its reading was removed.").arg(typed.trimmed()));

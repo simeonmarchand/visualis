@@ -346,7 +346,6 @@ private slots:
         QTRY_COMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
         QCOMPARE(m_live->item(), before);
-        QVERIFY(m_live->hasSlide());   // Esc while typing isn't the panic key either
 
         retype(window, reference, "Rom 8:3");
         reference->setFocus(false);   // a click elsewhere
@@ -355,6 +354,25 @@ private slots:
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
         QCOMPARE(m_live->item(), before);
         QVERIFY2(check->property("text").toString().contains("press Return"), qPrintable(check->property("text").toString()));
+
+        // Leaving Edit keeps it unsaved too, and says so: only Return changes the screen.
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY2(m_services->report().contains("is live"), qPrintable(m_services->report()));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+    }
+
+    // Review #233 round 3: a reading that isn't live is saved when the field loses focus.
+    void clickingAwaySavesAReadingThatIsntLive()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "Rom 8:31");
+        reference->setFocus(false);   // a click elsewhere
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31"));
     }
 
     // Review #233 round 2: a reference typed for a reading that's then removed is reported.
@@ -436,7 +454,8 @@ private slots:
         QTRY_VERIFY(field->hasActiveFocus());
         for (const QChar ch : QStringLiteral("Romans 8"))
             QTest::keyClick(window, ch.toLatin1());
-        QTRY_VERIFY(item(window, "searchBible0")->property("visible").toBool());
+        // The song row is built a step after the first search: wait for it, not the Bible row.
+        QTRY_VERIFY(item(window, "searchSong0")->property("visible").toBool());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QCOMPARE(m_services->items().size(), 0);

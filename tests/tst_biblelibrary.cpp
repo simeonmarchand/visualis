@@ -7,6 +7,7 @@
 #include "live/recovery.h"
 #include "service/servicestore.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/itempassage.h"
 #include "scripture/bundledsource.h"
 #include "scripture/passageeditor.h"
 #include "scripture/translationstore.h"
@@ -659,6 +660,33 @@ private slots:
 
         QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
         QVERIFY(services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
+    }
+
+    // Review #233 round 3: a break past kMaxBreaks is refused and says so, not saved silently.
+    void aBreakPastTheCapIsRefusedAndSaysSo()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        // As a later build allowing more might have saved it (the library loads it as stored).
+        Service full = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        QJsonObject breaks;
+        for (int i = 0; i < itempassage::kMaxBreaks; ++i)
+            breaks.insert(QStringLiteral("PSA.119.%1").arg(i), "before");
+        full.items[0].passage = QJsonObject{{"breaks", breaks}};
+        QVERIFY(ServiceStore(*songs.library()).save(full).ok);
+
+        QVERIFY(!services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
+        QVERIFY2(services.report().contains("at most"), qPrintable(services.report()));
+        const QJsonObject stored = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
+        QVERIFY(!stored.value("breaks").toObject().contains("ACT.8.38"));
     }
 
     // Review #233: an edit applies to the reading as stored, so a change another program saved

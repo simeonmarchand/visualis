@@ -125,6 +125,9 @@ public:
     // Reports that a reference typed for a reading was lost because the reading went away
     // (another program, a re-import) before it was saved.
     Q_INVOKABLE void reportUnsavedReference(const QString &typed);
+    // Reports that a reference typed for a live reading was kept unsaved on leaving it: only
+    // Return in the Reading tab changes what the audience sees.
+    Q_INVOKABLE void reportLiveReferenceNotSaved(const QString &typed);
     // Its translations by abbreviation, in order; none: the church's default.
     Q_INVOKABLE bool setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs);
     // The Reading tab's picker (itempassage::chooseTranslation), on the reading as stored.

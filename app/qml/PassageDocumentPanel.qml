@@ -25,14 +25,26 @@ ColumnLayout {
     // change to this one.
     property string _shownItemId: ""
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
-    // On screen now: a save would change what the audience sees, so only Return or leaving the
-    // reading saves it, never a click elsewhere.
+    // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
 
-    // Saves a reference typed but not yet applied. One that can't be read, or that a busy
+    // Leaving the reading (another mode, item or reading, or quitting) saves a reference typed
+    // but not yet applied, unless the reading is live: then it stays in the field, unsaved,
+    // and ServiceList's report says so, since leaving mustn't change what the audience sees.
+    function applyPendingFields() {
+        if (!_referenceTyped)
+            return
+        if (_live) {
+            ServiceList.reportLiveReferenceNotSaved(referenceField.text)
+            return
+        }
+        commitReference()
+    }
+
+    // Saves the typed reference, live or not (Return). One that can't be read, or that a busy
     // library refused, isn't saved: ServiceList's report says so, the line under the field
     // says "Not saved", and leaving the reading tries again.
-    function applyPendingFields() {
+    function commitReference() {
         if (!_referenceTyped)
             return
         _referenceTyped = false
@@ -81,12 +93,14 @@ ColumnLayout {
         placeholderText: "e.g. Romans 8:28-39"
         selectByMouse: true
         onTextEdited: panel._referenceTyped = true
-        // Saved on Return, on leaving the field while the reading isn't live, or on leaving the
-        // reading; never at a typing pause, since a save changes a live reading on screen.
-        onAccepted: panel.applyPendingFields()
+        // Saved on Return; on leaving the field or the reading while it isn't live; never at a
+        // typing pause, since a save changes a live reading on screen.
+        onAccepted: panel.commitReference()
         onActiveFocusChanged: {
-            if (activeFocus)
+            if (activeFocus) {
+                _cancelled = false   // only an Esc on the way out cancels
                 return
+            }
             if (_cancelled)
                 panel.showStoredReference()
             else if (!panel._live)

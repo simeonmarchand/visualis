@@ -34,7 +34,8 @@ Popup {
     // unless a song has exactly that title ("Psalm 23"), so Return opens the song.
     // Sermons join as rows here once GlobalSearch has them.
     readonly property bool _songTitled: GlobalSearch.songs.length > 0
-        && GlobalSearch.songs[0].title.trim().toLowerCase() === field.text.trim().toLowerCase()
+        && _plain(GlobalSearch.songs[0].title) === _plain(field.text)
+    function _plain(s: string): string { return s.trim().replace(/\s+/g, " ").toLowerCase() }
     readonly property var groups: {
         const bible = { group: "bible", label: "Bible", list: GlobalSearch.bible }
         const songs = { group: "songs", label: "Songs", list: GlobalSearch.songs }
