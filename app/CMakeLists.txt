@@ -54,6 +54,7 @@ qt_add_qml_module(visualis_ui
         qml/MediaPane.qml
         qml/PercentField.qml
         qml/RegionStyleControls.qml
+        qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
         qml/TextStylePanel.qml
         qml/SlideGrid.qml
