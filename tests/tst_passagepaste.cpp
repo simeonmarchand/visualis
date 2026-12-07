@@ -431,7 +431,8 @@ private slots:
         QVERIFY(warned(p, {"footnote"}));   // so there's another warning to come first
         QCOMPARE(numbers(p), (QStringList{"PSA 117:1", "PSA 117:2"}));
         QVERIFY2(warned(p, {"Psalm 117:2", "past the end"}), qPrintable(p.warnings.join('\n')));
-        QVERIFY(p.warnings.first().contains("past the end"));   // first, where it's seen
+        QVERIFY(p.warnings.first().contains("Psalm 117:2 is past the end of Psalm 117"));   // first, where it's seen
+        QVERIFY(p.warnings.first().endsWith("has it."));
     }
 
     // Without a Bible to count them, the end can't be checked, and the operator is told.

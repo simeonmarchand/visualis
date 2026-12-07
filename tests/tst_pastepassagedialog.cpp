@@ -217,6 +217,7 @@ private slots:
         QVERIFY2(preview.warnings().value(0).contains("Psalm 1:3–4 are past the end of Psalm 1"),
                  qPrintable(preview.warnings().join('\n')));
         preview.setReference(QStringLiteral("Psalm 1"));
+        preview.setText(QStringLiteral("1 Blessed is the man.\n2 But his delight is in the law."));
 
         preview.setBiblesPath(dir.filePath("missing.sqlite"));
         QVERIFY(preview.ok());
