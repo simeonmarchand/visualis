@@ -43,6 +43,10 @@ ColumnLayout {
     function leaveReference() {
         if (!_referenceTyped)
             return
+        if (!_unsaved) {   // typed, then put back as stored: nothing to save or report
+            _referenceTyped = false
+            return
+        }
         if (_live) {
             ServiceList.reportLiveReferenceNotSaved(referenceField.text)
             showStoredReference()
@@ -113,8 +117,8 @@ ColumnLayout {
             }
             if (_cancelled)
                 panel.showStoredReference()
-            else if (!panel._live)
-                panel.applyPendingFields()
+            else
+                panel.applyPendingFields()   // which leaves a live reading's typing alone
             _cancelled = false
         }
         // Esc backs out of what was typed: Main's Esc shortcut leaves the field, and leaving

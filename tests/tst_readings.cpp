@@ -357,6 +357,8 @@ private slots:
 
         // Review round 5: a click on a slide in the strip isn't leaving: the typing stays.
         click(window, item(window, "previewTile0"));
+        QObject *editor = window->findChild<QObject *>("readingEditor");
+        QTRY_VERIFY(!editor->property("selectedKeys").toStringList().isEmpty());   // the click landed
         QTest::qWait(100);
         QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
         QVERIFY2(!m_services->report().contains("Rom 8:3"), qPrintable(m_services->report()));
@@ -389,6 +391,24 @@ private slots:
         retype(window, reference, "Rom 8:31");
         reference->setFocus(false);   // a click elsewhere
         QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31"));
+    }
+
+    // Review #233 round 6: typing undone back to the stored reference isn't reported on leaving.
+    void typingPutBackIsNotReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        reference->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_1);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QVERIFY2(!m_services->report().contains("wasn't saved"), qPrintable(m_services->report()));
     }
 
     // Review #233 round 2: a reference typed for a reading that's then removed is reported.
