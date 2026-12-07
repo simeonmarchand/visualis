@@ -41,9 +41,10 @@ Window {
         return entry ? entry.view : null
     }
 
-    // The song of the service item the operator last picked, until Edit next opens (#182). Edit
-    // takes the grid's song only for that pick, or when nothing is open: the highlight may be
-    // left over from before Edit… or search opened another song, or follow the live item.
+    // The song of the service item the operator last picked, until Edit or Reflow next opens
+    // (#182, #185). They take the grid's song only for that pick, or when nothing is open: the
+    // highlight may be left over from before Edit… or search opened another song, or follow the
+    // live item.
     property string pickedServiceSong: ""
     // The same for a reading (#206), which Edit and Reflow open in readingEditor.
     property string pickedServiceReading: ""
@@ -65,13 +66,13 @@ Window {
                 return
             }
         }
-        if (m === "edit" && m !== mode && editView.available) {
+        if ((m === "edit" || m === "reflow") && m !== mode && viewFor(m).available) {
             const gridSong = ServiceList.inGrid ? ServiceList.selectedSongId : ""
             const nothingOpen = !songSession.loaded && songSession.error === ""   // a failed open keeps its reason
             const picked = pickedServiceSong
             pickedServiceSong = ""
             if (gridSong !== "" && (gridSong === picked || nothingOpen)) {
-                editSong(gridSong)
+                openSongIn(gridSong, m)
                 return
             }
         }
@@ -112,12 +113,17 @@ Window {
     }
 
     function editSong(songId: string) {
+        openSongIn(songId, "edit")
+    }
+
+    // `m` is "edit" or "reflow", the modes that edit the shared song session.
+    function openSongIn(songId: string, m: string) {
         leaveReading()
         pickedServiceSong = ""
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
         SongLibrary.select(songId)   // the sidebar names the song being edited
-        enterMode("edit")
+        enterMode(m)
     }
 
     readonly property bool textLive: LiveState.hasSlide && !LiveState.textCleared
@@ -246,11 +252,15 @@ Window {
     Connections {
         target: ServiceList
         function onOperatorPicked() {
-            root.pickedServiceSong = ServiceList.selectedSongId
             root.pickedServiceReading = root.selectedReadingId()
-            // Reflow shows the sidebar: a reading picked there opens in it.
-            if (root.pickedServiceReading !== "" && root.mode === "reflow")
+            // Reflow keeps the sidebar, so an item picked there opens at once, using up the pick;
+            // a later highlight on it isn't a new one.
+            if (root.mode === "reflow" && root.pickedServiceReading !== "")
                 root.editReading(root.pickedServiceReading, root.mode)
+            else if (root.mode === "reflow" && ServiceList.selectedSongId !== "")
+                root.openSongIn(ServiceList.selectedSongId, "reflow")
+            else
+                root.pickedServiceSong = ServiceList.selectedSongId
         }
     }
     // A song picked in the sidebar is what Edit and Reflow show again.
