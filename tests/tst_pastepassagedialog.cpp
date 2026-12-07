@@ -203,7 +203,8 @@ private slots:
         preview.setBiblesPath(path);
         preview.setReference(QStringLiteral("Psalm 1"));   // two verses in the fixture
         preview.setText(QStringLiteral("1 Blessed is the man."));
-        QCOMPARE(preview.mismatches(), QStringList{"Psalm 1:2 isn't in the pasted text."});
+        QCOMPARE(preview.mismatches(), QStringList{"Psalm 1:2 isn't in the pasted text. If this translation ends Psalm 1 "
+                                                   "at verse 1, type the reference as Psalm 1:1."});
         preview.setText(QStringLiteral("1 Blessed is the man.\n2 But his delight is in the law."));
         QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
 

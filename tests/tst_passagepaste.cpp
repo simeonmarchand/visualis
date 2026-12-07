@@ -384,6 +384,12 @@ private slots:
         QTest::newRow("(c) and a year") << QStringLiteral("Text (c) 1995 a publisher");
         QTest::newRow("word") << QStringLiteral("Copyright 1982 by a publisher. Used by permission.");
         QTest::newRow("rights") << QStringLiteral("All rights reserved.");
+        // #232 review 3: names whose abbreviation looks like a cross-reference letter run.
+        QTest::newRow("MSG") << QStringLiteral("The Message (MSG)");
+        QTest::newRow("PHILLIPS") << QStringLiteral("J.B. Phillips New Testament (PHILLIPS)");
+        QTest::newRow("JUB") << QStringLiteral("Jubilee Bible 2000 (JUB)");
+        QTest::newRow("DRA") << QStringLiteral("Douay-Rheims 1899 American Edition (DRA)");
+        QTest::newRow("(C) and a year first") << QStringLiteral("(C) 2011 Biblica, Inc.");
     }
     void copyrightLinesStillGo()
     {
@@ -403,7 +409,23 @@ private slots:
             "3 He restoreth my soul.\n4 Yea, though I walk through the valley of the shadow of death.");
         const PastedPassage p = parsePastedPassage(verses1to4, ref("Psalm 23"), lengths);
         QVERIFY(!p.ok());
-        QCOMPARE(p.mismatches, QStringList{"Psalm 23:5–6 isn't in the pasted text."});
+        QCOMPARE(p.mismatches, QStringList{"Psalm 23:5–6 isn't in the pasted text. If this translation ends Psalm 23 "
+                                           "at verse 4, type the reference as Psalm 23:1–4."});
+    }
+
+    // #232 review 3, E: translations number some chapters' ends differently (3 John 1:15 in
+    // modern translations, KJV 14), so a verse past the bundled Bible's count is kept, with a
+    // warning, rather than block a correct paste.
+    void aVersePastTheCountedEndIsKeptWithAWarning()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 1}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 O praise the LORD, all ye nations: praise him, all ye people.\n2 For his merciful kindness "
+                           "is great toward us: and the truth of the LORD endureth for ever. Praise ye the LORD."),
+            ref("Psalm 117"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p), (QStringList{"PSA 117:1", "PSA 117:2"}));
+        QVERIFY2(warned(p, {"Psalm 117:2", "past the end"}), qPrintable(p.warnings.join('\n')));
     }
 
     // Without a Bible to count them, the end can't be checked, and the operator is told.
@@ -480,6 +502,52 @@ private slots:
         QCOMPARE(numbers(p), (QStringList{"PSA 23:1", "JHN 3:16"}));
         QCOMPARE(textOf(p, 3, 16), john316);
         QVERIFY(warned(p, {"3:16 Or only"}));
+    }
+
+    // #232 review 3, B: Bible Gateway's chapter number stands for verse 1 even when verse 2's
+    // number is weak, after verse 1's closing comma (KJV Philippians 2:1-3).
+    void theChapterNumberIsVerseOneBeforeAWeakTwo()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("2 If there be therefore any consolation in Christ, if any comfort of love, if any fellowship "
+                           "of the Spirit, if any bowels and mercies, 2 Fulfil ye my joy, that ye be likeminded, having "
+                           "the same love, being of one accord, of one mind. 3 Let nothing be done through strife or "
+                           "vainglory; but in lowliness of mind let each esteem other better than themselves."),
+            ref("Phil 2:1-3"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p).size(), 3);
+        QVERIFY(textOf(p, 2, 1).startsWith(QStringLiteral("If there be")));
+        QVERIFY(textOf(p, 2, 2).startsWith(QStringLiteral("Fulfil ye")));
+    }
+
+    // #232 review 3, C: a cross-reference entry for a book named with a digit is still a note.
+    void crossReferencesForNumberedBooksStayNotes()
+    {
+        const QString text = QStringLiteral(
+            "1 Corinthians 13:4-5\nKing James Version\n4 Charity suffereth long, and is kind;(A) charity envieth not; "
+            "charity vaunteth not itself, is not puffed up,\n5 Doth not behave itself unseemly, seeketh not her own, is "
+            "not easily provoked, thinketh no evil;(B)\n\nCross references\n\n1 Corinthians 13:4 : Proverbs 10:12\n"
+            "1 Corinthians 13:5 : 1 Peter 4:8\n\nKing James Version (KJV)\nPublic Domain");
+        const PastedPassage p = parsePastedPassage(text, ref("1 Cor 13:4-5"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p).size(), 2);
+        QVERIFY(textOf(p, 13, 5).endsWith(QStringLiteral("thinketh no evil;")));
+        QVERIFY(warned(p, {"Proverbs 10:12"}));
+    }
+
+    // #232 review 3, D: the reference line of a book named with a digit isn't taken as verse 1.
+    void aReferenceLineForANumberedBookIsDropped()
+    {
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("1 Corinthians 13:1-2\nKing James Version\n13 Though I speak with the tongues of men and of "
+                           "angels, and have not charity, I am become as sounding brass, or a tinkling cymbal.\n2 And "
+                           "though I have the gift of prophecy, and understand all mysteries, and all knowledge; and "
+                           "though I have all faith, so that I could remove mountains, and have not charity, I am "
+                           "nothing."),
+            ref("1 Cor 13:1-2"));
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QVERIFY2(textOf(p, 13, 1).startsWith(QStringLiteral("Though I speak")), qPrintable(textOf(p, 13, 1)));
+        QVERIFY(warned(p, {"reference", "1 Corinthians 13:1-2"}));
     }
 
     // #232 review 6: lines dropped between verses are kept with the verse they followed, so

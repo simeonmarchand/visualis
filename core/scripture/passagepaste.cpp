@@ -90,6 +90,9 @@ bool isLink(const QString &line)
 }
 
 // Copyright notices and the translation's name: "King James Version (KJV)", "Public Domain".
+// Judged on the line as pasted, marks and all: stripping "(MSG)" as a cross-reference would
+// leave "The Message" looking like scripture. The name's abbreviation has a space before it,
+// which Bible Gateway's cross-reference letters ("want.(AB)") don't.
 bool isCredit(const QString &line)
 {
     // "(c)" only with a year: "(C)" alone is Bible Gateway's third cross-reference.
@@ -97,7 +100,7 @@ bool isCredit(const QString &line)
         QStringLiteral("©|\\(c\\)\\s*\\d{4}|\\bcopyright\\b|\\bpublic domain\\b|\\ball rights reserved\\b|\\bused by permission\\b|\\btrademark"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression name(
-        QStringLiteral("^[A-Z][\\w’' -]{2,60}(?:\\([A-Z0-9]{2,8}\\)|\\b(?:Version|Bible|Translation))$"));
+        QStringLiteral("^[A-Z][\\w’' .-]{2,60}(?:\\s\\([A-Z0-9]{2,8}\\)|\\b(?:Version|Bible|Translation))$"));
     const QString s = line.trimmed();
     return notice.match(s).hasMatch() || (s.size() <= kMaxLabelLength && name.match(s).hasMatch());
 }
@@ -106,6 +109,14 @@ bool isCredit(const QString &line)
 bool isNoteEntry(const QString &line)
 {
     static const QRegularExpression entry(QStringLiteral("^\\d{1,3}:\\d{1,3}\\b"));
+    return entry.match(line.trimmed()).hasMatch();
+}
+
+// Inside a notes section, a cross-reference entry may start with its book's name, digit and
+// all: "1 Corinthians 13:4 : Proverbs 10:12".
+bool isBookNoteEntry(const QString &line)
+{
+    static const QRegularExpression entry(QStringLiteral("^(?:[1-3] )?\\p{L}[\\p{L} .]*\\s\\d{1,3}:\\d{1,3}\\b"));
     return entry.match(line.trimmed()).hasMatch();
 }
 
@@ -144,7 +155,8 @@ std::optional<QString> nonScripture(const QString &line, const QString &next, co
     if (s.isEmpty())
         return QStringLiteral("Dropped %1.").arg(quoted(line));
     const bool numbered = startsWithNumber(s);
-    if (inNotes && (isReference(s) || (numbered && !isNoteEntry(s))))
+    const bool reference = isReference(s);
+    if (inNotes && (reference || (numbered && !isNoteEntry(s) && !isBookNoteEntry(s))))
         inNotes = false;
     if (isNotesSection(s)) {
         inNotes = true;
@@ -152,9 +164,11 @@ std::optional<QString> nonScripture(const QString &line, const QString &next, co
     }
     if (isLink(s))
         return QStringLiteral("Dropped the link %1.").arg(quoted(line));
-    if (!numbered && isReference(s))
+    // A verse line never reads as a whole reference, so one starting with a digit
+    // ("1 Corinthians 13") is still a reference line.
+    if (reference)
         return QStringLiteral("Dropped the reference %1.").arg(quoted(line));
-    if (!numbered && isCredit(s))
+    if (!startsWithNumber(line) && isCredit(line))
         return QStringLiteral("Dropped the credit line %1.").arg(quoted(line));
     if (inNotes || isNoteEntry(s))
         return QStringLiteral("Dropped the note %1.").arg(quoted(line));
@@ -303,13 +317,13 @@ std::optional<Place> rangeStart(const VerseRange &r, int index, int n, bool chap
 }
 
 // Where `n` falls as the paste's first verse number: in the first range that holds it. It's
-// the chapter number in place of verse 1 unless `next`, the strong number after it, follows
-// on from it: "Romans 8" pasted from "8 So then… 9 But" starts at verse 8.
-std::optional<Place> firstPlace(const QList<VerseRange> &ranges, int n, std::optional<int> next)
+// the chapter number in place of verse 1 unless `followsOn`, a number n+1 comes before any 2:
+// "Romans 8" pasted from "8 So then… 9 But" starts at verse 8.
+std::optional<Place> firstPlace(const QList<VerseRange> &ranges, int n, bool followsOn)
 {
     for (int i = 0; i < ranges.size(); ++i) {
         const VerseRange &r = ranges[i];
-        if (auto start = rangeStart(r, i, n, !next || *next != n + 1))
+        if (auto start = rangeStart(r, i, n, !followsOn))
             return start;
         const int lo = r.startVerse.value_or(1);
         const bool bounded = r.endVerse && r.endChapter == r.startChapter;
@@ -357,11 +371,17 @@ QList<Marker> placeMarkers(const QString &body, const QList<VerseRange> &expecte
         const Candidate &c = all[i];
         std::optional<Place> at;
         if (markers.isEmpty()) {
-            std::optional<int> next;
-            for (qsizetype j = i + 1; j < all.size() && !next; ++j)
-                if (all[j].strong)
-                    next = all[j].number;
-            at = firstPlace(expected, c.number, next);
+            // Weak numbers count too: verse 2's number often follows verse 1's closing comma.
+            bool followsOn = false;
+            for (qsizetype j = i + 1; j < all.size(); ++j) {
+                if (all[j].number == 2)
+                    break;
+                if (all[j].number == c.number + 1) {
+                    followsOn = true;
+                    break;
+                }
+            }
+            at = firstPlace(expected, c.number, followsOn);
         } else {
             at = nextPlace(expected, markers.last().place, c);
         }
@@ -434,6 +454,7 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
         last[chapter] = std::max(last.value(chapter), v.verse);
     }
     QList<Verse> lacking;
+    QStringList hints;   // for a whole chapter the paste ends early: the range it does cover
     QStringList out;
     for (const VerseRange &r : expected) {
         for (int ch = r.startChapter; ch <= r.endChapter; ++ch) {
@@ -453,13 +474,27 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
                                 : QStringLiteral("%1 from verse %2 on isn't in the pasted text.").arg(whole).arg(lo));
                 continue;
             }
-            for (int v = lo; v <= hi; ++v)
-                if (!have.contains({chapter, v}))
+            const int pastedEnd = last.value(chapter);
+            bool gapBeforeEnd = false;
+            for (int v = lo; v <= hi; ++v) {
+                if (!have.contains({chapter, v})) {
                     lacking << Verse{r.book, ch, v};
+                    gapBeforeEnd = gapBeforeEnd || v < pastedEnd;
+                }
+            }
+            // Translations end some chapters sooner than the bundled Bible counts (NRSV ends
+            // 2 Corinthians 13 at 13): when only the end is lacking, a typed range skips the count.
+            if (open && lengths.value(chapter) > 0 && pastedEnd >= lo && pastedEnd < hi && !gapBeforeEnd)
+                hints << QStringLiteral("If this translation ends %1 at verse %2, type the reference as %3.")
+                             .arg(whole)
+                             .arg(pastedEnd)
+                             .arg(formatReference({VerseRange{r.book, ch, lo, ch, pastedEnd}}));
         }
     }
     if (!lacking.isEmpty())
-        out.prepend(QStringLiteral("%1 isn't in the pasted text.").arg(formatReference(runs(lacking))));
+        out.prepend((QStringList{QStringLiteral("%1 isn't in the pasted text.").arg(formatReference(runs(lacking)))}
+                     + hints)
+                        .join(QLatin1Char(' ')));
     return out;
 }
 
@@ -564,11 +599,17 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     QList<Verse> outside;
     QList<int> kept;   // for each of `verses`, its index in passage.verses, or -1
     for (const Verse &v : std::as_const(verses)) {
-        const int length = chapterLengths.value({v.book, v.chapter});
-        const bool named = (length == 0 || v.verse <= length)
-                           && std::any_of(expected.begin(), expected.end(), [&](const VerseRange &r) {
-                                  return inRange(r, v.book, v.chapter, v.verse);
-                              });
+        const bool named = std::any_of(expected.begin(), expected.end(), [&](const VerseRange &r) {
+            return inRange(r, v.book, v.chapter, v.verse);
+        });
+        // Kept: translations number some chapters' ends differently (3 John 1:15 in modern
+        // translations, 14 verses in the KJV), so the count can't rule a verse out.
+        if (const int length = chapterLengths.value({v.book, v.chapter}); named && length > 0 && v.verse > length)
+            out.warnings << QStringLiteral("%1 is past the end of %2 in the bundled Bible, which counts %3 verses. "
+                                           "Check that this translation has it.")
+                                .arg(verseName(v.book, v.chapter, v.verse),
+                                     formatReference({VerseRange{v.book, v.chapter, std::nullopt, v.chapter, std::nullopt}}))
+                                .arg(length);
         kept << (named ? int(out.passage.verses.size()) : -1);
         (named ? out.passage.verses : outside) << v;
     }

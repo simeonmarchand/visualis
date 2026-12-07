@@ -40,8 +40,8 @@ struct PastedPassage {
 //  - A number is a verse number only where the reference expects one: the next verse (or up
 //    to three on, at the start of a line or after a sentence's end), the next range's first
 //    verse, or verse 1 of the next chapter. Bible Gateway's chapter number in place of
-//    verse 1 counts as verse 1 when the next number is 2. Any other number is text, and so
-//    is an ordinal ("2nd").
+//    verse 1 counts as verse 1 unless a number one greater comes before any 2. Any other
+//    number is text, and so is an ordinal ("2nd").
 //  - "16 ", "16For", "[16] ", "28. " and superscript digits ("²⁸") all mark verses. A
 //    superscript digit touching a word ("flesh¹") is a footnote mark.
 //  - Dropped, each with a warning: text before the first verse (titles, psalm titles),
@@ -54,8 +54,10 @@ struct PastedPassage {
 //    poetry break (<br> in markup). A verse with no text left is missing.
 //  - Mismatches, never guessed at: verses outside the reference (left out), verses the
 //    reference names but the paste lacks (to the end of a whole chapter, with
-//    `chapterLengths`), a verse number that comes twice, and a paste cut short inside the
-//    passage. A one-verse reference takes text with no verse number as that verse.
+//    `chapterLengths`, suggesting a typed range when the paste ends early), a verse number
+//    that comes twice, and a paste cut short inside the passage. A verse past the counted end
+//    of a whole chapter is kept with a warning. A one-verse reference takes text with no
+//    verse number as that verse.
 PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &expected,
                                  const ChapterLengths &chapterLengths = {});
 
