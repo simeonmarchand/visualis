@@ -518,7 +518,10 @@ private slots:
         m_search->setQuery(QStringLiteral("so loved"));
         QTRY_COMPARE(m_search->verses().size(), 1);
         QCOMPARE(m_search->totals().value("verses").toInt(), 1);   // not WEB's John 3:16 as well
+        // The same count and reference: only the change in the verse itself tells the panel.
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
         QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));
+        QTRY_VERIFY(changed.count() > 0);
         QTRY_COMPARE(m_search->verses().value(0).toMap().value("snippet").toString(), kWebJohn);
         QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), QStringLiteral("WEB"));
     }

@@ -123,10 +123,11 @@ private:
     QVariantList m_mediaResults;
     QVariantList m_bibleResults;
     QVariantList m_verseResults;
-    // Opened on the first verse search. On the GUI thread: a find takes at most ~50 ms
-    // (docs/benchmarks/2026-12-08-bible-full-text.md), inside the debounce.
+    // Opened on the first verse search. A find runs on the GUI thread after the 120 ms pause and
+    // holds it for up to ~50 ms for a common word (debug, M1; docs/benchmarks/2026-12-08-bible-full-text.md).
     std::unique_ptr<visualis::BundledSource> m_verseSource;
     QString m_verseSourcePath;
+    QStringList m_versesFor;   // the query, translation and Bibles the verse results are for
     QVariantMap m_totals;
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };

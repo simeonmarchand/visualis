@@ -240,6 +240,11 @@ Popup {
 
                 onClicked: panel.openResult(row.modelData)
 
+                // The whole verse: the snippet shows one line of it.
+                ToolTip.visible: hovered && row.modelData.group === "verses"
+                ToolTip.text: row.modelData.group === "verses" ? row.modelData.data.snippet : ""
+                ToolTip.delay: 600
+
                 background: Rectangle {
                     radius: Theme.radiusSm
                     color: row.index === panel.current ? Theme.accentMuted

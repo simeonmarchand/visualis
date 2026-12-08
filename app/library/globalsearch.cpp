@@ -74,6 +74,7 @@ void GlobalSearch::clearResults()
     clearLibraryResults();
     m_bibleResults.clear();
     m_verseResults.clear();
+    m_versesFor = {};
     m_totals.clear();
     emit resultsChanged();
 }
@@ -122,11 +123,12 @@ void GlobalSearch::run()
             clearLibraryResults();
     }
     // 3. Tell the panel what changed. The same results again (a media change that matches
-    //    nothing, say) aren't news; nor are totals alone while the cache builds, since the run
-    //    after it brings them all.
+    //    nothing, say) aren't news; nor are the library totals alone while the cache builds,
+    //    since the run after it brings them all. The verse total doesn't wait on the cache.
     const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults
                               || verses != m_verseResults;
-    if (listsChanged || (!m_songCacheStale && totals != m_totals))
+    const bool versesTotalChanged = totals.value("verses").toInt() != m_totals.value("verses").toInt();
+    if (listsChanged || versesTotalChanged || (!m_songCacheStale && totals != m_totals))
         emit resultsChanged();
 }
 
@@ -252,6 +254,13 @@ void GlobalSearch::findBible()
 
 void GlobalSearch::findVerses()
 {
+    // A song or media change runs the search again, but can't change the verses: skip the find,
+    // which holds the GUI thread.
+    const QStringList searchedFor = m_bibles ? QStringList{m_query, m_bibles->defaultTranslation(), m_bibles->biblesPath()}
+                                             : QStringList{m_query};
+    if (searchedFor == m_versesFor)
+        return;
+    m_versesFor = searchedFor;
     m_verseResults.clear();
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
