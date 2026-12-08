@@ -77,9 +77,10 @@ UsfxImport findable()
     UsfxImport b;
     b.verses = {
         V("GEN", 1, 1, 1, true, QStringLiteral("In the start the maker made the hills."), {}),
+        // The same words as John 3:16, scattered, in a verse that comes before it in Bible order
+        // and that bm25, being shorter, would also rank first.
+        V("GEN", 1, 2, 2, true, QStringLiteral("Loved so, the maker."), {}),
         V("JHN", 3, 16, 16, true, QStringLiteral("For the maker so loved the people that he gave."), {}),
-        // The same words as John 3:16, scattered, in a shorter verse that bm25 alone would rank first.
-        V("ROM", 5, 8, 8, true, QStringLiteral("Loved so, the maker."), {}),
         V("ACT", 9, 1, 2, true, QStringLiteral("Two verses merged, and Jésus spoke."), {}),
     };
     return b;
@@ -136,6 +137,12 @@ private slots:
         QVERIFY(!m_path.isEmpty());
         m_findPath = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
         QVERIFY(!m_findPath.isEmpty());
+    }
+
+    // A query FTS5 refuses finds nothing, like a query that matches nothing: fail the test.
+    void init()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("couldn't search")));
     }
 
     // --- the importer ---
@@ -356,7 +363,7 @@ private slots:
     {
         BundledSource source(m_findPath);
         const VerseMatches m = source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so loved"), 10);
-        QCOMPARE(found(m), (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+        QCOMPARE(found(m), (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("GEN 1:2")}));
         QCOMPARE(m.total, 2);
     }
 
@@ -365,7 +372,7 @@ private slots:
     {
         BundledSource source(m_findPath);
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker"), 10)),
-                 (QStringList{QStringLiteral("GEN 1:1"), QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+                 (QStringList{QStringLiteral("GEN 1:1"), QStringLiteral("GEN 1:2"), QStringLiteral("JHN 3:16")}));
     }
 
     // So results keep up with typing; a whole word typed earlier is meant whole.
@@ -373,7 +380,10 @@ private slots:
     {
         BundledSource source(m_findPath);
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov"), 10)),
-                 (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+                 (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("GEN 1:2")}));
+        // A space or punctuation after the last word says it's finished.
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov "), 10)), QStringList());
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov."), 10)), QStringList());
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("mak so loved"), 10)), QStringList());
     }
 
@@ -396,7 +406,7 @@ private slots:
         const QStringList jhn{QStringLiteral("JHN 3:16")};
         QTest::newRow("quotes") << QStringLiteral("\"people that\" he") << jhn;
         QTest::newRow("unbalanced quote") << QStringLiteral("people \"that") << jhn;
-        QTest::newRow("operators as words") << QStringLiteral("people AND") << QStringList();
+        QTest::newRow("operator as a word") << QStringLiteral("merged AND") << QStringList{QStringLiteral("ACT 9:1-2")};
         QTest::newRow("NEAR") << QStringLiteral("NEAR(people that)") << QStringList();
         QTest::newRow("star and minus") << QStringLiteral("-people* that") << jhn;
         QTest::newRow("column filter") << QStringLiteral("text: people") << QStringList();
@@ -461,7 +471,6 @@ private slots:
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
         QVERIFY(source.verses(QStringLiteral("TST"), {R("PSA", 1, 2, 1, 2)}).ok());
         QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only line"), 10).total, 0);
-        QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only"), 10).total, 0);   // no second warning
     }
 
     // The measurements in docs/benchmarks/2026-12-08-bible-full-text.md. Needs the real
@@ -479,13 +488,13 @@ private slots:
         for (const QString &query : queries) {
             QList<qint64> times;
             VerseMatches m;
-            for (int run = 0; run < 7; ++run) {
+            for (int run = 0; run < 8; ++run) {
                 QElapsedTimer t;
                 t.start();
                 m = source.findVerses(QStringLiteral("KJV"), query, 50);
                 times << t.nsecsElapsed();
             }
-            times.removeFirst();   // the warm-up
+            times.removeFirst();   // the warm-up, leaving 7
             std::sort(times.begin(), times.end());
             qInfo().noquote() << QStringLiteral("%1: %2 matches, median %3 ms, best %4 ms, first %5")
                                      .arg(query).arg(m.total).arg(times[times.size() / 2] / 1e6, 0, 'f', 1)

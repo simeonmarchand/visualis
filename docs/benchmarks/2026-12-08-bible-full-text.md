@@ -1,6 +1,6 @@
 # Full-text find in the bundled Bibles
 
-Date: 2026-12-08. Issue #238. `BiblesTest::timesFindingInTheBundledBibles` in `tests/tst_bibles.cpp` took these measurements. It runs only when `VISUALIS_BIBLES_DB` names a built `bibles.sqlite`. The test runs each query 7 times and drops the first as a warm-up. The table gives the median of the other 6. Each search is in KJV and returns at most 50 results, the same as global search asks for.
+Date: 2026-12-08. Issue #238. `BiblesTest::timesFindingInTheBundledBibles` in `tests/tst_bibles.cpp` took these measurements. It runs only when `VISUALIS_BIBLES_DB` names a built `bibles.sqlite`. The test runs each query 8 times and drops the first as a warm-up. The table gives the median of the other 7. Each search is in KJV and returns at most 50 results, the same as global search asks for.
 
 ## Setup
 
@@ -21,10 +21,10 @@ The index adds 29.9 MB, and about half of that is a second copy of the verse tex
 
 | Query | Matches in KJV | Median | Best |
 |---|---|---|---|
-| `the` | 27,435 | 47.3 ms | 47.1 ms |
-| `l` (a word being typed) | 14,558 | 22.3 ms | 22.2 ms |
-| `and the lord said unto moses` | 117 | 2.7 ms | 2.7 ms |
-| `for god so lov` | 2 | 1.1 ms | 1.1 ms |
+| `the` | 27,435 | 47.6 ms | 47.4 ms |
+| `l` (a word being typed) | 14,558 | 22.3 ms | 22.3 ms |
+| `and the lord said unto moses` | 117 | 2.9 ms | 2.7 ms |
+| `for god so lov` | 2 | 1.2 ms | 1.1 ms |
 | `for god so loved` | 1 | 1.0 ms | 1.0 ms |
 | `mephibosheth` | 13 | 0.2 ms | 0.2 ms |
 
@@ -37,3 +37,4 @@ The first version filtered by translation with an unindexed `translation_id` col
 - A filter on an unindexed column makes FTS5 read the stored row of every match. Counting `the` in KJV took 186 ms with that filter and 15 ms with a rowid range. Each translation's rows now have their own block of rowids (`translationRows` in `core/scripture/bundledsource.cpp`).
 - bm25 scores every match before the limit applies, which cost 86 ms for `the`. Results now list phrase matches first, then verses with the same words anywhere, each group in Bible order. That order needs no score. When the operator half remembers a verse, Bible order is also easier to scan than relevance.
 - The count stays a separate query. Folding it into the results query as `count(*) OVER ()` took `the` from 47 to 84 ms and `l` from 22 to 50 ms. The window function reads the stored row of every match before the limit applies.
+- A one-word query makes the phrase pass repeat the every-word pass, so `the` and `l` pay for it twice. Skipping it for one word would save some of the 47 ms. That's left out until #239 shows typing needs it.

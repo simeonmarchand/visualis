@@ -359,7 +359,9 @@ VerseMatches BundledSource::findVerses(const QString &translation, const QString
         terms << QLatin1Char('"') + word + QLatin1Char('"');
     if (terms.isEmpty())
         return matches;
-    terms.last() += QLatin1Char('*');   // the word being typed
+    // The word being typed; a space or punctuation after it says it's finished.
+    if (const QChar last = text.back(); last.isLetterOrNumber() || last.isMark())
+        terms.last() += QLatin1Char('*');
     const std::optional<qint64> id = translationId(translation);
     if (!id)
         return matches;
