@@ -55,9 +55,9 @@ public:
 
     // Verses of `translation` with every word of `text` in them, ignoring case and accents. The
     // last word matches as the start of one ("lov" finds "loved") unless a space or punctuation
-    // follows it. Those with the words as a phrase
-    // come first, then the rest, each in Bible order; at most `limit`. Psalm titles aren't
-    // searched. Empty when nothing matches, `limit` is under 1, or the database has no index.
+    // follows it. Those with the words as a phrase come first, then the rest, each in Bible
+    // order; at most `limit`. Psalm titles aren't searched. Empty when nothing matches, `limit`
+    // is under 1, or the database has no index.
     VerseMatches findVerses(const QString &translation, const QString &text, int limit) const;
 
 private:

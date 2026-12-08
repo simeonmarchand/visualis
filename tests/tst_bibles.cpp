@@ -382,6 +382,8 @@ private slots:
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov"), 10)),
                  (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("GEN 1:2")}));
         // A space or punctuation after the last word says it's finished.
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so loved "), 10)),
+                 (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("GEN 1:2")}));
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov "), 10)), QStringList());
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov."), 10)), QStringList());
         QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("mak so loved"), 10)), QStringList());
@@ -468,6 +470,7 @@ private slots:
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the bundled Bibles")));
         BundledSource source(path);
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("can't search")));   // once, when it opened
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
         QVERIFY(source.verses(QStringLiteral("TST"), {R("PSA", 1, 2, 1, 2)}).ok());
         QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only line"), 10).total, 0);
