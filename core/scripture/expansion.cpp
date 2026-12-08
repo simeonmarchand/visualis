@@ -306,6 +306,7 @@ namespace {
 struct Column {
     ScriptureTranslation translation;
     RangedVerses verses;
+    qsizetype picked = 0;   // the entry of `shown` it shows for
 };
 
 // Each translation shown: the first of its choices that has every range (one already shown
@@ -318,7 +319,8 @@ QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, con
 {
     const QString reference = formatReference(ranges);
     QList<Column> columns;
-    for (const QList<ScriptureTranslation> &choices : shown) {
+    for (qsizetype picked = 0; picked < shown.size(); ++picked) {
+        const QList<ScriptureTranslation> &choices = shown[picked];
         std::optional<Column> found;
         QStringList problems;
         for (const ScriptureTranslation &t : choices) {
@@ -327,7 +329,7 @@ QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, con
                 problems << QStringLiteral("%1 is already shown").arg(t.abbrev);
                 continue;
             }
-            Column c{t, {t.abbrev, {}}};
+            Column c{t, {t.abbrev, {}}, picked};
             QString error;
             for (const VerseRange &range : ranges) {
                 PassageResult r = lookUp(t.abbrev, range);
@@ -601,8 +603,9 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     else
         inColumns(b, columns, passages);
     out.song = b.song;
+    out.translations = QStringList(shown.size());
     for (const Column &c : columns)
-        out.translations << c.translation.abbrev;
+        out.translations[c.picked] = c.translation.abbrev;
     out.verses = b.verses;
     return out;
 }

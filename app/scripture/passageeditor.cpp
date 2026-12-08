@@ -167,11 +167,6 @@ QVariantList PassageEditor::translations() const
     const QStringList chosen = own.isEmpty()
         ? QStringList{m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation)}
         : own;
-    QStringList standIns;   // shown in place of a chosen one that can't be
-    for (const QString &abbrev : shownIn) {
-        if (!chosen.contains(abbrev, Qt::CaseInsensitive))
-            standIns << abbrev;
-    }
     QStringList listed;
     const QVariantList church = m_bibles ? m_bibles->translations() : QVariantList();
     for (const QVariant &v : church) {
@@ -182,6 +177,11 @@ QVariantList PassageEditor::translations() const
             continue;   // one the church can't show is listed only while the reading picks it
         listed << abbrev;
         const bool shown = shownIn.contains(abbrev, Qt::CaseInsensitive);
+        // What shows for it, when it's picked: shownIn is in the same order as `chosen`.
+        const auto picked = std::find_if(chosen.cbegin(), chosen.cend(), [&](const QString &c) {
+            return c.compare(abbrev, Qt::CaseInsensitive) == 0;
+        });
+        const QString showingFor = picked != chosen.cend() ? shownIn.value(picked - chosen.cbegin()) : QString();
         // Where each translation's text comes from (spec section 6): bundled now; pasted text
         // (#207) and API caches (#208) as they land.
         QString status;
@@ -193,8 +193,8 @@ QVariantList PassageEditor::translations() const
             status = itempassage::pastedText(passage, abbrev).isEmpty() ? tr("Needs pasted text") : tr("Pasted");
         else
             status = tr("Needs fetching");
-        if (isChosen && !shown && !standIns.isEmpty())
-            status = tr("Showing the fallback, %1").arg(standIns.first());
+        if (!shown && !showingFor.isEmpty())
+            status = tr("Showing the fallback, %1").arg(showingFor);
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
                            {"status", status}};
     }

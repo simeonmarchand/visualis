@@ -724,6 +724,22 @@ private slots:
         QCOMPARE(slides, (QList<int>{0, 2, 2}));   // the KJV turns
     }
 
+    // Review #231 round 6: what shows for each translation picked, so the Reading tab names a
+    // fallback only where one stands in. ESV can't show, so BSB stands in for it; WEB is
+    // past side by side's two columns, so nothing shows for it.
+    void whatShowsForEachTranslationPicked()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = john3();
+        source.bibles["BSB"] = john3();
+        source.bibles["WEB"] = john3();
+        const ScriptureExpansion e =
+            expandScripture(item("John 3:16"), source, {only("KJV"), {{"ESV", "ESV"}, {"BSB", "BSB"}}, only("WEB")},
+                            PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), oneLine);
+        QVERIFY(e.song);
+        QCOMPARE(e.translations, (QStringList{"KJV", "BSB", QString()}));
+    }
+
 private:
     // A passage as StyledText with each verse's number before it: {{16, "For God"}, {17, ""}}.
     static QString numbered(const QList<std::pair<int, QString>> &verses)

@@ -81,7 +81,9 @@ struct ReadingVerse {
 struct ScriptureExpansion {
     std::optional<Song> song;   // none when the passage can't be shown
     QStringList warnings;       // for the operator: a reference that can't be read, a fallback
-    QStringList translations;   // the ones it shows, a column (or turn) each; empty with no song
+    // For each translation the reading picks, in order, the one showing for it (itself or its
+    // fallback); empty for one that doesn't show. Empty with no song.
+    QStringList translations;
     QList<ReadingVerse> verses; // the first translation's, in reading order, slide by slide
 };
 
