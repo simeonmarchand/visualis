@@ -5,23 +5,63 @@ on:
   push:
     branches: [main]
 
-# A newer push to the same branch cancels the older run, to save CI minutes
-# (private repos count them 10x).
+# A newer push to the same branch cancels the older run: the macOS job has one runner,
+# and the hosted jobs use CI minutes.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+  # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
+  # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
+  # the runner is busy with another job (it runs one at a time, including pushes to main). A job
+  # that waits over 24 hours fails with no code cause: re-run it once the Mac is back.
+  # Any pushed branch can run here: a pull request, or a branch whose own copy of this file
+  # adds a trigger. That includes agent-written code nobody has reviewed yet, and it runs
+  # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
+  # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
+  #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
+  #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
+  #   ./svc.sh install && ./svc.sh start      # restart: ./svc.sh stop && ./svc.sh start
+  # config.sh saves the shell's PATH in .path, and jobs find python3, cmake and ffmpeg through it.
+  # After a toolchain change, run ./env.sh and restart the runner.
+  # Checkout's default clean (git clean -ffdx) wipes build/ci, so every build starts clean.
+  # Qt itself is installed beside the checkout (_work/visualis/Qt) and stays between runs;
+  # the cache is still downloaded and restored over it each run. Modules any branch installed
+  # stay too, so a module missing from `modules:` can still pass here: delete _work/visualis/Qt
+  # to test from a clean Qt.
   macos:
     name: Build and test (macOS)
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
+      # A busy CPU doesn't stop idle sleep, and a Mac that sleeps mid-job fails the check.
+      # caffeinate waits on the step's parent, the job's Runner.Worker, so it ends with the job:
+      # the runner's orphan-process cleanup didn't stop a backgrounded caffeinate here.
+      # It can't keep a closed laptop on battery awake.
+      - name: Keep the Mac awake
+        run: |
+          ps -o comm= -p "$PPID"
+          nohup caffeinate -i -w "$PPID" >/dev/null 2>&1 &
+
+      # A throwaway venv keeps aqtinstall's pip installs out of the Mac's own Python.
+      - name: Python venv for aqtinstall
+        run: |
+          python3 --version   # the runner's PATH; aqtinstall prefers 3.14+ (aqtinstall#1042)
+          python3 -m venv "$RUNNER_TEMP/aqt-venv"
+          echo "$RUNNER_TEMP/aqt-venv/bin" >> "$GITHUB_PATH"
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
+          # setup-python's macOS installer writes to /Users/runner/hostedtoolcache, which
+          # exists only on GitHub-hosted Macs; aqtinstall uses the venv above instead.
+          setup-python: false
           version: "6.12.0"   # matches Homebrew's Qt on the development Mac
           host: mac
           target: desktop
@@ -30,7 +70,7 @@ jobs:
           cache: true
 
       - name: Install Ninja
-        run: brew install ninja
+        run: command -v ninja || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
 
       # The bundled Bibles (spec 1.1). The cache spares eBible.org a download on every run; the
       # script checks the pinned SHA-256s either way.
