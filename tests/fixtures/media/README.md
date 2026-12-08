@@ -2,7 +2,8 @@
 
 Synthetic clips for the media library tests (#97). They are made with ffmpeg's `testsrc`
 pattern, so there is no church or copyrighted content in them. Each is a few KB. They're
-committed so the tests don't need ffmpeg, which GitHub's Linux and Windows runners don't have. `.gitignore` keeps all other video out of the repo.
+committed so the tests run on any machine, even one without ffmpeg. `.gitignore` keeps all
+other video out of the repo.
 
 To regenerate them, run this from this folder:
 

@@ -39,8 +39,8 @@ jobs:
       - uses: actions/checkout@v7
 
       # A busy CPU doesn't stop idle sleep, and a Mac that sleeps mid-job fails the check.
-      # caffeinate waits on the step's parent, the job's Runner.Worker, so it ends with the job: the
-      # runner doesn't kill background processes a step leaves behind.
+      # caffeinate waits on the step's parent, the job's Runner.Worker, so it ends with the job:
+      # the runner's orphan-process cleanup didn't stop a backgrounded caffeinate here.
       # It can't keep a closed laptop on battery awake.
       - name: Keep the Mac awake
         run: |

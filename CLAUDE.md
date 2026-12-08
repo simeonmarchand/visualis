@@ -24,7 +24,7 @@ ctest --preset debug          # runs offscreen; no display needed
 cmake --build --preset debug --target all_qmllint   # CI fails on QML lint warnings
 ```
 
-Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug -j8 --repeat until-fail:3`: GitHub's runners are slower than a dev Mac, and the self-hosted Mac may be busy with local builds, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
+Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug -j8 --repeat until-fail:3`: the CI Mac may be loaded with local builds and agents' test runs, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
 
 ## Workflow
 
