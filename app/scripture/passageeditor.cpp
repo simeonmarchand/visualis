@@ -2,7 +2,9 @@
 
 #include "library/songlibrary.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
+#include "scripture/reference.h"
 #include "scripture/translationstore.h"
 
 #include <QQmlEngine>
@@ -186,6 +188,8 @@ QVariantList PassageEditor::translations() const
         // API caches (#208) as they land.
         const bool pastable = t.value("source").toString() == QLatin1String("Pasted");
         const bool pasted = pastable && !itempassage::pastedText(passage, abbrev).isEmpty();
+        // Pasted for other verses than the reading names now (#210): kept, never shown.
+        const bool pastedForOther = pasted && !itempassage::pastedFits(passage, abbrev, readingReference(m_reading->item));
         QString status;
         if (!t.value("ready").toBool())
             status = t.value("status").toString();
@@ -197,15 +201,25 @@ QVariantList PassageEditor::translations() const
             status = tr("Needs fetching");
         if (!shown && !showingFor.isEmpty())
             status = tr("Showing the fallback, %1").arg(showingFor);
+        // Why the fallback shows: the reference names other verses than the paste (#210).
+        if (pastedForOther) {
+            status = tr("Pasted for %1, not %2")
+                         .arg(shownReference(itempassage::pastedFor(passage, abbrev)),
+                              shownReference(readingReference(m_reading->item)));
+            if (!shown && !showingFor.isEmpty())
+                status += tr("; showing %1").arg(showingFor);
+        }
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
-                           {"pastable", pastable}, {"pasted", pasted}, {"status", status}};
+                           {"pastable", pastable}, {"pasted", pasted}, {"pastedForOther", pastedForOther},
+                           {"status", status}};
     }
     // Picked once but no longer in the church's list (renamed, removed): still shown, so it
     // can be taken out.
     for (const QString &abbrev : own) {
         if (!listed.contains(abbrev, Qt::CaseInsensitive))
             out << QVariantMap{{"abbrev", abbrev}, {"name", abbrev}, {"chosen", true}, {"shown", false},
-                               {"pastable", false}, {"pasted", false}, {"status", tr("Not in this library")}};
+                               {"pastable", false}, {"pasted", false}, {"pastedForOther", false},
+                               {"status", tr("Not in this library")}};
     }
     return out;
 }
@@ -274,7 +288,10 @@ bool PassageEditor::setPastedText(const QString &abbrev, const QString &text)
 
 QString PassageEditor::pastedText(const QString &abbrev) const
 {
-    return m_reading ? itempassage::pastedText(m_reading->item.passage, abbrev) : QString();
+    // Text for other verses isn't offered to edit: saved again, it would show as these (#210).
+    if (!m_reading || !itempassage::pastedFits(m_reading->item.passage, abbrev, readingReference(m_reading->item)))
+        return {};
+    return itempassage::pastedText(m_reading->item.passage, abbrev);
 }
 
 QString PassageEditor::activeSlideKey() const

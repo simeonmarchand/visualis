@@ -1,6 +1,9 @@
 #include "library/library.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
+#include "scripture/expansion.h"
+#include "scripture/itempassage.h"
+#include "scripture/reference.h"
 #include "service/servicestore.h"
 
 #include "reimportplans.h"
@@ -42,6 +45,7 @@ struct Run {
     int reorders = 0;         // the operator's moves of Planning Center items, and copies made
     QSet<QUuid> movedItems;   // which items the operator moved
     bool legacy = false;      // imported before snapshots had `order`
+    QHash<QString, QString> pastedFor;   // each text pasted, and the reference it was pasted for
     QStringList log;          // what was done, for the failure message
 };
 
@@ -96,7 +100,7 @@ Run generate(quint32 seed)
             break;
         const qsizetype at = pick(items.size());
         ServiceItem &it = items[at];
-        switch (rng.bounded(13)) {
+        switch (rng.bounded(14)) {
         case 0:
             it.overrides["slides"] = QJsonArray{"split-" + next()};
             run.log << "split " + it.title;
@@ -127,10 +131,14 @@ Run generate(quint32 seed)
             it.customSequence = {"Bridge " + next(), "Chorus"};
             run.log << "sequence " + it.title;
             break;
-        case 6:
-            it.body = "John 1:" + next();
+        case 6: {
+            const QString typed = "John 1:" + next();
+            if (it.kind == Kind::Scripture)   // as ServiceList::setReadingReference does
+                itempassage::referenceChanged(it.passage, it.body, typed);
+            it.body = typed;
             run.log << "reference " + it.title;
             break;
+        }
         case 7:
             it.servicePosition = it.servicePosition == "pre" ? "post" : "pre";
             run.log << "position " + it.title;
@@ -166,6 +174,53 @@ Run generate(quint32 seed)
             run.log << "copy " + copy.title;
             break;
         }
+        case 12:
+            // A reading set up in the Reading tab and Reflow mode (#206, #207, #209).
+            switch (rng.bounded(5)) {
+            case 0:
+                itempassage::setTranslations(it.passage, {"KJV", "NLT"});
+                itempassage::setLayout(it.passage, PassageLayout::SideBySide);
+                run.log << "translations " + it.title;
+                break;
+            case 1: {
+                // Only readings take pasted text (ServiceList::setReadingPastedText).
+                if (it.kind != Kind::Scripture)
+                    break;
+                const QString text = "pasted " + next();
+                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", text, it.body);
+                run.pastedFor[text] = it.body;
+                run.log << "paste " + it.title;
+                break;
+            }
+            case 2: {
+                // Pasted before #210 recorded what for.
+                if (it.kind != Kind::Scripture)
+                    break;
+                const QString text = "pasted " + next();
+                QJsonObject pasted = it.passage.value("pasted").toObject();
+                pasted["NLT"] = QJsonObject{{"text", text}};
+                it.passage["pasted"] = pasted;
+                run.pastedFor[text] = it.body;
+                run.log << "older paste " + it.title;
+                break;
+            }
+            case 3:
+                itempassage::setBreak(it.passage, "JHN.3." + next(), SlideBreak::Before);
+                run.log << "break " + it.title;
+                break;
+            default: {
+                // Pasted while the reading named other verses, which it may name again.
+                if (it.kind != Kind::Scripture)
+                    break;
+                const QString text = "pasted " + next();
+                const QString earlier = "Jn 3:" + QString::number(rng.bounded(1, 30));
+                (void)itempassage::setPastedText(it.passage, "NLT", text, earlier);
+                run.pastedFor[text] = earlier;
+                run.log << "earlier paste " + it.title;
+                break;
+            }
+            }
+            break;
         default: {
             const qsizetype to = pick(items.size());
             run.log << QStringLiteral("move %1 to %2").arg(it.title).arg(to);
@@ -207,7 +262,12 @@ Run generate(quint32 seed)
             break;
         case 3:
             run.log << "pco retitle " + p.title;
-            p.title = rng.bounded(2) ? "PCO " + next() : "Scripture Reading: Acts 2:" + next();
+            switch (rng.bounded(4)) {
+            case 0: p.title = "PCO " + next(); break;
+            case 1: p.title = "Scripture Reading: Acts 2:" + next(); break;
+            case 2: p.title = "Scripture Reading: Acts 2:9-2"; break;   // a reference that can't be read
+            default: p.title.replace("John 3:", "John 3.");   // the same verses written another way
+            }
             break;
         case 4:
             if (p.type == PcoItemType::Song) {
@@ -388,6 +448,7 @@ QString check(Run run, ServiceStore &store)
         if (mine.importSnapshot.isEmpty()) {
             // Nothing to compare with: all of it is the operator's, and differences are listed.
             CHECK(sameLink(m, mine), "what " + mine.title + " shows, with no snapshot");
+            CHECK(m.passage == mine.passage, "passage of " + mine.title + ", no snapshot");
             CHECK(has(mine.id, CK::KeptEdit, "kind") == !sameLink(mine, now), "kind line, no snapshot: " + mine.title);
             for (const F &f : fields) {
                 CHECK(f.get(m) == f.get(mine), f.name + " of " + mine.title + ", no snapshot");
@@ -406,6 +467,46 @@ QString check(Run run, ServiceStore &store)
             CHECK(has(mine.id, CK::KeptEdit, f.name) == (pcoChanged && edited && f.get(mine) != f.get(now)),
                   "KeptEdit line for " + f.name + " of " + mine.title);
         }
+        // The reading as the operator set it up. Pasted text is kept, and it shows only where
+        // the reading names the verses it was pasted for. A new reference for other verses
+        // resets the slide breaks, which name the old ones.
+        const auto verses = [](const QString &reference) {
+            const ParsedReference parsed = parseReference(reference);
+            return parsed.ok() ? std::optional(parsed.ranges) : std::nullopt;
+        };
+        // A reading's reference is its body, else its title (readingReference).
+        const QString wasRef = readingReference(mine);
+        const QString nowRef = readingReference(m);
+        const bool newVerses = nowRef != wasRef && !(verses(wasRef) && verses(wasRef) == verses(nowRef));
+        CHECK(itempassage::translations(m.passage) == itempassage::translations(mine.passage), "translations of " + mine.title);
+        CHECK(itempassage::layout(m.passage) == itempassage::layout(mine.passage), "layout of " + mine.title);
+        const QStringList pasted = itempassage::pastedTranslations(mine.passage);
+        CHECK(itempassage::pastedTranslations(m.passage) == pasted, "pasted translations of " + mine.title);
+        bool otherVerses = false;
+        for (const QString &t : pasted) {
+            const QString text = itempassage::pastedText(m.passage, t);
+            CHECK(text == itempassage::pastedText(mine.passage, t), "pasted " + t + " of " + mine.title);
+            if (m.kind != Kind::Scripture)
+                continue;   // shown only by readings
+            const auto pastedFor = verses(run.pastedFor.value(text));
+            const bool fits = pastedFor && pastedFor == verses(nowRef);
+            CHECK(itempassage::pastedFits(m.passage, t, nowRef) == fits,
+                  "whether pasted " + t + " of " + mine.title + " shows for " + nowRef);
+            otherVerses = otherVerses || !fits;
+        }
+        const bool hadBreaks = !itempassage::breaks(mine.passage).isEmpty();
+        CHECK(itempassage::breaks(m.passage) == (newVerses ? QHash<QString, SlideBreak>() : itempassage::breaks(mine.passage)),
+              "breaks of " + mine.title);
+        if (!newVerses)
+            CHECK(m.passage == mine.passage, "passage of " + mine.title);
+        QString referenceLine;
+        for (const ReimportChange &c : changesOf(mine.id)) {
+            if (c.kind == CK::Changed && (c.field == "reference" || c.field == "title"))
+                referenceLine += c.detail;
+        }
+        const bool reading = m.kind == Kind::Scripture;
+        CHECK(referenceLine.contains("for other verses") == (reading && newVerses && otherVerses), "pasted line for " + mine.title);
+        CHECK(referenceLine.contains("slide breaks reset") == (newVerses && hadBreaks), "breaks line for " + mine.title);
         // What it shows is the operator's choice, unless they linked a library song and
         // Planning Center put a different song here.
         const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);

@@ -2,6 +2,8 @@
 #include "pco/reimport.h"
 
 #include "reimportplans.h"
+#include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
@@ -10,6 +12,19 @@
 
 using namespace visualis;
 using namespace visualis::testing;
+
+namespace {
+
+// The merge's line about `field`, if it has one.
+std::optional<ReimportChange> changeFor(const ReimportResult &r, const QString &field)
+{
+    for (const ReimportChange &c : r.changes)
+        if (c.field == field)
+            return c;
+    return std::nullopt;
+}
+
+} // namespace
 
 // The merge's rules, one case each (#56). tst_reimportproperties checks them all at once on
 // generated runs.
@@ -346,6 +361,136 @@ private slots:
         r.changes = {{CK::Added, {}, {}, {}, {}}, {CK::Added, {}, {}, {}, {}}, {CK::Removed, {}, {}, {}, {}},
                      {CK::KeptEdit, {}, {}, {}, {}}, {CK::KeptPosition, {}, {}, {}, {}}};
         QCOMPARE(r.summary(), QStringLiteral("2 added, 1 removed. Kept 2 of your edits."));
+    }
+
+    // #210: a reading the operator set up, Planning Center's reference changed.
+    void aChangedReferenceKeepsPastedTextOutAndResetsBreaks()
+    {
+        Service mine = local({plain("1", "John 3:16")});
+        QJsonObject &passage = mine.items[0].passage;
+        itempassage::setTranslations(passage, {"KJV", "NLT"});
+        itempassage::setLayout(passage, PassageLayout::SideBySide);
+        QVERIFY(itempassage::setPastedText(passage, "NLT", "16 For God so loved", "John 3:16").isEmpty());
+        itempassage::setBreak(passage, "JHN.3.16", SlideBreak::Before);
+
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "John 3:18")}));
+        const ServiceItem &it = r.service.items[0];
+        QCOMPARE(it.body, QStringLiteral("John 3:18"));
+        QCOMPARE(itempassage::translations(it.passage), (QStringList{"KJV", "NLT"}));
+        QCOMPARE(itempassage::layout(it.passage), PassageLayout::SideBySide);
+        QCOMPARE(itempassage::pastedText(it.passage, "NLT"), QStringLiteral("16 For God so loved"));
+        QVERIFY(!itempassage::pastedFits(it.passage, "NLT", it.body));
+        QVERIFY(itempassage::breaks(it.passage).isEmpty());
+        QCOMPARE(it.passage.value("pasted"), mine.items[0].passage.value("pasted"));   // untouched
+        const std::optional<ReimportChange> reference = changeFor(r, "reference");
+        QVERIFY(reference);
+        QCOMPARE(reference->kind, CK::Changed);
+        QCOMPARE(reference->detail,
+                 QStringLiteral("John 3:16 → John 3:18; pasted NLT text is for other verses: paste it again to show it; slide breaks reset"));
+
+        // The same plan again changes nothing.
+        QVERIFY(mergeReimport(r.service, import({plain("1", "John 3:18")})).upToDate());
+    }
+
+    void aChangedReferenceSaysOnlyWhatItChanged()
+    {
+        Service mine = local({plain("1", "John 3:16")});
+        itempassage::setBreak(mine.items[0].passage, "JHN.3.16", SlideBreak::Before);
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "John 3:18")}));
+        const std::optional<ReimportChange> reference = changeFor(r, "reference");
+        QVERIFY(reference);
+        QCOMPARE(reference->detail, QStringLiteral("John 3:16 → John 3:18; slide breaks reset"));
+
+        Service plainReading = local({plain("1", "John 3:16")});
+        const ReimportResult q = mergeReimport(plainReading, import({plain("1", "John 3:18")}));
+        QCOMPARE(q.service.items[0].passage, QJsonObject());
+        QCOMPARE(changeFor(q, "reference")->detail, QStringLiteral("John 3:16 → John 3:18"));
+    }
+
+    // Written another way, it's the same verses: nothing pasted or moved is for other verses.
+    void aReferenceRewrittenAsTheSameVersesKeepsThePassage()
+    {
+        Service mine = local({plain("1", "John 3:16-18")});
+        QVERIFY(itempassage::setPastedText(mine.items[0].passage, "NLT", "pasted", "John 3:16-18").isEmpty());
+        itempassage::setBreak(mine.items[0].passage, "JHN.3.17", SlideBreak::Before);
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "Jn 3:16–18")}));
+        QCOMPARE(r.service.items[0].body, QStringLiteral("Jn 3:16–18"));
+        QCOMPARE(r.service.items[0].passage, mine.items[0].passage);
+        QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16-18 → Jn 3:16–18"));
+    }
+
+    // No longer a reading: its pasted text isn't shown, so there's nothing to say of it; its
+    // moved breaks name verses it no longer has, and resetting them is said (never silently).
+    void aReadingThatBecomesAPlainItemKeepsItsText()
+    {
+        Service pasted = local({plain("1", "John 3:16")});
+        QVERIFY(itempassage::setPastedText(pasted.items[0].passage, "NLT", "pasted", "John 3:16").isEmpty());
+        const ReimportResult r = mergeReimport(pasted, import({plain("1", "Welcome")}));
+        QCOMPARE(r.service.items[0].kind, Kind::Placeholder);
+        QCOMPARE(r.service.items[0].passage, pasted.items[0].passage);
+        QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16 → "));
+
+        Service moved = local({plain("1", "John 3:17")});
+        itempassage::setBreak(moved.items[0].passage, "JHN.3.17", SlideBreak::Before);
+        const ReimportResult q = mergeReimport(moved, import({plain("1", "Notices")}));
+        QVERIFY(itempassage::breaks(q.service.items[0].passage).isEmpty());
+        QCOMPARE(changeFor(q, "reference")->detail, QStringLiteral("John 3:17 → ; slide breaks reset"));
+    }
+
+    // Review #210: a reading that's a plain item for a week, then a reading of other verses: its
+    // pasted text is still for the verses it was pasted for.
+    void textPastedForOtherVersesStaysOutAfterAPlainItemWeek()
+    {
+        Service mine = local({plain("1", "Scripture Reading: John 3:16")});
+        QVERIFY(itempassage::setPastedText(mine.items[0].passage, "NLT", "16 For God so loved", "John 3:16").isEmpty());
+        const ReimportResult tbd = mergeReimport(mine, import({plain("1", "Scripture Reading: TBD")}));
+        QCOMPARE(tbd.service.items[0].kind, Kind::Placeholder);
+        const ReimportResult r = mergeReimport(tbd.service, import({plain("1", "Scripture Reading: John 4:16")}));
+        QCOMPARE(r.service.items[0].kind, Kind::Scripture);
+        QCOMPARE(r.service.items[0].body, QStringLiteral("John 4:16"));
+        QVERIFY(!itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 4:16"));
+        // And back at John 3:16 the next week, it fits again.
+        const ReimportResult back = mergeReimport(r.service, import({plain("1", "Scripture Reading: John 3.16")}));
+        QVERIFY(itempassage::pastedFits(back.service.items[0].passage, "NLT", back.service.items[0].body));
+    }
+
+    // Review #210 round 4: a reading whose body is empty shows its title. Planning Center's new
+    // title is taken too, but the reading's reference before this merge is the old title.
+    void olderPastedTextOnATitledReadingIsForItsOldTitle()
+    {
+        Service mine = local({plain("1", "John 3:16")});
+        mine.items[0].body.clear();   // loaded from a file: the title is the reference
+        mine.items[0].passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}}};
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "John 4:16")}));
+        QCOMPARE(readingReference(r.service.items[0]), QStringLiteral("John 4:16"));
+        QVERIFY(!itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 4:16"));
+    }
+
+    // Review #210 round 2: text pasted before #210 recorded what it was for, through the same week.
+    void olderPastedTextStaysOutAfterAPlainItemWeek()
+    {
+        Service mine = local({plain("1", "Scripture Reading: John 3:16")});
+        mine.items[0].passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}}};
+        const ReimportResult tbd = mergeReimport(mine, import({plain("1", "Scripture Reading: TBD")}));
+        const ReimportResult r = mergeReimport(tbd.service, import({plain("1", "Scripture Reading: John 4:16")}));
+        QCOMPARE(r.service.items[0].body, QStringLiteral("John 4:16"));
+        QVERIFY(!itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 4:16"));
+        QVERIFY(itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 3:16"));
+    }
+
+    // The reading is as the operator set it up wherever the reference stays theirs or the same.
+    void aReadingKeepsItsPassageUnlessTheReferenceChanged()
+    {
+        Service mine = local({plain("1", "John 3:16"), plain("2", "Romans 8:28")});
+        for (ServiceItem &it : mine.items) {
+            QVERIFY(itempassage::setPastedText(it.passage, "NLT", "pasted", it.body).isEmpty());
+            itempassage::setBreak(it.passage, "JHN.3.16", SlideBreak::Before);
+        }
+        mine.items[1].body = "Romans 8:28-39";   // the operator's own reference
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "John 3:16"), plain("2", "Romans 8:31")}));
+        QCOMPARE(r.service.items[0].passage, mine.items[0].passage);
+        QCOMPARE(r.service.items[1].body, QStringLiteral("Romans 8:28-39"));
+        QCOMPARE(r.service.items[1].passage, mine.items[1].passage);
     }
 };
 

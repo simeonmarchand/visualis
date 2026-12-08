@@ -276,8 +276,8 @@ bool PlanImporter::trySave(const PlanImport &r, const SongLinkReport &links, int
     if (const QString songs = links.summary(); !songs.isEmpty())
         status += QLatin1Char(' ') + songs;
     status += linkNotes(links, unlinkedSongs);
-    if (!r.notes.isEmpty())
-        status += QLatin1Char(' ') + r.notes.join(QLatin1Char(' '));
+    if (const QStringList notes = r.notes + unreadReferenceNotes(service); !notes.isEmpty())
+        status += QLatin1Char(' ') + notes.join(QLatin1Char(' '));
     setStatus(status);
     emit imported(service.id.toString(QUuid::WithoutBraces), service.title);
     return true;

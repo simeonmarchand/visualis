@@ -1,6 +1,8 @@
 #include "pco/reimport.h"
 
 #include "pco/planimport.h"
+#include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 
 #include <QHash>
 #include <QSet>
@@ -50,6 +52,26 @@ QSet<QString> movedBetween(const QStringList &a, const QStringList &b, const QSe
 QString showPosition(const QString &p) { return p.isEmpty() ? QStringLiteral("during") : p; }
 
 QString arrow(const QString &from, const QString &to) { return QStringLiteral("%1 → %2").arg(from, to); }
+
+// The reading's reference, as it shows, went from `before` to what `out` shows now (Phase 4
+// spec, section 9): what that did to its passage (itempassage::referenceChanged), for the
+// diff: "; pasted NLT text is for other verses: paste it again to show it; slide breaks
+// reset". Even for an item that's no longer a reading, which may be one again next week;
+// pasted text matters only to a reading, and resetting breaks is said either way.
+QString afterReferenceChange(ServiceItem &out, const QString &before)
+{
+    const QString now = readingReference(out);
+    if (now == before)
+        return {};
+    const itempassage::ReferenceChange change = itempassage::referenceChanged(out.passage, before, now);
+    QString said;
+    if (out.kind == ServiceItem::Kind::Scripture && !change.pastedForOtherVerses.isEmpty())
+        said += QStringLiteral("; pasted %1 text is for other verses: paste it again to show it")
+                    .arg(change.pastedForOtherVerses.join(QStringLiteral(", ")));
+    if (change.breaksReset)
+        said += QStringLiteral("; slide breaks reset");
+    return said;
+}
 
 // One field Planning Center fills: its name for the diff, how to show it, and where it is.
 struct Field {
@@ -175,6 +197,18 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         } else if (!f.same(local, fresh)) {
             add(Change::Kind::KeptEdit, QString::fromLatin1(f.name),
                 QStringLiteral("kept “%1”; Planning Center has “%2”").arg(f.show(local), f.show(fresh)));
+        }
+    }
+    // Its reference as it shows is its body, else its title: said on the line that changed it.
+    if (const QString said = afterReferenceChange(out, readingReference(local)); !said.isEmpty()) {
+        for (const char *field : {"reference", "title"}) {
+            const auto line = std::find_if(m.changes.begin(), m.changes.end(), [&](const Change &c) {
+                return c.kind == Change::Kind::Changed && c.field == QLatin1String(field);
+            });
+            if (line != m.changes.end()) {
+                line->detail += said;
+                break;
+            }
         }
     }
     for (Change &c : m.changes)

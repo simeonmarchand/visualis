@@ -1,5 +1,6 @@
 #include "pco/planimport.h"
 
+#include "scripture/expansion.h"
 #include "scripture/reference.h"
 
 #include <QJsonArray>
@@ -127,6 +128,21 @@ PlanImport serviceFromPlan(const PcoServiceType &type, const PcoPlan &plan, cons
     for (const QString &skipped : items.skipped)
         r.notes << QStringLiteral("Skipped from Planning Center: %1").arg(skipped);
     return r;
+}
+
+QStringList unreadReferenceNotes(const Service &service)
+{
+    QStringList notes;
+    for (const ServiceItem &it : service.items) {
+        if (it.kind != ServiceItem::Kind::Scripture)
+            continue;
+        const QString reference = readingReference(it);
+        if (const ReadReference read = readReference(reference); !read.ok())
+            notes << (it.title == reference
+                          ? QStringLiteral("Couldn't read reference '%1': %2").arg(reference, read.error)
+                          : QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(reference, it.title, read.error));
+    }
+    return notes;
 }
 
 QList<PcoPlan> plansForPicker(QList<PcoPlan> plans, const QDate &today)

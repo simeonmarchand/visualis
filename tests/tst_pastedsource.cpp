@@ -51,7 +51,7 @@ ServiceItem reading(const QString &reference, const QString &abbrev, const QStri
     ServiceItem item;
     item.kind = ServiceItem::Kind::Scripture;
     item.body = reference;
-    if (!itempassage::setPastedText(item.passage, abbrev, text).isEmpty())
+    if (!itempassage::setPastedText(item.passage, abbrev, text, reference).isEmpty())
         qFatal("over the caps");
     return item;
 }
@@ -87,6 +87,20 @@ private slots:
         QCOMPARE(numbers(r), (QList<int>{16, 17}));
         QCOMPARE(r.passage.verses[0].book, QStringLiteral("JHN"));
         QVERIFY(r.passage.verses[1].text.endsWith("might be saved."));
+    }
+
+    // #210: verse numbers alone can't tell John 3:16 from John 4:16, so text pasted for other
+    // verses never shows, however well it would read.
+    void staleTextIsNeverShown()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16", "NLT", kJohn316);
+        item.body = "John 4:16";   // however it changed: typed, re-imported, a week as a plain item
+        PastedSource source(bible, item, "KJV");
+        const PassageResult r = source.verses("NLT", ref("John 4:16"));
+        QVERIFY(!r.ok());
+        QVERIFY(r.passage.verses.isEmpty());
+        QCOMPARE(r.error, QStringLiteral("The pasted NLT text is for John 3:16, not John 4:16. Paste it again for this reading."));
     }
 
     void otherTranslationsComeFromTheBundledBibles()

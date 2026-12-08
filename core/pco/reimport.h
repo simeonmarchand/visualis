@@ -79,6 +79,12 @@ struct ReimportResult {
 // (Relink), with its overrides kept. Any other choice of theirs is kept, and listed if
 // Planning Center now has something else.
 //
+// A reading's passage (translations, layout, pasted text, slide breaks) is the operator's too,
+// with one exception: when what Planning Center changed makes the reading's reference (its
+// body, else its title) name other verses, slide breaks are reset, since they name the old
+// verses (#210). Pasted text is kept as it is; it shows only where the reading names the
+// verses it was pasted for (itempassage::pastedFits).
+//
 // What can't be compared is left alone: an item with no snapshot (imported before
 // snapshots, or from a file) keeps its values, link and place, and differences are listed;
 // an item Planning Center's answer had but couldn't be read is left exactly as it was; and

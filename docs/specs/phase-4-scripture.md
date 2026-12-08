@@ -323,16 +323,18 @@ If a translation's text is missing or expired:
 
 Import already creates Scripture items. Phase 4 adds these steps:
 - parse `body` with `parseReference`
-- attach the church's default translation
-- fetch any API translation ahead of time (section 8)
-- add a note to `PlanImport.notes` when a reference can't be parsed ("Couldn't read reference '…'"), so a bad reference never fails the import
+- leave the translations empty, so the reading follows the church's default translation
+- fetch any API translation ahead of time (section 8; built with #208)
+- keep a reference that can't be parsed as written, and say so in the import report ("Couldn't read reference '…'"), so a bad reference never fails the import. The note comes from the service (`unreadReferenceNotes`), so after a re-import a reference the operator has fixed isn't reported again
 
 ### Re-import
 
 | The reference in Planning Center | What happens |
 |---|---|
 | Unchanged | Re-import keeps local `passage` edits: translations, layout, pasted text and slide breaks. |
-| Changed | The diff shows the change. Re-import marks pasted text stale but keeps it, and resets slide breaks. |
+| Changed to other verses | The diff shows the change. Re-import keeps pasted text but it doesn't show, and resets slide breaks. The same verses written another way count as unchanged. |
+
+Pasted text records the reference it was pasted for, and shows only while the reading names those verses: the paste parser checks verse numbers only, so it can't tell John 3:16 from John 4:16. This holds however the reference changes (typed by the operator, re-imported, or the item a plain item for a week), and the text fits again once the reading is back at its verses.
 
 The scripture fields join the property test in `tests/tst_reimportproperties.cpp`, which checks that re-import never loses local edits.
 
