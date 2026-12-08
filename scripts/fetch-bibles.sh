@@ -24,14 +24,13 @@ sha256() {
     if command -v sha256sum > /dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-# CMake builds bibles.sqlite only when the stamp exists, and again when it changes. It's
-# rewritten only when a file was downloaded or the pins changed, so a run that changes nothing
-# rebuilds nothing. It's never deleted, and it's written only once every file matches its pin: a
-# build directory configured with Bibles depends on it, so a failed run must leave that build
-# its last good bibles.sqlite rather than a missing file (#247).
+# CMake builds bibles.sqlite once the stamp exists, and again whenever it changes. Downloads are
+# moved into place only after all of them pass their checks, and the stamp is then rewritten if
+# anything changed. A failed run leaves the old files and stamp alone, so a configured build keeps
+# its last good bibles.sqlite instead of failing on a missing stamp (#247).
 stamp="$dest/fetched.stamp"
 mkdir -p "$dest"
-downloaded=
+checked=  # ids downloaded and checked this run; a string, since bash 3.2 rejects empty arrays under set -u
 for pin in "${pins[@]}"; do
     read -r id want <<< "$pin"
     xml="$dest/$id/${id}_usfx.xml"
@@ -51,12 +50,15 @@ for pin in "${pins[@]}"; do
         echo "  got      $got (left in $xml.download)" >&2
         exit 1
     fi
-    mv "$xml.download" "$xml"
     rm -f "$zip"
-    downloaded=1
+    checked="$checked $id"
     echo "$id: downloaded and checked"
 done
-if [[ -n $downloaded || ! -f $stamp || $(cat "$stamp") != "$(printf '%s\n' "${pins[@]}")" ]]; then
-    printf '%s\n' "${pins[@]}" > "$stamp.tmp"
+for id in $checked; do
+    mv "$dest/$id/${id}_usfx.xml.download" "$dest/$id/${id}_usfx.xml"
+done
+pins_text=$(printf '%s\n' "${pins[@]}")
+if [[ -n $checked || $(cat "$stamp" 2>/dev/null) != "$pins_text" ]]; then
+    printf '%s\n' "$pins_text" > "$stamp.tmp"
     mv "$stamp.tmp" "$stamp"
 fi
