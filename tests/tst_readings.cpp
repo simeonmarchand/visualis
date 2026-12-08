@@ -242,11 +242,14 @@ private slots:
         nlt.attributionShort = QStringLiteral("NLT");
         QVERIFY(TranslationStore(*m_songs->library()).save(nlt).ok);
         bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
-        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:30")));
         QQuickWindow *window = activeOperatorWindow();
         click(window, item(window, "gridEdit0"));
         QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
         click(window, item(window, "passageTranslation_NLT"));
+        // Review #235: typed but not applied, the reference is saved as the dialog opens, so
+        // the paste is checked against the one the field shows.
+        retype(window, item(window, "passageReference"), "Rom 8:31");
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));   // nothing pasted
         QVERIFY(!item(window, "passagePaste_KJV")->isVisible());
 
@@ -260,6 +263,9 @@ private slots:
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(dialog->property("title").toString(), QStringLiteral("Paste Rom 8:31 (NLT)"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:31"));
+        // Main's shortcuts are off while it's open.
+        QVERIFY(window->property("dialogOpen").toBool());
         const auto child = [&](const char *name) {
             QQuickItem *found = dialog->findChild<QQuickItem *>(name);
             if (!found)
@@ -293,8 +299,11 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(child("passageText")->property("text").toString(), pasted);
         QVERIFY(!child("passageMismatches")->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        // Review #235: Escape closes it, with focus in the text, and a click outside doesn't.
+        QCOMPARE(dialog->property("closePolicy").toInt(), 0x010);   // Popup.CloseOnEscape alone
+        QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!window->property("dialogOpen").toBool());
 
         click(window, item(window, "passagePasteRemove_NLT"));
         QTRY_VERIFY(itempassage::pastedText(storedReading().passage, QStringLiteral("NLT")).isEmpty());

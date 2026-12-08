@@ -24,6 +24,8 @@ ColumnLayout {
     // The reading the field was filled from, so a reset for another reading isn't taken for a
     // change to this one.
     property string _shownItemId: ""
+    // Main turns its shortcuts off while the paste dialog is open (SlideInspector passes it up).
+    readonly property bool dialogOpen: pasteDialog.visible
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
@@ -69,7 +71,8 @@ ColumnLayout {
     }
 
     // The paste dialog for `abbrev`, on the text the reading keeps for it. A reference typed
-    // but not applied is saved first, so the paste is checked against what the field shows.
+    // but not applied is saved first (unless the reading is live), so the paste is checked
+    // against the reference the slides use.
     function openPaste(abbrev: string) {
         applyPendingFields()
         pasteDialog.translation = abbrev
