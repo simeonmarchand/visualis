@@ -274,9 +274,9 @@ private slots:
         {
             OtherProgram other(m_libraryFolder);
             QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
-            QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+            click(window, child("passageAccept"));
             QTRY_VERIFY(child("passageMismatches")->isVisible());
-            QTRY_VERIFY(dialog->property("opened").toBool());
+            QVERIFY(dialog->property("opened").toBool());
             QVERIFY2(child("passageMismatches")->property("text").toString().contains("in use by another program"),
                      qPrintable(child("passageMismatches")->property("text").toString()));
             QCOMPARE(child("passageText")->property("text").toString(), pasted);

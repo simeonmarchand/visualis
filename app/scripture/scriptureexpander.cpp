@@ -89,10 +89,8 @@ ScriptureExpander::~ScriptureExpander() = default;
 ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates)
 {
     const PassageLayout layout = itempassage::layout(item.passage);
-    if (!m_source) {
+    if (!m_source)
         m_source = std::make_unique<BundledSource>(m_biblesPath);
-        m_countIn = countingTranslation(m_source->translations());
-    }
     // The template liveItem will render with: the item's choice, else the built-in for the layout.
     const QUuid chosen = overrideTemplateId(item.overrides);
     const QUuid wanted = !chosen.isNull()                     ? chosen
@@ -123,7 +121,7 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
         return *it;
 
     // Pasted text (#207) stands in for a translation the bundled Bibles haven't got.
-    PastedSource source(*m_source, item.passage, parseReference(readingReference(item)).ranges, m_countIn);
+    PastedSource source(*m_source, item, m_source->countingTranslation());
     // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
     const auto expandWith = [&](const Template &with) {
         const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});

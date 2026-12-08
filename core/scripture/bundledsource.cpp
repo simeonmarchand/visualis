@@ -193,6 +193,15 @@ QList<BundledTranslation> BundledSource::translations() const
     return out;
 }
 
+QString BundledSource::countingTranslation() const
+{
+    const QList<BundledTranslation> bundled = translations();
+    for (const BundledTranslation &t : bundled)
+        if (t.abbrev == QLatin1String("KJV"))
+            return t.abbrev;
+    return bundled.isEmpty() ? QString() : bundled.first().abbrev;
+}
+
 PassageResult BundledSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
     PassageResult result;

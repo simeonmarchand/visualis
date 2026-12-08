@@ -716,7 +716,8 @@ private slots:
 
         QVERIFY(!services.setReadingPastedText(services.openId(), id, QStringLiteral("NLT"),
                                                QString(itempassage::kMaxPastedLength + 1, u'a')));
-        QVERIFY2(services.report().contains("The pasted NLT text wasn't saved") && services.report().contains("at most"),
+        QVERIFY2(services.report().contains("The pasted NLT is") && services.report().contains("at most")
+                     && services.report().endsWith("It wasn't saved."),
                  qPrintable(services.report()));
         QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
     }

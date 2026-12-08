@@ -24,25 +24,17 @@ Dialog {
     property string translation: ""
     // The text to open on: what the reading keeps, to edit it (#207); empty for a new paste.
     property string initialText: ""
-    // On OK: preview.passage with the translation, {translation, reference, text}.
-    signal pasted(var passage)
-    // Why the last OK wasn't saved (a busy library, a cap), set by the pasted handler. The
-    // dialog comes back with `initialText` and says why, so the paste isn't lost.
+    // On OK, the text as pasted: what the reading keeps, and expansion parses again. The
+    // dialog stays open: the handler closes it once the text is saved, or sets `problem`.
+    signal pasted(string text)
+    // Why the text wasn't saved (a busy library, a cap), shown with the paste kept.
     property string problem: ""
 
     onOpened: {
+        problem = ""
         passageArea.text = initialText
         passageArea.forceActiveFocus()
     }
-    onAccepted: {
-        problem = ""
-        const result = preview.passage
-        result.translation = translation
-        pasted(result)
-    }
-    onRejected: problem = ""
-    // Once it has finished closing: opening it while it closes does nothing.
-    onClosed: if (problem !== "") open()
 
     PassagePastePreview {
         id: preview
@@ -384,7 +376,7 @@ Dialog {
                 iconName: "check"
                 variant: "primary"
                 enabled: preview.ok
-                onClicked: dialog.accept()
+                onClicked: dialog.pasted(passageArea.text)
             }
         }
     }

@@ -229,11 +229,12 @@ ColumnLayout {
     PastePassageDialog {
         id: pasteDialog
         objectName: "passagePasteDialog"
-        onPasted: passage => {
-            if (panel.session.setPastedText(passage.translation, passage.text))
-                return
-            pasteDialog.initialText = passage.text
-            pasteDialog.problem = ServiceList.report
+        // Refused (a busy library, a cap): the dialog stays open with the paste and says why.
+        onPasted: text => {
+            if (panel.session.setPastedText(pasteDialog.translation, text))
+                pasteDialog.close()
+            else
+                pasteDialog.problem = ServiceList.report
         }
     }
 

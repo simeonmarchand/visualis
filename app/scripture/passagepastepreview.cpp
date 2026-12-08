@@ -2,7 +2,6 @@
 
 #include "biblelibrary.h"
 #include "scripture/bundledsource.h"
-#include "scripture/pastedsource.h"
 
 #include <QFileInfo>
 #include <QSet>
@@ -68,7 +67,7 @@ void PassagePastePreview::countChapters()
     if (m_ranges.isEmpty() || !QFileInfo::exists(m_biblesPath))
         return;
     BundledSource bundled(m_biblesPath);
-    m_lengths = visualis::countChapters(bundled, countingTranslation(bundled.translations()), m_ranges);
+    m_lengths = visualis::countChapters(bundled, bundled.countingTranslation(), m_ranges);
 }
 
 void PassagePastePreview::parse()
@@ -106,9 +105,4 @@ QVariantList PassagePastePreview::verses() const
                            {"dropped", dropped}};
     }
     return out;
-}
-
-QVariantMap PassagePastePreview::passage() const
-{
-    return {{"reference", formatReference(m_parsed.passage.ranges)}, {"text", m_text}};
 }

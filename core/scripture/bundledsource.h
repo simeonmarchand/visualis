@@ -38,6 +38,9 @@ public:
     // Why the database couldn't be opened, or empty. verses() then returns it as its error.
     QString openError() const { return m_openError; }
     QList<BundledTranslation> translations() const;
+    // The translation a pasted whole chapter is counted in (#207): KJV, else the first; empty
+    // when there's none.
+    QString countingTranslation() const;
 
     // A psalm title (verse 0) comes with any range that includes verse 1 of its chapter.
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override;

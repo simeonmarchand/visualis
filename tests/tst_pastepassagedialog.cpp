@@ -79,7 +79,7 @@ private slots:
         delete m_engine;
     }
 
-    // The preview numbers each verse; OK hands back the parsed passage with its translation.
+    // The preview numbers each verse; OK hands back the text as pasted.
     void aMatchingPasteIsPreviewedAndHandedBack()
     {
         openFor(QStringLiteral("John 3:16-17"));
@@ -94,15 +94,23 @@ private slots:
         QVERIFY(child("passageWarnings")->property("text").toString().contains("https://bible.com"));
         QVERIFY(child("passageAccept")->property("enabled").toBool());
 
-        QSignalSpy pasted(dialog(), SIGNAL(pasted(QVariant)));
-        QMetaObject::invokeMethod(dialog(), "accept");
-        QCOMPARE(pasted.size(), 1);
-        const QVariantMap passage = pasted.at(0).at(0).toMap();
-        QCOMPARE(passage.value("translation").toString(), QStringLiteral("KJV"));
-        QCOMPARE(passage.value("reference").toString(), QStringLiteral("John 3:16–17"));
-        QCOMPARE(passage.value("text").toString(), john3("16 17"));
         // #207: the text is what the reading keeps; expansion parses it again.
-        QCOMPARE(passage.keys(), (QStringList{"reference", "text", "translation"}));
+        QSignalSpy pasted(dialog(), SIGNAL(pasted(QString)));
+        QVERIFY(QMetaObject::invokeMethod(child("passageAccept"), "clicked"));
+        QCOMPARE(pasted.size(), 1);
+        QCOMPARE(pasted.at(0).at(0).toString(), john3("16 17"));
+        // Open until the handler has saved it, so a refused save keeps the paste and says why.
+        QVERIFY(dialog()->property("visible").toBool());
+        dialog()->setProperty("problem", QStringLiteral("The library is in use by another program."));
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
+        QCOMPARE(child("passageMismatches")->property("text").toString(),
+                 QStringLiteral("The library is in use by another program."));
+        QCOMPARE(child("passageText")->property("text").toString(), john3("16 17"));
+
+        QMetaObject::invokeMethod(dialog(), "close");
+        QTRY_VERIFY(!dialog()->property("visible").toBool());
+        openFor(QStringLiteral("John 3:16-17"));
+        QCOMPARE(dialog()->property("problem").toString(), QString());
     }
 
     // A verse the reference names but the paste lacks is shown, and OK waits for a fix.

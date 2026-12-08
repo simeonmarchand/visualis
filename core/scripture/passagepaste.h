@@ -62,4 +62,9 @@ struct PastedPassage {
 PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &expected,
                                  const ChapterLengths &chapterLengths = {});
 
+// How many verses each chapter `ranges` touches has in `translation`, as `source` numbers
+// them: the chapter lengths parsePastedPassage checks a whole chapter's end against. A
+// chapter the source hasn't got isn't counted.
+ChapterLengths countChapters(VerseSource &source, const QString &translation, const QList<VerseRange> &ranges);
+
 } // namespace visualis

@@ -22,11 +22,8 @@ const QString kJohn318 = QStringLiteral(
 class TinyBible final : public VerseSource
 {
 public:
-    QStringList asked;   // the translations looked up, in order
-
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
     {
-        asked << translation;
         if (translation != QLatin1String("KJV"))
             return {{}, QStringLiteral("%1 isn't in the bundled Bibles.").arg(translation)};
         static const QList<Verse> all = {
@@ -48,12 +45,15 @@ public:
     }
 };
 
-QJsonObject pasted(const QString &abbrev, const QString &text)
+// A reading of `reference` with `text` pasted for `abbrev`.
+ServiceItem reading(const QString &reference, const QString &abbrev, const QString &text)
 {
-    QJsonObject passage;
-    if (!itempassage::setPastedText(passage, abbrev, text).isEmpty())
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Scripture;
+    item.body = reference;
+    if (!itempassage::setPastedText(item.passage, abbrev, text).isEmpty())
         qFatal("over the caps");
-    return passage;
+    return item;
 }
 
 QList<VerseRange> ref(const QString &reference)
@@ -79,7 +79,8 @@ private slots:
     void aPastedTranslationComesFromItsText()
     {
         TinyBible bible;
-        PastedSource source(bible, pasted("NLT", kJohn316 + kJohn317), ref("John 3:16-17"), "KJV");
+        const ServiceItem item = reading("John 3:16-17", "NLT", kJohn316 + kJohn317);
+        PastedSource source(bible, item, "KJV");
         const PassageResult r = source.verses("nlt", ref("John 3:16-17"));
         QVERIFY2(r.ok(), qPrintable(r.error));
         QCOMPARE(r.passage.translation, QStringLiteral("nlt"));
@@ -91,7 +92,8 @@ private slots:
     void otherTranslationsComeFromTheBundledBibles()
     {
         TinyBible bible;
-        PastedSource source(bible, pasted("NLT", kJohn316), ref("John 3:16"), "KJV");
+        const ServiceItem item = reading("John 3:16", "NLT", kJohn316);
+        PastedSource source(bible, item, "KJV");
         const PassageResult r = source.verses("KJV", ref("John 3:16"));
         QVERIFY2(r.ok(), qPrintable(r.error));
         QCOMPARE(r.passage.verses.value(0).text, QStringLiteral("Bundled sixteen."));
@@ -103,7 +105,8 @@ private slots:
     void aPasteThatDoesntMatchTheReferenceIsAnError()
     {
         TinyBible bible;
-        PastedSource source(bible, pasted("NLT", kJohn316 + kJohn317), ref("John 3:16-18"), "KJV");
+        const ServiceItem item = reading("John 3:16-18", "NLT", kJohn316 + kJohn317);
+        PastedSource source(bible, item, "KJV");
         const PassageResult r = source.verses("NLT", ref("John 3:16-18"));
         QCOMPARE(r.error, QStringLiteral("The pasted NLT text doesn't match John 3:16–18: John 3:18 isn't in the "
                                          "pasted text."));
@@ -113,7 +116,8 @@ private slots:
     void aPasteWithNoVersesIsAnError()
     {
         TinyBible bible;
-        PastedSource source(bible, pasted("NLT", "Read full chapter"), ref("John 3:16-17"), "KJV");
+        const ServiceItem item = reading("John 3:16-17", "NLT", "Read full chapter");
+        PastedSource source(bible, item, "KJV");
         QVERIFY(!source.verses("NLT", ref("John 3:16-17")).ok());
     }
 
@@ -121,12 +125,13 @@ private slots:
     void aWholeChapterIsCountedInTheBundledBibles()
     {
         TinyBible bible;
-        PastedSource early(bible, pasted("NLT", "1 Blessed is the man."), ref("Psalm 1"), "KJV");
+        const ServiceItem cutShort = reading("Psalm 1", "NLT", "1 Blessed is the man.");
+        PastedSource early(bible, cutShort, "KJV");
         QVERIFY2(early.verses("NLT", ref("Psalm 1")).error.contains("Psalm 1:2 isn't in the pasted text"),
                  qPrintable(early.verses("NLT", ref("Psalm 1")).error));
 
-        PastedSource whole(bible, pasted("NLT", "1 Blessed is the man.\n2 But his delight is in the law."),
-                           ref("Psalm 1"), "KJV");
+        const ServiceItem wholeChapter = reading("Psalm 1", "NLT", "1 Blessed is the man.\n2 But his delight is in the law.");
+        PastedSource whole(bible, wholeChapter, "KJV");
         QCOMPARE(numbers(whole.verses("NLT", ref("Psalm 1"))), (QList<int>{1, 2}));
     }
 
@@ -134,7 +139,8 @@ private slots:
     void eachRangeOfTheReferenceIsServedFromOnePaste()
     {
         TinyBible bible;
-        PastedSource source(bible, pasted("NLT", kJohn316 + kJohn318), ref("John 3:16, 18"), "KJV");
+        const ServiceItem item = reading("John 3:16, 18", "NLT", kJohn316 + kJohn318);
+        PastedSource source(bible, item, "KJV");
         const QList<VerseRange> ranges = ref("John 3:16, 18");
         QCOMPARE(ranges.size(), 2);
         QCOMPARE(numbers(source.verses("NLT", {ranges[0]})), QList<int>{16});

@@ -38,7 +38,6 @@ public:
 private:
     QString m_biblesPath;
     std::unique_ptr<BundledSource> m_source;   // opened on first use, kept for the next
-    QString m_countIn;   // the bundled translation pasted whole chapters are counted in
     // By everything an expansion depends on: the item's id, reference, overrides and passage
     // (its layout and translations among them), and the template's id and revision.
     QHash<QByteArray, ScriptureExpansion> m_made;

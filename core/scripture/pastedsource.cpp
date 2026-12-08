@@ -1,5 +1,6 @@
 #include "scripture/pastedsource.h"
 
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 
 #include <algorithm>
@@ -18,56 +19,31 @@ bool inRange(const Verse &v, const VerseRange &r)
 
 } // namespace
 
-QString countingTranslation(const QList<BundledTranslation> &bundled)
-{
-    for (const BundledTranslation &t : bundled)
-        if (t.abbrev == QLatin1String("KJV"))
-            return t.abbrev;
-    return bundled.isEmpty() ? QString() : bundled.first().abbrev;
-}
-
-ChapterLengths countChapters(VerseSource &source, const QString &translation, const QList<VerseRange> &ranges)
-{
-    ChapterLengths out;
-    for (const VerseRange &r : ranges) {
-        for (int chapter = r.startChapter; chapter <= r.endChapter; ++chapter) {
-            if (out.contains({r.book, chapter}))
-                continue;
-            const PassageResult result =
-                source.verses(translation, {VerseRange{r.book, chapter, std::nullopt, chapter, std::nullopt}});
-            int last = 0;
-            for (const Verse &v : result.passage.verses)
-                last = std::max({last, v.verse, v.verseEnd});
-            if (last > 0)
-                out.insert({r.book, chapter}, last);
-        }
-    }
-    return out;
-}
-
-PastedSource::PastedSource(VerseSource &bundled, QJsonObject passage, QList<VerseRange> reference, QString countIn)
-    : m_bundled(bundled), m_passage(std::move(passage)), m_reference(std::move(reference)), m_countIn(std::move(countIn))
+PastedSource::PastedSource(VerseSource &bundled, const ServiceItem &reading, QString countIn)
+    : m_bundled(bundled), m_reading(reading), m_countIn(std::move(countIn))
 {
 }
 
 PassageResult PastedSource::verses(const QString &translation, const QList<VerseRange> &ranges)
 {
-    const QString text = itempassage::pastedText(m_passage, translation);
+    const QString text = itempassage::pastedText(m_reading.passage, translation);
     if (text.isEmpty())
         return m_bundled.verses(translation, ranges);
 
     const QString key = translation.toUpper();
     auto parsed = m_parsed.constFind(key);
     if (parsed == m_parsed.cend()) {
-        if (!m_lengths)
-            m_lengths = countChapters(m_bundled, m_countIn, m_reference);
-        const PastedPassage read = parsePastedPassage(text, m_reference, *m_lengths);
+        if (!m_reference) {
+            m_reference = parseReference(readingReference(m_reading)).ranges;
+            m_lengths = countChapters(m_bundled, m_countIn, *m_reference);
+        }
+        const PastedPassage read = parsePastedPassage(text, *m_reference, m_lengths);
         PassageResult result{read.passage, {}};
         if (!read.ok()) {
             const QStringList why = read.mismatches.isEmpty() ? QStringList{QStringLiteral("it has no verses")}
                                                               : read.mismatches;
             result.error = QStringLiteral("The pasted %1 text doesn't match %2: %3")
-                               .arg(key, formatReference(m_reference), why.join(QLatin1Char(' ')));
+                               .arg(key, formatReference(*m_reference), why.join(QLatin1Char(' ')));
         }
         parsed = m_parsed.insert(key, result);
     }
