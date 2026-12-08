@@ -122,6 +122,11 @@ PlanImport serviceFromPlan(const PcoServiceType &type, const PcoPlan &plan, cons
         QJsonObject snapshot = importSnapshot(ordered[i]);
         snapshot["order"] = int(i);
         s.items << importedItem(ordered[i].id, snapshot);
+        // Kept as written, so the operator can fix it in the Reading tab; the import goes on.
+        if (const ServiceItem &it = s.items.last(); it.kind == ServiceItem::Kind::Scripture) {
+            if (const ReadReference read = readReference(it.body); !read.ok())
+                r.notes << QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(it.body, it.title, read.error);
+        }
     }
     r.unreadable = items.unreadable;
     for (const QString &skipped : items.skipped)

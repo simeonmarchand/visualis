@@ -1,6 +1,8 @@
 #include "library/library.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
+#include "scripture/itempassage.h"
+#include "scripture/reference.h"
 #include "service/servicestore.h"
 
 #include "reimportplans.h"
@@ -96,7 +98,7 @@ Run generate(quint32 seed)
             break;
         const qsizetype at = pick(items.size());
         ServiceItem &it = items[at];
-        switch (rng.bounded(13)) {
+        switch (rng.bounded(14)) {
         case 0:
             it.overrides["slides"] = QJsonArray{"split-" + next()};
             run.log << "split " + it.title;
@@ -166,6 +168,31 @@ Run generate(quint32 seed)
             run.log << "copy " + copy.title;
             break;
         }
+        case 12:
+            // A reading set up in the Reading tab and Reflow mode (#206, #207, #209).
+            switch (rng.bounded(5)) {
+            case 0:
+                itempassage::setTranslations(it.passage, {"KJV", "NLT"});
+                itempassage::setLayout(it.passage, PassageLayout::SideBySide);
+                run.log << "translations " + it.title;
+                break;
+            case 1:
+            case 2:
+                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", "pasted " + next());
+                run.log << "paste " + it.title;
+                break;
+            case 3:
+                itempassage::setBreak(it.passage, "JHN.3." + next(), SlideBreak::Before);
+                run.log << "break " + it.title;
+                break;
+            default:
+                // Pasted for a reference an earlier re-import changed.
+                (void)itempassage::setPastedText(it.passage, "NLT", "pasted " + next());
+                itempassage::markPastedStale(it.passage, "John 2:" + next());
+                run.log << "stale paste " + it.title;
+                break;
+            }
+            break;
         default: {
             const qsizetype to = pick(items.size());
             run.log << QStringLiteral("move %1 to %2").arg(it.title).arg(to);
@@ -388,6 +415,7 @@ QString check(Run run, ServiceStore &store)
         if (mine.importSnapshot.isEmpty()) {
             // Nothing to compare with: all of it is the operator's, and differences are listed.
             CHECK(sameLink(m, mine), "what " + mine.title + " shows, with no snapshot");
+            CHECK(m.passage == mine.passage, "passage of " + mine.title + ", no snapshot");
             CHECK(has(mine.id, CK::KeptEdit, "kind") == !sameLink(mine, now), "kind line, no snapshot: " + mine.title);
             for (const F &f : fields) {
                 CHECK(f.get(m) == f.get(mine), f.name + " of " + mine.title + ", no snapshot");
@@ -406,6 +434,33 @@ QString check(Run run, ServiceStore &store)
             CHECK(has(mine.id, CK::KeptEdit, f.name) == (pcoChanged && edited && f.get(mine) != f.get(now)),
                   "KeptEdit line for " + f.name + " of " + mine.title);
         }
+        // The reading as the operator set it up, unless Planning Center's new reference was
+        // taken and reads as other verses: then its pasted text is kept but stale, and its
+        // slide breaks are reset.
+        const ReadReference was = readReference(mine.body);
+        const bool newReference = m.body != mine.body && !(was.ok() && was.display == readReference(m.body).display);
+        CHECK(itempassage::translations(m.passage) == itempassage::translations(mine.passage), "translations of " + mine.title);
+        CHECK(itempassage::layout(m.passage) == itempassage::layout(mine.passage), "layout of " + mine.title);
+        const QStringList pasted = itempassage::pastedTranslations(mine.passage);
+        CHECK(itempassage::pastedTranslations(m.passage) == pasted, "pasted translations of " + mine.title);
+        for (const QString &t : pasted) {
+            CHECK(itempassage::pastedText(m.passage, t) == itempassage::pastedText(mine.passage, t), "pasted " + t + " of " + mine.title);
+            const QString wasStale = itempassage::pastedStaleFor(mine.passage, t);
+            CHECK(itempassage::pastedStaleFor(m.passage, t) == (newReference && wasStale.isEmpty() ? mine.body : wasStale),
+                  "stale " + t + " of " + mine.title);
+        }
+        const bool hadBreaks = !itempassage::breaks(mine.passage).isEmpty();
+        CHECK(itempassage::breaks(m.passage) == (newReference ? QHash<QString, SlideBreak>() : itempassage::breaks(mine.passage)),
+              "breaks of " + mine.title);
+        if (!newReference)
+            CHECK(m.passage == mine.passage, "passage of " + mine.title);
+        QString referenceLine;
+        for (const ReimportChange &c : changesOf(mine.id)) {
+            if (c.kind == CK::Changed && c.field == "reference")
+                referenceLine = c.detail;
+        }
+        CHECK(referenceLine.contains("marked stale") == (newReference && !pasted.isEmpty()), "stale line for " + mine.title);
+        CHECK(referenceLine.contains("slide breaks reset") == (newReference && hadBreaks), "breaks line for " + mine.title);
         // What it shows is the operator's choice, unless they linked a library song and
         // Planning Center put a different song here.
         const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);

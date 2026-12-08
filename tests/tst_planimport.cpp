@@ -160,6 +160,21 @@ private slots:
         QCOMPARE(s.items[4].kind, Kind::Header);
     }
 
+    // Phase 4 spec section 9: a reference that can't be read is a note, never a failed import.
+    void unreadableReferencesAreNotedAndKept()
+    {
+        PcoPlanItems p;
+        p.items = {item("1", PcoItemType::Item, "Scripture Reading: John 3:18-16", 1),
+                   item("2", PcoItemType::Item, "Scripture Reading: Acts 2:38", 2)};
+        const PlanImport r = serviceFromPlan(kType, plan(), p, kImported);
+        QCOMPARE(r.service.items.size(), 2);
+        QCOMPARE(r.service.items[0].kind, Kind::Scripture);
+        QCOMPARE(r.service.items[0].body, QStringLiteral("John 3:18-16"));
+        QCOMPARE(r.notes.size(), 1);
+        QVERIFY2(r.notes[0].startsWith("Couldn't read reference 'John 3:18-16' in \"Scripture Reading: John 3:18-16\": "),
+                 qPrintable(r.notes[0]));
+    }
+
     // P3 finding 4: the item's own order wins over the arrangement's.
     void aCustomSequenceWinsOverTheArrangements()
     {

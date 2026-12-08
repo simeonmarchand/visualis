@@ -781,6 +781,21 @@ private slots:
         QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text doesn't match Acts 8:36–39"),
                  qPrintable(editor.warnings().join('\n')));
 
+        // #210: a re-import changed the reference, so the text is stale: the row says what it
+        // was pasted for, and pasting again is for the reference as it is now.
+        {
+            ServiceStore store(*songs.library());
+            Service s = *store.load(QUuid::fromString(services.openId()));
+            itempassage::markPastedStale(s.items[0].passage, QStringLiteral("Acts 8:36-38"));
+            QVERIFY(store.save(s).ok);
+            QVERIFY(services.openService(services.openId()));
+            editor.setItemId(services.items().value(0).toMap().value("id").toString());
+        }
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted for Acts 8:36–38, not Acts 8:36–39"));
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n"
+                                                                           "38 Pasted thirty-eight.\n39 Pasted thirty-nine.")));
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
+
         // Taken out: nothing pasted again.
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), QString()));
         QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());

@@ -770,6 +770,34 @@ private slots:
         QCOMPARE(p, QJsonObject());
     }
 
+    // #210: Planning Center changed the reference, so the pasted text is for the old one.
+    void pastedTextMarkedStaleSaysWhatItWasPastedFor()
+    {
+        QJsonObject p;
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "ESV", "16 For God so loved").isEmpty());
+        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
+
+        itempassage::markPastedStale(p, "John 3:16");
+        QCOMPARE(itempassage::pastedStaleFor(p, "nlt"), QStringLiteral("John 3:16"));
+        QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
+        QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God so loved"));   // kept
+        QCOMPARE(p.value("pasted").toObject().value("NLT").toObject().value("staleFor").toString(), QStringLiteral("John 3:16"));
+
+        // Changed again before it was pasted again: it's still the text for the first reference.
+        itempassage::markPastedStale(p, "John 3:17");
+        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QStringLiteral("John 3:16"));
+
+        // Pasting again is for the reading's reference as it is now.
+        QVERIFY(itempassage::setPastedText(p, "NLT", "17 For God sent not").isEmpty());
+        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
+        QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
+
+        QJsonObject none;
+        itempassage::markPastedStale(none, "John 3:16");
+        QCOMPARE(none, QJsonObject());
+    }
+
     // Stored by an older or newer Visualis, or edited by hand: what can't be read is the default.
     void aPassageReadsWhatItCan()
     {

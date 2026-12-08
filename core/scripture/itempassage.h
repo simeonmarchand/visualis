@@ -25,7 +25,8 @@
 //    first; the others show two (#209).
 //  - "layout": how more than one translation shows (#209). Missing or unknown: single.
 //  - "pasted": text the operator pasted for a translation, by its abbreviation (#207), as
-//    pasted; the parser reads it each time the reading expands.
+//    pasted; the parser reads it each time the reading expands. "staleFor", when there, is
+//    the reference the text was pasted for before a re-import changed it (#210).
 //  - "breaks": slide breaks the operator moved in Reflow mode, by verseId (passage.h), as
 //    SplitOptions::breaks has them. Verse ids are the same in every translation.
 // This is the only code that reads or writes it.
@@ -62,8 +63,14 @@ constexpr int kMaxBreaks = 1'000;
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
 // Empty text takes the translation's pasted text out. Over the caps it changes nothing and
-// says why.
+// says why. Pasted text is for the reference as it is now, so it's no longer stale.
 [[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
+// Planning Center changed the reading's reference from `reference` (#210): every pasted text
+// is kept, marked as pasted for `reference`. Text already stale keeps the reference it was
+// pasted for.
+void markPastedStale(QJsonObject &passage, const QString &reference);
+// The reference the translation's pasted text was pasted for, if it's stale; else empty.
+QString pastedStaleFor(const QJsonObject &passage, const QString &abbrev);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // No break: the splitter decides there again. False, changing nothing, for a new break past

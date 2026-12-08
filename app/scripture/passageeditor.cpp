@@ -3,6 +3,7 @@
 #include "library/songlibrary.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
+#include "scripture/reference.h"
 #include "scripture/translationstore.h"
 
 #include <QQmlEngine>
@@ -14,6 +15,13 @@ using namespace visualis;
 namespace {
 
 QString idText(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
+
+// "Romans 8:28–39" for "rom 8:28-39"; as written when it can't be read.
+QString shownReference(const QString &reference)
+{
+    const ReadReference read = readReference(reference);
+    return read.ok() ? read.display : read.written;
+}
 
 } // namespace
 
@@ -197,6 +205,9 @@ QVariantList PassageEditor::translations() const
             status = tr("Needs fetching");
         if (!shown && !showingFor.isEmpty())
             status = tr("Showing the fallback, %1").arg(showingFor);
+        // Why the fallback shows, when a re-import changed the reference (#210).
+        if (const QString staleFor = itempassage::pastedStaleFor(passage, abbrev); pasted && !staleFor.isEmpty())
+            status = tr("Pasted for %1, not %2").arg(shownReference(staleFor), shownReference(m_reading->item.body));
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
                            {"pastable", pastable}, {"pasted", pasted}, {"status", status}};
     }

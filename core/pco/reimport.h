@@ -79,6 +79,11 @@ struct ReimportResult {
 // (Relink), with its overrides kept. Any other choice of theirs is kept, and listed if
 // Planning Center now has something else.
 //
+// A reading's passage (translations, layout, pasted text, slide breaks) is the operator's too,
+// with one exception: when Planning Center's new reference is taken and names other verses,
+// pasted text is kept but marked stale and slide breaks are reset, since both were for the old
+// verses (#210).
+//
 // What can't be compared is left alone: an item with no snapshot (imported before
 // snapshots, or from a file) keeps its values, link and place, and differences are listed;
 // an item Planning Center's answer had but couldn't be read is left exactly as it was; and

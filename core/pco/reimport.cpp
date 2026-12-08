@@ -1,6 +1,8 @@
 #include "pco/reimport.h"
 
 #include "pco/planimport.h"
+#include "scripture/itempassage.h"
+#include "scripture/reference.h"
 
 #include <QHash>
 #include <QSet>
@@ -73,6 +75,28 @@ const Field kFields[] = {
      [](const ServiceItem &a, const ServiceItem &b) { return a.body == b.body; },
      [](ServiceItem &to, const ServiceItem &from) { to.body = from.body; }},
 };
+
+// Planning Center changed a reading's reference from `before` to `after` (Phase 4 spec,
+// section 9). If it reads as other verses, its pasted text is for the old ones, so it's kept
+// but marked stale, and its slide breaks are reset; as ServiceList::setReadingReference
+// does, the same verses written another way change nothing. Translations and layout stay.
+// What's said of it in the diff, if anything.
+QString afterReferenceChange(QJsonObject &passage, const QString &before, const QString &after)
+{
+    const ReadReference was = readReference(before);
+    if (was.ok() && was.display == readReference(after).display)
+        return {};
+    QString said;
+    if (const QStringList pasted = itempassage::pastedTranslations(passage); !pasted.isEmpty()) {
+        itempassage::markPastedStale(passage, before);
+        said += QStringLiteral("; pasted %1 text kept but marked stale").arg(pasted.join(QStringLiteral(", ")));
+    }
+    if (!itempassage::breaks(passage).isEmpty()) {
+        itempassage::clearBreaks(passage);
+        said += QStringLiteral("; slide breaks reset");
+    }
+    return said;
+}
 
 // What the item shows: a filled placeholder is a song, a blank slide, ...
 bool sameLink(const ServiceItem &a, const ServiceItem &b)
@@ -171,7 +195,10 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
             continue;
         if (!operatorEdited(f)) {
             f.take(out, fresh);
-            add(Change::Kind::Changed, QString::fromLatin1(f.name), arrow(f.show(local), f.show(fresh)));
+            QString detail = arrow(f.show(local), f.show(fresh));
+            if (out.body != local.body)
+                detail += afterReferenceChange(out.passage, local.body, out.body);
+            add(Change::Kind::Changed, QString::fromLatin1(f.name), detail);
         } else if (!f.same(local, fresh)) {
             add(Change::Kind::KeptEdit, QString::fromLatin1(f.name),
                 QStringLiteral("kept “%1”; Planning Center has “%2”").arg(f.show(local), f.show(fresh)));

@@ -19,7 +19,8 @@ namespace visualis {
 //    order to sing them in is kept as `customSequence`: the item's own order if it has
 //    one, else the arrangement's, with every lyric-less section (Intro, Ending) kept.
 //  - A plain item whose title holds a scripture reference ("Scripture Reading: Acts 2:38")
-//    becomes a scripture item with the reference as its body, for Phase 4 to fill.
+//    becomes a scripture item with the reference as its body, which follows the church's
+//    default translation. A reference that can't be read is kept as written, with a note.
 //  - Other plain items (Welcome, Sermon) are placeholders with their title.
 //  - Every item keeps its `pcoItemId` and a snapshot of what Planning Center said, with its
 //    place in the plan as `order`, for re-import (#56).
