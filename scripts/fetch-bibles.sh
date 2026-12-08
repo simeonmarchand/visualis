@@ -37,7 +37,7 @@ for pin in "${pins[@]}"; do
     read -r id want <<< "$pin"
     xml="$dest/$id/${id}_usfx.xml"
     if [[ -f $xml && $(sha256 "$xml") == "$want" ]]; then
-        rm -f "$xml.download"  # left by a failed run for an older pin
+        rm -f "$xml.download" "$dest/${id}_usfx.zip"  # left by a failed run for an older pin
         echo "$id: already here"
         continue
     fi
@@ -57,11 +57,14 @@ for pin in "${pins[@]}"; do
     checked="$checked $id"
     echo "$id: downloaded and checked"
 done
+# The new stamp is written before any file moves, so only renames can fail after that.
+pins_text=$(printf '%s\n' "${pins[@]}")
+new_stamp=
+if [[ -n $checked || $(cat "$stamp" 2>/dev/null) != "$pins_text" ]]; then
+    printf '%s\n' "$pins_text" > "$stamp.tmp"
+    new_stamp=1
+fi
 for id in $checked; do
     mv "$dest/$id/${id}_usfx.xml.download" "$dest/$id/${id}_usfx.xml"
 done
-pins_text=$(printf '%s\n' "${pins[@]}")
-if [[ -n $checked || $(cat "$stamp" 2>/dev/null) != "$pins_text" ]]; then
-    printf '%s\n' "$pins_text" > "$stamp.tmp"
-    mv "$stamp.tmp" "$stamp"
-fi
+[[ -z $new_stamp ]] || mv "$stamp.tmp" "$stamp"
