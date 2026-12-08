@@ -213,7 +213,8 @@ ColumnLayout {
 
                 VButton {
                     objectName: "passagePaste_" + translationRow.modelData.abbrev
-                    text: translationRow.modelData.pasted ? "Edit pasted text…" : "Paste text…"
+                    text: translationRow.modelData.pastedForOther ? "Paste text again…"
+                        : translationRow.modelData.pasted ? "Edit pasted text…" : "Paste text…"
                     iconName: "file-text"
                     compact: true
                     onClicked: panel.openPaste(translationRow.modelData.abbrev)

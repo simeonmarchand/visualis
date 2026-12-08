@@ -385,7 +385,7 @@ private slots:
         QVERIFY(reference);
         QCOMPARE(reference->kind, CK::Changed);
         QCOMPARE(reference->detail,
-                 QStringLiteral("John 3:16 → John 3:18; pasted NLT text is for other verses, kept but not shown; slide breaks reset"));
+                 QStringLiteral("John 3:16 → John 3:18; pasted NLT text is for other verses: paste it again to show it; slide breaks reset"));
 
         // The same plan again changes nothing.
         QVERIFY(mergeReimport(r.service, import({plain("1", "John 3:18")})).upToDate());
@@ -444,6 +444,18 @@ private slots:
         // And back at John 3:16 the next week, it fits again.
         const ReimportResult back = mergeReimport(r.service, import({plain("1", "Scripture Reading: John 3.16")}));
         QVERIFY(itempassage::pastedFits(back.service.items[0].passage, "NLT", back.service.items[0].body));
+    }
+
+    // Review #210 round 2: text pasted before #210 recorded what it was for, through the same week.
+    void olderPastedTextStaysOutAfterAPlainItemWeek()
+    {
+        Service mine = local({plain("1", "Scripture Reading: John 3:16")});
+        mine.items[0].passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}}};
+        const ReimportResult tbd = mergeReimport(mine, import({plain("1", "Scripture Reading: TBD")}));
+        const ReimportResult r = mergeReimport(tbd.service, import({plain("1", "Scripture Reading: John 4:16")}));
+        QCOMPARE(r.service.items[0].body, QStringLiteral("John 4:16"));
+        QVERIFY(!itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 4:16"));
+        QVERIFY(itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 3:16"));
     }
 
     // The reading is as the operator set it up wherever the reference stays theirs or the same.

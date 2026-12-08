@@ -212,6 +212,18 @@ ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, co
     ReferenceChange change;
     if (sameVerses(before, after))
         return change;
+    // Text pasted before #210 recorded what for: it was for the reference the reading had.
+    if (passage.value(kPasted).isObject() && readReference(before).ok()) {
+        QJsonObject pasted = passage.value(kPasted).toObject();
+        for (auto it = pasted.begin(); it != pasted.end(); ++it) {
+            QJsonObject entry = it.value().toObject();
+            if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
+                entry.insert(kFor, before.trimmed());
+                it.value() = entry;
+            }
+        }
+        passage.insert(kPasted, pasted);
+    }
     for (const QString &abbrev : pastedTranslations(passage)) {
         if (!pastedFits(passage, abbrev, after))
             change.pastedForOtherVerses << abbrev;

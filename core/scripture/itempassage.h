@@ -72,7 +72,8 @@ QString pastedText(const QJsonObject &passage, const QString &abbrev);
 QString pastedFor(const QJsonObject &passage, const QString &abbrev);
 // Whether the translation's pasted text is for the reading's verses: `reference` names the
 // same verses as pastedFor (sameVerses). Text from before #210 is taken as fitting. Text
-// that doesn't fit is kept, but never shown: paste it again for this reference.
+// that doesn't fit is kept, but never shown: paste it again for this reference. Text from
+// before #210 is given what it's for at the reading's next change to other verses.
 bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
@@ -88,8 +89,9 @@ struct ReferenceChange {
 };
 // The reading's reference went from `before` to `after`, typed by the operator or taken from
 // Planning Center (#210). If it names other verses (sameVerses), moved slide breaks name the
-// old ones, so they're cleared. Pasted text is never changed: whether it shows follows from
-// what it was pasted for (pastedFits). Translations and layout stay.
+// old ones, so they're cleared, and text pasted before #210 recorded what for is recorded as
+// for `before`. Pasted text is otherwise never changed: whether it shows follows from what it
+// was pasted for (pastedFits). Translations and layout stay.
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 
 // For a passage read from a file or the journal: drops what's over the caps, with a line for

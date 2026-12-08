@@ -784,6 +784,7 @@ private slots:
         QVERIFY(!row("NLT").value("shown").toBool());
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted for Acts 8:36–38, not Acts 8:36–39; showing BSB"));
         // The paste dialog opens empty: saved again unchanged, it would show as these verses.
+        QVERIFY(row("NLT").value("pastedForOther").toBool());
         QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
         // Back at the verses it was pasted for, it's right again.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));

@@ -835,6 +835,16 @@ private slots:
         // Back at the verses it was pasted for: it fits, so nothing to say of it.
         QVERIFY(itempassage::referenceChanged(p, "John 4:16", "Jn 3:16").pastedForOtherVerses.isEmpty());
 
+        // Pasted before #210 recorded what for: it was for the reference it had until now.
+        QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        QCOMPARE(itempassage::referenceChanged(older, "John 3:16", "John 4:16").pastedForOtherVerses, QStringList{"NLT"});
+        QCOMPARE(itempassage::pastedFor(older, "NLT"), QStringLiteral("John 3:16"));
+        QVERIFY(!itempassage::pastedFits(older, "NLT", "John 4:16"));
+        // ...unless that can't be read: then there's nothing to say what it was for.
+        QJsonObject unread{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        itempassage::referenceChanged(unread, "", "John 4:16");
+        QCOMPARE(itempassage::pastedFor(unread, "NLT"), QString());
+
         QJsonObject empty;
         itempassage::referenceChanged(empty, "John 3:16", "John 4:16");
         QCOMPARE(empty, QJsonObject());
