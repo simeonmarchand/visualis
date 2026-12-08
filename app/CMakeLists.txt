@@ -179,7 +179,13 @@ if(EXISTS "${VISUALIS_BIBLE_DOWNLOADS}/fetched.stamp")
         VERBATIM)
     set_source_files_properties(${VISUALIS_BIBLES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 else()
-    message(STATUS "Bundled Bibles: not built. Run scripts/fetch-bibles.sh, then configure again.")
+    # CI's Linux and Windows jobs only compile and never fetch them, so a warning there would
+    # always show.
+    if(APPLE)
+        message(WARNING "Bundled Bibles: not built, so the app will have no Bibles. Run scripts/fetch-bibles.sh, then configure again.")
+    else()
+        message(STATUS "Bundled Bibles: not built. Run scripts/fetch-bibles.sh, then configure again.")
+    endif()
 endif()
 
 qt_add_executable(Visualis MACOSX_BUNDLE WIN32 main.cpp ${VISUALIS_ICON} ${VISUALIS_BIBLES})
