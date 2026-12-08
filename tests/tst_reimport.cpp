@@ -2,6 +2,7 @@
 #include "pco/reimport.h"
 
 #include "reimportplans.h"
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 #include "template/overrides.h"
 #include "template/template.h"
@@ -451,6 +452,18 @@ private slots:
         // And back at John 3:16 the next week, it fits again.
         const ReimportResult back = mergeReimport(r.service, import({plain("1", "Scripture Reading: John 3.16")}));
         QVERIFY(itempassage::pastedFits(back.service.items[0].passage, "NLT", back.service.items[0].body));
+    }
+
+    // Review #210 round 4: a reading whose body is empty shows its title. Planning Center's new
+    // title is taken too, but the reading's reference before this merge is the old title.
+    void olderPastedTextOnATitledReadingIsForItsOldTitle()
+    {
+        Service mine = local({plain("1", "John 3:16")});
+        mine.items[0].body.clear();   // loaded from a file: the title is the reference
+        mine.items[0].passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}}};
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "John 4:16")}));
+        QCOMPARE(readingReference(r.service.items[0]), QStringLiteral("John 4:16"));
+        QVERIFY(!itempassage::pastedFits(r.service.items[0].passage, "NLT", "John 4:16"));
     }
 
     // Review #210 round 2: text pasted before #210 recorded what it was for, through the same week.

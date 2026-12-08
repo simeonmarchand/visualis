@@ -840,10 +840,14 @@ private slots:
         QCOMPARE(itempassage::referenceChanged(older, "John 3:16", "John 4:16").pastedForOtherVerses, QStringList{"NLT"});
         QCOMPARE(itempassage::pastedFor(older, "NLT"), QStringLiteral("John 3:16"));
         QVERIFY(!itempassage::pastedFits(older, "NLT", "John 4:16"));
-        // ...unless that can't be read: then there's nothing to say what it was for.
+        // ...and when that can't be read, nothing says which verses it was for: it fits none.
         QJsonObject unread{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
         itempassage::referenceChanged(unread, "", "John 4:16");
-        QCOMPARE(itempassage::pastedFor(unread, "NLT"), QString());
+        QCOMPARE(itempassage::pastedFor(unread, "NLT"), QStringLiteral("an earlier reference"));
+        QVERIFY(!itempassage::pastedFits(unread, "NLT", "John 4:16"));
+        QJsonObject tbd{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        itempassage::referenceChanged(tbd, "TBD", "John 3:16");
+        QVERIFY(!itempassage::pastedFits(tbd, "NLT", "John 3:16"));
 
         QJsonObject empty;
         itempassage::referenceChanged(empty, "John 3:16", "John 4:16");

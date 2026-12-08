@@ -53,17 +53,19 @@ QString showPosition(const QString &p) { return p.isEmpty() ? QStringLiteral("du
 
 QString arrow(const QString &from, const QString &to) { return QStringLiteral("%1 → %2").arg(from, to); }
 
-// What taking a reading's new reference did to its passage (itempassage::referenceChanged),
-// for the diff: "; pasted NLT text is for other verses: paste it again to show it; slide
-// breaks reset". Pasted text matters only to a reading; breaks reset are said either way.
-QString takeReference(ServiceItem &to, const ServiceItem &from)
+// The reading's reference, as it shows, went from `before` to what `out` shows now (Phase 4
+// spec, section 9): what that did to its passage (itempassage::referenceChanged), for the
+// diff: "; pasted NLT text is for other verses: paste it again to show it; slide breaks
+// reset". Even for an item that's no longer a reading, which may be one again next week;
+// pasted text matters only to a reading, and resetting breaks is said either way.
+QString afterReferenceChange(ServiceItem &out, const QString &before)
 {
-    const QString before = readingReference(to);
-    to.body = from.body;
-    // Even for an item that's no longer a reading, which may be one again next week.
-    const itempassage::ReferenceChange change = itempassage::referenceChanged(to.passage, before, to.body);
+    const QString now = readingReference(out);
+    if (now == before)
+        return {};
+    const itempassage::ReferenceChange change = itempassage::referenceChanged(out.passage, before, now);
     QString said;
-    if (to.kind == ServiceItem::Kind::Scripture && !change.pastedForOtherVerses.isEmpty())
+    if (out.kind == ServiceItem::Kind::Scripture && !change.pastedForOtherVerses.isEmpty())
         said += QStringLiteral("; pasted %1 text is for other verses: paste it again to show it")
                     .arg(change.pastedForOtherVerses.join(QStringLiteral(", ")));
     if (change.breaksReset)
@@ -72,26 +74,26 @@ QString takeReference(ServiceItem &to, const ServiceItem &from)
 }
 
 // One field Planning Center fills: its name for the diff, how to show it, and where it is.
-// Taking Planning Center's value returns what else that changed, for the diff.
 struct Field {
     const char *name;
     QString (*show)(const ServiceItem &);
     bool (*same)(const ServiceItem &, const ServiceItem &);
-    QString (*take)(ServiceItem &, const ServiceItem &);
+    void (*take)(ServiceItem &, const ServiceItem &);
 };
 
 const Field kFields[] = {
     {"title", [](const ServiceItem &i) { return i.title; },
      [](const ServiceItem &a, const ServiceItem &b) { return a.title == b.title; },
-     [](ServiceItem &to, const ServiceItem &from) { to.title = from.title; return QString(); }},
+     [](ServiceItem &to, const ServiceItem &from) { to.title = from.title; }},
     {"sequence", [](const ServiceItem &i) { return i.customSequence.join(QStringLiteral(", ")); },
      [](const ServiceItem &a, const ServiceItem &b) { return a.customSequence == b.customSequence; },
-     [](ServiceItem &to, const ServiceItem &from) { to.customSequence = from.customSequence; return QString(); }},
+     [](ServiceItem &to, const ServiceItem &from) { to.customSequence = from.customSequence; }},
     {"service position", [](const ServiceItem &i) { return showPosition(i.servicePosition); },
      [](const ServiceItem &a, const ServiceItem &b) { return a.servicePosition == b.servicePosition; },
-     [](ServiceItem &to, const ServiceItem &from) { to.servicePosition = from.servicePosition; return QString(); }},
+     [](ServiceItem &to, const ServiceItem &from) { to.servicePosition = from.servicePosition; }},
     {"reference", [](const ServiceItem &i) { return i.body; },
-     [](const ServiceItem &a, const ServiceItem &b) { return a.body == b.body; }, takeReference},
+     [](const ServiceItem &a, const ServiceItem &b) { return a.body == b.body; },
+     [](ServiceItem &to, const ServiceItem &from) { to.body = from.body; }},
 };
 
 // What the item shows: a filled placeholder is a song, a blank slide, ...
@@ -190,11 +192,23 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         if (!pcoChanged(f))
             continue;
         if (!operatorEdited(f)) {
-            const QString also = f.take(out, fresh);
-            add(Change::Kind::Changed, QString::fromLatin1(f.name), arrow(f.show(local), f.show(fresh)) + also);
+            f.take(out, fresh);
+            add(Change::Kind::Changed, QString::fromLatin1(f.name), arrow(f.show(local), f.show(fresh)));
         } else if (!f.same(local, fresh)) {
             add(Change::Kind::KeptEdit, QString::fromLatin1(f.name),
                 QStringLiteral("kept “%1”; Planning Center has “%2”").arg(f.show(local), f.show(fresh)));
+        }
+    }
+    // Its reference as it shows is its body, else its title: said on the line that changed it.
+    if (const QString said = afterReferenceChange(out, readingReference(local)); !said.isEmpty()) {
+        for (const char *field : {"reference", "title"}) {
+            const auto line = std::find_if(m.changes.begin(), m.changes.end(), [&](const Change &c) {
+                return c.kind == Change::Kind::Changed && c.field == QLatin1String(field);
+            });
+            if (line != m.changes.end()) {
+                line->detail += said;
+                break;
+            }
         }
     }
     for (Change &c : m.changes)

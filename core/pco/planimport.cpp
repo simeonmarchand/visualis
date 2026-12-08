@@ -1,5 +1,6 @@
 #include "pco/planimport.h"
 
+#include "scripture/expansion.h"
 #include "scripture/reference.h"
 
 #include <QJsonArray>
@@ -135,8 +136,9 @@ QStringList unreadReferenceNotes(const Service &service)
     for (const ServiceItem &it : service.items) {
         if (it.kind != ServiceItem::Kind::Scripture)
             continue;
-        if (const ReadReference read = readReference(it.body); !read.ok())
-            notes << QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(it.body, it.title, read.error);
+        const QString reference = readingReference(it);
+        if (const ReadReference read = readReference(reference); !read.ok())
+            notes << QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(reference, it.title, read.error);
     }
     return notes;
 }

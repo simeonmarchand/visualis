@@ -448,12 +448,13 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
     return applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {
+            const QString before = readingReference(item);
             // A title that was the old reference follows it; one the operator wrote stays.
             const QString title = item.title.trimmed();
             const ReadReference old = readReference(item.body);
             if (title.isEmpty() || title == old.written || (old.ok() && title == old.display))
                 item.title = read.display;
-            itempassage::referenceChanged(item.passage, readingReference(item), read.written);
+            itempassage::referenceChanged(item.passage, before, read.written);
             item.body = read.written;
             return QString();
         },

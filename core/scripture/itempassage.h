@@ -90,7 +90,8 @@ struct ReferenceChange {
 // The reading's reference went from `before` to `after`, typed by the operator or taken from
 // Planning Center (#210). If it names other verses (sameVerses), moved slide breaks name the
 // old ones, so they're cleared, and text pasted before #210 recorded what for is recorded as
-// for `before`. Pasted text is otherwise never changed: whether it shows follows from what it
+// for `before` ("an earlier reference" when there was none, so it fits no verses). Pasted
+// text is otherwise never changed: whether it shows follows from what it
 // was pasted for (pastedFits). Translations and layout stay.
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 

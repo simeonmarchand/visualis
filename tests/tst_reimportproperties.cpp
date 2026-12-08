@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 #include "scripture/reference.h"
 #include "service/servicestore.h"
@@ -472,7 +473,10 @@ QString check(Run run, ServiceStore &store)
             const ParsedReference parsed = parseReference(reference);
             return parsed.ok() ? std::optional(parsed.ranges) : std::nullopt;
         };
-        const bool newVerses = m.body != mine.body && !(verses(mine.body) && verses(mine.body) == verses(m.body));
+        // A reading's reference is its body, else its title (readingReference).
+        const QString wasRef = readingReference(mine);
+        const QString nowRef = readingReference(m);
+        const bool newVerses = nowRef != wasRef && !(verses(wasRef) && verses(wasRef) == verses(nowRef));
         CHECK(itempassage::translations(m.passage) == itempassage::translations(mine.passage), "translations of " + mine.title);
         CHECK(itempassage::layout(m.passage) == itempassage::layout(mine.passage), "layout of " + mine.title);
         const QStringList pasted = itempassage::pastedTranslations(mine.passage);
@@ -484,9 +488,9 @@ QString check(Run run, ServiceStore &store)
             if (m.kind != Kind::Scripture)
                 continue;   // shown only by readings
             const auto pastedFor = verses(run.pastedFor.value(text));
-            const bool fits = pastedFor && pastedFor == verses(m.body);
-            CHECK(itempassage::pastedFits(m.passage, t, m.body) == fits,
-                  "whether pasted " + t + " of " + mine.title + " shows for " + m.body);
+            const bool fits = pastedFor && pastedFor == verses(nowRef);
+            CHECK(itempassage::pastedFits(m.passage, t, nowRef) == fits,
+                  "whether pasted " + t + " of " + mine.title + " shows for " + nowRef);
             otherVerses = otherVerses || !fits;
         }
         const bool hadBreaks = !itempassage::breaks(mine.passage).isEmpty();
@@ -496,8 +500,8 @@ QString check(Run run, ServiceStore &store)
             CHECK(m.passage == mine.passage, "passage of " + mine.title);
         QString referenceLine;
         for (const ReimportChange &c : changesOf(mine.id)) {
-            if (c.kind == CK::Changed && c.field == "reference")
-                referenceLine = c.detail;
+            if (c.kind == CK::Changed && (c.field == "reference" || c.field == "title"))
+                referenceLine += c.detail;
         }
         const bool reading = m.kind == Kind::Scripture;
         CHECK(referenceLine.contains("for other verses") == (reading && newVerses && otherVerses), "pasted line for " + mine.title);

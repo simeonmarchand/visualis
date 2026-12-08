@@ -17,6 +17,7 @@ const QString kLayout = QStringLiteral("layout");
 const QString kPasted = QStringLiteral("pasted");
 const QString kText = QStringLiteral("text");
 const QString kFor = QStringLiteral("for");
+const QString kEarlierReference = QStringLiteral("an earlier reference");   // never reads as verses
 const QString kBreaks = QStringLiteral("breaks");
 
 constexpr std::array<std::pair<PassageLayout, const char *>, 3> kLayouts{{
@@ -212,13 +213,15 @@ ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, co
     ReferenceChange change;
     if (sameVerses(before, after))
         return change;
-    // Text pasted before #210 recorded what for: it was for the reference the reading had.
-    if (passage.value(kPasted).isObject() && readReference(before).ok()) {
+    // Text pasted before #210 recorded what for: it was for the reference the reading had. If
+    // that can't be read, nothing says which verses it was for, so it fits none from now on.
+    if (passage.value(kPasted).isObject()) {
+        const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
         QJsonObject pasted = passage.value(kPasted).toObject();
         for (auto it = pasted.begin(); it != pasted.end(); ++it) {
             QJsonObject entry = it.value().toObject();
             if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
-                entry.insert(kFor, before.trimmed());
+                entry.insert(kFor, pastedWith);
                 it.value() = entry;
             }
         }
