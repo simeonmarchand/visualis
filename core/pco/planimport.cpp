@@ -138,7 +138,9 @@ QStringList unreadReferenceNotes(const Service &service)
             continue;
         const QString reference = readingReference(it);
         if (const ReadReference read = readReference(reference); !read.ok())
-            notes << QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(reference, it.title, read.error);
+            notes << (it.title == reference
+                          ? QStringLiteral("Couldn't read reference '%1': %2").arg(reference, read.error)
+                          : QStringLiteral("Couldn't read reference '%1' in \"%2\": %3").arg(reference, it.title, read.error));
     }
     return notes;
 }

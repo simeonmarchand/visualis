@@ -262,9 +262,10 @@ Run generate(quint32 seed)
             break;
         case 3:
             run.log << "pco retitle " + p.title;
-            switch (rng.bounded(3)) {
+            switch (rng.bounded(4)) {
             case 0: p.title = "PCO " + next(); break;
             case 1: p.title = "Scripture Reading: Acts 2:" + next(); break;
+            case 2: p.title = "Scripture Reading: Acts 2:9-2"; break;   // a reference that can't be read
             default: p.title.replace("John 3:", "John 3.");   // the same verses written another way
             }
             break;
