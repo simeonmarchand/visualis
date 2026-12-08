@@ -50,6 +50,7 @@ qt_add_library(visualis_core STATIC
     scripture/bundledsource.h scripture/bundledsource.cpp
     scripture/passage.h scripture/passage.cpp
     scripture/passagepaste.h scripture/passagepaste.cpp
+    scripture/pastedsource.h scripture/pastedsource.cpp
     scripture/expansion.h scripture/expansion.cpp
     scripture/pairing.h scripture/pairing.cpp
     scripture/itempassage.h scripture/itempassage.cpp

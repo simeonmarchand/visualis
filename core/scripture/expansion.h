@@ -52,6 +52,9 @@ constexpr int kMaxScriptureVerses = 400;
 // break is a space, as the splitter measured it.
 QString styledVerseMarkup(const QString &markup, const ScriptureOptions &options);
 
+// The reference a reading shows: its body as written, else its title.
+QString readingReference(const ServiceItem &item);
+
 // A translation to look the passage up in, and what its slides credit.
 struct ScriptureTranslation {
     QString abbrev;        // "KJV"
