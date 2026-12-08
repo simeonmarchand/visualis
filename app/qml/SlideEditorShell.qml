@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The slide editor (#177-#181) for any SlideSession: songs now, Phase 4's scripture passages
-// next. Three panes:
+// The slide editor (#177-#181) for any SlideSession: songs, and readings (#206), whose slides
+// come from the Bible and are shown but not edited (session.slidesEditable). Three panes:
 // Left: grouped 16:9 slide strip + pinned Objects panel (SlideStrip).
 // Center: interactive WYSIWYG 16:9 canvas with 8-handle drag, magnetic center snap, inline
 //         text editing, and status bar (SlideCanvas).
@@ -115,6 +115,10 @@ FocusScope {
             onRegionPicked: id => {
                 if (shell.session.activeSlideKey === "")
                     return
+                if (!shell.session.slidesEditable) {   // shown, not edited
+                    shell.session.regionId = id
+                    return
+                }
                 stageCanvas.commitInlineEdit()
                 if (shell.session.selectedKeys.length === 0) {
                     inspectorPane.applyPendingFields()
@@ -146,7 +150,7 @@ FocusScope {
             onBeforeMutate: inspectorPane.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId
-                shell.objectSelected = true
+                shell.objectSelected = shell.session.slidesEditable
             }
             onObjectCleared: shell.objectSelected = false
             onSelectionCleared: {

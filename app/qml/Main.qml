@@ -46,8 +46,26 @@ Window {
     // highlight may be left over from before Edit… or search opened another song, or follow the
     // live item.
     property string pickedServiceSong: ""
+    // The same for a reading (#206), which Edit and Reflow open in readingEditor.
+    property string pickedServiceReading: ""
+    // Edit and Reflow show readingEditor's reading, not songSession's song.
+    property bool editingReading: false
+
+    // The selected item of the open service when it's a reading, else "".
+    function selectedReadingId(): string {
+        const item = ServiceList.inGrid ? ServiceList.items[ServiceList.selectedIndex] : undefined
+        return item && item.kind === "scripture" ? item.id : ""
+    }
 
     function setMode(m: string) {
+        if ((m === "edit" || m === "reflow") && m !== mode) {
+            const reading = pickedServiceReading
+            pickedServiceReading = ""
+            if (reading !== "" && reading === selectedReadingId()) {
+                editReading(reading, m)
+                return
+            }
+        }
         if ((m === "edit" || m === "reflow") && m !== mode && viewFor(m).available) {
             const gridSong = ServiceList.inGrid ? ServiceList.selectedSongId : ""
             const nothingOpen = !songSession.loaded && songSession.error === ""   // a failed open keeps its reason
@@ -77,12 +95,30 @@ Window {
         viewFor(mode).forceActiveFocus()
     }
 
+    // Opens reading `itemId` of the open service in Edit or Reflow (`m`).
+    function editReading(itemId: string, m: string) {
+        pickedServiceReading = ""
+        viewFor(mode).commitPending()   // typing for the document open now goes to it
+        readingEditor.itemId = itemId
+        editingReading = true
+        enterMode(m)
+    }
+
+    // Back to the song session; what was typed for the reading is applied, or reported, first.
+    function leaveReading() {
+        if (!editingReading)
+            return
+        viewFor(mode).commitPending()
+        editingReading = false
+    }
+
     function editSong(songId: string) {
         openSongIn(songId, "edit")
     }
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
+        leaveReading()
         pickedServiceSong = ""
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
@@ -209,17 +245,29 @@ Window {
         id: songSession
         onEmptied: root.setMode("show")
     }
+    // A reading of the open service, for Edit and Reflow (#206).
+    PassageEditor {
+        id: readingEditor
+        objectName: "readingEditor"
+        active: root.editingReading && (root.mode === "edit" || root.mode === "reflow")
+    }
     Connections {
         target: ServiceList
         function onOperatorPicked() {
-            // Reflow keeps the sidebar, so a song item picked there opens at once, using up the
-            // pick; a later highlight on it isn't a new one.
-            if (root.mode === "reflow" && ServiceList.selectedSongId !== "")
+            root.pickedServiceReading = root.selectedReadingId()
+            // Reflow keeps the sidebar, so an item picked there opens at once, using up the pick;
+            // a later highlight on it isn't a new one.
+            if (root.mode === "reflow" && root.pickedServiceReading !== "")
+                root.editReading(root.pickedServiceReading, root.mode)
+            else if (root.mode === "reflow" && ServiceList.selectedSongId !== "")
                 root.openSongIn(ServiceList.selectedSongId, "reflow")
             else
                 root.pickedServiceSong = ServiceList.selectedSongId
         }
     }
+    // A song picked in the sidebar is what Edit and Reflow show again.
+    readonly property string librarySong: SongLibrary.selectedId
+    onLibrarySongChanged: if (librarySong !== "") leaveReading()
 
     Component.onCompleted: {
         OutputController.setOperatorWindow(root)
@@ -275,6 +323,8 @@ Window {
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
                 SplitView.maximumWidth: 420
+                // Even the song already selected: Edit and Reflow show it again, not the reading.
+                onSongPicked: root.leaveReading()
             }
 
             StackLayout {
@@ -285,10 +335,13 @@ Window {
                 ShowView {
                     id: showView
                     onEditRequested: songId => root.editSong(songId)
+                    onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                 }
                 EditView {
                     id: editView
                     session: songSession
+                    readingSession: readingEditor
+                    showsReading: root.editingReading
                     aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
                         ? audienceOutput.width / audienceOutput.height : 16 / 9
                     onThemeRequested: root.setMode("theme")
@@ -297,6 +350,8 @@ Window {
                 ReflowView {
                     id: reflowView
                     session: songSession
+                    readingSession: readingEditor
+                    showsReading: root.editingReading
                 }
                 ThemeView {
                     id: themeView

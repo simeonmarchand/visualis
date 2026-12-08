@@ -17,7 +17,8 @@ namespace visualis {
 //  "pcoPlanId": "", "pcoServiceTypeId": "", "pcoPlanUrl": "", "lastImportedAt": "", "defaultBackground": "",
 //  "items": [{"id": "…", "kind": "song", "title": "Amazing Grace", "ref": "<song id>",
 //             "arrangement": "", "customSequence": ["Verse 1", "Chorus"], "body": "",
-//             "servicePosition": "", "pcoItemId": "", "overrides": {}, "importSnapshot": {}}]}
+//             "servicePosition": "", "pcoItemId": "", "overrides": {}, "importSnapshot": {},
+//             "pcoRemoved": false, "passage": {}}]}
 QByteArray serviceToJson(const Service &service);
 
 struct ServiceJsonResult {

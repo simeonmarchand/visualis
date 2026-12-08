@@ -669,6 +669,25 @@ ColumnLayout {
                          (name, body) => ServiceList.addText(serviceId, name, body))
             }
         }
+        // A reading (#206): its reference is read as it's typed, and OK waits until it reads.
+        DarkMenuItem {
+            objectName: "addScripture"
+            text: "Scripture…"
+            enabled: addMenu.serviceId !== ""
+            onTriggered: {
+                const serviceId = addMenu.serviceId
+                pane.ask("New reading", "e.g. Romans 8:28-39", false, "",
+                         reference => ServiceList.addScripture(serviceId, reference, -1),
+                         {
+                             label: "Reference",
+                             check: text => {
+                                 const r = BibleLibrary.checkReference(text)
+                                 return { ok: r.ok, message: r.ok ? r.reference + " (" + BibleLibrary.defaultTranslation + ")"
+                                                                  : text.trim() === "" ? "" : r.error }
+                             }
+                         })
+            }
+        }
         DarkMenuItem {
             objectName: "addBlank"
             text: "Blank slide"
@@ -824,11 +843,14 @@ ColumnLayout {
     }
 
     property var pendingChoice: null
-    function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var) {
+    // `options`: {label, check} as NameDialog's nameLabel and check; both optional.
+    function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder
         nameDialog.withBody = withBody
         nameDialog.initialName = initial
+        nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
+        nameDialog.check = options?.check ?? null
         pane.pendingChoice = then
         nameDialog.open()
     }

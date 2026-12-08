@@ -43,6 +43,12 @@ public:
     // As TranslationStore's, and refused for a bundled translation missing from this build.
     Q_INVOKABLE bool setDefaultTranslation(const QString &abbrev);
     Q_INVOKABLE bool setFallbackTranslation(const QString &abbrev);
+    // {ok, reference, error}: `text` read as a reference as it's typed (#206), with its display
+    // form ("Romans 8:28–39") or why it can't be read.
+    Q_INVOKABLE QVariantMap checkReference(const QString &text) const;
+    // For tests: Bibles from another bibles.sqlite, registered in the open library again.
+    // ServiceList follows it (changed).
+    void setBiblesPath(const QString &path);
 
 signals:
     void changed();

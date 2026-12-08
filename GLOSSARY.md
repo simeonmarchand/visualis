@@ -8,6 +8,10 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Region text**: a group's text for the template's regions other than its slides' own, as Qt StyledText: a scripture slide's reference and attribution, and its passage with markup. `Group::regionText` in `core/song/song.h`.
 
+**Reading**: a scripture item in a service: its reference as written in `body`, and its passage. `ServiceList::addScripture` adds one; `PassageEditor` (`app/scripture/passageeditor.h`) edits it in Edit and Reflow.
+
+**Item passage**: what a reading keeps besides its reference: its translations, layout, pasted text and the slide breaks the operator moved. `ServiceItem::passage`, read and written only through `core/scripture/itempassage.h`, which documents the keys.
+
 **Expansion**: turning a scripture item into a Song before `liveItem` runs: the passage looked up, split into slides, one group per slide. The journal keeps that Song, so recovery needs no lookup. `expandScripture` in `core/scripture/expansion.h`.
 
 **Override**: a stored partial set of template properties, on a service item or a slide. An overridden property sticks and everything else follows the template. Written only through `core/template/overrides.h`, which documents the format.

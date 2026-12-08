@@ -269,6 +269,9 @@ const std::vector<Migration> &Library::migrations()
              " attribution_short TEXT NOT NULL, attribution_full TEXT NOT NULL DEFAULT '',"
              " enabled INTEGER NOT NULL DEFAULT 1)",
              "CREATE UNIQUE INDEX bible_translation_abbrev ON bible_translation(abbrev COLLATE NOCASE)"}},
+        // A reading's translations, layout, pasted text and moved slide breaks (Phase 4 spec
+        // section 6, #206), as JSON: scripture/itempassage.h has the keys.
+        {10, {"ALTER TABLE service_item ADD COLUMN passage TEXT NOT NULL DEFAULT '{}'"}},
     };
     return all;
 }

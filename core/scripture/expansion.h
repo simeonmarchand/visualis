@@ -52,14 +52,35 @@ struct ScriptureTranslation {
     QString attribution;   // attribution_short, or the full notice where one is required
 };
 
+// The translations a reading tries, in order (#206): the first its passage picks (the single
+// layout shows one), else the church's default; then the fallback, unless it's that one.
+QStringList readingTranslations(const QJsonObject &passage, const QString &churchDefault, const QString &fallback);
+
+// A verse as Reflow mode lists it, to move the slide breaks between verses (#206). A verse cut
+// across slides is listed on each slide it's on, its later parts marked `continued`, so every
+// slide has a first row.
+struct ReadingVerse {
+    QString id;               // verseId: where a moved break is kept
+    QString number;           // "16", "1–2"; empty for a psalm title
+    QString text;             // plain: the verse, or this slide's part of it
+    int slide = 0;            // the slide it's on
+    bool startsSlide = false; // the first on that slide
+    bool continued = false;   // a later part of a cut verse: no break can be moved before it
+
+    bool operator==(const ReadingVerse &) const = default;
+};
+
 struct ScriptureExpansion {
     std::optional<Song> song;   // none when the passage can't be shown
     QStringList warnings;       // for the operator: a reference that can't be read, a fallback
+    QString translation;        // the one it shows; empty with no song
+    QList<ReadingVerse> verses; // in reading order, slide by slide
 };
 
 // The Song a scripture item shows: its reference (`body`, else its title) looked up in the
 // first of `translations` that has it, with a warning when that isn't the first, split into
-// slides with `measure` at `mainStyle`'s sizes. Each slide is a group labelled with its verse
+// slides with `measure` at `mainStyle`'s sizes and the breaks the operator moved (the
+// item's passage, itempassage.h). Each slide is a group labelled with its verse
 // range, with the passage as plain text in its slide and as StyledText in regionText "main",
 // and its "reference" and "attribution". Its template is the built-in scripture one; the
 // item's own choice wins in liveItem. Group ids come from the item and each slide's first

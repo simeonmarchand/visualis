@@ -7,8 +7,6 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
-#include <algorithm>
-
 namespace visualis {
 
 namespace {
@@ -19,20 +17,21 @@ const QSize kOutputSize(1920, 1080);
 // Expansions kept: far more than a service has readings. Past it they're all made again.
 constexpr qsizetype kKept = 200;
 
-// The default translation, then the fallback, each with what its slides credit.
-QList<ScriptureTranslation> translations(Library *library)
+// The reading's translation (else the church's default), then the fallback, each with what
+// its slides credit.
+QList<ScriptureTranslation> translations(Library *library, const QJsonObject &passage)
 {
-    if (!library)
-        return {{QString::fromLatin1(TranslationStore::kDefaultTranslation),
-                 QString::fromLatin1(TranslationStore::kDefaultTranslation)},
-                {QString::fromLatin1(TranslationStore::kFallbackTranslation),
-                 QString::fromLatin1(TranslationStore::kFallbackTranslation)}};
+    if (!library) {
+        QList<ScriptureTranslation> out;
+        for (const QString &abbrev : readingTranslations(passage, QString::fromLatin1(TranslationStore::kDefaultTranslation),
+                                                         QString::fromLatin1(TranslationStore::kFallbackTranslation)))
+            out << ScriptureTranslation{abbrev, abbrev};
+        return out;
+    }
     const TranslationStore store(*library);
     const QList<BibleTranslation> registered = store.list();
     QList<ScriptureTranslation> out;
-    for (const QString &abbrev : {store.defaultTranslation(), store.fallbackTranslation()}) {
-        if (std::any_of(out.cbegin(), out.cend(), [&](const ScriptureTranslation &t) { return t.abbrev == abbrev; }))
-            continue;
+    for (const QString &abbrev : readingTranslations(passage, store.defaultTranslation(), store.fallbackTranslation())) {
         QString attribution = abbrev;
         for (const BibleTranslation &t : registered) {
             if (t.abbrev.compare(abbrev, Qt::CaseInsensitive) == 0)
@@ -63,13 +62,14 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     if (wanted.isNull())
         wanted = builtInScriptureTemplateId();
     const Template tmpl = chooseTemplate(templates, wanted, TemplateKind::Scripture).tmpl;
-    const QList<ScriptureTranslation> choices = translations(library);
+    const QList<ScriptureTranslation> choices = translations(library, item.passage);
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
                                 QString::number(tmpl.revision)})
         hash.addData((part + QChar(0)).toUtf8());
     hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
+    hash.addData(QJsonDocument(item.passage).toJson(QJsonDocument::Compact));
     for (const ScriptureTranslation &t : choices)
         hash.addData((QChar(0) + t.abbrev + QChar(0) + t.attribution).toUtf8());
     const QByteArray key = hash.result();

@@ -12,6 +12,9 @@ ColumnLayout {
 
     readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
 
+    // The operator clicked a song, even the one already selected.
+    signal songPicked()
+
     component DarkMenuItem: MenuItem {
         id: menuItem
         implicitWidth: 230
@@ -50,6 +53,8 @@ ColumnLayout {
         delegate: ItemDelegate {
             id: row
             required property var modelData
+            required property int index
+            objectName: "librarySong" + index
             readonly property bool isSelected: modelData.id === SongLibrary.selectedId
 
             width: list.width
@@ -64,6 +69,7 @@ ColumnLayout {
                 pane.forceActiveFocus()   // out of the search field, so keys drive slides again
                 SongLibrary.select(row.modelData.id)
                 ServiceList.showLibrarySong()
+                pane.songPicked()
             }
 
             contentItem: RowLayout {

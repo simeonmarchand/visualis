@@ -1,7 +1,9 @@
 #include "service/servicestore.h"
 
 #include "library/library.h"
+#include "scripture/itempassage.h"
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -172,14 +174,16 @@ QString ServiceStore::write(Service &s)
         const ServiceItem &it = s.items[i];
         err = run(db,
             "INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, custom_sequence, "
-            "body, service_position, pco_item_id, overrides, import_snapshot, pco_removed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "body, service_position, pco_item_id, overrides, import_snapshot, pco_removed, passage) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET position = excluded.position, kind = excluded.kind, title = excluded.title, "
             "ref_id = excluded.ref_id, arrangement_id = excluded.arrangement_id, custom_sequence = excluded.custom_sequence, "
             "body = excluded.body, service_position = excluded.service_position, pco_item_id = excluded.pco_item_id, "
-            "overrides = excluded.overrides, import_snapshot = excluded.import_snapshot, pco_removed = excluded.pco_removed",
+            "overrides = excluded.overrides, import_snapshot = excluded.import_snapshot, pco_removed = excluded.pco_removed, "
+            "passage = excluded.passage",
             {key(it.id), serviceId, i, kindName(it.kind), text(it.title), key(it.ref), key(it.arrangement),
              json(it.customSequence), text(it.body), text(it.servicePosition), text(it.pcoItemId), json(it.overrides),
-             json(it.importSnapshot), it.pcoRemoved ? 1 : 0});
+             json(it.importSnapshot), it.pcoRemoved ? 1 : 0, json(it.passage)});
         if (!err.isEmpty())
             return err;
     }
@@ -253,7 +257,8 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
 
     QSqlQuery items(db);
     items.prepare("SELECT id, kind, title, ref_id, arrangement_id, custom_sequence, body, service_position, "
-                  "pco_item_id, overrides, import_snapshot, pco_removed FROM service_item WHERE service_id = ? ORDER BY position");
+                  "pco_item_id, overrides, import_snapshot, pco_removed, passage FROM service_item WHERE service_id = ? "
+                  "ORDER BY position");
     items.addBindValue(key(id));
     items.exec();
     while (items.next()) {
@@ -270,6 +275,9 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         it.overrides = objectFrom(items.value(9));
         it.importSnapshot = objectFrom(items.value(10));
         it.pcoRemoved = items.value(11).toInt() != 0;
+        // As stored, even past this build's caps: a later build may allow more, and trimming
+        // here would delete its pasted text at the next save. Writes are capped instead.
+        it.passage = objectFrom(items.value(12));
         if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
             // The song was deleted from the library: keep the place, ask for a song again.
             it.kind = ServiceItem::Kind::Placeholder;

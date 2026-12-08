@@ -4,7 +4,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // One service item's header in Show mode's whole-service grid (#156): collapse, title, slide
-// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song.
+// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song or a
+// reading (#206).
 Item {
     id: header
 
@@ -18,6 +19,7 @@ Item {
     property bool arrangementsOpen: false
 
     signal editRequested(string songId)
+    signal readingEditRequested(string itemId)
     signal arrangementsToggled(string itemId)
     signal focusRestored()
 
@@ -26,6 +28,7 @@ Item {
     readonly property string itemArrangementId: item.arrangementId ?? ""
     readonly property bool hasCustomSequence: !!(item.hasCustomSequence)
     readonly property bool isHeader: item.kind === "header"
+    readonly property bool isReading: item.kind === "scripture"
 
     implicitHeight: headerCol.implicitHeight
     height: implicitHeight
@@ -95,13 +98,18 @@ Item {
 
                 VButton {
                     objectName: "gridEdit" + header.itemIndex
-                    visible: header.songId !== ""
+                    visible: header.songId !== "" || header.isReading
                     text: "Edit…"
                     variant: "ghost"
                     compact: true
                     iconName: "edit"
                     focusPolicy: Qt.NoFocus
-                    onClicked: header.editRequested(header.songId)
+                    onClicked: {
+                        if (header.isReading)
+                            header.readingEditRequested(header.itemId)
+                        else
+                            header.editRequested(header.songId)
+                    }
                 }
             }
 

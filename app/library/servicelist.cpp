@@ -7,7 +7,10 @@
 #include "live/livestate.h"
 #include "pco/songlink.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/itempassage.h"
+#include "scripture/reference.h"
 #include "scripture/scriptureexpander.h"
+#include "scripture/translationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "song/songmatch.h"
@@ -146,6 +149,7 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
 void ServiceList::followBibles(BibleLibrary *bibles)
 {
     disconnect(m_biblesChanged);
+    m_bibles = bibles;
     m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
     if (bibles)
         m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
@@ -154,6 +158,8 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 
 void ServiceList::biblesChanged()
 {
+    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
+        m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
     // The service's readings are expanded again in the church's translations as they are now,
     // but a live reading is kept exactly as it is on screen: split again, it could put other
     // verses under the reader. It's let go once something else goes live (followLive).
@@ -397,6 +403,154 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
     item.title = title.trimmed().isEmpty() ? QStringLiteral("Media") : title.trimmed();
     item.ref = asset;
     return insert(item, at);
+}
+
+bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at)
+{
+    if (!isOpen(serviceId) || at < -1 || at > m_open->items.size())
+        return false;
+    const ReadReference read = readReference(reference);
+    if (!read.ok()) {
+        setReport(tr("Nothing was added: %1").arg(read.error));
+        return false;
+    }
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Scripture;
+    item.title = read.display;
+    item.body = read.written;
+    return insert(item, at);
+}
+
+bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId,
+                                 const std::function<void(ServiceItem &)> &edit, const QString &busy)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind != ServiceItem::Kind::Scripture)
+                return tr("Nothing was changed: that item isn't a reading.");
+            edit(s.items[i]);
+            return QString();
+        },
+        busy);
+}
+
+bool ServiceList::setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference)
+{
+    const ReadReference read = readReference(reference);
+    if (!read.ok()) {
+        if (isOpen(serviceId))
+            setReport(tr("The reference wasn't changed: %1").arg(read.error));
+        return false;
+    }
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            // A title that was the old reference follows it; one the operator wrote stays.
+            const QString title = item.title.trimmed();
+            const ReadReference old = readReference(item.body);
+            if (title.isEmpty() || title == old.written || (old.ok() && title == old.display))
+                item.title = read.display;
+            if (!old.ok() || old.display != read.display)
+                itempassage::clearBreaks(item.passage);
+            item.body = read.written;
+        },
+        tr("The reference wasn't changed: the library is in use by another program. Try again."));
+}
+
+void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
+{
+    // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
+    m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
+                   .arg(typed.trimmed());
+    qCWarning(lcServices).noquote() << m_report;
+    emit reportChanged();
+}
+
+void ServiceList::reportUnsavedReference(const QString &typed)
+{
+    setReport(tr("The reference \"%1\" wasn't saved: its reading was removed.").arg(typed.trimmed()));
+}
+
+bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
+{
+    return applyToReading(
+        serviceId, itemId, [&](ServiceItem &item) { itempassage::setTranslations(item.passage, abbrevs); },
+        tr("The translation wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::chooseReadingTranslation(const QString &serviceId, const QString &itemId, const QString &abbrev,
+                                           bool chosen)
+{
+    // Applied to the reading as stored, so a change another program made meanwhile stays.
+    const QString churchDefault = m_bibles ? m_bibles->defaultTranslation()
+                                           : QString::fromLatin1(TranslationStore::kDefaultTranslation);
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) { itempassage::chooseTranslation(item.passage, abbrev, chosen, churchDefault); },
+        tr("The translation wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingLayout(const QString &serviceId, const QString &itemId, const QString &layout)
+{
+    const std::optional<PassageLayout> chosen = itempassage::layoutFromName(layout);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: there's no \"%1\" layout.").arg(layout));
+        return false;
+    }
+    return applyToReading(
+        serviceId, itemId, [&](ServiceItem &item) { itempassage::setLayout(item.passage, *chosen); },
+        tr("The layout wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingBreak(const QString &serviceId, const QString &itemId, const QString &verseId,
+                                  bool startsSlide)
+{
+    if (verseId.isEmpty())
+        return false;
+    bool overCap = false;
+    const bool saved = applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            overCap = !itempassage::setBreak(item.passage, verseId,
+                                             startsSlide ? SlideBreak::Before : SlideBreak::NotBefore);
+        },
+        tr("The slide break wasn't moved: the library is in use by another program. Try again."));
+    if (saved && overCap) {   // nothing changed, so nothing was lost by the save
+        setReport(tr("The slide break wasn't moved: a reading keeps at most %1 moved breaks. Reset them first.")
+                      .arg(itempassage::kMaxBreaks));
+        return false;
+    }
+    return saved;
+}
+
+bool ServiceList::resetReadingBreaks(const QString &serviceId, const QString &itemId)
+{
+    return applyToReading(
+        serviceId, itemId, [&](ServiceItem &item) { itempassage::clearBreaks(item.passage); },
+        tr("The slide breaks weren't reset: the library is in use by another program. Try again."));
+}
+
+ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const TemplateSet &templates) const
+{
+    Reading r{item, {}, {}};
+    if (m_scripture)
+        r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
+    r.live = liveItem(item, r.expansion.song, templates);
+    r.live.warnings = r.expansion.warnings + r.live.warnings;
+    return r;
+}
+
+std::optional<ServiceList::Reading> ServiceList::reading(const QUuid &itemId) const
+{
+    const qsizetype i = m_open ? findItem(m_open->items, itemId) : -1;
+    if (i < 0 || m_open->items[i].kind != ServiceItem::Kind::Scripture)
+        return std::nullopt;
+    // The expander keeps each expansion, so this is the one the service's slides came from.
+    return expandReading(m_open->items[i], m_songs ? m_songs->templates() : templateSet({}));
 }
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
@@ -1001,11 +1155,7 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
     for (const ServiceItem &item : std::as_const(service.items)) {
         if (item.kind == ServiceItem::Kind::Scripture) {
             // Expanded here, so the song is what the journal saves and recovery renders again.
-            ScriptureExpansion scripture;
-            if (m_scripture)
-                scripture = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
-            built << liveItem(item, scripture.song, templates);
-            built.last().warnings = scripture.warnings + built.last().warnings;
+            built << expandReading(item, templates).live;
             continue;
         }
         const bool isSong = item.kind == ServiceItem::Kind::Song;
