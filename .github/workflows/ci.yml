@@ -19,9 +19,9 @@ jobs:
   # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
   # the runner is busy with another job (it runs one at a time, including pushes to main). A job
   # that waits over 24 hours fails with no code cause: re-run it once the Mac is back.
-  # Every pull request, including agent-written code nobody has reviewed yet, runs here
-  # unsandboxed as Simeon's user, with access to his files, Keychain and credentials. A pull
-  # request runs its own copy of this file, so it can change these steps too.
+  # Any pushed branch can run here: a pull request, or a branch whose own copy of this file
+  # adds a trigger. That includes agent-written code nobody has reviewed yet, and it runs
+  # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
@@ -30,7 +30,9 @@ jobs:
   # After a toolchain change, run ./env.sh and restart the runner.
   # Checkout's default clean (git clean -ffdx) wipes build/ci, so every build starts clean.
   # Qt itself is installed beside the checkout (_work/visualis/Qt) and stays between runs;
-  # the cache is still downloaded and restored over it each run.
+  # the cache is still downloaded and restored over it each run. Modules any branch installed
+  # stay too, so a module missing from `modules:` can still pass here: delete _work/visualis/Qt
+  # to test from a clean Qt.
   macos:
     name: Build and test (macOS)
     runs-on: [self-hosted, macOS, ARM64]
