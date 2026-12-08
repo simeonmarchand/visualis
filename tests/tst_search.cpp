@@ -3,6 +3,10 @@
 #include "library/searchtext.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/bundledsource.h"
+#include "scripture/reference.h"
+#include "scripture/usfx.h"
 #include "song/songstore.h"
 
 #include <QElapsedTimer>
@@ -11,6 +15,7 @@
 #include <QQmlApplicationEngine>
 #include <QRandomGenerator>
 #include <QTimer>
+#include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
@@ -24,6 +29,27 @@
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
+
+namespace {
+
+// Synthetic verses (not any real translation's wording), so a test sees which one it searched.
+UsfxImport syntheticBible(const QString &johnText)
+{
+    UsfxImport b;
+    b.verses = {
+        UsfxVerse{QStringLiteral("JHN"), 3, 16, 16, true, johnText, johnText},
+        UsfxVerse{QStringLiteral("ACT"), 9, 1, 2, true, QStringLiteral("Two verses merged, as one breathed."), {}},
+    };
+    // More verses with "evening" than one group shows.
+    for (int v = 1; v <= GlobalSearch::kGroupLimit + 10; ++v)
+        b.verses << UsfxVerse{QStringLiteral("GEN"), 2, v, v, false, QStringLiteral("And it was evening."), {}};
+    // After them in Bible order: "evening" finds these too, "evening " (a finished word) doesn't.
+    for (int v = 1; v <= 5; ++v)
+        b.verses << UsfxVerse{QStringLiteral("GEN"), 3, v, v, false, QStringLiteral("Many evenings."), {}};
+    return b;
+}
+
+} // namespace
 
 // Global search (#160, #183): one search over the libraries, songs (titles and lyrics) and
 // media, with fuzzy matching.
@@ -385,7 +411,7 @@ private slots:
 
         m_search->setQuery("easter");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Easter Song"}));
-        QCOMPARE(m_search->totals().keys(), QStringList({"bible", "media", "songs"}));
+        QCOMPARE(m_search->totals().keys(), QStringList({"bible", "media", "songs", "verses"}));
     }
 
     // #206: a query that reads as a reference offers that reading, in the church's default
@@ -418,6 +444,159 @@ private slots:
         QCOMPARE(row.value("reference").toString(), reference);
         QCOMPARE(row.value("query").toString(), query);   // added as written
         QCOMPARE(row.value("translation").toString(), QStringLiteral("KJV"));
+    }
+
+    // #239: a Verses group finds verses by their words in the church's default translation,
+    // each a reading to add: the reference, the translation and the verse as its snippet.
+    void aPhraseFindsItsVerse()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("so loved the world"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), 1);
+        QCOMPARE(m_search->verses().size(), 1);
+        const QVariantMap row = m_search->verses().value(0).toMap();
+        QCOMPARE(row.value("reference").toString(), QStringLiteral("John 3:16"));
+        QCOMPARE(row.value("query").toString(), QStringLiteral("John 3:16"));
+        QCOMPARE(row.value("translation").toString(), QStringLiteral("KJV"));
+        QCOMPARE(row.value("snippet").toString(), kKjvJohn);
+    }
+
+    // A merged verse shows as its range, and adds as the same verses.
+    void aMergedVerseIsItsRange()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("one breathed"));
+        QTRY_COMPARE(m_search->verses().size(), 1);
+        const QVariantMap row = m_search->verses().value(0).toMap();
+        QCOMPARE(row.value("reference").toString(), QStringLiteral("Acts 9:1–2"));
+        QVERIFY(sameVerses(row.value("query").toString(), QStringLiteral("Acts 9:1-2")));
+    }
+
+    // Under three letters matches too much to mean anything (#238's benchmark: "l" alone is
+    // 14,558 verses), so verses wait for the third.
+    void versesWaitForTheThirdLetter_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<int>("found");
+        QTest::newRow("two letters") << "lo" << 0;
+        QTest::newRow("two letters and a space") << "so " << 0;
+        QTest::newRow("three letters") << "lov" << 1;
+    }
+
+    void versesWaitForTheThirdLetter()
+    {
+        QFETCH(QString, query);
+        QFETCH(int, found);
+        QVERIFY(useBibles());
+        m_search->setQuery(query);
+        m_search->searchNow();
+        QTRY_VERIFY(m_search->totals().contains("verses"));
+        QCOMPARE(m_search->totals().value("verses").toInt(), found);
+        QCOMPARE(m_search->verses().size(), found);
+    }
+
+    // A reference still offers its reading with the Bibles there to search.
+    void aReferenceStillOffersItsReading()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("John 3:16"));
+        m_search->searchNow();
+        QTRY_COMPARE(m_search->bible().size(), 1);
+    }
+
+    // At most kGroupLimit rows, with how many matched in the total.
+    void versesAreCappedWithTheirTotal()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("evening"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 15);
+        QCOMPARE(m_search->verses().size(), GlobalSearch::kGroupLimit);
+    }
+
+    // A song saved while a query waits in the field runs the search again, but not the verse
+    // find, which holds the GUI thread and can't have changed. Here the find would fail: the
+    // index is gone.
+    void aSongChangeDoesNotFindVersesAgain()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        m_search->setQuery(QStringLiteral("so loved"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), 1);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("old"));
+            db.setDatabaseName(bibles->biblesPath());
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("DROP TABLE verse_text")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("old"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("couldn't search")));
+
+        addSong("So Loved", {{"A line"}});
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"So Loved"}));
+        QCOMPARE(m_search->totals().value("verses").toInt(), 1);
+    }
+
+    // A finished last word ("evening ") finds fewer verses than the same word being typed. The
+    // first fifty are the same, so only the new total tells the panel, and it does so while
+    // the song cache is still being rebuilt.
+    void aFinishedWordChangesTheVerseTotal()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("evening"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 15);
+        QTRY_VERIFY(m_search->totals().contains("songs"));   // the song cache is built
+        const QVariantList first = m_search->verses();
+
+        addSong("Holy Forever", {{"Holy forever"}});   // the cache is out of date again
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_search->setQuery(QStringLiteral("evening "));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 10);
+        QCOMPARE(m_search->verses(), first);
+        QTRY_VERIFY(changed.count() > 0);
+    }
+
+    // Only the default translation is searched, and a new default is searched at once.
+    void theDefaultTranslationIsSearched()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        m_search->setQuery(QStringLiteral("so loved"));
+        QTRY_COMPARE(m_search->verses().size(), 1);
+        QCOMPARE(m_search->totals().value("verses").toInt(), 1);   // not WEB's John 3:16 as well
+        QTRY_VERIFY(m_search->totals().contains("songs"));   // the song cache's run is done
+        // The same count and reference: only the change in the verse itself tells the panel.
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));
+        QTRY_VERIFY(changed.count() > 0);
+        QTRY_COMPARE(m_search->verses().value(0).toMap().value("snippet").toString(), kWebJohn);
+        QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), QStringLiteral("WEB"));
+    }
+
+    // Bibles without the search index (an older build's) find no verses and say so once, not
+    // again each time a Bibles setting changes.
+    void bibleWithoutAnIndexWarnsOnce()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("old"));
+            db.setDatabaseName(bibles->biblesPath());
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("DROP TABLE verse_text")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("old"));
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the bundled Bibles")));
+        m_search->setQuery(QStringLiteral("so loved"));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), 0);
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("can't search")));
+        QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), 0);
     }
 
     // Media by file name, as the media pane lists it, fuzzily and best first; a deleted
@@ -571,6 +750,33 @@ private slots:
     }
 
 private:
+    static inline const QString kKjvJohn = QStringLiteral("For the maker so loved the world that he gave.");
+    static inline const QString kWebJohn = QStringLiteral("For the maker so loved the world, he gave.");
+
+    // KJV and WEB in a bibles.sqlite of their own, registered in the open library; null if
+    // it couldn't be written.
+    BibleLibrary *useBibles()
+    {
+        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(m_libraries));
+        bool written = false;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
+            db.setDatabaseName(path);
+            written = db.open();
+            for (const auto &[abbrev, john] : {std::pair{QStringLiteral("KJV"), kKjvJohn}, std::pair{QStringLiteral("WEB"), kWebJohn}}) {
+                const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
+                                           abbrev, QString(), QStringLiteral("synthetic.xml")};
+                written = written && writeBundledTranslation(db, t, syntheticBible(john)).isEmpty();
+            }
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("build"));
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        if (!written || !bibles)
+            return nullptr;
+        bibles->setBiblesPath(path);
+        return bibles;
+    }
+
     // Imports solid-colour images by these names; their asset ids, in the same order.
     QStringList importImages(const QStringList &names)
     {

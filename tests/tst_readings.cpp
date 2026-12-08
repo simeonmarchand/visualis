@@ -118,6 +118,39 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // #239: words from a verse find it in the Verses group, with the verse as the snippet.
+    // Add puts it after the selected item and leaves the panel up; Return adds it again and
+    // closes the panel. Nothing goes live.
+    void aVerseFoundByItsWordsIsAdded()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("all things work together"))
+            QTest::keyClick(window, ch.toLatin1());
+        QQuickItem *row = item(window, "searchVerse0");
+        QVERIFY(row);
+        QTRY_VERIFY(findItem(row, "searchSnippet")->property("text").toString().startsWith(QStringLiteral("And we know")));
+        QVERIFY(!findItem(window->contentItem(), "searchVerse1"));   // only KJV, the default
+
+        click(window, findItem(row, "searchAdd"));
+        QTRY_COMPARE(m_services->items().size(), 1);
+        const QVariantMap added = m_services->items().value(0).toMap();
+        QCOMPARE(added.value("kind").toString(), QStringLiteral("scripture"));
+        QCOMPARE(added.value("title").toString(), QStringLiteral("Romans 8:28"));
+        const QVariantList slides = m_services->slidesFor(0);
+        QCOMPARE(slides.size(), 1);
+        QCOMPARE(regionText(slides.first(), "attribution"), QStringLiteral("KJV"));
+        QVERIFY(window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+
+        field->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);   // the first row: the verse
+        QTRY_COMPARE(m_services->items().size(), 2);
+        QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        QVERIFY(!m_live->hasSlide());
+    }
+
     // The add menu asks for a reference, says inline what it reads as or why it can't be
     // read, and adds nothing until it reads.
     void theAddMenuAsksForAReference()

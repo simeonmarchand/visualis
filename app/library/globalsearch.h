@@ -7,20 +7,28 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <memory>
+
 class BibleLibrary;
 class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
+namespace visualis {
+class BundledSource;
+}
+
 // The toolbar's one search (#160): the libraries, not the services (#183). Songs by title
-// and lyrics, media, and a reading when the query is a reference (#206). Results update
-// about 120 ms after the operator stops typing, at most 50 per group, best match first
-// (fuzzyScore, searchtext.h). Lyrics are matched against case-folded text cached per song,
-// rebuilt after the songs change.
+// and lyrics, media, a reading when the query is a reference (#206), and verses by their words
+// (#239). Results update about 120 ms after the operator stops typing, at most 50 per group,
+// best match first (fuzzyScore, searchtext.h). Lyrics are matched against case-folded text
+// cached per song, rebuilt after the songs change.
 //
-// Sermons (Phase 5) and full-text Bible search (#211) become groups of their own here: a find
-// step in run(), a results property, an entry in totals, and a row in SearchPanel's groups.
+// Sermons (Phase 5) become a group of their own here: a find step in run(), a results
+// property and its getter, an entry in totals, the list in clearResults() and in run()'s
+// change check, and in SearchPanel a group plus its cases in the row functions (keyOf,
+// openResult, add, iconFor, titleOf, detailOf, objectPrefix).
 class GlobalSearch : public QObject
 {
     Q_OBJECT
@@ -39,12 +47,18 @@ class GlobalSearch : public QObject
     // with a chapter ("Rom 8:28-39", not "John", which may be a song). `reference` is its
     // display form, `query` the text to add it with, `translation` the church's default.
     Q_PROPERTY(QVariantList bible READ bible NOTIFY resultsChanged)
-    // {bible, songs, media}: how many matched in each group, before the cap.
+    // {reference, query, translation, snippet}: verses of the church's default translation
+    // with every word of the query (BundledSource::findVerses), the phrase first, then in Bible
+    // order. `reference` is the verse's display form ("John 3:16"), `query` the text to add it
+    // with, `snippet` the verse. None for a query of under kVerseMinLetters letters.
+    Q_PROPERTY(QVariantList verses READ verses NOTIFY resultsChanged)
+    // {bible, songs, media, verses}: how many matched in each group, before the cap.
     Q_PROPERTY(QVariantMap totals READ totals NOTIFY resultsChanged)
 
 public:
     // `bibles` names the church's default translation; without it, KJV.
     GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary *bibles = nullptr, QObject *parent = nullptr);
+    ~GlobalSearch() override;
     static GlobalSearch *create(QQmlEngine *qml, QJSEngine *);
 
     static constexpr int kGroupLimit = 50;
@@ -52,6 +66,7 @@ public:
     static constexpr int kBuildBudgetMs = 5;
     static constexpr int kBuildBatch = 25;   // songs read per query
     static constexpr int kRetryMs = 500;   // after a read failed
+    static constexpr int kVerseMinLetters = 3;
 
     // Searches for the query now, without the pause (Enter in the search field).
     Q_INVOKABLE void searchNow();
@@ -61,6 +76,7 @@ public:
     QVariantList songs() const { return m_songResults; }
     QVariantList media() const { return m_mediaResults; }
     QVariantList bible() const { return m_bibleResults; }
+    QVariantList verses() const { return m_verseResults; }
     QVariantMap totals() const { return m_totals; }
 
 signals:
@@ -89,6 +105,7 @@ private:
     void findSongs(const QString &queryKey);
     void findMedia(const QString &queryKey);
     void findBible();
+    void findVerses();
 
     QPointer<SongLibrary> m_songs;
     QPointer<MediaLibrary> m_media;
@@ -105,6 +122,12 @@ private:
     QVariantList m_songResults;
     QVariantList m_mediaResults;
     QVariantList m_bibleResults;
+    QVariantList m_verseResults;
+    // Opened on the first verse search. A find runs on the GUI thread after the 120 ms pause and
+    // holds it for up to ~55 ms for common words (debug, M1; docs/benchmarks/2026-12-08-bible-full-text.md).
+    std::unique_ptr<visualis::BundledSource> m_verseSource;
+    QString m_verseSourcePath;
+    QStringList m_versesFor;   // the query, translation and Bibles the verse results are for
     QVariantMap m_totals;
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };

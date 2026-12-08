@@ -5,6 +5,7 @@
 
 #include "library/searchtext.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/bundledsource.h"
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
 #include "song/songstore.h"
@@ -12,6 +13,8 @@
 #include <QElapsedTimer>
 #include <QQmlEngine>
 #include <QRegularExpression>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -43,6 +46,8 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
         connect(m_bibles, &BibleLibrary::changed, this, &GlobalSearch::refreshSoon);   // another default translation
 }
 
+GlobalSearch::~GlobalSearch() = default;
+
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {
     return new GlobalSearch(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
@@ -68,6 +73,8 @@ void GlobalSearch::clearResults()
 {
     clearLibraryResults();
     m_bibleResults.clear();
+    m_verseResults.clear();
+    m_versesFor = {};
     m_totals.clear();
     emit resultsChanged();
 }
@@ -98,10 +105,11 @@ void GlobalSearch::refreshSoon()
 void GlobalSearch::run()
 {
     const QString queryKey = searchKey(m_query);
-    const QVariantList songs = m_songResults, media = m_mediaResults, bible = m_bibleResults;
+    const QVariantList songs = m_songResults, media = m_mediaResults, bible = m_bibleResults, verses = m_verseResults;
     const QVariantMap totals = m_totals;
-    // 1. The Bible row, which needs no cache.
+    // 1. The Bible row and verses, which need no cache.
     findBible();
+    findVerses();
     // 2. The libraries, once the cache is built. Until then their results stay if they're this
     //    query's: another query's would be wrong.
     if (!m_songCacheStale) {
@@ -115,10 +123,12 @@ void GlobalSearch::run()
             clearLibraryResults();
     }
     // 3. Tell the panel what changed. The same results again (a media change that matches
-    //    nothing, say) aren't news; nor are totals alone while the cache builds, since the run
-    //    after it brings them all.
-    const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults;
-    if (listsChanged || (!m_songCacheStale && totals != m_totals))
+    //    nothing, say) aren't news; nor are the library totals alone while the cache builds,
+    //    since the run after it brings them all. The verse total doesn't wait on the cache.
+    const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults
+                              || verses != m_verseResults;
+    const bool versesTotalChanged = totals.value("verses").toInt() != m_totals.value("verses").toInt();
+    if (listsChanged || versesTotalChanged || (!m_songCacheStale && totals != m_totals))
         emit resultsChanged();
 }
 
@@ -240,4 +250,35 @@ void GlobalSearch::findBible()
         m_bibleResults << QVariantMap{{"reference", read.display}, {"query", read.written}, {"translation", translation}};
     }
     m_totals.insert("bible", int(m_bibleResults.size()));
+}
+
+void GlobalSearch::findVerses()
+{
+    // A song or media change runs the search again, but can't change the verses: skip the find,
+    // which holds the GUI thread.
+    const QStringList searchedFor = m_bibles ? QStringList{m_query, m_bibles->defaultTranslation(), m_bibles->biblesPath()}
+                                             : QStringList{m_query};
+    if (searchedFor == m_versesFor)
+        return;
+    m_versesFor = searchedFor;
+    m_verseResults.clear();
+    int total = 0;
+    const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
+    if (m_bibles && letters >= kVerseMinLetters) {
+        // Opened again only for other Bibles (tests), so a missing index is reported once.
+        if (!m_verseSource || m_verseSourcePath != m_bibles->biblesPath()) {
+            m_verseSourcePath = m_bibles->biblesPath();
+            m_verseSource = std::make_unique<BundledSource>(m_verseSourcePath);
+        }
+        const QString translation = m_bibles->defaultTranslation();
+        // As typed: a space after the last word means it's finished.
+        const VerseMatches found = m_verseSource->findVerses(translation, m_query, kGroupLimit);
+        total = found.total;
+        for (const Verse &v : found.verses) {
+            const QString reference = formatReference({VerseRange{v.book, v.chapter, v.verse, v.chapter, v.verseEnd}});
+            m_verseResults << QVariantMap{{"reference", reference}, {"query", reference},
+                                          {"translation", translation}, {"snippet", v.text}};
+        }
+    }
+    m_totals.insert("verses", total);
 }

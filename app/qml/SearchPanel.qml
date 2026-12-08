@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One search over the libraries (#160, #183): a reading (#206), songs and media, best match first. A popover
+// One search over the libraries (#160, #183): a reading (#206), songs, verses (#239) and media, best match first. A popover
 // off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
 // never takes anything live; only Show does.
@@ -39,8 +39,9 @@ Popup {
     readonly property var groups: {
         const bible = { group: "bible", label: "Bible", list: GlobalSearch.bible }
         const songs = { group: "songs", label: "Songs", list: GlobalSearch.songs }
+        const verses = { group: "verses", label: "Verses", list: GlobalSearch.verses }
         const media = { group: "media", label: "Media", list: GlobalSearch.media }
-        return _songTitled ? [songs, bible, media] : [bible, songs, media]
+        return _songTitled ? [songs, bible, verses, media] : [bible, songs, verses, media]
     }
 
     // Every result, group by group: {group, index, data}. The list's sections draw the
@@ -80,16 +81,21 @@ Popup {
         return total > shown ? shown + " of " + total : ""
     }
 
-    // Names a result within its group: a reading has no id, only its reference.
-    function keyOf(row: var): string {
-        return row.group === "bible" ? row.data.reference : row.data.id
+    // A reading or a verse: added to the service as a Scripture item.
+    function isScripture(row: var): bool {
+        return row.group === "bible" || row.group === "verses"
     }
 
-    // Opens a result without taking it live: a song in Edit; a reading, which has nothing
+    // Names a result within its group: a reading has no id, only its reference.
+    function keyOf(row: var): string {
+        return isScripture(row) ? row.data.reference : row.data.id
+    }
+
+    // Opens a result without taking it live: a song in Edit; a reading or verse, which has nothing
     // else to open, goes into the service and closes the panel, so a second Return can't add
     // it twice. Media has no Open yet: #164 decides what a click on library media does.
     function openResult(row: var) {
-        if (row.group === "bible") {
+        if (isScripture(row)) {
             if (ServiceList.openId !== "") {
                 add(row)
                 leaveRequested()
@@ -117,7 +123,7 @@ Popup {
     function add(row: var) {
         if (row.group === "songs")
             ServiceList.addSong(row.data.id)
-        else if (row.group === "bible")
+        else if (isScripture(row))
             ServiceList.addScripture(ServiceList.openId, row.data.query, -1)
         else if (row.group === "media")
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
@@ -144,7 +150,7 @@ Popup {
     function iconFor(row: var): string {
         if (row.group === "songs")
             return "music"
-        if (row.group === "bible")
+        if (isScripture(row))
             return "file-text"
         return row.data.kind === "video" ? "video" : "image"
     }
@@ -152,13 +158,17 @@ Popup {
     function titleOf(row: var): string {
         if (row.group === "bible")
             return "Add " + row.data.reference + " (" + row.data.translation + ")"
+        if (row.group === "verses")
+            return row.data.reference + " (" + row.data.translation + ")"
         return row.group === "media" ? row.data.name : row.data.title
     }
 
     function detailOf(row: var): string {
         if (row.group === "bible")
             return ServiceList.openId !== "" ? "A reading, after the selected item" : "Open a service to add it"
-        return row.group === "songs" ? row.data.snippet : row.data.details
+        if (row.group === "verses" && ServiceList.openId === "")
+            return "Open a service to add it: " + row.data.snippet
+        return row.group === "media" ? row.data.details : row.data.snippet
     }
 
     background: Rectangle {
@@ -215,7 +225,7 @@ Popup {
             id: row
             required property var modelData
             required property int index
-            readonly property string objectPrefix: ({ bible: "searchBible", songs: "searchSong", media: "searchMedia" })[modelData.group]
+            readonly property string objectPrefix: ({ bible: "searchBible", songs: "searchSong", verses: "searchVerse", media: "searchMedia" })[modelData.group]
 
             width: ListView.view.width
             implicitHeight: result.implicitHeight
@@ -229,6 +239,11 @@ Popup {
                 hoverEnabled: true
 
                 onClicked: panel.openResult(row.modelData)
+
+                // The whole verse: the snippet shows one line of it.
+                ToolTip.visible: hovered && !addButton.hovered && row.modelData.group === "verses"
+                ToolTip.text: row.modelData.group === "verses" ? row.modelData.data.snippet : ""
+                ToolTip.delay: 600
 
                 background: Rectangle {
                     radius: Theme.radiusSm
@@ -270,6 +285,7 @@ Popup {
                     }
 
                     VIconButton {
+                        id: addButton
                         objectName: "searchAdd"
                         enabled: ServiceList.openId !== ""
                         iconName: "plus"
