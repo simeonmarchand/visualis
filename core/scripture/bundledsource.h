@@ -53,8 +53,9 @@ public:
     // A psalm title (verse 0) comes with any range that includes verse 1 of its chapter.
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override;
 
-    // Verses of `translation` with every word of `text` in them, the last word as the start of
-    // one ("lov" finds "loved"), ignoring case and accents. Those with the words as a phrase
+    // Verses of `translation` with every word of `text` in them, ignoring case and accents. The
+    // last word matches as the start of one ("lov" finds "loved") unless a space or punctuation
+    // follows it. Those with the words as a phrase
     // come first, then the rest, each in Bible order; at most `limit`. Psalm titles aren't
     // searched. Empty when nothing matches, `limit` is under 1, or the database has no index.
     VerseMatches findVerses(const QString &translation, const QString &text, int limit) const;
