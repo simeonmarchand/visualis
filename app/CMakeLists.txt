@@ -63,6 +63,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/SongDocumentPanel.qml
+        qml/PassageDocumentPanel.qml
         qml/SongPreview.qml
         qml/SongSessionView.qml
         qml/TransitionControls.qml
@@ -98,6 +99,7 @@ qt_add_qml_module(visualis_ui
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
         scripture/scriptureexpander.h scripture/scriptureexpander.cpp
+        scripture/passageeditor.h scripture/passageeditor.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
         library/globalsearch.h

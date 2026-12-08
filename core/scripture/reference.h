@@ -53,4 +53,16 @@ ParsedReference parseReference(const QString &text);
 // The display form: "Romans 8:28–39", "Psalm 23", "Jude 3–5", ranges joined by "; ".
 QString formatReference(const QList<VerseRange> &ranges);
 
+// What an operator typed, read as a reference (#206): trimmed, parsed and in display form, or
+// why it can't be. Nothing typed is an error too.
+struct ReadReference {
+    QString written;   // trimmed
+    QList<VerseRange> ranges;
+    QString display;   // formatReference(ranges); empty when it can't be read
+    QString error;     // for the operator; empty when it reads
+
+    bool ok() const { return error.isEmpty(); }
+};
+ReadReference readReference(const QString &text);
+
 } // namespace visualis

@@ -1,8 +1,10 @@
 #include "library/library.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
+#include "scripture/itempassage.h"
 #include "song/songstore.h"
 
+#include <QJsonArray>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -82,6 +84,7 @@ private slots:
         text.body = "Welcome to church!\nWe're glad you're here.";
         ServiceItem scripture = item(Kind::Scripture, "Scripture Reading: Acts 2:38");
         scripture.body = "Acts 2:38";
+        scripture.passage = QJsonObject{{"translations", QJsonArray{"WEB"}}, {"breaks", QJsonObject{{"ACT.2.39", "before"}}}};
         s.items = {item(Kind::Header, "Worship"), song, scripture, text, item(Kind::Presentation, "Sermon"),
                    item(Kind::Media, "Countdown"), item(Kind::Placeholder, "New song TBD")};
         s.items[4].servicePosition = "during";
@@ -552,6 +555,56 @@ private slots:
         QVERIFY(store.load(id)->items[0].pcoRemoved);
     }
 
+    // #206: a library from before readings kept their passage loads its items with an empty one.
+    void aVersion9LibraryGainsThePassage()
+    {
+        const QString folder = m_dir.filePath("v9");
+        QUuid id;
+        {
+            auto v9 = Library::open(folder, std::vector<Migration>(Library::migrations().begin(), Library::migrations().begin() + 9));
+            QVERIFY2(v9.library, qPrintable(v9.message));
+            QCOMPARE(v9.library->schemaVersion(), 9);
+            QSqlQuery q(v9.library->database());
+            id = QUuid::createUuid();
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO service (id, title, created_at, updated_at) VALUES ('%1', 'Before', '', '')")
+                               .arg(id.toString(QUuid::WithoutBraces))));
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO service_item (id, service_id, position, kind, title, body) "
+                                          "VALUES ('%1', '%2', 0, 'scripture', 'John 3:16', 'John 3:16')")
+                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), id.toString(QUuid::WithoutBraces))));
+        }
+        auto now = Library::open(folder);
+        QVERIFY2(now.library, qPrintable(now.message));
+        ServiceStore store(*now.library);
+        std::optional<Service> s = store.load(id);
+        QVERIFY(s);
+        QCOMPARE(s->items.size(), 1);
+        QCOMPARE(s->items[0].passage, QJsonObject());
+        s->items[0].passage = QJsonObject{{"translations", QJsonArray{"BSB"}}};
+        QVERIFY(store.save(*s).ok);
+        QCOMPARE(store.load(id)->items[0].passage, s->items[0].passage);
+    }
+
+    // Review #233: a passage past this build's caps, saved by a later build that allows more,
+    // loads as stored, so this build's next save doesn't delete its pasted text.
+    void aPassagePastTheCapsLoadsAsStored()
+    {
+        Service s;
+        s.title = "From a later build";
+        ServiceItem reading = item(Kind::Scripture, "John 3:16");
+        QJsonObject pasted;
+        for (int i = 0; i <= visualis::itempassage::kMaxPastedTranslations; ++i)
+            pasted.insert(QStringLiteral("T%1").arg(i), QJsonObject{{"text", "16 For God so loved the world"}});
+        reading.passage = QJsonObject{{"pasted", pasted}};
+        s.items = {reading};
+        QVERIFY(m_services->save(s).ok);
+
+        std::optional<Service> loaded = m_services->load(s.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->items[0].passage, reading.passage);
+        QVERIFY(m_services->save(*loaded).ok);
+        QCOMPARE(m_services->load(s.id)->items[0].passage, reading.passage);
+    }
+
     // #56: deleting an imported item is an edit a re-import must keep.
     void deletingAnImportedItemIsRemembered()
     {
@@ -587,6 +640,7 @@ private slots:
                        QJsonObject{{"template", QUuid::createUuid().toString(QUuid::WithoutBraces)}},
                        QJsonObject{{"title", "Joy to the World"}}};
         it.pcoRemoved = true;
+        it.passage = QJsonObject{{"layout", "alternating"}};   // #206
         QStringList warnings;
         QCOMPARE(serviceItemFromJson(serviceItemToJson(it), &warnings), it);
         QVERIFY(warnings.isEmpty());
@@ -609,7 +663,11 @@ private slots:
         song.customSequence = {"Verse 1"};
         song.overrides = QJsonObject{{"template", "lyrics"}};
         song.pcoRemoved = true;
-        s.items = {song};
+        ServiceItem reading = item(Kind::Scripture, "Romans 8:28–39");
+        reading.id = QUuid::createUuid();
+        reading.body = "Rom 8:28-39";
+        reading.passage = QJsonObject{{"translations", QJsonArray{"KJV"}}, {"layout", "side_by_side"}};   // #206
+        s.items = {song, reading};
         s.removedPcoItems = {{"77", QJsonObject{{"title", "Offering"}}}};
         const ServiceJsonResult r = serviceFromJson(serviceToJson(s));
         QVERIFY2(r.service, qPrintable(r.error));

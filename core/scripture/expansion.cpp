@@ -1,5 +1,7 @@
 #include "scripture/expansion.h"
 
+#include "scripture/itempassage.h"
+
 #include <QJsonObject>
 #include <QRegularExpression>
 
@@ -40,11 +42,9 @@ QString smallCaps(const QString &escaped)
 }
 
 // The number a slide shows before a verse, smaller than the text: StyledText has no superscript.
-QString verseNumber(const Verse &verse)
+QString styledVerseNumber(const Verse &verse)
 {
-    const QString n = verse.verseEnd > verse.verse ? QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd)
-                                                   : QString::number(verse.verse);
-    return QStringLiteral("<font size=\"1\">%1</font>").arg(n);
+    return QStringLiteral("<font size=\"1\">%1</font>").arg(verseNumber(verse));
 }
 
 // A slide's passage as StyledText, as the splitter laid it out. A whole verse keeps its
@@ -56,7 +56,7 @@ QString styledSlide(const Passage &passage, const PassageSlide &slide, const Scr
         const Verse &verse = passage.verses[sv.index];
         QString shown;
         if (!sv.continued && verse.verse > 0 && (options.verseNumbers || verse.missing))
-            shown = verseNumber(verse);
+            shown = styledVerseNumber(verse);
         const bool whole = !sv.continued && sv.text == verse.text && !verse.markup.isEmpty();
         const QString text = whole ? styledVerseMarkup(verse.markup, options) : sv.text.toHtmlEscaped();
         if (!text.isEmpty())
@@ -113,6 +113,20 @@ private:
     QString m_suffix;
 };
 
+// Each verse, or part of one, on the slide it shows on.
+QList<ReadingVerse> readingVerses(const Passage &passage, const QList<PassageSlide> &slides)
+{
+    QList<ReadingVerse> out;
+    for (int s = 0; s < slides.size(); ++s) {
+        for (int v = 0; v < slides[s].verses.size(); ++v) {
+            const SlideVerse &sv = slides[s].verses[v];
+            const Verse &verse = passage.verses[sv.index];
+            out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, s, v == 0, sv.continued};
+        }
+    }
+    return out;
+}
+
 bool option(const QJsonObject &o, const char *key, bool fallback)
 {
     const QJsonValue v = o.value(QLatin1String(key));
@@ -120,6 +134,15 @@ bool option(const QJsonObject &o, const char *key, bool fallback)
 }
 
 } // namespace
+
+QStringList readingTranslations(const QJsonObject &passage, const QString &churchDefault, const QString &fallback)
+{
+    const QStringList chosen = itempassage::translations(passage);
+    QStringList out{chosen.isEmpty() ? churchDefault : chosen.first()};
+    if (!fallback.isEmpty() && out.first().compare(fallback, Qt::CaseInsensitive) != 0)
+        out << fallback;
+    return out;
+}
 
 ScriptureOptions scriptureOptions(const Template &tmpl)
 {
@@ -215,6 +238,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     split.maxSize = mainStyle.maxSize;
     split.minSize = mainStyle.minSize;
     split.verseNumbers = options.verseNumbers;
+    split.breaks = itempassage::breaks(item.passage);
     const QString attribution = used.attribution.toHtmlEscaped();
     const QList<PassageSlide> slides = options.attributionInPassage
         ? splitPassage(*passage, WithAttribution(measure, used.attribution), split)
@@ -243,6 +267,8 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         song.groups << g;
     }
     out.song = song;
+    out.translation = used.abbrev;
+    out.verses = readingVerses(*passage, slides);
     return out;
 }
 
