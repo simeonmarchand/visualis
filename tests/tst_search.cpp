@@ -385,7 +385,39 @@ private slots:
 
         m_search->setQuery("easter");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Easter Song"}));
-        QCOMPARE(m_search->totals().keys(), QStringList({"media", "songs"}));
+        QCOMPARE(m_search->totals().keys(), QStringList({"bible", "media", "songs"}));
+    }
+
+    // #206: a query that reads as a reference offers that reading, in the church's default
+    // translation, ahead of the other groups. A book name alone doesn't: "John" may be a song.
+    void aReferenceOffersAReading_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("reference");
+        QTest::newRow("verses") << "Rom 8:28-39" << "Romans 8:28–39";
+        QTest::newRow("a chapter") << "psalm 23" << "Psalm 23";
+        QTest::newRow("a numbered book") << "1 cor 13:4-7" << "1 Corinthians 13:4–7";
+        QTest::newRow("a book alone") << "John" << "";
+        QTest::newRow("a numbered book alone") << "1 John" << "";
+        QTest::newRow("could be two books") << "Ju 3" << "";
+        QTest::newRow("a song") << "Amazing Grace" << "";
+    }
+
+    void aReferenceOffersAReading()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, reference);
+        m_search->setQuery(query);
+        m_search->searchNow();
+        QTRY_COMPARE(m_search->totals().value("bible").toInt(), reference.isEmpty() ? 0 : 1);
+        if (reference.isEmpty()) {
+            QVERIFY(m_search->bible().isEmpty());
+            return;
+        }
+        const QVariantMap row = m_search->bible().value(0).toMap();
+        QCOMPARE(row.value("reference").toString(), reference);
+        QCOMPARE(row.value("query").toString(), query);   // added as written
+        QCOMPARE(row.value("translation").toString(), QStringLiteral("KJV"));
     }
 
     // Media by file name, as the media pane lists it, fuzzily and best first; a deleted

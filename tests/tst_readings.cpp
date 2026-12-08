@@ -1,0 +1,601 @@
+#include "operatorharness.h"
+#include "otherprogram.h"
+
+#include "library/globalsearch.h"
+#include "library/templatelibrary.h"
+#include "template/template.h"
+#include "scripture/biblelibrary.h"
+#include "scripture/bundledsource.h"
+#include "scripture/usfx.h"
+#include "service/servicestore.h"
+
+#include <QBuffer>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QtQml/qqmlextensionplugin.h>
+
+#include <algorithm>
+#include <limits>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+namespace {
+
+// Romans 8:28–39 and Esther 8:9–10 (the Bible's longest verse), KJV (public domain).
+const char *kRomans8 = R"(<?xml version="1.0" encoding="utf-8"?>
+<usfx><book id="ROM"><id id="ROM">- Test Bible</id>
+<c id="8" />
+<p style="p"><v id="28" bcv="ROM.8.28" />And we know that all things work together for good to them that love God, to them who are the called according to his purpose.<ve />
+<v id="29" bcv="ROM.8.29" />For whom he did foreknow, he also did predestinate to be conformed to the image of his Son, that he might be the firstborn among many brethren.<ve />
+<v id="30" bcv="ROM.8.30" />Moreover whom he did predestinate, them he also called: and whom he called, them he also justified: and whom he justified, them he also glorified.<ve />
+<v id="31" bcv="ROM.8.31" />What shall we then say to these things? If God be for us, who can be against us?<ve />
+<v id="32" bcv="ROM.8.32" />He that spared not his own Son, but delivered him up for us all, how shall he not with him also freely give us all things?<ve />
+<v id="33" bcv="ROM.8.33" />Who shall lay any thing to the charge of God's elect? It is God that justifieth.<ve />
+<v id="34" bcv="ROM.8.34" />Who is he that condemneth? It is Christ that died, yea rather, that is risen again, who is even at the right hand of God, who also maketh intercession for us.<ve />
+<v id="35" bcv="ROM.8.35" />Who shall separate us from the love of Christ? shall tribulation, or distress, or persecution, or famine, or nakedness, or peril, or sword?<ve />
+<v id="36" bcv="ROM.8.36" />As it is written, For thy sake we are killed all the day long; we are accounted as sheep for the slaughter.<ve />
+<v id="37" bcv="ROM.8.37" />Nay, in all these things we are more than conquerors through him that loved us.<ve />
+<v id="38" bcv="ROM.8.38" />For I am persuaded, that neither death, nor life, nor angels, nor principalities, nor powers, nor things present, nor things to come,<ve />
+<v id="39" bcv="ROM.8.39" />Nor height, nor depth, nor any other creature, shall be able to separate us from the love of God, which is in Christ Jesus our Lord.<ve /></p>
+</book>
+<book id="EST"><id id="EST">- Test Bible</id>
+<c id="8" />
+<p style="p"><v id="9" bcv="EST.8.9" />Then were the king's scribes called at that time in the third month, that is, the month Sivan, on the three and twentieth day thereof; and it was written according to all that Mordecai commanded unto the Jews, and to the lieutenants, and the deputies and rulers of the provinces which are from India unto Ethiopia, an hundred twenty and seven provinces, unto every province according to the writing thereof, and unto every people after their language, and to the Jews according to their writing, and according to their language.<ve />
+<v id="10" bcv="EST.8.10" />And he wrote in the king Ahasuerus' name, and sealed it with the king's ring, and sent letters by posts on horseback, and riders on mules, camels, and young dromedaries:<ve /></p>
+</book></usfx>
+)";
+
+} // namespace
+
+// Readings in the operator window (Phase 4 spec section 6, #206): added from search or the add
+// menu, edited in Edit's Reading tab, their slide breaks moved in Reflow.
+class ReadingsTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { useTestKeychainEntry(); }
+
+    void init()
+    {
+        QVERIFY(initHarness());
+        m_libraryFolder = m_dir.filePath(QString::number(m_libraries));   // before buildBibles counts on
+        // The Romans passage as KJV, BSB and WEB: each translation's slides credit it by name.
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        QVERIFY(bibles);
+        const QString path = buildBibles({"KJV", "BSB", "WEB"});
+        QVERIFY(!path.isEmpty());
+        bibles->setBiblesPath(path);
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+    }
+
+    void cleanup() { m_engine.reset(); }
+
+    // Acceptance: typing "Rom 8:28-39" in search and choosing the Bible row adds the reading,
+    // split and attributed, in under 2 s. Nothing goes live.
+    void searchAddsAReadingSplitAndAttributed()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        // The best of two, so a cold or loaded runner's first pass doesn't decide it (#108, #173).
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int added = 1; added <= 2; ++added) {
+            QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            QElapsedTimer timer;
+            timer.start();
+            for (const QChar ch : QStringLiteral("Rom 8:28-39"))
+                QTest::keyClick(window, ch.toLatin1());
+            QQuickItem *row = item(window, "searchBible0");
+            QVERIFY2(row->property("visible").toBool(), "the Bible row shows");
+            QTest::keyClick(window, Qt::Key_Return);   // the first row: the reading
+            QTRY_COMPARE(m_services->items().size(), added);
+            best = std::min(best, timer.elapsed());
+            // The panel closes and the field lets go, so a second Return can't add it twice
+            // (review #233): it's an operator key again.
+            QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+            QVERIFY(!field->hasActiveFocus());
+        }
+        qInfo("typed, chosen and added in %lld ms at best", best);
+        QVERIFY2(best < 2000, qPrintable(QStringLiteral("%1 ms").arg(best)));
+
+        const QVariantMap added = m_services->items().value(0).toMap();
+        QCOMPARE(added.value("kind").toString(), QStringLiteral("scripture"));
+        QCOMPARE(added.value("title").toString(), QStringLiteral("Romans 8:28–39"));
+        QVERIFY2(added.value("warnings").toString().isEmpty(), qPrintable(added.value("warnings").toString()));
+        const QVariantList slides = m_services->slidesFor(0);
+        QVERIFY2(slides.size() > 1, "twelve verses split across slides");
+        for (const QVariant &s : slides)
+            QCOMPARE(regionText(s, "attribution"), QStringLiteral("KJV"));
+        QCOMPARE(regionText(slides.first(), "reference").left(10), QStringLiteral("Romans 8:2"));
+        QVERIFY(!m_live->hasSlide());
+    }
+
+    // The add menu asks for a reference, says inline what it reads as or why it can't be
+    // read, and adds nothing until it reads.
+    void theAddMenuAsksForAReference()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *addMenu = window->findChild<QObject *>("addMenu");
+        QObject *addScripture = window->findChild<QObject *>("addScripture");
+        QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(addMenu && addScripture && dialog);
+        addMenu->setProperty("serviceId", m_services->openId());
+        QVERIFY(QMetaObject::invokeMethod(addScripture, "triggered"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QObject *field = dialog->findChild<QObject *>("nameField");
+        QObject *check = dialog->findChild<QObject *>("nameCheck");
+        QObject *ok = dialog->findChild<QObject *>("nameOk");
+        QVERIFY(field && check && ok);
+
+        field->setProperty("text", "Ju 3");
+        QVERIFY2(check->property("text").toString().contains("Judges or Jude"), qPrintable(check->property("text").toString()));
+        QVERIFY(!ok->property("enabled").toBool());
+
+        field->setProperty("text", "rom 8:31");
+        QCOMPARE(check->property("text").toString(), QStringLiteral("Romans 8:31 (KJV)"));
+        QVERIFY(ok->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:31"));
+
+        // The next use of the dialog, for a header, has no check.
+        QObject *addHeader = window->findChild<QObject *>("addHeader");
+        QVERIFY(QMetaObject::invokeMethod(addHeader, "triggered"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        dialog->findChild<QObject *>("nameField")->setProperty("text", "Ju 3");
+        QVERIFY(ok->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    }
+
+    // Edit opens a reading from its header in Show: its slides as they show, and the Reading
+    // tab. A reference that can't be read says why under the field, saves nothing, and leaves
+    // the editor as it was; one that reads is saved on Return, not at a typing pause.
+    void editingAReadingsReference()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QQuickItem *shell = item(window, "readingEditorShell");
+        QTRY_VERIFY(shell->isVisible());
+        QVERIFY(!item(window, "slideEditorShell")->isVisible());
+        QVERIFY(!findItem(window->contentItem(), "addSlideButton")->isVisible());   // the Bible's slides
+
+        QQuickItem *reference = item(window, "passageReference");
+        QQuickItem *check = item(window, "passageReferenceCheck");
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(check->property("text").toString(), QStringLiteral("Romans 8:28–30"));
+
+        retype(window, reference, "Ju 3");
+        QVERIFY2(check->property("text").toString().contains("Judges or Jude"), qPrintable(check->property("text").toString()));
+        QVERIFY(check->property("text").toString().contains("Not saved"));
+        QTest::qWait(900);   // past the typing pause: still not saved
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QVERIFY(shell->isVisible());
+
+        retype(window, reference, "Rom 8:31-39");
+        QTest::qWait(900);   // a pause doesn't save it: Return does
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QVERIFY(check->property("text").toString().contains("Not saved"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31-39"));
+        QCOMPARE(check->property("text").toString(), QStringLiteral("Romans 8:31–39"));
+        QCOMPARE(storedReading().title, QStringLiteral("Romans 8:31–39"));
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString().left(3), QStringLiteral("31 "));
+    }
+
+    // Leaving Edit with a reference that can't be read says it wasn't saved.
+    void aReferenceThatCantBeReadIsReportedOnLeaving()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        retype(window, item(window, "passageReference"), "Ju 3");
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QVERIFY2(m_services->report().contains("wasn't changed") && m_services->report().contains("Judges or Jude"),
+                 qPrintable(m_services->report()));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
+    }
+
+    // The Reading tab's translations: the church's default is chosen until the reading picks
+    // its own; each says where its text comes from.
+    void changingAReadingsTranslation()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *kjv = item(window, "passageTranslation_KJV");
+        QQuickItem *web = item(window, "passageTranslation_WEB");
+        QVERIFY(kjv->property("checked").toBool());
+        QVERIFY(!web->property("checked").toBool());
+        QCOMPARE(item(window, "passageTranslationStatus_KJV")->property("text").toString(), QStringLiteral("Bundled"));
+
+        click(window, web);
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("WEB"));
+        QTRY_VERIFY(item(window, "passageTranslation_WEB")->property("checked").toBool());
+        QVERIFY(!item(window, "passageTranslation_KJV")->property("checked").toBool());   // single layout: one
+        QCOMPARE(storedReading().passage.value("translations").toArray(), QJsonArray{"WEB"});
+
+        QVERIFY(item(window, "passageLayout_single")->property("checked").toBool());
+    }
+
+    // #209: the layout the Reading tab picks is the one the slides show.
+    void aReadingsLayoutShapesItsSlides()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+
+        click(window, item(window, "passageLayout_side_by_side"));
+        QTRY_COMPARE(storedReading().passage.value("layout").toString(), QStringLiteral("side_by_side"));
+        click(window, item(window, "passageTranslation_WEB"));   // beside the church's default
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution_2"), QStringLiteral("WEB"));
+        QCOMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("KJV"));
+        QVERIFY(!regionText(m_services->slidesFor(0).value(0), "main_2").isEmpty());
+        QCOMPARE(m_services->slidesFor(0).size(), 1);
+
+        click(window, item(window, "passageLayout_alternating"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 2);   // KJV's verse, then WEB's
+        QCOMPARE(regionText(m_services->slidesFor(0).value(1), "attribution"), QStringLiteral("WEB"));
+    }
+
+    // Review #233: retyping the reference of the reading on screen changes nothing the audience
+    // sees until the operator commits it, however long they pause on "Rom 8:3".
+    void aLiveReadingChangesOnlyWhenTheReferenceIsCommitted()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        const LiveItem before = m_live->item();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "Rom 8:3");
+        QTest::qWait(900);
+        for (const char *more : {"1", "-", "3", "9"}) {
+            QTest::keyClick(window, *more);
+            QTest::qWait(700);
+        }
+        QCOMPARE(m_live->item(), before);
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31-39"));
+    }
+
+    // Review #233: a reference the library was too busy to take says "Not saved", and is
+    // tried again on leaving the reading.
+    void aBusyLibraryLeavesTheReferenceNotSavedAndRetries()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        QQuickItem *check = item(window, "passageReferenceCheck");
+        retype(window, reference, "Rom 8:31");
+        {
+            OtherProgram other(m_libraryFolder);
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QTest::keyClick(window, Qt::Key_Return);
+            QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+            QVERIFY2(check->property("text").toString().contains("Not saved"), qPrintable(check->property("text").toString()));
+            QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:31"));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31"));
+    }
+
+    // Review #233: when the reading's reference changes elsewhere while the operator is typing,
+    // what they typed stays in the field, marked as not saved.
+    void typingIsKeptWhenTheReferenceChangesElsewhere()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        const QString id = m_services->items().value(0).toMap().value("id").toString();
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "Rom 8:33");
+        QVERIFY(m_services->setReadingReference(m_services->openId(), id, QStringLiteral("Rom 8:38")));   // elsewhere
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:33"));
+        const QString check = item(window, "passageReferenceCheck")->property("text").toString();
+        QVERIFY2(check.contains("changed elsewhere"), qPrintable(check));
+    }
+
+    // Review #233: opening another reading mid-typing saves what was typed to the reading it
+    // was typed for.
+    void typingGoesToItsReadingWhenAnotherOpens()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:35")));
+        const QString second = m_services->items().value(1).toMap().value("id").toString();
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        retype(window, item(window, "passageReference"), "Rom 8:39");
+        QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, second), Q_ARG(QString, "edit")));
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:39"));
+        QCOMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
+    }
+
+    // Review #233: clicking the song already selected in the sidebar shows it again in
+    // Reflow, in place of the reading; the selection doesn't change, so only the click says so.
+    void pickingTheSelectedSongLeavesTheReading()
+    {
+        makeSongs({"Song 1"});
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+
+        click(window, item(window, "librarySong0"));
+        QTRY_VERIFY(!window->property("editingReading").toBool());
+        QVERIFY(!item(window, "reflowReading")->isVisible());
+    }
+
+    // Review #233 round 2: Esc backs out of a half-typed reference, and while the reading is
+    // live a click elsewhere doesn't save it either: only Return or leaving the reading does.
+    void escAndClickingAwayDontChangeALiveReading()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        const LiveItem before = m_live->item();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        QQuickItem *check = item(window, "passageReferenceCheck");
+
+        retype(window, reference, "Rom 8:3");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+
+        retype(window, reference, "Rom 8:3");
+        reference->setFocus(false);   // a click elsewhere
+        QTRY_VERIFY(!reference->hasActiveFocus());
+        QTest::qWait(100);
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+        QVERIFY2(check->property("text").toString().contains("press Return"), qPrintable(check->property("text").toString()));
+
+        // Review round 5: a click on a slide in the strip isn't leaving: the typing stays.
+        click(window, item(window, "previewTile0"));
+        QObject *editor = window->findChild<QObject *>("readingEditor");
+        QTRY_VERIFY(!editor->property("selectedKeys").toStringList().isEmpty());   // the click landed
+        QTest::qWait(100);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:3"));
+        QVERIFY2(!m_services->report().contains("Rom 8:3"), qPrintable(m_services->report()));
+
+        // Leaving Edit doesn't save it either: the report quotes it and the field shows the
+        // stored reference, so it can't be saved later, once something else is live.
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY2(m_services->report().contains("\"Rom 8:3\""), qPrintable(m_services->report()));
+        QVERIFY(m_services->report().contains("is live"));
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+        QCOMPARE(m_live->item(), before);
+
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:35")));
+        QVERIFY(m_services->goLive(1));   // the first reading isn't live any more
+        const QString second = m_services->items().value(1).toMap().value("id").toString();
+        QVERIFY(QMetaObject::invokeMethod(window, "editReading", Q_ARG(QString, second), Q_ARG(QString, "edit")));
+        QTRY_COMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
+        QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28-30"));
+    }
+
+    // Review #233 round 3: a reading that isn't live is saved when the field loses focus.
+    void clickingAwaySavesAReadingThatIsntLive()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        retype(window, reference, "Rom 8:31");
+        reference->setFocus(false);   // a click elsewhere
+        QTRY_COMPARE(storedReading().body, QStringLiteral("Rom 8:31"));
+    }
+
+    // Review #233 round 6: typing undone back to the stored reference isn't reported on leaving.
+    void typingPutBackIsNotReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        QQuickItem *reference = item(window, "passageReference");
+        reference->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_1);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-301"));   // the typing landed
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:28-30"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QVERIFY2(!m_services->report().contains("wasn't saved"), qPrintable(m_services->report()));
+    }
+
+    // Review #233 round 2: a reference typed for a reading that's then removed is reported.
+    void typingForARemovedReadingIsReported()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        const QString id = m_services->items().value(0).toMap().value("id").toString();
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        retype(window, item(window, "passageReference"), "Rom 8:33");
+        QVERIFY(m_services->removeItem(m_services->openId(), id));   // elsewhere
+        QTRY_VERIFY2(m_services->report().contains("Rom 8:33"), qPrintable(m_services->report()));
+        QVERIFY(m_services->report().contains("removed"));
+    }
+
+    // Review #233 round 2: the passage editor works only while Edit or Reflow shows a reading.
+    void thePassageEditorIsActiveOnlyWhileShown()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *editor = window->findChild<QObject *>("readingEditor");
+        QVERIFY(editor);
+        QVERIFY(!editor->property("active").toBool());
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(editor->property("active").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QTRY_VERIFY(!editor->property("active").toBool());
+    }
+
+    // Review #233 round 2: Reflow keeps the sidebar, so a reading picked there while a song
+    // is open opens at once (#185's rule for songs, merged with #206's).
+    void aReadingPickedInReflowOpensAtOnce()
+    {
+        const QString song = makeSongs({"Song 1"}).first();
+        m_services->addSong(song);
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(!window->property("editingReading").toBool());
+        QVERIFY(!item(window, "reflowReading")->isVisible());
+
+        m_services->pick(1);
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QVERIFY(window->property("editingReading").toBool());
+    }
+
+    // Review #233 round 2: a verse cut across slides lists its later part on its own slide,
+    // with no break box: no break goes inside a verse.
+    void aCutVersesLaterPartHasNoBreakBox()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Esther 8:9-10")));
+        Template narrow = builtInScriptureTemplate();   // too small for one long verse
+        narrow.id = QUuid::createUuid();
+        narrow.name = QStringLiteral("Narrow");
+        narrow.regions[0].style.frame = QRectF(0.06, 0.08, 0.3, 0.15);
+        QVERIFY(m_songs->templateLibrary()->save(narrow).ok);
+        QVERIFY(m_services->setItemTemplate(m_services->openId(), m_services->items().value(0).toMap().value("id").toString(),
+                                            narrow.id.toString(QUuid::WithoutBraces)));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        // Esther 8:9 is cut across slides: its later parts are listed, each without a box.
+        QQuickItem *cont = item(window, "verseBreak_EST.8.9_continued");
+        QVERIFY(!cont->property("enabled").toBool());
+        QCOMPARE(cont->property("opacity").toReal(), 0.0);
+        QVERIFY(item(window, "verseBreak_EST.8.10")->property("enabled").toBool());
+    }
+
+    // Review #233 round 2: a song titled like a reference opens on Return, ahead of the reading.
+    void aSongTitledLikeAReferenceOpensFromSearch()
+    {
+        const QString song = makeSongs({"Romans 8"}).first();
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("Romans  8"))   // extra spaces still match the title
+            QTest::keyClick(window, ch.toLatin1());
+        // The song row is built a step after the first search: wait for it, not the Bible row.
+        QTRY_VERIFY(item(window, "searchSong0")->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(m_songs->selectedId(), song);
+    }
+
+    // Reflow lists the reading's verses slide by slide; ticking a verse starts a slide there.
+    void reflowMovesAReadingsSlideBreaks()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31-33")));
+        QQuickWindow *window = activeOperatorWindow();
+        m_services->pick(0);   // a click on it in the sidebar
+        const int before = m_services->slidesFor(0).size();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QQuickItem *verse33 = item(window, "verseBreak_ROM.8.33");
+        QVERIFY(item(window, "verseBreak_ROM.8.31")->property("checked").toBool());
+        QVERIFY(!item(window, "verseBreak_ROM.8.31")->property("enabled").toBool());   // the first starts the first
+
+        const bool started = verse33->property("checked").toBool();
+        click(window, verse33);
+        QTRY_COMPARE(m_services->slidesFor(0).size(), started ? before - 1 : before + 1);
+        QCOMPARE(storedReading().passage.value("breaks").toObject().value("ROM.8.33").toString(),
+                 started ? QStringLiteral("not_before") : QStringLiteral("before"));
+
+        click(window, item(window, "resetReadingBreaks"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), before);
+        QCOMPARE(storedReading().passage, QJsonObject());
+    }
+
+private:
+    QString m_libraryFolder;
+
+    QQuickWindow *activeOperatorWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
+    // A bibles.sqlite holding Romans 8:28–39 as each of `abbrevs`.
+    QString buildBibles(const QStringList &abbrevs)
+    {
+        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
+            db.setDatabaseName(path);
+            if (!db.open())
+                return {};
+            QByteArray usfx(kRomans8);
+            QBuffer in(&usfx);
+            in.open(QIODevice::ReadOnly);
+            const UsfxImport imported = importUsfx(in);
+            for (const QString &abbrev : abbrevs) {
+                const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
+                                           abbrev, QString(), QStringLiteral("romans8.xml")};
+                if (!writeBundledTranslation(db, t, imported).isEmpty())
+                    return {};
+            }
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("build"));
+        return path;
+    }
+
+    // Selects the field's text and types `text` over it, as the operator would.
+    static void retype(QQuickWindow *window, QQuickItem *field, const QString &text)
+    {
+        field->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+        for (const QChar ch : text)
+            QTest::keyClick(window, ch.toLatin1());
+    }
+
+    static QString regionText(const QVariant &slide, const char *region)
+    {
+        return slide.toMap().value("content").value<Content>().regions.value(QString::fromLatin1(region)).text;
+    }
+
+    ServiceItem storedReading() const
+    {
+        return ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()))->items.value(0);
+    }
+};
+
+QTEST_MAIN(ReadingsTest)
+#include "tst_readings.moc"

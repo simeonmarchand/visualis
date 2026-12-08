@@ -37,6 +37,8 @@ spike-logs/
 
 # Scripture spike: downloaded Bibles and the built database
 spikes/scripture/data/
+# Pasted-passage samples as each site lays text out (spec 7); kept local even when public domain
+spikes/scripture/paste-samples/
 __pycache__/
 
 # Bibles downloaded by scripts/fetch-bibles.sh. No Bible text is committed, public domain included.

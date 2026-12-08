@@ -48,17 +48,14 @@ ChurchTranslations churchTranslations(Library *library)
     return out;
 }
 
-// Each translation `display` shows (the church's default when it names none), then the
-// church's fallback in its place.
-QList<QList<ScriptureTranslation>> shownTranslations(const ChurchTranslations &church, const ScriptureDisplay &display)
+// What each translation the reading shows credits, with its fallback after it.
+QList<QList<ScriptureTranslation>> shownTranslations(const ChurchTranslations &church, const QJsonObject &passage)
 {
     QList<QList<ScriptureTranslation>> out;
-    const QStringList wanted = display.translations.isEmpty() ? QStringList{church.defaultTranslation}
-                                                              : display.translations;
-    for (const QString &abbrev : wanted) {
-        QList<ScriptureTranslation> choices{church.credited(abbrev)};
-        if (abbrev != church.fallbackTranslation)
-            choices << church.credited(church.fallbackTranslation);
+    for (const QStringList &tried : readingTranslations(passage, church.defaultTranslation, church.fallbackTranslation)) {
+        QList<ScriptureTranslation> choices;
+        for (const QString &abbrev : tried)
+            choices << church.credited(abbrev);
         out << choices;
     }
     return out;
@@ -88,24 +85,25 @@ ScriptureExpander::ScriptureExpander(QString biblesPath)
 
 ScriptureExpander::~ScriptureExpander() = default;
 
-ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
-                                             const ScriptureDisplay &display)
+ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates)
 {
+    const PassageLayout layout = itempassage::layout(item.passage);
     if (!m_source)
         m_source = std::make_unique<BundledSource>(m_biblesPath);
     // The template liveItem will render with: the item's choice, else the built-in for the layout.
     QUuid wanted = overrideTemplateId(item.overrides);
     if (wanted.isNull())
-        wanted = display.layout == ScriptureLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
+        wanted = layout == PassageLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
                                                                : builtInScriptureTemplateId();
     const Template tmpl = chooseTemplate(templates, wanted, TemplateKind::Scripture).tmpl;
-    const QList<QList<ScriptureTranslation>> shown = shownTranslations(churchTranslations(library), display);
+    const QList<QList<ScriptureTranslation>> shown = shownTranslations(churchTranslations(library), item.passage);
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
-                                QString::number(tmpl.revision), QString::number(int(display.layout))})
+                                QString::number(tmpl.revision), QString::number(int(layout))})
         hash.addData((part + QChar(0)).toUtf8());
     hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
+    hash.addData(QJsonDocument(item.passage).toJson(QJsonDocument::Compact));
     for (const QList<ScriptureTranslation> &choices : shown) {
         hash.addData(QByteArrayView("\1", 1));   // where one translation's choices end
         for (const ScriptureTranslation &t : choices)
@@ -120,13 +118,13 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     // Side by side fits each slide to both columns; without a second column it alternates.
     std::optional<LayoutTextMeasure> secondMeasure;
     std::optional<BothColumns> both;
-    if (display.layout == ScriptureLayout::SideBySide) {
+    if (layout == PassageLayout::SideBySide) {
         if (const auto second = effectiveStyle(tmpl, QStringLiteral("main_2"), item.overrides)) {
             secondMeasure.emplace(*second, kOutputSize);
             both.emplace(measure, *secondMeasure);
         }
     }
-    const ScriptureExpansion made = expandScripture(item, *m_source, shown, display.layout, scriptureOptions(tmpl),
+    const ScriptureExpansion made = expandScripture(item, *m_source, shown, layout, scriptureOptions(tmpl),
                                                     main, both ? static_cast<const TextMeasure &>(*both) : measure);
     if (m_made.size() >= kKept)
         m_made.clear();

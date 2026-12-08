@@ -1,6 +1,7 @@
 #include "scripture/expansion.h"
 
 #include "scripture/pairing.h"
+#include "scripture/itempassage.h"
 
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -43,17 +44,10 @@ QString smallCaps(const QString &escaped)
     return out;
 }
 
-// "16", or "19–20" for a merged verse.
-QString plainVerseNumber(const Verse &verse)
-{
-    return verse.verseEnd > verse.verse ? QStringLiteral("%1–%2").arg(verse.verse).arg(verse.verseEnd)
-                                        : QString::number(verse.verse);
-}
-
 // The number a slide shows before a verse, smaller than the text: StyledText has no superscript.
-QString verseNumber(const Verse &verse)
+QString styledVerseNumber(const Verse &verse)
 {
-    return QStringLiteral("<font size=\"1\">%1</font>").arg(plainVerseNumber(verse));
+    return QStringLiteral("<font size=\"1\">%1</font>").arg(verseNumber(verse));
 }
 
 // A slide's passage as plain text, as the splitter writes it: "16 For God so loved… 17 …".
@@ -64,7 +58,7 @@ QString plainSlide(const Passage &passage, const PassageSlide &slide, const Scri
         const Verse &verse = passage.verses[sv.index];
         QString shown;
         if (!sv.continued && verse.verse > 0 && (options.verseNumbers || verse.missing))
-            shown = plainVerseNumber(verse);
+            shown = verseNumber(verse);
         if (!sv.text.isEmpty())
             shown += (shown.isEmpty() ? QString() : QStringLiteral(" ")) + sv.text;
         if (!shown.isEmpty())
@@ -82,7 +76,7 @@ QString styledSlide(const Passage &passage, const PassageSlide &slide, const Scr
         const Verse &verse = passage.verses[sv.index];
         QString shown;
         if (!sv.continued && verse.verse > 0 && (options.verseNumbers || verse.missing))
-            shown = verseNumber(verse);
+            shown = styledVerseNumber(verse);
         const bool whole = !sv.continued && sv.text == verse.text && !verse.markup.isEmpty();
         const QString text = whole ? styledVerseMarkup(verse.markup, options) : sv.text.toHtmlEscaped();
         if (!text.isEmpty())
@@ -138,6 +132,16 @@ private:
     const TextMeasure &m_measure;
     QString m_suffix;
 };
+
+// Each verse, or part of one, on `slide`, the song's group `group`.
+void addReadingVerses(QList<ReadingVerse> &out, const Passage &passage, const PassageSlide &slide, int group)
+{
+    for (int v = 0; v < slide.verses.size(); ++v) {
+        const SlideVerse &sv = slide.verses[v];
+        const Verse &verse = passage.verses[sv.index];
+        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued};
+    }
+}
 
 bool option(const QJsonObject &o, const char *key, bool fallback)
 {
@@ -229,6 +233,24 @@ QString proportionalPart(const QString &text, const QStringList &parts, int k)
 }
 
 } // namespace
+
+QList<QStringList> readingTranslations(const QJsonObject &passage, const QString &churchDefault,
+                                       const QString &fallback)
+{
+    QStringList chosen = itempassage::translations(passage);
+    if (chosen.isEmpty())
+        chosen = {churchDefault};
+    else if (itempassage::layout(passage) == PassageLayout::Single)
+        chosen.resize(1);
+    QList<QStringList> out;
+    for (const QString &abbrev : chosen) {
+        QStringList tried{abbrev};
+        if (!fallback.isEmpty() && abbrev.compare(fallback, Qt::CaseInsensitive) != 0)
+            tried << fallback;
+        out << tried;
+    }
+    return out;
+}
 
 ScriptureOptions scriptureOptions(const Template &tmpl)
 {
@@ -342,6 +364,7 @@ struct SongBuilder {
     SplitOptions split;
     GroupMaker groups;
     Song song;
+    QList<ReadingVerse> verses;   // the first translation's, for Reflow mode
 
     // `passage`'s slides, leaving room for `attribution` when it ends the passage.
     QList<PassageSlide> slides(const Passage &passage, const QString &attribution) const
@@ -371,6 +394,7 @@ void alternate(SongBuilder &b, const QList<Column> &columns, const QList<Passage
     const QList<PassageSlide> first = b.slides(passages[0], inPassage(0));
     for (qsizetype i = 0; i < first.size(); ++i) {
         add(0, passages[0], first[i]);
+        addReadingVerses(b.verses, passages[0], first[i], groupsOf[0].last());
         const SlideVerse *continued =
             i + 1 < first.size() && first[i + 1].verses[0].continued ? &first[i + 1].verses[0] : nullptr;
         QList<int> rows;   // the verses that end on this slide
@@ -439,6 +463,7 @@ void inColumns(SongBuilder &b, const QList<Column> &columns, const QList<Passage
             }
         }
         Group g = b.groups.make(passages[0], perColumn[0]);
+        addReadingVerses(b.verses, passages[0], perColumn[0], int(b.song.groups.size()));
         QStringList plain;
         for (qsizetype c = 0; c < columns.size(); ++c) {
             plain << plainSlide(passages[c], perColumn[c], b.options);
@@ -458,11 +483,11 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                    const QList<ScriptureTranslation> &translations, const ScriptureOptions &options,
                                    const RegionStyle &mainStyle, const TextMeasure &measure)
 {
-    return expandScripture(item, source, {translations}, ScriptureLayout::Single, options, mainStyle, measure);
+    return expandScripture(item, source, {translations}, PassageLayout::Single, options, mainStyle, measure);
 }
 
 ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
-                                   const QList<QList<ScriptureTranslation>> &shown, ScriptureLayout layout,
+                                   const QList<QList<ScriptureTranslation>> &shown, PassageLayout layout,
                                    const ScriptureOptions &options, const RegionStyle &mainStyle,
                                    const TextMeasure &measure)
 {
@@ -470,14 +495,14 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     const std::optional<QList<VerseRange>> ranges = readReference(item, out.warnings);
     if (!ranges)
         return out;
-    if (layout == ScriptureLayout::SideBySide && !options.secondColumn) {
+    if (layout == PassageLayout::SideBySide && !options.secondColumn) {
         out.warnings << QStringLiteral("Its template has no second column (main_2), so the translations alternate.");
-        layout = ScriptureLayout::Alternating;
+        layout = PassageLayout::Alternating;
     }
 
     // One translation is read as it numbers its verses; more than one in the numbering most
     // use, so they pair.
-    const bool single = layout == ScriptureLayout::Single;
+    const bool single = layout == PassageLayout::Single;
     QList<Column> columns;
     if (single) {
         columns = lookUpColumns(shown.mid(0, 1), *ranges, [&](const QString &abbrev, const VerseRange &range) {
@@ -492,7 +517,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
         return out;
     // Side by side has two columns; a translation after them stood in for one that couldn't
     // show, or isn't shown.
-    if (layout == ScriptureLayout::SideBySide && columns.size() > 2) {
+    if (layout == PassageLayout::SideBySide && columns.size() > 2) {
         QStringList left;
         for (qsizetype c = 2; c < columns.size(); ++c)
             left << columns[c].translation.abbrev;
@@ -502,7 +527,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     // One translation left shows as one, across the whole screen.
     if (columns.size() == 1)
-        layout = ScriptureLayout::Single;
+        layout = PassageLayout::Single;
     for (Column &c : columns) {
         for (QList<Verse> &verses : c.verses.ranges) {
             if (!options.psalmTitles)
@@ -554,7 +579,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     // Alternating shows each verse once per translation, so they share the cap and the song
     // stays within songlimits' groups.
-    const qsizetype cap = layout == ScriptureLayout::Alternating ? kMaxScriptureVerses / columns.size()
+    const qsizetype cap = layout == PassageLayout::Alternating ? kMaxScriptureVerses / columns.size()
                                                                  : kMaxScriptureVerses;
     if (passages[0].verses.size() > cap) {
         out.warnings << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
@@ -567,14 +592,17 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     b.split.maxSize = mainStyle.maxSize;
     b.split.minSize = mainStyle.minSize;
     b.split.verseNumbers = options.verseNumbers;
+    b.split.breaks = itempassage::breaks(item.passage);
     b.song.title = item.title.trimmed().isEmpty() ? reference : item.title;
-    b.song.defaultTemplate = layout == ScriptureLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
+    b.song.defaultTemplate = layout == PassageLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
                                                                    : builtInScriptureTemplateId();
-    if (layout == ScriptureLayout::Alternating)
+    if (layout == PassageLayout::Alternating)
         alternate(b, columns, passages);
     else
         inColumns(b, columns, passages);
     out.song = b.song;
+    out.translation = columns[0].translation.abbrev;
+    out.verses = b.verses;
     return out;
 }
 

@@ -8,18 +8,21 @@
 #include <QtQml/qqmlregistration.h>
 
 // What the slide editor (SlideEditorShell, #181) edits: a document of slides drawn through a
-// template's text regions, with per-slide style overrides. SongEditor is one; Phase 4's
-// scripture passages will be another. Nothing here is about songs: credits, arrangements and
+// template's text regions, with per-slide style overrides. SongEditor is one, and PassageEditor
+// (a reading, #206) another. Nothing here is about songs: credits, arrangements and
 // CCLI stay on SongEditor and its SongDocumentPanel. It holds only what the shell's QML calls.
 class SlideSession : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SlideSession is an interface: use SongEditor")
+    QML_UNCREATABLE("SlideSession is an interface: use SongEditor or PassageEditor")
     // Names the open document; it changes when another one opens.
     Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
     Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY fieldsReset)
+    // Whether the slides themselves can be edited: added, retyped, restyled. A reading's can't
+    // (PassageEditor): they're made from the Bible again each time.
+    Q_PROPERTY(bool slidesEditable READ slidesEditable CONSTANT)
     // {key, groupId, indexInGroup, text, groupLabel, groupColor, content, overrides, enabled,
     // backgroundId, hasBackground, notes, hasNotes} per slide, in play order. `key` names the slide.
     Q_PROPERTY(QVariantList previewSlides READ previewSlides NOTIFY changed)
@@ -55,6 +58,7 @@ class SlideSession : public QObject
 public:
     using QObject::QObject;
 
+    virtual bool slidesEditable() const { return true; }
     virtual QString documentId() const = 0;
     virtual bool loaded() const = 0;
     virtual QString title() const = 0;
@@ -130,4 +134,59 @@ signals:
     void selectionChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
+};
+
+// A SlideSession whose slides are shown but not edited (slidesEditable is false), such as a
+// reading's, which come from the Bible: every slide edit is refused, and there is no slide
+// style, transition, background or notes to show. It has no slide edits to save.
+class ReadOnlySlideSession : public SlideSession
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("ReadOnlySlideSession is an interface: use PassageEditor")
+
+public:
+    using SlideSession::SlideSession;
+
+    bool slidesEditable() const override { return false; }
+    bool hasCopiedStyle() const override { return false; }
+    QVariantMap slideStyle() const override { return {}; }
+    QStringList overriddenProperties() const override { return {}; }
+    QStringList mixedProperties() const override { return {}; }
+    QVariantMap slideTransition() const override { return {}; }
+    bool slideTransitionOverridden() const override { return false; }
+    bool slideTransitionMixed() const override { return false; }
+    int maxTransitionMs() const override { return 0; }
+    bool slideEnabled() const override { return true; }
+    bool slideEnabledMixed() const override { return false; }
+    QString slideBackgroundId() const override { return {}; }
+    bool slideBackgroundMixed() const override { return false; }
+    QString slideNotes() const override { return {}; }
+    bool slideNotesMixed() const override { return false; }
+    int maxSlideNotesLength() const override { return 0; }
+
+    QString addSlide(const QString &, int) override { return {}; }
+    QString addGroup(const QString &, const QString &) override { return {}; }
+    QString duplicateSlide(const QString &) override { return {}; }
+    bool removeSlide(const QString &) override { return false; }
+    bool setSlideText(const QString &, const QString &) override { return false; }
+    QString splitSlideText(const QString &, const QString &, int) override { return {}; }
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double) override { return {}; }
+    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double) const override { return {}; }
+    QVariantMap nudgeSlideFrame(double, double, bool) override { return {}; }
+    void alignSelectedFrame(const QString &) override {}
+    void resetSlideFrame() override {}
+    bool copySlideStyle(const QString &) override { return false; }
+    bool pasteSlideStyle() override { return false; }
+    void setSlideTextSize(double, bool) override {}
+    void setSlideFixedScaling(bool) override {}
+    void setSlideProperty(const QString &, const QVariant &) override {}
+    void resetSlideProperty(const QString &) override {}
+    void resetSlides() override {}
+    void setSlideTransition(const QVariantMap &) override {}
+    void resetSlideTransition() override {}
+    void setSlideEnabled(bool) override {}
+    void setSlideBackground(const QString &) override {}
+    void setSlideNotes(const QString &) override {}
+    bool flush() override { return true; }
 };

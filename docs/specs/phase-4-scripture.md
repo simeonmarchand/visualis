@@ -246,7 +246,7 @@ This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
 - pasted text for each translation
 - slide breaks the operator moved
 
-`body` stays the reference as written.
+`body` stays the reference as written. The keys, and the only code that reads or writes them, are in `core/scripture/itempassage.h`; the column came in migration v10 (#206).
 
 ## 7. Pasted passages
 

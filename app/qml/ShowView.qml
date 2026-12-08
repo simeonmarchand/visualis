@@ -16,6 +16,7 @@ Rectangle {
     function commitPending() {}
 
     signal editRequested(string songId)
+    signal readingEditRequested(string itemId)   // #206
 
     // What the toolbar names: the service, or the library song shown.
     readonly property string title: showsService ? ServiceList.openTitle
@@ -95,6 +96,7 @@ Rectangle {
         anchors.topMargin: Theme.md
         visible: view.showsService
         onEditRequested: songId => view.editRequested(songId)
+        onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
     // A library song the operator picked (the whole service shows its items).

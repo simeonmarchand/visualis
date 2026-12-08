@@ -126,7 +126,7 @@ ScriptureOptions sideBySideOptions()
 
 } // namespace
 
-class ScriptureLayoutsTest : public QObject
+class PassageLayoutsTest : public QObject
 {
     Q_OBJECT
 
@@ -169,7 +169,7 @@ private slots:
             source.bibles["WEB"].insert(1, missingVerse(17));
         const BudgetTextMeasure wide(80, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -219,7 +219,7 @@ private slots:
         QList<QList<ScriptureTranslation>> shown{only("KJV"), only("WEB")};
         if (webFirst)
             std::swap(shown[0], shown[1]);
-        const ScriptureExpansion e = expandScripture(item(reference), source, shown, ScriptureLayout::SideBySide,
+        const ScriptureExpansion e = expandScripture(item(reference), source, shown, PassageLayout::SideBySide,
                                                      sideBySideOptions(), noShrinkStyle(), wide);
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -248,7 +248,7 @@ private slots:
             source.bibles["WEB"] << V(n, "xxxxxxx");   // two to a line
         }
         ScriptureExpansion e = expandScripture(item("John 3:1-5"), source, {only("KJV"), only("WEB")},
-                                               ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                               PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                oneLine);
         QVERIFY(e.song);
         QStringList labels;
@@ -262,7 +262,7 @@ private slots:
         // half and verse 2's don't share one.
         source.bibles["KJV"] = {V(1, "aaaaaaaaaaaa"), V(2, "bb")};
         source.bibles["WEB"] = {V(1, "cc"), V(2, "dddddddddddd")};
-        e = expandScripture(item("John 3:1-2"), source, {only("KJV"), only("WEB")}, ScriptureLayout::SideBySide,
+        e = expandScripture(item("John 3:1-2"), source, {only("KJV"), only("WEB")}, PassageLayout::SideBySide,
                             sideBySideOptions(), noShrinkStyle(), oneLine);
         QVERIFY(e.song);
         QCOMPARE(e.song->groups.size(), 2);
@@ -277,7 +277,7 @@ private slots:
         source.bibles["WEB"] = {V(16, "Eeee ffff gggg")};
         const BudgetTextMeasure narrow(14, 1, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:16"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      narrow);
         QVERIFY(e.song);
         QCOMPARE(e.song->groups.size(), 2);
@@ -299,7 +299,7 @@ private slots:
         }
         ScriptureOptions options;
         const auto expand = [&] {
-            return expandScripture(item("John 3:1-5"), source, {only("KJV"), only("WEB")}, ScriptureLayout::Alternating,
+            return expandScripture(item("John 3:1-5"), source, {only("KJV"), only("WEB")}, PassageLayout::Alternating,
                                    options, noShrinkStyle(), oneLine);
         };
         ScriptureExpansion e = expand();
@@ -340,7 +340,7 @@ private slots:
         source.bibles["KJV"] = john3();
         source.bibles["WEB"] = john3();
         const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, ScriptureOptions{}, noShrinkStyle(),
+                                                     PassageLayout::SideBySide, ScriptureOptions{}, noShrinkStyle(),
                                                      twoLines);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
@@ -364,7 +364,7 @@ private slots:
         const BudgetTextMeasure wide(32, 1, 0.1);   // "16 A sixteen 17 A seventeen" and no more
         const auto expand = [&](const Template &tmpl) {
             return expandScripture(item("John 3:16-17"), source, {only("KJV"), {{"WEB", "W & B"}}},
-                                   ScriptureLayout::SideBySide, scriptureOptions(tmpl), noShrinkStyle(), wide);
+                                   PassageLayout::SideBySide, scriptureOptions(tmpl), noShrinkStyle(), wide);
         };
         QCOMPARE(expand(builtInSideBySideScriptureTemplate()).song->groups.size(), 1);
         ScriptureExpansion e = expand(t);
@@ -390,7 +390,7 @@ private slots:
         source.bibles["WEB"] = {V(16, "Ffff"), V(17, "Gg")};
         const BudgetTextMeasure narrow(16, 1, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:16-17"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::Alternating, ScriptureOptions{}, noShrinkStyle(),
+                                                     PassageLayout::Alternating, ScriptureOptions{}, noShrinkStyle(),
                                                      narrow);
         QVERIFY(e.song);
         QStringList shown;
@@ -407,7 +407,7 @@ private slots:
         source.bibles["WEB"] = john3();
         ScriptureExpansion e = expandScripture(item("John 3:16-18"), source,
                                                {{{"ESV", "ESV"}, {"BSB", "BSB"}}, {{"WEB", "WEB"}, {"BSB", "BSB"}}},
-                                               ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), twoLines);
+                                               PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), twoLines);
         QVERIFY(e.song);
         QCOMPARE(e.song->groups[0].regionText["attribution"], QStringLiteral("BSB"));
         QCOMPARE(e.song->groups[0].regionText["attribution_2"], QStringLiteral("WEB"));
@@ -415,14 +415,14 @@ private slots:
         QVERIFY2(e.warnings[0].contains("ESV") && e.warnings[0].contains("BSB"), qPrintable(e.warnings[0]));
 
         e = expandScripture(item("John 3:16-18"), source, {{{"BSB", "BSB"}}, {{"ESV", "ESV"}, {"BSB", "BSB"}}},
-                            ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), twoLines);
+                            PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), twoLines);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
         QVERIFY2(e.warnings[0].contains("ESV"), qPrintable(e.warnings[0]));
         QVERIFY(!e.song->groups[0].regionText.contains("main_2"));
 
         // None of them: no song, and why.
-        e = expandScripture(item("John 3:16-18"), source, {only("ESV"), only("NIV")}, ScriptureLayout::SideBySide,
+        e = expandScripture(item("John 3:16-18"), source, {only("ESV"), only("NIV")}, PassageLayout::SideBySide,
                             sideBySideOptions(), noShrinkStyle(), twoLines);
         QVERIFY(!e.song);
         QVERIFY2(e.warnings.join(' ').contains("ESV") && e.warnings.join(' ').contains("NIV"),
@@ -439,7 +439,7 @@ private slots:
         }
         const BudgetTextMeasure huge(10000, 10, 0.1);
         const ScriptureExpansion e = expandScripture(item("Psalm 119"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      huge);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
@@ -456,7 +456,7 @@ private slots:
             source.bibles["WEB"] << Verse{"PSA", 119, v, v, false, "yyyyyyyyyyyyyyy", "yyyyyyyyyyyyyyy", false};
         }
         const ScriptureExpansion e = expandScripture(item("Psalm 119"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::Alternating, ScriptureOptions{}, noShrinkStyle(),
+                                                     PassageLayout::Alternating, ScriptureOptions{}, noShrinkStyle(),
                                                      oneLine);   // a verse to a slide
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
@@ -479,7 +479,7 @@ private slots:
         // As the app asks: each translation, then the church's fallback.
         const ScriptureExpansion e = expandScripture(item("Revelation 12:16-18"), source,
                                                      {{{"KJV", "KJV"}, {"BSB", "BSB"}}, only("BSB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -511,7 +511,7 @@ private slots:
         source.bibles["WEB"] = romansMoved() + QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18")} + john4;
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item(reference), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
@@ -528,7 +528,7 @@ private slots:
         source.bibles["BSB"] = QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18"), john41};
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:18-4:1"), source, {only("KJV"), only("BSB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -544,7 +544,7 @@ private slots:
         source.bibles["WEB"] = QList<Verse>{V(16, "B16"), V(17, "B17")} + john4;
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:40-4:99"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 2);
@@ -562,7 +562,7 @@ private slots:
         source.bibles["WEB"] = QList<Verse>{V(34, "B34"), merged, john41};
         const BudgetTextMeasure wide(200, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:37-4:1"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -602,7 +602,7 @@ private slots:
             source.bibles[t] = john3();
         const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source,
                                                      {only("KJV"), only("WEB"), only("BSB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      twoLines);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
@@ -622,7 +622,7 @@ private slots:
         const BudgetTextMeasure wide(80, 4, 0.1);
         const ScriptureExpansion e = expandScripture(item("3 John 1:15"), source,
                                                      {{{"KJV", "KJV"}, {"BSB", "BSB"}}, only("BSB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
@@ -641,7 +641,7 @@ private slots:
         source.bibles["WEB"] = {V(16, "Bbbbbbbb cccccccc")};
         const BudgetTextMeasure narrow(24, 1, 0.1);
         const ScriptureExpansion e = expandScripture(item("John 3:16"), source, {only("KJV"), only("WEB")},
-                                                     ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      narrow);
         QVERIFY(e.song);
         QCOMPARE(e.song->groups.size(), 2);
@@ -658,7 +658,7 @@ private slots:
         source.bibles["WEB"] = {V(16, "B sixteen")};
         const BudgetTextMeasure wide(80, 4, 0.1);
         ScriptureExpansion e = expandScripture(item("John 3:16"), source, {only("KJV"), only("WEB")},
-                                               ScriptureLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), wide);
+                                               PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), wide);
         QVERIFY(e.song);
         e.song->defaultTemplate = builtInScriptureTemplateId();   // its template lost main_2
         const LiveItem live = liveItem(item("John 3:16"), e.song, templateSet({}));
@@ -693,5 +693,5 @@ private:
     }
 };
 
-QTEST_GUILESS_MAIN(ScriptureLayoutsTest)
+QTEST_GUILESS_MAIN(PassageLayoutsTest)
 #include "tst_scripturelayouts.moc"

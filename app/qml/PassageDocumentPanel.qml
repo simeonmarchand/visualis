@@ -1,0 +1,237 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// The Reading tab of Edit's inspector (Phase 4 spec section 6, #206): what a reading has
+// beyond its slides. Its reference, read as it's typed with errors shown here, the translation
+// it shows and where each translation's text comes from, and the layout. SlideEditorShell
+// shows it as the document panel; EditView supplies it.
+ColumnLayout {
+    id: panel
+    objectName: "passageDocumentPanel"
+    spacing: Theme.sm
+
+    required property PassageEditor session
+
+    // The reference as typed, read again at each key: never blocks the editor.
+    readonly property var check: BibleLibrary.checkReference(referenceField.text)
+
+    property bool _referenceTyped: false
+    // The stored reference changed (another program, a re-import) while this one was typed.
+    property bool _changedElsewhere: false
+    // The reading the field was filled from, so a reset for another reading isn't taken for a
+    // change to this one.
+    property string _shownItemId: ""
+    readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
+    // On screen now: a save would change what the audience sees, so only Return saves it.
+    readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
+
+    // The shell's call before a slide click or an edit: saves a reference typed but not yet
+    // applied, unless the reading is live, where only Return changes what the audience sees
+    // and the typing stays in the field.
+    function applyPendingFields() {
+        if (!_live)
+            commitReference()
+    }
+
+    // Leaving the reading (another mode, item or reading, or quitting): saves the typing as
+    // applyPendingFields does. For a live reading, the report quotes what was typed and the
+    // field shows the stored reference again, so the typing can't be saved later, once the
+    // reading isn't live, unannounced.
+    function leaveReference() {
+        if (!_referenceTyped)
+            return
+        if (!_unsaved) {   // typed, then put back as stored: nothing to save or report
+            showStoredReference()
+            return
+        }
+        if (_live) {
+            ServiceList.reportLiveReferenceNotSaved(referenceField.text)
+            showStoredReference()
+            return
+        }
+        commitReference()
+    }
+
+    // Saves the typed reference, live or not (Return). One that can't be read, or that a busy
+    // library refused, isn't saved: ServiceList's report says so, the line under the field
+    // says "Not saved", and leaving the reading tries again.
+    function commitReference() {
+        if (!_referenceTyped)
+            return
+        _referenceTyped = false
+        if (panel.session.setReference(referenceField.text))
+            _changedElsewhere = false
+        else
+            _referenceTyped = true
+    }
+
+    function showStoredReference() {
+        _referenceTyped = false
+        _changedElsewhere = false
+        _shownItemId = panel.session.itemId
+        referenceField.text = panel.session.reference
+    }
+
+    component SectionLabel: Label {
+        font: Theme.fontSection
+        color: Theme.textSecondary
+    }
+
+    Connections {
+        target: panel.session
+        function onFieldsReset() {
+            const sameReading = panel.session.itemId === panel._shownItemId
+            if (panel._referenceTyped && sameReading && panel._unsaved) {
+                // What was typed stays, marked, rather than vanish under the stored reference.
+                if (panel.session.loaded) {
+                    panel._changedElsewhere = true
+                    return
+                }
+                ServiceList.reportUnsavedReference(referenceField.text)
+            }
+            panel.showStoredReference()
+        }
+        function onLeavingDocument() { panel.leaveReference() }
+    }
+    Component.onCompleted: showStoredReference()
+
+    SectionLabel { text: "Reference" }
+
+    TextField {
+        id: referenceField
+        objectName: "passageReference"
+        Layout.fillWidth: true
+        placeholderText: "e.g. Romans 8:28-39"
+        selectByMouse: true
+        onTextEdited: panel._referenceTyped = true
+        // Saved on Return; on leaving the field or the reading while it isn't live; never at a
+        // typing pause, since a save changes a live reading on screen.
+        onAccepted: panel.commitReference()
+        onActiveFocusChanged: {
+            if (activeFocus) {
+                _cancelled = false   // only an Esc on the way out cancels
+                return
+            }
+            if (_cancelled)
+                panel.showStoredReference()
+            else
+                panel.applyPendingFields()   // which leaves a live reading's typing alone
+            _cancelled = false
+        }
+        // Esc backs out of what was typed: Main's Esc shortcut leaves the field, and leaving
+        // puts the stored reference back instead of saving.
+        property bool _cancelled: false
+        Keys.onShortcutOverride: event => {
+            _cancelled = event.key === Qt.Key_Escape
+            event.accepted = false   // a Keys handler accepts by default; the shortcut must still run
+        }
+    }
+
+    Label {
+        objectName: "passageReferenceCheck"
+        Layout.fillWidth: true
+        // The display form when it reads; the reason when it doesn't; "Not saved" until the
+        // field matches the stored reference.
+        text: panel._unsaved && panel._changedElsewhere ? "Not saved: the reference was changed elsewhere."
+              : !panel._unsaved ? (panel.check.ok ? panel.check.reference : panel.check.error)
+              : (panel.check.ok ? panel.check.reference + ". " : panel.check.error + " ")
+                + (panel._live && panel.check.ok ? "Not saved: press Return to show it." : "Not saved.")
+        color: panel.check.ok && !panel._unsaved ? Theme.textSecondary : Theme.cued
+        font: Theme.fontCaption
+        wrapMode: Text.WordWrap
+    }
+
+    SectionLabel {
+        text: "Translation"
+        Layout.topMargin: Theme.sm
+    }
+
+    Label {
+        Layout.fillWidth: true
+        visible: !panel.session.ownTranslations
+        text: "Follows the church's default translation."
+        color: Theme.textTertiary
+        font: Theme.fontCaption
+        wrapMode: Text.WordWrap
+    }
+
+    Repeater {
+        model: panel.session.translations
+        delegate: RowLayout {
+            id: translationRow
+            required property var modelData
+            Layout.fillWidth: true
+            spacing: Theme.xs
+
+            CheckBox {
+                objectName: "passageTranslation_" + translationRow.modelData.abbrev
+                text: translationRow.modelData.abbrev
+                checked: translationRow.modelData.chosen
+                focusPolicy: Qt.NoFocus
+                ToolTip.visible: hovered
+                ToolTip.text: translationRow.modelData.name
+                onClicked: {
+                    panel.session.chooseTranslation(translationRow.modelData.abbrev, checked)
+                    checked = Qt.binding(() => translationRow.modelData.chosen)   // what was saved
+                }
+            }
+            Label {
+                objectName: "passageTranslationStatus_" + translationRow.modelData.abbrev
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: translationRow.modelData.status
+                color: translationRow.modelData.shown ? Theme.textSecondary : Theme.textTertiary
+                font: Theme.fontCaption
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    SectionLabel {
+        text: "Layout"
+        Layout.topMargin: Theme.sm
+    }
+
+    Repeater {
+        model: [
+            { value: "single", text: "Single" },
+            { value: "side_by_side", text: "Side by side" },
+            { value: "alternating", text: "Alternating" }
+        ]
+        delegate: RadioButton {
+            id: layoutChoice
+            required property var modelData
+            objectName: "passageLayout_" + modelData.value
+            text: modelData.text
+            checked: panel.session.layout === modelData.value
+            focusPolicy: Qt.NoFocus
+            onClicked: {
+                panel.session.setLayout(modelData.value)
+                checked = Qt.binding(() => panel.session.layout === layoutChoice.modelData.value)
+            }
+        }
+    }
+
+    Label {
+        objectName: "passageWarnings"
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.sm
+        visible: text !== ""
+        text: panel.session.warnings.join("\n")
+        color: Theme.cued
+        font: Theme.fontCaption
+        wrapMode: Text.WordWrap
+    }
+
+    Label {
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.sm
+        text: "The slides come from the Bible. Move their breaks in Reflow; style them with the reading's template."
+        color: Theme.textTertiary
+        font: Theme.fontCaption
+        wrapMode: Text.WordWrap
+    }
+}

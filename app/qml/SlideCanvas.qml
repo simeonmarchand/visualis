@@ -80,7 +80,7 @@ FocusScope {
     readonly property real effectiveScale: zoomScale > 0 ? zoomScale : fitScale
 
     function startInlineEdit() {
-        if (!canvas.activeSlide || canvas.session.regionId !== "main")
+        if (!canvas.activeSlide || canvas.session.regionId !== "main" || !canvas.session.slidesEditable)
             return
         if (canvas.session.selectedKeys.length === 0) {
             canvas.beforeMutate()
@@ -377,7 +377,7 @@ FocusScope {
                                  + "|" + canvas.session.selectedKeys.join(",")
                         snapEnabled: canvas.guidesVisible
                         handlesVisible: canvas.objectSelected && !canvas.editingText
-                        moveEnabled: !canvas.editingText
+                        moveEnabled: !canvas.editingText && canvas.session.slidesEditable
                         moveCursor: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
                         // Crisp when selected, a faint hover cue otherwise.
                         fillColor: canvas.editingText ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : "transparent"
