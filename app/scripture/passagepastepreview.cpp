@@ -110,10 +110,5 @@ QVariantList PassagePastePreview::verses() const
 
 QVariantMap PassagePastePreview::passage() const
 {
-    QVariantList verses;
-    for (const Verse &v : m_parsed.passage.verses)
-        verses << QVariantMap{{"book", v.book},         {"chapter", v.chapter},     {"verse", v.verse},
-                              {"text", v.text},         {"markup", v.markup},       {"paragraph", v.paragraph},
-                              {"missing", v.missing}};
-    return {{"reference", formatReference(m_parsed.passage.ranges)}, {"text", m_text}, {"verses", verses}};
+    return {{"reference", formatReference(m_parsed.passage.ranges)}, {"text", m_text}};
 }

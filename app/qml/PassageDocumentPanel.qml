@@ -68,6 +68,14 @@ ColumnLayout {
             _referenceTyped = true
     }
 
+    // The paste dialog for `abbrev`, on the text the reading keeps for it.
+    function openPaste(abbrev: string) {
+        pasteDialog.reference = panel.session.reference
+        pasteDialog.translation = abbrev
+        pasteDialog.initialText = panel.session.pastedText(abbrev)
+        pasteDialog.open()
+    }
+
     function showStoredReference() {
         _referenceTyped = false
         _changedElsewhere = false
@@ -160,33 +168,72 @@ ColumnLayout {
 
     Repeater {
         model: panel.session.translations
-        delegate: RowLayout {
+        delegate: ColumnLayout {
             id: translationRow
             required property var modelData
             Layout.fillWidth: true
-            spacing: Theme.xs
+            spacing: 0
 
-            CheckBox {
-                objectName: "passageTranslation_" + translationRow.modelData.abbrev
-                text: translationRow.modelData.abbrev
-                checked: translationRow.modelData.chosen
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: translationRow.modelData.name
-                onClicked: {
-                    panel.session.chooseTranslation(translationRow.modelData.abbrev, checked)
-                    checked = Qt.binding(() => translationRow.modelData.chosen)   // what was saved
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.xs
+
+                CheckBox {
+                    objectName: "passageTranslation_" + translationRow.modelData.abbrev
+                    text: translationRow.modelData.abbrev
+                    checked: translationRow.modelData.chosen
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: translationRow.modelData.name
+                    onClicked: {
+                        panel.session.chooseTranslation(translationRow.modelData.abbrev, checked)
+                        checked = Qt.binding(() => translationRow.modelData.chosen)   // what was saved
+                    }
+                }
+                Label {
+                    objectName: "passageTranslationStatus_" + translationRow.modelData.abbrev
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    text: translationRow.modelData.status
+                    color: translationRow.modelData.shown ? Theme.textSecondary : Theme.textTertiary
+                    font: Theme.fontCaption
+                    elide: Text.ElideRight
                 }
             }
-            Label {
-                objectName: "passageTranslationStatus_" + translationRow.modelData.abbrev
+
+            // A translation the app can't look up: its text is pasted for this reading (#207).
+            RowLayout {
+                visible: translationRow.modelData.pastable
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignRight
-                text: translationRow.modelData.status
-                color: translationRow.modelData.shown ? Theme.textSecondary : Theme.textTertiary
-                font: Theme.fontCaption
-                elide: Text.ElideRight
+                spacing: Theme.xs
+
+                VButton {
+                    objectName: "passagePaste_" + translationRow.modelData.abbrev
+                    text: translationRow.modelData.pasted ? "Edit pasted text…" : "Paste text…"
+                    iconName: "file-text"
+                    compact: true
+                    onClicked: panel.openPaste(translationRow.modelData.abbrev)
+                }
+                VButton {
+                    objectName: "passagePasteRemove_" + translationRow.modelData.abbrev
+                    visible: translationRow.modelData.pasted
+                    text: "Remove"
+                    variant: "ghost"
+                    compact: true
+                    onClicked: panel.session.setPastedText(translationRow.modelData.abbrev, "")
+                }
             }
+        }
+    }
+
+    PastePassageDialog {
+        id: pasteDialog
+        objectName: "passagePasteDialog"
+        onPasted: passage => {
+            if (panel.session.setPastedText(passage.translation, passage.text))
+                return
+            pasteDialog.initialText = passage.text
+            pasteDialog.problem = ServiceList.report
         }
     }
 

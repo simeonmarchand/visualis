@@ -6,6 +6,8 @@
 #include "template/template.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
+#include "scripture/itempassage.h"
+#include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 #include "service/servicestore.h"
 
@@ -225,6 +227,78 @@ private slots:
         QCOMPARE(storedReading().passage.value("translations").toArray(), QJsonArray{"WEB"});
 
         QVERIFY(item(window, "passageLayout_single")->property("checked").toBool());
+    }
+
+    // #207: a translation the app can't look up is pasted from the Reading tab. The reading
+    // keeps the text, its slides show it, and a paste the busy library refused isn't lost.
+    void aTranslationsTextIsPastedInTheReadingTab()
+    {
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        BibleTranslation nlt;
+        nlt.abbrev = QStringLiteral("NLT");
+        nlt.name = QStringLiteral("Pasted Test Bible");
+        nlt.source = QStringLiteral("pasted");
+        nlt.licenseBasis = QStringLiteral("quotation_limits");
+        nlt.attributionShort = QStringLiteral("NLT");
+        QVERIFY(TranslationStore(*m_songs->library()).save(nlt).ok);
+        bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        click(window, item(window, "passageTranslation_NLT"));
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));   // nothing pasted
+        QVERIFY(!item(window, "passagePaste_KJV")->isVisible());
+
+        const QString pasted = QStringLiteral("31 What shall we then say to these things? If God be for us, who can be "
+                                              "against us?");
+        QQuickItem *paste = item(window, "passagePaste_NLT");
+        QCOMPARE(paste->property("text").toString(), QStringLiteral("Paste text…"));
+        QVERIFY(!item(window, "passagePasteRemove_NLT")->isVisible());
+        click(window, paste);
+        QObject *dialog = window->findChild<QObject *>("passagePasteDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Paste Rom 8:31 (NLT)"));
+        const auto child = [&](const char *name) {
+            QQuickItem *found = dialog->findChild<QQuickItem *>(name);
+            if (!found)
+                qFatal("no %s in the paste dialog", name);
+            return found;
+        };
+        child("passageText")->setProperty("text", pasted);
+        QTRY_VERIFY(child("passageAccept")->property("enabled").toBool());
+
+        // Refused while another program holds the library: the dialog comes back with the
+        // paste and why.
+        {
+            OtherProgram other(m_libraryFolder);
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+            QTRY_VERIFY(child("passageMismatches")->isVisible());
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QVERIFY2(child("passageMismatches")->property("text").toString().contains("in use by another program"),
+                     qPrintable(child("passageMismatches")->property("text").toString()));
+            QCOMPARE(child("passageText")->property("text").toString(), pasted);
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        click(window, child("passageAccept"));
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("NLT"));
+        QCOMPARE(itempassage::pastedText(storedReading().passage, QStringLiteral("NLT")), pasted);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(item(window, "passagePaste_NLT")->property("text").toString(), QStringLiteral("Edit pasted text…"));
+
+        // Editing opens on the text kept.
+        click(window, item(window, "passagePaste_NLT"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(child("passageText")->property("text").toString(), pasted);
+        QVERIFY(!child("passageMismatches")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        click(window, item(window, "passagePasteRemove_NLT"));
+        QTRY_VERIFY(itempassage::pastedText(storedReading().passage, QStringLiteral("NLT")).isEmpty());
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));
     }
 
     // #209: the layout the Reading tab picks is the one the slides show.

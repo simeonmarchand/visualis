@@ -28,8 +28,8 @@ class PassagePastePreview : public QObject
     // text adds none: there's nothing to match yet, and `ok` is false.
     Q_PROPERTY(QStringList mismatches READ mismatches NOTIFY resultChanged)
     Q_PROPERTY(bool ok READ ok NOTIFY resultChanged)
-    // The parsed passage: {reference, text, verses: [{book, chapter, verse, text, markup,
-    // paragraph, missing}]}, with `reference` as the display form and `text` as pasted.
+    // The parsed passage: {reference, text}, with `reference` as the display form and `text`
+    // as pasted. The text is what a reading keeps (#207); expansion parses it again.
     Q_PROPERTY(QVariantMap passage READ passage NOTIFY resultChanged)
 
 public:

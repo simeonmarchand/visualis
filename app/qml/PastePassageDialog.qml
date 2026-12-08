@@ -22,18 +22,27 @@ Dialog {
     // The reading's reference as written ("Romans 8:28-39") and the translation pasted.
     property string reference: ""
     property string translation: ""
-    // On OK: preview.passage with the translation, {translation, reference, text, verses}.
+    // The text to open on: what the reading keeps, to edit it (#207); empty for a new paste.
+    property string initialText: ""
+    // On OK: preview.passage with the translation, {translation, reference, text}.
     signal pasted(var passage)
+    // Why the last OK wasn't saved (a busy library, a cap), set by the pasted handler. The
+    // dialog comes back with `initialText` and says why, so the paste isn't lost.
+    property string problem: ""
 
     onOpened: {
-        passageArea.text = ""
+        passageArea.text = initialText
         passageArea.forceActiveFocus()
     }
     onAccepted: {
+        problem = ""
         const result = preview.passage
         result.translation = translation
         pasted(result)
     }
+    onRejected: problem = ""
+    // Once it has finished closing: opening it while it closes does nothing.
+    onClosed: if (problem !== "") open()
 
     PassagePastePreview {
         id: preview
@@ -121,11 +130,12 @@ Dialog {
     contentItem: ColumnLayout {
         spacing: Theme.md
 
-        // Verse numbers that don't match the reference: shown, never guessed at.
+        // Verse numbers that don't match the reference: shown, never guessed at. Also why the
+        // last OK wasn't saved.
         Rectangle {
             objectName: "passageMismatchBanner"
             Layout.fillWidth: true
-            visible: preview.mismatches.length > 0
+            visible: dialog.problem !== "" || preview.mismatches.length > 0
             radius: Theme.radiusMd
             color: Theme.cuedMuted
             border.width: 1
@@ -158,7 +168,7 @@ Dialog {
                     Label {
                         objectName: "passageMismatches"
                         Layout.fillWidth: true
-                        text: preview.mismatches.join("\n")
+                        text: (dialog.problem !== "" ? [dialog.problem] : []).concat(preview.mismatches).join("\n")
                         font: Theme.fontBody
                         wrapMode: Text.WordWrap
                         color: Theme.cued
