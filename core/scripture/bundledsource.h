@@ -25,6 +25,12 @@ struct BundledTranslation {
 // or empty. Refuses a translation without a license basis.
 QString writeBundledTranslation(QSqlDatabase db, const BundledTranslation &translation, const UsfxImport &imported);
 
+// Verses found by their words (#238).
+struct VerseMatches {
+    QList<Verse> verses;   // at most the limit asked for
+    int total = 0;         // how many matched, before the limit
+};
+
 // The read-only bibles.sqlite in the app bundle (KJV, BSB, WEB, LSV). Use it on the thread that
 // made it: it owns a Qt SQL connection.
 class BundledSource final : public VerseSource
@@ -45,11 +51,18 @@ public:
     // A psalm title (verse 0) comes with any range that includes verse 1 of its chapter.
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override;
 
+    // Verses of `translation` with every word of `text` in them, the last word as the start of
+    // one ("lov" finds "loved"), ignoring case and accents. Those with the words as a phrase
+    // come first, then the rest, each in Bible order; at most `limit`. Psalm titles aren't
+    // searched. Empty when nothing matches or the database has no index (logged once).
+    VerseMatches findVerses(const QString &translation, const QString &text, int limit);
+
 private:
     QSqlDatabase database() const;
 
     QString m_connectionName;
     QString m_openError;
+    bool m_findFailed = false;   // the find error is logged once
 };
 
 } // namespace visualis

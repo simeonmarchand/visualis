@@ -3,6 +3,7 @@
 
 #include <QBuffer>
 #include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -57,6 +58,33 @@ QStringList numbers(const Passage &p)
     return out;
 }
 
+// Each found verse as "JHN 3:16", or "ACT 9:1-2" for a merged verse.
+QStringList found(const VerseMatches &m)
+{
+    QStringList out;
+    for (const Verse &v : m.verses) {
+        QString n = QStringLiteral("%1 %2:%3").arg(v.book).arg(v.chapter).arg(v.verse);
+        if (v.verseEnd > v.verse)
+            n += QStringLiteral("-%1").arg(v.verseEnd);
+        out << n;
+    }
+    return out;
+}
+
+// Verses for full-text find: the words are made up or plain English, not any translation's.
+UsfxImport findable()
+{
+    UsfxImport b;
+    b.verses = {
+        V("GEN", 1, 1, 1, true, QStringLiteral("In the start the maker made the hills."), {}),
+        V("JHN", 3, 16, 16, true, QStringLiteral("For the maker so loved the people that he gave."), {}),
+        // The same words as John 3:16, scattered, in a shorter verse that bm25 alone would rank first.
+        V("ROM", 5, 8, 8, true, QStringLiteral("Loved so, the maker."), {}),
+        V("ACT", 9, 1, 2, true, QStringLiteral("Two verses merged, and Jésus spoke."), {}),
+    };
+    return b;
+}
+
 } // namespace
 
 class BiblesTest : public QObject
@@ -69,6 +97,16 @@ class BiblesTest : public QObject
     // Writes the fixture as `abbrevs` into a fresh database and returns its path.
     QString buildDatabase(const QStringList &abbrevs, const QString &name = QStringLiteral("bibles.sqlite"))
     {
+        const UsfxImport imported = importText(fixture());
+        QList<std::pair<QString, UsfxImport>> bibles;
+        for (const QString &abbrev : abbrevs)
+            bibles.append({abbrev, imported});
+        return writeDatabase(bibles, name);
+    }
+
+    // Writes each {abbrev, verses} in turn into a fresh database and returns its path.
+    QString writeDatabase(const QList<std::pair<QString, UsfxImport>> &bibles, const QString &name)
+    {
         const QString path = m_dir.filePath(name);
         QFile::remove(path);
         {
@@ -76,8 +114,7 @@ class BiblesTest : public QObject
             db.setDatabaseName(path);
             if (!db.open())
                 return {};
-            const UsfxImport imported = importText(fixture());
-            for (const QString &abbrev : abbrevs) {
+            for (const auto &[abbrev, imported] : bibles) {
                 const QString error = writeBundledTranslation(db, translation(abbrev), imported);
                 if (!error.isEmpty()) {
                     qWarning() << error;
@@ -179,6 +216,7 @@ private slots:
         const PassageResult r = source.verses(QStringLiteral("TST"), {R("PSA", 1, 2, 1, 2)});
         QVERIFY2(r.ok(), qPrintable(r.error));
         QCOMPARE(r.passage.verses.size(), 1);
+        QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only line"), 10).total, 1);
     }
 
     // --- BundledSource ---
@@ -298,6 +336,171 @@ private slots:
         f.close();
         BundledSource source(path);
         QVERIFY(!source.openError().isEmpty());
+    }
+
+    // --- full-text find ---
+
+    void findsAVerseByAWordInIt()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        const VerseMatches m = source.findVerses(QStringLiteral("TST"), QStringLiteral("hills"), 10);
+        QCOMPARE(found(m), QStringList{QStringLiteral("GEN 1:1")});
+        QCOMPARE(m.verses[0].text, QStringLiteral("In the start the maker made the hills."));
+        QCOMPARE(m.total, 1);
+    }
+
+    void findsTheWordsAsAPhraseFirst()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        const VerseMatches m = source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so loved"), 10);
+        QCOMPARE(found(m), (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+        QCOMPARE(m.total, 2);
+    }
+
+    // Not by relevance: a short verse with a word once isn't a better match than a long one.
+    void findsInBibleOrderAfterThePhrase()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker"), 10)),
+                 (QStringList{QStringLiteral("GEN 1:1"), QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+    }
+
+    // So results keep up with typing; a whole word typed earlier is meant whole.
+    void matchesTheLastWordAsItsStart()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("maker so lov"), 10)),
+                 (QStringList{QStringLiteral("JHN 3:16"), QStringLiteral("ROM 5:8")}));
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("mak so loved"), 10)), QStringList());
+    }
+
+    void ignoresCaseAndAccents()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        const QStringList merged{QStringLiteral("ACT 9:1-2")};
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("JESUS SPOKE"), 10)), merged);
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("jésus"), 10)), merged);
+    }
+
+    // The operator types words, not FTS5 queries: quotes, operators and stray punctuation are
+    // never an error.
+    void readsTheQueryAsPlainWords_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("expected");
+        const QStringList jhn{QStringLiteral("JHN 3:16")};
+        QTest::newRow("quotes") << QStringLiteral("\"people that\" he") << jhn;
+        QTest::newRow("unbalanced quote") << QStringLiteral("people \"that") << jhn;
+        QTest::newRow("operators as words") << QStringLiteral("people AND") << QStringList();
+        QTest::newRow("NEAR") << QStringLiteral("NEAR(people that)") << QStringList();
+        QTest::newRow("star and minus") << QStringLiteral("-people* that") << jhn;
+        QTest::newRow("column filter") << QStringLiteral("text: people") << QStringList();
+        QTest::newRow("punctuation only") << QStringLiteral("\"*:-()") << QStringList();
+        QTest::newRow("empty") << QString() << QStringList();
+    }
+
+    void readsTheQueryAsPlainWords()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, expected);
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), text, 10)), expected);
+    }
+
+    void findsOnlyInTheTranslationAsked()
+    {
+        UsfxImport other;
+        other.verses = {V("GEN", 1, 1, 1, true, QStringLiteral("At first the maker formed the mountains."), {})};
+        const QString path = writeDatabase({{QStringLiteral("AAA"), findable()}, {QStringLiteral("BBB"), other}},
+                                           QStringLiteral("find2.sqlite"));
+        BundledSource source(path);
+        QCOMPARE(found(source.findVerses(QStringLiteral("AAA"), QStringLiteral("mountains"), 10)), QStringList());
+        QCOMPARE(found(source.findVerses(QStringLiteral("BBB"), QStringLiteral("maker"), 10)),
+                 QStringList{QStringLiteral("GEN 1:1")});
+        QCOMPARE(source.findVerses(QStringLiteral("ZZZ"), QStringLiteral("maker"), 10).total, 0);
+    }
+
+    void stopsAtTheLimitButCountsEveryMatch()
+    {
+        const QString path = writeDatabase({{QStringLiteral("TST"), findable()}}, QStringLiteral("find.sqlite"));
+        BundledSource source(path);
+        const VerseMatches m = source.findVerses(QStringLiteral("TST"), QStringLiteral("the maker"), 1);
+        QCOMPARE(m.verses.size(), 1);
+        QCOMPARE(m.total, 3);
+    }
+
+    // A psalm title (verse 0) isn't a verse to add as a reading; its psalm's verses are.
+    void leavesOutPsalmTitles()
+    {
+        BundledSource source(m_path);
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("keeper"), 10)), QStringList());
+        QCOMPARE(found(source.findVerses(QStringLiteral("TST"), QStringLiteral("second line"), 10)),
+                 QStringList{QStringLiteral("PSA 1:1")});
+    }
+
+    // A bibles.sqlite built before full-text find still reads verses; find finds nothing and
+    // says why once in the log, not to the operator.
+    void findsNothingInADatabaseWithoutTheIndex()
+    {
+        const QString path = buildDatabase({QStringLiteral("TST")}, QStringLiteral("old.sqlite"));
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("old"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("DROP TABLE verse_text")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("old"));
+
+        BundledSource source(path);
+        QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
+        QVERIFY(source.verses(QStringLiteral("TST"), {R("PSA", 1, 2, 1, 2)}).ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the bundled Bibles")));
+        QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only line"), 10).total, 0);
+        QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("only"), 10).total, 0);   // no second warning
+    }
+
+    // The measurements in docs/benchmarks/2026-12-08-bible-full-text.md. Needs the real
+    // bibles.sqlite, which tests don't ship: VISUALIS_BIBLES_DB=<path> runs it.
+    void timesFindingInTheBundledBibles()
+    {
+        const QString path = qEnvironmentVariable("VISUALIS_BIBLES_DB");
+        if (path.isEmpty())
+            QSKIP("Set VISUALIS_BIBLES_DB to a built bibles.sqlite to time full-text find.");
+        BundledSource source(path);
+        QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
+        const QStringList queries{QStringLiteral("the"), QStringLiteral("for god so loved"),
+                                  QStringLiteral("for god so lov"), QStringLiteral("l"),
+                                  QStringLiteral("mephibosheth"), QStringLiteral("and the lord said unto moses")};
+        for (const QString &query : queries) {
+            QList<qint64> times;
+            VerseMatches m;
+            for (int run = 0; run < 7; ++run) {
+                QElapsedTimer t;
+                t.start();
+                m = source.findVerses(QStringLiteral("KJV"), query, 50);
+                times << t.nsecsElapsed();
+            }
+            times.removeFirst();   // the warm-up
+            std::sort(times.begin(), times.end());
+            qInfo().noquote() << QStringLiteral("%1: %2 matches, median %3 ms, best %4 ms, first %5")
+                                     .arg(query).arg(m.total).arg(times[times.size() / 2] / 1e6, 0, 'f', 1)
+                                     .arg(times.first() / 1e6, 0, 'f', 1)
+                                     .arg(m.verses.isEmpty() ? QString() : found(m).first());
+            QVERIFY(m.total > 0);
+        }
+    }
+
+    void findsNothingWithoutADatabase()
+    {
+        BundledSource source(m_dir.filePath(QStringLiteral("absent.sqlite")));
+        QCOMPARE(source.findVerses(QStringLiteral("TST"), QStringLiteral("line"), 10).total, 0);
     }
 };
 

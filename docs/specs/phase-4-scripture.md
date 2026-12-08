@@ -366,7 +366,7 @@ Each slice gets one GitHub issue. Work them in about this order.
 | S8 (#208) | API translations: ESV, NLT, API.Bible parsers, cache with expiry and cap, prefetch, fallback, readiness warnings | S3, S5 | response parsers, cache eviction, fallback expansion |
 | S9 (#209) | More than one translation: side by side (verses paired, gaps, Romans 16:25–27 moved) and alternating | S5 | pairing in expansion |
 | S10 (#210) | Planning Center import and re-import for scripture, plus the property test | S6, S8 | `planimport`; re-import property test |
-| S11 (#211, stretch) | Full-text Bible search (SQLite FTS5 on `bibles.sqlite`) in global search | S2, S6 | search find step |
+| S11 (#211, stretch) | Full-text Bible search: #238 builds an FTS5 index into `bibles.sqlite` and adds `BundledSource::findVerses`; #239 adds a Verses group to global search | S2, S6 | `findVerses` on synthetic verses; search find step |
 
 ### Labels
 

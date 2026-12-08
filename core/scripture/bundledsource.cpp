@@ -4,6 +4,8 @@
 
 #include <QAtomicInteger>
 #include <QFileInfo>
+#include <QLoggingCategory>
+#include <QRegularExpression>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -11,6 +13,8 @@
 #include <limits>
 
 namespace visualis {
+
+Q_LOGGING_CATEGORY(lcBibles, "visualis.bibles")
 
 namespace {
 
@@ -44,7 +48,21 @@ const char *const kSchema[] = {
         markup TEXT NOT NULL,
         PRIMARY KEY (translation_id, book, chapter, verse)
     ) WITHOUT ROWID)",
+    // Full-text find (#238). `verse` has no rowid for an external-content index to point at,
+    // so the index keeps its own copy of the text. Rowids: see translationRows().
+    R"(CREATE VIRTUAL TABLE IF NOT EXISTS verse_text USING fts5(
+        text, book UNINDEXED, chapter UNINDEXED, verse UNINDEXED,
+        tokenize = 'unicode61 remove_diacritics 2'
+    ))",
 };
+
+// A translation's rows in verse_text: a block of rowids of its own, in Bible order. FTS5 limits
+// a search to a rowid range from its index alone; a column filter would read every match's
+// stored row, which made a common word ten times slower (docs/benchmarks/2026-12-08-bible-full-text.md).
+std::pair<qint64, qint64> translationRows(qint64 translationId)
+{
+    return {translationId << 32, (translationId + 1) << 32};
+}
 
 QString bookName(const QString &code)
 {
@@ -82,6 +100,12 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
             if (!q.exec())
                 return q.lastError().text();
         }
+        const auto [first, end] = translationRows(old.toLongLong());
+        q.prepare(QStringLiteral("DELETE FROM verse_text WHERE rowid >= ? AND rowid < ?"));
+        q.addBindValue(first);
+        q.addBindValue(end);
+        if (!q.exec())
+            return q.lastError().text();
         q.prepare(QStringLiteral("DELETE FROM translation WHERE id = ?"));
         q.addBindValue(old);
         if (!q.exec())
@@ -121,6 +145,21 @@ QString writeAll(QSqlDatabase &db, const BundledTranslation &t, const UsfxImport
         q.addBindValue(v.paragraph ? 1 : 0);
         q.addBindValue(notNull(v.text));
         q.addBindValue(notNull(v.markup));
+        if (!q.exec())
+            return QStringLiteral("%1 %2:%3: %4").arg(v.book).arg(v.chapter).arg(v.verse).arg(q.lastError().text());
+    }
+
+    q.prepare(QStringLiteral("INSERT INTO verse_text (rowid, text, book, chapter, verse) VALUES (?, ?, ?, ?, ?)"));
+    qint64 row = translationRows(id.toLongLong()).first;
+    for (const UsfxVerse &v : imported.verses) {
+        // A psalm title isn't a reading to add, and a left-out verse has no words.
+        if (v.verse == 0 || v.text.isEmpty())
+            continue;
+        q.addBindValue(row++);
+        q.addBindValue(v.text);
+        q.addBindValue(v.book);
+        q.addBindValue(v.chapter);
+        q.addBindValue(v.verse);
         if (!q.exec())
             return QStringLiteral("%1 %2:%3: %4").arg(v.book).arg(v.chapter).arg(v.verse).arg(q.lastError().text());
     }
@@ -284,6 +323,74 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
         }
     }
     return result;
+}
+
+VerseMatches BundledSource::findVerses(const QString &translation, const QString &text, int limit)
+{
+    VerseMatches matches;
+    if (!m_openError.isEmpty())
+        return matches;
+    // Each word as an FTS5 string, so the operator's quotes and operators are only words.
+    static const QRegularExpression notWordChars(QStringLiteral("[^\\p{L}\\p{N}]+"));
+    QStringList terms;
+    for (const QString &word : text.split(notWordChars, Qt::SkipEmptyParts))
+        terms << QLatin1Char('"') + word + QLatin1Char('"');
+    if (terms.isEmpty())
+        return matches;
+    terms.last() += QLatin1Char('*');   // the word being typed
+    const QString everyWord = terms.join(u' ');
+    const QString phrase = terms.join(QStringLiteral(" + "));
+
+    QSqlQuery q(database());
+    q.prepare(QStringLiteral("SELECT id FROM translation WHERE abbrev = ?"));
+    q.addBindValue(translation);
+    if (!q.exec() || !q.next())
+        return matches;
+    const qint64 id = q.value(0).toLongLong();
+    const auto [first, end] = translationRows(id);
+
+    // A bibles.sqlite from before #238 has no index. Not the operator's problem: verses still
+    // read, and search just has no verses to offer.
+    const auto failed = [&] {
+        if (!m_findFailed)
+            qCWarning(lcBibles).noquote() << "can't search the bundled Bibles:" << q.lastError().text();
+        m_findFailed = true;
+        return VerseMatches();
+    };
+    q.prepare(QStringLiteral("SELECT count(*) FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?"));
+    for (const QVariant &value : {QVariant(everyWord), QVariant(first), QVariant(end)})
+        q.addBindValue(value);
+    if (!q.exec() || !q.next())
+        return failed();
+    matches.total = q.value(0).toInt();
+
+    // The words as a phrase first, a remembered line, then the same words anywhere in a verse;
+    // each in Bible order.
+    q.prepare(QStringLiteral(
+        "SELECT v.book, v.chapter, v.verse, v.verse_end, v.paragraph, v.text, v.markup FROM ("
+        "  SELECT rowid AS row, book, chapter, verse,"
+        "    rowid IN (SELECT rowid FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?) AS phrase"
+        "  FROM verse_text WHERE verse_text MATCH ? AND rowid >= ? AND rowid < ?"
+        "  ORDER BY phrase DESC, row LIMIT ?) f "
+        "JOIN verse v ON v.translation_id = ? AND v.book = f.book AND v.chapter = f.chapter AND v.verse = f.verse "
+        "ORDER BY f.phrase DESC, f.row"));
+    for (const QVariant &value : {QVariant(phrase), QVariant(first), QVariant(end), QVariant(everyWord), QVariant(first),
+                                  QVariant(end), QVariant(std::max(limit, 0)), QVariant(id)})
+        q.addBindValue(value);
+    if (!q.exec())
+        return failed();
+    while (q.next()) {
+        Verse v;
+        v.book = q.value(0).toString();
+        v.chapter = q.value(1).toInt();
+        v.verse = q.value(2).toInt();
+        v.verseEnd = q.value(3).toInt();
+        v.paragraph = q.value(4).toBool();
+        v.text = q.value(5).toString();
+        v.markup = q.value(6).toString();
+        matches.verses << v;
+    }
+    return matches;
 }
 
 } // namespace visualis
