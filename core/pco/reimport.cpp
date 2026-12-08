@@ -2,7 +2,6 @@
 
 #include "pco/planimport.h"
 #include "scripture/itempassage.h"
-#include "scripture/reference.h"
 
 #include <QHash>
 #include <QSet>
@@ -53,50 +52,45 @@ QString showPosition(const QString &p) { return p.isEmpty() ? QStringLiteral("du
 
 QString arrow(const QString &from, const QString &to) { return QStringLiteral("%1 → %2").arg(from, to); }
 
+// What taking a reading's new reference did to its passage (itempassage::referenceChanged),
+// for the diff: "; pasted NLT text kept but marked stale; slide breaks reset", or nothing.
+QString takeReference(ServiceItem &to, const ServiceItem &from)
+{
+    const QString before = to.body;
+    to.body = from.body;
+    if (to.kind != ServiceItem::Kind::Scripture)
+        return {};
+    const itempassage::ReferenceChange change = itempassage::referenceChanged(to.passage, before, to.body);
+    QString said;
+    if (!change.stalePasted.isEmpty())
+        said += QStringLiteral("; pasted %1 text kept but marked stale").arg(change.stalePasted.join(QStringLiteral(", ")));
+    if (change.breaksReset)
+        said += QStringLiteral("; slide breaks reset");
+    return said;
+}
+
 // One field Planning Center fills: its name for the diff, how to show it, and where it is.
+// Taking Planning Center's value returns what else that changed, for the diff.
 struct Field {
     const char *name;
     QString (*show)(const ServiceItem &);
     bool (*same)(const ServiceItem &, const ServiceItem &);
-    void (*take)(ServiceItem &, const ServiceItem &);
+    QString (*take)(ServiceItem &, const ServiceItem &);
 };
 
 const Field kFields[] = {
     {"title", [](const ServiceItem &i) { return i.title; },
      [](const ServiceItem &a, const ServiceItem &b) { return a.title == b.title; },
-     [](ServiceItem &to, const ServiceItem &from) { to.title = from.title; }},
+     [](ServiceItem &to, const ServiceItem &from) { to.title = from.title; return QString(); }},
     {"sequence", [](const ServiceItem &i) { return i.customSequence.join(QStringLiteral(", ")); },
      [](const ServiceItem &a, const ServiceItem &b) { return a.customSequence == b.customSequence; },
-     [](ServiceItem &to, const ServiceItem &from) { to.customSequence = from.customSequence; }},
+     [](ServiceItem &to, const ServiceItem &from) { to.customSequence = from.customSequence; return QString(); }},
     {"service position", [](const ServiceItem &i) { return showPosition(i.servicePosition); },
      [](const ServiceItem &a, const ServiceItem &b) { return a.servicePosition == b.servicePosition; },
-     [](ServiceItem &to, const ServiceItem &from) { to.servicePosition = from.servicePosition; }},
+     [](ServiceItem &to, const ServiceItem &from) { to.servicePosition = from.servicePosition; return QString(); }},
     {"reference", [](const ServiceItem &i) { return i.body; },
-     [](const ServiceItem &a, const ServiceItem &b) { return a.body == b.body; },
-     [](ServiceItem &to, const ServiceItem &from) { to.body = from.body; }},
+     [](const ServiceItem &a, const ServiceItem &b) { return a.body == b.body; }, takeReference},
 };
-
-// Planning Center changed a reading's reference from `before` to `after` (Phase 4 spec,
-// section 9). If it reads as other verses, its pasted text is for the old ones, so it's kept
-// but marked stale, and its slide breaks are reset; as ServiceList::setReadingReference
-// does, the same verses written another way change nothing. Translations and layout stay.
-// What's said of it in the diff, if anything.
-QString afterReferenceChange(QJsonObject &passage, const QString &before, const QString &after)
-{
-    const ReadReference was = readReference(before);
-    if (was.ok() && was.display == readReference(after).display)
-        return {};
-    QString said;
-    if (const QStringList pasted = itempassage::pastedTranslations(passage); !pasted.isEmpty()) {
-        itempassage::markPastedStale(passage, before);
-        said += QStringLiteral("; pasted %1 text kept but marked stale").arg(pasted.join(QStringLiteral(", ")));
-    }
-    if (!itempassage::breaks(passage).isEmpty()) {
-        itempassage::clearBreaks(passage);
-        said += QStringLiteral("; slide breaks reset");
-    }
-    return said;
-}
 
 // What the item shows: a filled placeholder is a song, a blank slide, ...
 bool sameLink(const ServiceItem &a, const ServiceItem &b)
@@ -194,11 +188,8 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         if (!pcoChanged(f))
             continue;
         if (!operatorEdited(f)) {
-            f.take(out, fresh);
-            QString detail = arrow(f.show(local), f.show(fresh));
-            if (out.body != local.body)
-                detail += afterReferenceChange(out.passage, local.body, out.body);
-            add(Change::Kind::Changed, QString::fromLatin1(f.name), detail);
+            const QString also = f.take(out, fresh);
+            add(Change::Kind::Changed, QString::fromLatin1(f.name), arrow(f.show(local), f.show(fresh)) + also);
         } else if (!f.same(local, fresh)) {
             add(Change::Kind::KeptEdit, QString::fromLatin1(f.name),
                 QStringLiteral("kept “%1”; Planning Center has “%2”").arg(f.show(local), f.show(fresh)));

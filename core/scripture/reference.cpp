@@ -249,4 +249,11 @@ ReadReference readReference(const QString &text)
     return out;
 }
 
+bool sameVerses(const QString &a, const QString &b)
+{
+    const ReadReference x = readReference(a);
+    const ReadReference y = readReference(b);
+    return x.ok() && y.ok() && x.ranges == y.ranges;
+}
+
 } // namespace visualis

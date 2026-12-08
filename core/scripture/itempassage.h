@@ -65,11 +65,8 @@ QString pastedText(const QJsonObject &passage, const QString &abbrev);
 // Empty text takes the translation's pasted text out. Over the caps it changes nothing and
 // says why. Pasted text is for the reference as it is now, so it's no longer stale.
 [[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
-// Planning Center changed the reading's reference from `reference` (#210): every pasted text
-// is kept, marked as pasted for `reference`. Text already stale keeps the reference it was
-// pasted for.
-void markPastedStale(QJsonObject &passage, const QString &reference);
-// The reference the translation's pasted text was pasted for, if it's stale; else empty.
+// The reference the translation's pasted text was pasted for, when the reading's reference
+// has since changed to other verses (referenceChanged); else empty.
 QString pastedStaleFor(const QJsonObject &passage, const QString &abbrev);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
@@ -77,6 +74,18 @@ QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // kMaxBreaks.
 bool setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideBreak> slideBreak);
 void clearBreaks(QJsonObject &passage);
+
+// What a new reference did to a reading's passage.
+struct ReferenceChange {
+    QStringList stalePasted;   // the translations whose pasted text it marked stale, sorted
+    bool breaksReset = false;
+};
+// The reading's reference went from `before` to `after`, typed by the operator or taken from
+// Planning Center (#210). If it names other verses (sameVerses), pasted text is for the old
+// ones: it's kept but marked stale, so it doesn't show until it's pasted again, and moved
+// slide breaks are cleared. Text already stale keeps the reference it was pasted for, and is
+// right again once the reading is back at those verses. Translations and layout stay.
+ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 
 // For a passage read from a file or the journal: drops what's over the caps, with a line for
 // the operator per kind of thing dropped, and puts pasted keys in capitals. The library's own

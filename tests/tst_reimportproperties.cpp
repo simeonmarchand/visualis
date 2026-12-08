@@ -188,7 +188,7 @@ Run generate(quint32 seed)
             default:
                 // Pasted for a reference an earlier re-import changed.
                 (void)itempassage::setPastedText(it.passage, "NLT", "pasted " + next());
-                itempassage::markPastedStale(it.passage, "John 2:" + next());
+                itempassage::referenceChanged(it.passage, "John 2:" + next(), it.body);
                 run.log << "stale paste " + it.title;
                 break;
             }
@@ -437,8 +437,7 @@ QString check(Run run, ServiceStore &store)
         // The reading as the operator set it up, unless Planning Center's new reference was
         // taken and reads as other verses: then its pasted text is kept but stale, and its
         // slide breaks are reset.
-        const ReadReference was = readReference(mine.body);
-        const bool newReference = m.body != mine.body && !(was.ok() && was.display == readReference(m.body).display);
+        const bool newReference = m.kind == Kind::Scripture && m.body != mine.body && !sameVerses(mine.body, m.body);
         CHECK(itempassage::translations(m.passage) == itempassage::translations(mine.passage), "translations of " + mine.title);
         CHECK(itempassage::layout(m.passage) == itempassage::layout(mine.passage), "layout of " + mine.title);
         const QStringList pasted = itempassage::pastedTranslations(mine.passage);
@@ -446,7 +445,11 @@ QString check(Run run, ServiceStore &store)
         for (const QString &t : pasted) {
             CHECK(itempassage::pastedText(m.passage, t) == itempassage::pastedText(mine.passage, t), "pasted " + t + " of " + mine.title);
             const QString wasStale = itempassage::pastedStaleFor(mine.passage, t);
-            CHECK(itempassage::pastedStaleFor(m.passage, t) == (newReference && wasStale.isEmpty() ? mine.body : wasStale),
+            // Stale for the verses it was pasted for, until the reading is back at them.
+            const QString staleNow = !newReference ? wasStale
+                                     : wasStale.isEmpty() ? mine.body
+                                     : sameVerses(wasStale, m.body) ? QString() : wasStale;
+            CHECK(itempassage::pastedStaleFor(m.passage, t) == staleNow,
                   "stale " + t + " of " + mine.title);
         }
         const bool hadBreaks = !itempassage::breaks(mine.passage).isEmpty();
@@ -459,7 +462,10 @@ QString check(Run run, ServiceStore &store)
             if (c.kind == CK::Changed && c.field == "reference")
                 referenceLine = c.detail;
         }
-        CHECK(referenceLine.contains("marked stale") == (newReference && !pasted.isEmpty()), "stale line for " + mine.title);
+        const bool madeStale = newReference && std::any_of(pasted.cbegin(), pasted.cend(), [&](const QString &t) {
+            return itempassage::pastedStaleFor(mine.passage, t).isEmpty();
+        });
+        CHECK(referenceLine.contains("marked stale") == madeStale, "stale line for " + mine.title);
         CHECK(referenceLine.contains("slide breaks reset") == (newReference && hadBreaks), "breaks line for " + mine.title);
         // What it shows is the operator's choice, unless they linked a library song and
         // Planning Center put a different song here.

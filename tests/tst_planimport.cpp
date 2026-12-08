@@ -170,9 +170,15 @@ private slots:
         QCOMPARE(r.service.items.size(), 2);
         QCOMPARE(r.service.items[0].kind, Kind::Scripture);
         QCOMPARE(r.service.items[0].body, QStringLiteral("John 3:18-16"));
-        QCOMPARE(r.notes.size(), 1);
-        QVERIFY2(r.notes[0].startsWith("Couldn't read reference 'John 3:18-16' in \"Scripture Reading: John 3:18-16\": "),
-                 qPrintable(r.notes[0]));
+        const QStringList notes = unreadReferenceNotes(r.service);
+        QCOMPARE(notes.size(), 1);
+        QVERIFY2(notes[0].startsWith("Couldn't read reference 'John 3:18-16' in \"Scripture Reading: John 3:18-16\": "),
+                 qPrintable(notes[0]));
+
+        // Fixed by the operator, it's not said again (a re-import notes the merged service).
+        Service fixed = r.service;
+        fixed.items[0].body = "John 3:16-18";
+        QVERIFY(unreadReferenceNotes(fixed).isEmpty());
     }
 
     // P3 finding 4: the item's own order wins over the arrangement's.

@@ -770,32 +770,65 @@ private slots:
         QCOMPARE(p, QJsonObject());
     }
 
-    // #210: Planning Center changed the reference, so the pasted text is for the old one.
-    void pastedTextMarkedStaleSaysWhatItWasPastedFor()
+    // #210: whatever is written, two references are the same when they name the same verses.
+    void referencesAreTheSameVersesWhenTheyReadAlike()
+    {
+        QVERIFY(sameVerses("John 3:16-18", "Jn 3:16–18"));
+        QVERIFY(sameVerses("Psalm 23", "ps 23"));
+        QVERIFY(!sameVerses("John 3:16", "John 4:16"));
+        QVERIFY(!sameVerses("John 3:16", "Romans 3:16"));
+        QVERIFY(!sameVerses("John 3:18-16", "John 3:18-16"));   // can't be read: never the same
+        QVERIFY(!sameVerses("John 3:16", ""));
+    }
+
+    // #210: a reading's reference now names other verses, so its pasted text and moved breaks
+    // are for the old ones.
+    void aReferenceForOtherVersesMakesPastedTextStaleAndResetsBreaks()
     {
         QJsonObject p;
+        itempassage::setTranslations(p, {"KJV", "NLT"});
         QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved").isEmpty());
         QVERIFY(itempassage::setPastedText(p, "ESV", "16 For God so loved").isEmpty());
+        itempassage::setBreak(p, "JHN.3.16", SlideBreak::Before);
         QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
 
-        itempassage::markPastedStale(p, "John 3:16");
+        // The same verses written another way change nothing.
+        QJsonObject same = p;
+        const itempassage::ReferenceChange none = itempassage::referenceChanged(same, "John 3:16", "Jn 3.16");
+        QCOMPARE(same, p);
+        QVERIFY(none.stalePasted.isEmpty());
+        QVERIFY(!none.breaksReset);
+
+        const itempassage::ReferenceChange c = itempassage::referenceChanged(p, "John 3:16", "John 4:16");
+        QCOMPARE(c.stalePasted, (QStringList{"ESV", "NLT"}));
+        QVERIFY(c.breaksReset);
         QCOMPARE(itempassage::pastedStaleFor(p, "nlt"), QStringLiteral("John 3:16"));
         QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
         QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God so loved"));   // kept
         QCOMPARE(p.value("pasted").toObject().value("NLT").toObject().value("staleFor").toString(), QStringLiteral("John 3:16"));
+        QVERIFY(itempassage::breaks(p).isEmpty());
+        QCOMPARE(itempassage::translations(p), (QStringList{"KJV", "NLT"}));
 
-        // Changed again before it was pasted again: it's still the text for the first reference.
-        itempassage::markPastedStale(p, "John 3:17");
+        // Changed again before it was pasted again: still the text for the first reference.
+        QVERIFY(itempassage::referenceChanged(p, "John 4:16", "John 5:16").stalePasted.isEmpty());
         QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QStringLiteral("John 3:16"));
 
+        // Back to the verses it was pasted for: it's right again.
+        itempassage::referenceChanged(p, "John 5:16", "Jn 3:16");
+        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
+
         // Pasting again is for the reading's reference as it is now.
+        itempassage::referenceChanged(p, "John 3:16", "John 3:17");
         QVERIFY(itempassage::setPastedText(p, "NLT", "17 For God sent not").isEmpty());
         QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
         QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
 
-        QJsonObject none;
-        itempassage::markPastedStale(none, "John 3:16");
-        QCOMPARE(none, QJsonObject());
+        QJsonObject empty;
+        itempassage::referenceChanged(empty, "John 3:16", "John 4:16");
+        QCOMPARE(empty, QJsonObject());
+        QJsonObject handEdited{{"pasted", "not an object"}};
+        itempassage::referenceChanged(handEdited, "John 3:16", "John 4:16");
+        QCOMPARE(handEdited, (QJsonObject{{"pasted", "not an object"}}));
     }
 
     // Stored by an older or newer Visualis, or edited by hand: what can't be read is the default.

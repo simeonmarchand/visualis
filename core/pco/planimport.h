@@ -20,7 +20,8 @@ namespace visualis {
 //    one, else the arrangement's, with every lyric-less section (Intro, Ending) kept.
 //  - A plain item whose title holds a scripture reference ("Scripture Reading: Acts 2:38")
 //    becomes a scripture item with the reference as its body, which follows the church's
-//    default translation. A reference that can't be read is kept as written, with a note.
+//    default translation. A reference that can't be read is kept as written, and never
+//    fails the import (unreadReferenceNotes says so).
 //  - Other plain items (Welcome, Sermon) are placeholders with their title.
 //  - Every item keeps its `pcoItemId` and a snapshot of what Planning Center said, with its
 //    place in the plan as `order`, for re-import (#56).
@@ -32,6 +33,11 @@ struct PlanImport {
 
 PlanImport serviceFromPlan(const PcoServiceType &type, const PcoPlan &plan, const PcoPlanItems &items,
                            const QDateTime &importedAt);
+
+// A line for the operator per reading of `service` whose reference can't be read (Phase 4
+// spec, section 9): after an import, its service; after a re-import, the merged one, so a
+// reference they've fixed isn't reported again.
+QStringList unreadReferenceNotes(const Service &service);
 
 // What's kept of an item in `ServiceItem::importSnapshot`. Only the plan's content (titles,
 // order, songs, keys); never people or notes (plan 7.2).

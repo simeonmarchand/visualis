@@ -1,5 +1,7 @@
 #include "scripture/itempassage.h"
 
+#include "scripture/reference.h"
+
 #include <QJsonArray>
 
 #include <algorithm>
@@ -157,21 +159,6 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
     return {};
 }
 
-void markPastedStale(QJsonObject &passage, const QString &reference)
-{
-    if (!passage.contains(kPasted))
-        return;
-    QJsonObject pasted = passage.value(kPasted).toObject();
-    for (auto it = pasted.begin(); it != pasted.end(); ++it) {
-        QJsonObject entry = it.value().toObject();
-        if (it.value().isObject() && !entry.contains(kStaleFor)) {
-            entry.insert(kStaleFor, reference);
-            it.value() = entry;
-        }
-    }
-    passage.insert(kPasted, pasted);
-}
-
 QString pastedStaleFor(const QJsonObject &passage, const QString &abbrev)
 {
     const QJsonObject pasted = passage.value(kPasted).toObject();
@@ -210,6 +197,35 @@ bool setBreak(QJsonObject &passage, const QString &verseId, std::optional<SlideB
 void clearBreaks(QJsonObject &passage)
 {
     passage.remove(kBreaks);
+}
+
+ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after)
+{
+    ReferenceChange change;
+    if (sameVerses(before, after))
+        return change;
+    if (passage.value(kPasted).isObject()) {
+        QJsonObject pasted = passage.value(kPasted).toObject();
+        for (auto it = pasted.begin(); it != pasted.end(); ++it) {
+            if (!it.value().isObject())
+                continue;
+            QJsonObject entry = it.value().toObject();
+            if (entry.value(kText).toString().isEmpty())
+                continue;
+            const QString staleFor = entry.value(kStaleFor).toString();
+            if (staleFor.isEmpty()) {
+                entry.insert(kStaleFor, before);
+                change.stalePasted << it.key();
+            } else if (sameVerses(staleFor, after)) {
+                entry.remove(kStaleFor);   // back at the verses it was pasted for
+            }
+            it.value() = entry;
+        }
+        setOrRemove(passage, kPasted, pasted);
+    }
+    change.breaksReset = !breaks(passage).isEmpty();
+    clearBreaks(passage);
+    return change;
 }
 
 QStringList trimToLimits(QJsonObject &passage)

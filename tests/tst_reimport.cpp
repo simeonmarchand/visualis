@@ -12,6 +12,19 @@
 using namespace visualis;
 using namespace visualis::testing;
 
+namespace {
+
+// The merge's line about `field`, if it has one.
+std::optional<ReimportChange> changeFor(const ReimportResult &r, const QString &field)
+{
+    for (const ReimportChange &c : r.changes)
+        if (c.field == field)
+            return c;
+    return std::nullopt;
+}
+
+} // namespace
+
 // The merge's rules, one case each (#56). tst_reimportproperties checks them all at once on
 // generated runs.
 class ReimportTest : public QObject
@@ -367,9 +380,8 @@ private slots:
         QCOMPARE(itempassage::pastedText(it.passage, "NLT"), QStringLiteral("16 For God so loved"));
         QCOMPARE(itempassage::pastedStaleFor(it.passage, "NLT"), QStringLiteral("John 3:16"));
         QVERIFY(itempassage::breaks(it.passage).isEmpty());
-        const auto reference = std::find_if(r.changes.cbegin(), r.changes.cend(),
-                                            [](const ReimportChange &c) { return c.field == "reference"; });
-        QVERIFY(reference != r.changes.cend());
+        const std::optional<ReimportChange> reference = changeFor(r, "reference");
+        QVERIFY(reference);
         QCOMPARE(reference->kind, CK::Changed);
         QCOMPARE(reference->detail,
                  QStringLiteral("John 3:16 → John 3:18; pasted NLT text kept but marked stale; slide breaks reset"));
@@ -383,15 +395,14 @@ private slots:
         Service mine = local({plain("1", "John 3:16")});
         itempassage::setBreak(mine.items[0].passage, "JHN.3.16", SlideBreak::Before);
         const ReimportResult r = mergeReimport(mine, import({plain("1", "John 3:18")}));
-        const auto reference = std::find_if(r.changes.cbegin(), r.changes.cend(),
-                                            [](const ReimportChange &c) { return c.field == "reference"; });
-        QVERIFY(reference != r.changes.cend());
+        const std::optional<ReimportChange> reference = changeFor(r, "reference");
+        QVERIFY(reference);
         QCOMPARE(reference->detail, QStringLiteral("John 3:16 → John 3:18; slide breaks reset"));
 
         Service plainReading = local({plain("1", "John 3:16")});
         const ReimportResult q = mergeReimport(plainReading, import({plain("1", "John 3:18")}));
         QCOMPARE(q.service.items[0].passage, QJsonObject());
-        QCOMPARE(q.changes.last().detail, QStringLiteral("John 3:16 → John 3:18"));
+        QCOMPARE(changeFor(q, "reference")->detail, QStringLiteral("John 3:16 → John 3:18"));
     }
 
     // Written another way, it's the same verses: nothing pasted or moved is for other verses.
@@ -403,7 +414,18 @@ private slots:
         const ReimportResult r = mergeReimport(mine, import({plain("1", "Jn 3:16–18")}));
         QCOMPARE(r.service.items[0].body, QStringLiteral("Jn 3:16–18"));
         QCOMPARE(r.service.items[0].passage, mine.items[0].passage);
-        QCOMPARE(r.changes.last().detail, QStringLiteral("John 3:16-18 → Jn 3:16–18"));
+        QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16-18 → Jn 3:16–18"));
+    }
+
+    // No longer a reading: its passage isn't shown, so there's nothing to mark.
+    void aReadingThatBecomesAPlainItemKeepsItsPassage()
+    {
+        Service mine = local({plain("1", "John 3:16")});
+        QVERIFY(itempassage::setPastedText(mine.items[0].passage, "NLT", "pasted").isEmpty());
+        const ReimportResult r = mergeReimport(mine, import({plain("1", "Welcome")}));
+        QCOMPARE(r.service.items[0].kind, Kind::Placeholder);
+        QCOMPARE(r.service.items[0].passage, mine.items[0].passage);
+        QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16 → "));
     }
 
     // The reading is as the operator set it up wherever the reference stays theirs or the same.

@@ -65,4 +65,8 @@ struct ReadReference {
 };
 ReadReference readReference(const QString &text);
 
+// Whether two references name the same verses, however they're written ("John 3:16-18",
+// "Jn 3:16–18"). One that can't be read is never the same as anything.
+bool sameVerses(const QString &a, const QString &b);
+
 } // namespace visualis

@@ -76,7 +76,12 @@ public:
     QVariantList reimportChanges() const;
     QString reimportSummary() const;
     bool reimportNeedsSave() const;
-    QStringList reimportNotes() const { return m_reimport ? m_reimport->fresh.notes : QStringList(); }
+    // What couldn't be read: Planning Center's records, and readings of the merged service.
+    QStringList reimportNotes() const
+    {
+        return m_reimport ? m_reimport->fresh.notes + visualis::unreadReferenceNotes(m_reimport->shown.merge.service)
+                          : QStringList();
+    }
     QString reimportNotice() const { return m_reimport ? m_reimport->notice : QString(); }
 
     Q_INVOKABLE void loadServiceTypes();

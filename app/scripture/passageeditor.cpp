@@ -205,9 +205,13 @@ QVariantList PassageEditor::translations() const
             status = tr("Needs fetching");
         if (!shown && !showingFor.isEmpty())
             status = tr("Showing the fallback, %1").arg(showingFor);
-        // Why the fallback shows, when a re-import changed the reference (#210).
-        if (const QString staleFor = itempassage::pastedStaleFor(passage, abbrev); pasted && !staleFor.isEmpty())
+        // Why the fallback shows: the reference changed to other verses since the paste (#210).
+        const QString staleFor = pasted ? itempassage::pastedStaleFor(passage, abbrev) : QString();
+        if (!staleFor.isEmpty()) {
             status = tr("Pasted for %1, not %2").arg(shownReference(staleFor), shownReference(m_reading->item.body));
+            if (!shown && !showingFor.isEmpty())
+                status += tr("; showing %1").arg(showingFor);
+        }
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
                            {"pastable", pastable}, {"pasted", pasted}, {"status", status}};
     }

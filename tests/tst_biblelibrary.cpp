@@ -775,23 +775,27 @@ private slots:
         const QJsonObject stored = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
         QCOMPARE(itempassage::pastedText(stored, QStringLiteral("NLT")), text);
 
-        // A reference the paste doesn't cover: the fallback, never a guess, and why.
+        // #210: a reference for other verses makes the text stale: the fallback, never a guess,
+        // and the row says what it was pasted for and what shows instead.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
+        QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text is for Acts 8:36-38, not Acts 8:36-39."),
+                 qPrintable(editor.warnings().join('\n')));
+        QVERIFY(!row("NLT").value("shown").toBool());
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted for Acts 8:36–38, not Acts 8:36–39; showing BSB"));
+        // Back at the verses it was pasted for, it's right again.
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+
+        // Text that doesn't match its own reference: the fallback too, and why.
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
         QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text doesn't match Acts 8:36–39"),
                  qPrintable(editor.warnings().join('\n')));
 
-        // #210: a re-import changed the reference, so the text is stale: the row says what it
-        // was pasted for, and pasting again is for the reference as it is now.
-        {
-            ServiceStore store(*songs.library());
-            Service s = *store.load(QUuid::fromString(services.openId()));
-            itempassage::markPastedStale(s.items[0].passage, QStringLiteral("Acts 8:36-38"));
-            QVERIFY(store.save(s).ok);
-            QVERIFY(services.openService(services.openId()));
-            editor.setItemId(services.items().value(0).toMap().value("id").toString());
-        }
-        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted for Acts 8:36–38, not Acts 8:36–39"));
+        // Pasted again for the reference as it is now.
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n"
                                                                            "38 Pasted thirty-eight.\n39 Pasted thirty-nine.")));
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
