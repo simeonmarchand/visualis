@@ -6,8 +6,8 @@
 #
 # eBible.org regenerates its files now and then. When a check fails, compare the new text with
 # the old before updating its pin: the pin is what decides which text ships. One way (#240): diff
-# the two XMLs with Strong's numbers stripped (sed -E 's/ s="[^"]*"//g'), and compare the verse
-# table of bible-build's output for the old and the new set.
+# the two XMLs with Strong's numbers stripped (sed -E 's/ s="[^"]*"//g'), and compare the tables
+# of bible-build's output (verses, books, translations) for the old and the new set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=${VISUALIS_BIBLE_DOWNLOADS:-data/bibles}

@@ -179,7 +179,8 @@ if(EXISTS "${VISUALIS_BIBLE_DOWNLOADS}/fetched.stamp")
         VERBATIM)
     set_source_files_properties(${VISUALIS_BIBLES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 else()
-    # Only the macOS app bundles them, so elsewhere their absence is expected.
+    # CI's Linux and Windows jobs only compile and never fetch them, so a warning there would
+    # always show.
     if(APPLE)
         message(WARNING "Bundled Bibles: not built, so the app will have no Bibles. Run scripts/fetch-bibles.sh, then configure again.")
     else()
