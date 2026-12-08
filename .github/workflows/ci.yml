@@ -5,15 +5,20 @@ on:
   push:
     branches: [main]
 
-# A newer push to the same branch cancels the older run, to save CI minutes
-# (private repos count them 10x).
+# A newer push to the same branch cancels the older run: the macOS job has one runner,
+# and the hosted jobs use CI minutes.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
-  # the queue. While the Mac is asleep or the runner is stopped, this job waits in the queue.
+  # the queue. While the Mac is asleep or logged out, or the runner is stopped, this job waits.
+  # The job runs as Simeon's user, so anyone who can push a branch can run code on the Mac:
+  # only people trusted with the Mac get write access to this repo.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
@@ -26,11 +31,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # A throwaway venv keeps aqtinstall's pip installs out of the Mac's own Python.
+      - name: Python venv for aqtinstall
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt-venv"
+          echo "$RUNNER_TEMP/aqt-venv/bin" >> "$GITHUB_PATH"
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           # setup-python's macOS installer writes to /Users/runner/hostedtoolcache, which
-          # exists only on GitHub-hosted Macs; aqtinstall runs on the Mac's own python3.
+          # exists only on GitHub-hosted Macs; aqtinstall uses the venv above instead.
           setup-python: false
           version: "6.12.0"   # matches Homebrew's Qt on the development Mac
           host: mac
@@ -40,7 +51,7 @@ jobs:
           cache: true
 
       - name: Install Ninja
-        run: command -v ninja || brew install ninja
+        run: command -v ninja || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
 
       - name: Configure
         run: cmake --preset ci
