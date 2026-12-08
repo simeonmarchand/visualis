@@ -47,6 +47,7 @@ qt_add_qml_module(visualis_ui
         qml/ServicePane.qml
         qml/NameDialog.qml
         qml/PasteSongDialog.qml
+        qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/MediaDeleteDialog.qml
         qml/MediaDrag.qml
@@ -99,6 +100,7 @@ qt_add_qml_module(visualis_ui
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
         scripture/scriptureexpander.h scripture/scriptureexpander.cpp
+        scripture/passagepastepreview.h scripture/passagepastepreview.cpp
         scripture/passageeditor.h scripture/passageeditor.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
