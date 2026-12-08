@@ -26,7 +26,9 @@ class BundledSource;
 // cached per song, rebuilt after the songs change.
 //
 // Sermons (Phase 5) become a group of their own here: a find step in run(), a results
-// property, an entry in totals, and a row in SearchPanel's groups.
+// property and its getter, an entry in totals, the list in clearResults() and in run()'s
+// change check, and in SearchPanel a group plus its cases in the row functions (keyOf,
+// openResult, add, iconFor, titleOf, detailOf, objectPrefix).
 class GlobalSearch : public QObject
 {
     Q_OBJECT
@@ -121,9 +123,10 @@ private:
     QVariantList m_mediaResults;
     QVariantList m_bibleResults;
     QVariantList m_verseResults;
-    // Opened on the first verse search, and again after the Bibles change. On the GUI thread: a
-    // find takes at most ~50 ms (docs/benchmarks/2026-12-08-bible-full-text.md), inside the debounce.
+    // Opened on the first verse search. On the GUI thread: a find takes at most ~50 ms
+    // (docs/benchmarks/2026-12-08-bible-full-text.md), inside the debounce.
     std::unique_ptr<visualis::BundledSource> m_verseSource;
+    QString m_verseSourcePath;
     QVariantMap m_totals;
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };

@@ -42,13 +42,8 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
     }
     if (m_media)
         connect(m_media, &MediaLibrary::snapshotChanged, this, &GlobalSearch::refreshSoon);
-    if (m_bibles) {
-        // Another default translation, or other Bibles.
-        connect(m_bibles, &BibleLibrary::changed, this, [this] {
-            m_verseSource.reset();
-            refreshSoon();
-        });
-    }
+    if (m_bibles)
+        connect(m_bibles, &BibleLibrary::changed, this, &GlobalSearch::refreshSoon);   // another default translation
 }
 
 GlobalSearch::~GlobalSearch() = default;
@@ -261,8 +256,11 @@ void GlobalSearch::findVerses()
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
     if (m_bibles && letters >= kVerseMinLetters) {
-        if (!m_verseSource)
-            m_verseSource = std::make_unique<BundledSource>(m_bibles->biblesPath());
+        // Opened again only for other Bibles (tests), so a missing index is reported once.
+        if (!m_verseSource || m_verseSourcePath != m_bibles->biblesPath()) {
+            m_verseSourcePath = m_bibles->biblesPath();
+            m_verseSource = std::make_unique<BundledSource>(m_verseSourcePath);
+        }
         const QString translation = m_bibles->defaultTranslation();
         // As typed: a space after the last word means it's finished.
         const VerseMatches found = m_verseSource->findVerses(translation, m_query, kGroupLimit);

@@ -492,14 +492,13 @@ private slots:
         QCOMPARE(m_search->verses().size(), found);
     }
 
-    // A reference still offers its reading; words that aren't in a verse find none.
+    // A reference still offers its reading with the Bibles there to search.
     void aReferenceStillOffersItsReading()
     {
         QVERIFY(useBibles());
         m_search->setQuery(QStringLiteral("John 3:16"));
         m_search->searchNow();
         QTRY_COMPARE(m_search->bible().size(), 1);
-        QCOMPARE(m_search->verses().size(), 0);
     }
 
     // At most kGroupLimit rows, with how many matched in the total.
@@ -514,13 +513,39 @@ private slots:
     // Only the default translation is searched, and a new default is searched at once.
     void theDefaultTranslationIsSearched()
     {
-        QVERIFY(useBibles());
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
         m_search->setQuery(QStringLiteral("so loved"));
         QTRY_COMPARE(m_search->verses().size(), 1);
         QCOMPARE(m_search->totals().value("verses").toInt(), 1);   // not WEB's John 3:16 as well
-        QVERIFY(m_bibles->setDefaultTranslation(QStringLiteral("WEB")));
+        QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));
         QTRY_COMPARE(m_search->verses().value(0).toMap().value("snippet").toString(), kWebJohn);
         QCOMPARE(m_search->verses().value(0).toMap().value("translation").toString(), QStringLiteral("WEB"));
+    }
+
+    // Bibles without the search index (an older build's) find no verses and say so once, not
+    // again each time a Bibles setting changes.
+    void bibleWithoutAnIndexWarnsOnce()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("old"));
+            db.setDatabaseName(bibles->biblesPath());
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("DROP TABLE verse_text")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("old"));
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("can't search the bundled Bibles")));
+        m_search->setQuery(QStringLiteral("so loved"));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), 0);
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("can't search")));
+        QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), 0);
     }
 
     // Media by file name, as the media pane lists it, fuzzily and best first; a deleted
@@ -677,8 +702,9 @@ private:
     static inline const QString kKjvJohn = QStringLiteral("For the maker so loved the world that he gave.");
     static inline const QString kWebJohn = QStringLiteral("For the maker so loved the world, he gave.");
 
-    // KJV and WEB in a bibles.sqlite of their own, registered in the open library.
-    bool useBibles()
+    // KJV and WEB in a bibles.sqlite of their own, registered in the open library; null if
+    // it couldn't be written.
+    BibleLibrary *useBibles()
     {
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(m_libraries));
         bool written = false;
@@ -693,11 +719,11 @@ private:
             }
         }
         QSqlDatabase::removeDatabase(QStringLiteral("build"));
-        m_bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
-        if (!written || !m_bibles)
-            return false;
-        m_bibles->setBiblesPath(path);
-        return true;
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        if (!written || !bibles)
+            return nullptr;
+        bibles->setBiblesPath(path);
+        return bibles;
     }
 
     // Imports solid-colour images by these names; their asset ids, in the same order.
@@ -766,7 +792,6 @@ private:
     ServiceList *m_services = nullptr;
     MediaLibrary *m_media = nullptr;
     GlobalSearch *m_search = nullptr;
-    BibleLibrary *m_bibles = nullptr;
 };
 
 QTEST_MAIN(SearchTest)

@@ -166,6 +166,8 @@ Popup {
     function detailOf(row: var): string {
         if (row.group === "bible")
             return ServiceList.openId !== "" ? "A reading, after the selected item" : "Open a service to add it"
+        if (row.group === "verses" && ServiceList.openId === "")
+            return "Open a service to add it: " + row.data.snippet
         return row.group === "media" ? row.data.details : row.data.snippet
     }
 
