@@ -182,28 +182,30 @@ QVariantList PassageEditor::translations() const
             return c.compare(abbrev, Qt::CaseInsensitive) == 0;
         });
         const QString showingFor = picked != chosen.cend() ? shownIn.value(picked - chosen.cbegin()) : QString();
-        // Where each translation's text comes from (spec section 6): bundled now; pasted text
-        // (#207) and API caches (#208) as they land.
+        // Where each translation's text comes from (spec section 6): bundled, pasted (#207), and
+        // API caches (#208) as they land.
+        const bool pastable = t.value("source").toString() == QLatin1String("Pasted");
+        const bool pasted = pastable && !itempassage::pastedText(passage, abbrev).isEmpty();
         QString status;
         if (!t.value("ready").toBool())
             status = t.value("status").toString();
         else if (t.value("bundled").toBool())
             status = tr("Bundled");
-        else if (t.value("source").toString() == QLatin1String("Pasted"))
-            status = itempassage::pastedText(passage, abbrev).isEmpty() ? tr("Needs pasted text") : tr("Pasted");
+        else if (pastable)
+            status = pasted ? tr("Pasted") : tr("Needs pasted text");
         else
             status = tr("Needs fetching");
         if (!shown && !showingFor.isEmpty())
             status = tr("Showing the fallback, %1").arg(showingFor);
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
-                           {"status", status}};
+                           {"pastable", pastable}, {"pasted", pasted}, {"status", status}};
     }
     // Picked once but no longer in the church's list (renamed, removed): still shown, so it
     // can be taken out.
     for (const QString &abbrev : own) {
         if (!listed.contains(abbrev, Qt::CaseInsensitive))
             out << QVariantMap{{"abbrev", abbrev}, {"name", abbrev}, {"chosen", true}, {"shown", false},
-                               {"status", tr("Not in this library")}};
+                               {"pastable", false}, {"pasted", false}, {"status", tr("Not in this library")}};
     }
     return out;
 }
@@ -263,6 +265,16 @@ bool PassageEditor::setSlideStart(const QString &verseId, bool startsSlide)
 bool PassageEditor::resetBreaks()
 {
     return m_reading && m_services->resetReadingBreaks(m_services->openId(), itemId());
+}
+
+bool PassageEditor::setPastedText(const QString &abbrev, const QString &text)
+{
+    return m_reading && m_services->setReadingPastedText(m_services->openId(), itemId(), abbrev, text);
+}
+
+QString PassageEditor::pastedText(const QString &abbrev) const
+{
+    return m_reading ? itempassage::pastedText(m_reading->item.passage, abbrev) : QString();
 }
 
 QString PassageEditor::activeSlideKey() const

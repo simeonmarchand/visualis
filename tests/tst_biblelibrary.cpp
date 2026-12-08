@@ -663,6 +663,8 @@ private slots:
             QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
             QVERIFY(!services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
             QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
+            QVERIFY(!services.setReadingPastedText(services.openId(), id, QStringLiteral("NLT"), QStringLiteral("36 A verse.")));
+            QVERIFY2(services.report().contains("pasted NLT text wasn't saved"), qPrintable(services.report()));
             QVERIFY2(timer.elapsed() < 1000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
@@ -697,6 +699,92 @@ private slots:
         QVERIFY2(services.report().contains("at most"), qPrintable(services.report()));
         const QJsonObject stored = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
         QVERIFY(!stored.value("breaks").toObject().contains("ACT.8.38"));
+    }
+
+    // #207: pasted text over itempassage's caps is refused and says so, not saved silently.
+    void pastedTextPastTheCapIsRefusedAndSaysSo()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+
+        QVERIFY(!services.setReadingPastedText(services.openId(), id, QStringLiteral("NLT"),
+                                               QString(itempassage::kMaxPastedLength + 1, u'a')));
+        QVERIFY2(services.report().contains("The pasted NLT text wasn't saved") && services.report().contains("at most"),
+                 qPrintable(services.report()));
+        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
+    }
+
+    // #207: text pasted for a translation the app can't look up is kept on the reading and
+    // shown; once the reference no longer matches it, the fallback shows and says why.
+    void aReadingShowsTextPastedForItsTranslation()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation nlt;
+            nlt.abbrev = QStringLiteral("NLT");
+            nlt.name = QStringLiteral("Pasted Test Bible");
+            nlt.source = QStringLiteral("pasted");
+            nlt.licenseBasis = QStringLiteral("quotation_limits");
+            nlt.attributionShort = QStringLiteral("NLT");
+            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+        }
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(services.items().value(0).toMap().value("id").toString());
+        const auto row = [&](const QString &abbrev) {
+            for (const QVariant &t : editor.translations())
+                if (t.toMap().value("abbrev").toString() == abbrev)
+                    return t.toMap();
+            return QVariantMap();
+        };
+        QVERIFY(row("NLT").value("pastable").toBool());
+        QVERIFY(!row("KJV").value("pastable").toBool());
+
+        QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));   // nothing pasted yet
+
+        const QString text = QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n38 Pasted thirty-eight.\n"
+                                            "Acts 8:36-38 NLT");
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
+        QCOMPARE(editor.pastedText(QStringLiteral("nlt")), text);
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
+        QVERIFY(row("NLT").value("pasted").toBool());
+        QVERIFY(row("NLT").value("shown").toBool());
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        const Content content = services.slidesFor(0).value(0).toMap().value("content").value<Content>();
+        QVERIFY2(content.regions.value("main").text.contains("Pasted thirty-six"), qPrintable(content.regions.value("main").text));
+        QVERIFY2(editor.warnings().isEmpty(), qPrintable(editor.warnings().join('\n')));
+        // Kept with the service.
+        const QJsonObject stored = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage;
+        QCOMPARE(itempassage::pastedText(stored, QStringLiteral("NLT")), text);
+
+        // A reference the paste doesn't cover: the fallback, never a guess, and why.
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
+        QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text doesn't match Acts 8:36–39"),
+                 qPrintable(editor.warnings().join('\n')));
+
+        // Taken out: nothing pasted again.
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), QString()));
+        QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
+        QVERIFY(!row("NLT").value("pasted").toBool());
+        QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Showing the fallback, BSB"));
     }
 
     // Review #233: an edit applies to the reading as stored, so a change another program saved

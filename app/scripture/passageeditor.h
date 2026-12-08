@@ -23,9 +23,10 @@ class PassageEditor : public ReadOnlySlideSession
     Q_PROPERTY(QString itemId READ itemId WRITE setItemId NOTIFY changed)
     // Its reference as written; fieldsReset when another reading opens or it changes.
     Q_PROPERTY(QString reference READ reference NOTIFY fieldsReset)
-    // {abbrev, name, chosen, shown, status} per translation the church can show, in the Bibles
-    // page's order. `chosen`: the reading picks it, or picks none and it's the church's
-    // default; `shown`: the slides are in it; `status` is for the operator.
+    // {abbrev, name, chosen, shown, pastable, pasted, status} per translation the church can
+    // show, in the Bibles page's order. `chosen`: the reading picks it, or picks none and it's
+    // the church's default; `shown`: the slides are in it; `pastable`: its text is pasted
+    // (#207), and `pasted`: the reading has some; `status` is for the operator.
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     // Whether the reading picks its own translations (else it follows the church's default).
     Q_PROPERTY(bool ownTranslations READ ownTranslations NOTIFY changed)
@@ -66,6 +67,9 @@ public:
     Q_INVOKABLE bool setLayout(const QString &layout);
     Q_INVOKABLE bool setSlideStart(const QString &verseId, bool startsSlide);
     Q_INVOKABLE bool resetBreaks();
+    // The text pasted for `abbrev` (#207), as pasted; empty takes it out.
+    Q_INVOKABLE bool setPastedText(const QString &abbrev, const QString &text);
+    Q_INVOKABLE QString pastedText(const QString &abbrev) const;
 
     // SlideSession: what's shown.
     QString documentId() const override { return itemId(); }

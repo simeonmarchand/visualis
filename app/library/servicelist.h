@@ -140,6 +140,10 @@ public:
                                      bool startsSlide);
     // Back to the splitter's own breaks.
     Q_INVOKABLE bool resetReadingBreaks(const QString &serviceId, const QString &itemId);
+    // Text pasted for a translation the app can't look up (#207), kept as pasted; empty takes
+    // it out. Refused, with `report` saying why, over itempassage's caps.
+    Q_INVOKABLE bool setReadingPastedText(const QString &serviceId, const QString &itemId, const QString &abbrev,
+                                          const QString &text);
     // A reading as stored, what it expands to (its verses, translation and warnings), and its
     // slides as the grid has them (#206).
     struct Reading {

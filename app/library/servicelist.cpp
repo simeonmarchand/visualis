@@ -534,6 +534,21 @@ bool ServiceList::resetReadingBreaks(const QString &serviceId, const QString &it
         tr("The slide breaks weren't reset: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::setReadingPastedText(const QString &serviceId, const QString &itemId, const QString &abbrev,
+                                       const QString &text)
+{
+    const QString notSaved = tr("The pasted %1 text wasn't saved").arg(abbrev.toUpper());
+    QString overCap;
+    const bool saved = applyToReading(
+        serviceId, itemId, [&](ServiceItem &item) { overCap = itempassage::setPastedText(item.passage, abbrev, text); },
+        tr("%1: the library is in use by another program. Try again.").arg(notSaved));
+    if (saved && !overCap.isEmpty()) {   // nothing changed, so nothing was lost by the save
+        setReport(tr("%1. %2").arg(notSaved, overCap));
+        return false;
+    }
+    return saved;
+}
+
 ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const TemplateSet &templates) const
 {
     Reading r{item, {}, {}};
