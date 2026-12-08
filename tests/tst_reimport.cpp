@@ -418,15 +418,22 @@ private slots:
         QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16-18 → Jn 3:16–18"));
     }
 
-    // No longer a reading: its passage isn't shown, so there's nothing to reset or say.
-    void aReadingThatBecomesAPlainItemKeepsItsPassage()
+    // No longer a reading: its pasted text isn't shown, so there's nothing to say of it; its
+    // moved breaks name verses it no longer has, and resetting them is said (never silently).
+    void aReadingThatBecomesAPlainItemKeepsItsText()
     {
-        Service mine = local({plain("1", "John 3:16")});
-        QVERIFY(itempassage::setPastedText(mine.items[0].passage, "NLT", "pasted", "John 3:16").isEmpty());
-        const ReimportResult r = mergeReimport(mine, import({plain("1", "Welcome")}));
+        Service pasted = local({plain("1", "John 3:16")});
+        QVERIFY(itempassage::setPastedText(pasted.items[0].passage, "NLT", "pasted", "John 3:16").isEmpty());
+        const ReimportResult r = mergeReimport(pasted, import({plain("1", "Welcome")}));
         QCOMPARE(r.service.items[0].kind, Kind::Placeholder);
-        QCOMPARE(r.service.items[0].passage, mine.items[0].passage);
+        QCOMPARE(r.service.items[0].passage, pasted.items[0].passage);
         QCOMPARE(changeFor(r, "reference")->detail, QStringLiteral("John 3:16 → "));
+
+        Service moved = local({plain("1", "John 3:17")});
+        itempassage::setBreak(moved.items[0].passage, "JHN.3.17", SlideBreak::Before);
+        const ReimportResult q = mergeReimport(moved, import({plain("1", "Notices")}));
+        QVERIFY(itempassage::breaks(q.service.items[0].passage).isEmpty());
+        QCOMPARE(changeFor(q, "reference")->detail, QStringLiteral("John 3:17 → ; slide breaks reset"));
     }
 
     // Review #210: a reading that's a plain item for a week, then a reading of other verses: its

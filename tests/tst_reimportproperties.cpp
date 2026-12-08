@@ -501,7 +501,7 @@ QString check(Run run, ServiceStore &store)
         }
         const bool reading = m.kind == Kind::Scripture;
         CHECK(referenceLine.contains("for other verses") == (reading && newVerses && otherVerses), "pasted line for " + mine.title);
-        CHECK(referenceLine.contains("slide breaks reset") == (reading && newVerses && hadBreaks), "breaks line for " + mine.title);
+        CHECK(referenceLine.contains("slide breaks reset") == (newVerses && hadBreaks), "breaks line for " + mine.title);
         // What it shows is the operator's choice, unless they linked a library song and
         // Planning Center put a different song here.
         const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);

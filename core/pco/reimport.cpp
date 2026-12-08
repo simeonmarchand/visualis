@@ -1,6 +1,7 @@
 #include "pco/reimport.h"
 
 #include "pco/planimport.h"
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 
 #include <QHash>
@@ -54,17 +55,15 @@ QString arrow(const QString &from, const QString &to) { return QStringLiteral("%
 
 // What taking a reading's new reference did to its passage (itempassage::referenceChanged),
 // for the diff: "; pasted NLT text is for other verses: paste it again to show it; slide
-// breaks reset", or nothing for an item that's no longer a reading.
+// breaks reset". Pasted text matters only to a reading; breaks reset are said either way.
 QString takeReference(ServiceItem &to, const ServiceItem &from)
 {
-    const QString before = to.body;
+    const QString before = readingReference(to);
     to.body = from.body;
     // Even for an item that's no longer a reading, which may be one again next week.
     const itempassage::ReferenceChange change = itempassage::referenceChanged(to.passage, before, to.body);
-    if (to.kind != ServiceItem::Kind::Scripture)
-        return {};
     QString said;
-    if (!change.pastedForOtherVerses.isEmpty())
+    if (to.kind == ServiceItem::Kind::Scripture && !change.pastedForOtherVerses.isEmpty())
         said += QStringLiteral("; pasted %1 text is for other verses: paste it again to show it")
                     .arg(change.pastedForOtherVerses.join(QStringLiteral(", ")));
     if (change.breaksReset)

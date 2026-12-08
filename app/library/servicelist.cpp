@@ -453,7 +453,7 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             const ReadReference old = readReference(item.body);
             if (title.isEmpty() || title == old.written || (old.ok() && title == old.display))
                 item.title = read.display;
-            itempassage::referenceChanged(item.passage, item.body, read.written);
+            itempassage::referenceChanged(item.passage, readingReference(item), read.written);
             item.body = read.written;
             return QString();
         },
