@@ -27,14 +27,17 @@ sha256() {
 # CMake builds bibles.sqlite once the stamp exists, and again whenever it changes. Downloads are
 # moved into place only after all of them pass their checks, and the stamp is then rewritten if
 # anything changed. A failed run leaves the old files and stamp alone, so a configured build keeps
-# its last good bibles.sqlite instead of failing on a missing stamp (#247).
+# its last good bibles.sqlite instead of failing on a missing stamp (#247). Until a run succeeds,
+# builds use the last fully checked set, which may be from older pins.
 stamp="$dest/fetched.stamp"
 mkdir -p "$dest"
+[[ -f $stamp ]] && trap '[[ $? == 0 ]] || echo "fetch-bibles: nothing replaced; builds keep the Bibles from the last successful run" >&2' EXIT
 checked=  # ids downloaded and checked this run; a string, since bash 3.2 rejects empty arrays under set -u
 for pin in "${pins[@]}"; do
     read -r id want <<< "$pin"
     xml="$dest/$id/${id}_usfx.xml"
     if [[ -f $xml && $(sha256 "$xml") == "$want" ]]; then
+        rm -f "$xml.download"  # left by a failed run for an older pin
         echo "$id: already here"
         continue
     fi
@@ -43,6 +46,7 @@ for pin in "${pins[@]}"; do
     # Only the USFX file comes out of the zip, and it's checked before anything reads it.
     mkdir -p "$dest/$id"
     unzip -p "$zip" "${id}_usfx.xml" > "$xml.download"
+    rm -f "$zip"
     got=$(sha256 "$xml.download")
     if [[ $got != "$want" ]]; then
         echo "fetch-bibles: ${id}_usfx.xml doesn't match its pin" >&2
@@ -50,7 +54,6 @@ for pin in "${pins[@]}"; do
         echo "  got      $got (left in $xml.download)" >&2
         exit 1
     fi
-    rm -f "$zip"
     checked="$checked $id"
     echo "$id: downloaded and checked"
 done
