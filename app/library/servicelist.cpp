@@ -422,7 +422,7 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
 }
 
 bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId,
-                                 const std::function<void(ServiceItem &)> &edit, const QString &busy)
+                                 const std::function<QString(ServiceItem &)> &edit, const QString &busy)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
@@ -432,8 +432,7 @@ bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind != ServiceItem::Kind::Scripture)
                 return tr("Nothing was changed: that item isn't a reading.");
-            edit(s.items[i]);
-            return QString();
+            return edit(s.items[i]);
         },
         busy);
 }
@@ -457,6 +456,7 @@ bool ServiceList::setReadingReference(const QString &serviceId, const QString &i
             if (!old.ok() || old.display != read.display)
                 itempassage::clearBreaks(item.passage);
             item.body = read.written;
+            return QString();
         },
         tr("The reference wasn't changed: the library is in use by another program. Try again."));
 }
@@ -478,7 +478,10 @@ void ServiceList::reportUnsavedReference(const QString &typed)
 bool ServiceList::setReadingTranslations(const QString &serviceId, const QString &itemId, const QStringList &abbrevs)
 {
     return applyToReading(
-        serviceId, itemId, [&](ServiceItem &item) { itempassage::setTranslations(item.passage, abbrevs); },
+        serviceId, itemId, [&](ServiceItem &item) {
+            itempassage::setTranslations(item.passage, abbrevs);
+            return QString();
+        },
         tr("The translation wasn't changed: the library is in use by another program. Try again."));
 }
 
@@ -490,7 +493,10 @@ bool ServiceList::chooseReadingTranslation(const QString &serviceId, const QStri
                                            : QString::fromLatin1(TranslationStore::kDefaultTranslation);
     return applyToReading(
         serviceId, itemId,
-        [&](ServiceItem &item) { itempassage::chooseTranslation(item.passage, abbrev, chosen, churchDefault); },
+        [&](ServiceItem &item) {
+            itempassage::chooseTranslation(item.passage, abbrev, chosen, churchDefault);
+            return QString();
+        },
         tr("The translation wasn't changed: the library is in use by another program. Try again."));
 }
 
@@ -502,7 +508,11 @@ bool ServiceList::setReadingLayout(const QString &serviceId, const QString &item
         return false;
     }
     return applyToReading(
-        serviceId, itemId, [&](ServiceItem &item) { itempassage::setLayout(item.passage, *chosen); },
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::setLayout(item.passage, *chosen);
+            return QString();
+        },
         tr("The layout wasn't changed: the library is in use by another program. Try again."));
 }
 
@@ -511,27 +521,39 @@ bool ServiceList::setReadingBreak(const QString &serviceId, const QString &itemI
 {
     if (verseId.isEmpty())
         return false;
-    bool overCap = false;
-    const bool saved = applyToReading(
+    return applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {
-            overCap = !itempassage::setBreak(item.passage, verseId,
-                                             startsSlide ? SlideBreak::Before : SlideBreak::NotBefore);
+            if (itempassage::setBreak(item.passage, verseId, startsSlide ? SlideBreak::Before : SlideBreak::NotBefore))
+                return QString();
+            return tr("The slide break wasn't moved: a reading keeps at most %1 moved breaks. Reset them first.")
+                .arg(itempassage::kMaxBreaks);
         },
         tr("The slide break wasn't moved: the library is in use by another program. Try again."));
-    if (saved && overCap) {   // nothing changed, so nothing was lost by the save
-        setReport(tr("The slide break wasn't moved: a reading keeps at most %1 moved breaks. Reset them first.")
-                      .arg(itempassage::kMaxBreaks));
-        return false;
-    }
-    return saved;
 }
 
 bool ServiceList::resetReadingBreaks(const QString &serviceId, const QString &itemId)
 {
     return applyToReading(
-        serviceId, itemId, [&](ServiceItem &item) { itempassage::clearBreaks(item.passage); },
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::clearBreaks(item.passage);
+            return QString();
+        },
         tr("The slide breaks weren't reset: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::setReadingPastedText(const QString &serviceId, const QString &itemId, const QString &abbrev,
+                                       const QString &text)
+{
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            const QString overCap = itempassage::setPastedText(item.passage, abbrev, text);
+            return overCap.isEmpty() ? overCap : tr("%1 It wasn't saved.").arg(overCap);
+        },
+        tr("The pasted %1 text wasn't saved: the library is in use by another program. Try again.")
+            .arg(abbrev.toUpper()));
 }
 
 ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const TemplateSet &templates) const

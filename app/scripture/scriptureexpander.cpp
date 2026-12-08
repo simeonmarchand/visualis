@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "scripture/layouttextmeasure.h"
+#include "scripture/pastedsource.h"
 #include "scripture/translationstore.h"
 
 #include <QCryptographicHash>
@@ -119,6 +120,8 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     if (const auto it = m_made.constFind(key); it != m_made.cend())
         return *it;
 
+    // Pasted text (#207) stands in for a translation the bundled Bibles haven't got.
+    PastedSource source(*m_source, item, m_source->countingTranslation());
     // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
     const auto expandWith = [&](const Template &with) {
         const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
@@ -132,7 +135,7 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
                 both.emplace(measure, *secondMeasure);
             }
         }
-        return expandScripture(item, *m_source, shown, layout, scriptureOptions(with), main,
+        return expandScripture(item, source, shown, layout, scriptureOptions(with), main,
                                both ? static_cast<const TextMeasure &>(*both) : measure);
     };
     ScriptureExpansion made = expandWith(tmpl);

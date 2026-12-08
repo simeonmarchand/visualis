@@ -1,0 +1,62 @@
+#include "scripture/pastedsource.h"
+
+#include "scripture/expansion.h"
+#include "scripture/itempassage.h"
+
+#include <algorithm>
+#include <limits>
+
+namespace visualis {
+
+namespace {
+
+bool inRange(const Verse &v, const VerseRange &r)
+{
+    const auto at = [&](int chapter, int verse) { return std::pair{chapter, verse}; };
+    return v.book == r.book && at(v.chapter, v.verse) >= at(r.startChapter, r.startVerse.value_or(0))
+           && at(v.chapter, v.verse) <= at(r.endChapter, r.endVerse.value_or(std::numeric_limits<int>::max()));
+}
+
+} // namespace
+
+PastedSource::PastedSource(VerseSource &bundled, const ServiceItem &reading, QString countIn)
+    : m_bundled(bundled), m_reading(reading), m_countIn(std::move(countIn))
+{
+}
+
+PassageResult PastedSource::verses(const QString &translation, const QList<VerseRange> &ranges)
+{
+    const QString text = itempassage::pastedText(m_reading.passage, translation);
+    if (text.isEmpty())
+        return m_bundled.verses(translation, ranges);
+
+    const QString key = translation.toUpper();
+    auto parsed = m_parsed.constFind(key);
+    if (parsed == m_parsed.cend()) {
+        if (!m_reference) {
+            m_reference = parseReference(readingReference(m_reading)).ranges;
+            m_lengths = countChapters(m_bundled, m_countIn, *m_reference);
+        }
+        const PastedPassage read = parsePastedPassage(text, *m_reference, m_lengths);
+        PassageResult result{read.passage, {}};
+        if (!read.ok()) {
+            const QStringList why = read.mismatches.isEmpty() ? QStringList{QStringLiteral("it has no verses")}
+                                                              : read.mismatches;
+            result.error = QStringLiteral("The pasted %1 text doesn't match %2: %3")
+                               .arg(key, formatReference(*m_reference), why.join(QLatin1Char(' ')));
+        }
+        parsed = m_parsed.insert(key, result);
+    }
+    if (!parsed->ok())
+        return {Passage{translation, ranges, {}}, parsed->error};
+
+    PassageResult out{Passage{translation, ranges, {}}, {}};
+    for (const Verse &v : parsed->passage.verses)
+        if (std::any_of(ranges.cbegin(), ranges.cend(), [&](const VerseRange &r) { return inRange(v, r); }))
+            out.passage.verses << v;
+    if (out.passage.verses.isEmpty())
+        out.error = QStringLiteral("The pasted %1 text doesn't have %2.").arg(key, formatReference(ranges));
+    return out;
+}
+
+} // namespace visualis

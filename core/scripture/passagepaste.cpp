@@ -712,4 +712,23 @@ PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &e
     return out;
 }
 
+ChapterLengths countChapters(VerseSource &source, const QString &translation, const QList<VerseRange> &ranges)
+{
+    ChapterLengths out;
+    for (const VerseRange &r : ranges) {
+        for (int chapter = r.startChapter; chapter <= r.endChapter; ++chapter) {
+            if (out.contains({r.book, chapter}))
+                continue;
+            const PassageResult result =
+                source.verses(translation, {VerseRange{r.book, chapter, std::nullopt, chapter, std::nullopt}});
+            int last = 0;
+            for (const Verse &v : result.passage.verses)
+                last = std::max({last, v.verse, v.verseEnd});
+            if (last > 0)
+                out.insert({r.book, chapter}, last);
+        }
+    }
+    return out;
+}
+
 } // namespace visualis

@@ -18,8 +18,7 @@ using namespace visualis;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
-// PastePassageDialog (Phase 4 spec, section 7). Storing the passage on the reading waits on
-// #206's ServiceItem.passage, so for now the dialog is reached only from this test. KJV text.
+// PastePassageDialog (Phase 4 spec, section 7). The Reading tab opens it (#207). KJV text.
 class PastePassageDialogTest : public QObject
 {
     Q_OBJECT
@@ -80,7 +79,7 @@ private slots:
         delete m_engine;
     }
 
-    // The preview numbers each verse; OK hands back the parsed passage with its translation.
+    // The preview numbers each verse; OK hands back the text as pasted.
     void aMatchingPasteIsPreviewedAndHandedBack()
     {
         openFor(QStringLiteral("John 3:16-17"));
@@ -95,18 +94,23 @@ private slots:
         QVERIFY(child("passageWarnings")->property("text").toString().contains("https://bible.com"));
         QVERIFY(child("passageAccept")->property("enabled").toBool());
 
-        QSignalSpy pasted(dialog(), SIGNAL(pasted(QVariant)));
-        QMetaObject::invokeMethod(dialog(), "accept");
+        // #207: the text is what the reading keeps; expansion parses it again.
+        QSignalSpy pasted(dialog(), SIGNAL(pasted(QString)));
+        QVERIFY(QMetaObject::invokeMethod(child("passageAccept"), "clicked"));
         QCOMPARE(pasted.size(), 1);
-        const QVariantMap passage = pasted.at(0).at(0).toMap();
-        QCOMPARE(passage.value("translation").toString(), QStringLiteral("KJV"));
-        QCOMPARE(passage.value("reference").toString(), QStringLiteral("John 3:16–17"));
-        QCOMPARE(passage.value("text").toString(), john3("16 17"));
-        const QVariantList verses = passage.value("verses").toList();
-        QCOMPARE(verses.size(), 2);
-        QCOMPARE(verses[0].toMap().value("verse").toInt(), 16);
-        QCOMPARE(verses[1].toMap().value("book").toString(), QStringLiteral("JHN"));
-        QVERIFY(verses[1].toMap().value("text").toString().endsWith("might be saved."));
+        QCOMPARE(pasted.at(0).at(0).toString(), john3("16 17"));
+        // Open until the handler has saved it, so a refused save keeps the paste and says why.
+        QVERIFY(dialog()->property("visible").toBool());
+        dialog()->setProperty("problem", QStringLiteral("The library is in use by another program."));
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
+        QCOMPARE(child("passageMismatches")->property("text").toString(),
+                 QStringLiteral("The library is in use by another program."));
+        QCOMPARE(child("passageText")->property("text").toString(), john3("16 17"));
+
+        QMetaObject::invokeMethod(dialog(), "close");
+        QTRY_VERIFY(!dialog()->property("visible").toBool());
+        openFor(QStringLiteral("John 3:16-17"));
+        QCOMPARE(dialog()->property("problem").toString(), QString());
     }
 
     // A verse the reference names but the paste lacks is shown, and OK waits for a fix.
@@ -151,6 +155,22 @@ private slots:
         openFor(QStringLiteral("John 3:16"));
         QCOMPARE(child("passageText")->property("text").toString(), QString());
         QCOMPARE(child("passagePreview")->property("count").toInt(), 0);
+    }
+
+    // #207: "Edit pasted text" opens on the text the reading keeps, already previewed.
+    void openingWithInitialTextShowsIt()
+    {
+        dialog()->setProperty("initialText", john3("16 17"));
+        openFor(QStringLiteral("John 3:16-17"));
+        QCOMPARE(child("passageText")->property("text").toString(), john3("16 17"));
+        QTRY_COMPARE(child("passagePreview")->property("count").toInt(), 2);
+        QVERIFY(child("passageAccept")->property("enabled").toBool());
+
+        QMetaObject::invokeMethod(dialog(), "reject");
+        QTRY_VERIFY(!dialog()->property("visible").toBool());
+        dialog()->setProperty("initialText", QString());
+        openFor(QStringLiteral("John 3:16-17"));
+        QCOMPARE(child("passageText")->property("text").toString(), QString());
     }
 
     // #232 review 6: a line dropped between verses shows under the verse it followed.

@@ -28,9 +28,6 @@ class PassagePastePreview : public QObject
     // text adds none: there's nothing to match yet, and `ok` is false.
     Q_PROPERTY(QStringList mismatches READ mismatches NOTIFY resultChanged)
     Q_PROPERTY(bool ok READ ok NOTIFY resultChanged)
-    // The parsed passage: {reference, text, verses: [{book, chapter, verse, text, markup,
-    // paragraph, missing}]}, with `reference` as the display form and `text` as pasted.
-    Q_PROPERTY(QVariantMap passage READ passage NOTIFY resultChanged)
 
 public:
     explicit PassagePastePreview(QObject *parent = nullptr);
@@ -46,7 +43,6 @@ public:
     QStringList warnings() const { return m_parsed.warnings; }
     QStringList mismatches() const { return m_parsed.mismatches; }
     bool ok() const { return m_parsed.ok(); }
-    QVariantMap passage() const;
 
 signals:
     void referenceChanged();

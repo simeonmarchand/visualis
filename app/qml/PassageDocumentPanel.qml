@@ -24,6 +24,8 @@ ColumnLayout {
     // The reading the field was filled from, so a reset for another reading isn't taken for a
     // change to this one.
     property string _shownItemId: ""
+    // Main turns its shortcuts off while the paste dialog is open (SlideInspector passes it up).
+    readonly property bool dialogOpen: pasteDialog.visible
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId
@@ -66,6 +68,16 @@ ColumnLayout {
             _changedElsewhere = false
         else
             _referenceTyped = true
+    }
+
+    // The paste dialog for `abbrev`, on the text the reading keeps for it. A reference typed
+    // but not applied is saved first (unless the reading is live), so the paste is checked
+    // against the reference the slides use.
+    function openPaste(abbrev: string) {
+        applyPendingFields()
+        pasteDialog.translation = abbrev
+        pasteDialog.initialText = panel.session.pastedText(abbrev)
+        pasteDialog.open()
     }
 
     function showStoredReference() {
@@ -160,33 +172,75 @@ ColumnLayout {
 
     Repeater {
         model: panel.session.translations
-        delegate: RowLayout {
+        delegate: ColumnLayout {
             id: translationRow
             required property var modelData
             Layout.fillWidth: true
-            spacing: Theme.xs
+            spacing: 0
 
-            CheckBox {
-                objectName: "passageTranslation_" + translationRow.modelData.abbrev
-                text: translationRow.modelData.abbrev
-                checked: translationRow.modelData.chosen
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: translationRow.modelData.name
-                onClicked: {
-                    panel.session.chooseTranslation(translationRow.modelData.abbrev, checked)
-                    checked = Qt.binding(() => translationRow.modelData.chosen)   // what was saved
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.xs
+
+                CheckBox {
+                    objectName: "passageTranslation_" + translationRow.modelData.abbrev
+                    text: translationRow.modelData.abbrev
+                    checked: translationRow.modelData.chosen
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: translationRow.modelData.name
+                    onClicked: {
+                        panel.session.chooseTranslation(translationRow.modelData.abbrev, checked)
+                        checked = Qt.binding(() => translationRow.modelData.chosen)   // what was saved
+                    }
+                }
+                Label {
+                    objectName: "passageTranslationStatus_" + translationRow.modelData.abbrev
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    text: translationRow.modelData.status
+                    color: translationRow.modelData.shown ? Theme.textSecondary : Theme.textTertiary
+                    font: Theme.fontCaption
+                    elide: Text.ElideRight
                 }
             }
-            Label {
-                objectName: "passageTranslationStatus_" + translationRow.modelData.abbrev
+
+            // A translation the app can't look up: its text is pasted for this reading (#207).
+            RowLayout {
+                visible: translationRow.modelData.pastable
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignRight
-                text: translationRow.modelData.status
-                color: translationRow.modelData.shown ? Theme.textSecondary : Theme.textTertiary
-                font: Theme.fontCaption
-                elide: Text.ElideRight
+                spacing: Theme.xs
+
+                VButton {
+                    objectName: "passagePaste_" + translationRow.modelData.abbrev
+                    text: translationRow.modelData.pasted ? "Edit pasted text…" : "Paste text…"
+                    iconName: "file-text"
+                    compact: true
+                    onClicked: panel.openPaste(translationRow.modelData.abbrev)
+                }
+                VButton {
+                    objectName: "passagePasteRemove_" + translationRow.modelData.abbrev
+                    visible: translationRow.modelData.pasted
+                    text: "Remove"
+                    variant: "ghost"
+                    compact: true
+                    onClicked: panel.session.setPastedText(translationRow.modelData.abbrev, "")
+                }
             }
+        }
+    }
+
+    PastePassageDialog {
+        id: pasteDialog
+        objectName: "passagePasteDialog"
+        // Bound, so a reference changed while it's open (a re-import) is the one checked.
+        reference: panel.session.reference
+        // Refused (a busy library, a cap): the dialog stays open with the paste and says why.
+        onPasted: text => {
+            if (panel.session.setPastedText(pasteDialog.translation, text))
+                pasteDialog.close()
+            else
+                pasteDialog.problem = ServiceList.report
         }
     }
 

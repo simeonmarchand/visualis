@@ -18,21 +18,30 @@ Dialog {
     width: parent ? Math.min(820, parent.width - 48) : 820
     height: parent ? Math.min(620, parent.height - 48) : 620
     padding: 20
+    // Not on a click outside: the paste may be an edit of the reading's stored text.
+    closePolicy: Popup.CloseOnEscape
 
     // The reading's reference as written ("Romans 8:28-39") and the translation pasted.
     property string reference: ""
     property string translation: ""
-    // On OK: preview.passage with the translation, {translation, reference, text, verses}.
-    signal pasted(var passage)
+    // The text to open on: what the reading keeps, to edit it (#207); empty for a new paste.
+    property string initialText: ""
+    // On OK, the text as pasted: what the reading keeps, and expansion parses again. The
+    // dialog stays open: the handler closes it once the text is saved, or sets `problem`.
+    signal pasted(string text)
+    // Why the text wasn't saved (a busy library, a cap), shown with the paste kept.
+    property string problem: ""
 
     onOpened: {
-        passageArea.text = ""
+        problem = ""
+        passageArea.text = initialText
         passageArea.forceActiveFocus()
     }
-    onAccepted: {
-        const result = preview.passage
-        result.translation = translation
-        pasted(result)
+
+    Connections {
+        target: passageArea
+        // The reason a save was refused is about the text that was offered, not this one.
+        function onTextChanged() { dialog.problem = "" }
     }
 
     PassagePastePreview {
@@ -121,11 +130,12 @@ Dialog {
     contentItem: ColumnLayout {
         spacing: Theme.md
 
-        // Verse numbers that don't match the reference: shown, never guessed at.
+        // Verse numbers that don't match the reference: shown, never guessed at. Also why the
+        // last OK wasn't saved.
         Rectangle {
             objectName: "passageMismatchBanner"
             Layout.fillWidth: true
-            visible: preview.mismatches.length > 0
+            visible: dialog.problem !== "" || preview.mismatches.length > 0
             radius: Theme.radiusMd
             color: Theme.cuedMuted
             border.width: 1
@@ -158,7 +168,7 @@ Dialog {
                     Label {
                         objectName: "passageMismatches"
                         Layout.fillWidth: true
-                        text: preview.mismatches.join("\n")
+                        text: (dialog.problem !== "" ? [dialog.problem] : []).concat(preview.mismatches).join("\n")
                         font: Theme.fontBody
                         wrapMode: Text.WordWrap
                         color: Theme.cued
@@ -374,7 +384,7 @@ Dialog {
                 iconName: "check"
                 variant: "primary"
                 enabled: preview.ok
-                onClicked: dialog.accept()
+                onClicked: dialog.pasted(passageArea.text)
             }
         }
     }

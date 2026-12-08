@@ -64,29 +64,10 @@ void PassagePastePreview::countChapters()
     m_ranges = parsed.ranges;
     m_referenceError = m_reference.trimmed().isEmpty() ? QString() : parsed.error;
     m_lengths.clear();
-
-    QList<VerseRange> open;
-    for (const VerseRange &r : std::as_const(m_ranges))
-        for (int ch = r.startChapter; ch <= r.endChapter; ++ch)
-            open << VerseRange{r.book, ch, std::nullopt, ch, std::nullopt};
-    if (open.isEmpty() || !QFileInfo::exists(m_biblesPath))
+    if (m_ranges.isEmpty() || !QFileInfo::exists(m_biblesPath))
         return;
     BundledSource bundled(m_biblesPath);
-    const QList<BundledTranslation> translations = bundled.translations();
-    if (translations.isEmpty())
-        return;
-    QString abbrev = translations.first().abbrev;
-    for (const BundledTranslation &t : translations)
-        if (t.abbrev == QLatin1String("KJV"))
-            abbrev = t.abbrev;
-    for (const VerseRange &chapter : std::as_const(open)) {
-        const PassageResult result = bundled.verses(abbrev, {chapter});
-        int last = 0;
-        for (const Verse &v : result.passage.verses)
-            last = std::max({last, v.verse, v.verseEnd});
-        if (last > 0)
-            m_lengths.insert({chapter.book, chapter.startChapter}, last);
-    }
+    m_lengths = visualis::countChapters(bundled, bundled.countingTranslation(), m_ranges);
 }
 
 void PassagePastePreview::parse()
@@ -124,14 +105,4 @@ QVariantList PassagePastePreview::verses() const
                            {"dropped", dropped}};
     }
     return out;
-}
-
-QVariantMap PassagePastePreview::passage() const
-{
-    QVariantList verses;
-    for (const Verse &v : m_parsed.passage.verses)
-        verses << QVariantMap{{"book", v.book},         {"chapter", v.chapter},     {"verse", v.verse},
-                              {"text", v.text},         {"markup", v.markup},       {"paragraph", v.paragraph},
-                              {"missing", v.missing}};
-    return {{"reference", formatReference(m_parsed.passage.ranges)}, {"text", m_text}, {"verses", verses}};
 }

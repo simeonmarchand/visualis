@@ -152,7 +152,7 @@ bool option(const QJsonObject &o, const char *key, bool fallback)
 // The reading's reference, or why it has none, in `warnings`.
 std::optional<QList<VerseRange>> readReference(const ServiceItem &item, QStringList &warnings)
 {
-    const QString reference = (item.body.trimmed().isEmpty() ? item.title : item.body).trimmed();
+    const QString reference = readingReference(item);
     if (reference.isEmpty()) {
         warnings << QStringLiteral("The reading has no reference, so it has no slides.");
         return std::nullopt;
@@ -233,6 +233,11 @@ QString proportionalPart(const QString &text, const QStringList &parts, int k)
 }
 
 } // namespace
+
+QString readingReference(const ServiceItem &item)
+{
+    return (item.body.trimmed().isEmpty() ? item.title : item.body).trimmed();
+}
 
 QList<QStringList> readingTranslations(const QJsonObject &passage, const QString &churchDefault,
                                        const QString &fallback)
