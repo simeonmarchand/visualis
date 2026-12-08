@@ -788,6 +788,47 @@ private slots:
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Showing the fallback, BSB"));
     }
 
+    // Review #235: pasted text shows in a column of side by side too, where verses are paired
+    // by number and the source may be asked for whole chapters.
+    void pastedTextShowsSideBySide()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation nlt;
+            nlt.abbrev = QStringLiteral("NLT");
+            nlt.name = QStringLiteral("Pasted Test Bible");
+            nlt.source = QStringLiteral("pasted");
+            nlt.licenseBasis = QStringLiteral("quotation_limits");
+            nlt.attributionShort = QStringLiteral("NLT");
+            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+        }
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(services.items().value(0).toMap().value("id").toString());
+
+        QVERIFY(editor.setLayout(QStringLiteral("side_by_side")));
+        QVERIFY(editor.chooseTranslation(QStringLiteral("KJV"), true));
+        QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"),
+                                     QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n38 Pasted thirty-eight.")));
+
+        const Content content = services.slidesFor(0).value(0).toMap().value("content").value<Content>();
+        const QStringList credits{content.regions.value("attribution").text, content.regions.value("attribution_2").text};
+        QVERIFY2(credits.contains("NLT") && credits.contains("KJV"), qPrintable(credits.join(", ")));
+        const QString columns = content.regions.value("main").text + '\n' + content.regions.value("main_2").text;
+        QVERIFY2(columns.contains("Pasted thirty-six"), qPrintable(columns));
+        QVERIFY2(editor.warnings().isEmpty(), qPrintable(editor.warnings().join('\n')));
+    }
+
     // Review #233: an edit applies to the reading as stored, so a change another program saved
     // in the meantime stays.
     void aReadingsEditKeepsAnotherProgramsChange()

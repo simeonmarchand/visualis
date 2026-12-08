@@ -5,7 +5,6 @@
 #include "service/service.h"
 
 #include <QHash>
-#include <QJsonObject>
 #include <QList>
 #include <QString>
 
@@ -32,7 +31,7 @@ private:
     VerseSource &m_bundled;
     const ServiceItem &m_reading;
     QString m_countIn;
-    // Read at the first pasted lookup, so a reading with nothing pasted doesn't pay for them.
+    // Read at the first pasted lookup, so a reading with nothing pasted doesn't parse its reference again.
     std::optional<QList<VerseRange>> m_reference;
     ChapterLengths m_lengths;
     QHash<QString, PassageResult> m_parsed;   // by the pasted text's abbreviation, in capitals

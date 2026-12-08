@@ -18,6 +18,8 @@ Dialog {
     width: parent ? Math.min(820, parent.width - 48) : 820
     height: parent ? Math.min(620, parent.height - 48) : 620
     padding: 20
+    // Not on a click outside: the paste may be an edit of the reading's stored text.
+    closePolicy: Popup.CloseOnEscape
 
     // The reading's reference as written ("Romans 8:28-39") and the translation pasted.
     property string reference: ""
@@ -34,6 +36,12 @@ Dialog {
         problem = ""
         passageArea.text = initialText
         passageArea.forceActiveFocus()
+    }
+
+    Connections {
+        target: passageArea
+        // The reason a save was refused is about the text that was offered, not this one.
+        function onTextChanged() { dialog.problem = "" }
     }
 
     PassagePastePreview {

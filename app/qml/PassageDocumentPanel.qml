@@ -68,9 +68,10 @@ ColumnLayout {
             _referenceTyped = true
     }
 
-    // The paste dialog for `abbrev`, on the text the reading keeps for it.
+    // The paste dialog for `abbrev`, on the text the reading keeps for it. A reference typed
+    // but not applied is saved first, so the paste is checked against what the field shows.
     function openPaste(abbrev: string) {
-        pasteDialog.reference = panel.session.reference
+        applyPendingFields()
         pasteDialog.translation = abbrev
         pasteDialog.initialText = panel.session.pastedText(abbrev)
         pasteDialog.open()
@@ -229,6 +230,8 @@ ColumnLayout {
     PastePassageDialog {
         id: pasteDialog
         objectName: "passagePasteDialog"
+        // Bound, so a reference changed while it's open (a re-import) is the one checked.
+        reference: panel.session.reference
         // Refused (a busy library, a cap): the dialog stays open with the paste and says why.
         onPasted: text => {
             if (panel.session.setPastedText(pasteDialog.translation, text))
