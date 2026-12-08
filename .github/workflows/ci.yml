@@ -16,14 +16,16 @@ permissions:
 
 jobs:
   # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
-  # the queue. While the Mac is asleep or logged out, or the runner is stopped, this job waits.
-  # The job runs as Simeon's user, so anyone who can push a branch can run code on the Mac:
-  # only people trusted with the Mac get write access to this repo.
+  # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
+  # the runner is busy with another pull request's job (it runs one job at a time).
+  # Every pushed branch, including agent-written code nobody has reviewed yet, runs here
+  # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
   #   ./svc.sh install && ./svc.sh start      # restart: ./svc.sh stop && ./svc.sh start
-  # Checkout's default clean (git clean -ffdx) wipes build/ci, so every run is still a clean build.
+  # Checkout's default clean (git clean -ffdx) wipes build/ci, so every build starts clean.
+  # Qt itself is installed beside the checkout (_work/visualis/Qt) and stays between runs.
   macos:
     name: Build and test (macOS)
     runs-on: [self-hosted, macOS, ARM64]
@@ -31,9 +33,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # A busy CPU doesn't stop idle sleep, and a Mac that sleeps mid-job fails the check.
+      # caffeinate ends with the job's timeout or when the runner cleans up its processes.
+      # It can't keep a closed laptop on battery awake.
+      - name: Keep the Mac awake
+        run: nohup caffeinate -i -t 1800 >/dev/null 2>&1 &
+
       # A throwaway venv keeps aqtinstall's pip installs out of the Mac's own Python.
       - name: Python venv for aqtinstall
         run: |
+          python3 --version   # the runner's PATH; aqtinstall prefers 3.14+ (aqtinstall#1042)
           python3 -m venv "$RUNNER_TEMP/aqt-venv"
           echo "$RUNNER_TEMP/aqt-venv/bin" >> "$GITHUB_PATH"
 
