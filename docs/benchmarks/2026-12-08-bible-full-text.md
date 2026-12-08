@@ -36,3 +36,4 @@ The first version filtered by translation with an unindexed `translation_id` col
 
 - A filter on an unindexed column makes FTS5 read every match's stored row: counting `the` in KJV took 186 ms that way and 15 ms as a rowid range. Each translation's rows now have a block of rowids of their own (`translationRows` in `core/scripture/bundledsource.cpp`).
 - bm25 scores every match before the limit applies: 86 ms for `the`. Results now come phrase matches first, then the same words anywhere, each in Bible order, which needs no score. For finding a verse the operator half remembers, Genesis-to-Revelation order is also easier to scan than relevance.
+- The count stays a query of its own. Folding it into the results query as `count(*) OVER ()` took `the` from 47 to 84 ms and `l` from 22 to 50 ms: the window reads every match's stored row before the limit applies.

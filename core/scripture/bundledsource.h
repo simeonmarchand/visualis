@@ -6,6 +6,8 @@
 #include <QSqlDatabase>
 #include <QString>
 
+#include <optional>
+
 namespace visualis {
 
 // A translation in bibles.sqlite and the record of why it may ship (plan 7.1).
@@ -54,15 +56,16 @@ public:
     // Verses of `translation` with every word of `text` in them, the last word as the start of
     // one ("lov" finds "loved"), ignoring case and accents. Those with the words as a phrase
     // come first, then the rest, each in Bible order; at most `limit`. Psalm titles aren't
-    // searched. Empty when nothing matches or the database has no index (logged once).
-    VerseMatches findVerses(const QString &translation, const QString &text, int limit);
+    // searched. Empty when nothing matches, `limit` is under 1, or the database has no index.
+    VerseMatches findVerses(const QString &translation, const QString &text, int limit) const;
 
 private:
     QSqlDatabase database() const;
+    std::optional<qint64> translationId(const QString &abbrev) const;
 
     QString m_connectionName;
     QString m_openError;
-    bool m_findFailed = false;   // the find error is logged once
+    bool m_canFind = false;   // the database has the full-text index
 };
 
 } // namespace visualis
