@@ -1095,6 +1095,32 @@ private slots:
         QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
         QVERIFY(takingTurns.song->groups.last().label.endsWith("(WEB)"));
     }
+
+    // Review #231 round 5: side by side with only one translation shows across the whole
+    // screen in the single template, so it's split for that, not for half-width columns.
+    void sideBySideWithOneTranslationIsSplitForTheWholeScreen()
+    {
+        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = QStringLiteral("Romans 16:24-27");
+        TemplateSet templates = templateSet({});
+        // Columns whose text is so large that each verse needs a slide of its own.
+        for (TextRegion &r : templates[builtInSideBySideScriptureTemplateId()].regions) {
+            if (r.id.startsWith(QLatin1String("main")))
+                r.style.maxSize = r.style.minSize = 0.3;
+        }
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        QVERIFY(single.song);
+
+        itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+        QVERIFY(e.song);
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
+        QCOMPARE(e.song->groups, single.song->groups);
+    }
 };
 
 QTEST_MAIN(BibleLibraryTest)

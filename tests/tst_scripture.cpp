@@ -888,7 +888,7 @@ private slots:
         const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"ESV", "ESV"}, {"BSB", "BSB"}}, {},
                                                      noShrinkStyle(), twoLines);
         QVERIFY(e.song);
-        QCOMPARE(e.translation, QStringLiteral("BSB"));
+        QCOMPARE(e.translations, QStringList{"BSB"});
         QCOMPARE(e.verses.size(), 3);
         QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "For God so loved", 0, true}));
         QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.17", "17", "For God sent", 0, false}));

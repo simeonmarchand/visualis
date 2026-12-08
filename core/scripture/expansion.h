@@ -71,7 +71,7 @@ struct ReadingVerse {
     QString id;               // verseId: where a moved break is kept
     QString number;           // "16", "1–2"; empty for a psalm title
     QString text;             // plain: the verse, or this slide's part of it
-    int slide = 0;            // the slide it's on
+    int slide = 0;            // the song group it's on (in alternating, its first translation's)
     bool startsSlide = false; // the first on that slide
     bool continued = false;   // a later part of a cut verse: no break can be moved before it
 
@@ -81,8 +81,8 @@ struct ReadingVerse {
 struct ScriptureExpansion {
     std::optional<Song> song;   // none when the passage can't be shown
     QStringList warnings;       // for the operator: a reference that can't be read, a fallback
-    QString translation;        // the one it shows; empty with no song
-    QList<ReadingVerse> verses; // in reading order, slide by slide
+    QStringList translations;   // the ones it shows, a column (or turn) each; empty with no song
+    QList<ReadingVerse> verses; // the first translation's, in reading order, slide by slide
 };
 
 // The Song a scripture item shows: its reference (`body`, else its title) looked up in the

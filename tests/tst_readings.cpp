@@ -246,6 +246,15 @@ private slots:
         click(window, item(window, "passageLayout_alternating"));
         QTRY_COMPARE(m_services->slidesFor(0).size(), 2);   // KJV's verse, then WEB's
         QCOMPARE(regionText(m_services->slidesFor(0).value(1), "attribution"), QStringLiteral("WEB"));
+
+        // Review round 5: back in single, only the first is ticked, and ticking the other
+        // shows it instead.
+        click(window, item(window, "passageLayout_single"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 1);
+        QTRY_VERIFY(!item(window, "passageTranslation_WEB")->property("checked").toBool());
+        QVERIFY(item(window, "passageTranslation_KJV")->property("checked").toBool());
+        click(window, item(window, "passageTranslation_WEB"));
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("WEB"));
     }
 
     // Review #233: retyping the reference of the reading on screen changes nothing the audience

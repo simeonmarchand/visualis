@@ -91,16 +91,22 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     if (!m_source)
         m_source = std::make_unique<BundledSource>(m_biblesPath);
     // The template liveItem will render with: the item's choice, else the built-in for the layout.
-    QUuid wanted = overrideTemplateId(item.overrides);
-    if (wanted.isNull())
-        wanted = layout == PassageLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
+    const QUuid chosen = overrideTemplateId(item.overrides);
+    const QUuid wanted = !chosen.isNull()                     ? chosen
+                         : layout == PassageLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
                                                                : builtInScriptureTemplateId();
     const Template tmpl = chooseTemplate(templates, wanted, TemplateKind::Scripture).tmpl;
+    // Side by side with one translation that can show falls back to the single layout, and so
+    // to the built-in single template when the item chose none.
+    const std::optional<Template> single = chosen.isNull() && layout == PassageLayout::SideBySide
+        ? std::optional(chooseTemplate(templates, builtInScriptureTemplateId(), TemplateKind::Scripture).tmpl)
+        : std::nullopt;
     const QList<QList<ScriptureTranslation>> shown = shownTranslations(churchTranslations(library), item.passage);
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
-                                QString::number(tmpl.revision), QString::number(int(layout))})
+                                QString::number(tmpl.revision), QString::number(int(layout)),
+                                single ? QString::number(single->revision) : QString()})
         hash.addData((part + QChar(0)).toUtf8());
     hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
     hash.addData(QJsonDocument(item.passage).toJson(QJsonDocument::Compact));
@@ -113,19 +119,25 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     if (const auto it = m_made.constFind(key); it != m_made.cend())
         return *it;
 
-    const RegionStyle main = effectiveStyle(tmpl, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
-    const LayoutTextMeasure measure(main, kOutputSize);
-    // Side by side fits each slide to both columns; without a second column it alternates.
-    std::optional<LayoutTextMeasure> secondMeasure;
-    std::optional<BothColumns> both;
-    if (layout == PassageLayout::SideBySide) {
-        if (const auto second = effectiveStyle(tmpl, QStringLiteral("main_2"), item.overrides)) {
-            secondMeasure.emplace(*second, kOutputSize);
-            both.emplace(measure, *secondMeasure);
+    // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
+    const auto expandWith = [&](const Template &with) {
+        const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
+        const LayoutTextMeasure measure(main, kOutputSize);
+        // Side by side fits each slide to both columns; without a second column it alternates.
+        std::optional<LayoutTextMeasure> secondMeasure;
+        std::optional<BothColumns> both;
+        if (layout == PassageLayout::SideBySide) {
+            if (const auto second = effectiveStyle(with, QStringLiteral("main_2"), item.overrides)) {
+                secondMeasure.emplace(*second, kOutputSize);
+                both.emplace(measure, *secondMeasure);
+            }
         }
-    }
-    const ScriptureExpansion made = expandScripture(item, *m_source, shown, layout, scriptureOptions(tmpl),
-                                                    main, both ? static_cast<const TextMeasure &>(*both) : measure);
+        return expandScripture(item, *m_source, shown, layout, scriptureOptions(with), main,
+                               both ? static_cast<const TextMeasure &>(*both) : measure);
+    };
+    ScriptureExpansion made = expandWith(tmpl);
+    if (single && made.song && made.song->defaultTemplate != tmpl.id)
+        made = expandWith(*single);
     if (m_made.size() >= kKept)
         m_made.clear();
     m_made.insert(key, made);

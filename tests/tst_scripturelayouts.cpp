@@ -682,6 +682,48 @@ private slots:
         QCOMPARE(p[1].verses[1].verse, 3);
     }
 
+    // Review #231 round 5: a break moved in Reflow applies in side by side and alternating,
+    // and Reflow's rows are the first translation's, each on the song group it shows in.
+    void movedBreaksAndReflowRowsInEachLayout()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = john3();
+        source.bibles["WEB"] = john3();
+        ServiceItem reading = item("John 3:16-18");
+        QVERIFY(itempassage::setBreak(reading.passage, "JHN.3.17", SlideBreak::Before));
+        const BudgetTextMeasure wide(200, 1, 0.1);   // the whole passage, but for the break
+
+        const ScriptureExpansion paired = expandScripture(reading, source, {only("KJV"), only("WEB")},
+                                                          PassageLayout::SideBySide, sideBySideOptions(),
+                                                          noShrinkStyle(), wide);
+        QVERIFY(paired.song);
+        QCOMPARE(paired.song->groups.size(), 2);
+        QCOMPARE(paired.song->groups[1].label, QStringLiteral("John 3:17–18"));
+        QCOMPARE(paired.translations, (QStringList{"KJV", "WEB"}));
+        QList<int> slides;
+        for (const ReadingVerse &v : paired.verses)
+            slides << v.slide;
+        QCOMPARE(slides, (QList<int>{0, 1, 1}));
+
+        const ScriptureExpansion turns = expandScripture(reading, source, {only("KJV"), only("WEB")},
+                                                         PassageLayout::Alternating, ScriptureOptions{},
+                                                         noShrinkStyle(), wide);
+        QVERIFY(turns.song);
+        QStringList labels;
+        for (const Group &g : turns.song->groups)
+            labels << g.label;
+        QCOMPARE(labels, (QStringList{"John 3:16 (KJV)", "John 3:16 (WEB)", "John 3:17–18 (KJV)",
+                                      "John 3:17–18 (WEB)"}));
+        slides.clear();
+        QStringList ids;
+        for (const ReadingVerse &v : turns.verses) {
+            slides << v.slide;
+            ids << v.id;
+        }
+        QCOMPARE(ids, (QStringList{"JHN.3.16", "JHN.3.17", "JHN.3.18"}));
+        QCOMPARE(slides, (QList<int>{0, 2, 2}));   // the KJV turns
+    }
+
 private:
     // A passage as StyledText with each verse's number before it: {{16, "For God"}, {17, ""}}.
     static QString numbered(const QList<std::pair<int, QString>> &verses)

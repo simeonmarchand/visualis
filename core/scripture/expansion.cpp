@@ -495,10 +495,6 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     const std::optional<QList<VerseRange>> ranges = readReference(item, out.warnings);
     if (!ranges)
         return out;
-    if (layout == PassageLayout::SideBySide && !options.secondColumn) {
-        out.warnings << QStringLiteral("Its template has no second column (main_2), so the translations alternate.");
-        layout = PassageLayout::Alternating;
-    }
 
     // One translation is read as it numbers its verses; more than one in the numbering most
     // use, so they pair.
@@ -515,6 +511,13 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     if (columns.isEmpty())
         return out;
+    // One translation left shows as one, across the whole screen.
+    if (columns.size() == 1)
+        layout = PassageLayout::Single;
+    if (layout == PassageLayout::SideBySide && !options.secondColumn) {
+        out.warnings << QStringLiteral("Its template has no second column (main_2), so the translations alternate.");
+        layout = PassageLayout::Alternating;
+    }
     // Side by side has two columns; a translation after them stood in for one that couldn't
     // show, or isn't shown.
     if (layout == PassageLayout::SideBySide && columns.size() > 2) {
@@ -525,9 +528,6 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                             .arg(left.join(QStringLiteral(", ")));
         columns.resize(2);
     }
-    // One translation left shows as one, across the whole screen.
-    if (columns.size() == 1)
-        layout = PassageLayout::Single;
     for (Column &c : columns) {
         for (QList<Verse> &verses : c.verses.ranges) {
             if (!options.psalmTitles)
@@ -601,7 +601,8 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     else
         inColumns(b, columns, passages);
     out.song = b.song;
-    out.translation = columns[0].translation.abbrev;
+    for (const Column &c : columns)
+        out.translations << c.translation.abbrev;
     out.verses = b.verses;
     return out;
 }

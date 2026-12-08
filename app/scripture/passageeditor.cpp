@@ -158,11 +158,20 @@ QVariantList PassageEditor::translations() const
     if (!m_reading)
         return out;
     const QJsonObject &passage = m_reading->item.passage;
-    const QString shownIn = m_reading->expansion.translation;
-    const QStringList own = itempassage::translations(passage);
+    const QStringList shownIn = m_reading->expansion.translations;
+    QStringList own = itempassage::translations(passage);
+    // The single layout shows its first only, so only that one is ticked: ticking another
+    // replaces it (itempassage::chooseTranslation).
+    if (itempassage::layout(passage) == PassageLayout::Single && own.size() > 1)
+        own.resize(1);
     const QStringList chosen = own.isEmpty()
         ? QStringList{m_bibles ? m_bibles->defaultTranslation() : QString::fromLatin1(TranslationStore::kDefaultTranslation)}
         : own;
+    QStringList standIns;   // shown in place of a chosen one that can't be
+    for (const QString &abbrev : shownIn) {
+        if (!chosen.contains(abbrev, Qt::CaseInsensitive))
+            standIns << abbrev;
+    }
     QStringList listed;
     const QVariantList church = m_bibles ? m_bibles->translations() : QVariantList();
     for (const QVariant &v : church) {
@@ -172,7 +181,7 @@ QVariantList PassageEditor::translations() const
         if (!t.value("ready").toBool() && !isChosen)
             continue;   // one the church can't show is listed only while the reading picks it
         listed << abbrev;
-        const bool shown = shownIn.compare(abbrev, Qt::CaseInsensitive) == 0;
+        const bool shown = shownIn.contains(abbrev, Qt::CaseInsensitive);
         // Where each translation's text comes from (spec section 6): bundled now; pasted text
         // (#207) and API caches (#208) as they land.
         QString status;
@@ -184,8 +193,8 @@ QVariantList PassageEditor::translations() const
             status = itempassage::pastedText(passage, abbrev).isEmpty() ? tr("Needs pasted text") : tr("Pasted");
         else
             status = tr("Needs fetching");
-        if (abbrev.compare(chosen.first(), Qt::CaseInsensitive) == 0 && !shownIn.isEmpty() && !shown)
-            status = tr("Showing the fallback, %1").arg(shownIn);
+        if (isChosen && !shown && !standIns.isEmpty())
+            status = tr("Showing the fallback, %1").arg(standIns.first());
         out << QVariantMap{{"abbrev", abbrev}, {"name", t.value("name")}, {"chosen", isChosen}, {"shown", shown},
                            {"status", status}};
     }
