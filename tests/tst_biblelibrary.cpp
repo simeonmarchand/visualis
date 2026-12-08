@@ -779,10 +779,12 @@ private slots:
         // and the row says what it was pasted for and what shows instead.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
-        QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text is for Acts 8:36-38, not Acts 8:36-39."),
+        QVERIFY2(editor.warnings().join('\n').contains("The pasted NLT text is for Acts 8:36–38, not Acts 8:36–39."),
                  qPrintable(editor.warnings().join('\n')));
         QVERIFY(!row("NLT").value("shown").toBool());
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted for Acts 8:36–38, not Acts 8:36–39; showing BSB"));
+        // The paste dialog opens empty: saved again unchanged, it would show as these verses.
+        QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
         // Back at the verses it was pasted for, it's right again.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));

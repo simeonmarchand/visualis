@@ -51,7 +51,7 @@ ServiceItem reading(const QString &reference, const QString &abbrev, const QStri
     ServiceItem item;
     item.kind = ServiceItem::Kind::Scripture;
     item.body = reference;
-    if (!itempassage::setPastedText(item.passage, abbrev, text).isEmpty())
+    if (!itempassage::setPastedText(item.passage, abbrev, text, reference).isEmpty())
         qFatal("over the caps");
     return item;
 }
@@ -95,8 +95,7 @@ private slots:
     {
         TinyBible bible;
         ServiceItem item = reading("John 3:16", "NLT", kJohn316);
-        item.body = "John 4:16";
-        itempassage::referenceChanged(item.passage, "John 3:16", item.body);
+        item.body = "John 4:16";   // however it changed: typed, re-imported, a week as a plain item
         PastedSource source(bible, item, "KJV");
         const PassageResult r = source.verses("NLT", ref("John 4:16"));
         QVERIFY(!r.ok());

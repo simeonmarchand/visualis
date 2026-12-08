@@ -287,6 +287,54 @@ private slots:
         QCOMPARE(*byPco(*store.load(QUuid::fromString(id)), "9003"), before);
     }
 
+    // #210: the import report and the re-import notes list the references that can't be read,
+    // but not one the operator has fixed since.
+    void unreadableReferencesAreReported()
+    {
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
+        FakePlanningCenter server;
+        serve(server);
+        QFile f(QStringLiteral(FIXTURES_DIR "/pco/items_page2.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray unreadable = f.readAll().replace("\"Acts 2:38\"", "\"Acts 2:38-36\"");
+        server.clear(kItems);
+        server.on(kItems, {"items_page1.json"});
+        server.onBody(kItems, unreadable);
+        PlanImporter importer;
+        importer.setSongLibrary(&songs);
+        importer.setClient(client(server.url()));
+        QSignalSpy imported(&importer, &PlanImporter::imported);
+        importer.importPlan("1001", "5001");
+        QVERIFY(idle(importer));
+        QVERIFY2(imported.size() == 1, qPrintable(importer.status()));
+        QVERIFY2(importer.status().contains("Couldn't read reference 'Acts 2:38-36'"), qPrintable(importer.status()));
+        const QString id = imported[0][0].toString();
+
+        // Still unreadable in Planning Center: said again.
+        server.clear(kItems);
+        server.on(kItems, {"items_page1.json"});
+        server.onBody(kItems, unreadable);
+        importer.reimport(id);
+        QVERIFY(idle(importer));
+        QVERIFY2(importer.reimportNotes().join('\n').contains("Couldn't read reference 'Acts 2:38-36'"),
+                 qPrintable(importer.reimportNotes().join('\n')));
+        importer.cancelReimport();
+
+        // Fixed by the operator: their reference stands, and there's nothing to say.
+        ServiceStore store(*songs.library());
+        Service mine = *store.load(QUuid::fromString(id));
+        const_cast<ServiceItem *>(byPco(mine, "9004"))->body = "Acts 2:36-38";
+        QVERIFY(store.save(mine).ok);
+        server.clear(kItems);
+        server.on(kItems, {"items_page1.json"});
+        server.onBody(kItems, unreadable);
+        importer.reimport(id);
+        QVERIFY(idle(importer));
+        QVERIFY2(!importer.reimportNotes().join('\n').contains("Couldn't read reference"),
+                 qPrintable(importer.reimportNotes().join('\n')));
+    }
+
     // Review of #103 (M5): nothing to show can still be something to save.
     void anApplyWithNothingToShowStillSaves()
     {

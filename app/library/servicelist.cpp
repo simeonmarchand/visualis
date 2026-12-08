@@ -548,7 +548,7 @@ bool ServiceList::setReadingPastedText(const QString &serviceId, const QString &
     return applyToReading(
         serviceId, itemId,
         [&](ServiceItem &item) {
-            const QString overCap = itempassage::setPastedText(item.passage, abbrev, text);
+            const QString overCap = itempassage::setPastedText(item.passage, abbrev, text, readingReference(item));
             return overCap.isEmpty() ? overCap : tr("%1 It wasn't saved.").arg(overCap);
         },
         tr("The pasted %1 text wasn't saved: the library is in use by another program. Try again.")

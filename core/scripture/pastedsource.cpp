@@ -33,10 +33,11 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
     const QString key = translation.toUpper();
     // Verse numbers alone can't tell John 3:16 from John 4:16, so text pasted for other verses
     // never shows (#210).
-    if (const QString staleFor = itempassage::pastedStaleFor(m_reading.passage, translation); !staleFor.isEmpty())
+    if (!itempassage::pastedFits(m_reading.passage, translation, readingReference(m_reading)))
         return {Passage{translation, ranges, {}},
                 QStringLiteral("The pasted %1 text is for %2, not %3. Paste it again for this reading.")
-                    .arg(key, staleFor, readingReference(m_reading))};
+                    .arg(key, shownReference(itempassage::pastedFor(m_reading.passage, translation)),
+                         shownReference(readingReference(m_reading)))};
     auto parsed = m_parsed.constFind(key);
     if (parsed == m_parsed.cend()) {
         if (!m_reference) {

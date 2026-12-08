@@ -119,8 +119,8 @@ public:
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
     // title that was the old reference's display form follows; one of the operator's stays.
-    // When it reads as other verses, pasted text is kept but stale and moved slide breaks are
-    // cleared, as re-import does (itempassage::referenceChanged): both were for the old verses.
+    // When it reads as other verses, moved slide breaks are cleared, as re-import does
+    // (itempassage::referenceChanged), and pasted text for the old verses stops showing.
     Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
     // Reports that a reference typed for a reading was lost because the reading went away
     // (another program, a re-import) before it was saved.

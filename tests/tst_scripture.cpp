@@ -741,7 +741,7 @@ private slots:
         QJsonObject p;
         itempassage::setTranslations(p, {"KJV", "WEB"});
         itempassage::setLayout(p, PassageLayout::SideBySide);
-        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved", "John 3:16").isEmpty());
         itempassage::setBreak(p, "JHN.3.17", SlideBreak::Before);
         itempassage::setBreak(p, "JHN.3.18", SlideBreak::NotBefore);
 
@@ -749,7 +749,7 @@ private slots:
         const QJsonObject expected{
             {"translations", QJsonArray{"KJV", "WEB"}},
             {"layout", "side_by_side"},
-            {"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}}},
+            {"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}, {"for", "John 3:16"}}}}},
             {"breaks", QJsonObject{{"JHN.3.17", "before"}, {"JHN.3.18", "not_before"}}},
         };
         QCOMPARE(p, expected);
@@ -764,7 +764,7 @@ private slots:
         // Clearing a value takes its key out, so a reading back at the defaults is {}.
         itempassage::setTranslations(p, {});
         itempassage::setLayout(p, PassageLayout::Single);
-        QVERIFY(itempassage::setPastedText(p, "NLT", {}).isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", {}, "John 3:16").isEmpty());
         itempassage::setBreak(p, "JHN.3.17", std::nullopt);
         itempassage::clearBreaks(p);
         QCOMPARE(p, QJsonObject());
@@ -781,47 +781,59 @@ private slots:
         QVERIFY(!sameVerses("John 3:16", ""));
     }
 
-    // #210: a reading's reference now names other verses, so its pasted text and moved breaks
-    // are for the old ones.
-    void aReferenceForOtherVersesMakesPastedTextStaleAndResetsBreaks()
+    // #210: pasted text is for the verses the reading named when it was pasted. Verse numbers
+    // alone can't tell John 3:16 from John 4:16, so it fits only while the reading names them.
+    void pastedTextFitsOnlyTheVersesItWasPastedFor()
+    {
+        QJsonObject p;
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved", " John 3:16 ").isEmpty());
+        QCOMPARE(itempassage::pastedFor(p, "nlt"), QStringLiteral("John 3:16"));
+        QCOMPARE(p.value("pasted").toObject().value("NLT").toObject().value("for").toString(), QStringLiteral("John 3:16"));
+        QVERIFY(itempassage::pastedFits(p, "NLT", "John 3:16"));
+        QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3.16"));     // the same verses
+        QVERIFY(!itempassage::pastedFits(p, "NLT", "John 4:16"));
+        QVERIFY(!itempassage::pastedFits(p, "NLT", "Romans 3:16"));
+        QVERIFY(!itempassage::pastedFits(p, "NLT", ""));
+        QVERIFY(!itempassage::pastedFits(p, "ESV", "John 3:16"));  // nothing pasted
+
+        // Pasted again for another reference: it's for that one now.
+        QVERIFY(itempassage::setPastedText(p, "NLT", "17 For God sent not", "John 3:17").isEmpty());
+        QVERIFY(itempassage::pastedFits(p, "NLT", "John 3:17"));
+        QVERIFY(!itempassage::pastedFits(p, "NLT", "John 3:16"));
+
+        // Stored before #210 recorded it: taken as for the reading's reference.
+        const QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        QCOMPARE(itempassage::pastedFor(older, "NLT"), QString());
+        QVERIFY(itempassage::pastedFits(older, "NLT", "John 4:16"));
+    }
+
+    // #210: a reading's reference now names other verses, so its moved breaks name the old
+    // ones; its pasted text is never touched.
+    void aReferenceForOtherVersesResetsBreaksAndSaysWhatTextNoLongerFits()
     {
         QJsonObject p;
         itempassage::setTranslations(p, {"KJV", "NLT"});
-        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved").isEmpty());
-        QVERIFY(itempassage::setPastedText(p, "ESV", "16 For God so loved").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved", "John 3:16").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "ESV", "16 For God so loved", "John 3:16").isEmpty());
         itempassage::setBreak(p, "JHN.3.16", SlideBreak::Before);
-        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
 
         // The same verses written another way change nothing.
         QJsonObject same = p;
         const itempassage::ReferenceChange none = itempassage::referenceChanged(same, "John 3:16", "Jn 3.16");
         QCOMPARE(same, p);
-        QVERIFY(none.stalePasted.isEmpty());
+        QVERIFY(none.pastedForOtherVerses.isEmpty());
         QVERIFY(!none.breaksReset);
 
+        QJsonObject was = p;
         const itempassage::ReferenceChange c = itempassage::referenceChanged(p, "John 3:16", "John 4:16");
-        QCOMPARE(c.stalePasted, (QStringList{"ESV", "NLT"}));
+        QCOMPARE(c.pastedForOtherVerses, (QStringList{"ESV", "NLT"}));
         QVERIFY(c.breaksReset);
-        QCOMPARE(itempassage::pastedStaleFor(p, "nlt"), QStringLiteral("John 3:16"));
-        QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
-        QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God so loved"));   // kept
-        QCOMPARE(p.value("pasted").toObject().value("NLT").toObject().value("staleFor").toString(), QStringLiteral("John 3:16"));
         QVERIFY(itempassage::breaks(p).isEmpty());
-        QCOMPARE(itempassage::translations(p), (QStringList{"KJV", "NLT"}));
+        itempassage::clearBreaks(was);
+        QCOMPARE(p, was);   // pasted text, translations: as they were
 
-        // Changed again before it was pasted again: still the text for the first reference.
-        QVERIFY(itempassage::referenceChanged(p, "John 4:16", "John 5:16").stalePasted.isEmpty());
-        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QStringLiteral("John 3:16"));
-
-        // Back to the verses it was pasted for: it's right again.
-        itempassage::referenceChanged(p, "John 5:16", "Jn 3:16");
-        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
-
-        // Pasting again is for the reading's reference as it is now.
-        itempassage::referenceChanged(p, "John 3:16", "John 3:17");
-        QVERIFY(itempassage::setPastedText(p, "NLT", "17 For God sent not").isEmpty());
-        QCOMPARE(itempassage::pastedStaleFor(p, "NLT"), QString());
-        QCOMPARE(itempassage::pastedStaleFor(p, "ESV"), QStringLiteral("John 3:16"));
+        // Back at the verses it was pasted for: it fits, so nothing to say of it.
+        QVERIFY(itempassage::referenceChanged(p, "John 4:16", "Jn 3:16").pastedForOtherVerses.isEmpty());
 
         QJsonObject empty;
         itempassage::referenceChanged(empty, "John 3:16", "John 4:16");
@@ -986,13 +998,13 @@ private slots:
     void aPassageIsCapped()
     {
         QJsonObject p;
-        QVERIFY(itempassage::setPastedText(p, "NLT", QString(itempassage::kMaxPastedLength, u'a')).isEmpty());
-        QVERIFY(!itempassage::setPastedText(p, "ESV", QString(itempassage::kMaxPastedLength + 1, u'a')).isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", QString(itempassage::kMaxPastedLength, u'a'), "John 3:16").isEmpty());
+        QVERIFY(!itempassage::setPastedText(p, "ESV", QString(itempassage::kMaxPastedLength + 1, u'a'), "John 3:16").isEmpty());
         QCOMPARE(itempassage::pastedTranslations(p), QStringList{"NLT"});
         for (int i = 1; i < itempassage::kMaxPastedTranslations; ++i)
-            QVERIFY(itempassage::setPastedText(p, QStringLiteral("T%1").arg(i), "x").isEmpty());
-        QVERIFY(!itempassage::setPastedText(p, "ONEMORE", "x").isEmpty());
-        QVERIFY(itempassage::setPastedText(p, "NLT", "replaced").isEmpty());   // replacing one is fine
+            QVERIFY(itempassage::setPastedText(p, QStringLiteral("T%1").arg(i), "x", "John 3:16").isEmpty());
+        QVERIFY(!itempassage::setPastedText(p, "ONEMORE", "x", "John 3:16").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", "replaced", "John 3:16").isEmpty());   // replacing one is fine
 
         QJsonObject b;
         for (int i = 0; i < itempassage::kMaxBreaks; ++i)
@@ -1043,10 +1055,10 @@ private slots:
     void pastedTextIgnoresCase()
     {
         QJsonObject p;
-        QVERIFY(itempassage::setPastedText(p, "nlt", "16 For God").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "nlt", "16 For God", "John 3:16").isEmpty());
         QCOMPARE(itempassage::pastedText(p, "NLT"), QStringLiteral("16 For God"));
         QCOMPARE(itempassage::pastedTranslations(p), QStringList{"NLT"});
-        QVERIFY(itempassage::setPastedText(p, "Nlt", {}).isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "Nlt", {}, "John 3:16").isEmpty());
         QCOMPARE(p, QJsonObject());
     }
 

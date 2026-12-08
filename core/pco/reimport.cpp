@@ -53,7 +53,8 @@ QString showPosition(const QString &p) { return p.isEmpty() ? QStringLiteral("du
 QString arrow(const QString &from, const QString &to) { return QStringLiteral("%1 → %2").arg(from, to); }
 
 // What taking a reading's new reference did to its passage (itempassage::referenceChanged),
-// for the diff: "; pasted NLT text kept but marked stale; slide breaks reset", or nothing.
+// for the diff: "; pasted NLT text is for other verses, kept but not shown; slide breaks
+// reset", or nothing.
 QString takeReference(ServiceItem &to, const ServiceItem &from)
 {
     const QString before = to.body;
@@ -62,8 +63,9 @@ QString takeReference(ServiceItem &to, const ServiceItem &from)
         return {};
     const itempassage::ReferenceChange change = itempassage::referenceChanged(to.passage, before, to.body);
     QString said;
-    if (!change.stalePasted.isEmpty())
-        said += QStringLiteral("; pasted %1 text kept but marked stale").arg(change.stalePasted.join(QStringLiteral(", ")));
+    if (!change.pastedForOtherVerses.isEmpty())
+        said += QStringLiteral("; pasted %1 text is for other verses, kept but not shown")
+                    .arg(change.pastedForOtherVerses.join(QStringLiteral(", ")));
     if (change.breaksReset)
         said += QStringLiteral("; slide breaks reset");
     return said;

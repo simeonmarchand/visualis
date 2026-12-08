@@ -15,7 +15,7 @@
 //
 //   {"translations": ["KJV", "WEB"],
 //    "layout": "single" | "side_by_side" | "alternating",
-//    "pasted": {"NLT": {"text": "16 For God so loved the world…"}},
+//    "pasted": {"NLT": {"text": "16 For God so loved the world…", "for": "John 3:16"}},
 //    "breaks": {"JHN.3.17": "before", "JHN.3.18": "not_before"}}
 //
 // Every key is optional, and a reading at the defaults is {}. Keys Visualis doesn't know are
@@ -25,8 +25,9 @@
 //    first; the others show two (#209).
 //  - "layout": how more than one translation shows (#209). Missing or unknown: single.
 //  - "pasted": text the operator pasted for a translation, by its abbreviation (#207), as
-//    pasted; the parser reads it each time the reading expands. "staleFor", when there, is
-//    the reference the text was pasted for before a re-import changed it (#210).
+//    pasted; the parser reads it each time the reading expands. "for" is the reading's
+//    reference when it was pasted: the text shows only while the reading names those verses,
+//    since verse numbers alone can't tell John 3:16 from John 4:16 (#210).
 //  - "breaks": slide breaks the operator moved in Reflow mode, by verseId (passage.h), as
 //    SplitOptions::breaks has them. Verse ids are the same in every translation.
 // This is the only code that reads or writes it.
@@ -62,12 +63,17 @@ constexpr int kMaxBreaks = 1'000;
 // and "NLT" are one.
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
-// Empty text takes the translation's pasted text out. Over the caps it changes nothing and
-// says why. Pasted text is for the reference as it is now, so it's no longer stale.
-[[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text);
-// The reference the translation's pasted text was pasted for, when the reading's reference
-// has since changed to other verses (referenceChanged); else empty.
-QString pastedStaleFor(const QJsonObject &passage, const QString &abbrev);
+// Text pasted while the reading's reference is `reference`. Empty text takes the
+// translation's pasted text out. Over the caps it changes nothing and says why.
+[[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text,
+                                    const QString &reference);
+// The reading's reference when the translation's text was pasted; empty for none, or for text
+// stored before #210 recorded it.
+QString pastedFor(const QJsonObject &passage, const QString &abbrev);
+// Whether the translation's pasted text is for the reading's verses: `reference` names the
+// same verses as pastedFor (sameVerses). Text from before #210 is taken as fitting. Text
+// that doesn't fit is kept, but never shown: paste it again for this reference.
+bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // No break: the splitter decides there again. False, changing nothing, for a new break past
@@ -77,14 +83,13 @@ void clearBreaks(QJsonObject &passage);
 
 // What a new reference did to a reading's passage.
 struct ReferenceChange {
-    QStringList stalePasted;   // the translations whose pasted text it marked stale, sorted
+    QStringList pastedForOtherVerses;   // translations whose pasted text doesn't fit it, sorted
     bool breaksReset = false;
 };
 // The reading's reference went from `before` to `after`, typed by the operator or taken from
-// Planning Center (#210). If it names other verses (sameVerses), pasted text is for the old
-// ones: it's kept but marked stale, so it doesn't show until it's pasted again, and moved
-// slide breaks are cleared. Text already stale keeps the reference it was pasted for, and is
-// right again once the reading is back at those verses. Translations and layout stay.
+// Planning Center (#210). If it names other verses (sameVerses), moved slide breaks name the
+// old ones, so they're cleared. Pasted text is never changed: whether it shows follows from
+// what it was pasted for (pastedFits). Translations and layout stay.
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 
 // For a passage read from a file or the journal: drops what's over the caps, with a line for

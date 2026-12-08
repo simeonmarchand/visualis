@@ -178,7 +178,7 @@ Run generate(quint32 seed)
                 break;
             case 1:
             case 2:
-                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", "pasted " + next());
+                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", "pasted " + next(), it.body);
                 run.log << "paste " + it.title;
                 break;
             case 3:
@@ -186,10 +186,10 @@ Run generate(quint32 seed)
                 run.log << "break " + it.title;
                 break;
             default:
-                // Pasted for a reference an earlier re-import changed.
-                (void)itempassage::setPastedText(it.passage, "NLT", "pasted " + next());
-                itempassage::referenceChanged(it.passage, "John 2:" + next(), it.body);
-                run.log << "stale paste " + it.title;
+                // Pasted while the reading named other verses, which it may name again.
+                (void)itempassage::setPastedText(it.passage, "NLT", "pasted " + next(),
+                                                 "Jn 3:" + QString::number(rng.bounded(1, 30)));
+                run.log << "earlier paste " + it.title;
                 break;
             }
             break;
@@ -234,7 +234,11 @@ Run generate(quint32 seed)
             break;
         case 3:
             run.log << "pco retitle " + p.title;
-            p.title = rng.bounded(2) ? "PCO " + next() : "Scripture Reading: Acts 2:" + next();
+            switch (rng.bounded(3)) {
+            case 0: p.title = "PCO " + next(); break;
+            case 1: p.title = "Scripture Reading: Acts 2:" + next(); break;
+            default: p.title.replace("John 3:", "John 3.");   // the same verses written another way
+            }
             break;
         case 4:
             if (p.type == PcoItemType::Song) {
@@ -434,39 +438,32 @@ QString check(Run run, ServiceStore &store)
             CHECK(has(mine.id, CK::KeptEdit, f.name) == (pcoChanged && edited && f.get(mine) != f.get(now)),
                   "KeptEdit line for " + f.name + " of " + mine.title);
         }
-        // The reading as the operator set it up, unless Planning Center's new reference was
-        // taken and reads as other verses: then its pasted text is kept but stale, and its
-        // slide breaks are reset.
-        const bool newReference = m.kind == Kind::Scripture && m.body != mine.body && !sameVerses(mine.body, m.body);
+        // The reading as the operator set it up. Pasted text is never changed, and it shows only
+        // where the reading names the verses it was pasted for. A new reference for other
+        // verses resets the slide breaks, which name the old ones.
+        const bool newVerses = m.kind == Kind::Scripture && m.body != mine.body && !sameVerses(mine.body, m.body);
         CHECK(itempassage::translations(m.passage) == itempassage::translations(mine.passage), "translations of " + mine.title);
         CHECK(itempassage::layout(m.passage) == itempassage::layout(mine.passage), "layout of " + mine.title);
-        const QStringList pasted = itempassage::pastedTranslations(mine.passage);
-        CHECK(itempassage::pastedTranslations(m.passage) == pasted, "pasted translations of " + mine.title);
-        for (const QString &t : pasted) {
-            CHECK(itempassage::pastedText(m.passage, t) == itempassage::pastedText(mine.passage, t), "pasted " + t + " of " + mine.title);
-            const QString wasStale = itempassage::pastedStaleFor(mine.passage, t);
-            // Stale for the verses it was pasted for, until the reading is back at them.
-            const QString staleNow = !newReference ? wasStale
-                                     : wasStale.isEmpty() ? mine.body
-                                     : sameVerses(wasStale, m.body) ? QString() : wasStale;
-            CHECK(itempassage::pastedStaleFor(m.passage, t) == staleNow,
-                  "stale " + t + " of " + mine.title);
+        CHECK(m.passage.value("pasted") == mine.passage.value("pasted"), "pasted text of " + mine.title);
+        bool otherVerses = false;
+        for (const QString &t : itempassage::pastedTranslations(m.passage)) {
+            const QString pastedFor = itempassage::pastedFor(mine.passage, t);
+            const bool fits = pastedFor.isEmpty() || sameVerses(pastedFor, m.body);
+            CHECK(itempassage::pastedFits(m.passage, t, m.body) == fits, "whether pasted " + t + " of " + mine.title + " shows");
+            otherVerses = otherVerses || !fits;
         }
         const bool hadBreaks = !itempassage::breaks(mine.passage).isEmpty();
-        CHECK(itempassage::breaks(m.passage) == (newReference ? QHash<QString, SlideBreak>() : itempassage::breaks(mine.passage)),
+        CHECK(itempassage::breaks(m.passage) == (newVerses ? QHash<QString, SlideBreak>() : itempassage::breaks(mine.passage)),
               "breaks of " + mine.title);
-        if (!newReference)
+        if (!newVerses)
             CHECK(m.passage == mine.passage, "passage of " + mine.title);
         QString referenceLine;
         for (const ReimportChange &c : changesOf(mine.id)) {
             if (c.kind == CK::Changed && c.field == "reference")
                 referenceLine = c.detail;
         }
-        const bool madeStale = newReference && std::any_of(pasted.cbegin(), pasted.cend(), [&](const QString &t) {
-            return itempassage::pastedStaleFor(mine.passage, t).isEmpty();
-        });
-        CHECK(referenceLine.contains("marked stale") == madeStale, "stale line for " + mine.title);
-        CHECK(referenceLine.contains("slide breaks reset") == (newReference && hadBreaks), "breaks line for " + mine.title);
+        CHECK(referenceLine.contains("for other verses") == (newVerses && otherVerses), "pasted line for " + mine.title);
+        CHECK(referenceLine.contains("slide breaks reset") == (newVerses && hadBreaks), "breaks line for " + mine.title);
         // What it shows is the operator's choice, unless they linked a library song and
         // Planning Center put a different song here.
         const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);

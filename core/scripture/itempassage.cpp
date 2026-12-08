@@ -16,7 +16,7 @@ const QString kTranslations = QStringLiteral("translations");
 const QString kLayout = QStringLiteral("layout");
 const QString kPasted = QStringLiteral("pasted");
 const QString kText = QStringLiteral("text");
-const QString kStaleFor = QStringLiteral("staleFor");
+const QString kFor = QStringLiteral("for");
 const QString kBreaks = QStringLiteral("breaks");
 
 constexpr std::array<std::pair<PassageLayout, const char *>, 3> kLayouts{{
@@ -136,7 +136,7 @@ QString pastedText(const QJsonObject &passage, const QString &abbrev)
     return key.isEmpty() ? QString() : pasted.value(key).toObject().value(kText).toString();
 }
 
-QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text)
+QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text, const QString &reference)
 {
     QJsonObject pasted = passage.value(kPasted).toObject();
     const QString old = pastedKey(pasted, abbrev);
@@ -152,18 +152,26 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
         pasted.remove(old);
     if (!text.isEmpty()) {
         entry.insert(kText, text);
-        entry.remove(kStaleFor);
+        entry.insert(kFor, reference.trimmed());
         pasted.insert(abbrev.toUpper(), entry);
     }
     setOrRemove(passage, kPasted, pasted);
     return {};
 }
 
-QString pastedStaleFor(const QJsonObject &passage, const QString &abbrev)
+QString pastedFor(const QJsonObject &passage, const QString &abbrev)
 {
     const QJsonObject pasted = passage.value(kPasted).toObject();
     const QString key = pastedKey(pasted, abbrev);
-    return key.isEmpty() ? QString() : pasted.value(key).toObject().value(kStaleFor).toString();
+    return key.isEmpty() ? QString() : pasted.value(key).toObject().value(kFor).toString();
+}
+
+bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference)
+{
+    if (pastedText(passage, abbrev).isEmpty())
+        return false;
+    const QString pastedWith = pastedFor(passage, abbrev);
+    return pastedWith.isEmpty() || sameVerses(pastedWith, reference);
 }
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage)
@@ -204,24 +212,9 @@ ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, co
     ReferenceChange change;
     if (sameVerses(before, after))
         return change;
-    if (passage.value(kPasted).isObject()) {
-        QJsonObject pasted = passage.value(kPasted).toObject();
-        for (auto it = pasted.begin(); it != pasted.end(); ++it) {
-            if (!it.value().isObject())
-                continue;
-            QJsonObject entry = it.value().toObject();
-            if (entry.value(kText).toString().isEmpty())
-                continue;
-            const QString staleFor = entry.value(kStaleFor).toString();
-            if (staleFor.isEmpty()) {
-                entry.insert(kStaleFor, before);
-                change.stalePasted << it.key();
-            } else if (sameVerses(staleFor, after)) {
-                entry.remove(kStaleFor);   // back at the verses it was pasted for
-            }
-            it.value() = entry;
-        }
-        setOrRemove(passage, kPasted, pasted);
+    for (const QString &abbrev : pastedTranslations(passage)) {
+        if (!pastedFits(passage, abbrev, after))
+            change.pastedForOtherVerses << abbrev;
     }
     change.breaksReset = !breaks(passage).isEmpty();
     clearBreaks(passage);

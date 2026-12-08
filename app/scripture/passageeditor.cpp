@@ -2,6 +2,7 @@
 
 #include "library/songlibrary.h"
 #include "scripture/biblelibrary.h"
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
@@ -15,13 +16,6 @@ using namespace visualis;
 namespace {
 
 QString idText(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
-
-// "Romans 8:28–39" for "rom 8:28-39"; as written when it can't be read.
-QString shownReference(const QString &reference)
-{
-    const ReadReference read = readReference(reference);
-    return read.ok() ? read.display : read.written;
-}
 
 } // namespace
 
@@ -205,10 +199,11 @@ QVariantList PassageEditor::translations() const
             status = tr("Needs fetching");
         if (!shown && !showingFor.isEmpty())
             status = tr("Showing the fallback, %1").arg(showingFor);
-        // Why the fallback shows: the reference changed to other verses since the paste (#210).
-        const QString staleFor = pasted ? itempassage::pastedStaleFor(passage, abbrev) : QString();
-        if (!staleFor.isEmpty()) {
-            status = tr("Pasted for %1, not %2").arg(shownReference(staleFor), shownReference(m_reading->item.body));
+        // Why the fallback shows: the reference names other verses than the paste (#210).
+        if (pasted && !itempassage::pastedFits(passage, abbrev, readingReference(m_reading->item))) {
+            status = tr("Pasted for %1, not %2")
+                         .arg(shownReference(itempassage::pastedFor(passage, abbrev)),
+                              shownReference(readingReference(m_reading->item)));
             if (!shown && !showingFor.isEmpty())
                 status += tr("; showing %1").arg(showingFor);
         }
@@ -289,7 +284,10 @@ bool PassageEditor::setPastedText(const QString &abbrev, const QString &text)
 
 QString PassageEditor::pastedText(const QString &abbrev) const
 {
-    return m_reading ? itempassage::pastedText(m_reading->item.passage, abbrev) : QString();
+    // Text for other verses isn't offered to edit: saved again, it would show as these (#210).
+    if (!m_reading || !itempassage::pastedFits(m_reading->item.passage, abbrev, readingReference(m_reading->item)))
+        return {};
+    return itempassage::pastedText(m_reading->item.passage, abbrev);
 }
 
 QString PassageEditor::activeSlideKey() const

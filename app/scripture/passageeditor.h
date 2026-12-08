@@ -67,8 +67,11 @@ public:
     Q_INVOKABLE bool setLayout(const QString &layout);
     Q_INVOKABLE bool setSlideStart(const QString &verseId, bool startsSlide);
     Q_INVOKABLE bool resetBreaks();
-    // The text pasted for `abbrev` (#207), as pasted; empty takes it out.
+    // The text pasted for `abbrev` (#207), as pasted, for the reading's reference as it is
+    // now; empty takes it out.
     Q_INVOKABLE bool setPastedText(const QString &abbrev, const QString &text);
+    // What the paste dialog opens with: empty when the text was pasted for other verses, so
+    // saving it unchanged can't make it show as these (#210).
     Q_INVOKABLE QString pastedText(const QString &abbrev) const;
 
     // SlideSession: what's shown.
