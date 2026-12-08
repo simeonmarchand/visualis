@@ -5,7 +5,9 @@
 # The license checks for each translation are on #202 and in THIRD_PARTY_NOTICES.
 #
 # eBible.org regenerates its files now and then. When a check fails, compare the new text with
-# the old before updating its pin: the pin is what decides which text ships.
+# the old before updating its pin: the pin is what decides which text ships. One way (#240): diff
+# the two XMLs with Strong's numbers stripped (sed -E 's/ s="[^"]*"//g'), and compare the verse
+# table of bible-build's output for the old and the new set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=${VISUALIS_BIBLE_DOWNLOADS:-data/bibles}
@@ -13,9 +15,9 @@ dest=${VISUALIS_BIBLE_DOWNLOADS:-data/bibles}
 # eBible.org id, then the SHA-256 of <id>_usfx.xml inside its zip.
 pins=(
     "eng-kjv2006 e2c45a1f6afbdc3463fd7aa51fcb138e79a4e60f9132884d3b9b9fb22012f4d8"
-    "engbsb f78ac41e8f20ec80ca78d8c56648faceb9572d6412ae49cef94b8d407983d117"
-    "eng-web 998b72a14fb958505f65354a204ad05fb4fc698ecd36995af8fa5291f17c50f8"
-    "englsv 7eca02fecd79a7200e46cfa9b7bcc9de7a4f901ce8ef355b8f9f34ab69a2e140"
+    "engbsb b8cdaf3e3a523e9aaa35ff7d70849f8e2116829cdc545dd10b57e1b968c52e5e"
+    "eng-web 2901bddff8990b4f4d12b37cbbb5d79a5988f7fae390ed3bbc20b4c9ca2f4af7"
+    "englsv 02553dda100c888f6a2466e6ba18b2b2d774cd9005cd8a35682bc70e6ebb527f"
 )
 
 sha256() {
