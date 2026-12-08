@@ -25,10 +25,13 @@ sha256() {
 }
 
 # CMake builds bibles.sqlite only when the stamp exists, and again when it changes. It's
-# rewritten only when a file was downloaded, so a run that changes nothing rebuilds nothing.
+# rewritten only when a file was downloaded or the pins changed, so a run that changes nothing
+# rebuilds nothing. It's never deleted, and it's written only once every file matches its pin: a
+# build directory configured with Bibles depends on it, so a failed run must leave that build
+# its last good bibles.sqlite rather than a missing file (#247).
 stamp="$dest/fetched.stamp"
 mkdir -p "$dest"
-[[ -f $stamp && $(cat "$stamp") == "$(printf '%s\n' "${pins[@]}")" ]] || rm -f "$stamp"
+downloaded=
 for pin in "${pins[@]}"; do
     read -r id want <<< "$pin"
     xml="$dest/$id/${id}_usfx.xml"
@@ -49,7 +52,11 @@ for pin in "${pins[@]}"; do
         exit 1
     fi
     mv "$xml.download" "$xml"
-    rm -f "$zip" "$stamp"
+    rm -f "$zip"
+    downloaded=1
     echo "$id: downloaded and checked"
 done
-[[ -f $stamp ]] || printf '%s\n' "${pins[@]}" > "$stamp"
+if [[ -n $downloaded || ! -f $stamp || $(cat "$stamp") != "$(printf '%s\n' "${pins[@]}")" ]]; then
+    printf '%s\n' "${pins[@]}" > "$stamp.tmp"
+    mv "$stamp.tmp" "$stamp"
+fi
