@@ -241,7 +241,7 @@ Popup {
                 onClicked: panel.openResult(row.modelData)
 
                 // The whole verse: the snippet shows one line of it.
-                ToolTip.visible: hovered && row.modelData.group === "verses"
+                ToolTip.visible: hovered && !addButton.hovered && row.modelData.group === "verses"
                 ToolTip.text: row.modelData.group === "verses" ? row.modelData.data.snippet : ""
                 ToolTip.delay: 600
 
@@ -285,6 +285,7 @@ Popup {
                     }
 
                     VIconButton {
+                        id: addButton
                         objectName: "searchAdd"
                         enabled: ServiceList.openId !== ""
                         iconName: "plus"

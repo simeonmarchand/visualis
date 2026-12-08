@@ -43,6 +43,9 @@ UsfxImport syntheticBible(const QString &johnText)
     // More verses with "evening" than one group shows.
     for (int v = 1; v <= GlobalSearch::kGroupLimit + 10; ++v)
         b.verses << UsfxVerse{QStringLiteral("GEN"), 2, v, v, false, QStringLiteral("And it was evening."), {}};
+    // After them in Bible order: "evening" finds these too, "evening " (a finished word) doesn't.
+    for (int v = 1; v <= 5; ++v)
+        b.verses << UsfxVerse{QStringLiteral("GEN"), 3, v, v, false, QStringLiteral("Many evenings."), {}};
     return b;
 }
 
@@ -506,8 +509,52 @@ private slots:
     {
         QVERIFY(useBibles());
         m_search->setQuery(QStringLiteral("evening"));
-        QTRY_COMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 10);
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 15);
         QCOMPARE(m_search->verses().size(), GlobalSearch::kGroupLimit);
+    }
+
+    // A song saved while a query waits in the field runs the search again, but not the verse
+    // find, which holds the GUI thread and can't have changed. Here the find would fail: the
+    // index is gone.
+    void aSongChangeDoesNotFindVersesAgain()
+    {
+        BibleLibrary *bibles = useBibles();
+        QVERIFY(bibles);
+        m_search->setQuery(QStringLiteral("so loved"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), 1);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("old"));
+            db.setDatabaseName(bibles->biblesPath());
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("DROP TABLE verse_text")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("old"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("couldn't search")));
+
+        addSong("So Loved", {{"A line"}});
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"So Loved"}));
+        QCOMPARE(m_search->totals().value("verses").toInt(), 1);
+    }
+
+    // A finished last word ("evening ") finds fewer verses than the same word being typed. The
+    // first fifty are the same, so only the new total tells the panel, and it does so while
+    // the song cache is still being rebuilt.
+    void aFinishedWordChangesTheVerseTotal()
+    {
+        QVERIFY(useBibles());
+        m_search->setQuery(QStringLiteral("evening"));
+        QTRY_COMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 15);
+        QTRY_VERIFY(m_search->totals().contains("songs"));   // the song cache is built
+        const QVariantList first = m_search->verses();
+
+        addSong("Holy Forever", {{"Holy forever"}});   // the cache is out of date again
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_search->setQuery(QStringLiteral("evening "));
+        m_search->searchNow();
+        QCOMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 10);
+        QCOMPARE(m_search->verses(), first);
+        QTRY_VERIFY(changed.count() > 0);
     }
 
     // Only the default translation is searched, and a new default is searched at once.
@@ -518,6 +565,7 @@ private slots:
         m_search->setQuery(QStringLiteral("so loved"));
         QTRY_COMPARE(m_search->verses().size(), 1);
         QCOMPARE(m_search->totals().value("verses").toInt(), 1);   // not WEB's John 3:16 as well
+        QTRY_VERIFY(m_search->totals().contains("songs"));   // the song cache's run is done
         // The same count and reference: only the change in the verse itself tells the panel.
         QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
         QVERIFY(bibles->setDefaultTranslation(QStringLiteral("WEB")));

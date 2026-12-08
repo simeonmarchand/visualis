@@ -487,7 +487,9 @@ private slots:
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
         const QStringList queries{QStringLiteral("the"), QStringLiteral("for god so loved"),
                                   QStringLiteral("for god so lov"), QStringLiteral("l"),
-                                  QStringLiteral("mephibosheth"), QStringLiteral("and the lord said unto moses")};
+                                  QStringLiteral("mephibosheth"), QStringLiteral("and the lord said unto moses"),
+                                  // Two common words, the slowest a typed query gets (#239).
+                                  QStringLiteral("and the"), QStringLiteral("and the "), QStringLiteral("of the")};
         for (const QString &query : queries) {
             QList<qint64> times;
             VerseMatches m;

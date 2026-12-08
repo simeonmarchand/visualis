@@ -28,6 +28,7 @@ These are the live checks that need the church's presentation Mac, projector, st
 - [ ] **Keyboard and clicker.** Step through the song with the arrow keys, then with the clicker. Film the key and the projector together in slow motion, and count frames from the press to the change. Under 50 ms passes, which is 12 frames at 240 fps. The dev Mac measured 6–16 ms (#24).
 - [ ] **Crash recovery.** Mid-song, run `kill -9 $(pgrep -x Visualis)` in Terminal, then start it again with the command from Install step 4. Within 10 s it must be back on the same slide, with each output on the right display. Time it with the phone.
 - [ ] **Stage cable.** Mid-song, unplug the stage screen's cable, wait 10 s, and plug it back in. The projector must not blank or freeze in the meantime. Note how long the stage screen takes to come back (#19).
+- [ ] **Verse search (#239).** With a song live, type "the", then "and the", into the toolbar search, pausing after each. The Verses group fills in, and the projector doesn't stall while it does. Note whether typing feels slow. The dev Mac's debug build takes about 55 ms per search (docs/benchmarks/2026-12-08-bible-full-text.md).
 - [ ] Write down anything else that looks wrong: fonts, line breaks, the 2-line slide default, the stage layout.
 
 ## B. Planning Center with a real plan (#57, about 45 minutes)

@@ -28,6 +28,19 @@ The index adds 29.9 MB, and about half of that is a second copy of the verse tex
 | `for god so loved` | 1 | 1.0 ms | 1.0 ms |
 | `mephibosheth` | 13 | 0.2 ms | 0.2 ms |
 
+### Two common words (#239)
+
+Measured later the same day, on the same machine and debug build. `bibles.sqlite` this time held the KJV download under all four names, because the BSB, WEB and LSV downloads didn't match their pins (#240). Only KJV is searched, so that doesn't change the numbers. `the` took 53.2 ms in this run, against 47.6 ms above, so the two runs differ by about 10 % on their own.
+
+| Query | Matches in KJV | Median | Best |
+|---|---|---|---|
+| `the` | 27,435 | 53.2 ms | 53.1 ms |
+| `and the` | 21,461 | 53.7 ms | 53.5 ms |
+| `of the` | 17,405 | 52.3 ms | 52.2 ms |
+| `and the ` (the last word finished) | 19,011 | 9.6 ms | 9.6 ms |
+
+Two common words take about as long as one. What makes them slow is the last word matching as a prefix (`the*` takes in `them`, `there` and the rest): once a space finishes the word, the same query takes 9.6 ms. Global search runs the find on the GUI thread after its 120 ms pause, so the operator window can wait up to about 55 ms on a common query. Queries of under three letters aren't searched for verses at all.
+
 Each query makes three passes over its matches in the index. One pass counts them, one finds the phrase matches, and one finds the verses that contain every word. The time grows with how common the query's words are, so a query with a rare word is fast at any length. Global search waits 120 ms after typing stops, and even the worst case fits inside that pause. The search still runs on the GUI thread. If typing lags, #239 can skip queries too short to mean anything or move the find off the GUI thread.
 
 ## What this decided
