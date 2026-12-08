@@ -37,7 +37,7 @@ for pin in "${pins[@]}"; do
     read -r id want <<< "$pin"
     xml="$dest/$id/${id}_usfx.xml"
     if [[ -f $xml && $(sha256 "$xml") == "$want" ]]; then
-        rm -f "$xml.download" "$dest/${id}_usfx.zip"  # left by a failed run for an older pin
+        rm -f "$xml.download" "$dest/${id}_usfx.zip"  # left by a failed run with other pins
         echo "$id: already here"
         continue
     fi
@@ -64,6 +64,7 @@ if [[ -n $checked || $(cat "$stamp" 2>/dev/null) != "$pins_text" ]]; then
     printf '%s\n' "$pins_text" > "$stamp.tmp"
     new_stamp=1
 fi
+trap - EXIT  # from here on files are being replaced, so "nothing replaced" would be wrong
 for id in $checked; do
     mv "$dest/$id/${id}_usfx.xml.download" "$dest/$id/${id}_usfx.xml"
 done
