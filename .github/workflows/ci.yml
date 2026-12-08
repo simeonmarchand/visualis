@@ -17,13 +17,16 @@ permissions:
 jobs:
   # Runs on Simeon's Mac as a self-hosted runner: hosted macos-latest jobs sat 9-10 hours in
   # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
-  # the runner is busy with another pull request's job (it runs one job at a time).
+  # the runner is busy with another pull request's job (it runs one job at a time). A job
+  # that waits over 24 hours fails with no code cause: re-run it once the Mac is back.
   # Every pushed branch, including agent-written code nobody has reviewed yet, runs here
   # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \
   #     --token "$(gh api -X POST repos/simeonmarchand/visualis/actions/runners/registration-token --jq .token)"
   #   ./svc.sh install && ./svc.sh start      # restart: ./svc.sh stop && ./svc.sh start
+  # config.sh saves the shell's PATH in .path, and jobs find python3, cmake and ffmpeg through it.
+  # After a toolchain change, run ./env.sh and restart the runner.
   # Checkout's default clean (git clean -ffdx) wipes build/ci, so every build starts clean.
   # Qt itself is installed beside the checkout (_work/visualis/Qt) and stays between runs.
   macos:
@@ -34,7 +37,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # A busy CPU doesn't stop idle sleep, and a Mac that sleeps mid-job fails the check.
-      # caffeinate ends with the job's timeout or when the runner cleans up its processes.
+      # -t matches timeout-minutes above; the runner's process cleanup stops it sooner.
       # It can't keep a closed laptop on battery awake.
       - name: Keep the Mac awake
         run: nohup caffeinate -i -t 1800 >/dev/null 2>&1 &
