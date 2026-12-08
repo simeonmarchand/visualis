@@ -97,7 +97,7 @@ private slots:
 
     void startsOnTheBuiltInWhichCanOnlyBeDuplicated()
     {
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
         QVERIFY(m_editor->builtIn());
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
@@ -118,7 +118,8 @@ private slots:
         const QString advent = m_editor->create("advent");
         QCOMPARE(m_editor->templateId(), advent);
         QVERIFY(!m_editor->builtIn());
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "advent", "Zion"}));
+        QCOMPARE(names(m_templates->entries()),
+                 (QStringList{"Lyrics", "Scripture", "Scripture side by side", "advent", "Zion"}));
         Template t = m_templates->templates().value(QUuid::fromString(zion));
         QCOMPARE(t.name, QStringLiteral("Zion"));
         QCOMPARE(t.regions.size(), 1);
@@ -291,7 +292,7 @@ private slots:
         QVERIFY(m_editor->remove());
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(second)));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Lyrics copy"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side", "Lyrics copy"}));
     }
 
     void eachPropertyAppliesAndPersists_data()
@@ -494,7 +495,7 @@ private slots:
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
         QTest::qWait(300);
         m_editor->flush();
         QCOMPARE(m_templates->templates().size(), builtInTemplates().size());

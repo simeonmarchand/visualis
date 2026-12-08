@@ -1,9 +1,12 @@
 #include "scripture/expansion.h"
 
+#include "scripture/pairing.h"
 #include "scripture/itempassage.h"
 
 #include <QJsonObject>
 #include <QRegularExpression>
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -45,6 +48,23 @@ QString smallCaps(const QString &escaped)
 QString styledVerseNumber(const Verse &verse)
 {
     return QStringLiteral("<font size=\"1\">%1</font>").arg(verseNumber(verse));
+}
+
+// A slide's passage as plain text, as the splitter writes it: "16 For God so loved… 17 …".
+QString plainSlide(const Passage &passage, const PassageSlide &slide, const ScriptureOptions &options)
+{
+    QStringList parts;
+    for (const SlideVerse &sv : slide.verses) {
+        const Verse &verse = passage.verses[sv.index];
+        QString shown;
+        if (!sv.continued && verse.verse > 0 && (options.verseNumbers || verse.missing))
+            shown = verseNumber(verse);
+        if (!sv.text.isEmpty())
+            shown += (shown.isEmpty() ? QString() : QStringLiteral(" ")) + sv.text;
+        if (!shown.isEmpty())
+            parts << shown;
+    }
+    return parts.join(QLatin1Char(' '));
 }
 
 // A slide's passage as StyledText, as the splitter laid it out. A whole verse keeps its
@@ -113,18 +133,14 @@ private:
     QString m_suffix;
 };
 
-// Each verse, or part of one, on the slide it shows on.
-QList<ReadingVerse> readingVerses(const Passage &passage, const QList<PassageSlide> &slides)
+// Each verse, or part of one, on `slide`, the song's group `group`.
+void addReadingVerses(QList<ReadingVerse> &out, const Passage &passage, const PassageSlide &slide, int group)
 {
-    QList<ReadingVerse> out;
-    for (int s = 0; s < slides.size(); ++s) {
-        for (int v = 0; v < slides[s].verses.size(); ++v) {
-            const SlideVerse &sv = slides[s].verses[v];
-            const Verse &verse = passage.verses[sv.index];
-            out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, s, v == 0, sv.continued};
-        }
+    for (int v = 0; v < slide.verses.size(); ++v) {
+        const SlideVerse &sv = slide.verses[v];
+        const Verse &verse = passage.verses[sv.index];
+        out << ReadingVerse{verseId(verse), verseNumber(verse), sv.text, group, v == 0, sv.continued};
     }
-    return out;
 }
 
 bool option(const QJsonObject &o, const char *key, bool fallback)
@@ -133,14 +149,106 @@ bool option(const QJsonObject &o, const char *key, bool fallback)
     return v.isBool() ? v.toBool() : fallback;
 }
 
+// The reading's reference, or why it has none, in `warnings`.
+std::optional<QList<VerseRange>> readReference(const ServiceItem &item, QStringList &warnings)
+{
+    const QString reference = (item.body.trimmed().isEmpty() ? item.title : item.body).trimmed();
+    if (reference.isEmpty()) {
+        warnings << QStringLiteral("The reading has no reference, so it has no slides.");
+        return std::nullopt;
+    }
+    const ParsedReference parsed = parseReference(reference);
+    if (!parsed.ok()) {
+        warnings << QStringLiteral("Couldn't read the reference \"%1\": %2").arg(reference.left(80), parsed.error);
+        return std::nullopt;
+    }
+    return parsed.ranges;
+}
+
+// Makes a scripture song's groups. Each is named from the item and the verse it starts with
+// (and which of the slides starting there it is: a cut verse's later parts, or a verse the
+// reference names twice), not its place, so a re-split leaves the slides after a moved break
+// as they were and what's live keeps its place.
+class GroupMaker
+{
+public:
+    explicit GroupMaker(const QUuid &itemId) : m_itemId(itemId) {}
+
+    // A group for `slide` of `passage`, labelled with its verses and, in alternating,
+    // `translation`.
+    Group make(const Passage &passage, const PassageSlide &slide, const QString &translation = {})
+    {
+        const QString label = formatReference(slideRanges(passage, slide));
+        const QString first = verseId(passage.verses[slide.verses[0].index]);
+        QString name = QStringLiteral("%1/%2").arg(first).arg(m_starts[first + QLatin1Char('/') + translation]++);
+        if (!translation.isEmpty())
+            name += QLatin1Char('/') + translation;
+        Group g;
+        g.id = QUuid::createUuidV5(m_itemId, name);
+        g.label = translation.isEmpty() ? label : QStringLiteral("%1 (%2)").arg(label, translation);
+        g.regionText.insert(QStringLiteral("reference"), label.toHtmlEscaped());
+        return g;
+    }
+
+private:
+    QUuid m_itemId;
+    QHash<QString, int> m_starts;   // how many slides so far start with each verse
+};
+
+// Puts `attribution` in `region` of the groups at `indexes`: every one, or the last only.
+void attribute(Song &song, const QList<int> &indexes, const QString &region, const QString &attribution,
+               const ScriptureOptions &options)
+{
+    for (int k = 0; k < indexes.size(); ++k) {
+        if (options.attributionOnEverySlide || k == indexes.size() - 1)
+            song.groups[indexes[k]].regionText.insert(region, attribution.toHtmlEscaped());
+    }
+}
+
+// Part `k` of `text`, cut at words in the same places along its length as `parts` cut the
+// longer verse beside it, so the two stay side by side.
+QString proportionalPart(const QString &text, const QStringList &parts, int k)
+{
+    qsizetype total = 0;
+    QList<double> ends;   // where each part ends, as a fraction of the whole
+    for (const QString &p : parts)
+        ends << double(total += p.size());
+    for (double &e : ends)
+        e /= double(total);
+    const QStringList words = text.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const double length = qMax<qsizetype>(1, text.simplified().size());
+    QStringList mine;
+    qsizetype at = 0;
+    for (const QString &w : words) {
+        const double middle = (at + w.size() / 2.0) / length;
+        // The first word is always the first part's, so a verse doesn't look missing beside
+        // a short first sentence.
+        const auto part = at == 0 ? ends.cbegin()
+                                  : std::find_if(ends.cbegin(), ends.cend(), [&](double e) { return middle < e; });
+        at += w.size() + 1;
+        if (std::min<qsizetype>(part - ends.cbegin(), ends.size() - 1) == k)
+            mine << w;
+    }
+    return mine.join(QLatin1Char(' '));
+}
+
 } // namespace
 
-QStringList readingTranslations(const QJsonObject &passage, const QString &churchDefault, const QString &fallback)
+QList<QStringList> readingTranslations(const QJsonObject &passage, const QString &churchDefault,
+                                       const QString &fallback)
 {
-    const QStringList chosen = itempassage::translations(passage);
-    QStringList out{chosen.isEmpty() ? churchDefault : chosen.first()};
-    if (!fallback.isEmpty() && out.first().compare(fallback, Qt::CaseInsensitive) != 0)
-        out << fallback;
+    QStringList chosen = itempassage::translations(passage);
+    if (chosen.isEmpty())
+        chosen = {churchDefault};
+    else if (itempassage::layout(passage) == PassageLayout::Single)
+        chosen.resize(1);
+    QList<QStringList> out;
+    for (const QString &abbrev : chosen) {
+        QStringList tried{abbrev};
+        if (!fallback.isEmpty() && abbrev.compare(fallback, Qt::CaseInsensitive) != 0)
+            tried << fallback;
+        out << tried;
+    }
     return out;
 }
 
@@ -158,6 +266,8 @@ ScriptureOptions scriptureOptions(const Template &tmpl)
         out.wordsOfJesusColor = c;
     out.attributionOnEverySlide = o.value(QStringLiteral("attribution")).toString() != QLatin1String("last_slide");
     out.attributionInPassage = !tmpl.region(QStringLiteral("attribution"));
+    out.secondColumn = tmpl.region(QStringLiteral("main_2")) != nullptr;
+    out.secondAttribution = tmpl.region(QStringLiteral("attribution_2")) != nullptr;
     return out;
 }
 
@@ -189,86 +299,314 @@ QString styledVerseMarkup(const QString &markup, const ScriptureOptions &options
     return out;
 }
 
+
+namespace {
+
+// A translation a reading shows, with its verses for each range of the reference.
+struct Column {
+    ScriptureTranslation translation;
+    RangedVerses verses;
+    qsizetype picked = 0;   // the entry of `shown` it shows for
+};
+
+// Each translation shown: the first of its choices that has every range (one already shown
+// isn't tried again), with a warning when that isn't the first. `lookUp(abbrev, range)` gives
+// a range's verses. A translation none of whose choices has the passage is left out, and the
+// warning says why each couldn't.
+template<typename LookUp>
+QList<Column> lookUpColumns(const QList<QList<ScriptureTranslation>> &shown, const QList<VerseRange> &ranges,
+                            LookUp lookUp, QStringList &warnings)
+{
+    const QString reference = formatReference(ranges);
+    QList<Column> columns;
+    for (qsizetype picked = 0; picked < shown.size(); ++picked) {
+        const QList<ScriptureTranslation> &choices = shown[picked];
+        std::optional<Column> found;
+        QStringList problems;
+        for (const ScriptureTranslation &t : choices) {
+            if (std::any_of(columns.cbegin(), columns.cend(),
+                            [&](const Column &c) { return c.translation.abbrev == t.abbrev; })) {
+                problems << QStringLiteral("%1 is already shown").arg(t.abbrev);
+                continue;
+            }
+            Column c{t, {t.abbrev, {}}, picked};
+            QString error;
+            for (const VerseRange &range : ranges) {
+                PassageResult r = lookUp(t.abbrev, range);
+                if (!r.ok()) {
+                    error = r.error;
+                    break;
+                }
+                c.verses.ranges << r.passage.verses;
+            }
+            if (error.isEmpty()) {
+                found = c;
+                break;
+            }
+            problems << error;
+        }
+        if (!found) {
+            warnings << QStringLiteral("%1 can't be shown: %2")
+                            .arg(reference, problems.isEmpty() ? QStringLiteral("no translation")
+                                                               : problems.join(QStringLiteral("; ")));
+            continue;
+        }
+        if (!problems.isEmpty())
+            warnings << QStringLiteral("%1 shows in %2: %3")
+                            .arg(reference, found->translation.abbrev, problems.join(QStringLiteral("; ")));
+        columns << *found;
+    }
+    return columns;
+}
+
+// What every layout makes its groups with.
+struct SongBuilder {
+    const ScriptureOptions &options;
+    const TextMeasure &measure;
+    SplitOptions split;
+    GroupMaker groups;
+    Song song;
+    QList<ReadingVerse> verses;   // the first translation's, for Reflow mode
+
+    // `passage`'s slides, leaving room for `attribution` when it ends the passage.
+    QList<PassageSlide> slides(const Passage &passage, const QString &attribution) const
+    {
+        return attribution.isEmpty() ? splitPassage(passage, measure, split)
+                                     : splitPassage(passage, WithAttribution(measure, attribution), split);
+    }
+};
+
+// Alternating: each of the first translation's slides, then the same verses in each other
+// translation, split on their own. A verse cut across slides shows in the others after its
+// last part.
+void alternate(SongBuilder &b, const QList<Column> &columns, const QList<Passage> &passages)
+{
+    const auto inPassage = [&](qsizetype c) {
+        return b.options.attributionInPassage ? columns[c].translation.attribution : QString();
+    };
+    QList<QList<int>> groupsOf(columns.size());   // each translation's groups, for its attribution
+    const auto add = [&](qsizetype c, const Passage &passage, const PassageSlide &slide) {
+        Group g = b.groups.make(passage, slide, columns[c].translation.abbrev);
+        g.slides = {slide.text};
+        g.regionText.insert(QStringLiteral("main"), styledSlide(passage, slide, b.options));
+        groupsOf[c] << int(b.song.groups.size());
+        b.song.groups << g;
+    };
+
+    const QList<PassageSlide> first = b.slides(passages[0], inPassage(0));
+    for (qsizetype i = 0; i < first.size(); ++i) {
+        add(0, passages[0], first[i]);
+        addReadingVerses(b.verses, passages[0], first[i], groupsOf[0].last());
+        const SlideVerse *continued =
+            i + 1 < first.size() && first[i + 1].verses[0].continued ? &first[i + 1].verses[0] : nullptr;
+        QList<int> rows;   // the verses that end on this slide
+        for (const SlideVerse &sv : first[i].verses) {
+            if (!continued || sv.index != continued->index)
+                rows << sv.index;
+        }
+        if (rows.isEmpty())
+            continue;
+        for (qsizetype c = 1; c < columns.size(); ++c) {
+            Passage chunk{passages[c].translation, passages[c].ranges, {}};
+            for (int row : rows)
+                chunk.verses << passages[c].verses[row];
+            for (const PassageSlide &slide : b.slides(chunk, inPassage(c)))
+                add(c, chunk, slide);
+        }
+    }
+    for (qsizetype c = 0; c < columns.size(); ++c)
+        attribute(b.song, groupsOf[c], QStringLiteral("attribution"), columns[c].translation.attribution, b.options);
+}
+
+// One translation, or side by side: a slide holds what the longer verse of each pair fits,
+// and a verse cut across slides is cut in every column, the shorter at the same places.
+void inColumns(SongBuilder &b, const QList<Column> &columns, const QList<Passage> &passages)
+{
+    Passage longest = passages[0];
+    QList<qsizetype> longestFrom(longest.verses.size(), 0);   // the column each verse comes from
+    for (qsizetype c = 1; c < passages.size(); ++c) {
+        for (qsizetype i = 0; i < longest.verses.size(); ++i) {
+            const Verse &v = passages[c].verses[i];
+            if (v.text.size() > longest.verses[i].text.size()) {
+                longest.verses[i] = Verse{v.book, v.chapter, v.verse, v.verseEnd, passages[0].verses[i].paragraph,
+                                          v.text, v.markup, v.missing};
+                longestFrom[i] = c;
+            }
+        }
+    }
+    // The attributions that end their column, where the template has no region for them.
+    QString measured = b.options.attributionInPassage ? columns[0].translation.attribution : QString();
+    if (columns.size() > 1 && !b.options.secondAttribution
+        && columns[1].translation.attribution.size() > measured.size())
+        measured = columns[1].translation.attribution;
+    const QList<PassageSlide> slides = b.slides(longest, measured);
+
+    QHash<int, QStringList> parts;   // each verse's parts, as the longer column has them
+    for (const PassageSlide &slide : slides) {
+        for (const SlideVerse &sv : slide.verses)
+            parts[sv.index] << sv.text;
+    }
+    QHash<int, int> partsShown;
+    const QStringList mainRegions{QStringLiteral("main"), QStringLiteral("main_2")};
+    const QStringList attributionRegions{QStringLiteral("attribution"), QStringLiteral("attribution_2")};
+    QList<int> made;
+    for (const PassageSlide &slide : slides) {
+        QList<PassageSlide> perColumn(columns.size());
+        for (const SlideVerse &sv : slide.verses) {
+            const int part = partsShown[sv.index]++;
+            const QStringList &cut = parts[sv.index];
+            for (qsizetype c = 0; c < columns.size(); ++c) {
+                const QString &text = passages[c].verses[sv.index].text;
+                perColumn[c].verses << SlideVerse{sv.index,
+                                                  c == longestFrom[sv.index] ? sv.text
+                                                  : cut.size() == 1          ? text
+                                                                             : proportionalPart(text, cut, part),
+                                                  sv.continued};
+            }
+        }
+        Group g = b.groups.make(passages[0], perColumn[0]);
+        addReadingVerses(b.verses, passages[0], perColumn[0], int(b.song.groups.size()));
+        QStringList plain;
+        for (qsizetype c = 0; c < columns.size(); ++c) {
+            plain << plainSlide(passages[c], perColumn[c], b.options);
+            g.regionText.insert(mainRegions[c], styledSlide(passages[c], perColumn[c], b.options));
+        }
+        g.slides = {plain.join(QLatin1Char('\n'))};
+        made << int(b.song.groups.size());
+        b.song.groups << g;
+    }
+    for (qsizetype c = 0; c < columns.size(); ++c)
+        attribute(b.song, made, attributionRegions[c], columns[c].translation.attribution, b.options);
+}
+
+} // namespace
+
 ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                    const QList<ScriptureTranslation> &translations, const ScriptureOptions &options,
                                    const RegionStyle &mainStyle, const TextMeasure &measure)
 {
+    return expandScripture(item, source, {translations}, PassageLayout::Single, options, mainStyle, measure);
+}
+
+ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
+                                   const QList<QList<ScriptureTranslation>> &shown, PassageLayout layout,
+                                   const ScriptureOptions &options, const RegionStyle &mainStyle,
+                                   const TextMeasure &measure)
+{
     ScriptureExpansion out;
-    const QString reference = (item.body.trimmed().isEmpty() ? item.title : item.body).trimmed();
-    if (reference.isEmpty()) {
-        out.warnings << QStringLiteral("The reading has no reference, so it has no slides.");
+    const std::optional<QList<VerseRange>> ranges = readReference(item, out.warnings);
+    if (!ranges)
         return out;
-    }
-    const ParsedReference parsed = parseReference(reference);
-    if (!parsed.ok()) {
-        out.warnings << QStringLiteral("Couldn't read the reference \"%1\": %2").arg(reference.left(80), parsed.error);
-        return out;
-    }
 
-    // The first translation that has the passage; why the ones before it didn't.
-    std::optional<Passage> passage;
-    ScriptureTranslation used;
-    QStringList problems;
-    for (const ScriptureTranslation &t : translations) {
-        PassageResult r = source.verses(t.abbrev, parsed.ranges);
-        if (r.ok()) {
-            passage = std::move(r.passage);
-            used = t;
-            break;
+    // One translation is read as it numbers its verses; more than one in the numbering most
+    // use, so they pair.
+    const bool single = layout == PassageLayout::Single;
+    QList<Column> columns;
+    if (single) {
+        columns = lookUpColumns(shown.mid(0, 1), *ranges, [&](const QString &abbrev, const VerseRange &range) {
+            return source.verses(abbrev, {range});
+        }, out.warnings);
+    } else {
+        columns = lookUpColumns(shown, *ranges, [&](const QString &abbrev, const VerseRange &range) {
+            return pairableVerses(source, abbrev, range);
+        }, out.warnings);
+    }
+    if (columns.isEmpty())
+        return out;
+    // One translation left shows as one, across the whole screen.
+    if (columns.size() == 1)
+        layout = PassageLayout::Single;
+    if (layout == PassageLayout::SideBySide && !options.secondColumn) {
+        out.warnings << QStringLiteral("Its template has no second column (main_2), so the translations alternate.");
+        layout = PassageLayout::Alternating;
+    }
+    // Side by side has two columns; a translation after them stood in for one that couldn't
+    // show, or isn't shown.
+    if (layout == PassageLayout::SideBySide && columns.size() > 2) {
+        QStringList left;
+        for (qsizetype c = 2; c < columns.size(); ++c)
+            left << columns[c].translation.abbrev;
+        out.warnings << QStringLiteral("Side by side shows two translations, so %1 isn't shown.")
+                            .arg(left.join(QStringLiteral(", ")));
+        columns.resize(2);
+    }
+    for (Column &c : columns) {
+        for (QList<Verse> &verses : c.verses.ranges) {
+            if (!options.psalmTitles)
+                verses.removeIf([](const Verse &v) { return v.verse == 0; });
         }
-        problems << r.error;
     }
-    const QString shown = formatReference(parsed.ranges);
-    if (!passage) {
-        out.warnings << QStringLiteral("%1 can't be shown: %2")
-                            .arg(shown, problems.isEmpty() ? QStringLiteral("no translation") : problems.join(QStringLiteral("; ")));
-        return out;
+    QList<Passage> passages;
+    if (single) {
+        passages = {Passage{columns[0].translation.abbrev, *ranges, {}}};
+        for (const QList<Verse> &verses : columns[0].verses.ranges)
+            passages[0].verses << verses;
+    } else {
+        QList<RangedVerses> verses;
+        for (const Column &c : columns)
+            verses << c.verses;
+        passages = pairVerses(verses, *ranges);
     }
-    if (!problems.isEmpty())
-        out.warnings << QStringLiteral("%1 shows in %2: %3").arg(shown, used.abbrev, problems.join(QStringLiteral("; ")));
-
-    if (!options.psalmTitles)
-        passage->verses.removeIf([](const Verse &v) { return v.verse == 0; });
-    if (passage->verses.size() > kMaxScriptureVerses) {
+    const QString reference = formatReference(*ranges);
+    if (!single) {
+        // Each translation was read up to its chapter's end (pairableVerses), so a range past
+        // the end in all of them comes back short: say so, as one translation's lookup does.
+        for (const VerseRange &r : *ranges) {
+            // The start side, for a range into the next chapter ("John 3:40-4:3"): one inside
+            // a chapter that starts past its end finds nothing and reports the lookup's error.
+            // "Reaches": a merged verse covering the start counts.
+            if (r.startVerse && r.endChapter > r.startChapter
+                && std::none_of(passages[0].verses.cbegin(), passages[0].verses.cend(), [&](const Verse &v) {
+                       return v.book == r.book && v.chapter == r.startChapter
+                              && qMax(v.verse, v.verseEnd) >= *r.startVerse;
+                   }))
+                out.warnings << QStringLiteral("%1 starts past the end of %2 in every translation shown, so none of "
+                                               "%2 shows.")
+                                    .arg(formatReference({r}),
+                                         formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
+            if (!r.endVerse)
+                continue;
+            int last = 0;
+            for (const Verse &v : passages[0].verses) {
+                if (v.book == r.book && v.chapter == r.endChapter)
+                    last = qMax(last, qMax(v.verse, v.verseEnd));
+            }
+            if (last > 0 && last < *r.endVerse)
+                out.warnings << QStringLiteral("%1 goes past the end of %2 in every translation shown, so it stops "
+                                               "at verse %3.")
+                                    .arg(formatReference({r}),
+                                         formatReference({VerseRange{r.book, r.endChapter, {}, r.endChapter, {}}}))
+                                    .arg(last);
+        }
+    }
+    // Alternating shows each verse once per translation, so they share the cap and the song
+    // stays within songlimits' groups.
+    const qsizetype cap = layout == PassageLayout::Alternating ? kMaxScriptureVerses / columns.size()
+                                                                 : kMaxScriptureVerses;
+    if (passages[0].verses.size() > cap) {
         out.warnings << QStringLiteral("%1 is %2 verses long, so only the first %3 show.")
-                            .arg(shown).arg(passage->verses.size()).arg(kMaxScriptureVerses);
-        passage->verses.resize(kMaxScriptureVerses);
+                            .arg(reference).arg(passages[0].verses.size()).arg(cap);
+        for (Passage &p : passages)
+            p.verses.resize(cap);
     }
-    SplitOptions split;
-    split.maxSize = mainStyle.maxSize;
-    split.minSize = mainStyle.minSize;
-    split.verseNumbers = options.verseNumbers;
-    split.breaks = itempassage::breaks(item.passage);
-    const QString attribution = used.attribution.toHtmlEscaped();
-    const QList<PassageSlide> slides = options.attributionInPassage
-        ? splitPassage(*passage, WithAttribution(measure, used.attribution), split)
-        : splitPassage(*passage, measure, split);
 
-    Song song;
-    song.title = item.title.trimmed().isEmpty() ? formatReference(parsed.ranges) : item.title;
-    song.defaultTemplate = builtInScriptureTemplateId();
-    QHash<QString, int> starts;   // how many slides so far start with each verse
-    for (int i = 0; i < slides.size(); ++i) {
-        const PassageSlide &slide = slides[i];
-        const QString label = formatReference(slideRanges(*passage, slide));
-        Group g;
-        // Named from the item and the verse it starts with (and which of the slides starting
-        // there it is: a cut verse's later parts, or a verse the reference names twice), not
-        // its place, so a re-split leaves the slides after a moved break as they were and
-        // what's live keeps its place.
-        const QString first = verseId(passage->verses[slide.verses[0].index]);
-        g.id = QUuid::createUuidV5(item.id, QStringLiteral("%1/%2").arg(first).arg(starts[first]++));
-        g.label = label;
-        g.slides = {slide.text};
-        g.regionText.insert(QStringLiteral("main"), styledSlide(*passage, slide, options));
-        g.regionText.insert(QStringLiteral("reference"), label.toHtmlEscaped());
-        if (options.attributionOnEverySlide || i == slides.size() - 1)
-            g.regionText.insert(QStringLiteral("attribution"), attribution);
-        song.groups << g;
-    }
-    out.song = song;
-    out.translation = used.abbrev;
-    out.verses = readingVerses(*passage, slides);
+    SongBuilder b{options, measure, {}, GroupMaker(item.id), {}};
+    b.split.maxSize = mainStyle.maxSize;
+    b.split.minSize = mainStyle.minSize;
+    b.split.verseNumbers = options.verseNumbers;
+    b.split.breaks = itempassage::breaks(item.passage);
+    b.song.title = item.title.trimmed().isEmpty() ? reference : item.title;
+    b.song.defaultTemplate = layout == PassageLayout::SideBySide ? builtInSideBySideScriptureTemplateId()
+                                                                   : builtInScriptureTemplateId();
+    if (layout == PassageLayout::Alternating)
+        alternate(b, columns, passages);
+    else
+        inColumns(b, columns, passages);
+    out.song = b.song;
+    out.translations = QStringList(shown.size());
+    for (const Column &c : columns)
+        out.translations[c.picked] = c.translation.abbrev;
+    out.verses = b.verses;
     return out;
 }
 

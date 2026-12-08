@@ -515,16 +515,18 @@ private slots:
         b.name = "aardvark";
         QVERIFY(store.save(b).ok);
         const QList<TemplateSummary> list = store.list();
-        QCOMPARE(list.size(), 5);
+        QCOMPARE(list.size(), 6);
         QCOMPARE(list[0].id, builtInLyricsTemplateId());   // built-ins first
         QVERIFY(list[0].builtIn);
         QCOMPARE(list[1].id, builtInScriptureTemplateId());
         QVERIFY(list[1].builtIn);
-        QCOMPARE(list[2].id, builtInStageTemplateId());
+        QCOMPARE(list[2].id, builtInSideBySideScriptureTemplateId());
         QVERIFY(list[2].builtIn);
-        QCOMPARE(list[3].name, QStringLiteral("aardvark"));
-        QCOMPARE(list[4].name, QStringLiteral("Another"));
-        QCOMPARE(list[4].kind, TemplateKind::LowerThird);
+        QCOMPARE(list[3].id, builtInStageTemplateId());
+        QVERIFY(list[3].builtIn);
+        QCOMPARE(list[4].name, QStringLiteral("aardvark"));
+        QCOMPARE(list[5].name, QStringLiteral("Another"));
+        QCOMPARE(list[5].kind, TemplateKind::LowerThird);
 
         QVERIFY(store.remove(b.id).ok);
         QVERIFY(!store.remove(b.id).ok);

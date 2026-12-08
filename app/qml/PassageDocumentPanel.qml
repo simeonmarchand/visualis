@@ -195,21 +195,18 @@ ColumnLayout {
         Layout.topMargin: Theme.sm
     }
 
-    // Single only for now: side by side and alternating are stored, but show a translation
-    // at a time until they render (#209).
     Repeater {
         model: [
-            { value: "single", text: "Single", ready: true },
-            { value: "side_by_side", text: "Side by side", ready: false },
-            { value: "alternating", text: "Alternating", ready: false }
+            { value: "single", text: "Single" },
+            { value: "side_by_side", text: "Side by side" },
+            { value: "alternating", text: "Alternating" }
         ]
         delegate: RadioButton {
             id: layoutChoice
             required property var modelData
             objectName: "passageLayout_" + modelData.value
-            text: modelData.ready ? modelData.text : modelData.text + " (not yet)"
+            text: modelData.text
             checked: panel.session.layout === modelData.value
-            enabled: modelData.ready
             focusPolicy: Qt.NoFocus
             onClicked: {
                 panel.session.setLayout(modelData.value)

@@ -208,6 +208,11 @@ QUuid builtInScriptureTemplateId();
 // The Scripture template: the passage in "main" in the Lyrics template's look, left-aligned
 // and a little smaller, with "reference" and "attribution" in a row along the bottom.
 Template builtInScriptureTemplate();
+// The id of the built-in side-by-side Scripture template (#209), the same in every library.
+QUuid builtInSideBySideScriptureTemplateId();
+// The Scripture template in two columns: "main" and "main_2" side by side, with "attribution"
+// under the first, "attribution_2" under the second and "reference" between them.
+Template builtInSideBySideScriptureTemplate();
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

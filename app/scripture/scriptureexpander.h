@@ -27,7 +27,9 @@ public:
     explicit ScriptureExpander(QString biblesPath);
     ~ScriptureExpander();
 
-    // `library` gives the church's translations; without one, KJV then BSB.
+    // `library` gives the church's translations; without one, KJV then BSB. The item's passage
+    // gives the layout and the translations to show (readingTranslations). Side by side
+    // measures each slide against both columns.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates);
     // Drops the expansions kept, for another library.
     void forget() { m_made.clear(); }
@@ -36,8 +38,8 @@ public:
 private:
     QString m_biblesPath;
     std::unique_ptr<BundledSource> m_source;   // opened on first use, kept for the next
-    // By everything an expansion depends on: the item's id, reference, overrides and passage, the
-    // translations, and the template's id and revision.
+    // By everything an expansion depends on: the item's id, reference, overrides and passage
+    // (its layout and translations among them), and the template's id and revision.
     QHash<QByteArray, ScriptureExpansion> m_made;
 };
 

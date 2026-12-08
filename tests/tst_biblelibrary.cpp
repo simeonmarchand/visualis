@@ -9,6 +9,7 @@
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
 #include "scripture/bundledsource.h"
+#include "scripture/scriptureexpander.h"
 #include "scripture/passageeditor.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
@@ -46,17 +47,26 @@ class BibleLibraryTest : public QObject
     // A bibles.sqlite holding the tiny synthetic fixture as each of `abbrevs`.
     QString buildBibles(const QStringList &abbrevs)
     {
+        QList<std::pair<QString, QString>> translations;
+        for (const QString &abbrev : abbrevs)
+            translations << std::pair{abbrev, QStringLiteral("tiny_usfx.xml")};
+        return buildBiblesFrom(translations);
+    }
+
+    // A bibles.sqlite holding each {abbreviation, fixture in fixtures/scripture}.
+    QString buildBiblesFrom(const QList<std::pair<QString, QString>> &translations)
+    {
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
             db.setDatabaseName(path);
             if (!db.open())
                 return {};
-            QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
-            if (!f.open(QIODevice::ReadOnly))
-                return {};
-            const UsfxImport imported = importUsfx(f);
-            for (const QString &abbrev : abbrevs) {
+            for (const auto &[abbrev, fixture] : translations) {
+                QFile f(QStringLiteral(FIXTURES_DIR "/scripture/") + fixture);
+                if (!f.open(QIODevice::ReadOnly))
+                    return {};
+                const UsfxImport imported = importUsfx(f);
                 const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
                                            abbrev, QString(), QStringLiteral("test_usfx.xml")};
                 if (!writeBundledTranslation(db, t, imported).isEmpty())
@@ -1012,6 +1022,104 @@ private slots:
         QVERIFY2(bibles.status().contains("BSB"), qPrintable(bibles.status()));
         QCOMPARE(entry(bibles, "KJV").value("bundled").toBool(), true);
         QCOMPARE(entry(bibles, "BSB").value("bundled").toBool(), false);
+    }
+
+    // #209: side by side from the bundled Bibles. The WEB-shaped fixture has the Romans
+    // doxology at 14:24-26 and only a footnote at 16:25; it pairs with the KJV's 16:25-27.
+    void sideBySidePairsTheMovedDoxology()
+    {
+        ScriptureExpander expander(buildBiblesFrom({
+            {"KJV", "romans_standard_usfx.xml"}, {"WEB", "romans_moved_usfx.xml"}}));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = QStringLiteral("Romans 16:24-27");
+        const TemplateSet templates = templateSet({});
+        const auto columns = [](const ScriptureExpansion &e, const QString &region) {
+            QStringList texts;
+            for (const Group &g : e.song->groups)
+                texts << g.regionText.value(region);
+            return texts.join(' ');
+        };
+        // The item with its passage set to `layout` and `translations`, as the Reading tab sets it.
+        const auto showing = [](ServiceItem shown, PassageLayout layout, const QStringList &translations) {
+            itempassage::setLayout(shown.passage, layout);
+            itempassage::setTranslations(shown.passage, translations);
+            return shown;
+        };
+
+        const ScriptureExpansion e =
+            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QCOMPARE(e.song->defaultTemplate, builtInSideBySideScriptureTemplateId());
+        const QString web = columns(e, "main_2");
+        for (const char *verse : {"24</font> Web sixteen twenty-four.", "25</font> Web doxology one.",
+                                  "26</font> Web doxology two.", "27</font> Web doxology three."})
+            QVERIFY2(web.contains(QLatin1String(verse)), qPrintable(web));
+        QVERIFY2(columns(e, "main").contains("27</font> Std doxology three."), qPrintable(columns(e, "main")));
+
+        // liveItem draws both columns and both attributions.
+        const LiveItem live = liveItem(item, e.song, templates);
+        QVERIFY(!live.slides.isEmpty());
+        const Content content = live.slides[0].content.value_or(Content{});
+        QCOMPARE(content.regions.value("main_2").text, e.song->groups[0].regionText.value("main_2"));
+        QCOMPARE(content.regions.value("attribution").text, QStringLiteral("KJV"));
+        QCOMPARE(content.regions.value("attribution_2").text, QStringLiteral("WEB"));
+
+        // The layout and the translations are part of what's kept.
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        QVERIFY(single.song);
+        QCOMPARE(single.song->defaultTemplate, builtInScriptureTemplateId());
+        QCOMPARE(columns(single, "main_2").trimmed(), QString());
+        const ScriptureExpansion swapped =
+            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates);
+        QVERIFY(swapped.song);
+        QVERIFY(columns(swapped, "main").contains("Web doxology one."));
+        const ScriptureExpansion alternating =
+            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+        QVERIFY(alternating.song);
+        QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
+
+        // Review round 1: the layout alone is part of what's kept. With the template fixed by
+        // an override and the same translations, side by side and alternating differ.
+        ServiceItem fixed = item;
+        fixed.overrides = QJsonObject{
+            {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
+        const ScriptureExpansion pairedUp =
+            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+        const ScriptureExpansion takingTurns =
+            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+        QVERIFY(pairedUp.song && takingTurns.song);
+        QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
+        QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
+        QVERIFY(takingTurns.song->groups.last().label.endsWith("(WEB)"));
+    }
+
+    // Review #231 round 5: side by side with only one translation shows across the whole
+    // screen in the single template, so it's split for that, not for half-width columns.
+    void sideBySideWithOneTranslationIsSplitForTheWholeScreen()
+    {
+        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = QStringLiteral("Romans 16:24-27");
+        TemplateSet templates = templateSet({});
+        // Columns whose text is so large that each verse needs a slide of its own.
+        for (TextRegion &r : templates[builtInSideBySideScriptureTemplateId()].regions) {
+            if (r.id.startsWith(QLatin1String("main")))
+                r.style.maxSize = r.style.minSize = 0.3;
+        }
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        QVERIFY(single.song);
+
+        itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+        QVERIFY(e.song);
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
+        QCOMPARE(e.song->groups, single.song->groups);
     }
 };
 

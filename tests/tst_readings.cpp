@@ -224,10 +224,37 @@ private slots:
         QVERIFY(!item(window, "passageTranslation_KJV")->property("checked").toBool());   // single layout: one
         QCOMPARE(storedReading().passage.value("translations").toArray(), QJsonArray{"WEB"});
 
-        // The layouts after single are shown but not offered yet (#209).
         QVERIFY(item(window, "passageLayout_single")->property("checked").toBool());
-        QVERIFY(!item(window, "passageLayout_side_by_side")->property("enabled").toBool());
-        QVERIFY(!item(window, "passageLayout_alternating")->property("enabled").toBool());
+    }
+
+    // #209: the layout the Reading tab picks is the one the slides show.
+    void aReadingsLayoutShapesItsSlides()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+
+        click(window, item(window, "passageLayout_side_by_side"));
+        QTRY_COMPARE(storedReading().passage.value("layout").toString(), QStringLiteral("side_by_side"));
+        click(window, item(window, "passageTranslation_WEB"));   // beside the church's default
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution_2"), QStringLiteral("WEB"));
+        QCOMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("KJV"));
+        QVERIFY(!regionText(m_services->slidesFor(0).value(0), "main_2").isEmpty());
+        QCOMPARE(m_services->slidesFor(0).size(), 1);
+
+        click(window, item(window, "passageLayout_alternating"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 2);   // KJV's verse, then WEB's
+        QCOMPARE(regionText(m_services->slidesFor(0).value(1), "attribution"), QStringLiteral("WEB"));
+
+        // Review round 5: back in single, only the first is ticked, and ticking the other
+        // shows it instead.
+        click(window, item(window, "passageLayout_single"));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 1);
+        QTRY_VERIFY(!item(window, "passageTranslation_WEB")->property("checked").toBool());
+        QVERIFY(item(window, "passageTranslation_KJV")->property("checked").toBool());
+        click(window, item(window, "passageTranslation_WEB"));
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("WEB"));
     }
 
     // Review #233: retyping the reference of the reading on screen changes nothing the audience

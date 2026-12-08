@@ -888,7 +888,7 @@ private slots:
         const ScriptureExpansion e = expandScripture(item("John 3:16-18"), source, {{"ESV", "ESV"}, {"BSB", "BSB"}}, {},
                                                      noShrinkStyle(), twoLines);
         QVERIFY(e.song);
-        QCOMPARE(e.translation, QStringLiteral("BSB"));
+        QCOMPARE(e.translations, QStringList{"BSB"});
         QCOMPARE(e.verses.size(), 3);
         QCOMPARE(e.verses[0], (ReadingVerse{"JHN.3.16", "16", "For God so loved", 0, true}));
         QCOMPARE(e.verses[1], (ReadingVerse{"JHN.3.17", "17", "For God sent", 0, false}));
@@ -989,24 +989,35 @@ private slots:
         QCOMPARE(p, QJsonObject());
     }
 
-    // The translation a reading shows: its own first choice, else the church's default, then
-    // the fallback if that can't give the passage.
+    // The translations a reading shows: its own choices (the first only, in the single layout),
+    // else the church's default, each then the fallback if that can't give the passage.
     void aReadingsTranslations_data()
     {
+        using Tried = QList<QStringList>;
         QTest::addColumn<QStringList>("chosen");
-        QTest::addColumn<QStringList>("tried");
-        QTest::newRow("the church's default") << QStringList{} << QStringList{"KJV", "BSB"};
-        QTest::newRow("its own") << QStringList{"WEB"} << QStringList{"WEB", "BSB"};
-        QTest::newRow("its first, in the single layout") << QStringList{"LSV", "WEB"} << QStringList{"LSV", "BSB"};
-        QTest::newRow("the fallback once") << QStringList{"bsb"} << QStringList{"bsb"};
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<Tried>("tried");
+        const int single = int(PassageLayout::Single);
+        QTest::newRow("the church's default") << QStringList{} << single << Tried{{"KJV", "BSB"}};
+        QTest::newRow("its own") << QStringList{"WEB"} << single << Tried{{"WEB", "BSB"}};
+        QTest::newRow("its first, in the single layout") << QStringList{"LSV", "WEB"} << single << Tried{{"LSV", "BSB"}};
+        QTest::newRow("the fallback once") << QStringList{"bsb"} << single << Tried{{"bsb"}};
+        QTest::newRow("each, side by side") << QStringList{"LSV", "WEB"} << int(PassageLayout::SideBySide)
+                                            << Tried{{"LSV", "BSB"}, {"WEB", "BSB"}};
+        QTest::newRow("each, alternating") << QStringList{"BSB", "KJV"} << int(PassageLayout::Alternating)
+                                           << Tried{{"BSB"}, {"KJV", "BSB"}};
+        QTest::newRow("the default, side by side") << QStringList{} << int(PassageLayout::SideBySide)
+                                                   << Tried{{"KJV", "BSB"}};
     }
 
     void aReadingsTranslations()
     {
         QFETCH(QStringList, chosen);
-        QFETCH(QStringList, tried);
+        QFETCH(int, layout);
+        QFETCH(QList<QStringList>, tried);
         QJsonObject passage;
         itempassage::setTranslations(passage, chosen);
+        itempassage::setLayout(passage, PassageLayout(layout));
         QCOMPARE(readingTranslations(passage, "KJV", "BSB"), tried);
     }
 
