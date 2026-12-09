@@ -55,6 +55,12 @@ QString styledVerseMarkup(const QString &markup, const ScriptureOptions &options
 // The reference a reading shows: its body as written, else its title.
 QString readingReference(const ServiceItem &item);
 
+struct ReadReference;
+
+// Points a reading at `read`, which must be ok(): the body becomes the reference as written, a
+// title that was the old reference follows it, and itempassage::referenceChanged updates the passage.
+void setReadingReference(ServiceItem &item, const ReadReference &read);
+
 // A translation to look the passage up in, and what its slides credit.
 struct ScriptureTranslation {
     QString abbrev;        // "KJV"

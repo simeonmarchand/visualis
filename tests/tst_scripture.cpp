@@ -726,6 +726,62 @@ private slots:
         QCOMPARE(read.ranges.isEmpty(), !read.ok());
     }
 
+    // #255: the one edit ServiceList and the re-import property test both make.
+    void changingAReadingsReference_data()
+    {
+        QTest::addColumn<QString>("body");
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("newBody");
+        QTest::addColumn<QString>("newTitle");
+        QTest::newRow("title was the reference") << "John 3:16" << "John 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
+        QTest::newRow("title was its display form") << "jn 3:16" << "John 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
+        QTest::newRow("no title") << "John 3:16" << " " << "rom 8:28" << "rom 8:28" << "Romans 8:28";
+        QTest::newRow("a title the operator wrote") << "John 3:16" << "Gospel reading" << "rom 8:28" << "rom 8:28" << "Gospel reading";
+        QTest::newRow("body-less") << "" << "John 3:16" << "  rom 8:28 " << "rom 8:28" << "Romans 8:28";
+    }
+
+    void changingAReadingsReference()
+    {
+        QFETCH(QString, body);
+        QFETCH(QString, title);
+        QFETCH(QString, typed);
+        QFETCH(QString, newBody);
+        QFETCH(QString, newTitle);
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = body;
+        item.title = title;
+        setReadingReference(item, readReference(typed));
+        QCOMPARE(item.body, newBody);
+        QCOMPARE(item.title, newTitle);
+    }
+
+    void changingAReadingsReferenceClearsBreaksOnlyForOtherVerses()
+    {
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = "John 3:16-18";
+        QVERIFY(itempassage::setBreak(item.passage, "JHN.3.17", SlideBreak::Before));
+        setReadingReference(item, readReference("Jn 3:16–18"));
+        QCOMPARE(itempassage::breaks(item.passage).size(), 1);
+        setReadingReference(item, readReference("John 4:16-18"));
+        QVERIFY(itempassage::breaks(item.passage).isEmpty());
+    }
+
+    // The old reference of a body-less reading is its title, read before the title follows.
+    void aBodylessReadingsOldReferenceIsItsTitle()
+    {
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = "John 3:16-18";
+        QVERIFY(itempassage::setBreak(item.passage, "JHN.3.17", SlideBreak::Before));
+        item.passage["pasted"] = QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}};   // before #210
+        setReadingReference(item, readReference("John 4:1"));
+        QVERIFY(itempassage::breaks(item.passage).isEmpty());
+        QCOMPARE(itempassage::pastedFor(item.passage, "NLT"), QStringLiteral("John 3:16-18"));
+    }
+
     // #206: what a reading stores in ServiceItem::passage, read and written in one place.
     void anEmptyPassageIsTheDefaults()
     {
