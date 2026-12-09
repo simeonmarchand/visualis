@@ -46,8 +46,16 @@ Window {
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
 
-            PlanningCenterPane { id: planningCenterPane }
-            BiblesPane { id: biblesPane }
+            // Only the tab in front is enabled, so a field on the other can't keep the keys: typing
+            // or Return there would act where no one can see it.
+            PlanningCenterPane {
+                id: planningCenterPane
+                enabled: StackLayout.isCurrentItem
+            }
+            BiblesPane {
+                id: biblesPane
+                enabled: StackLayout.isCurrentItem
+            }
         }
     }
 }

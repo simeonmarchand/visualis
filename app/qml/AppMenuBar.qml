@@ -34,7 +34,7 @@ MenuBar {
                 bar.settingsWindow.requestActivate()
             }
         }
-        MenuSeparator {}
+        // No separator here: on macOS Settings… moves to the app menu, which would leave one at the top.
         // Only Settings closes this way: closing the operator window quits the app.
         Action {
             objectName: "closeWindowAction"
