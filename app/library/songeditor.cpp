@@ -40,6 +40,8 @@ QString slideKey(const QUuid &group, int index)
 SongEditor::SongEditor(QObject *parent)
     : SlideSession(parent)
 {
+    // A song's title is one of its fields, typed in the same form, so it resets with them.
+    connect(this, &SlideSession::fieldsReset, this, &SlideSession::titleChanged);
     m_styleSave.setSingleShot(true);
     m_styleSave.setInterval(kSaveDelayMs);
     connect(&m_styleSave, &QTimer::timeout, this, &SongEditor::flush);

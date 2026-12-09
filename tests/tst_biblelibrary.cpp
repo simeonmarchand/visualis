@@ -1040,17 +1040,25 @@ private slots:
         QCOMPARE(reset.count(), 1);
 
         // A reading with a body keeps its reference through a new title: no reset, which would
-        // mark a typed reference "changed elsewhere" (#256).
+        // mark a typed reference "changed elsewhere". The title says it changed on its own, so
+        // the reading's name in Reflow and the slide strip follows it (#256).
         openReading(songs, services, QStringLiteral("John 3:18"));
         stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
         editor.setItemId(stored.items.value(0).id.toString(QUuid::WithoutBraces));
+        QSignalSpy retitled(&editor, &SlideSession::titleChanged);
         reset.clear();
         stored.items[0].title = QStringLiteral("Gospel Reading");
         QVERIFY(ServiceStore(*songs.library()).save(stored).ok);
         QVERIFY(services.openService(services.openId()));
-        QCOMPARE(editor.title(), QStringLiteral("Gospel Reading"));   // it did reload
+        QCOMPARE(editor.title(), QStringLiteral("Gospel Reading"));
+        QCOMPARE(retitled.count(), 1);
         QCOMPARE(editor.reference(), QStringLiteral("John 3:18"));
         QCOMPARE(reset.count(), 0);
+
+        // A reload that leaves the title as it was doesn't say it changed.
+        retitled.clear();
+        QVERIFY(services.openService(services.openId()));
+        QCOMPARE(retitled.count(), 0);
     }
 
     // A default translation the bundle hasn't got falls back to the fallback, and says so.

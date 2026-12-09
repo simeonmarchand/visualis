@@ -138,6 +138,9 @@ void PassageEditor::reload()
     if (!m_reading || !before || before->id != m_reading->item.id
         || readingReference(*before) != readingReference(m_reading->item))
         emit fieldsReset();
+    // Not with fieldsReset: a reading with a body can be retitled while its reference stays (#256).
+    if ((before ? before->title : QString()) != title())
+        emit titleChanged();
 }
 
 QString PassageEditor::title() const
