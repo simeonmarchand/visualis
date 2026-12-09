@@ -136,7 +136,7 @@ Run generate(quint32 seed)
             run.log << "reference " + it.title;
             if (it.kind == Kind::Scripture)
                 setReadingReference(it, readReference(typed));
-            else
+            else   // the operator can't do this; it keeps re-import's body check running on other kinds
                 it.body = typed;
             break;
         }

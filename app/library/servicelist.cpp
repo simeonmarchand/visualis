@@ -416,8 +416,7 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     }
     ServiceItem item;
     item.kind = ServiceItem::Kind::Scripture;
-    item.title = read.display;
-    item.body = read.written;
+    visualis::setReadingReference(item, read);
     return insert(item, at);
 }
 

@@ -2,6 +2,7 @@
 
 #include "scripture/pairing.h"
 #include "scripture/itempassage.h"
+#include "scripture/reference.h"
 
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -241,6 +242,7 @@ QString readingReference(const ServiceItem &item)
 
 void setReadingReference(ServiceItem &item, const ReadReference &read)
 {
+    Q_ASSERT(read.ok());
     const QString before = readingReference(item);
     // A title that was the old reference follows it; one the operator wrote stays.
     const QString title = item.title.trimmed();
