@@ -221,7 +221,7 @@ ScrollView {
             text: "Sign in"
             variant: "primary"
             visible: !PlanningCenter.signedIn
-            enabled: !PlanningCenter.busy && appId.text !== "" && secret.text !== ""
+            enabled: !PlanningCenter.signedIn && !PlanningCenter.busy && appId.text !== "" && secret.text !== ""
             onClicked: PlanningCenter.signIn(appId.text, secret.text)
         }
 

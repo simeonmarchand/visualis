@@ -3379,15 +3379,17 @@ private slots:
         const CredentialStore probe(pco->credentialService() + ".probe");
         if (const auto r = probe.save({"probe", "probe"}); !r.ok)
             QSKIP(qPrintable("Keychain not usable here: " + r.error));
-        probe.remove();
+        if (const auto r = probe.remove(); !r.ok)
+            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r.error));
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
-        // Later tests share the Keychain entry and expect to be signed out. Set before signing in:
-        // the sign-out queues behind a save still running, on the same Keychain thread.
+        // Later tests share the Keychain entry and expect to be signed out. A sign-in that's slow
+        // to answer still saves once it does, so wait it out (the transfer gives up after 15 s)
+        // before signing out. Not QTRY: it gives up at once on a test that already failed.
         const auto signOut = qScopeGuard([&] {
+            QVERIFY(QTest::qWaitFor([&] { return !pco->busy(); }, 20000));
             pco->signOut();
-            // Not QTRY: it gives up at once on a test that already failed.
             QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
         });
 
@@ -3404,6 +3406,7 @@ private slots:
         QTRY_VERIFY(!secret->hasActiveFocus());
         QVERIFY(!secret->isEnabled());
         QVERIFY(!item(settings, "pcoAppId")->isEnabled());
+        QVERIFY(!item(settings, "pcoSignIn")->isEnabled());
         QTest::keyClick(settings, Qt::Key_A);
         QCOMPARE(secret->property("text").toString(), QString());
 
