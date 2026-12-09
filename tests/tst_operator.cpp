@@ -28,6 +28,7 @@
 
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "fakeplanningcenter.h"
 #include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -3365,6 +3366,45 @@ private slots:
         QTRY_VERIFY(!appId->hasActiveFocus());
     }
 
+    // #267 review: once signed in, the token fields hide and give up the keys. Secret kept focus
+    // before: typing went into a field no one could see, and Return signed in again with it.
+    void signingInTakesTheKeysFromTheHiddenFields()
+    {
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        visualis::testing::FakePlanningCenter server;
+        server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
+        pco->setBaseUrl(server.url());
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        item(settings, "pcoAppId")->setProperty("text", "an app id");
+        QQuickItem *secret = item(settings, "pcoSecret");
+        secret->setProperty("text", "a secret");
+        secret->forceActiveFocus();
+        QSignalSpy finished(pco, &PlanningCenter::signInFinished);
+        QTest::keyClick(settings, Qt::Key_Return);
+        QVERIFY(finished.wait(5000));
+        // Later tests share the Keychain entry and expect to be signed out.
+        const auto signOut = qScopeGuard([&] {
+            pco->signOut();
+            // Not QTRY: it gives up at once on a test that already failed.
+            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn(); }));
+        });
+        if (!pco->signedIn())
+            QSKIP(qPrintable("Keychain not usable here: " + pco->status()));
+
+        QTRY_VERIFY(!secret->hasActiveFocus());
+        QVERIFY(!secret->isEnabled());
+        QVERIFY(!item(settings, "pcoAppId")->isEnabled());
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTest::qWait(50);   // nothing to wait for: show that Return doesn't sign in again
+        QCOMPARE(finished.size(), 1);
+    }
+
     // #260: the live keys are application-wide, but not while the Settings window is in front:
     // typing there mustn't change the output. Back in the operator window they work again.
     void liveKeysDontFireWhileSettingsHasFocus()
@@ -3375,6 +3415,9 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(settings));
         const QString liveItem = m_live->songId();
         QTRY_VERIFY(!window->property("keysEnabled").toBool());
+        // Settings opens on Planning Center, enabled, with App ID ready to type in.
+        QTRY_VERIFY(item(settings, "pcoAppId")->hasActiveFocus());
+        QVERIFY(findItem(settings->contentItem(), "planningCenterPane")->isEnabled());
         settings->contentItem()->forceActiveFocus();   // out of the App ID field, which would take the keys
 
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})

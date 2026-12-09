@@ -118,6 +118,7 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             visible: !PlanningCenter.signedIn
+            enabled: !PlanningCenter.signedIn   // hidden, so a field here mustn't keep the keys
             spacing: Theme.xs + 2
 
             Label {
@@ -165,6 +166,7 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             visible: !PlanningCenter.signedIn
+            enabled: !PlanningCenter.signedIn
             spacing: Theme.xs + 2
 
             Label {
