@@ -20,7 +20,7 @@ ScrollView {
     readonly property var enabledAbbrevs: BibleLibrary.translations.filter(t => t.ready).map(t => t.abbrev)
     readonly property var bundledAbbrevs: BibleLibrary.translations.filter(t => t.bundled && t.ready).map(t => t.abbrev)
 
-    // Settings calls this each time it shows this tab, as the dialog's onOpened did.
+    // Settings calls this each time it opens, as the dialog's onOpened did.
     function shown() {
         BibleKeys.refresh()
     }

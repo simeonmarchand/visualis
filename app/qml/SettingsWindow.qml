@@ -18,13 +18,13 @@ Window {
     // Its own window, not one tied to the operator window: either can be in front.
     transientParent: null
 
-    // The tab in front is shown afresh each time the window opens and each time it's picked.
-    onVisibleChanged: if (visible) showTab(tabs.currentIndex)
-    function showTab(index: int) {
-        if (index === 0)
-            planningCenterPane.shown()
-        else
-            biblesPane.shown()
+    // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
+    // would empty what's being typed.
+    onVisibleChanged: {
+        if (!visible)
+            return
+        planningCenterPane.shown()
+        biblesPane.shown()
     }
 
     ColumnLayout {
@@ -38,10 +38,7 @@ Window {
             Layout.alignment: Qt.AlignHCenter
             model: ["Planning Center", "Bibles"]
             segmentFocusPolicy: Qt.NoFocus
-            onActivated: index => {
-                currentIndex = index
-                settingsWindow.showTab(index)
-            }
+            onActivated: index => currentIndex = index
         }
 
         StackLayout {

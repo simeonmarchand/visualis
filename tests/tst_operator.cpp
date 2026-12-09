@@ -3290,6 +3290,31 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // The service's keys don't fire from Settings either: Return takes nothing live, Alt+Down moves
+    // nothing, and Esc doesn't take the operator window out of the field it's typing in.
+    void serviceKeysDontFireWhileSettingsHasFocus()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QVariantList items = m_services->items();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);   // into the toolbar search
+        QTRY_VERIFY(window->property("editingText").toBool());
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QTRY_VERIFY(!window->property("keysWindowActive").toBool());
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTest::keyClick(settings, Qt::Key_Down, Qt::AltModifier);
+        QTest::keyClick(settings, Qt::Key_Escape);
+        QVERIFY(!m_live->hasSlide());
+        QCOMPARE(m_services->items(), items);
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_VERIFY(window->property("keysWindowActive").toBool());
+        QVERIFY(window->property("editingText").toBool());
+    }
+
     // Close Window (⌘W) closes Settings, never the operator window: that would quit mid-service.
     void closeWindowOnlyClosesSettings()
     {
@@ -3329,6 +3354,14 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
         QCOMPARE(appId->property("text").toString(), QString());
         QCOMPARE(secret->property("text").toString(), QString());
+
+        // Picking a tab, even the one in front, keeps what's typed: only opening Settings empties it.
+        appId->setProperty("text", "an app id");
+        QQuickItem *tabs = item(settings, "settingsTabs");
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0)));
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0)));
+        QCOMPARE(appId->property("text").toString(), QStringLiteral("an app id"));
     }
 
     // #260: the live keys are application-wide, but not while the Settings window is in front:
@@ -3345,9 +3378,7 @@ private slots:
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})
             QTest::keyClick(settings, key);
         QTest::keyClick(settings, Qt::Key_C, Qt::ShiftModifier);   // the next Chorus
-        // The keys with gates of their own: take live, move an item, choose a mode, search.
-        QTest::keyClick(settings, Qt::Key_Return);
-        QTest::keyClick(settings, Qt::Key_Down, Qt::AltModifier);
+        // The keys with gates of their own: choose a mode, search.
         QTest::keyClick(settings, Qt::Key_2, Qt::ControlModifier);
         QTest::keyClick(settings, Qt::Key_F, Qt::ControlModifier);
         QCOMPARE(m_live->slideIndex(), 0);

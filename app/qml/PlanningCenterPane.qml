@@ -15,12 +15,12 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
-    // Settings calls this each time it shows this tab, as the dialog's onOpened did: a token
-    // typed earlier isn't left in the fields.
+    // Settings calls this each time it opens, as the dialog's onOpened did: a token typed
+    // earlier isn't left in the fields.
     function shown() {
         appId.text = ""
         secret.text = ""
-        if (!PlanningCenter.signedIn)
+        if (visible && !PlanningCenter.signedIn)
             appId.forceActiveFocus()
     }
 
