@@ -411,10 +411,11 @@ private:
     // A click on item `index`'s row in the sidebar: the operator picking it.
     [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
     {
-        QQuickItem *row = item(window, QStringLiteral("serviceItem%1").arg(index));
         // Not a double-click with the test's last click there, which doesn't select.
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
-        click(window, row);
+        // Looked up after the wait: the sidebar rebuilds its rows when the service's items
+        // change, so a row found before it could be deleted by now (#268).
+        click(window, item(window, QStringLiteral("serviceItem%1").arg(index)));
         return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
     }
 
