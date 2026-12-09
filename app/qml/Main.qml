@@ -6,8 +6,8 @@ import Visualis.Ui
 
 // Operator window: toolbar, safety banners, and 3-pane studio layout (the sidebar on the left,
 // the current mode's view in the center, Live Preview + Layer Clear + OutputSettings on the
-// right). Keys from #24; modes from #154.
-Window {
+// right). Keys from #24; modes from #154; the menu bar and Settings from #260.
+ApplicationWindow {
     id: root
     objectName: "operatorWindow"
     title: "Visualis"
@@ -90,7 +90,7 @@ Window {
 
     // Focus on the current view, out of any text field, so the keys drive it again.
     function leaveTextFields() {
-        if (activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit))
+        if (editingText)
             activeFocusItem.focus = false
         viewFor(mode).forceActiveFocus()
     }
@@ -142,8 +142,11 @@ Window {
     // (liveKeysEnabled): in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
     readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen
-                                       || modes.some(e => e.view.dialogOpen)
-    readonly property bool keysEnabled: !editingText && !dialogOpen
+                                       || modes.some(e => e.view.dialogOpen) || aboutDialog.visible
+    // The keys are application-wide, so only the windows listed here may drive them: typing in
+    // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
+    readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
+    readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
 
     Shortcut {
@@ -180,7 +183,7 @@ Window {
     Shortcut {
         sequence: "Esc"
         context: Qt.ApplicationShortcut
-        enabled: root.editingText && !root.dialogOpen
+        enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
     // The service (#51): Return takes the selected item live; Option+Up/Down moves it.
@@ -223,7 +226,7 @@ Window {
             required property int index
             sequence: "Ctrl+" + (index + 1)
             context: Qt.ApplicationShortcut
-            enabled: !root.dialogOpen
+            enabled: root.keysWindowActive && !root.dialogOpen
             onActivated: root.setMode(modelData.name)
         }
     }
@@ -232,9 +235,22 @@ Window {
     Shortcut {
         sequence: "Ctrl+F"
         context: Qt.ApplicationShortcut
-        enabled: !root.dialogOpen
+        enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: toolbar.focusSearch()
     }
+
+    menuBar: AppMenuBar {
+        operatorWindow: root
+        settingsWindow: settings
+        onAboutRequested: {
+            // In this window: bring it forward first, or it opens behind Settings.
+            root.raise()
+            root.requestActivate()
+            aboutDialog.open()
+        }
+    }
+    SettingsWindow { id: settings }
+    AboutDialog { id: aboutDialog }
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }

@@ -4,7 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Output displays, stage template, background, Planning Center, and Bibles controls.
+// Output displays, stage template, and background controls. Planning Center and Bibles are in
+// the Settings window (#260).
 // Designed for the right rail and standalone test instantiation (tst_outputs).
 ColumnLayout {
     id: settings
@@ -13,8 +14,7 @@ ColumnLayout {
     // When hosted inside Main.qml, Main surfaces display and background alerts in the
     // always-visible top safety banner strip so collapsing the right rail never hides them.
     property bool showInlineAlerts: true
-    readonly property bool dialogOpen: backgroundPicker.visible || pcoDialog.visible || planPicker.visible
-                                        || biblesDialog.visible
+    readonly property bool dialogOpen: backgroundPicker.visible
 
     signal templatesRequested()
 
@@ -88,9 +88,6 @@ ColumnLayout {
             onChosen: id => LiveState.pickBackground(id)
         }
     }
-    PlanningCenterDialog { id: pcoDialog }
-    PlanPickerDialog { id: planPicker }
-    BiblesDialog { id: biblesDialog }
 
     // Card 1: Displays & Stage Template
     SettingsCard {
@@ -364,65 +361,6 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             onClicked: settings.templatesRequested()
-        }
-    }
-
-    // Card 3: Planning Center
-    SettingsCard {
-        title: "Planning Center"
-        iconName: "cloud-download"
-        headerExtra: VBadge {
-            tone: PlanningCenter.signedIn ? "success" : "neutral"
-            showDot: PlanningCenter.signedIn
-            text: PlanningCenter.signedIn
-                  ? (PlanningCenter.organization !== "" ? PlanningCenter.organization : "Signed in")
-                  : "Signed out"
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.xs + 2
-
-            VButton {
-                objectName: "planningCenterButton"
-                Layout.fillWidth: true
-                text: PlanningCenter.signedIn ? "Account…" : "Sign in…"
-                variant: "secondary"
-                compact: true
-                focusPolicy: Qt.NoFocus
-                onClicked: pcoDialog.open()
-            }
-            VButton {
-                objectName: "importPlanButton"
-                Layout.fillWidth: true
-                text: "Import plan…"
-                iconName: "cloud-download"
-                variant: "primary"
-                compact: true
-                visible: PlanningCenter.signedIn
-                focusPolicy: Qt.NoFocus
-                onClicked: planPicker.open()
-            }
-        }
-    }
-
-    // Card 4: Bibles (Phase 4 spec section 2)
-    SettingsCard {
-        title: "Bibles"
-        iconName: "file-text"
-        headerExtra: VBadge {
-            tone: "neutral"
-            text: BibleLibrary.defaultTranslation
-        }
-
-        VButton {
-            objectName: "biblesButton"
-            Layout.fillWidth: true
-            text: "Translations and keys…"
-            variant: "secondary"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            onClicked: biblesDialog.open()
         }
     }
 }

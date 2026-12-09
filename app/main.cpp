@@ -15,9 +15,27 @@
 #include <QQuickStyle>
 #include <QScreen>
 #include <QSettings>
+#include <QTranslator>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+#ifdef Q_OS_MACOS
+// Qt names the app menu's Preferences-role item "Preferences..." whatever the QML says; macOS 13
+// and later call it Settings…. Qt looks the name up through translate(), so answer it there.
+class AppMenuNames : public QTranslator
+{
+public:
+    using QTranslator::QTranslator;
+    QString translate(const char *context, const char *source, const char *, int) const override
+    {
+        if (qstrcmp(context, "MAC_APPLICATION_MENU") == 0 && qstrcmp(source, "Preferences...") == 0)
+            return QStringLiteral("Settings…");
+        return {};
+    }
+    bool isEmpty() const override { return false; }
+};
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -33,6 +51,11 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName("Visualis");
     QCoreApplication::setApplicationName("Visualis");
+    QCoreApplication::setApplicationVersion(VISUALIS_VERSION);   // shown in About
+#ifdef Q_OS_MACOS
+    AppMenuNames appMenuNames;
+    QCoreApplication::installTranslator(&appMenuNames);
+#endif
 
     // Test options, used by scripts/hotplug-test.sh, scripts/crash-test.sh, and soak runs.
     QCommandLineParser parser;

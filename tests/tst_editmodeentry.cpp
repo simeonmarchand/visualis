@@ -415,7 +415,15 @@ private:
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
         // Looked up after the wait: the sidebar rebuilds its rows whenever they
         // change, so a row found before it could be deleted by now (#268).
-        click(window, item(window, QStringLiteral("serviceItem%1").arg(index)));
+        QQuickItem *row = item(window, QStringLiteral("serviceItem%1").arg(index));
+        // Into view, however tall the list is (a menu bar drawn in the window takes some).
+        QQuickItem *list = item(window, "serviceItems");
+        const QRectF inList = row->mapRectToItem(list, QRectF(0, 0, row->width(), row->height()));
+        if (const qreal below = inList.bottom() - list->height(); below > 0)
+            list->setProperty("contentY", list->property("contentY").toReal() + below);
+        else if (inList.top() < 0)
+            list->setProperty("contentY", list->property("contentY").toReal() + inList.top());
+        click(window, row);
         return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
     }
 
