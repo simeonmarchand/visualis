@@ -21,7 +21,8 @@ class PassageEditor : public ReadOnlySlideSession
     QML_ELEMENT
     // The reading being edited: an item of ServiceList's open service, by id.
     Q_PROPERTY(QString itemId READ itemId WRITE setItemId NOTIFY changed)
-    // Its reference as written; fieldsReset when another reading opens or it changes.
+    // The reference it shows (readingReference: its body, else its title); fieldsReset when
+    // another reading opens or that changes.
     Q_PROPERTY(QString reference READ reference NOTIFY fieldsReset)
     // {abbrev, name, chosen, shown, pastable, pasted, status} per translation the church can
     // show, in the Bibles page's order. `chosen`: the reading picks it, or picks none and it's

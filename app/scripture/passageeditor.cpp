@@ -135,7 +135,8 @@ void PassageEditor::reload()
         m_regionId = tmpl.regions.value(0).id;
     emit changed();
     emit selectionChanged();
-    if (!m_reading || !before || before->id != m_reading->item.id || before->body != m_reading->item.body)
+    if (!m_reading || !before || before->id != m_reading->item.id
+        || readingReference(*before) != readingReference(m_reading->item))
         emit fieldsReset();
 }
 
@@ -146,7 +147,7 @@ QString PassageEditor::title() const
 
 QString PassageEditor::reference() const
 {
-    return m_reading ? m_reading->item.body : QString();
+    return m_reading ? readingReference(m_reading->item) : QString();
 }
 
 QStringList PassageEditor::warnings() const
@@ -256,7 +257,7 @@ bool PassageEditor::setReference(const QString &text)
 {
     if (!m_reading)
         return false;
-    if (text.trimmed() == m_reading->item.body.trimmed())
+    if (text.trimmed() == readingReference(m_reading->item))
         return true;
     return m_services->setReadingReference(m_services->openId(), itemId(), text);
 }
