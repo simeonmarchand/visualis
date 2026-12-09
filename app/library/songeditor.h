@@ -26,9 +26,9 @@ class SongEditor : public SlideSession
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString songId READ songId WRITE setSongId NOTIFY changed)
-    // fieldsReset (title too) is signalled only when the values change (load, an edit applied,
-    // a refused save reloaded), not on every save attempt, so a field being typed in isn't
-    // reset under the cursor.
+    // fieldsReset (and titleChanged with it) is signalled only when the values change (load, an
+    // edit applied, a refused save reloaded), not on every save attempt, so a field being typed
+    // in isn't reset under the cursor.
     Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY fieldsReset)
     Q_PROPERTY(QString authors READ authors NOTIFY fieldsReset)
     Q_PROPERTY(QString copyright READ copyright NOTIFY fieldsReset)

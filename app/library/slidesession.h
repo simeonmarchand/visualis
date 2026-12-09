@@ -19,7 +19,9 @@ class SlideSession : public QObject
     // Names the open document; it changes when another one opens.
     Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
     Q_PROPERTY(bool loaded READ loaded NOTIFY changed)
-    Q_PROPERTY(QString title READ title NOTIFY fieldsReset)
+    // titleChanged when it may have changed: SongEditor with every fieldsReset, PassageEditor
+    // only when it did (a reading can be retitled while its reference stays, #256).
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     // Whether the slides themselves can be edited: added, retyped, restyled. A reading's can't
     // (PassageEditor): they're made from the Bible again each time.
     Q_PROPERTY(bool slidesEditable READ slidesEditable CONSTANT)
@@ -131,6 +133,7 @@ public:
 signals:
     void changed();
     void fieldsReset();
+    void titleChanged();
     void selectionChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
