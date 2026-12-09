@@ -118,7 +118,8 @@ public:
     // A reading's passage (#206). Each saves at once and never waits on another program's
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
-    // title that was the old reference's display form follows; one of the operator's stays.
+    // title that was the reference the reading showed (its body, or its title when it has no
+    // body), as written or in display form, follows; one of the operator's stays.
     // When it reads as other verses, moved slide breaks are cleared, as re-import does
     // (itempassage::referenceChanged), and pasted text for the old verses stops showing.
     Q_INVOKABLE bool setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference);
