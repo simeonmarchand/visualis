@@ -1057,7 +1057,9 @@ private slots:
 
         // A reload that leaves the title as it was doesn't say it changed.
         retitled.clear();
+        QSignalSpy reloaded(&editor, &SlideSession::changed);
         QVERIFY(services.openService(services.openId()));
+        QCOMPARE(reloaded.count(), 1);
         QCOMPARE(retitled.count(), 0);
     }
 
