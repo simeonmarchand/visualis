@@ -556,6 +556,31 @@ private slots:
         QVERIFY(!services.setReadingReference(services.openId(), header, QStringLiteral("Acts 8:36")));
     }
 
+    // #237: a reading with no body shows its title as its reference, so the title follows a
+    // new reference too.
+    void aBodylessReadingsTitleFollowsItsReference()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = QStringLiteral("Acts 8:36");
+        Service service;
+        service.title = QStringLiteral("Sunday");
+        service.items = {item};
+        QVERIFY(ServiceStore(*songs.library()).save(service).ok);
+        QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+
+        QVERIFY(services.setReadingReference(services.openId(), item.id.toString(QUuid::WithoutBraces),
+                                             QStringLiteral("Acts 8:38")));
+        QCOMPARE(services.items().value(0).toMap().value("title").toString(), QStringLiteral("Acts 8:38"));
+    }
+
     // #206: a reading in a translation of its own keeps it when the church's default changes.
     void aReadingsTranslationCanBeChanged()
     {
