@@ -3270,8 +3270,15 @@ private slots:
 
         QQuickItem *tabs = item(settings, "settingsTabs");
         QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
-        QVERIFY(findItem(settings->contentItem(), "planningCenterButton"));
-        QVERIFY(findItem(settings->contentItem(), "biblesButton"));
+        QQuickItem *pcoButton = findItem(settings->contentItem(), "planningCenterButton");
+        QQuickItem *biblesButton = findItem(settings->contentItem(), "biblesButton");
+        QVERIFY(pcoButton && biblesButton);
+        QVERIFY(pcoButton->isVisible());
+        QVERIFY(!biblesButton->isVisible());
+        // Picking the Bibles tab shows its page.
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
+        QTRY_VERIFY(biblesButton->isVisible());
+        QVERIFY(!pcoButton->isVisible());
 
         // Opening and closing it leaves the output alone (plan 5.2).
         settings->close();

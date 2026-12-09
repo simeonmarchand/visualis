@@ -68,6 +68,7 @@ Window {
             Layout.alignment: Qt.AlignHCenter
             model: ["Planning Center", "Bibles"]
             segmentFocusPolicy: Qt.NoFocus
+            onActivated: index => currentIndex = index
         }
 
         StackLayout {
