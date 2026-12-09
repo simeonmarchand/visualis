@@ -187,8 +187,8 @@ Run generate(quint32 seed)
                 if (it.kind != Kind::Scripture)
                     break;
                 const QString text = "pasted " + next();
-                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", text, it.body);
-                run.pastedFor[text] = it.body;
+                (void)itempassage::setPastedText(it.passage, rng.bounded(2) ? "NLT" : "ESV", text, readingReference(it));
+                run.pastedFor[text] = readingReference(it);
                 run.log << "paste " + it.title;
                 break;
             }
@@ -200,7 +200,7 @@ Run generate(quint32 seed)
                 QJsonObject pasted = it.passage.value("pasted").toObject();
                 pasted["NLT"] = QJsonObject{{"text", text}};
                 it.passage["pasted"] = pasted;
-                run.pastedFor[text] = it.body;
+                run.pastedFor[text] = readingReference(it);
                 run.log << "older paste " + it.title;
                 break;
             }
