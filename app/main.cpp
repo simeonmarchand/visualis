@@ -33,6 +33,7 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName("Visualis");
     QCoreApplication::setApplicationName("Visualis");
+    QCoreApplication::setApplicationVersion(VISUALIS_VERSION);   // shown in About
 
     // Test options, used by scripts/hotplug-test.sh, scripts/crash-test.sh, and soak runs.
     QCommandLineParser parser;

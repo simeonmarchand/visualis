@@ -667,7 +667,7 @@ private slots:
     void theBiblesPageShowsTheDefaultAndFallback()
     {
         openLibrary();
-        std::unique_ptr<QObject> settings = outputSettings();
+        std::unique_ptr<QObject> settings = create("SettingsWindow");
         auto *dialog = settings->findChild<QObject *>("biblesDialog");
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
@@ -679,6 +679,18 @@ private slots:
         QCOMPARE(defaultChoice->property("displayText").toString(), QStringLiteral("KJV"));
         QCOMPARE(fallbackChoice->property("displayText").toString(), QStringLiteral("BSB"));
         QVERIFY(findItem(content, QLatin1String("esvKeyField")));
+    }
+
+    // #260: Planning Center and Bibles are in the Settings window now, not the right rail.
+    void theOutputSettingsLeavePlanningCenterAndBiblesToSettings()
+    {
+        std::unique_ptr<QObject> settings = outputSettings();
+        auto *root = qobject_cast<QQuickItem *>(settings.get());
+        QVERIFY(root);
+        QVERIFY(findItem(root, QLatin1String("chooseBackground")));
+        QVERIFY(!findItem(root, QLatin1String("planningCenterButton")));
+        QVERIFY(!findItem(root, QLatin1String("biblesButton")));
+        QVERIFY(!settings->findChild<QObject *>("biblesDialog"));
     }
 
     void removingTheChosenStageTemplateFallsBack()
@@ -1009,9 +1021,12 @@ private:
         return nullptr;
     }
 
-    std::unique_ptr<QObject> outputSettings()
+    std::unique_ptr<QObject> outputSettings() { return create("OutputSettings"); }
+
+    // A new instance of the Visualis.Ui type `type`.
+    std::unique_ptr<QObject> create(const char *type)
     {
-        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputSettings");
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", type);
         std::unique_ptr<QObject> obj(component.create());
         if (!obj)
             qFatal("%s", qPrintable(component.errorString()));

@@ -38,6 +38,7 @@ qt_add_qml_module(visualis_ui
         qml/StageRegions.qml
         qml/StageView.qml
         qml/OutputSettings.qml
+        qml/SettingsWindow.qml
         qml/PlanningCenterDialog.qml
         qml/BiblesDialog.qml
         qml/PlanPickerDialog.qml
@@ -196,4 +197,5 @@ set_target_properties(Visualis PROPERTIES
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
 target_link_libraries(Visualis PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia visualis_ui visualis_uiplugin visualis_core)
+target_compile_definitions(Visualis PRIVATE VISUALIS_VERSION="${PROJECT_VERSION}")
 target_include_directories(Visualis PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

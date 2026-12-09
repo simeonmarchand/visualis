@@ -3255,6 +3255,59 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab.
+    void settingsOpensWithPlanningCenterAndBiblesTabs()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings);
+        QVERIFY(!settings->isVisible());
+
+        auto *action = window->findChild<QObject *>("settingsAction");
+        QVERIFY(action);
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+
+        QQuickItem *tabs = item(settings, "settingsTabs");
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
+        QVERIFY(findItem(settings->contentItem(), "planningCenterButton"));
+        QVERIFY(findItem(settings->contentItem(), "biblesButton"));
+
+        // Opening and closing it leaves the output alone (plan 5.2).
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(m_live->hasSlide());
+    }
+
+    // #260: the live keys are application-wide, but not while the Settings window is in front:
+    // typing there mustn't change the output. Back in the operator window they work again.
+    void liveKeysDontFireWhileSettingsHasFocus()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        const QString liveItem = m_live->songId();
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+
+        for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})
+            QTest::keyClick(settings, key);
+        QTest::keyClick(settings, Qt::Key_C, Qt::ShiftModifier);   // the next Chorus
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->songId(), liveItem);
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+
+        // Still open, but behind: the operator window's keys drive the output again.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(settings->isVisible());
+        QTRY_VERIFY(!window->property("dialogOpen").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // #145: live safety banners (background failure alerts) remain visible in the top strip
     // even when the right rail is collapsed. (Its servicePicker check is tst_sidebar's now.)
     void safetyBannersStayVisibleWhenRightRailCollapsed()
