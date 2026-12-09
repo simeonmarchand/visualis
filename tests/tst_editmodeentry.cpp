@@ -413,7 +413,7 @@ private:
     {
         // Not a double-click with the test's last click there, which doesn't select.
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
-        // Looked up after the wait: the sidebar rebuilds its rows when the service's items
+        // Looked up after the wait: the sidebar rebuilds its rows whenever they
         // change, so a row found before it could be deleted by now (#268).
         click(window, item(window, QStringLiteral("serviceItem%1").arg(index)));
         return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
