@@ -108,6 +108,7 @@ void PassageEditor::reload()
     }
     m_stale = false;
     const std::optional<ServiceItem> before = m_reading ? std::optional(m_reading->item) : std::nullopt;
+    const QString titleBefore = title();
     m_reading = m_services ? m_services->reading(m_itemId) : std::nullopt;
     const QList<LiveSlide> shown = m_reading ? m_reading->live.slides : QList<LiveSlide>{};
     m_slides = slideMaps(shown);
@@ -139,7 +140,7 @@ void PassageEditor::reload()
         || readingReference(*before) != readingReference(m_reading->item))
         emit fieldsReset();
     // Not with fieldsReset: a reading with a body can be retitled while its reference stays (#256).
-    if ((before ? before->title : QString()) != title())
+    if (title() != titleBefore)
         emit titleChanged();
 }
 

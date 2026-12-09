@@ -81,6 +81,16 @@ private slots:
         QCOMPARE(m_editor->previewSlides().size(), 5);
     }
 
+    // The title field and the slide strip follow the song that opens (#256).
+    void anotherSongsTitleIsSignalled()
+    {
+        QSignalSpy retitled(m_editor.get(), &SlideSession::titleChanged);
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        m_editor->setSongId(m_songs->selectedId());
+        QCOMPARE(m_editor->title(), QStringLiteral("Be Thou My Vision"));
+        QCOMPARE(retitled.count(), 1);
+    }
+
     void lyricEditsSaveAtOnceAndKeepTheArrangement()
     {
         QString text = m_editor->lyrics();
