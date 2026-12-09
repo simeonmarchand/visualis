@@ -239,6 +239,18 @@ QString readingReference(const ServiceItem &item)
     return (item.body.trimmed().isEmpty() ? item.title : item.body).trimmed();
 }
 
+void setReadingReference(ServiceItem &item, const ReadReference &read)
+{
+    const QString before = readingReference(item);
+    // A title that was the old reference follows it; one the operator wrote stays.
+    const QString title = item.title.trimmed();
+    const ReadReference old = readReference(before);
+    if (title.isEmpty() || title == before || (old.ok() && title == old.display))
+        item.title = read.display;
+    itempassage::referenceChanged(item.passage, before, read.written);
+    item.body = read.written;
+}
+
 QList<QStringList> readingTranslations(const QJsonObject &passage, const QString &churchDefault,
                                        const QString &fallback)
 {

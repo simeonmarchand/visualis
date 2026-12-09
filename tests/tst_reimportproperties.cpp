@@ -133,10 +133,11 @@ Run generate(quint32 seed)
             break;
         case 6: {
             const QString typed = "John 1:" + next();
-            if (it.kind == Kind::Scripture)   // as ServiceList::setReadingReference does
-                itempassage::referenceChanged(it.passage, readingReference(it), typed);
-            it.body = typed;
             run.log << "reference " + it.title;
+            if (it.kind == Kind::Scripture)
+                setReadingReference(it, readReference(typed));
+            else
+                it.body = typed;
             break;
         }
         case 7:
