@@ -21,7 +21,7 @@ Dialog {
     // Not on a click outside: the paste may be an edit of the reading's stored text.
     closePolicy: Popup.CloseOnEscape
 
-    // The reading's reference as written ("Romans 8:28-39") and the translation pasted.
+    // The reference the reading shows ("Romans 8:28-39") and the translation pasted.
     property string reference: ""
     property string translation: ""
     // The text to open on: what the reading keeps, to edit it (#207); empty for a new paste.

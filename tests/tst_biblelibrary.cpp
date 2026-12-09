@@ -1048,6 +1048,7 @@ private slots:
         stored.items[0].title = QStringLiteral("Gospel Reading");
         QVERIFY(ServiceStore(*songs.library()).save(stored).ok);
         QVERIFY(services.openService(services.openId()));
+        QCOMPARE(editor.title(), QStringLiteral("Gospel Reading"));   // it did reload
         QCOMPARE(editor.reference(), QStringLiteral("John 3:18"));
         QCOMPARE(reset.count(), 0);
     }
