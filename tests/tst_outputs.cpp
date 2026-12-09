@@ -667,11 +667,8 @@ private slots:
     void theBiblesPageShowsTheDefaultAndFallback()
     {
         openLibrary();
-        std::unique_ptr<QObject> settings = outputSettings();
-        auto *dialog = settings->findChild<QObject *>("biblesDialog");
-        QVERIFY(dialog);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        std::unique_ptr<QObject> pane = create("BiblesPane");
+        auto *content = qobject_cast<QQuickItem *>(pane.get());
         QVERIFY(content);
         QQuickItem *defaultChoice = findItem(content, QLatin1String("defaultTranslationChoice"));
         QQuickItem *fallbackChoice = findItem(content, QLatin1String("fallbackTranslationChoice"));
@@ -1009,9 +1006,12 @@ private:
         return nullptr;
     }
 
-    std::unique_ptr<QObject> outputSettings()
+    std::unique_ptr<QObject> outputSettings() { return create("OutputSettings"); }
+
+    // A new instance of the Visualis.Ui type `type`.
+    std::unique_ptr<QObject> create(const char *type)
     {
-        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputSettings");
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", type);
         std::unique_ptr<QObject> obj(component.create());
         if (!obj)
             qFatal("%s", qPrintable(component.errorString()));

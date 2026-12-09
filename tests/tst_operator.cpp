@@ -28,6 +28,7 @@
 
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "fakeplanningcenter.h"
 #include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -3251,6 +3252,210 @@ private slots:
         QTRY_VERIFY(!window->property("dialogOpen").toBool());
 
         // Once closed, shortcuts resume immediately.
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab.
+    void settingsOpensWithPlanningCenterAndBiblesTabs()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(settings);
+        QVERIFY(!settings->isVisible());
+
+        auto *action = window->findChild<QObject *>("settingsAction");
+        QVERIFY(action);
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+
+        QQuickItem *tabs = item(settings, "settingsTabs");
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
+        QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
+        QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
+        QVERIFY(pco && bibles);
+        QVERIFY(pco->isVisible());
+        QVERIFY(!bibles->isVisible());
+        // The settings themselves, not a button that opens them.
+        QVERIFY(findItem(pco, "pcoAppId"));
+        // Picking the Bibles tab shows its page.
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
+        QTRY_VERIFY(bibles->isVisible());
+        QVERIFY(!pco->isVisible());
+        QVERIFY(findItem(bibles, "defaultTranslationChoice"));
+
+        // Opening and closing it leaves the output alone (plan 5.2).
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(m_live->hasSlide());
+    }
+
+    // The service's keys don't fire from Settings either: Return takes nothing live, Alt+Down moves
+    // nothing.
+    void serviceKeysDontFireWhileSettingsHasFocus()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QVariantList items = m_services->items();
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QTRY_VERIFY(!window->property("keysWindowActive").toBool());
+        settings->contentItem()->forceActiveFocus();   // out of the App ID field, which would take Return
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTest::keyClick(settings, Qt::Key_Down, Qt::AltModifier);
+        QVERIFY(!m_live->hasSlide());
+        QCOMPARE(m_services->items(), items);
+    }
+
+    // Close Window (⌘W) closes Settings, never the operator window: that would quit mid-service.
+    void closeWindowOnlyClosesSettings()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QObject *close = window->findChild<QObject *>("closeWindowAction");
+        QVERIFY(close);
+        QVERIFY(!close->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't close
+        QVERIFY(window->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QTRY_VERIFY(close->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+        QTRY_VERIFY(!settings->isVisible());
+        QVERIFY(window->isVisible());
+    }
+
+    // #267 review: a token typed but not signed in with isn't there when Settings opens again.
+    void reopeningSettingsEmptiesThePlanningCenterFields()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QObject *open = window->findChild<QObject *>("settingsAction");
+        QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *appId = item(settings, "pcoAppId");
+        QQuickItem *secret = item(settings, "pcoSecret");
+        appId->setProperty("text", "an app id");
+        secret->setProperty("text", "a secret");
+
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(appId->property("text").toString(), QString());
+        QCOMPARE(secret->property("text").toString(), QString());
+
+        // Picking a tab, even the one in front, keeps what's typed: only opening Settings empties it.
+        appId->setProperty("text", "an app id");
+        QQuickItem *tabs = item(settings, "settingsTabs");
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0)));
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 0)));
+        QCOMPARE(appId->property("text").toString(), QStringLiteral("an app id"));
+
+        // A field on a tab that's no longer in front doesn't keep the keys: typing or Return
+        // there would act where no one can see it.
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        appId->forceActiveFocus();
+        QVERIFY(appId->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
+        QTRY_VERIFY(!appId->hasActiveFocus());
+    }
+
+    // #267 review: what hides on signing in or out gives up the keys. Before, Secret kept focus
+    // after signing in with Return, so typing went into a field no one could see; Sign out kept
+    // it after signing out, so Space signed out again.
+    void signingInAndOutTakesTheKeysFromWhatHides()
+    {
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        // A CI machine may have no unlocked Keychain; say so rather than fail.
+        const CredentialStore probe(pco->credentialService() + ".probe");
+        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
+            QSKIP(qPrintable("Keychain not usable here: " + r.error));
+        if (const auto r = probe.remove(); !r.ok)
+            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r.error));
+        visualis::testing::FakePlanningCenter server;
+        server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
+        pco->setBaseUrl(server.url());
+        // Later tests share the Keychain entry and expect to be signed out. A sign-in that's slow
+        // to answer still saves once it does, so wait it out (the transfer gives up after 15 s)
+        // before signing out. Not QTRY: it gives up at once on a test that already failed.
+        const auto signOut = qScopeGuard([&] {
+            const bool settled = QTest::qWaitFor([&] { return !pco->busy(); }, 20000);
+            pco->signOut();   // even if not settled: it runs after a stuck save, on the same thread
+            QVERIFY(settled);
+            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
+        });
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        item(settings, "pcoAppId")->setProperty("text", "an app id");
+        QQuickItem *secret = item(settings, "pcoSecret");
+        secret->setProperty("text", "a secret");
+        secret->forceActiveFocus();
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTRY_VERIFY2_WITH_TIMEOUT(pco->signedIn(), qPrintable(pco->status()), 10000);
+
+        QTRY_VERIFY(!secret->hasActiveFocus());
+        QVERIFY(!secret->isEnabled());
+        QVERIFY(!item(settings, "pcoAppId")->isEnabled());
+        QTest::keyClick(settings, Qt::Key_A);
+        QCOMPARE(secret->property("text").toString(), QString());
+        // Signed in with both fields still filled, as when the Keychain load at startup signs in:
+        // the hidden Sign in stays off, so Space there can't replace the saved token.
+        secret->setProperty("text", "a secret");
+        QVERIFY(!item(settings, "pcoSignIn")->isEnabled());
+
+        QQuickItem *signOutButton = item(settings, "pcoSignOut");
+        signOutButton->forceActiveFocus();
+        QVERIFY(signOutButton->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(signOutButton, "clicked"));
+        QTRY_VERIFY(!pco->signedIn());
+        QTRY_VERIFY(!signOutButton->hasActiveFocus());
+        QVERIFY(!signOutButton->isEnabled());
+    }
+
+    // #260: the live keys are application-wide, but not while the Settings window is in front:
+    // typing there mustn't change the output. Back in the operator window they work again.
+    void liveKeysDontFireWhileSettingsHasFocus()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        const QString liveItem = m_live->songId();
+        QTRY_VERIFY(!window->property("keysEnabled").toBool());
+        // Settings opens on Planning Center, enabled, with App ID ready to type in.
+        QTRY_VERIFY(item(settings, "pcoAppId")->hasActiveFocus());
+        QVERIFY(findItem(settings->contentItem(), "planningCenterPane")->isEnabled());
+        settings->contentItem()->forceActiveFocus();   // out of the App ID field, which would take the keys
+
+        for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})
+            QTest::keyClick(settings, key);
+        QTest::keyClick(settings, Qt::Key_C, Qt::ShiftModifier);   // the next Chorus
+        // The keys with gates of their own: choose a mode, search.
+        QTest::keyClick(settings, Qt::Key_2, Qt::ControlModifier);
+        QTest::keyClick(settings, Qt::Key_F, Qt::ControlModifier);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->songId(), liveItem);
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(!window->property("editingText").toBool());   // the toolbar search didn't take focus
+
+        // Still open, but behind: the operator window's keys drive the output again.
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(settings->isVisible());
+        QTRY_VERIFY(window->property("keysEnabled").toBool());
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
     }
