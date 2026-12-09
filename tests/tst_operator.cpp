@@ -3388,8 +3388,9 @@ private slots:
         // to answer still saves once it does, so wait it out (the transfer gives up after 15 s)
         // before signing out. Not QTRY: it gives up at once on a test that already failed.
         const auto signOut = qScopeGuard([&] {
-            QVERIFY(QTest::qWaitFor([&] { return !pco->busy(); }, 20000));
-            pco->signOut();
+            const bool settled = QTest::qWaitFor([&] { return !pco->busy(); }, 20000);
+            pco->signOut();   // even if not settled: it runs after a stuck save, on the same thread
+            QVERIFY(settled);
             QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
         });
 
@@ -3406,9 +3407,12 @@ private slots:
         QTRY_VERIFY(!secret->hasActiveFocus());
         QVERIFY(!secret->isEnabled());
         QVERIFY(!item(settings, "pcoAppId")->isEnabled());
-        QVERIFY(!item(settings, "pcoSignIn")->isEnabled());
         QTest::keyClick(settings, Qt::Key_A);
         QCOMPARE(secret->property("text").toString(), QString());
+        // Signed in with both fields still filled, as when the Keychain load at startup signs in:
+        // the hidden Sign in stays off, so Space there can't replace the saved token.
+        secret->setProperty("text", "a secret");
+        QVERIFY(!item(settings, "pcoSignIn")->isEnabled());
 
         QQuickItem *signOutButton = item(settings, "pcoSignOut");
         signOutButton->forceActiveFocus();
