@@ -40,6 +40,7 @@ ScrollView {
         Rectangle {
             Layout.fillWidth: true
             visible: PlanningCenter.signedIn
+            enabled: PlanningCenter.signedIn   // hidden, so a button here mustn't keep the keys
             radius: Theme.radiusMd
             color: Theme.bgSurface
             border.width: 1
@@ -91,6 +92,7 @@ ScrollView {
                     }
 
                     VButton {
+                        objectName: "pcoSignOut"
                         text: "Sign out"
                         variant: "ghost"
                         enabled: !PlanningCenter.busy

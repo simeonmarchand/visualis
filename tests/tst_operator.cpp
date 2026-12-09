@@ -3366,17 +3366,30 @@ private slots:
         QTRY_VERIFY(!appId->hasActiveFocus());
     }
 
-    // #267 review: once signed in, the token fields hide and give up the keys. Secret kept focus
-    // before: typing went into a field no one could see, and Return signed in again with it.
-    void signingInTakesTheKeysFromTheHiddenFields()
+    // #267 review: what hides on signing in or out gives up the keys. Before, Secret kept focus
+    // after signing in with Return, so typing went into a field no one could see; Sign out kept
+    // it after signing out, so Space signed out again.
+    void signingInAndOutTakesTheKeysFromWhatHides()
     {
         if (!CredentialStore::isSupported())
             QSKIP("no Keychain on this system");
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        // A CI machine may have no unlocked Keychain; say so rather than fail.
+        const CredentialStore probe(pco->credentialService() + ".probe");
+        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
+            QSKIP(qPrintable("Keychain not usable here: " + r.error));
+        probe.remove();
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
+        // Later tests share the Keychain entry and expect to be signed out. Set before signing in:
+        // the sign-out queues behind a save still running, on the same Keychain thread.
+        const auto signOut = qScopeGuard([&] {
+            pco->signOut();
+            // Not QTRY: it gives up at once on a test that already failed.
+            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
+        });
 
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
@@ -3385,24 +3398,22 @@ private slots:
         QQuickItem *secret = item(settings, "pcoSecret");
         secret->setProperty("text", "a secret");
         secret->forceActiveFocus();
-        QSignalSpy finished(pco, &PlanningCenter::signInFinished);
         QTest::keyClick(settings, Qt::Key_Return);
-        QVERIFY(finished.wait(5000));
-        // Later tests share the Keychain entry and expect to be signed out.
-        const auto signOut = qScopeGuard([&] {
-            pco->signOut();
-            // Not QTRY: it gives up at once on a test that already failed.
-            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn(); }));
-        });
-        if (!pco->signedIn())
-            QSKIP(qPrintable("Keychain not usable here: " + pco->status()));
+        QTRY_VERIFY2_WITH_TIMEOUT(pco->signedIn(), qPrintable(pco->status()), 10000);
 
         QTRY_VERIFY(!secret->hasActiveFocus());
         QVERIFY(!secret->isEnabled());
         QVERIFY(!item(settings, "pcoAppId")->isEnabled());
-        QTest::keyClick(settings, Qt::Key_Return);
-        QTest::qWait(50);   // nothing to wait for: show that Return doesn't sign in again
-        QCOMPARE(finished.size(), 1);
+        QTest::keyClick(settings, Qt::Key_A);
+        QCOMPARE(secret->property("text").toString(), QString());
+
+        QQuickItem *signOutButton = item(settings, "pcoSignOut");
+        signOutButton->forceActiveFocus();
+        QVERIFY(signOutButton->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(signOutButton, "clicked"));
+        QTRY_VERIFY(!pco->signedIn());
+        QTRY_VERIFY(!signOutButton->hasActiveFocus());
+        QVERIFY(!signOutButton->isEnabled());
     }
 
     // #260: the live keys are application-wide, but not while the Settings window is in front:
