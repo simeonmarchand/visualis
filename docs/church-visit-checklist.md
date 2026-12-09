@@ -1,11 +1,11 @@
 # Church visit checklist
 
-These are the live checks that need the church's presentation Mac, projector, stage screen and Planning Center account: #1 and #49 (output on real displays), #57 (a real plan) and #6 (a church token). Bring the raw logs and your notes home, and write the results up in `docs/benchmarks/`. Never commit church content (plan dumps, song files) to the repo.
+These are the live checks that need the church's presentation Mac, projector, stage screen and Planning Center account: #1 and #49 (output on real displays) and #57 (a real plan). Bring the raw logs and your notes home, and write the results up in `docs/benchmarks/`. Never commit church content (plan dumps, song files) to the repo.
 
 ## Before you go
 
 - [ ] **Check the Mac.** Apple menu > About This Mac must show an Apple chip (M1 or later) and macOS 14.4 or later. This build doesn't run on an Intel Mac or on older macOS. If that's what's there, stop and say so on #136.
-- [ ] **Get a church Planning Center token (#6).** Switch to the church's organization in Planning Center and create a Personal Access Token (it has an Application ID and a Secret). Put it in `~/.config/visualis/pco.env` on the dev Mac, run `spikes/planning-center/dump_plan.py` at home (it doesn't need the church Mac), and update the P3 README from what it shows. Section B measures how well the plan's songs match the library, in the app itself.
+- [ ] **Dump the real plan (#57).** The church-organization token is already in `~/.config/visualis/pco.env`. Once a planner has built a real plan, run `spikes/planning-center/dump_plan.py` at home (it doesn't need the church Mac) and update the P3 README from what it shows. Section B measures how well the plan's songs match the library, in the app itself.
 - [ ] **Build the kit:** `./scripts/package-mac.sh --with-spike`. It runs the tests first, then writes `build/package/Visualis-<version>-<commit>-macos-arm64.zip`, which holds the app, the P1 spike with `run.sh` and generated test clips, and this checklist. Copy it to a USB stick or AirDrop it.
 - [ ] Bring a phone that films slow motion (240 fps), the church's clicker, and a stage cable you can unplug. Allow about 4 hours if you want both 2-hour runs.
 - [ ] Ask a planner to make a **copy** of next Sunday's plan in Planning Center for testing, and to be around to reorder that copy while you watch (section B). Never reorder the real plan.

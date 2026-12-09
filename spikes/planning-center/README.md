@@ -26,7 +26,7 @@ Output goes to `data/plan-<id>/`: `raw/` has every response as returned, and `pl
 
 ## Findings so far
 
-From a sandbox organization with one hand-made plan (2026-11-21). Not yet from the church's real data.
+From one hand-made test plan in the church's organization (2026-11-21). As of 2026-12-08 that organization holds no other plans, so these aren't yet from real Sunday data (#57).
 
 1. **Personal access tokens are per organization.** The first token was made in an empty personal organization and saw nothing. Operators who belong to several organizations need to pick the right one when making the token. That matters for the sign-in screen in the real app.
 2. **Rate limit: 100 requests per 20 seconds**, reported on every response (`X-PCO-API-Request-Rate-*`). Dumping a plan takes about 6 requests plus 2 per song, so a typical service (5–7 songs) is about 20 requests.
@@ -43,5 +43,5 @@ From a sandbox organization with one hand-made plan (2026-11-21). Not yet from t
 
 ## Still to learn
 
-- Real church data with a church token: several songs, item notes, and what a lower-permission token can't see.
+- Real Sunday plans (#57): several songs, item notes, scripture item titles, and what a lower-permission token can't see.
 - Downloading an attachment (needs a separate "open" request per file).
