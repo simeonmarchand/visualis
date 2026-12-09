@@ -37,6 +37,7 @@ MenuBar {
         MenuSeparator {}
         // Only Settings closes this way: closing the operator window quits the app.
         Action {
+            objectName: "closeWindowAction"
             text: "Close Window"
             shortcut: StandardKey.Close
             enabled: bar.settingsWindow.active

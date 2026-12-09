@@ -18,6 +18,15 @@ Window {
     // Its own window, not one tied to the operator window: either can be in front.
     transientParent: null
 
+    // The tab in front is shown afresh each time the window opens and each time it's picked.
+    onVisibleChanged: if (visible) showTab(tabs.currentIndex)
+    function showTab(index: int) {
+        if (index === 0)
+            planningCenterPane.shown()
+        else
+            biblesPane.shown()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.lg
@@ -29,7 +38,10 @@ Window {
             Layout.alignment: Qt.AlignHCenter
             model: ["Planning Center", "Bibles"]
             segmentFocusPolicy: Qt.NoFocus
-            onActivated: index => currentIndex = index
+            onActivated: index => {
+                currentIndex = index
+                settingsWindow.showTab(index)
+            }
         }
 
         StackLayout {
@@ -37,8 +49,8 @@ Window {
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
 
-            PlanningCenterPane {}
-            BiblesPane {}
+            PlanningCenterPane { id: planningCenterPane }
+            BiblesPane { id: biblesPane }
         }
     }
 }

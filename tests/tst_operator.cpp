@@ -3290,6 +3290,47 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // Close Window (⌘W) closes Settings, never the operator window: that would quit mid-service.
+    void closeWindowOnlyClosesSettings()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QObject *close = window->findChild<QObject *>("closeWindowAction");
+        QVERIFY(close);
+        QVERIFY(!close->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't close
+        QVERIFY(window->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QTRY_VERIFY(close->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+        QTRY_VERIFY(!settings->isVisible());
+        QVERIFY(window->isVisible());
+    }
+
+    // #267 review: a token typed but not signed in with isn't there when Settings opens again.
+    void reopeningSettingsEmptiesThePlanningCenterFields()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QObject *open = window->findChild<QObject *>("settingsAction");
+        QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *appId = item(settings, "pcoAppId");
+        QQuickItem *secret = item(settings, "pcoSecret");
+        appId->setProperty("text", "an app id");
+        secret->setProperty("text", "a secret");
+
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(open, "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(appId->property("text").toString(), QString());
+        QCOMPARE(secret->property("text").toString(), QString());
+    }
+
     // #260: the live keys are application-wide, but not while the Settings window is in front:
     // typing there mustn't change the output. Back in the operator window they work again.
     void liveKeysDontFireWhileSettingsHasFocus()
@@ -3304,10 +3345,17 @@ private slots:
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})
             QTest::keyClick(settings, key);
         QTest::keyClick(settings, Qt::Key_C, Qt::ShiftModifier);   // the next Chorus
+        // The keys with gates of their own: take live, move an item, choose a mode, search.
+        QTest::keyClick(settings, Qt::Key_Return);
+        QTest::keyClick(settings, Qt::Key_Down, Qt::AltModifier);
+        QTest::keyClick(settings, Qt::Key_2, Qt::ControlModifier);
+        QTest::keyClick(settings, Qt::Key_F, Qt::ControlModifier);
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(m_live->songId(), liveItem);
         QVERIFY(!m_live->textCleared());
         QVERIFY(!m_live->backgroundCleared());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(!window->property("editingText").toBool());   // the toolbar search didn't take focus
 
         // Still open, but behind: the operator window's keys drive the output again.
         window->requestActivate();

@@ -36,7 +36,7 @@ These are the live checks that need the church's presentation Mac, projector, st
 This needs the church token from "Before you go", and the church's ProPresenter library on this Mac.
 
 - [ ] **Seed the library.** In Songs, choose Import… > "ProPresenter songs (folder of .pro files)…" and pick ProPresenter's library folder. Note how many songs imported and what was skipped.
-- [ ] **Sign in.** In the settings under Planning Center, choose "Sign in…" and enter the token's Application ID and Secret. Then import the planner's copy of next Sunday's plan with "Import plan…".
+- [ ] **Sign in.** Open Settings (⌘,), and on the Planning Center tab enter the token's Application ID and Secret, then choose Sign in. Then import the planner's copy of next Sunday's plan: under Services, open any service's "…" menu (make one with + if there are none) and choose "Import from Planning Center…".
 - [ ] **Order and matches.** The items come in the plan's order, and at least 90% of the songs matched a library song. Count them.
 - [ ] **Placeholders.** For each unmatched song, time how long it takes to resolve (pick a suggestion, or paste the lyrics). Under 30 s each passes.
 - [ ] **Re-import keeps edits.** Make two local edits: split a slide, and set a background on an item. Have the planner reorder two items in the copy, then run "Update from Planning Center…". The order updates, and both edits are still there. The planner can delete the copy afterwards.
