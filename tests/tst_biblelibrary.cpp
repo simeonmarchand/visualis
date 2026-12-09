@@ -1061,6 +1061,7 @@ private slots:
         QVERIFY(services.openService(services.openId()));
         QCOMPARE(reloaded.count(), 1);
         QCOMPARE(retitled.count(), 0);
+        QCOMPARE(reset.count(), 0);
     }
 
     // A default translation the bundle hasn't got falls back to the fallback, and says so.
