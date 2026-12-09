@@ -769,6 +769,19 @@ private slots:
         QVERIFY(itempassage::breaks(item.passage).isEmpty());
     }
 
+    // The old reference of a body-less reading is its title, read before the title follows.
+    void aBodylessReadingsOldReferenceIsItsTitle()
+    {
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = "John 3:16-18";
+        QVERIFY(itempassage::setBreak(item.passage, "JHN.3.17", SlideBreak::Before));
+        item.passage["pasted"] = QJsonObject{{"NLT", QJsonObject{{"text", "16 For God so loved"}}}};   // before #210
+        setReadingReference(item, readReference("John 4:1"));
+        QVERIFY(itempassage::breaks(item.passage).isEmpty());
+        QCOMPARE(itempassage::pastedFor(item.passage, "NLT"), QStringLiteral("John 3:16-18"));
+    }
+
     // #206: what a reading stores in ServiceItem::passage, read and written in one place.
     void anEmptyPassageIsTheDefaults()
     {
