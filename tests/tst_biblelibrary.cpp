@@ -1002,6 +1002,44 @@ private slots:
         QVERIFY(editor.previewSlides().isEmpty());
     }
 
+    // #253: a body-less reading (from a service file) shows its title as its reference, so the
+    // editor offers that reference to edit, not an empty field.
+    void thePassageEditorEditsABodylessReadingsReference()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        openReading(songs, services, QStringLiteral("Acts 8:36"), {}, /*bodyless*/ true);
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(id);
+        QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36"));
+
+        // Applying the reference it already shows changes nothing.
+        QVERIFY(editor.setReference(QStringLiteral(" Acts 8:36 ")));
+        QVERIFY(services.reading(QUuid::fromString(id))->item.body.isEmpty());
+
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
+        QCOMPARE(editor.reference(), QStringLiteral("Acts 8:36-38"));
+        QCOMPARE(editor.title(), QStringLiteral("Acts 8:36–38"));
+
+        // A new title on a body-less reading is a new reference: the field shows it.
+        openReading(songs, services, QStringLiteral("John 3:16"), {}, /*bodyless*/ true);
+        QSignalSpy reset(&editor, &SlideSession::fieldsReset);
+        Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
+        editor.setItemId(stored.items.value(0).id.toString(QUuid::WithoutBraces));
+        QCOMPARE(editor.reference(), QStringLiteral("John 3:16"));
+        reset.clear();
+        stored.items[0].title = QStringLiteral("John 3:17");
+        QVERIFY(ServiceStore(*songs.library()).save(stored).ok);
+        QVERIFY(services.openService(services.openId()));
+        QCOMPARE(editor.reference(), QStringLiteral("John 3:17"));
+        QCOMPARE(reset.count(), 1);
+    }
+
     // A default translation the bundle hasn't got falls back to the fallback, and says so.
     void aDefaultThatCantShowFallsBack()
     {
