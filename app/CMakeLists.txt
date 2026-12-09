@@ -39,8 +39,10 @@ qt_add_qml_module(visualis_ui
         qml/StageView.qml
         qml/OutputSettings.qml
         qml/SettingsWindow.qml
-        qml/PlanningCenterDialog.qml
-        qml/BiblesDialog.qml
+        qml/AppMenuBar.qml
+        qml/AboutDialog.qml
+        qml/PlanningCenterPane.qml
+        qml/BiblesPane.qml
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml

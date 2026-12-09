@@ -90,7 +90,7 @@ ApplicationWindow {
 
     // Focus on the current view, out of any text field, so the keys drive it again.
     function leaveTextFields() {
-        if (activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit))
+        if (editingText)
             activeFocusItem.focus = false
         viewFor(mode).forceActiveFocus()
     }
@@ -141,12 +141,12 @@ ApplicationWindow {
     // or an editor window is in front even Esc belongs to it. Only Show drives the live output
     // (liveKeysEnabled): in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
-    // The Settings window counts while it's the one in front: the keys are application-wide,
-    // so typing there would otherwise drive the output. Back in this window they work again.
     readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen
-                                       || modes.some(e => e.view.dialogOpen)
-                                       || aboutDialog.visible || settingsWindow.active
-    readonly property bool keysEnabled: !editingText && !dialogOpen
+                                       || modes.some(e => e.view.dialogOpen) || aboutDialog.visible
+    // The keys are application-wide, so only the windows listed here may drive them: typing in
+    // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
+    readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
+    readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
 
     Shortcut {
@@ -183,7 +183,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Esc"
         context: Qt.ApplicationShortcut
-        enabled: root.editingText && !root.dialogOpen
+        enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
     // The service (#51): Return takes the selected item live; Option+Up/Down moves it.
@@ -226,7 +226,7 @@ ApplicationWindow {
             required property int index
             sequence: "Ctrl+" + (index + 1)
             context: Qt.ApplicationShortcut
-            enabled: !root.dialogOpen
+            enabled: root.keysWindowActive && !root.dialogOpen
             onActivated: root.setMode(modelData.name)
         }
     }
@@ -235,116 +235,22 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+F"
         context: Qt.ApplicationShortcut
-        enabled: !root.dialogOpen
+        enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: toolbar.focusSearch()
     }
 
-    // The menu bar: the native one at the top of the screen on macOS, where Qt moves About,
-    // Settings… and Quit into the app menu by their text; drawn in the window elsewhere.
-    menuBar: MenuBar {
-        Menu {
-            title: "&File"
-            MenuItem { action: settingsAction }
-            Action {
-                text: "About Visualis"
-                onTriggered: aboutDialog.open()
-            }
-            MenuSeparator {}
-            // Only Settings closes this way: closing the operator window quits the app.
-            Action {
-                text: "Close Window"
-                shortcut: StandardKey.Close
-                enabled: settingsWindow.active
-                onTriggered: settingsWindow.close()
-            }
-            Action {
-                text: "Quit Visualis"
-                shortcut: StandardKey.Quit
-                onTriggered: root.close()   // through onClosing, so typing is saved
-            }
-        }
-        Menu {
-            title: "&Edit"
-            Action { text: "Undo"; shortcut: StandardKey.Undo; enabled: root.focusedText()?.canUndo ?? false; onTriggered: root.focusedText().undo() }
-            Action { text: "Redo"; shortcut: StandardKey.Redo; enabled: root.focusedText()?.canRedo ?? false; onTriggered: root.focusedText().redo() }
-            MenuSeparator {}
-            Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: root.focusedText() !== null; onTriggered: root.focusedText().cut() }
-            Action { text: "Copy"; shortcut: StandardKey.Copy; enabled: root.focusedText() !== null; onTriggered: root.focusedText().copy() }
-            Action { text: "Paste"; shortcut: StandardKey.Paste; enabled: root.focusedText()?.canPaste ?? false; onTriggered: root.focusedText().paste() }
-            Action { text: "Select All"; shortcut: StandardKey.SelectAll; enabled: root.focusedText() !== null; onTriggered: root.focusedText().selectAll() }
-        }
-        Menu {
-            title: "&Window"
-            Action { text: "Minimize"; shortcut: "Ctrl+M"; enabled: root.frontWindow() !== null; onTriggered: root.frontWindow().showMinimized() }
-            Action {
-                text: "Zoom"
-                enabled: root.frontWindow() !== null
-                onTriggered: {
-                    const w = root.frontWindow()
-                    if (w.visibility === Window.Maximized)
-                        w.showNormal()
-                    else
-                        w.showMaximized()
-                }
-            }
-            MenuSeparator {}
-            Action {
-                text: "Visualis"
-                onTriggered: {
-                    root.raise()
-                    root.requestActivate()
-                }
-            }
+    menuBar: AppMenuBar {
+        operatorWindow: root
+        settingsWindow: settings
+        onAboutRequested: {
+            // In this window: bring it forward first, or it opens behind Settings.
+            root.raise()
+            root.requestActivate()
+            aboutDialog.open()
         }
     }
-
-    Action {
-        id: settingsAction
-        objectName: "settingsAction"
-        text: "Settings…"
-        shortcut: StandardKey.Preferences
-        onTriggered: {
-            settingsWindow.show()
-            settingsWindow.raise()
-            settingsWindow.requestActivate()
-        }
-    }
-
-    // The window with focus that has menus to act on: this one or Settings, not an output.
-    function frontWindow(): var {
-        return root.active ? root : settingsWindow.active ? settingsWindow : null
-    }
-
-    // The text field with focus in the front window, for the Edit menu; else null.
-    function focusedText(): var {
-        const w = frontWindow()
-        const f = w ? w.activeFocusItem : null
-        return f instanceof TextInput || f instanceof TextEdit ? f : null
-    }
-
-    SettingsWindow { id: settingsWindow }
-
-    Dialog {
-        id: aboutDialog
-        modal: true
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        padding: 24
-        standardButtons: Dialog.Ok
-        Overlay.modal: Rectangle { color: Theme.scrim }
-        background: Rectangle {
-            radius: Theme.radiusLg
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-        contentItem: ColumnLayout {
-            spacing: Theme.xs
-            Label { text: "Visualis"; font: Theme.fontTitle; color: Theme.textPrimary }
-            Label { text: "Version " + Qt.application.version; font: Theme.fontCaption; color: Theme.textSecondary }
-            Label { text: "Free software under the GNU GPL, version 3."; font: Theme.fontCaption; color: Theme.textSecondary }
-        }
-    }
+    SettingsWindow { id: settings }
+    AboutDialog { id: aboutDialog }
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }

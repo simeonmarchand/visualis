@@ -667,11 +667,8 @@ private slots:
     void theBiblesPageShowsTheDefaultAndFallback()
     {
         openLibrary();
-        std::unique_ptr<QObject> settings = create("SettingsWindow");
-        auto *dialog = settings->findChild<QObject *>("biblesDialog");
-        QVERIFY(dialog);
-        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        std::unique_ptr<QObject> pane = create("BiblesPane");
+        auto *content = qobject_cast<QQuickItem *>(pane.get());
         QVERIFY(content);
         QQuickItem *defaultChoice = findItem(content, QLatin1String("defaultTranslationChoice"));
         QQuickItem *fallbackChoice = findItem(content, QLatin1String("fallbackTranslationChoice"));
@@ -679,18 +676,6 @@ private slots:
         QCOMPARE(defaultChoice->property("displayText").toString(), QStringLiteral("KJV"));
         QCOMPARE(fallbackChoice->property("displayText").toString(), QStringLiteral("BSB"));
         QVERIFY(findItem(content, QLatin1String("esvKeyField")));
-    }
-
-    // #260: Planning Center and Bibles are in the Settings window now, not the right rail.
-    void theOutputSettingsLeavePlanningCenterAndBiblesToSettings()
-    {
-        std::unique_ptr<QObject> settings = outputSettings();
-        auto *root = qobject_cast<QQuickItem *>(settings.get());
-        QVERIFY(root);
-        QVERIFY(findItem(root, QLatin1String("chooseBackground")));
-        QVERIFY(!findItem(root, QLatin1String("planningCenterButton")));
-        QVERIFY(!findItem(root, QLatin1String("biblesButton")));
-        QVERIFY(!settings->findChild<QObject *>("biblesDialog"));
     }
 
     void removingTheChosenStageTemplateFallsBack()

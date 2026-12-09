@@ -3270,15 +3270,18 @@ private slots:
 
         QQuickItem *tabs = item(settings, "settingsTabs");
         QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
-        QQuickItem *pcoButton = findItem(settings->contentItem(), "planningCenterButton");
-        QQuickItem *biblesButton = findItem(settings->contentItem(), "biblesButton");
-        QVERIFY(pcoButton && biblesButton);
-        QVERIFY(pcoButton->isVisible());
-        QVERIFY(!biblesButton->isVisible());
+        QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
+        QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
+        QVERIFY(pco && bibles);
+        QVERIFY(pco->isVisible());
+        QVERIFY(!bibles->isVisible());
+        // The settings themselves, not a button that opens them.
+        QVERIFY(findItem(pco, "pcoAppId"));
         // Picking the Bibles tab shows its page.
         QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, 1)));
-        QTRY_VERIFY(biblesButton->isVisible());
-        QVERIFY(!pcoButton->isVisible());
+        QTRY_VERIFY(bibles->isVisible());
+        QVERIFY(!pco->isVisible());
+        QVERIFY(findItem(bibles, "defaultTranslationChoice"));
 
         // Opening and closing it leaves the output alone (plan 5.2).
         settings->close();
@@ -3296,7 +3299,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
         QVERIFY(QTest::qWaitForWindowActive(settings));
         const QString liveItem = m_live->songId();
-        QTRY_VERIFY(window->property("dialogOpen").toBool());
+        QTRY_VERIFY(!window->property("keysEnabled").toBool());
 
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B, Qt::Key_Escape})
             QTest::keyClick(settings, key);
@@ -3310,7 +3313,7 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         QVERIFY(settings->isVisible());
-        QTRY_VERIFY(!window->property("dialogOpen").toBool());
+        QTRY_VERIFY(window->property("keysEnabled").toBool());
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
     }
