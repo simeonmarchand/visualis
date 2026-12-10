@@ -83,6 +83,17 @@ private slots:
         QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor(defaultGroupColor("Pre-Chorus")));
         QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
         QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
+        // A group with no color is drawn in a neutral grey, so it doesn't look like an Intro (#293).
+        QCOMPARE(theme->property("groupNone").value<QColor>(), QColor("#636B78"));
+        auto groupFill = [&](const QString &hex) {
+            QColor out;
+            QMetaObject::invokeMethod(theme, "groupFill", Q_RETURN_ARG(QColor, out), Q_ARG(QString, hex));
+            return out;
+        };
+        QCOMPARE(groupFill(QString()), QColor("#636B78"));
+        QCOMPARE(groupFill(defaultGroupColor("Intro")), QColor("#E2A03F"));
+        QCOMPARE(groupFill(defaultGroupColor("Outro")), QColor("#E2A03F"));
+        QCOMPARE(groupFill(QStringLiteral("#123456")), QColor("#123456"));
         // Label text on a group color is light, except on the ochre Misc, where it is dark.
         auto labelTextOn = [&](const QColor &fill) {
             QColor out;
@@ -93,6 +104,7 @@ private slots:
         QCOMPARE(labelTextOn(QColor("#27AE60")), QColor("#ECEFF4"));
         QCOMPARE(labelTextOn(QColor("#123456")), QColor("#ECEFF4"));
         QCOMPARE(labelTextOn(QColor("#E2A03F")), QColor("#181A1F"));
+        QCOMPARE(labelTextOn(QColor("#636B78")), QColor("#ECEFF4"));
 
         // Typography (§3.3)
         const QFont titleFont = theme->property("fontTitle").value<QFont>();
@@ -128,6 +140,33 @@ private slots:
         QCOMPARE(theme->property("durationNormal").toInt(), 180);
         QCOMPARE(theme->property("easing").toInt(), int(QEasingCurve::OutCubic));
         QCOMPARE(theme->property("easingType").toInt(), int(QEasingCurve::OutCubic));
+    }
+
+    // An uncolored group is drawn in groupNone, not in the ochre Misc color an Intro gets (#293).
+    void uncoloredGroupsDrawInGroupNone()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Item {\n"
+            "    SlideTile { objectName: 'uncolored'; width: 200; groupLabel: 'Spoken Word' }\n"
+            "    SlideTile { objectName: 'intro'; width: 200; groupLabel: 'Intro'; groupColor: '"
+                + defaultGroupColor("Intro").toUtf8() + "' }\n"
+            "    VBadge { objectName: 'badge'; text: 'Blank'; tone: 'custom' }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/groupnone.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        QCOMPARE(root->findChild<QObject *>("uncolored")->property("accentColor").value<QColor>(), QColor("#636B78"));
+        QCOMPARE(root->findChild<QObject *>("intro")->property("accentColor").value<QColor>(), QColor("#E2A03F"));
+        QCOMPARE(root->findChild<QObject *>("badge")->property("customColor").value<QColor>(), QColor("#636B78"));
     }
 
     void allManifestIconsRenderViaVIconWithoutWarnings()

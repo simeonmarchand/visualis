@@ -9,7 +9,7 @@ Rectangle {
     property string text: ""
     // "neutral" | "accent" | "live" | "cued" | "success" | "custom"
     property string tone: "neutral"
-    property color customColor: Theme.groupMisc
+    property color customColor: Theme.groupNone
     property bool showDot: false
     property bool filled: false
     property bool monospace: false
