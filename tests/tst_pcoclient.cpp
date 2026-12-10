@@ -451,7 +451,10 @@ private slots:
                            {200, server.fixture("items_page2.json"), {}}});
         server.onFixture("/services/v2/service_types", "service_types.json");
         auto pco = client(server);
-        pco->setMaxWaitMs(500);
+        // Under Waiter::wait()'s 5 s, so a read that waited out the cap fails on the timing check below,
+        // not at w.wait().
+        const int cap = 2000;
+        pco->setMaxWaitMs(cap);
         QElapsedTimer took;
         took.start();
         Waiter<PcoPlanItems> w;
@@ -468,7 +471,9 @@ private slots:
         QVERIFY(next.wait());
         QCOMPARE(next.result->error.kind, PcoError::RateLimited);
         QCOMPARE(server.requests.size(), 1);
-        QVERIFY2(took.elapsed() < 400, qPrintable(QString::number(took.elapsed())));
+        // If the read waited for the cap before failing, it would block for the full cap.
+        const qint64 ms = took.elapsed();
+        QVERIFY2(ms < cap / 2, qPrintable(QString::number(ms)));
     }
 
     // #79: a request already waiting honours a deadline that a later response pushed back.
