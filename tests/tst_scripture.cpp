@@ -225,6 +225,26 @@ private slots:
         QTest::newRow("one-chapter book, name only") << "Jude" << QList{R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, comma") << "Philemon 4, 6"
                                                  << QList{R("PHM", 1, 4, 1, 4), R("PHM", 1, 6, 1, 6)};
+        // #311: when more verses follow it, "1" is verse 1, not the whole book.
+        QTest::newRow("one-chapter book, 1 and a verse") << "Jude 1, 2" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1 and verses") << "Jude 1, 3-5"
+                                                        << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1 and verses, en dash") << "Jude 1, 3–5"
+                                                                 << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1; a verse") << "Jude 1; 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, 1, 1") << "Jude 1, 1" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 1, 1, 1)};
+        QTest::newRow("Obadiah 1, 2") << "Obadiah 1, 2" << QList{R("OBA", 1, 1, 1, 1), R("OBA", 1, 2, 1, 2)};
+        QTest::newRow("Philemon 1, 2") << "Philemon 1, 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
+        QTest::newRow("2 John 1, 2") << "2 John 1, 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
+        QTest::newRow("3 John 1, 2") << "3 John 1, 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1, then another book")
+            << "Jude 1; Rev 1:1" << QList{R("JUD", 1, whole, 1, whole), R("REV", 1, 1, 1, 1)};
+        QTest::newRow("one-chapter book, name only, then a verse")
+            << "Jude; 2" << QList{R("JUD", 1, whole, 1, whole), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1, name only, then a verse")
+            << "Jude 1, Jude, 2"
+            << QList{R("JUD", 1, whole, 1, whole), R("JUD", 1, whole, 1, whole), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("chapters 1 and 2") << "John 1, 2" << QList{R("JHN", 1, whole, 1, whole), R("JHN", 2, whole, 2, whole)};
     }
 
     void parsesReferences()
@@ -280,6 +300,13 @@ private slots:
         QTest::newRow("verses in the same chapter") << "jn 3:16, 18-20" << "John 3:16, 18–20";
         QTest::newRow("a verse after a range across chapters") << "jn 3:16-4:2, 5" << "John 3:16–4:2, 5";
         QTest::newRow("one-chapter book, verse list") << "philemon 4, 6" << "Philemon 4, 6";
+        QTest::newRow("one-chapter book, 1 and a verse") << "jude 1, 2" << "Jude 1, 2";
+        QTest::newRow("one-chapter book, 1 and verses") << "jude 1, 3-5" << "Jude 1, 3–5";
+        QTest::newRow("one-chapter book, 1; a verse") << "jude 1; 3" << "Jude 1, 3";
+        QTest::newRow("one-chapter book, verse 1 after another verse") << "jude 2, 1" << "Jude 2, 1";
+        QTest::newRow("one-chapter book, whole, then 1 and a verse") << "jude; 1, 2" << "Jude; 1, 2";
+        QTest::newRow("one-chapter book, verse 1, then another book") << "jude 1:1; rev 1:1" << "Jude 1:1; Revelation 1:1";
+        QTest::newRow("one-chapter book, verse 1, then the whole book") << "jude 1:1; jude" << "Jude 1:1; Jude";
         QTest::newRow("whole chapters, same book") << "ps 23, 24" << "Psalm 23; 24";
         QTest::newRow("another book") << "rom 8:28, 1 cor 13:4" << "Romans 8:28; 1 Corinthians 13:4";
     }
@@ -852,6 +879,17 @@ private slots:
         QVERIFY(!sameVerses("Jn 3:16, 18", "John 3:16-18"));   // 17 isn't named
     }
 
+    // #311: in a one-chapter book, a "1" followed by more verses is verse 1, not the whole book.
+    void aOneChapterVerseListStartingAtOneIsNotTheWholeBook()
+    {
+        QVERIFY(sameVerses("Jude 1, 2", "Jude 1-2"));
+        QVERIFY(!sameVerses("Jude 1, 2", "Jude"));
+        QVERIFY(sameVerses("Philemon 1, 2, 3", "Phm 1-3"));
+        QVERIFY(sameVerses("Jude 1", "Jude"));
+        QVERIFY(!sameVerses("John 1, 2", "John 1:1-2"));   // chapters 1 and 2
+        QVERIFY(sameVerses("John 1, 2", "John 1-2"));
+    }
+
     void overlappingRangesAreTheSameAsTheRangeTheyCover()
     {
         QVERIFY(sameVerses("John 3:16-18; 3:17-20", "John 3:16-20"));
@@ -903,6 +941,11 @@ private slots:
         // #297: when pasted for a range, it also fits the same verses listed one by one.
         QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved 17 For God sent not", "John 3:16-17").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3:16, 17"));
+
+        // #311: this text is pasted for verses 1 and 2 of a one-chapter book, so it doesn't fit the whole book.
+        QVERIFY(itempassage::setPastedText(p, "NLT", "1 Jude, a servant 2 Mercy", "Jude 1-2").isEmpty());
+        QVERIFY(itempassage::pastedFits(p, "NLT", "Jude 1, 2"));
+        QVERIFY(!itempassage::pastedFits(p, "NLT", "Jude"));
 
         // Stored before #210 recorded it: taken as for the reading's reference.
         const QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};

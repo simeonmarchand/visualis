@@ -67,11 +67,18 @@ QString rangeText(const VerseRange &r)
     Q_ASSERT(r.startVerse.has_value() == r.endVerse.has_value());
     if (!r.startVerse || !r.endVerse)
         return oneChapter(r) ? QString() : span(r.startChapter, r.endChapter);
-    if (oneChapter(r))   // "Jude 1" would read back as the whole book
-        return r.startVerse == 1 && r.endVerse == 1 ? QStringLiteral("1:1") : span(*r.startVerse, *r.endVerse);
+    if (oneChapter(r))
+        return span(*r.startVerse, *r.endVerse);
     if (r.startChapter == r.endChapter)
         return QStringLiteral("%1:%2").arg(r.startChapter).arg(span(*r.startVerse, *r.endVerse));
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
+}
+
+// `r` is written after `previous` without naming its book again. A whole one-chapter book has
+// no range text, so its text names the book.
+bool continuesBook(const VerseRange &previous, const VerseRange &r)
+{
+    return previous.book == r.book && (r.startVerse || !oneChapter(r));
 }
 
 // A verse's place as (chapter, verse). A whole chapter runs from verse 1 to INT_MAX, because
@@ -188,6 +195,7 @@ ParsedReference parseReference(const QString &text)
     const auto fail = [](const QString &message) { return ParsedReference{{}, message}; };
     QList<VerseRange> ranges;
     const ScriptureBook *book = nullptr;   // the last book named, for parts that name none
+    bool wholeFromOne = false;             // the last range is a one-chapter book read from "1"
     for (auto pieces = piece.globalMatch(normalized(text)); pieces.hasNext();) {
         const QRegularExpressionMatch p = pieces.next();
         const bool afterComma = p.captured(1) == QLatin1String(",");
@@ -214,6 +222,7 @@ ParsedReference parseReference(const QString &text)
                 return fail(QStringLiteral("'%1' needs a chapter").arg(part));
             book = match.book;
             ranges << VerseRange{QString::fromLatin1(book->code), 1, std::nullopt, 1, std::nullopt};
+            wholeFromOne = false;
             continue;
         }
 
@@ -226,6 +235,8 @@ ParsedReference parseReference(const QString &text)
         } else if (!book) {
             return fail(QStringLiteral("'%1' needs a book name").arg(part));
         }
+        if (!named && wholeFromOne)   // "Jude 1, 2": more verses follow, so the 1 was verse 1
+            ranges.last().startVerse = ranges.last().endVerse = 1;
 
         const QString code = QString::fromLatin1(book->code);
         const int c1 = m.captured(QStringLiteral("c1")).toInt();
@@ -235,9 +246,11 @@ ParsedReference parseReference(const QString &text)
         const bool bareVerse = previous && afterComma && !v1 && previous->startVerse;
 
         VerseRange r;
+        wholeFromOne = false;
         if (book->chapters == 1 && !v1 && !bareVerse) {
-            r = c1 == 1 && !c2 && !n2 ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
-                                      : VerseRange{code, 1, c1, c2.value_or(1), n2.value_or(c1)};   // "Jude 3", "Jude 3-5"
+            wholeFromOne = c1 == 1 && !c2 && !n2;
+            r = wholeFromOne ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
+                             : VerseRange{code, 1, c1, c2.value_or(1), n2.value_or(c1)};   // "Jude 3", "Jude 3-5"
         } else if (bareVerse) {   // "John 3:16, 18-20"
             const int chapter = previous->endChapter;
             r = {code, chapter, c1, c2.value_or(chapter), n2.value_or(c1)};
@@ -261,9 +274,14 @@ QString formatReference(const QList<VerseRange> &ranges)
 {
     QString out;
     const VerseRange *previous = nullptr;
-    for (const VerseRange &r : ranges) {
-        const QString text = rangeText(r);
-        if (previous && previous->book == r.book && !text.isEmpty()) {
+    for (qsizetype i = 0; i < ranges.size(); ++i) {
+        const VerseRange &r = ranges[i];
+        QString text = rangeText(r);
+        // parseReference reads "Jude 1" as the whole book unless more verses of the book follow, as in "Jude 1, 2".
+        const bool versesFollow = i + 1 < ranges.size() && continuesBook(r, ranges[i + 1]);
+        if (oneChapter(r) && r.startVerse == 1 && r.endVerse == 1 && !versesFollow)
+            text = QStringLiteral("1:1");
+        if (previous && continuesBook(*previous, r)) {
             // parseReference reads a bare number after a comma as a verse in the chapter before.
             const bool sameChapter = previous->endVerse && r.startVerse && r.startChapter == previous->endChapter
                                      && r.endChapter == r.startChapter;

@@ -45,7 +45,8 @@ struct ParsedReference {
 // Parses what an operator types: "Rom 8:28-39", "1 Cor 13:4-7; 14:1", "John 3:16-4:2".
 //  - After a comma a bare number is a verse ("John 3:16, 18"), unless the part before named
 //    only chapters ("Ps 23, 24"). After a semicolon it's a chapter ("John 3:16; 4").
-//  - In a one-chapter book, "Jude 3" is verse 3 and "Jude 1" or "Jude" the whole book.
+//  - In a one-chapter book, "Jude 3" is verse 3, and "Jude 1" or "Jude" is the whole book. A "1"
+//    followed by more verses of the book is verse 1: "Jude 1, 2", "Jude 1; 3-5".
 //  - An abbreviation that fits more than one book is an error that names them.
 //  - Verse letters ("16a") are accepted and dropped: slides show whole verses.
 ParsedReference parseReference(const QString &text);

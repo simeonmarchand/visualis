@@ -1596,7 +1596,7 @@ private slots:
             t.start();
             QVERIFY(!m_services->addMedia(service, asset, "Countdown", 0));
             QVERIFY(!m_services->addHeader(service, "Offering"));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
@@ -1642,7 +1642,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->removeItem(service, welcomeId));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
@@ -1709,7 +1709,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->leaveBlank(service, secondPlaceholder));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
             QCOMPARE(m_services->selectedIndex(), 0);
@@ -2068,7 +2068,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->moveItem(0, 1));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
             QCOMPARE(m_services->selectedIndex(), 0);
@@ -2118,7 +2118,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->renameService(service, "Easter"));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
@@ -2139,7 +2139,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->createService("Easter"));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(changed.count(), 0);
             QCOMPARE(m_services->services().size(), 1);
@@ -2164,7 +2164,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->removeService(service));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(changed.count(), 0);
             QCOMPARE(m_services->openId(), service);
@@ -2199,7 +2199,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->removeService(service));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->report(),
                      QStringLiteral("The service wasn't deleted: the library is in use by another program. Try again."));
             QCOMPARE(changed.count(), 0);
@@ -2345,7 +2345,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             m_services->importServices(QUrl::fromLocalFile(folder.path()));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             const QString report = m_services->report();
             QVERIFY2(report.startsWith("Imported 0 services."), qPrintable(report));
             QVERIFY2(report.contains("01-already.visualis-service.json") && report.contains("already in the library"),
@@ -2462,7 +2462,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(m_services->openService(firstId));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->openId(), firstId);
             QCOMPARE(reported.count(), 1);
             QCOMPARE(m_services->report(),
@@ -2675,7 +2675,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_songs->createFromPaste("Pasted Hymn", lyrics));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_songs->report(),
                      QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));
             QCOMPARE(changed.count(), 0);
@@ -2711,7 +2711,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QTRY_VERIFY(pasteDialog->property("opened").toBool());
             QCOMPARE(pasteProblem->property("text").toString(),
                      QStringLiteral("Couldn't save \"Pasted Hymn\": the library is in use by another program. Try again."));

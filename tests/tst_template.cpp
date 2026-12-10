@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "otherprogram.h"
+
 using namespace visualis;
 
 namespace {
@@ -989,7 +991,7 @@ private slots:
             QVERIFY(!removed.ok && removed.busy);
             QCOMPARE(edited.name, QStringLiteral("Edited"));   // left as it was
             QCOMPARE(edited.revision, kept.revision);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
             QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
             other.close();
