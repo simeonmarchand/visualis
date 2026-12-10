@@ -762,14 +762,16 @@ private slots:
         QTest::mousePress(window, Qt::LeftButton, {}, start);
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, start + (over - start) * step / 10);
-        QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
+        // The drag is on once the tab springs open. Checked after the release, so a failure leaves no button down.
+        const bool sprangOpen = QTest::qWaitFor([&] { return shown(window, "serviceItems"); });
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
         // Uses the drag's own source row. A rebuilt row would already have ended the drag, and the next test covers that case.
         const bool kept = row;
         if (row)
             row->setEnabled(false);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, end);   // before any check, so no button stays down
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY2(sprangOpen, "the Services tab didn't spring open");
         QVERIFY2(kept, "the drag's source row was rebuilt");
 
         QTest::qWait(100);
@@ -924,7 +926,7 @@ private slots:
         QTRY_VERIFY(filter->hasActiveFocus());
         // Found again after the wait, without serviceRow(), which could click away from the filter.
         QQuickItem *row = findServiceRow(window, m_services->openId());
-        QVERIFY(row);
+        QVERIFY(row && row->isVisible());
         click(window, row);
         QVERIFY(!filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_PageDown);
