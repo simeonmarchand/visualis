@@ -9,9 +9,9 @@
 #include "scripture/bundledsource.h"
 #include "scripture/passagepastepreview.h"
 #include "scripture/usfx.h"
+#include "testbibles.h"
 #include "testkeychain.h"
 
-#include <QSqlDatabase>
 #include <QTemporaryDir>
 
 using namespace visualis;
@@ -208,16 +208,10 @@ private slots:
     {
         QTemporaryDir dir;
         const QString path = dir.filePath("bibles.sqlite");
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            QVERIFY(db.open());
-            QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
-            QVERIFY(f.open(QIODevice::ReadOnly));
-            const BundledTranslation kjv{"KJV", "King James Version", "public_domain", "KJV", {}, "test_usfx.xml"};
-            QCOMPARE(writeBundledTranslation(db, kjv, importUsfx(f)), QString());
-        }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
+        QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const BundledTranslation kjv{"KJV", "King James Version", "public_domain", "KJV", {}, "test_usfx.xml"};
+        QCOMPARE(writeTestBibles(path, {{kjv, importUsfx(f)}}), QString());
 
         PassagePastePreview preview;
         preview.setBiblesPath(path);

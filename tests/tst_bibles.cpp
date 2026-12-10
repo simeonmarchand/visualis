@@ -1,5 +1,6 @@
 #include "scripture/bundledsource.h"
 #include "scripture/usfx.h"
+#include "testbibles.h"
 
 #include <QBuffer>
 #include <QSqlDatabase>
@@ -109,23 +110,15 @@ class BiblesTest : public QObject
     // Writes each {abbrev, verses} in turn into a fresh database and returns its path.
     QString writeDatabase(const QList<std::pair<QString, UsfxImport>> &bibles, const QString &name)
     {
+        QList<std::pair<BundledTranslation, UsfxImport>> translations;
+        for (const auto &[abbrev, imported] : bibles)
+            translations.append({translation(abbrev), imported});
         const QString path = m_dir.filePath(name);
-        QFile::remove(path);
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            if (!db.open())
-                return {};
-            for (const auto &[abbrev, imported] : bibles) {
-                const QString error = writeBundledTranslation(db, translation(abbrev), imported);
-                if (!error.isEmpty()) {
-                    qWarning() << error;
-                    return {};
-                }
-            }
-            db.close();
+        const QString error = writeTestBibles(path, translations);
+        if (!error.isEmpty()) {
+            qWarning() << error;
+            return {};
         }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
         return path;
     }
 
@@ -215,6 +208,16 @@ private slots:
         db.close();
         db = {};
         QSqlDatabase::removeDatabase(QStringLiteral("nobasis"));
+    }
+
+    // #245: a test build that fails part-way leaves no connection behind for the next build.
+    void aFailedTestBuildLeavesNoConnection()
+    {
+        const QStringList before = QSqlDatabase::connectionNames();
+        BundledTranslation t = translation(QStringLiteral("TST"));
+        t.licenseBasis.clear();
+        QVERIFY(!writeTestBibles(m_dir.filePath(QStringLiteral("failed.sqlite")), {{t, importText(fixture())}}).isEmpty());
+        QCOMPARE(QSqlDatabase::connectionNames(), before);
     }
 
     void rewritingATranslationReplacesIt()
