@@ -255,7 +255,7 @@ private slots:
         QSqlDatabase::removeDatabase("other-program");
 
         QCOMPARE(m_media->assets().size(), 1);
-        QVERIFY2(longestGap < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(longestGap)));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(longestGap);
     }
 
     // H1: a lock held past the deadline fails the file clearly, and leaves no file behind.

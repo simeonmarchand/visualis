@@ -139,7 +139,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             m_services->setCollapsed(welcome, true);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->collapsed(), QStringList{welcome});
             QVERIFY(m_services->report().isEmpty());
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));

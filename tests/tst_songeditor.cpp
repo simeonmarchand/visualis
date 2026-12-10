@@ -223,7 +223,7 @@ private slots:
             t.start();
             m_editor->setBackgroundId(asset);
             m_editor->setGroupBackground(chorusId, asset);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
             QCOMPARE(m_editor->backgroundId(), asset);
             QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], asset);
@@ -804,7 +804,7 @@ private slots:
             t.start();
             m_editor->setSlideProperty("color", "#ffcc00");
             QVERIFY(!m_editor->flush());
-            QVERIFY(t.elapsed() < Library::kBusyTimeoutMs / 2);
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
             QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));   // still shown
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));

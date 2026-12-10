@@ -6,6 +6,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "otherprogram.h"
+
 using namespace visualis;
 
 namespace {
@@ -332,7 +334,7 @@ private slots:
             const qint64 elapsed = t.elapsed();
             for (qsizetype i = 0; i < results.size(); ++i)
                 QVERIFY2(!results[i].ok && results[i].busy, qPrintable(QStringLiteral("write %1: %2").arg(i).arg(results[i].error)));
-            QVERIFY2(elapsed < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(elapsed)));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(elapsed);
             QVERIFY(added.id.isEmpty());
 
             QVERIFY(QSqlQuery(other).exec("ROLLBACK"));

@@ -193,7 +193,7 @@ private slots:
         QElapsedTimer clock;
         clock.start();
         QVERIFY(importer.applyReimport());
-        QVERIFY2(clock.elapsed() < Library::kBusyTimeoutMs / 2, "Apply waited on the lock");
+        QVERIFY_DIDNT_WAIT_ON_LOCK(clock.elapsed());
         QVERIFY(importer.busy());
         QVERIFY(importer.status().contains("Waiting for the library"));
         QTimer::singleShot(300, this, [&] { QSqlQuery(other.database()).exec("ROLLBACK"); });

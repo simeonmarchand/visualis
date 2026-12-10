@@ -271,8 +271,7 @@ private slots:
         });
         QVERIFY(idle(importer));
         QVERIFY2(ticksWhileHeld >= 10, qPrintable(QString("only %1 ticks while locked").arg(ticksWhileHeld)));
-        // A save that waited on SQLite's busy timeout would stall for all of it.
-        QVERIFY2(longestGap < Library::kBusyTimeoutMs / 2, qPrintable(QString("stalled %1 ms").arg(longestGap)));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(longestGap);
         QCOMPARE(imported.size(), 1);
         QVERIFY(importer.status().startsWith("Imported"));
         QCOMPARE(ServiceStore(*songs.library()).list().size(), 1);

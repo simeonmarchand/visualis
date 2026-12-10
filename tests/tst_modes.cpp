@@ -163,9 +163,7 @@ private slots:
             QElapsedTimer switching;
             switching.start();
             QVERIFY(setMode(window, "show"));
-            // A save that waited would take the whole busy timeout (#90).
-            QVERIFY2(switching.elapsed() < Library::kBusyTimeoutMs / 2,
-                     qPrintable(QString::number(switching.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(switching.elapsed());
             QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
             QTest::keyClick(window, Qt::Key_Space);
             QCOMPARE(m_live->slideIndex(), 1);

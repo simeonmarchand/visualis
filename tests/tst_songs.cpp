@@ -300,7 +300,7 @@ private slots:
         t.start();
         const SongStore::Result r = store.saveSlideOverrides(s);
         QVERIFY(!r.ok && r.busy);
-        QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         QVERIFY(store.saveSlideOverrides(s).ok);
     }
@@ -317,7 +317,7 @@ private slots:
             t.start();
             const SongStore::Result r = store.saveAlone(s, Library::Transaction::Lock::NowOrBusy);
             QVERIFY(!r.ok && r.busy);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY(s.id.isNull());
             QVERIFY(store.list().isEmpty());
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
@@ -610,7 +610,7 @@ private slots:
             t.start();
             const SongStore::PaletteRemap r = store.remapOldGroupColors();
             QVERIFY(!r.result.ok && r.result.busy);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
         QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#cc7a00"));

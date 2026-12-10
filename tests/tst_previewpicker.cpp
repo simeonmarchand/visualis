@@ -137,7 +137,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             preview()->choose(band);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(preview()->shownId(), band);
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
