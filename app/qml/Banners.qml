@@ -8,6 +8,7 @@ import Visualis.Ui
 // collapsed, and the strip collapses when none is showing.
 Rectangle {
     id: bannersStrip
+    signal displaySettingsRequested()   // a display banner's Displays…
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -15,6 +16,7 @@ Rectangle {
                                       || SongLibrary.error !== ""
                                       || bannersStrip.backgroundAlertMessage !== ""
                                       || OutputController.identicalDisplays.length > 0
+                                      || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
     Layout.fillWidth: true
     visible: anyBanner
@@ -268,11 +270,68 @@ Rectangle {
                     color: Theme.textPrimary
                 }
                 VButton {
+                    objectName: "openDisplaySettings"
+                    text: "Displays…"
+                    variant: "ghost"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    onClicked: bannersStrip.displaySettingsRequested()
+                }
+                VButton {
                     text: "They're right"
                     variant: "secondary"
                     compact: true
                     focusPolicy: Qt.NoFocus
                     onClicked: OutputController.confirmIdenticalDisplays()
+                }
+            }
+        }
+
+        // An output whose chosen display can't be used isn't showing (#261): the operator may not
+        // see that from here, so say so, with the way to fix it.
+        Rectangle {
+            id: waitingBanner
+            objectName: "outputsWaiting"
+            readonly property string text: OutputController.missingOutputs
+                .map(m => (m.role === "stage" ? "Stage" : "Audience") + " isn't showing: " + m.reason + ".")
+                .join(" ")
+            Layout.fillWidth: true
+            visible: OutputController.missingOutputs.length > 0
+            implicitHeight: waitingRow.implicitHeight + Theme.sm
+            radius: Theme.radiusSm
+            color: Theme.cuedMuted
+            border.width: 1
+            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+
+            RowLayout {
+                id: waitingRow
+                anchors.fill: parent
+                anchors.leftMargin: Theme.sm + 2
+                anchors.rightMargin: Theme.sm
+                anchors.topMargin: Theme.xs
+                anchors.bottomMargin: Theme.xs
+                spacing: Theme.sm
+
+                VIcon {
+                    name: "monitor"
+                    size: 14
+                    color: Theme.cued
+                    Layout.alignment: Qt.AlignVCenter
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: waitingBanner.text
+                    wrapMode: Text.WordWrap
+                    font: Theme.fontBody
+                    color: Theme.textPrimary
+                }
+                VButton {
+                    objectName: "outputsWaitingDisplays"
+                    text: "Displays…"
+                    variant: "secondary"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    onClicked: bannersStrip.displaySettingsRequested()
                 }
             }
         }

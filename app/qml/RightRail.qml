@@ -4,7 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The right rail: the live output preview, the layer clear controls and the output settings.
+// The right rail: the live output preview, the layer clear controls, the live background and
+// Templates…. The displays are in Settings (#261).
 Rectangle {
     id: rightRail
     objectName: "rightRail"
@@ -19,10 +20,6 @@ Rectangle {
 
     readonly property bool dialogOpen: outputSettings.dialogOpen
     signal templatesRequested()
-
-    function scrollToTop() {
-        rightRailScroll.contentY = 0
-    }
 
     component LayerClearPill: AbstractButton {
         id: pill
@@ -293,7 +290,6 @@ Rectangle {
 
             OutputSettings {
                 id: outputSettings
-                showInlineAlerts: false
                 x: Theme.md
                 y: Theme.md
                 width: Math.max(0, rightRailScroll.width - Theme.md * 2)

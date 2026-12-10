@@ -3198,9 +3198,9 @@ private slots:
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
-    // #145: toggling the right rail collapses and restores it, and clicking the toolbar's
-    // output status pill re-opens it without stealing keyboard focus.
-    void rightRailTogglesAndOutputPillRestoresIt()
+    // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
+    // #261: the toolbar's output status pill opens Settings → Displays, where the displays are.
+    void rightRailTogglesAndOutputPillOpensDisplaySettings()
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *rail = item(window, "rightRail");
@@ -3215,10 +3215,90 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
 
-        click(window, statusPill);
+        click(window, toggleBtn);
         QTRY_VERIFY(rail->isVisible());
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 2);
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(!settings->isVisible());
+        click(window, statusPill);
+        QTRY_VERIFY(settings->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QCOMPARE(m_live->slideIndex(), 2);   // the output is left alone
+    }
+
+    // #261: an output whose chosen display can't be used says so in the banners, which offer
+    // Settings → Displays: the rail no longer shows each output's status.
+    void anOutputWaitingForItsDisplayShowsABanner()
+    {
+        QSettings().setValue("outputs/audience", "a display that isn't connected");
+        const auto forget = qScopeGuard([] { QSettings().remove("outputs/audience"); });
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTRY_VERIFY(banner->isVisible());
+        // Stage was never given a display: nothing to warn about.
+        QCOMPARE(banner->property("text").toString(), QStringLiteral("Audience isn't showing: its display isn't connected."));
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(findItem(banner, "outputsWaitingDisplays"), "clicked"));
+        QTRY_VERIFY(settings->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+    }
+
+    void bothOutputsWaitingAreEachNamed()
+    {
+        QSettings().setValue("outputs/audience", "a display that isn't connected");
+        QSettings().setValue("outputs/stage", "another display that isn't connected");
+        const auto forget = qScopeGuard([] {
+            QSettings().remove("outputs/audience");
+            QSettings().remove("outputs/stage");
+        });
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(banner->property("text").toString(),
+                 QStringLiteral("Audience isn't showing: its display isn't connected. Stage isn't showing: its display isn't connected."));
+    }
+
+    // Settings stays where the operator put it while it's up on their screen; hidden, it comes
+    // back over the operator window, since a hotplug may have left it under an output.
+    void settingsStaysWhereItWasPut()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        const auto bringToFront = [&] {
+            QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, QString())));
+        };
+        const auto centred = [&] {
+            return QPoint(window->x() + (window->width() - settings->width()) / 2,
+                          window->y() + (window->height() - settings->height()) / 2);
+        };
+        bringToFront();
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(settings->position(), centred());
+
+        const QPoint moved = centred() + QPoint(7, 9);
+        settings->setPosition(moved);
+        click(window, item(window, "outputStatusPill"));
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QCOMPARE(settings->position(), moved);
+
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        bringToFront();
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(settings->position(), centred());
+    }
+
+    // An output that was never given a display, with none free, isn't a warning: a laptop on
+    // its own has no display for the outputs.
+    void noBannerWithoutAChosenDisplay()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't appear
+        QVERIFY2(!banner->isVisible(), qPrintable(banner->property("text").toString()));
     }
 
     // #145: dialogs opened from OutputSettings (e.g. BackgroundPicker) set dialogOpen on
@@ -3256,7 +3336,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab.
+    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab;
+    // Displays and General follow (#261).
     void settingsOpensWithPlanningCenterAndBiblesTabs()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3270,7 +3351,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3289,6 +3370,42 @@ private slots:
         QTRY_VERIFY(!settings->isVisible());
         QCOMPARE(m_live->slideIndex(), 0);
         QVERIFY(m_live->hasSlide());
+    }
+
+    // #261: what's set up once per room is in Settings; the rail keeps what's used in a service.
+    void displaysAndStillScalingAreInSettingsNotTheRail()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice", "backgroundFillMode"})
+            QVERIFY2(!findItem(window->contentItem(), name), name);
+        for (const char *name : {"chooseBackground", "templatesButton"})
+            QVERIFY2(findItem(window->contentItem(), name), name);
+
+        QQuickItem *displays = findItem(settings->contentItem(), "displaysPane");
+        QQuickItem *general = findItem(settings->contentItem(), "generalPane");
+        QVERIFY(displays && general);
+        for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice"})
+            QVERIFY2(findItem(displays, name), name);
+        QVERIFY(findItem(general, "backgroundFillMode"));
+    }
+
+    // #261: the identical-displays banner offers Settings → Displays, where they're fixed. No
+    // test can connect identical displays, so the hidden button is clicked as it is.
+    void theIdenticalDisplaysBannerOpensDisplaySettings()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(!settings->isVisible());
+        QQuickItem *button = findItem(window->contentItem(), "openDisplaySettings");
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *displays = findItem(settings->contentItem(), "displaysPane");
+        QTRY_VERIFY(displays->isVisible());
+        QVERIFY(displays->isEnabled());
+        QVERIFY(!findItem(settings->contentItem(), "planningCenterPane")->isVisible());
+        QCOMPARE(m_live->slideIndex(), 0);   // the output is left alone (plan 5.2)
     }
 
     // The service's keys don't fire from Settings either: Return takes nothing live, Alt+Down moves

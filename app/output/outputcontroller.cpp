@@ -13,6 +13,7 @@ Q_LOGGING_CATEGORY(lcOutput, "visualis.output")
 namespace {
 
 const QStringList kRoles{"audience", "stage"};
+const QString kNotConnected = QStringLiteral("its display isn't connected");
 
 // About 2 s with no display change: long enough to ride out a monitor that reconnects
 // every second after wake (#4), short enough that a replug feels prompt.
@@ -232,7 +233,7 @@ void OutputController::onScreenRemoved(QScreen *screen)
         QQuickWindow *window = it.value();
         if (window && window->isVisible() && window->screen() == screen) {
             window->hide();
-            setStatus(it.key(), QStringLiteral("Waiting: display not connected"));
+            setStatus(it.key(), QStringLiteral("Waiting: display not connected"), kNotConnected);
         }
     }
     updateSleepBlocker();
@@ -272,11 +273,12 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
         return;
     case OutputPlacement::Status::DisplayMissing:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: display not connected"));
+        setStatus(role, QStringLiteral("Waiting: display not connected"), kNotConnected);
         return;
     case OutputPlacement::Status::OperatorScreen:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"));
+        setStatus(role, QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"),
+                  QStringLiteral("its display is the operator screen"));
         return;
     }
 
@@ -310,8 +312,22 @@ void OutputController::updateSleepBlocker()
                                         : "displays may sleep: no output is showing");
 }
 
-void OutputController::setStatus(const QString &role, const QString &status)
+QVariantList OutputController::missingOutputs() const
 {
+    QVariantList missing;
+    for (const QString &role : kRoles) {
+        if (m_missing.contains(role))
+            missing << QVariantMap{{"role", role}, {"reason", m_missing.value(role)}};
+    }
+    return missing;
+}
+
+void OutputController::setStatus(const QString &role, const QString &status, const QString &missingReason)
+{
+    if (missingReason.isEmpty())
+        m_missing.remove(role);
+    else
+        m_missing.insert(role, missingReason);
     if (m_status.value(role).toString() == status)
         return;
     m_status[role] = status;
