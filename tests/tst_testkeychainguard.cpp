@@ -13,8 +13,8 @@
 
 namespace {
 
-// Independent of CredentialStore, so the checks show where entries really went. Deprecated
-// SecKeychain calls, as in testkeychainguard.cpp.
+// These helpers don't use CredentialStore, so the checks show where entries went. They use the
+// deprecated SecKeychain calls, as testkeychainguard.cpp does.
 #ifdef Q_OS_MACOS
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -26,7 +26,7 @@ bool keychainDialogsAllowed()
     return allowed;
 }
 
-// Whether the throwaway keychain holds an entry for `service`. Reads attributes only.
+// Returns whether the throwaway keychain holds an entry for `service`. It reads only attributes.
 bool throwawayKeychainHasEntry(const QString &service)
 {
     SecKeychainRef keychain = nullptr;
@@ -54,15 +54,15 @@ bool throwawayKeychainHasEntry(const QString &service)
 
 #pragma clang diagnostic pop
 #else
-// Never reached: initTestCase skips where there's no Keychain.
+// initTestCase skips where there's no Keychain, so this is never reached.
 bool keychainDialogsAllowed() { return false; }
 bool throwawayKeychainHasEntry(const QString &) { return false; }
 #endif
 
 } // namespace
 
-// #274: tests keep their Keychain entries in a throwaway keychain file, never the login Keychain,
-// and never show a Keychain dialog.
+// Tests keep their Keychain entries in a throwaway keychain file, never the login Keychain, and
+// never show a Keychain dialog (#274).
 class TestKeychainTest : public QObject
 {
     Q_OBJECT
@@ -74,8 +74,9 @@ private slots:
             QSKIP("no Keychain on this system");
     }
 
-    // A locked keychain can't be set up here without risking a dialog, so this checks the
-    // switch; with it off, a call to a locked keychain was measured to fail at once (#274).
+    // Setting up a locked keychain here could show a dialog, so this test checks that Keychain
+    // dialogs are off. With dialogs off, a call to a locked keychain failed at once when we
+    // measured for #274.
     void keychainDialogsAreOffBeforeAnyTestRuns()
     {
         QVERIFY(!keychainDialogsAllowed());
@@ -97,7 +98,8 @@ private slots:
         QVERIFY(!store.loadSecret());
     }
 
-    // Stores already in use would keep a released keychain; the guard calls it once, at startup.
+    // Stores already in use would keep a released keychain, so the guard calls useKeychainFile
+    // only once, at startup.
     void theKeychainCanBeChosenOnlyOnce()
     {
         QString error;
@@ -130,7 +132,7 @@ private slots:
         QVERIFY(plain.open(QIODevice::WriteOnly));
         plain.close();
 
-        // Changed within the hour: may belong to a test that's running now.
+        // This one changed within the hour, so it may belong to a test that's running now.
         removeStaleTestKeychains(temp.path(), QDateTime::currentDateTime().addSecs(-60 * 60));
         QVERIFY(folder.exists("visualis-test-keychain-aB12cD"));
 

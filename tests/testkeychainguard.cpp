@@ -19,16 +19,16 @@ namespace {
 
 QTemporaryDir &keychainDir()
 {
-    // Removed at exit with the keychain in it. The keychain was never added to the user's
-    // keychain list, so deleting the file is all the cleanup it needs.
+    // This folder is removed at exit along with the keychain in it. This process never added the
+    // keychain to the user's keychain list, so deleting the file is the only cleanup it needs.
     static QTemporaryDir dir(QDir::tempPath() + "/" + kFolderPrefix + "XXXXXX");
     return dir;
 }
 
-// The SecKeychain calls here are deprecated (since macOS 10.10 to 12) but still work, and nothing
-// newer covers them: SecKeychainSetUserInteractionAllowed is the only switch measured to stop the
-// login Keychain's unlock dialog (kSecUseAuthenticationUIFail didn't, #274), and file keychains
-// have no other API.
+// Apple deprecated the SecKeychain calls here between macOS 10.10 and 12. They still work, and
+// no newer API replaces them. SecKeychainSetUserInteractionAllowed is the only switch that
+// stopped a file keychain's unlock dialog when we measured for #274. kSecUseAuthenticationUIFail
+// didn't stop it. File keychains have no other API.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
@@ -38,17 +38,18 @@ void guardKeychain()
     if (const OSStatus status = SecKeychainSetUserInteractionAllowed(false); status != errSecSuccess)
         qFatal("test Keychain: couldn't turn off Keychain dialogs (OSStatus %d)", int(status));
 
-    // Only those over an hour old: a younger one may belong to a test running now. No test
-    // binary runs that long.
+    // Removes only folders over an hour old, since a younger one may belong to a test running
+    // now. No test binary runs for an hour.
     removeStaleTestKeychains(QDir::tempPath(), QDateTime::currentDateTime().addSecs(-60 * 60));
-    // A new folder per process, so no stale keychain can share the name and concurrent runs
-    // (ctest -j, other worktrees) never share a keychain.
+    // Each process makes a new folder, so a stale keychain can't share its name. Concurrent
+    // runs, such as ctest -j or tests in other worktrees, never share a keychain either.
     if (!keychainDir().isValid())
         qFatal("test Keychain: no temp folder: %s", qPrintable(keychainDir().errorString()));
     const QByteArray path = testKeychainPath().toUtf8();
     static constexpr char kPassword[] = "visualis-tests";
     SecKeychainRef keychain = nullptr;
-    // SecKeychainCreate leaves the user's keychain list alone; every store query names this keychain.
+    // SecKeychainCreate leaves the user's keychain list alone, and every store query names this
+    // keychain.
     if (const OSStatus status = SecKeychainCreate(path.constData(), sizeof kPassword - 1, kPassword, false,
                                                   nullptr, &keychain);
         status != errSecSuccess)

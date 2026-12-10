@@ -7,8 +7,8 @@
 
 namespace {
 
-// Set only by tests (useKeychainFile), before any store is used; null in the app, which uses the
-// user's keychains.
+// Only tests set this, through useKeychainFile, before any store is used. In the app it stays
+// null, and stores use the user's keychains.
 SecKeychainRef s_keychain = nullptr;
 
 QString message(OSStatus status)
@@ -20,7 +20,7 @@ QString message(OSStatus status)
     return s;
 }
 
-// Finding an entry searches the keychains; adding one puts it in a keychain.
+// Finding an entry searches the keychains, and adding one puts it in a keychain.
 enum class For { Find, Add };
 
 // A base query for this entry; the caller owns the result.
@@ -66,7 +66,7 @@ bool CredentialStore::useKeychainFile(const QString &path, QString *error)
             *error = QStringLiteral("no keychain at %1").arg(path);
         return false;
     }
-    // Deprecated since macOS 12 with nothing to replace it for keychain files; tests only.
+    // Apple deprecated this in macOS 12 and has no replacement for keychain files. Only tests run it.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     const OSStatus status = SecKeychainOpen(path.toUtf8().constData(), &s_keychain);

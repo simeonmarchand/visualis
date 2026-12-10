@@ -7,9 +7,9 @@
 #include <QUuid>
 #include <QtTest>
 
-// For tests that load the UI: its PlanningCenter and BibleKeys use their own Keychain entries,
-// not the app's (#73). The throwaway keychain (testkeychainguard.h) already keeps every test off
-// the login Keychain. Call before loading any QML.
+// Gives PlanningCenter and BibleKeys their own Keychain entries, separate from the app's, in
+// tests that load the UI (#73). The throwaway keychain (testkeychainguard.h) already keeps every
+// test off the login Keychain. Call this before loading any QML.
 inline QString useTestKeychainEntry()
 {
     const QString service = "org.visualis.tests.ui." + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -20,7 +20,7 @@ inline QString useTestKeychainEntry()
 
 // Skips the test where there's no Keychain to keep a Planning Center sign-in in. On macOS the
 // throwaway keychain (testkeychainguard.h) is always usable, so a failed save fails the test
-// rather than skipping it. A macro, since QSKIP must run in the test function itself.
+// rather than skipping it. It's a macro because QSKIP must run in the test function itself.
 #define SKIP_UNLESS_KEYCHAIN_USABLE(pco)                                                         \
     do {                                                                                         \
         Q_UNUSED(pco);                                                                           \
