@@ -256,7 +256,9 @@ ApplicationWindow {
     menuBar: AppMenuBar {
         operatorWindow: root
         settingsWindow: settings
-        importEnabled: !root.dialogOpen   // the native menu bar isn't blocked by a modal dialog
+        // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
+        // keep an imported service, as for the Services +.
+        importEnabled: !root.dialogOpen && SongLibrary.error === ""
         // Both open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
             root.bringForward()

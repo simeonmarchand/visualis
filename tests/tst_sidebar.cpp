@@ -197,6 +197,29 @@ private slots:
         }
     }
 
+    // A library that couldn't open can't keep an imported service, so the import entries are
+    // off with the + (#282). The library's error says why.
+    void importIsOffWhileTheLibraryCantOpen()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *action = window->findChild<QObject *>("importFromPlanningCenterAction");
+        QObject *rowEntry = window->findChild<QObject *>("importFromPlanningCenter");
+        QObject *menuEntry = window->findChild<QObject *>("newServiceImport");
+        QVERIFY(action && rowEntry && menuEntry);
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(rowEntry->property("enabled").toBool());
+
+        QFile file(m_dir.filePath("not-a-folder"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QVERIFY(!m_songs->openLibrary(file.fileName()));
+        QVERIFY(!m_songs->error().isEmpty());
+        QTRY_VERIFY(!item(window, "newService")->isEnabled());
+        QVERIFY(!action->property("enabled").toBool());
+        QVERIFY(!rowEntry->property("enabled").toBool());
+        QVERIFY(!menuEntry->property("enabled").toBool());
+    }
+
     // While the + menu is up, the output keys don't act: Esc closes the menu, it doesn't clear
     // the screen (#282 review).
     void theNewServiceMenuHoldsTheKeys()

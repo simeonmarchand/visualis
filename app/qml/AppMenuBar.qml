@@ -10,7 +10,8 @@ MenuBar {
     required property Window operatorWindow
     required property Window settingsWindow
 
-    // Off while a dialog is up in the operator window, so no second one opens over it.
+    // Whether File > Import can start now; Main turns it off while a dialog is up or the
+    // library couldn't open.
     property bool importEnabled: true
 
     signal aboutRequested()

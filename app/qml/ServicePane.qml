@@ -583,6 +583,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "newServiceImport"
             text: "Import from Planning Center…"
+            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
             onTriggered: pane.importFromPlanningCenter()
         }
     }
@@ -600,6 +601,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "importFromPlanningCenter"
             text: "Import from Planning Center…"
+            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
             onTriggered: pane.importFromPlanningCenter()
         }
         DarkMenuSeparator {}
