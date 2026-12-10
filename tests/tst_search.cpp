@@ -22,6 +22,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <limits>
 #include <memory>
 
 #include "otherprogram.h"
@@ -663,8 +664,7 @@ private slots:
     }
 
     // docs/benchmarks/2026-11-30-global-search.md: a 2000-song synthetic library, six groups
-    // of three four-line slides each. The bounds are loose so a slow CI runner doesn't flake;
-    // the log has the numbers.
+    // of three four-line slides each. The log has the numbers.
     void searchingTwoThousandSongs()
     {
         const int songCount = 2000;
@@ -673,6 +673,7 @@ private slots:
                                   "forever", "faithful", "cross", "jesús", "señor", "alleluia", "my", "the",
                                   "of", "and", "you", "we", "your", "is", "in", "will"};
         QRandomGenerator random(160);
+        QStringList lyrics;   // every slide, for the baseline the searches are timed against
         auto line = [&] {
             QStringList words;
             for (int w = 0; w < 7; ++w)
@@ -689,6 +690,7 @@ private slots:
                     QStringList slides;
                     for (int sl = 0; sl < 3; ++sl)
                         slides << QStringList{line(), line(), line(), line()}.join('\n');
+                    lyrics << slides;
                     groups << slides;
                 }
                 Song s = song(QStringLiteral("%1 %2 %3").arg(line().section(' ', 0, 2)).arg(i), groups);
@@ -739,16 +741,38 @@ private slots:
         const qint64 firstMs = timed("nobody else");   // builds the cache
         const int ticksWhileBuilding = ticksWhileSearching;
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
-        const qint64 rareMs = timed("a line nobody");
-        QCOMPARE(m_search->totals().value("songs").toInt(), 1);
-        const qint64 commonMs = timed("grace");
-        QCOMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
-        const int commonTotal = m_search->totals().value("songs").toInt();
-        const qint64 scatteredMs = timed("hlylmb");   // letters spread through many titles
-        const int scatteredTotal = m_search->totals().value("songs").toInt();
-        const qint64 typoMs = timed("neddle");
-        QCOMPARE(titles(m_search->songs()).value(0), QStringLiteral("Needle"));
-        const qint64 longMs = timed("worthy is the lamb who was slain");
+
+        // The baseline: folding every slide's lyrics, the work the cache saves each search
+        // (#298). Both are loops over the same 5.4 million characters in memory, so load and
+        // asan stretch both, and it's long enough that timer and scheduling noise don't count.
+        auto foldingMs = [&] {
+            QElapsedTimer timer;
+            timer.start();
+            QStringList keys;
+            keys.reserve(lyrics.size());
+            for (const QString &slide : std::as_const(lyrics))
+                keys << searchKey(slide);
+            const qint64 ms = timer.elapsed();
+            sinceTick.restart();   // the GUI thread was held here by the test, not the search
+            return ms;
+        };
+        // The best of three of each, taken in turns so a change in load lands on all of them.
+        constexpr qint64 none = std::numeric_limits<qint64>::max();
+        qint64 foldMs = none, rareMs = none, commonMs = none, scatteredMs = none, typoMs = none, longMs = none;
+        int commonTotal = 0, scatteredTotal = 0;
+        for (int round = 0; round < 3; ++round) {
+            foldMs = std::min(foldMs, foldingMs());
+            rareMs = std::min(rareMs, timed("a line nobody"));
+            QCOMPARE(m_search->totals().value("songs").toInt(), 1);
+            commonMs = std::min(commonMs, timed("grace"));
+            QCOMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
+            commonTotal = m_search->totals().value("songs").toInt();
+            scatteredMs = std::min(scatteredMs, timed("hlylmb"));   // letters spread through many titles
+            scatteredTotal = m_search->totals().value("songs").toInt();
+            typoMs = std::min(typoMs, timed("neddle"));
+            QCOMPARE(titles(m_search->songs()).value(0), QStringLiteral("Needle"));
+            longMs = std::min(longMs, timed("worthy is the lamb who was slain"));
+        }
         m_songs->songsWritten({needle.id});   // the songs changed: the next search rebuilds
         const qint64 rebuiltMs = timed("haystack");
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
@@ -757,12 +781,16 @@ private slots:
                                             "common word %4 ms (%5 songs matched), scattered letters %6 ms (%7 matched), "
                                             "a typo %8 ms, a long query %9 ms, after a change %10 ms; "
                                             "longest the GUI thread was held %11 ms; the timer ticked %12 times "
-                                            "while the cache was built")
+                                            "while the cache was built; folding the lyrics took %13 ms")
                                  .arg(songCount + 1).arg(firstMs).arg(rareMs).arg(commonMs).arg(commonTotal)
                                  .arg(scatteredMs).arg(scatteredTotal).arg(typoMs).arg(longMs)
-                                 .arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding);
+                                 .arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding).arg(foldMs);
+        // A search over the built cache takes a sixth to an eighth as long as folding the lyrics,
+        // in debug and asan. Under half catches a search that folds them again, or that got four
+        // times slower.
         for (const qint64 ms : {rareMs, commonMs, scatteredMs, typoMs, longMs})
-            QVERIFY2(ms < 1000, "a search over a built cache took over 1 s");
+            QVERIFY2(ms < foldMs / 2, qPrintable(QStringLiteral("a search took %1 ms; folding the lyrics %2 ms")
+                                                     .arg(ms).arg(foldMs)));
         // Built in one go, the timer would tick once or not at all: the build gives the event
         // loop a turn after every batch.
         QVERIFY2(ticksWhileBuilding >= 10, qPrintable(QString::number(ticksWhileBuilding)));

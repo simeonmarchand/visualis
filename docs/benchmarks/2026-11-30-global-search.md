@@ -48,3 +48,19 @@ Main (`75eb3cf`) and this branch were built in release and run alternately, thre
 | Longest the GUI thread was held | 14 to 19 ms | 15 ms |
 
 Scoring titles adds about 2 ms to a search over the built cache, well under the 120 ms typing pause. A query longer than 64 characters skips title scoring (it's longer than any title), so pasting a long line costs only the lyric scan.
+
+## Bound by a baseline from the same run (#298)
+
+Date: 2026-12-10. Under asan on a loaded Mac, the fixed 1 s bound failed, because load stretches a CPU-bound search like anything else. The test now times a baseline in the same run: folding every slide's lyrics with `searchKey`, which is the work the cache saves each search. It takes the best of three of the baseline and of each of the five searches over the built cache, in turns, and asserts that each search takes under half the baseline.
+
+Measured by the test on the development machine, best of three:
+
+| Build, load average | Folding the lyrics | Searches over the built cache | Ratio |
+|---|---|---|---|
+| Debug, about 11 | 453 to 461 ms | 53 to 73 ms | 6 to 9 |
+| Asan, about 3 | 782 to 955 ms | 98 to 149 ms | 6 to 8 |
+| Asan, 13 to 49, beside `ctest -j8` | 1423 to 4536 ms | 158 to 742 ms | 5 to 9 |
+
+In debug most of a search is title scoring (`fuzzyScore`, 40 to 70 ms), not the lyric scan (1 to 14 ms): the core code isn't optimized there, while Homebrew's Qt is. Folding mixes the two in a similar way, which is why the ratio holds across builds.
+
+Checked by breaking the search on purpose, in debug: folding each slide again in every search took 274 ms against a 245 ms baseline, and running the song search four times took 134 ms against 244 ms. Both failed. The old 1 s bound passed both.
