@@ -5,7 +5,9 @@
 #include <QList>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <climits>
+#include <utility>
 
 namespace visualis {
 
@@ -70,6 +72,54 @@ QString rangeText(const VerseRange &r)
     if (r.startChapter == r.endChapter)
         return QStringLiteral("%1:%2").arg(r.startChapter).arg(span(*r.startVerse, *r.endVerse));
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
+}
+
+// A verse's place as (chapter, verse). A whole chapter runs from verse 1 to INT_MAX, because
+// where a chapter ends depends on the translation.
+using VersePos = std::pair<int, int>;
+
+VersePos firstVerse(const VerseRange &r)
+{
+    return {r.startChapter, r.startVerse.value_or(1)};
+}
+
+VersePos lastVerse(const VerseRange &r)
+{
+    return {r.endChapter, r.endVerse.value_or(INT_MAX)};
+}
+
+// The place right after `p`. After a whole chapter comes the next chapter.
+VersePos following(VersePos p)
+{
+    return p.second == INT_MAX ? VersePos(p.first + 1, 1) : VersePos(p.first, p.second + 1);
+}
+
+struct Span {
+    QString book;
+    VersePos first;
+    VersePos last;
+
+    bool operator==(const Span &) const = default;
+};
+
+// Joins each range to the one before it when it overlaps or directly follows it, so
+// "John 3:16, 17" becomes "John 3:16–17". Keeps the written order, because slides show verses
+// in that order.
+QList<Span> joinedSpans(const QList<VerseRange> &ranges)
+{
+    QList<Span> spans;
+    for (const VerseRange &r : ranges) {
+        const Span s{r.book, firstVerse(r), lastVerse(r)};
+        if (!spans.isEmpty()) {
+            Span &previous = spans.last();
+            if (s.book == previous.book && s.first >= previous.first && s.first <= following(previous.last)) {
+                previous.last = std::max(previous.last, s.last);
+                continue;
+            }
+        }
+        spans << s;
+    }
+    return spans;
 }
 
 } // namespace
@@ -200,7 +250,7 @@ ParsedReference parseReference(const QString &text)
         }
         if (book->chapters == 1 && (r.startChapter != 1 || r.endChapter != 1))
             return fail(QStringLiteral("%1 has one chapter").arg(QString::fromLatin1(book->name)));
-        if (std::pair(r.endChapter, r.endVerse.value_or(INT_MAX)) < std::pair(r.startChapter, r.startVerse.value_or(0)))
+        if (lastVerse(r) < firstVerse(r))
             return fail(QStringLiteral("'%1' ends before it starts").arg(part));
         ranges << r;
     }
@@ -259,7 +309,7 @@ bool sameVerses(const QString &a, const QString &b)
 {
     const ReadReference x = readReference(a);
     const ReadReference y = readReference(b);
-    return x.ok() && y.ok() && x.ranges == y.ranges;
+    return x.ok() && y.ok() && joinedSpans(x.ranges) == joinedSpans(y.ranges);
 }
 
 } // namespace visualis
