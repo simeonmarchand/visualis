@@ -132,11 +132,14 @@ QString escapeEditorLine(const QString &line)
 
 QString defaultGroupColor(const QString &label)
 {
+    // Group-tag colors from the Elevated Slate spec, for #266. They match Theme.group* in the UI.
+    static const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", preChorusTag = "#27AE60",
+                         misc = "#E2A03F";
     static const QHash<QString, QString> colors = {
-        {"verse", "#0078cc"},      {"prechorus", "#cc298c"}, {"chorus", "#cc004f"},  {"postchorus", "#cc5c29"},
-        {"bridge", "#7500cc"},     {"refrain", "#cc298c"},   {"tag", "#cc7a00"},     {"vamp", "#cc7a00"},
-        {"intro", "#b3a624"},      {"outro", "#998f1f"},     {"ending", "#998f1f"},  {"interlude", "#24b34d"},
-        {"instrumental", "#24b34d"}, {"turnaround", "#24b34d"}, {"breakdown", "#24b34d"},
+        {"verse", verse},        {"chorus", chorus},     {"postchorus", chorus},     {"bridge", bridge},
+        {"prechorus", preChorusTag}, {"refrain", preChorusTag}, {"tag", preChorusTag}, {"vamp", preChorusTag},
+        {"intro", misc},         {"outro", misc},        {"ending", misc},           {"interlude", misc},
+        {"instrumental", misc},  {"turnaround", misc},   {"breakdown", misc},
     };
     const SectionLabel l = parseLabel(label);
     return l.known ? colors.value(l.kind) : QString();

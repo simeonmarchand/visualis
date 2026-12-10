@@ -81,6 +81,23 @@ private slots:
         QCOMPARE(m_editor->previewSlides().size(), 5);
     }
 
+    // For #266, opening a library moves groups still in an old default color to the new palette.
+    void openingALibraryRemapsOldGroupColors()
+    {
+        const QString folder = m_dir.filePath(QStringLiteral("old-palette"));
+        Song s;
+        s.title = QStringLiteral("Old Palette");
+        s.groups = {Group{QUuid::createUuid(), QStringLiteral("Chorus"), QStringLiteral("#cc004f"), {"a"}}};
+        {
+            auto lib = Library::open(folder).library;
+            QVERIFY(lib);
+            QVERIFY(SongStore(*lib).saveAlone(s, Library::Transaction::Lock::Wait).ok);
+        }
+        m_editor.reset();
+        QVERIFY(m_songs->openLibrary(folder));
+        QCOMPARE(SongStore(*m_songs->library()).load(s.id)->groups[0].color, QStringLiteral("#E05263"));
+    }
+
     // The title field and the slide strip follow the song that opens (#256).
     void anotherSongsTitleIsSignalled()
     {
@@ -1075,7 +1092,7 @@ private slots:
             const QVariantMap m = g.toMap();
             if (m["id"].toString() == tagId) {
                 foundTag = true;
-                QCOMPARE(m["color"].toString(), QStringLiteral("#cc7a00"));
+                QCOMPARE(m["color"].toString(), QStringLiteral("#27AE60"));
                 QCOMPARE(m["slideCount"].toInt(), 1);
             }
         }

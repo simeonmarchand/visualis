@@ -325,7 +325,7 @@ ColumnLayout {
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.sm
-                    Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.textOnAccent; font: Theme.fontBodyMedium; elide: Text.ElideRight }
+                    Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.groupLabelTextOn(step.color); font: Theme.fontBodyMedium; elide: Text.ElideRight }
                     VIconButton { iconName: "chevron-up"; compact: true; tooltipText: "Earlier"; enabled: step.index > 0; onClicked: panel.session.moveStep(step.index, -1) }
                     VIconButton { iconName: "chevron-down"; compact: true; tooltipText: "Later"; enabled: step.index < panel.session.sequence.length - 1; onClicked: panel.session.moveStep(step.index, 1) }
                     VIconButton { iconName: "x"; compact: true; tooltipText: "Remove from the order"; onClicked: panel.session.removeStep(step.index) }

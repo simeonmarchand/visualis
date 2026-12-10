@@ -74,6 +74,18 @@ public:
     // lock (Library::writeNow); nothing if the read fails.
     std::optional<QList<SongText>> texts(const QUuid &after, int limit) const;
 
+    struct PaletteRemap {
+        Result result;
+        int changed = 0;   // groups recolored; 0 when it had already run
+        bool ran = false;  // this call did the remap, even if it changed nothing
+    };
+    // Runs once per library, for #266. For each group whose label is a known kind and whose color
+    // is still that kind's pre-#266 default, it sets the color to defaultGroupColor(). Hand-picked
+    // colors stay. The same transaction records that the remap ran, so a later run changes
+    // nothing, even for a color someone sets back to an old default. If the database is busy or
+    // the remap fails, nothing changes and nothing is recorded, so the next call runs it again.
+    PaletteRemap remapOldGroupColors(Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
+
     // Several saves in one transaction, so they cost one disk sync (imports, #77). Each
     // save() inside it still lands or fails whole, but none is durable until commit(). Rolled
     // back if destroyed uncommitted.

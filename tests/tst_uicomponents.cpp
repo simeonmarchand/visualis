@@ -1,3 +1,5 @@
+#include "song/lyricspaste.h"
+
 #include <QColor>
 #include <QEasingCurve>
 #include <QFont>
@@ -10,6 +12,8 @@
 #include <QtTest>
 
 #include "testkeychain.h"
+
+using visualis::defaultGroupColor;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -72,14 +76,23 @@ private slots:
         const QColor liveMuted = theme->property("liveMuted").value<QColor>();
         QVERIFY(liveMuted.alphaF() > 0.15 && liveMuted.alphaF() < 0.21);
 
-        // Semantic song group colors (§3.2)
-        QCOMPARE(theme->property("groupVerse").value<QColor>(), QColor("#3A82F6"));
-        QCOMPARE(theme->property("groupChorus").value<QColor>(), QColor("#EF4444"));
-        QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor("#F59E0B"));
-        QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor("#8B5CF6"));
-        QCOMPARE(theme->property("groupIntroOutro").value<QColor>(), QColor("#14B8A6"));
-        QCOMPARE(theme->property("groupTag").value<QColor>(), QColor("#EC4899"));
-        QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor("#6B7280"));
+        // Group-tag colors for #266. They match the colors defaultGroupColor() gives new groups.
+        // tst_lyricspaste checks the values. This test checks that the two copies match.
+        QCOMPARE(theme->property("groupVerse").value<QColor>(), QColor(defaultGroupColor("Verse")));
+        QCOMPARE(theme->property("groupChorus").value<QColor>(), QColor(defaultGroupColor("Chorus")));
+        QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor(defaultGroupColor("Pre-Chorus")));
+        QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
+        QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
+        // Label text on a group color is light, except on the ochre Misc, where it is dark.
+        auto labelTextOn = [&](const QColor &fill) {
+            QColor out;
+            QMetaObject::invokeMethod(theme, "groupLabelTextOn", Q_RETURN_ARG(QColor, out), Q_ARG(QColor, fill));
+            return out;
+        };
+        QCOMPARE(labelTextOn(QColor("#4A90E2")), QColor("#ECEFF4"));
+        QCOMPARE(labelTextOn(QColor("#27AE60")), QColor("#ECEFF4"));
+        QCOMPARE(labelTextOn(QColor("#123456")), QColor("#ECEFF4"));
+        QCOMPARE(labelTextOn(QColor("#E2A03F")), QColor("#181A1F"));
 
         // Typography (§3.3)
         const QFont titleFont = theme->property("fontTitle").value<QFont>();
@@ -408,7 +421,7 @@ private slots:
 
         auto *groupBadge = window->findChild<QQuickItem *>("groupBadge");
         QVERIFY(groupBadge);
-        QCOMPARE(groupBadge->property("customColor").value<QColor>(), QColor("#EF4444"));
+        QCOMPARE(groupBadge->property("customColor").value<QColor>(), QColor("#E05263"));
 
         auto *headerAdd = window->findChild<QQuickItem *>("headerAddBtn");
         QVERIFY(headerAdd);
