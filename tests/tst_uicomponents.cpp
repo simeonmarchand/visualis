@@ -154,8 +154,8 @@ private slots:
             "import QtQuick\n"
             "import Visualis.Ui\n"
             "Item {\n"
-            "    SlideTile { objectName: 'uncolored'; width: 200; groupLabel: 'Spoken Word' }\n"
-            "    SlideTile { objectName: 'intro'; width: 200; groupLabel: 'Intro'; groupColor: '"
+            "    SlideTile { objectName: 'uncolored'; width: 200 }\n"
+            "    SlideTile { objectName: 'intro'; width: 200; groupColor: '"
                 + defaultGroupColor("Intro").toUtf8() + "' }\n"
             "    VBadge { objectName: 'badge'; text: 'Blank'; tone: 'custom' }\n"
             "}\n",
