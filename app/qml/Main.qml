@@ -361,7 +361,7 @@ ApplicationWindow {
                 SplitView.maximumWidth: 420
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
-                onPlanningCenterSettingsRequested: settings.showPlanningCenter()
+                onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
             }
 
             StackLayout {
