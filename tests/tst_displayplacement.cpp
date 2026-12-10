@@ -237,7 +237,9 @@ private slots:
         QObject stage, audience;
         DisplayKeys keys;
         keys.update(&stage, std::nullopt);
+        QVERIFY(!keys.has(&stage));
         keys.fill(&stage, "30313:20529:2");
+        QVERIFY(keys.has(&stage));
         QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
 
         keys.update(&audience, "30313:20529:1");

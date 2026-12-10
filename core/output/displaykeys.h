@@ -41,6 +41,8 @@ public:
         for (const auto &[display, read] : reads)
             m_keys.insert(display, *read);
     }
+    // Whether a read has found this display.
+    bool has(const QObject *display) const { return m_keys.contains(display); }
     // Returns the identity from the last read, or `fallback` if there is none.
     QString key(const QObject *display, const QString &fallback) const { return m_keys.value(display, fallback); }
     // Call this when the display is gone. Returns its identity, or `fallback` if there is none.

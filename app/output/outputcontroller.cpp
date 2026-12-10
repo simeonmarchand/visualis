@@ -199,7 +199,12 @@ QString OutputController::readKey(const QScreen *screen)
 
 QString OutputController::keyOf(const QScreen *screen)
 {
-    m_keys.fill(screen, displayKey(screen));
+    if (!m_keys.has(screen)) {
+        m_keys.fill(screen, displayKey(screen));
+        if (m_keys.has(screen))
+            qCInfo(lcOutput).noquote() << "display" << describe(screen) << "key" << screen->name() << "->"
+                                       << m_keys.key(screen, screen->name());
+    }
     return m_keys.key(screen, screen->name());
 }
 

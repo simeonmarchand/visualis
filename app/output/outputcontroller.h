@@ -80,7 +80,7 @@ private:
     QList<visualis::DisplayInfo> currentDisplays();
     QScreen *operatorScreen() const;
     // Reads the display's identity now. keyOf returns the identity from the last read, and
-    // reads one only for a display never read successfully (asleep when first seen).
+    // reads one only for a display no read has found yet (asleep when first seen).
     QString readKey(const QScreen *screen);
     QString keyOf(const QScreen *screen);
     void rereadKeys();
@@ -96,6 +96,7 @@ private:
 
     visualis::DisplaySettle m_settle;
     // Updated on Qt's display events, and once the displays settle if every one is found.
+    // keyOf also fills in a display no read has found yet.
     // macOS drops an unplugged display before Qt notices. A read in that gap finds nothing, or
     // finds another display that moved into its place.
     visualis::DisplayKeys m_keys;
