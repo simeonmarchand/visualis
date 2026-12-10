@@ -23,6 +23,251 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
+    // #263: the column shows one list at a time, either the songs, the media or the services.
+    void eachTabFillsTheColumn()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        const qreal column = item(window, "sidebar")->height();
+        const QList<std::pair<QString, QString>> tabs = {
+            {"mediaTab", "mediaGrid"}, {"servicesTab", "serviceRows"}, {"songsTab", "songList"}};
+        for (const auto &[tab, page] : tabs) {
+            click(window, item(window, tab));
+            for (const auto &[otherTab, otherPage] : tabs)
+                QTRY_COMPARE(shown(window, otherPage), otherTab == tab);
+            QVERIFY2(item(window, page)->height() > 0.7 * column, qPrintable(page));
+        }
+    }
+
+    // #263: clicking a service shows its items in the column. "‹ Services" returns to the list
+    // and leaves the service open, because "Add to service" adds to it.
+    void aClickOnAServiceDrillsInAndBackGoesToTheList()
+    {
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the service open at startup
+        QVERIFY(!shown(window, "serviceRows"));
+        QCOMPARE(item(window, "drillTitle")->property("text").toString(), QStringLiteral("Christmas"));
+
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(!shown(window, "serviceItems"));
+        QCOMPARE(m_services->openId(), christmas);
+
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->openId(), easter);
+        QCOMPARE(item(window, "drillTitle")->property("text").toString(), QStringLiteral("Easter"));
+
+        // Clicking the open service's row also shows its items, though no service is opened.
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        // The header's "…" button opens the open service's menu.
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        click(window, item(window, "drillMenu"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), easter);
+    }
+
+    // #263: returning to the open service by its row shows it as the operator left it, as the
+    // live dot does. The service isn't reopened, because reopening would clear the selection.
+    void theOpenServicesRowKeepsItsSelection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+
+        click(window, serviceRow(window, m_services->openId()));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
+    // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
+    // the service.
+    void theServicesTabRemembersItsService()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(!shown(window, "serviceItems"));
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        click(window, item(window, "drillBack"));
+        click(window, item(window, "mediaTab"));
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+    }
+
+    // #263: a service opened from anywhere, such as New service, an import or the row menu,
+    // fills the column. An edit to the open service doesn't switch the operator away from
+    // another tab.
+    void openingAServiceDrillsInButAnEditDoesnt()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QTRY_VERIFY(shown(window, "songList"));   // nothing open at startup
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QTest::qWait(50);
+        QVERIFY(shown(window, "songList"));
+
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "mediaTab"));
+        QVERIFY(m_services->openService(easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        // Once the service is deleted, the column shows the list instead.
+        QVERIFY(m_services->removeService(easter));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(!shown(window, "serviceItems"));
+    }
+
+    // #263: while a service is live and the column isn't showing its items, the Services tab
+    // indicates it. One click on the tab shows the live service again.
+    void theServicesTabShowsAServiceIsLiveAndLeadsBackToIt()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *marker = item(window, "goToLiveService");
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "songsTab"));
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());   // nothing live
+
+        click(window, item(window, "servicesTab"));
+        QVERIFY(m_services->goLive(0, 0));   // Easter's song
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());   // its items are showing
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        click(window, item(window, "mediaTab"));
+        QVERIFY(marker->isVisible());
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(!marker->isVisible());
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(marker->isVisible());   // the list
+
+        click(window, serviceRow(window, christmas));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QVERIFY(marker->isVisible());   // another service
+        click(window, item(window, "songsTab"));
+        click(window, marker);
+        QCOMPARE(m_services->openId(), easter);
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QVERIFY(!marker->isVisible());
+
+        // If the live service is open but another tab is showing, it returns unchanged.
+        m_services->select(0);
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        click(window, marker);
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->selectedIndex(), 0);
+
+        // Once the live service is deleted, there's no live service to lead back to.
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        QVERIFY(m_services->removeService(easter));
+        QTRY_VERIFY(!marker->isVisible());
+
+        // A library song is live, so no service is.
+        m_songs->select(songs[0]);
+        QVERIFY(m_songs->goLive(0));
+        click(window, item(window, "songsTab"));
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());
+    }
+
+    // #263: right-click a song or a media file to add it after the selected item of the open
+    // service. With no service open, the menu item is disabled and shows why.
+    void addToServiceFromASongOrAMediaRow()
+    {
+        const QString countdown = importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QObject *songMenu = window->findChild<QObject *>("songRowMenu");
+        QObject *addSong = window->findChild<QObject *>("addSongToServiceMenu");
+        QObject *mediaMenu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *addMedia = window->findChild<QObject *>("addMediaToService");
+        QVERIFY(songMenu && addSong && mediaMenu && addMedia);
+        m_services->select(1);
+        const QString selectedSong = m_songs->selectedId();
+
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+        QVERIFY(row->property("modelData").toMap()["id"].toString() != selectedSong);
+        rightClick(window, row);
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(addSong->property("enabled").toBool());
+        QCOMPARE(addSong->property("text").toString(), QStringLiteral("Add to service"));
+        QVERIFY(QMetaObject::invokeMethod(addSong, "triggered"));
+        QCOMPARE(titles().value(2), title);
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_songs->selectedId(), selectedSong);   // the right-click didn't pick the song
+        QVERIFY(QMetaObject::invokeMethod(songMenu, "close"));
+        QTRY_VERIFY(!songMenu->property("visible").toBool());
+
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(addMedia->property("enabled").toBool());
+        QCOMPARE(addMedia->property("text").toString(), QStringLiteral("Add to service"));
+        QVERIFY(QMetaObject::invokeMethod(addMedia, "triggered"));
+        QCOMPARE(titles().value(3), QStringLiteral("Countdown"));
+        QCOMPARE(m_services->selectedIndex(), 3);
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+
+        // Into a folded section: it unfolds, so the new item can be seen.
+        foldAndSelectTheFirstHeader();
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMedia, "triggered"));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+        foldAndSelectTheFirstHeader();
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong1"));
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addSong, "triggered"));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(songMenu, "close"));
+        QTRY_VERIFY(!songMenu->property("visible").toBool());
+
+        QVERIFY(m_services->removeService(m_services->openId()));
+        QCOMPARE(m_services->openId(), QString());
+        const QString why = QStringLiteral("Add to service (open a service first)");
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(!addMedia->property("enabled").toBool());
+        QCOMPARE(addMedia->property("text").toString(), why);
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong0"));
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(!addSong->property("enabled").toBool());
+        QCOMPARE(addSong->property("text").toString(), why);
+    }
+
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
     // the open row follows ServiceList.openId however the service was opened.
     void clickingAServiceRowOpensItAndTheOpenRowFollows()
@@ -100,6 +345,7 @@ private slots:
         QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
         QObject *menu = window->findChild<QObject *>("newServiceMenu");
         QVERIFY(nameDialog && menu);
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         for (const char *name : {"newServiceItem", "newServiceImport"}) {
@@ -162,6 +408,7 @@ private slots:
         QObject *tabs = settings->findChild<QObject *>("settingsTabs");
         tabs->setProperty("currentIndex", 1);   // Bibles, so opening must switch it
 
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceImport"), "triggered"));
@@ -228,6 +475,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         QObject *menu = window->findChild<QObject *>("newServiceMenu");
         QVERIFY(menu);
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
@@ -390,14 +638,206 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem5"));
     }
 
-    // One filter at the bottom of the sidebar filters the songs, the media and the open
-    // service's items together; the panes have no search fields of their own.
+    // #263: songs can be dragged too. Over the Services tab, the tab switches to the open service,
+    // and the song is inserted at the drop position. A drag isn't a click, so the song isn't
+    // picked and the service keeps keyboard focus.
+    void aSongDraggedOntoTheServicesTabLandsWhereItsDropped()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const QString selectedSong = m_songs->selectedId();
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+        QVERIFY(row->property("modelData").toMap()["id"].toString() != selectedSong);
+
+        dragViaServicesTab(window, row, end);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(2), title);
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_songs->selectedId(), selectedSong);
+        QVERIFY(!m_services->showsLibrarySong());
+    }
+
+    // #263: a song or media file released on the Services tab itself goes in after the selected
+    // item, as "Add to service" puts it, or at the end when nothing is selected.
+    void aReleaseOnTheServicesTabAddsAfterTheSelection()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        auto releaseOnTab = [&](const char *tabName, const char *rowName) {
+            click(window, item(window, tabName));
+            QQuickItem *from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTRY_VERIFY(shown(window, "serviceItems"));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+        };
+        click(window, item(window, "songsTab"));
+        const QString song = item(window, "librarySong1")->property("modelData").toMap()["title"].toString();
+
+        m_services->select(0);
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(1), song);
+        QCOMPARE(m_services->selectedIndex(), 1);
+
+        m_services->select(-1);
+        releaseOnTab("mediaTab", "mediaTile0");
+        QTRY_COMPARE(m_services->items().size(), 7);
+        QCOMPARE(titles().last(), QStringLiteral("Countdown"));
+
+        m_services->select(-1);
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 8);
+        QCOMPARE(titles().last(), song);
+
+        m_services->select(3);
+        releaseOnTab("mediaTab", "mediaTile0");
+        QTRY_COMPARE(m_services->items().size(), 9);
+        QCOMPARE(titles().value(4), QStringLiteral("Countdown"));
+        QCOMPARE(m_live->backgroundId(), QString());   // a drag isn't a click: nothing went live
+
+        // Into a folded section: it unfolds, so the new item can be seen.
+        foldAndSelectTheFirstHeader();
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 10);
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // #263: in a library long enough to scroll, an upward drag from the top of the list still
+    // drags the song; the list doesn't take the move to scroll.
+    void aSongDragsUpOutOfAListThatCanScroll()
+    {
+        QStringList hymns;
+        for (int i = 1; i <= 100; ++i)
+            hymns << QStringLiteral("Hymn %1").arg(i, 3, 10, QLatin1Char('0'));
+        makeSongs(hymns);
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *list = item(window, "songList");
+        QVERIFY(list->property("contentHeight").toReal() > list->height());
+        list->setProperty("contentY", 0);
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+
+        // 1px steps, as a real mouse moves, so the list sees the move cross the drag threshold.
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int y = start.y() - 1; y >= over.y(); --y)
+            QTest::mouseMove(window, QPoint(start.x(), y));
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, QPoint(start.x() + (over.x() - start.x()) * step / 10, over.y()));
+        QCOMPARE(list->property("contentY").toReal(), 0.0);   // the list didn't scroll
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the tab sprang open
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(2), title);
+    }
+
+    // #263: only a release drops. A drag cancelled over the service adds nothing. Here the
+    // drag is cancelled by disabling its source row.
+    void aCancelledSongDragAddsNothing()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (over - start) * step / 10);
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
+        row->setEnabled(false);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+
+        QTest::qWait(100);
+        QCOMPARE(m_services->items().size(), 5);
+        QVERIFY(!shown(window, "songList"));   // the drag let go of the Songs page
+    }
+
+    // #263: if the library reloads mid-drag (an import finishing, say), the dragged row is
+    // rebuilt, and its page still stops showing beneath the service once the drag is over.
+    void aDragWhoseRowIsRebuiltLetsGoOfItsPage()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        for (const auto &[tabName, rowName, page] : {std::tuple{"mediaTab", "mediaTile0", "mediaGrid"},
+                                                     std::tuple{"songsTab", "librarySong0", "songList"}}) {
+            click(window, item(window, tabName));
+            QPointer<QQuickItem> from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTRY_VERIFY(shown(window, "serviceItems"));
+            QVERIFY2(shown(window, page), page);   // beneath the service while the drag is on
+
+            if (QString(page) == "mediaGrid")
+                importImage("Sunrise");
+            else
+                makeSongs({"Song 5"});
+            QTRY_VERIFY(!from);   // the row was rebuilt
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+            QTRY_VERIFY2(!shown(window, page), page);
+        }
+    }
+
+    // #263: with no service open there's no drop target, so the tab doesn't switch.
+    void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
+    {
+        importImage("Countdown");
+        makeSongs({"Song 1"});
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        for (const auto &[tabName, rowName, page] : {std::tuple{"mediaTab", "mediaTile0", "mediaGrid"},
+                                                     std::tuple{"songsTab", "librarySong0", "songList"}}) {
+            click(window, item(window, tabName));
+            QQuickItem *from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTest::qWait(100);
+            QVERIFY2(item(window, page)->parentItem()->property("dragging").toBool(), page);   // the pane's
+            QVERIFY2(shown(window, page), page);
+            QVERIFY(!shown(window, "serviceRows"));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+        }
+    }
+
+    // One filter field at the bottom of the sidebar filters what the column shows: the songs,
+    // the media or the open service's items. Its placeholder names which one. The panes have no
+    // search fields of their own, and the services list isn't filtered.
     void oneFilterFiltersSongsMediaAndItems()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const QString sunrise = importImage("Sunrise");
         QVERIFY(!findItem(window->contentItem(), "mediaSearch"));
         auto *media = m_engine->singletonInstance<QObject *>("Visualis.Ui", "MediaLibrary");
         QQuickItem *filter = item(window, "songSearch");
+        QTRY_VERIFY(shown(window, "serviceItem0"));   // the open service shows at startup
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter items"));
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
         QTest::keyClick(window, '3');
@@ -408,11 +848,33 @@ private slots:
         QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem3"));   // Offering, Song 3
         QVERIFY(!shown(window, "serviceItem4"));
 
+        click(window, item(window, "songsTab"));
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter songs"));
+        QTRY_VERIFY(shown(window, "librarySong0"));   // Song 3
+        QVERIFY(!shown(window, "librarySong1"));
+
+        click(window, item(window, "mediaTab"));
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter media"));
+        QTRY_VERIFY(!shown(window, "mediaTile0"));   // Sunrise
+
+        showServiceList(window);
+        QCOMPARE(filter->property("placeholderText").toString(),
+                 QStringLiteral("Filter songs, media and items"));
+        serviceRow(window, m_services->openId());   // unfiltered: it fails the test if the row is gone
+
+        click(window, item(window, "mediaTab"));
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(m_songs->search(), QString());
+        QVERIFY(mediaTile(window, sunrise));
+
+        click(window, serviceRow(window, m_services->openId()));
         QTRY_VERIFY(shown(window, "serviceItem0") && shown(window, "serviceItem4"));
 
         // Items match as the library does: every word, in any order.
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
         for (const char ch : QByteArrayView("4 SONG"))
             QTest::keyClick(window, ch);
         QTRY_VERIFY(!shown(window, "serviceItem0"));
@@ -425,20 +887,54 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
-    // A click on any source row leaves the filter, so the live keys work at once: Page Down
-    // advances and one Esc clears, as after a click on a song or an item.
-    void clickingASourceRowGivesTheKeysBackToTheOutput()
+    // The service's keys work regardless of what the column shows (#263). With the Songs tab
+    // showing, Option+Down still moves the selected item and Return still takes it live.
+    void theServiceKeysWorkWhileTheSongsTabShows()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(!shown(window, "serviceItem1"));
+
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(titles(), (QStringList{"Song 1", "Offering", "Song 2", "Song 3", "Song 4"}));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->itemIndex(), 2);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+        QVERIFY(shown(window, "songList"));   // neither key pulled the column back to the service
+    }
+
+    // A click on a service row or a tab takes focus out of the filter, so the live keys work
+    // immediately. Page Down advances and one Esc clears, as after a click on a song or an item.
+    void clickingAServiceRowOrATabGivesTheKeysBackToTheOutput()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
         QVERIFY(m_services->createService("Sunday"));
         QQuickItem *filter = item(window, "songSearch");
 
+        QQuickItem *row = serviceRow(window, m_services->openId());   // before the filter has focus
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
-        click(window, serviceRow(window, m_services->openId()));
+        click(window, row);
         QVERIFY(!filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_PageDown);
         QCOMPARE(m_live->slideIndex(), 1);
+
+        // The drill header's "…" too: once its menu closes, focus doesn't go back to the filter.
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QVERIFY(menu);
+        click(window, item(window, "drillMenu"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 2);
 
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
@@ -555,20 +1051,23 @@ private:
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
     }
 
-    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
-    static void dragMediaTile(QQuickWindow *window, QPoint end)
-    {
-        click(window, item(window, "mediaTab"));
-        QQuickItem *from = item(window, "mediaTile0");
-        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 20; ++step)
-            QTest::mouseMove(window, start + (end - start) * step / 20);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
-    }
-
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
     // because the media library dedups by content.
+    // Folds the open service's first header and selects it, so an item added after the
+    // selection lands inside the folded section.
+    void foldAndSelectTheFirstHeader()
+    {
+        const QVariantList items = m_services->items();
+        for (int i = 0; i < items.size(); ++i) {
+            if (items[i].toMap()["kind"].toString() == "header") {
+                m_services->setCollapsed(items[i].toMap()["id"].toString(), true);
+                m_services->select(i);
+                return;
+            }
+        }
+        qFatal("the test service has no header");
+    }
+
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
@@ -605,13 +1104,6 @@ private:
         qFatal("no media tile for %s", qPrintable(id));
     }
 
-    // Whether the service list shows a row named `name` now.
-    static bool shown(QQuickWindow *window, const QString &name)
-    {
-        QQuickItem *row = findItem(window->contentItem(), name);
-        return row && row->isVisible();
-    }
-
     static void rightClick(QQuickWindow *window, QQuickItem *item)
     {
         const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
@@ -625,22 +1117,6 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
-    }
-
-    // The source list's row for service `id`; null when there's none within 2 s.
-    static QQuickItem *serviceRow(QQuickWindow *window, const QString &id)
-    {
-        for (int waited = 0; waited < 2000; waited += 20) {
-            for (int i = 0;; ++i) {
-                QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));
-                if (!row)
-                    break;
-                if (row->property("serviceId").toString() == id)
-                    return row;
-            }
-            QTest::qWait(20);
-        }
-        qFatal("no service row for %s", qPrintable(id));
     }
 };
 

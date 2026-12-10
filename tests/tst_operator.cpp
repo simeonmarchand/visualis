@@ -726,6 +726,25 @@ private slots:
         QVERIFY(m_services->items()[0].toMap()["canHaveBackground"].toBool());
     }
 
+    // #263: a song dropped on the service is inserted at the drop position, like media.
+    void aSongIsAddedToAServiceWhereItsDropped()
+    {
+        const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit", "Way Maker"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        QVERIFY(m_services->addSong(ids[1]));
+        QVERIFY(m_services->addSong(ids[2], 1));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Way Maker", "Holy Spirit"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(m_services->addSong(ids[0], -1));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Way Maker", "Amazing Grace", "Holy Spirit"}));
+        QVERIFY(m_services->addSong(ids[1], 4));   // the end
+        QCOMPARE(titles(m_services->items()).last(), QStringLiteral("Holy Spirit"));
+        QVERIFY(!m_services->addSong(ids[0], 6));
+        QVERIFY(!m_services->addSong(ids[0], -2));
+        QCOMPARE(m_services->items().size(), 5);
+    }
+
     // #99: an item's background and the service's default are set from the service list,
     // saved with the service, and reach LiveState.
     void backgroundsAreSetFromTheServiceList()
@@ -3635,18 +3654,6 @@ private:
             if (a.toMap().value("name").toString() == title + ".png")
                 return a.toMap().value("id").toString();
         qFatal("no imported asset %s", qPrintable(title));
-    }
-
-    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
-    static void dragMediaTile(QQuickWindow *window, QPoint end)
-    {
-        click(window, item(window, "mediaTab"));
-        QQuickItem *from = item(window, "mediaTile0");
-        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 20; ++step)
-            QTest::mouseMove(window, start + (end - start) * step / 20);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
     }
 
     // Wall-clock bounds loose enough for a slow CI runner; they catch a wait on the 5 s busy

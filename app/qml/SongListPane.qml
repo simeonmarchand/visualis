@@ -11,7 +11,12 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
+    // A song is being dragged. The sidebar then keeps this pane shown beneath the service
+    // (#263), because hiding the pane would cancel the drag.
+    property bool dragging: false
 
+    // "Add to service" added a song after the open service's selection.
+    signal addedToService()
     // The operator clicked a song, even the one already selected.
     signal songPicked()
 
@@ -65,11 +70,32 @@ ColumnLayout {
             // Doesn't take focus, so keys keep reaching the operator controls (#24).
             focusPolicy: Qt.NoFocus
 
-            onClicked: {
-                pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                SongLibrary.select(row.modelData.id)
-                ServiceList.showLibrarySong()
-                pane.songPicked()
+            // A click picks the song. A drag adds it to the service on drop (#263) and doesn't
+            // pick it.
+            SongDrag {
+                id: dragged
+                anchors.fill: parent
+                songId: row.modelData.id
+                songTitle: row.modelData.title
+                onDraggingChanged: pane.dragging = dragging
+                // A reload mid-drag rebuilds the row, and its drag then ends without a change.
+                Component.onDestruction: if (dragging) pane.dragging = false
+                onClicked: {
+                    pane.forceActiveFocus()   // out of the search field, so keys drive slides again
+                    SongLibrary.select(row.modelData.id)
+                    ServiceList.showLibrarySong()
+                    pane.songPicked()
+                }
+            }
+
+            // The row's menu (#263). Opening it doesn't pick the song or take it live.
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: {
+                    pane.forceActiveFocus()
+                    rowMenu.songId = row.modelData.id
+                    rowMenu.popup()
+                }
             }
 
             contentItem: RowLayout {
@@ -104,7 +130,7 @@ ColumnLayout {
                     anchors.bottomMargin: 1
                     radius: Theme.radiusSm
                     color: row.isSelected ? Theme.accentMuted
-                         : (row.down ? Theme.bgSurfacePressed
+                         : (dragged.down ? Theme.bgSurfacePressed
                          : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
 
                     Behavior on color {
@@ -226,6 +252,21 @@ ColumnLayout {
 
         DarkMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
         DarkMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+    }
+
+    ServiceMenu {
+        id: rowMenu
+        objectName: "songRowMenu"
+        property string songId: ""
+        DarkMenuItem {
+            objectName: "addSongToServiceMenu"
+            text: rowMenu.addToServiceText
+            enabled: rowMenu.serviceId !== ""
+            onTriggered: {
+                if (ServiceList.addSong(rowMenu.songId, -1))
+                    pane.addedToService()
+            }
+        }
     }
 
     FolderDialog {

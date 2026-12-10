@@ -102,8 +102,8 @@ public:
     Q_INVOKABLE bool removeService(const QString &serviceId);
 
     // New items go after the selected one (at the end when nothing is selected) and are
-    // selected.
-    Q_INVOKABLE bool addSong(const QString &songId);
+    // selected. A song can also go at index `at`, where it was dropped (#263).
+    Q_INVOKABLE bool addSong(const QString &songId, int at = -1);
     Q_INVOKABLE bool addHeader(const QString &serviceId, const QString &title);
     // A text item; an empty body is a blank slide.
     Q_INVOKABLE bool addText(const QString &serviceId, const QString &title, const QString &body);
@@ -267,7 +267,8 @@ signals:
 
 private:
     void libraryChanged();
-    // At `at`, or after the selection when it's -1.
+    // Inserts at `at`, or after the selection when `at` is -1. Returns false for any other `at`
+    // outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
                       bool allowRelink, bool keptInLibrary);

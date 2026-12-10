@@ -174,4 +174,70 @@ protected:
     SongLibrary *m_songs = nullptr;
     visualis::LiveState *m_live = nullptr;
     ServiceList *m_services = nullptr;
+
+    // Returns whether the item named `name` exists and is visible now.
+    static bool shown(QQuickWindow *window, const QString &name)
+    {
+        QQuickItem *row = findItem(window->contentItem(), name);
+        return row && row->isVisible();
+    }
+
+    // Shows the Services tab's list (#263), leaving a service's items if they're shown.
+    static void showServiceList(QQuickWindow *window)
+    {
+        if (shown(window, "serviceRows"))
+            return;
+        if (!shown(window, "drillBack"))
+            click(window, item(window, "servicesTab"));
+        if (shown(window, "drillBack"))
+            click(window, item(window, "drillBack"));
+        if (!QTest::qWaitFor([&] { return shown(window, "serviceRows"); }))
+            qFatal("the services list didn't show");
+    }
+
+    // Returns the services list's row for service `id`, showing the list first. Fails if the
+    // row doesn't appear within 2 seconds.
+    static QQuickItem *serviceRow(QQuickWindow *window, const QString &id)
+    {
+        showServiceList(window);
+        for (int waited = 0; waited < 2000; waited += 20) {
+            for (int i = 0;; ++i) {
+                QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));
+                if (!row)
+                    break;
+                if (row->property("serviceId").toString() == id)
+                    return row;
+            }
+            QTest::qWait(20);
+        }
+        qFatal("no service row for %s", qPrintable(id));
+    }
+
+    // Drags `from` over the Services tab, waits for the open service to show, and drops at
+    // `end`, in scene coordinates.
+    static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
+    {
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (over - start) * step / 10);
+        const bool sprangOpen = QTest::qWaitFor([&] {
+            QQuickItem *items = findItem(window->contentItem(), "serviceItems");
+            return items && items->isVisible();
+        });
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY2(sprangOpen, "the Services tab didn't spring open");
+    }
+
+    // Drags the first media tile from the Media tab over the Services tab, which switches to
+    // the open service (#263), then drops it at `end`, in scene coordinates.
+    static void dragMediaTile(QQuickWindow *window, QPoint end)
+    {
+        click(window, item(window, "mediaTab"));
+        dragViaServicesTab(window, item(window, "mediaTile0"), end);
+    }
 };

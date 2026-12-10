@@ -4,20 +4,20 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The sidebar's sources (#157): the library's Songs and Media, then every service. Clicking a
-// service opens it, as the old picker did; its menu (right-click or "…") is ServicePane's,
-// where the dialogs it opens live.
+// The sidebar's Services tab (#157, #263), which lists every service. The sidebar opens a
+// service when it's clicked. A service's menu, opened by right-click or "…", belongs to
+// ServicePane, because the dialogs it opens live there.
 Rectangle {
     id: sources
     color: Theme.bgPanel
 
-    property int libraryTab: 0        // 0 = Songs, 1 = Media
     // The service whose item is on screen (#163): stays on the live service while another
     // is viewed.
     readonly property string liveServiceId: LiveState.liveServiceId
 
     signal serviceMenuRequested(string serviceId)
     signal newServiceRequested()
+    signal serviceClicked(string serviceId)
 
     // A right-click or "…" doesn't press the row, so its menu leaves the filter here.
     onServiceMenuRequested: sources.forceActiveFocus()
@@ -98,31 +98,6 @@ Rectangle {
 
         VSectionHeader {
             Layout.fillWidth: true
-            title: "Library"
-            showBottomBorder: false
-        }
-
-        SourceRow {
-            objectName: "songsTab"
-            Layout.fillWidth: true
-            text: "Songs"
-            iconName: "music"
-            current: sources.libraryTab === 0
-            onClicked: sources.libraryTab = 0
-        }
-
-        SourceRow {
-            objectName: "mediaTab"
-            Layout.fillWidth: true
-            text: "Media"
-            iconName: "image"
-            current: sources.libraryTab === 1
-            onClicked: sources.libraryTab = 1
-        }
-
-        VSectionHeader {
-            Layout.fillWidth: true
-            Layout.topMargin: Theme.xs
             title: "Services"
             showBottomBorder: false
 
@@ -161,7 +136,7 @@ Rectangle {
                 iconName: "list"
                 current: isOpen
                 enabled: SongLibrary.error === ""
-                onClicked: ServiceList.openService(serviceRow.serviceId)
+                onClicked: sources.serviceClicked(serviceRow.serviceId)
                 onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
 
                 VBadge {

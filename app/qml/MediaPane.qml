@@ -18,6 +18,11 @@ ColumnLayout {
     // modes it only selects.
     property bool clicksGoLive: false
     property string selectedId: ""
+    // A tile is being dragged. The sidebar then keeps this pane shown beneath the service
+    // (#263), because hiding the pane would cancel the drag.
+    property bool dragging: false
+    // "Add to service" added a file after the open service's selection.
+    signal addedToService()
 
     component DarkMenuItem: MenuItem {
         id: menuItem
@@ -139,42 +144,22 @@ ColumnLayout {
                 }
             }
 
+            // Drags the tile into the service (#99). A drag that has started doesn't count as a
+            // click, so dropping media on the service never takes it live.
             MediaDrag {
                 id: dragged
+                anchors.fill: parent
                 assetId: tile.modelData.id
                 mediaTitle: pane.titleOf(tile.modelData.name)
                 thumbnail: tile.modelData.thumbnail
                 kind: tile.modelData.kind
-                width: frame.width
-                height: frame.height
-                Drag.active: dragArea.drag.active
-                // Above the panes while it moves, so the grid's clip doesn't hide it.
-                states: State {
-                    when: dragArea.drag.active
-                    ParentChange { target: dragged; parent: tile.Window.contentItem }
-                }
-            }
-
-            MouseArea {
-                id: dragArea
-                anchors.fill: parent
+                ghostWidth: frame.width
+                ghostHeight: frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                drag.target: dragged
-                // Dropped where the pointer is: not the thumbnail's middle, and not trailing it by
-                // the drag threshold.
-                drag.smoothed: false
-                onPressed: mouse => {
-                    pane.forceActiveFocus()
-                    dragged.Drag.hotSpot = Qt.point(mouse.x, mouse.y)
-                }
-                onReleased: {
-                    if (drag.active)
-                        dragged.Drag.drop()
-                    dragged.x = 0
-                    dragged.y = 0
-                }
-                // A drag that started doesn't count as a click, so dropping media on the
-                // service never takes it live.
+                onDraggingChanged: pane.dragging = dragging
+                // A reload mid-drag rebuilds the row, and its drag then ends without a change.
+                Component.onDestruction: if (dragging) pane.dragging = false
+                onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {
                     if (mouse.button !== Qt.RightButton) {
                         pane.selectedId = tile.modelData.id
@@ -315,9 +300,12 @@ ColumnLayout {
         property string mediaTitle: ""
         DarkMenuItem {
             objectName: "addMediaToService"
-            text: "Add to service"
+            text: tileMenu.addToServiceText
             enabled: tileMenu.serviceId !== ""
-            onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
+            onTriggered: {
+                if (ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1))
+                    pane.addedToService()
+            }
         }
         DarkMenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }

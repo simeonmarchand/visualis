@@ -467,6 +467,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
         QTRY_VERIFY(item(window, "reflowReading")->isVisible());
 
+        click(window, item(window, "songsTab"));
         click(window, item(window, "librarySong0"));
         QTRY_VERIFY(!window->property("editingReading").toBool());
         QVERIFY(!item(window, "reflowReading")->isVisible());
