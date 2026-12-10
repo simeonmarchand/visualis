@@ -234,6 +234,7 @@ ColumnLayout {
                 labelField: groupLabelField
                 spacing: Theme.xs
                 VColorSwatch {
+                    objectName: "groupColorSwatch_" + groupRow.index
                     color: Theme.groupFill(groupRow.modelData.color)
                     tooltipText: "Group color"
                     onClicked: panel.groupColorPickRequested(groupRow.modelData.id, color)
@@ -318,6 +319,7 @@ ColumnLayout {
                 id: step
                 required property var modelData
                 required property int index
+                objectName: "sequenceStep_" + index
                 width: ListView.view.width
                 height: 28
                 radius: Theme.radiusSm
