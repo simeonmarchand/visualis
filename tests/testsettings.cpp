@@ -24,10 +24,13 @@ void isolateSettings()
     // An empty path would put settings in the working directory: stop instead.
     if (!dir.isValid())
         qFatal("test settings: no temp folder: %s", qPrintable(dir.errorString()));
+    // Without an organization, QSettings files land under "Unknown Organization" with AccessError.
+    QCoreApplication::setOrganizationName("VisualisTests");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
-    // Keeps tests off the real app-data and documents folders. Qt's test-mode folders
+    // Keeps tests off the real app-data, config and cache folders. Qt's test-mode folders
     // (~/.qttest on macOS) are shared between runs, so this is a guard, not per-run isolation.
+    // Documents isn't covered: a test must never call SongLibrary::defaultFolder().
     QStandardPaths::setTestModeEnabled(true);
 }
 

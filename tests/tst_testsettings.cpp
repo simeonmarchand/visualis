@@ -1,5 +1,7 @@
 #include <QtTest>
 
+#include "testsettings.h"
+
 // #234: every test binary gets its own settings, and stays off the real app-data folders, so a
 // value left by an earlier run or by the real app can't change a result. This test sets nothing
 // itself.
@@ -10,9 +12,14 @@ class TestSettingsTest : public QObject
 private slots:
     void settingsGoToATempFolder()
     {
-        const QSettings settings;
+        QSettings settings;
         QCOMPARE(settings.format(), QSettings::IniFormat);
-        QVERIFY2(settings.fileName().startsWith(QDir::tempPath()), qPrintable(settings.fileName()));
+        QVERIFY2(testSettingsDir().startsWith(QDir::tempPath()), qPrintable(testSettingsDir()));
+        // This binary's own folder, not one shared with other test binaries.
+        QVERIFY2(settings.fileName().startsWith(testSettingsDir() + '/'), qPrintable(settings.fileName()));
+        settings.setValue("written", true);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
     }
 
     void standardPathsAreInTestMode()
