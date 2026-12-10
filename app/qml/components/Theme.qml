@@ -53,6 +53,7 @@ QtObject {
     // On the output. Never marks a selection.
     readonly property color live: "#FF7A2F"
     readonly property color liveGlow: Qt.alpha(live, 0.25)
+    readonly property color liveGlowOuter: Qt.alpha(live, 0.125)   // the glow's fainter outer ring
     readonly property color liveMuted: Qt.alpha(live, 0.18)
     readonly property color liveBorder: Qt.alpha(live, 0.4)
 

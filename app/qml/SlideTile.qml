@@ -43,7 +43,7 @@ Item {
         radius: Theme.radiusMd + 6
         color: "transparent"
         border.width: 3
-        border.color: Qt.alpha(Theme.liveGlow, Theme.liveGlow.a / 2)
+        border.color: Theme.liveGlowOuter
 
         Rectangle {
             anchors.fill: parent

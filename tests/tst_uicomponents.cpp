@@ -90,6 +90,8 @@ private slots:
         QCOMPARE(color("live"), QColor("#FF7A2F"));
         QCOMPARE(color("liveGlow").name(), QStringLiteral("#ff7a2f"));
         QVERIFY(qAbs(color("liveGlow").alphaF() - 0.25f) < 0.01f);
+        QCOMPARE(color("liveGlowOuter").name(), QStringLiteral("#ff7a2f"));
+        QVERIFY(qAbs(color("liveGlowOuter").alphaF() - 0.125f) < 0.01f);
         QCOMPARE(color("next"), QColor("#2DD4BF"));
         QCOMPARE(color("danger"), QColor("#EF4444"));
         QCOMPARE(color("warning"), QColor("#FBBF24"));
