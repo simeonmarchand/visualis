@@ -742,9 +742,9 @@ private slots:
         const int ticksWhileBuilding = ticksWhileSearching;
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
 
-        // The baseline: folding every slide's lyrics, the work the cache saves each search
-        // (#298). Both are loops over the same 5.4 million characters in memory, so load and
-        // asan stretch both, and it's long enough that timer and scheduling noise don't count.
+        // The baseline folds every slide's lyrics, which is the work the cache saves on each search
+        // (#298). Both loops run over the same 5.4 million characters in memory, so load and asan
+        // stretch both. The loops also run long enough that timer and scheduling noise don't matter.
         auto foldingMs = [&] {
             QElapsedTimer timer;
             timer.start();
@@ -758,7 +758,8 @@ private slots:
             sinceTick.restart();   // the test held the GUI thread here, not a search
             return ms;
         };
-        // The best of three of each, taken in turns so a change in load lands on all of them.
+        // The test keeps the best of three runs of each and alternates between them, so a change in
+        // load affects all of them.
         constexpr qint64 none = std::numeric_limits<qint64>::max();
         qint64 foldMs = none, rareMs = none, commonMs = none, scatteredMs = none, typoMs = none, longMs = none;
         int commonTotal = 0, scatteredTotal = 0;
@@ -787,9 +788,9 @@ private slots:
                                  .arg(songCount + 1).arg(firstMs).arg(rareMs).arg(commonMs).arg(commonTotal)
                                  .arg(scatteredMs).arg(scatteredTotal).arg(typoMs).arg(longMs)
                                  .arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding).arg(foldMs);
-        // A search over the built cache takes a sixth to an eighth as long as folding the lyrics,
-        // in debug and asan. Under half catches a search that folds them again, or that got four
-        // times slower.
+        // A search over the built cache takes a sixth to an eighth as long as folding the lyrics, in
+        // debug and asan. Requiring the search to take under half as long catches a search that
+        // folds the lyrics again, or one that got four times slower.
         for (const qint64 ms : {rareMs, commonMs, scatteredMs, typoMs, longMs})
             QVERIFY2(ms < foldMs / 2, qPrintable(QStringLiteral("a search took %1 ms; folding the lyrics %2 ms")
                                                      .arg(ms).arg(foldMs)));

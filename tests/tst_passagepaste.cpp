@@ -55,16 +55,18 @@ bool warned(const PastedPassage &p, const QStringList &parts)
     return false;
 }
 
-// How long a long paste takes to parse, and its first tenth ten times over, in nanoseconds so a
-// fast parse doesn't round to nothing. Checked against each other, not a fixed limit, so a
-// loaded or asan run stretches both (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
-// The tenth is parsed ten times so both samples last about as long: a short one can slip
-// between the other programs' turns on the CPU where a long one can't.
+// Measures how long a long paste takes to parse, and how long its first tenth takes to parse
+// ten times over. It counts nanoseconds so a fast parse doesn't round to zero. The test compares
+// the two times with each other instead of a fixed limit, so a loaded or asan run stretches both
+// (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
+// The test parses the tenth ten times so both samples last about as long. A short sample can run
+// entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
 struct ParseTimes {
     qint64 fullNs = std::numeric_limits<qint64>::max();
     qint64 tenTenthsNs = std::numeric_limits<qint64>::max();
 
-    // Linear takes as long, quadratic ten times as long.
+    // A linear parse takes the same time for both samples. A quadratic parse takes ten times as
+    // long for the full paste.
     bool looksLinear() const { return fullNs < 3 * tenTenthsNs; }
     QString describe() const
     {
@@ -72,9 +74,10 @@ struct ParseTimes {
     }
 };
 
-// The best of each, taken in turns so a change in load lands on both. At least three rounds,
-// and more until the full paste has had 300 ms in all: one turn of another program on the CPU
-// can stretch every sample of a parse that takes a few milliseconds.
+// Keeps the best time of each sample. The test alternates between the two, so a change in load
+// affects both. It runs at least three rounds, and keeps going until the full paste has run for
+// 300 ms in total. One turn of another program on the CPU can stretch every sample of a parse
+// that takes a few milliseconds.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
 {
@@ -702,8 +705,9 @@ private slots:
         QVERIFY(p.warnings.isEmpty() || !p.warnings[0].contains("past the end"));
     }
 
-    // #232 review round 3: the first marker's look-ahead is one pass, not one per number. The
-    // per-number look-ahead was quadratic: it took 20 s where this takes 0.3 s in debug.
+    // From #232 review round 3. The first marker's look-ahead makes one pass, not one pass per
+    // number. The per-number look-ahead was quadratic. In debug, it took 20 s and this test takes
+    // 0.3 s.
     void manyRepeatedNumbersAreQuick()
     {
         const ParseTimes times = timeParsing(QStringLiteral("5\n").repeated(49'500),
