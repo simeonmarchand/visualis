@@ -199,27 +199,14 @@ private slots:
     // every dialog does.
     void signedInEveryImportEntryOpensThePlanPicker()
     {
-        if (!CredentialStore::isSupported())
-            QSKIP("no Keychain on this system");
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        // A CI machine may have no unlocked Keychain; say so rather than fail.
-        const CredentialStore probe(pco->credentialService() + ".probe");
-        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
-            QSKIP(qPrintable("Keychain not usable here: " + r.error));
-        if (const auto r = probe.remove(); !r.ok)
-            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r.error));
+        if (const QString why = keychainUnusable(*pco); !why.isEmpty())
+            QSKIP(qPrintable(why));
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
-        // Later tests share the Keychain entry and expect to be signed out. A sign-in that's slow
-        // to answer still saves once it does, so wait it out before signing out (as tst_operator).
-        const auto signOut = qScopeGuard([&] {
-            const bool settled = QTest::qWaitFor([&] { return !pco->busy(); }, 20000);
-            pco->signOut();
-            QVERIFY(settled);
-            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
-        });
+        const auto signOut = signOutAtEnd(pco);
         pco->signIn("an app id", "a secret");
         QTRY_VERIFY2_WITH_TIMEOUT(pco->signedIn(), qPrintable(pco->status()), 10000);
 

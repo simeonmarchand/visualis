@@ -3371,28 +3371,14 @@ private slots:
     // it after signing out, so Space signed out again.
     void signingInAndOutTakesTheKeysFromWhatHides()
     {
-        if (!CredentialStore::isSupported())
-            QSKIP("no Keychain on this system");
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        // A CI machine may have no unlocked Keychain; say so rather than fail.
-        const CredentialStore probe(pco->credentialService() + ".probe");
-        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
-            QSKIP(qPrintable("Keychain not usable here: " + r.error));
-        if (const auto r = probe.remove(); !r.ok)
-            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r.error));
+        if (const QString why = keychainUnusable(*pco); !why.isEmpty())
+            QSKIP(qPrintable(why));
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
-        // Later tests share the Keychain entry and expect to be signed out. A sign-in that's slow
-        // to answer still saves once it does, so wait it out (the transfer gives up after 15 s)
-        // before signing out. Not QTRY: it gives up at once on a test that already failed.
-        const auto signOut = qScopeGuard([&] {
-            const bool settled = QTest::qWaitFor([&] { return !pco->busy(); }, 20000);
-            pco->signOut();   // even if not settled: it runs after a stuck save, on the same thread
-            QVERIFY(settled);
-            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
-        });
+        const auto signOut = signOutAtEnd(pco);
 
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
