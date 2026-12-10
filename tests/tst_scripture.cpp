@@ -298,6 +298,10 @@ private slots:
         QTest::newRow("verses in the same chapter") << "jn 3:16, 18-20" << "John 3:16, 18–20";
         QTest::newRow("a verse after a range across chapters") << "jn 3:16-4:2, 5" << "John 3:16–4:2, 5";
         QTest::newRow("one-chapter book, verse list") << "philemon 4, 6" << "Philemon 4, 6";
+        QTest::newRow("one-chapter book, 1 and a verse") << "jude 1, 2" << "Jude 1, 2";
+        QTest::newRow("one-chapter book, 1 and verses") << "jude 1, 3-5" << "Jude 1, 3–5";
+        QTest::newRow("one-chapter book, verse 1, then another book") << "jude 1:1; rev 1:1" << "Jude 1:1; Revelation 1:1";
+        QTest::newRow("one-chapter book, verse 1, then the whole book") << "jude 1:1; jude" << "Jude 1:1; Jude";
         QTest::newRow("whole chapters, same book") << "ps 23, 24" << "Psalm 23; 24";
         QTest::newRow("another book") << "rom 8:28, 1 cor 13:4" << "Romans 8:28; 1 Corinthians 13:4";
     }

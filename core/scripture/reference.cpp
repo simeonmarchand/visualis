@@ -267,8 +267,14 @@ QString formatReference(const QList<VerseRange> &ranges)
 {
     QString out;
     const VerseRange *previous = nullptr;
-    for (const VerseRange &r : ranges) {
-        const QString text = rangeText(r);
+    for (qsizetype i = 0; i < ranges.size(); ++i) {
+        const VerseRange &r = ranges[i];
+        QString text = rangeText(r);
+        // "Jude 1, 2": followed by more verses of its book, "1" reads back as verse 1.
+        const bool versesFollow = i + 1 < ranges.size() && ranges[i + 1].book == r.book
+                                  && !rangeText(ranges[i + 1]).isEmpty();
+        if (oneChapter(r) && text == QLatin1String("1:1") && versesFollow)
+            text = QStringLiteral("1");
         if (previous && previous->book == r.book && !text.isEmpty()) {
             // parseReference reads a bare number after a comma as a verse in the chapter before.
             const bool sameChapter = previous->endVerse && r.startVerse && r.startChapter == previous->endChapter
