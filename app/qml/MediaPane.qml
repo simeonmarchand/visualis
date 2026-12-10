@@ -18,8 +18,8 @@ ColumnLayout {
     // modes it only selects.
     property bool clicksGoLive: false
     property string selectedId: ""
-    // A tile is being dragged: the sidebar keeps the pane shown under the service it's dragged
-    // to (#263), since hiding the pane would cancel the drag.
+    // A tile is being dragged. The sidebar then keeps this pane shown beneath the service
+    // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
 
     component DarkMenuItem: MenuItem {
@@ -142,8 +142,8 @@ ColumnLayout {
                 }
             }
 
-            // Dragged into the service (#99). A drag that started doesn't count as a click, so
-            // dropping media on the service never takes it live.
+            // Drags the tile into the service (#99). A drag that has started doesn't count as a
+            // click, so dropping media on the service never takes it live.
             MediaDrag {
                 id: dragged
                 anchors.fill: parent

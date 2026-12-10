@@ -175,14 +175,14 @@ protected:
     visualis::LiveState *m_live = nullptr;
     ServiceList *m_services = nullptr;
 
-    // Whether the item named `name` is there and visible now.
+    // Returns whether the item named `name` exists and is visible now.
     static bool shown(QQuickWindow *window, const QString &name)
     {
         QQuickItem *row = findItem(window->contentItem(), name);
         return row && row->isVisible();
     }
 
-    // Brings up the Services tab's list (#263), out of a service if it's drilled in.
+    // Shows the Services tab's list (#263), leaving a service's items if they're shown.
     static void showServiceList(QQuickWindow *window)
     {
         if (shown(window, "serviceRows"))
@@ -195,8 +195,8 @@ protected:
             qFatal("the services list didn't show");
     }
 
-    // The services list's row for service `id`, with the list shown; fails when there's
-    // none within 2 s.
+    // Returns the services list's row for service `id`, showing the list first. Fails if the
+    // row doesn't appear within 2 seconds.
     static QQuickItem *serviceRow(QQuickWindow *window, const QString &id)
     {
         showServiceList(window);
@@ -214,7 +214,7 @@ protected:
     }
 
     // Drags `from` over the Services tab, waits for the open service to show, and drops at
-    // `end` (scene coordinates).
+    // `end`, in scene coordinates.
     static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
     {
         QQuickItem *tab = item(window, "servicesTab");
@@ -233,8 +233,8 @@ protected:
         QVERIFY2(sprangOpen, "the Services tab didn't spring open");
     }
 
-    // Drags the first media tile from the Media tab over the Services tab, which springs open
-    // to the open service (#263), and drops it at `end` (scene coordinates).
+    // Drags the first media tile from the Media tab over the Services tab, which switches to
+    // the open service (#263), then drops it at `end`, in scene coordinates.
     static void dragMediaTile(QQuickWindow *window, QPoint end)
     {
         click(window, item(window, "mediaTab"));

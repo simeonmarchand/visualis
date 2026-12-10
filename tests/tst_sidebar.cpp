@@ -23,7 +23,7 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // #263: one thing fills the column at a time: the songs, the media, or the services.
+    // #263: the column shows one list at a time, either the songs, the media or the services.
     void eachTabFillsTheColumn()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -38,8 +38,8 @@ private slots:
         }
     }
 
-    // #263: a click on a service fills the column with its items; "‹ Services" goes back to
-    // the list and leaves the service open, since that's where "Add to service" adds.
+    // #263: clicking a service shows its items in the column. "‹ Services" returns to the list
+    // and leaves the service open, because "Add to service" adds to it.
     void aClickOnAServiceDrillsInAndBackGoesToTheList()
     {
         QVERIFY(m_services->createService("Easter"));
@@ -61,21 +61,21 @@ private slots:
         QCOMPARE(m_services->openId(), easter);
         QCOMPARE(item(window, "drillTitle")->property("text").toString(), QStringLiteral("Easter"));
 
-        // The open service's own row drills in too, though nothing opens.
+        // Clicking the open service's row also shows its items, though no service is opened.
         click(window, item(window, "drillBack"));
         QTRY_VERIFY(shown(window, "serviceRows"));
         click(window, serviceRow(window, easter));
         QTRY_VERIFY(shown(window, "serviceItems"));
 
-        // The header's "…" is the open service's menu.
+        // The header's "…" button opens the open service's menu.
         QObject *menu = window->findChild<QObject *>("serviceMenu");
         click(window, item(window, "drillMenu"));
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(menu->property("serviceId").toString(), easter);
     }
 
-    // #263: back in the open service by its row, the operator finds it as they left it, as
-    // the live dot leaves it: it isn't opened again, which would drop the selection.
+    // #263: returning to the open service by its row shows it as the operator left it, as the
+    // live dot does. The service isn't reopened, because reopening would clear the selection.
     void theOpenServicesRowKeepsItsSelection()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -87,7 +87,8 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
     }
 
-    // #263: other tabs leave the Services tab as it was, so it comes back to the service.
+    // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
+    // the service.
     void theServicesTabRemembersItsService()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -104,8 +105,9 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceRows"));
     }
 
-    // #263: a service opened from anywhere (New service, an import, the row menu) fills the
-    // column. An edit to the open service doesn't pull the operator off another tab.
+    // #263: a service opened from anywhere, such as New service, an import or the row menu,
+    // fills the column. An edit to the open service doesn't switch the operator away from
+    // another tab.
     void openingAServiceDrillsInButAnEditDoesnt()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -126,14 +128,14 @@ private slots:
         QVERIFY(m_services->openService(easter));
         QTRY_VERIFY(shown(window, "serviceItems"));
 
-        // Deleted, the service can't be shown: the list is.
+        // Once the service is deleted, the column shows the list instead.
         QVERIFY(m_services->removeService(easter));
         QTRY_VERIFY(shown(window, "serviceRows"));
         QVERIFY(!shown(window, "serviceItems"));
     }
 
     // #263: while a service is live and the column isn't showing its items, the Services tab
-    // says so, and one click there brings the live service back.
+    // indicates it. One click on the tab shows the live service again.
     void theServicesTabShowsAServiceIsLiveAndLeadsBackToIt()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
@@ -172,7 +174,7 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItems"));
         QVERIFY(!marker->isVisible());
 
-        // Open but on another tab, the live service comes back as it was.
+        // If the live service is open but another tab is showing, it returns unchanged.
         m_services->select(0);
         click(window, item(window, "songsTab"));
         QTRY_VERIFY(marker->isVisible());
@@ -180,7 +182,7 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItems"));
         QCOMPARE(m_services->selectedIndex(), 0);
 
-        // A library song live: no service is.
+        // A library song is live, so no service is.
         m_songs->select(songs[0]);
         QVERIFY(m_songs->goLive(0));
         click(window, item(window, "songsTab"));
@@ -189,7 +191,7 @@ private slots:
     }
 
     // #263: right-click a song or a media file to add it after the selected item of the open
-    // service. With no service open, the menu item is off and says why.
+    // service. With no service open, the menu item is disabled and shows why.
     void addToServiceFromASongOrAMediaRow()
     {
         const QString countdown = importImage("Countdown");
@@ -613,8 +615,9 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem5"));
     }
 
-    // #263: songs drag too. Over the Services tab it springs open, and the song lands where
-    // it's dropped. A drag isn't a click: the song isn't picked, and the service keeps the keys.
+    // #263: songs can be dragged too. Over the Services tab, the tab switches to the open service,
+    // and the song is inserted at the drop position. A drag isn't a click, so the song isn't
+    // picked and the service keeps keyboard focus.
     void aSongDraggedOntoTheServicesTabLandsWhereItsDropped()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -634,8 +637,8 @@ private slots:
         QVERIFY(!m_services->showsLibrarySong());
     }
 
-    // #263: only a release drops. A drag that's cancelled over the service (here its row is
-    // disabled under it) adds nothing there.
+    // #263: only a release drops. A drag cancelled over the service adds nothing. Here the
+    // drag is cancelled by disabling its source row.
     void aCancelledSongDragAddsNothing()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -661,7 +664,7 @@ private slots:
         QVERIFY(!shown(window, "songList"));   // the drag let go of the Songs page
     }
 
-    // #263: with no service open there's nowhere to drop, so the tab doesn't spring open.
+    // #263: with no service open there's no drop target, so the tab doesn't switch.
     void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
     {
         importImage("Countdown");
@@ -684,8 +687,8 @@ private slots:
         }
     }
 
-    // One filter at the bottom of the sidebar filters what the column shows: the songs, the
-    // media or the open service's items, and its placeholder says which. The panes have no
+    // One filter field at the bottom of the sidebar filters what the column shows: the songs,
+    // the media or the open service's items. Its placeholder names which one. The panes have no
     // search fields of their own, and the services list isn't filtered.
     void oneFilterFiltersSongsMediaAndItems()
     {
@@ -745,8 +748,8 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
-    // The service's keys don't depend on what the column shows (#263): with the Songs tab
-    // up, Option+Down still moves the selected item and Return still takes it live.
+    // The service's keys work regardless of what the column shows (#263). With the Songs tab
+    // showing, Option+Down still moves the selected item and Return still takes it live.
     void theServiceKeysWorkWhileTheSongsTabShows()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -765,8 +768,8 @@ private slots:
         QVERIFY(shown(window, "songList"));   // neither key pulled the column back to the service
     }
 
-    // A click on a service row or a tab leaves the filter, so the live keys work at once: Page
-    // Down advances and one Esc clears, as after a click on a song or an item.
+    // A click on a service row or a tab takes focus out of the filter, so the live keys work
+    // immediately. Page Down advances and one Esc clears, as after a click on a song or an item.
     void clickingAServiceRowOrATabGivesTheKeysBackToTheOutput()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0

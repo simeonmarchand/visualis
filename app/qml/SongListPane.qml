@@ -11,8 +11,8 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
-    // A song is being dragged: the sidebar keeps the pane shown under the service it's dragged
-    // to (#263), since hiding the pane would cancel the drag.
+    // A song is being dragged. The sidebar then keeps this pane shown beneath the service
+    // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
 
     // The operator clicked a song, even the one already selected.
@@ -68,7 +68,7 @@ ColumnLayout {
             // Doesn't take focus, so keys keep reaching the operator controls (#24).
             focusPolicy: Qt.NoFocus
 
-            // A click picks the song; a drag takes it into the service (#263) and doesn't
+            // A click picks the song. A drag adds it to the service on drop (#263) and doesn't
             // pick it.
             SongDrag {
                 id: dragged
@@ -84,7 +84,7 @@ ColumnLayout {
                 }
             }
 
-            // The row's menu (#263); it neither picks the song nor takes it live.
+            // The row's menu (#263). Opening it doesn't pick the song or take it live.
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 onTapped: {

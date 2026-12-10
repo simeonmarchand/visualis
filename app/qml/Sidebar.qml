@@ -4,9 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The left column (#263): tabs for Songs, Media and Services, and the chosen one at full
-// height. Services lists every service; a click on one drills in to its items. One filter at
-// the bottom filters what the column shows.
+// The left column (#263). It has tabs for Songs, Media and Services and shows the chosen tab
+// at full height. The Services tab lists every service, and clicking a service shows its
+// items. One filter field at the bottom filters what the column shows.
 ColumnLayout {
     id: leftRail
     spacing: 0
@@ -15,12 +15,12 @@ ColumnLayout {
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
-    // Services shows the open service's items rather than the list. Other tabs leave it, so
-    // coming back to Services comes back to the service.
+    // The Services tab shows the open service's items instead of the list. Switching to another
+    // tab keeps this state, so returning to Services shows the service again.
     property bool drilledIn: false
-    // What the column shows: "songs", "media", "services" (the list) or "service" (its items).
+    // What the column shows: "songs", "media", "services" for the list, or "service" for its items.
     readonly property string page: tab === "services" && drilledIn ? "service" : tab
-    // A service is live but the column isn't showing its items: the Services tab says so.
+    // A service is live but the column isn't showing its items. The Services tab indicates this.
     readonly property bool liveElsewhere: LiveState.liveServiceId !== ""
         && !(page === "service" && ServiceList.openId === LiveState.liveServiceId)
 
@@ -32,7 +32,7 @@ ColumnLayout {
         required property string name   // the tab it shows
         readonly property bool current: leftRail.tab === name
         default property alias trailing: trailingRow.data
-        // Something dragged from the library over the tab (#263); only tabs that set it hear.
+        // Handles a library item dragged over the tab (#263). Only tabs that set it get the drag.
         property bool hearsLibraryDrags: false
         signal libraryDragEntered()
 
@@ -45,7 +45,7 @@ ColumnLayout {
         leftPadding: Theme.xs
         rightPadding: Theme.xs
 
-        // Out of the filter, so the keys drive the output again, as a click on a song does.
+        // Takes focus out of the filter so the keys control the output again, as a song click does.
         onPressed: leftRail.forceActiveFocus()
         onClicked: leftRail.tab = name
 
@@ -115,7 +115,7 @@ ColumnLayout {
                     objectName: "servicesTab"
                     name: "services"
                     text: "Services"
-                    // It springs open to the open service, to be dropped where it goes.
+                    // The tab switches to the open service so the item can be dropped in place.
                     hearsLibraryDrags: true
                     onLibraryDragEntered: leftRail.showOpenService()
 
@@ -151,9 +151,9 @@ ColumnLayout {
         }
     }
 
-    // The pages lie on top of each other, the current tab's on top. Only the current one shows,
-    // but a page a drag started in stays beneath until the drop, since hiding it would cancel
-    // the drag.
+    // The pages are stacked, with the current tab's page on top. Only the current page is visible,
+    // but the page where a drag started stays shown beneath it until the drop, because hiding it
+    // would cancel the drag.
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -221,7 +221,7 @@ ColumnLayout {
                             compact: true
                             focusPolicy: Qt.NoFocus
                             onPressed: leftRail.forceActiveFocus()
-                            // The service stays open: it's where "Add to service" adds.
+                            // The service stays open because "Add to service" adds to it.
                             onClicked: leftRail.drilledIn = false
                         }
 
@@ -296,8 +296,8 @@ ColumnLayout {
         }
     }
 
-    // Opening a service, from anywhere, shows its items (#263). serviceChanged comes with every
-    // edit too, so only a change of service counts: an edit mustn't pull the operator off
+    // Opening a service from anywhere shows its items (#263). serviceChanged also fires on every
+    // edit, so only a change of service counts. An edit must not switch the operator away from
     // another tab.
     property string seenOpenId: ""
     function followOpenService() {
@@ -323,8 +323,8 @@ ColumnLayout {
         }
     }
 
-    // Shows service `id`'s items. Already open, it isn't opened again, so it keeps its
-    // selection.
+    // Shows the items of service `id`. If the service is already open, it isn't reopened, so it
+    // keeps its selection.
     function showService(id: string) {
         if (ServiceList.openId !== id)
             ServiceList.openService(id)
@@ -332,7 +332,7 @@ ColumnLayout {
             leftRail.showOpenService()
     }
 
-    // The live service, in one click.
+    // Shows the live service in one click.
     function showLiveService() {
         leftRail.showService(LiveState.liveServiceId)
     }

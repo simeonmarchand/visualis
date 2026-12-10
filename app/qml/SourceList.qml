@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The sidebar's Services tab (#157, #263): every service. The sidebar opens a clicked service;
-// its menu (right-click or "…") is ServicePane's, where the dialogs it opens live.
+// The sidebar's Services tab (#157, #263), which lists every service. The sidebar opens a
+// service when it's clicked. A service's menu, opened by right-click or "…", belongs to
+// ServicePane, because the dialogs it opens live there.
 Rectangle {
     id: sources
     color: Theme.bgPanel

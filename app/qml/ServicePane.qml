@@ -6,7 +6,7 @@ import Visualis.Ui
 
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
-// to see its slides. Drop media or a song from the library to add it where it lands (#99, #263); the item
+// to see its slides. Drop media or a song from the library to add it at the drop position (#99, #263). The item
 // and service menus set backgrounds. The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
@@ -420,7 +420,8 @@ ColumnLayout {
             }
         }
 
-        // Clean 2px accent insertion line with end-cap dot for something dragged from the library.
+        // A 2px accent-colored insertion line with an end-cap dot, shown for an item dragged
+        // from the library.
         Item {
             parent: list.contentItem
             visible: pane.libraryDropAt >= 0

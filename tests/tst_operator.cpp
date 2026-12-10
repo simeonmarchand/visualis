@@ -726,7 +726,7 @@ private slots:
         QVERIFY(m_services->items()[0].toMap()["canHaveBackground"].toBool());
     }
 
-    // #263: a song dropped on the service goes where it's dropped, as media does.
+    // #263: a song dropped on the service is inserted at the drop position, like media.
     void aSongIsAddedToAServiceWhereItsDropped()
     {
         const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit", "Way Maker"});
