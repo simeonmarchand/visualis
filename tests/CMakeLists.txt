@@ -1,12 +1,18 @@
+# Points every test's QSettings at its own temp folder (#234). An OBJECT library, so the
+# startup function's registration is always linked in, never dropped like a static library's.
+add_library(visualis_testsettings OBJECT testsettings.cpp)
+target_link_libraries(visualis_testsettings PRIVATE Qt6::Core)
+
 # One executable per test file; each is registered with CTest.
 function(visualis_add_test name)
     qt_add_executable(${name} ${name}.cpp)
-    target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
+    target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings ${ARGN})
     add_test(NAME ${name} COMMAND ${name})
     # Tests never need a real display; outputs and windows render offscreen.
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+visualis_add_test(tst_testsettings)
 visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_outputs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
