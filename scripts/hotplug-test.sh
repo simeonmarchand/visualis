@@ -77,8 +77,8 @@ caffeinate -dimsu -w "$app_pid" &
 mark "start: each output on its own display"
 wait_for "audience placed on Fake Audience" 10
 wait_for "stage placed on Fake Stage" 10
-# Those come from the default placement; --assign is applied after it, and an unplug before
-# then tests a different race (#276).
+# Those come from the default placement. --assign takes effect after the default placement,
+# so an unplug before then tests a different race (#276).
 wait_for "assign audience ->" 10
 wait_for "assign stage ->" 10
 expect_awake yes

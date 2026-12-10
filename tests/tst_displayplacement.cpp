@@ -200,7 +200,7 @@ private slots:
         QCOMPARE(settling.at(1).at(0).toBool(), false);
     }
 
-    // #276: the display has left the system's list, but Qt still has its screen.
+    // The display has left the system's list, but Qt still has its screen (#276).
     void aDisplayKeepsItsIdentityWhenItCanNoLongerBeRead()
     {
         QObject stage;
@@ -210,8 +210,8 @@ private slots:
         QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
     }
 
-    // A just-added display's geometry isn't final yet (P1 virtual-displays finding 6), so an
-    // early read may be wrong; a later one replaces it.
+    // A just-added display's geometry isn't final yet (P1 virtual-displays finding 6). An early
+    // read may be wrong, and a later read replaces it.
     void aNewReadReplacesTheIdentity()
     {
         QObject stage;
@@ -227,7 +227,7 @@ private slots:
         DisplayKeys keys;
         keys.update(&audience, "30313:20529:1");
         QCOMPARE(keys.take(&audience, "Fake Audience"), "30313:20529:1");
-        // Qt can reuse a removed screen's address for the next one.
+        // Qt can reuse a removed screen's address for the next screen.
         QCOMPARE(keys.key(&audience, "Other Monitor"), "Other Monitor");
     }
 };

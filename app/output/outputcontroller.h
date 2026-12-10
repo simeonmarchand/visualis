@@ -79,7 +79,7 @@ signals:
 private:
     QList<visualis::DisplayInfo> currentDisplays() const;
     QScreen *operatorScreen() const;
-    // Reads the display's identity now; keyOf gives the one last read.
+    // Reads the display's identity now. keyOf returns the identity from the last read.
     QString readKey(const QScreen *screen);
     QString keyOf(const QScreen *screen) const;
     void watchScreen(QScreen *screen);
@@ -93,9 +93,9 @@ private:
     void updateSleepBlocker();
 
     visualis::DisplaySettle m_settle;
-    // Read on Qt's display events and once the displays settle, never in between: macOS
-    // drops an unplugged display before Qt notices, and then a read finds nothing, or another
-    // display that moved into its place.
+    // Updated on Qt's display events and once the displays settle, never in between. macOS
+    // drops an unplugged display before Qt notices. A read in that gap finds nothing, or finds
+    // another display that moved into its place.
     visualis::DisplayKeys m_keys;
     QPointer<QQuickWindow> m_operator;
     QMap<QString, QPointer<QQuickWindow>> m_outputs;

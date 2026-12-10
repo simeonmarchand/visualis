@@ -8,23 +8,24 @@
 
 namespace visualis {
 
-// Each display's identity, kept from while the system could still read it (#276). When a
-// display is unplugged, macOS drops it from its display list about a second before Qt removes
-// its screen. A choice saved in that gap under the fallback (the name) would never match the
-// display when it comes back, so the output would wait for it forever.
+// Each display's identity, as last read while the system still listed the display (#276).
+// When a display is unplugged, macOS drops it from its display list about a second before Qt
+// removes its screen. A choice saved in that gap would use the fallback, which is the name, and
+// would never match the display when it comes back. The output would then wait for it forever.
 class DisplayKeys
 {
 public:
-    // `read` is the identity read now, or nullopt when the system doesn't list the display,
-    // which keeps the identity last read.
+    // `read` is the identity read now, or nullopt when the system doesn't list the display.
+    // A nullopt keeps the identity from the last read.
     void update(const QObject *display, const std::optional<QString> &read)
     {
         if (read)
             m_keys.insert(display, *read);
     }
-    // The identity last read, else `fallback`.
+    // Returns the identity from the last read, or `fallback` if there is none.
     QString key(const QObject *display, const QString &fallback) const { return m_keys.value(display, fallback); }
-    // The display is gone: its identity, else `fallback`. Forgets it, as a new display can reuse its address.
+    // Call this when the display is gone. Returns its identity, or `fallback` if there is none.
+    // Then forgets the identity, because a new display can reuse the old display's address.
     QString take(const QObject *display, const QString &fallback)
     {
         return m_keys.contains(display) ? m_keys.take(display) : fallback;
