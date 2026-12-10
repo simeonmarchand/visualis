@@ -1,5 +1,6 @@
 #pragma once
 
+#include "output/displaykeys.h"
 #include "output/displayplacement.h"
 #include "output/displaysettle.h"
 #include "output/latencyprobe.h"
@@ -78,6 +79,7 @@ signals:
 private:
     QList<visualis::DisplayInfo> currentDisplays() const;
     QScreen *operatorScreen() const;
+    QString keyOf(const QScreen *screen) const;
     void watchScreen(QScreen *screen);
     void onDisplaysChanged(const char *what, QScreen *screen);
     void onScreenRemoved(QScreen *screen);
@@ -89,6 +91,7 @@ private:
     void updateSleepBlocker();
 
     visualis::DisplaySettle m_settle;
+    mutable visualis::DisplayKeys m_keys;   // a cache, so const readers fill it too
     QPointer<QQuickWindow> m_operator;
     QMap<QString, QPointer<QQuickWindow>> m_outputs;
     QList<LatencyProbe *> m_probes;

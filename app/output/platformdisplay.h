@@ -5,6 +5,8 @@
 #include <QString>
 #include <QtGlobal>
 
+#include <optional>
+
 class QScreen;
 class QWindow;
 
@@ -13,8 +15,9 @@ class QWindow;
 // A display's stable identity. Qt reports only a name for the monitors tested (no serial,
 // manufacturer, or model), so on macOS this is CoreGraphics' vendor:model:serial from the
 // monitor's EDID. Two identical monitors without serials share a key (#20 handles that).
-// Elsewhere, and if no match is found, it's the name.
-QString displayKey(const QScreen *screen);
+// Elsewhere, or for a display that reports no EDID, it's the name. Nothing when macOS no
+// longer lists the display: it drops an unplugged one before Qt removes its screen (#276).
+std::optional<QString> displayKey(const QScreen *screen);
 
 // Keeps the displays from idle-sleeping while it's active: the spike saw display sleep
 // stall both outputs for 1.1 s (virtual-displays note, finding 8). On macOS this holds an

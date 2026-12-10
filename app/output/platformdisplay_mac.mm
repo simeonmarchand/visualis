@@ -65,7 +65,7 @@ void DisplaySleepWatcher::setAsleep(bool asleep)
     emit displaysAsleepChanged(asleep);
 }
 
-QString displayKey(const QScreen *screen)
+std::optional<QString> displayKey(const QScreen *screen)
 {
     // QScreen geometry and CGDisplayBounds are both in global points with the origin at the
     // top-left of the main display, so the bounds find the CoreGraphics display for a QScreen.
@@ -84,11 +84,11 @@ QString displayKey(const QScreen *screen)
             const uint32_t vendor = CGDisplayVendorNumber(ids[i]);
             const uint32_t model = CGDisplayModelNumber(ids[i]);
             if (vendor == 0 && model == 0)
-                break;
+                return screen->name();
             return QStringLiteral("%1:%2:%3").arg(vendor).arg(model).arg(CGDisplaySerialNumber(ids[i]));
         }
     }
-    return screen->name();
+    return std::nullopt;
 }
 
 void raiseAboveMenuBar(QWindow *window)

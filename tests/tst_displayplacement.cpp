@@ -1,3 +1,4 @@
+#include "output/displaykeys.h"
 #include "output/displayplacement.h"
 #include "output/displaysettle.h"
 
@@ -197,6 +198,50 @@ private slots:
         QCOMPARE(settling.count(), 2);
         QCOMPARE(settling.at(0).at(0).toBool(), true);
         QCOMPARE(settling.at(1).at(0).toBool(), false);
+    }
+
+    // #276: the display has left the system's list, but Qt still has its screen.
+    void aDisplayKeepsItsIdentityWhenItCanNoLongerBeRead()
+    {
+        int stage = 0;
+        QHash<const void *, std::optional<QString>> listed{{&stage, "30313:20529:2"}};
+        DisplayKeys keys([&](const void *d) { return listed.value(d); });
+
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+        listed.remove(&stage);
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+    }
+
+    // A just-added display's geometry isn't final yet (P1 virtual-displays finding 6), so an
+    // early read may be wrong; a later one replaces it.
+    void theIdentityReadNowReplacesTheLastOne()
+    {
+        int stage = 0;
+        QHash<const void *, std::optional<QString>> listed{{&stage, "30313:20529:1"}};
+        DisplayKeys keys([&](const void *d) { return listed.value(d); });
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:1");
+
+        listed[&stage] = "30313:20529:2";
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+        listed.remove(&stage);
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+    }
+
+    // After an unplug the other displays can move: a fresh read may find the one now at the
+    // removed display's place.
+    void aRemovedDisplayGivesItsLastIdentityAndIsForgotten()
+    {
+        int audience = 0;
+        QHash<const void *, std::optional<QString>> listed{{&audience, "30313:20529:1"}};
+        DisplayKeys keys([&](const void *d) { return listed.value(d); });
+        QCOMPARE(keys.key(&audience, "Fake Audience"), "30313:20529:1");
+
+        listed[&audience] = "30313:20529:2";
+        QCOMPARE(keys.remove(&audience, "Fake Audience"), "30313:20529:1");
+
+        // Qt can reuse a removed screen's address for the next one.
+        listed.remove(&audience);
+        QCOMPARE(keys.key(&audience, "Other Monitor"), "Other Monitor");
     }
 };
 

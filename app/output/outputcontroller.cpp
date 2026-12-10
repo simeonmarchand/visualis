@@ -56,6 +56,7 @@ QString labelOf(const DisplayInfo &d, const QList<DisplayInfo> &displays)
 OutputController::OutputController(QObject *parent)
     : QObject(parent)
     , m_settle(kSettleTime)
+    , m_keys([](const void *screen) { return displayKey(static_cast<const QScreen *>(screen)); })
 {
     QSettings settings;
     for (const QString &role : kRoles) {
@@ -84,7 +85,7 @@ OutputController::OutputController(QObject *parent)
             [this](QScreen *s) { onDisplaysChanged("primary changed", s); });
     for (QScreen *s : QGuiApplication::screens()) {
         watchScreen(s);
-        qCInfo(lcOutput).noquote() << "display present:" << describe(s) << "key" << displayKey(s);
+        qCInfo(lcOutput).noquote() << "display present:" << describe(s) << "key" << keyOf(s);
     }
 }
 
@@ -189,12 +190,17 @@ QScreen *OutputController::operatorScreen() const
     return m_operator && m_operator->screen() ? m_operator->screen() : QGuiApplication::primaryScreen();
 }
 
+QString OutputController::keyOf(const QScreen *screen) const
+{
+    return m_keys.key(screen, screen->name());
+}
+
 QList<DisplayInfo> OutputController::currentDisplays() const
 {
     const QScreen *op = operatorScreen();
     QList<DisplayInfo> list;
     for (QScreen *s : QGuiApplication::screens())
-        list.append(DisplayInfo{displayKey(s), s->name(), s->geometry(), s == op});
+        list.append(DisplayInfo{keyOf(s), s->name(), s->geometry(), s == op});
     return list;
 }
 
@@ -221,7 +227,7 @@ QVariantMap OutputController::assignments() const
 
 void OutputController::onDisplaysChanged(const char *what, QScreen *screen)
 {
-    qCInfo(lcOutput).noquote() << "display" << what << describe(screen) << "key" << displayKey(screen);
+    qCInfo(lcOutput).noquote() << "display" << what << describe(screen) << "key" << keyOf(screen);
     m_settle.changed();
 }
 
@@ -238,7 +244,8 @@ void OutputController::onScreenRemoved(QScreen *screen)
     }
     updateSleepBlocker();
     emit placementChanged();
-    onDisplaysChanged("removed", screen);
+    qCInfo(lcOutput).noquote() << "display removed" << describe(screen) << "key" << m_keys.remove(screen, screen->name());
+    m_settle.changed();
 }
 
 void OutputController::placeAll()
