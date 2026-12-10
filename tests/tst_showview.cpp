@@ -992,8 +992,12 @@ private:
         qFatal("no imported asset %s", qPrintable(title));
     }
 
+    // The sidebar's row for service `id`, with the Services list shown (#263).
     QQuickItem *serviceRow(QQuickWindow *window, const QString &id) const
     {
+        click(window, item(window, "servicesTab"));
+        if (QQuickItem *back = item(window, "drillBack"); back->isVisible())
+            click(window, back);
         const QVariantList services = m_services->services();
         for (int i = 0; i < services.size(); ++i) {
             if (services[i].toMap().value("id").toString() == id)

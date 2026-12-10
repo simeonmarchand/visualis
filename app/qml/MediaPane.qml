@@ -18,6 +18,9 @@ ColumnLayout {
     // modes it only selects.
     property bool clicksGoLive: false
     property string selectedId: ""
+    // A tile is being dragged: the sidebar keeps the pane shown under the service it's dragged
+    // to (#263), since hiding the pane would cancel the drag.
+    property bool dragging: false
 
     component DarkMenuItem: MenuItem {
         id: menuItem
@@ -148,6 +151,7 @@ ColumnLayout {
                 width: frame.width
                 height: frame.height
                 Drag.active: dragArea.drag.active
+                Drag.onActiveChanged: pane.dragging = Drag.active
                 // Above the panes while it moves, so the grid's clip doesn't hide it.
                 states: State {
                     when: dragArea.drag.active

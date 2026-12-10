@@ -23,6 +23,102 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
+    // #263: one thing fills the column at a time: the songs, the media, or the services.
+    void eachTabFillsTheColumn()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        const qreal column = item(window, "sidebar")->height();
+        const QList<std::pair<QString, QString>> tabs = {
+            {"mediaTab", "mediaGrid"}, {"servicesTab", "serviceRows"}, {"songsTab", "songList"}};
+        for (const auto &[tab, page] : tabs) {
+            click(window, item(window, tab));
+            for (const auto &[otherTab, otherPage] : tabs)
+                QTRY_COMPARE(shown(window, otherPage), otherTab == tab);
+            QVERIFY2(item(window, page)->height() > 0.7 * column, qPrintable(page));
+        }
+    }
+
+    // #263: a click on a service fills the column with its items; "‹ Services" goes back to
+    // the list and leaves the service open, since that's where "Add to service" adds.
+    void aClickOnAServiceDrillsInAndBackGoesToTheList()
+    {
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the service open at startup
+        QVERIFY(!shown(window, "serviceRows"));
+        QCOMPARE(item(window, "drillTitle")->property("text").toString(), QStringLiteral("Christmas"));
+
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(!shown(window, "serviceItems"));
+        QCOMPARE(m_services->openId(), christmas);
+
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->openId(), easter);
+        QCOMPARE(item(window, "drillTitle")->property("text").toString(), QStringLiteral("Easter"));
+
+        // The open service's own row drills in too, though nothing opens.
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        // The header's "…" is the open service's menu.
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        click(window, item(window, "drillMenu"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), easter);
+    }
+
+    // #263: other tabs leave the Services tab as it was, so it comes back to the service.
+    void theServicesTabRemembersItsService()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(!shown(window, "serviceItems"));
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        click(window, item(window, "drillBack"));
+        click(window, item(window, "mediaTab"));
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+    }
+
+    // #263: a service opened from anywhere (New service, an import, the row menu) fills the
+    // column. An edit to the open service doesn't pull the operator off another tab.
+    void openingAServiceDrillsInButAnEditDoesnt()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QTRY_VERIFY(shown(window, "songList"));   // nothing open at startup
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QTest::qWait(50);
+        QVERIFY(shown(window, "songList"));
+
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "mediaTab"));
+        QVERIFY(m_services->openService(easter));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+
+        // Deleted, the service can't be shown: the list is.
+        QVERIFY(m_services->removeService(easter));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(!shown(window, "serviceItems"));
+    }
+
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
     // the open row follows ServiceList.openId however the service was opened.
     void clickingAServiceRowOpensItAndTheOpenRowFollows()
@@ -100,6 +196,7 @@ private slots:
         QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
         QObject *menu = window->findChild<QObject *>("newServiceMenu");
         QVERIFY(nameDialog && menu);
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         for (const char *name : {"newServiceItem", "newServiceImport"}) {
@@ -162,6 +259,7 @@ private slots:
         QObject *tabs = settings->findChild<QObject *>("settingsTabs");
         tabs->setProperty("currentIndex", 1);   // Bibles, so opening must switch it
 
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceImport"), "triggered"));
@@ -228,6 +326,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         QObject *menu = window->findChild<QObject *>("newServiceMenu");
         QVERIFY(menu);
+        showServiceList(window);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
@@ -555,16 +654,32 @@ private:
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
     }
 
-    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
+    // Drags the first media tile from the Media tab over the Services tab, which springs open
+    // to the open service (#263), and drops it at `end` (scene coordinates).
     static void dragMediaTile(QQuickWindow *window, QPoint end)
     {
         click(window, item(window, "mediaTab"));
-        QQuickItem *from = item(window, "mediaTile0");
+        dragViaServicesTab(window, item(window, "mediaTile0"), end);
+    }
+
+    // Drags `from` over the Services tab, waits for the open service to show, and drops at
+    // `end` (scene coordinates).
+    static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
+    {
+        QQuickItem *tab = item(window, "servicesTab");
         const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 20; ++step)
-            QTest::mouseMove(window, start + (end - start) * step / 20);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (over - start) * step / 10);
+        const bool sprangOpen = QTest::qWaitFor([&] {
+            QQuickItem *items = findItem(window->contentItem(), "serviceItems");
+            return items && items->isVisible();
+        });
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY2(sprangOpen, "the Services tab didn't spring open");
     }
 
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
@@ -627,9 +742,24 @@ private:
         return window;
     }
 
-    // The source list's row for service `id`; null when there's none within 2 s.
+    // Brings up the Services tab's list (#263), out of a service if it's drilled in.
+    static void showServiceList(QQuickWindow *window)
+    {
+        if (shown(window, "serviceRows"))
+            return;
+        if (!shown(window, "drillBack"))
+            click(window, item(window, "servicesTab"));
+        if (shown(window, "drillBack"))
+            click(window, item(window, "drillBack"));
+        if (!QTest::qWaitFor([&] { return shown(window, "serviceRows"); }))
+            qFatal("the services list didn't show");
+    }
+
+    // The services list's row for service `id`, with the list shown; fails when there's
+    // none within 2 s.
     static QQuickItem *serviceRow(QQuickWindow *window, const QString &id)
     {
+        showServiceList(window);
         for (int waited = 0; waited < 2000; waited += 20) {
             for (int i = 0;; ++i) {
                 QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));

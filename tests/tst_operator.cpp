@@ -3656,16 +3656,32 @@ private:
         qFatal("no imported asset %s", qPrintable(title));
     }
 
-    // Drags the first media tile from the Media tab and drops it at `end` (scene coordinates).
+    // Drags the first media tile from the Media tab over the Services tab, which springs open
+    // to the open service (#263), and drops it at `end` (scene coordinates).
     static void dragMediaTile(QQuickWindow *window, QPoint end)
     {
         click(window, item(window, "mediaTab"));
-        QQuickItem *from = item(window, "mediaTile0");
+        dragViaServicesTab(window, item(window, "mediaTile0"), end);
+    }
+
+    // Drags `from` over the Services tab, waits for the open service to show, and drops at
+    // `end` (scene coordinates).
+    static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
+    {
+        QQuickItem *tab = item(window, "servicesTab");
         const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 20; ++step)
-            QTest::mouseMove(window, start + (end - start) * step / 20);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (over - start) * step / 10);
+        const bool sprangOpen = QTest::qWaitFor([&] {
+            QQuickItem *items = findItem(window->contentItem(), "serviceItems");
+            return items && items->isVisible();
+        });
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY2(sprangOpen, "the Services tab didn't spring open");
     }
 
     // Wall-clock bounds loose enough for a slow CI runner; they catch a wait on the 5 s busy

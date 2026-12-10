@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The left rail: the sources (library and services), the library tab's songs or media, the
-// open service's items, and one filter for all three.
+// The left column (#263): tabs for Songs, Media and Services, and the chosen one at full
+// height. Services lists every service; a click on one drills in to its items. One filter at
+// the bottom filters what the column shows.
 ColumnLayout {
     id: leftRail
     spacing: 0
@@ -13,67 +14,218 @@ ColumnLayout {
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
+    property int tab: 0   // 0 Songs, 1 Media, 2 Services
+    // Services shows the open service's items rather than the list. Other tabs leave it, so
+    // coming back to Services comes back to the service.
+    property bool drilledIn: false
+
     signal songPicked()   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
 
-    SplitView {
-        orientation: Qt.Vertical
+    component SidebarTab: AbstractButton {
+        id: sidebarTab
+        required property int index
+        readonly property bool current: leftRail.tab === index
+        default property alias trailing: trailingRow.data
+
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: Theme.xs
+        rightPadding: Theme.xs
+
+        // Out of the filter, so the keys drive the output again, as a click on a song does.
+        onPressed: leftRail.forceActiveFocus()
+        onClicked: leftRail.tab = index
+
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: sidebarTab.current ? Theme.bgSurfaceHover : "transparent"
+            border.width: sidebarTab.current ? 1 : 0
+            border.color: Theme.borderDefault
+        }
+
+        contentItem: RowLayout {
+            spacing: Theme.xs
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: sidebarTab.text
+                font: Theme.fontBodyMedium
+                color: sidebarTab.current || sidebarTab.hovered ? Theme.textPrimary : Theme.textSecondary
+            }
+
+            RowLayout {
+                id: trailingRow
+                spacing: 0
+            }
+
+            Item { Layout.fillWidth: true }
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: 30 + Theme.sm * 2
+        color: Theme.bgPanel
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.sm
+            radius: Theme.radiusMd
+            color: Theme.bgWindow
+            border.width: 1
+            border.color: Theme.borderSubtle
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 2
+                spacing: 0
+
+                SidebarTab {
+                    objectName: "songsTab"
+                    index: 0
+                    text: "Songs"
+                }
+                SidebarTab {
+                    objectName: "mediaTab"
+                    index: 1
+                    text: "Media"
+                }
+                SidebarTab {
+                    id: servicesTab
+                    objectName: "servicesTab"
+                    index: 2
+                    text: "Services"
+                }
+            }
+
+            // Media dragged onto the Services tab springs it open to the open service, to be
+            // dropped where it goes (#263).
+            DropArea {
+                parent: servicesTab
+                anchors.fill: parent
+                keys: ["application/x-visualis-media"]
+                onEntered: leftRail.showOpenService()
+            }
+        }
+    }
+
+    // The pages lie on top of each other, the current one on top.
+    Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
-        handle: VSplitHandle {
-            splitOrientation: Qt.Vertical
-        }
-
-        SourceList {
-            id: sourceList
-            SplitView.preferredHeight: 190
-            SplitView.minimumHeight: 120
-            onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
-            onNewServiceRequested: servicePane.popupNewServiceMenu()
-        }
-
-        // The library tab's songs or media, beside the service so media can be dragged onto it.
         Rectangle {
+            anchors.fill: parent
             color: Theme.bgPanel
-            SplitView.preferredHeight: 200
-            SplitView.minimumHeight: 140
+            visible: leftRail.tab === 0
+            z: visible ? 1 : 0
 
-            StackLayout {
+            SongListPane {
+                id: songList
                 anchors.fill: parent
-                currentIndex: sourceList.libraryTab
-
-                SongListPane {
-                    id: songList
-                    onSongPicked: leftRail.songPicked()
-                }
-                MediaPane {
-                    id: mediaPane
-                }
+                onSongPicked: leftRail.songPicked()
             }
         }
 
-        // Bottom Pane — Service
         Rectangle {
+            anchors.fill: parent
             color: Theme.bgPanel
-            SplitView.fillHeight: true
-            SplitView.minimumHeight: 220
+            visible: leftRail.tab === 1 || mediaPane.dragging
+            z: visible ? 1 : 0
+
+            MediaPane {
+                id: mediaPane
+                anchors.fill: parent
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.bgPanel
+            visible: leftRail.tab === 2
+            z: visible ? 1 : 0
+
+            SourceList {
+                anchors.fill: parent
+                visible: !leftRail.drilledIn
+                onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+                onNewServiceRequested: servicePane.popupNewServiceMenu()
+                // The open service's own row opens nothing new, so it drills in here.
+                onServiceClicked: serviceId => {
+                    ServiceList.openService(serviceId)
+                    if (ServiceList.openId === serviceId)
+                        leftRail.drilledIn = true
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
+                visible: leftRail.drilledIn
                 spacing: 0
 
-                VSectionHeader {
+                Rectangle {
                     Layout.fillWidth: true
-                    title: ServiceList.openTitle !== "" ? ServiceList.openTitle : "Service"
-                    iconName: "list"
+                    implicitHeight: 34
+                    color: Theme.bgPanel
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.xs
+                        anchors.rightMargin: Theme.sm
+                        spacing: Theme.xs
+
+                        VButton {
+                            objectName: "drillBack"
+                            text: "Services"
+                            iconName: "chevron-left"
+                            variant: "ghost"
+                            compact: true
+                            focusPolicy: Qt.NoFocus
+                            onPressed: leftRail.forceActiveFocus()
+                            // The service stays open: it's where "Add to service" adds.
+                            onClicked: leftRail.drilledIn = false
+                        }
+
+                        Text {
+                            objectName: "drillTitle"
+                            Layout.fillWidth: true
+                            text: ServiceList.openTitle
+                            font: Theme.fontBodyMedium
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                        }
+
+                        VIconButton {
+                            objectName: "drillMenu"
+                            iconName: "more-horizontal"
+                            iconSize: 14
+                            compact: true
+                            focusPolicy: Qt.NoFocus
+                            tooltipText: "Service options"
+                            onClicked: servicePane.popupServiceMenu(ServiceList.openId)
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Theme.borderSubtle
+                    }
                 }
 
                 ServicePane {
                     id: servicePane
-                    onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
                     itemFilter: filterField.text
                 }
             }
@@ -102,6 +254,32 @@ ColumnLayout {
             text: SongLibrary.search
             onTextEdited: leftRail.setFilter(text)
             onCleared: leftRail.setFilter("")
+        }
+    }
+
+    // Opening a service, from anywhere, shows its items (#263). serviceChanged comes with every
+    // edit too, so only a change of service counts: an edit mustn't pull the operator off
+    // another tab.
+    property string seenOpenId: ""
+    function followOpenService() {
+        if (ServiceList.openId === leftRail.seenOpenId)
+            return
+        leftRail.seenOpenId = ServiceList.openId
+        leftRail.drilledIn = false
+        leftRail.showOpenService()
+    }
+
+    function showOpenService() {
+        if (ServiceList.openId === "")
+            return
+        leftRail.tab = 2
+        leftRail.drilledIn = true
+    }
+    Component.onCompleted: followOpenService()
+    Connections {
+        target: ServiceList
+        function onServiceChanged() {
+            leftRail.followOpenService()
         }
     }
 
