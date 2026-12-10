@@ -129,7 +129,7 @@ Rectangle {
             activeFocusOnTab: root.editable
             selectByMouse: root.editable
             font: Theme.fontMono
-            color: Theme.textPrimary
+            color: root.enabled ? Theme.textPrimary : Theme.textTertiary
             selectionColor: Theme.accentMuted
             selectedTextColor: Theme.textPrimary
             horizontalAlignment: TextInput.AlignHCenter

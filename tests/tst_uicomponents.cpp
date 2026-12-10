@@ -285,6 +285,8 @@ private slots:
             "    VButton { objectName: 'primary'; text: 'Import'; variant: 'primary'; enabled: false }\n"
             "    VIconButton { objectName: 'icon'; iconName: 'plus'; enabled: false }\n"
             "    VButton { objectName: 'enabled'; text: 'Save' }\n"
+            "    VComboBox { objectName: 'combo'; model: ['Lyrics']; enabled: false }\n"
+            "    VStepper { objectName: 'stepper'; value: 4; enabled: false }\n"
             "}\n",
             QUrl("qrc:/tst_uicomponents/disabled.qml"));
         std::unique_ptr<QObject> root(component.create());
@@ -304,6 +306,17 @@ private slots:
             QCOMPARE(control->opacity(), 0.6);
         QCOMPARE(enabled->opacity(), 1.0);
         QCOMPARE(enabled->property("foregroundColor").value<QColor>(), QColor("#ECEFF4"));
+
+        // A disabled combo box or stepper mutes its text the same way.
+        auto *combo = root->findChild<QQuickItem *>("combo");
+        auto *stepper = root->findChild<QQuickItem *>("stepper");
+        QVERIFY(combo && stepper);
+        auto *comboText = combo->property("contentItem").value<QQuickItem *>();
+        QVERIFY(comboText);
+        QCOMPARE(comboText->property("color").value<QColor>(), muted);
+        auto *valueInput = stepper->findChild<QQuickItem *>("valueInput");
+        QVERIFY(valueInput);
+        QCOMPARE(valueInput->property("color").value<QColor>(), muted);
     }
 
     // #265: the live slide has a 3px orange border and a glow, the next a 2px teal one, and

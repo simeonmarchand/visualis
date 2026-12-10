@@ -20,13 +20,15 @@ ComboBox {
         y: (combo.height - height) / 2
         name: "chevron-down"
         size: 14
-        color: combo.hovered || combo.pressed ? Theme.textPrimary : Theme.textSecondary
+        color: !combo.enabled ? Theme.textTertiary
+             : (combo.hovered || combo.pressed ? Theme.textPrimary : Theme.textSecondary)
     }
 
     contentItem: Text {
         text: combo.displayText
         font: combo.font
-        color: combo.currentIndex >= 0 ? Theme.textPrimary : Theme.textSecondary
+        color: !combo.enabled ? Theme.textTertiary
+             : (combo.currentIndex >= 0 ? Theme.textPrimary : Theme.textSecondary)
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
