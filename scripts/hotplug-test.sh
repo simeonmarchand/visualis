@@ -36,13 +36,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The checks below give grep -q a here-string, not a pipe: grep -q exits at the first
+# match, the writer then dies of SIGPIPE, and under pipefail the 141 reads as no match (#291).
+
 # Checks only log lines written since the last `mark`.
 mark() { echo "== $1"; since=$(wc -l < "$log"); }
 recent() { tail -n +$((since + 1)) "$log"; }
 pass() { echo "  ok   $1"; passed=$((passed + 1)); }
 fail() { echo "  FAIL $1"; failed=$((failed + 1)); }
-# grep -q reads from a here-string, not a pipe: it exits at the first match, and under
-# pipefail the writer then dies of SIGPIPE and the check fails with 141 (#291).
 wait_for() { # pattern seconds
     local polls=$(($2 * 10))
     while ((polls-- > 0)); do
