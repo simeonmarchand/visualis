@@ -8,6 +8,7 @@
 #include "scripture/reference.h"
 #include "scripture/usfx.h"
 #include "song/songstore.h"
+#include "testbibles.h"
 
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -758,18 +759,9 @@ private:
     BibleLibrary *useBibles()
     {
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(m_libraries));
-        bool written = false;
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            written = db.open();
-            for (const auto &[abbrev, john] : {std::pair{QStringLiteral("KJV"), kKjvJohn}, std::pair{QStringLiteral("WEB"), kWebJohn}}) {
-                const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
-                                           abbrev, QString(), QStringLiteral("synthetic.xml")};
-                written = written && writeBundledTranslation(db, t, syntheticBible(john)).isEmpty();
-            }
-        }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
+        const bool written =
+            writeTestBibles(path, {{QStringLiteral("KJV"), syntheticBible(kKjvJohn)}, {QStringLiteral("WEB"), syntheticBible(kWebJohn)}})
+                .isEmpty();
         auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
         if (!written || !bibles)
             return nullptr;

@@ -1,5 +1,6 @@
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "testbibles.h"
 
 #include "library/globalsearch.h"
 #include "library/templatelibrary.h"
@@ -681,25 +682,15 @@ private:
     // A bibles.sqlite holding Romans 8:28–39 as each of `abbrevs`.
     QString buildBibles(const QStringList &abbrevs)
     {
+        QByteArray usfx(kRomans8);
+        QBuffer in(&usfx);
+        in.open(QIODevice::ReadOnly);
+        const UsfxImport imported = importUsfx(in);
+        QList<std::pair<QString, UsfxImport>> bibles;
+        for (const QString &abbrev : abbrevs)
+            bibles.append({abbrev, imported});
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            if (!db.open())
-                return {};
-            QByteArray usfx(kRomans8);
-            QBuffer in(&usfx);
-            in.open(QIODevice::ReadOnly);
-            const UsfxImport imported = importUsfx(in);
-            for (const QString &abbrev : abbrevs) {
-                const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
-                                           abbrev, QString(), QStringLiteral("romans8.xml")};
-                if (!writeBundledTranslation(db, t, imported).isEmpty())
-                    return {};
-            }
-        }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
-        return path;
+        return writeTestBibles(path, bibles).isEmpty() ? path : QString();
     }
 
     // Selects the field's text and types `text` over it, as the operator would.

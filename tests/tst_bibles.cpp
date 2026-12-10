@@ -1,5 +1,6 @@
 #include "scripture/bundledsource.h"
 #include "scripture/usfx.h"
+#include "testbibles.h"
 
 #include <QBuffer>
 #include <QSqlDatabase>
@@ -35,12 +36,6 @@ UsfxVerse V(const char *book, int c, int v, int ve, bool paragraph, const QStrin
 VerseRange R(const char *book, int sc, std::optional<int> sv, int ec, std::optional<int> ev)
 {
     return VerseRange{QString::fromLatin1(book), sc, sv, ec, ev};
-}
-
-BundledTranslation translation(const QString &abbrev)
-{
-    return {abbrev, QStringLiteral("Test Bible"), QStringLiteral("public_domain"), abbrev, QString(),
-            QStringLiteral("test_usfx.xml")};
 }
 
 // Verse numbers as "c:v", "c:v-e" for merged verses, with "?" after a missing verse.
@@ -110,23 +105,7 @@ class BiblesTest : public QObject
     QString writeDatabase(const QList<std::pair<QString, UsfxImport>> &bibles, const QString &name)
     {
         const QString path = m_dir.filePath(name);
-        QFile::remove(path);
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            if (!db.open())
-                return {};
-            for (const auto &[abbrev, imported] : bibles) {
-                const QString error = writeBundledTranslation(db, translation(abbrev), imported);
-                if (!error.isEmpty()) {
-                    qWarning() << error;
-                    return {};
-                }
-            }
-            db.close();
-        }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
-        return path;
+        return writeTestBibles(path, bibles).isEmpty() ? path : QString();
     }
 
 private slots:
@@ -209,12 +188,24 @@ private slots:
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("nobasis"));
         db.setDatabaseName(m_dir.filePath(QStringLiteral("nobasis.sqlite")));
         QVERIFY(db.open());
-        BundledTranslation t = translation(QStringLiteral("TST"));
+        BundledTranslation t = testTranslation(QStringLiteral("TST"));
         t.licenseBasis.clear();
         QVERIFY(!writeBundledTranslation(db, t, importText(fixture())).isEmpty());
         db.close();
         db = {};
         QSqlDatabase::removeDatabase(QStringLiteral("nobasis"));
+    }
+
+    // #245: a test build that fails part-way leaves no connection behind to collide with the next.
+    void aFailedTestBuildLeavesNoConnection()
+    {
+        const UsfxImport broken = importText("<usfx><book");
+        QVERIFY(!broken.ok());
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("duplicate connection")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Premature end of document")));
+        QVERIFY(!writeTestBibles(m_dir.filePath(QStringLiteral("failed.sqlite")), {{QStringLiteral("TST"), broken}}).isEmpty());
+        QCOMPARE(writeTestBibles(m_dir.filePath(QStringLiteral("after.sqlite")), {{QStringLiteral("TST"), importText(fixture())}}),
+                 QString());
     }
 
     void rewritingATranslationReplacesIt()
@@ -238,7 +229,7 @@ private slots:
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
         const QList<BundledTranslation> list = source.translations();
         QCOMPARE(list.size(), 2);
-        QCOMPARE(list[0], translation(QStringLiteral("AAA")));
+        QCOMPARE(list[0], testTranslation(QStringLiteral("AAA")));
         QCOMPARE(list[1].abbrev, QStringLiteral("BBB"));
     }
 

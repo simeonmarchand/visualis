@@ -1,4 +1,5 @@
 #include "otherprogram.h"
+#include "testbibles.h"
 
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -56,25 +57,15 @@ class BibleLibraryTest : public QObject
     // A bibles.sqlite holding each {abbreviation, fixture in fixtures/scripture}.
     QString buildBiblesFrom(const QList<std::pair<QString, QString>> &translations)
     {
-        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("build"));
-            db.setDatabaseName(path);
-            if (!db.open())
+        QList<std::pair<QString, UsfxImport>> bibles;
+        for (const auto &[abbrev, fixture] : translations) {
+            QFile f(QStringLiteral(FIXTURES_DIR "/scripture/") + fixture);
+            if (!f.open(QIODevice::ReadOnly))
                 return {};
-            for (const auto &[abbrev, fixture] : translations) {
-                QFile f(QStringLiteral(FIXTURES_DIR "/scripture/") + fixture);
-                if (!f.open(QIODevice::ReadOnly))
-                    return {};
-                const UsfxImport imported = importUsfx(f);
-                const BundledTranslation t{abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"),
-                                           abbrev, QString(), QStringLiteral("test_usfx.xml")};
-                if (!writeBundledTranslation(db, t, imported).isEmpty())
-                    return {};
-            }
+            bibles.append({abbrev, importUsfx(f)});
         }
-        QSqlDatabase::removeDatabase(QStringLiteral("build"));
-        return path;
+        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
+        return writeTestBibles(path, bibles).isEmpty() ? path : QString();
     }
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
