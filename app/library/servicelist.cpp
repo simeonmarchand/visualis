@@ -359,7 +359,7 @@ bool ServiceList::removeService(const QString &serviceId)
 
 bool ServiceList::addSong(const QString &songId, int at)
 {
-    if (!m_open || at < -1 || at > m_open->items.size())
+    if (!m_open)
         return false;
     const std::optional<Song> song = m_songs ? m_songs->loadSong(QUuid::fromString(songId)) : std::nullopt;
     if (!song)
@@ -398,7 +398,7 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
     if (!isOpen(serviceId))
         return false;
     const QUuid asset = QUuid::fromString(assetId);
-    if (asset.isNull() || at < -1 || at > m_open->items.size())
+    if (asset.isNull())
         return false;
     ServiceItem item;
     item.kind = ServiceItem::Kind::Media;
@@ -409,7 +409,7 @@ bool ServiceList::addMedia(const QString &serviceId, const QString &assetId, con
 
 bool ServiceList::addScripture(const QString &serviceId, const QString &reference, int at)
 {
-    if (!isOpen(serviceId) || at < -1 || at > m_open->items.size())
+    if (!isOpen(serviceId))
         return false;
     const ReadReference read = readReference(reference);
     if (!read.ok()) {
@@ -956,7 +956,7 @@ bool ServiceList::applyToOpen(const ServiceStore::Decide &decide, const QString 
 
 bool ServiceList::insert(ServiceItem item, int at)
 {
-    if (!m_open)
+    if (!m_open || at < -1 || at > m_open->items.size())
         return false;
     if (at < 0)
         at = m_selected >= 0 ? m_selected + 1 : int(m_open->items.size());

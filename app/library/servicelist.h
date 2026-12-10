@@ -267,7 +267,7 @@ signals:
 
 private:
     void libraryChanged();
-    // At `at`, or after the selection when it's -1.
+    // At `at`, or after the selection when it's -1; false for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
                       bool allowRelink, bool keptInLibrary);
