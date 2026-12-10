@@ -798,11 +798,12 @@ private slots:
         const qint64 rebuiltMs = timed("haystack");
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
 
-        qInfo().noquote() << QStringLiteral("%1 songs: first search (builds the cache) %2 ms, rare phrase %3 ms, "
-                                            "common word %4 ms (%5 songs matched), scattered letters %6 ms (%7 matched), "
-                                            "a typo %8 ms, a long query %9 ms, after a change %10 ms; "
+        qInfo().noquote() << QStringLiteral("%1 songs: first search (builds the cache) %2 ms; over the built cache, "
+                                            "medians of three rounds: rare phrase %3 ms, common word %4 ms "
+                                            "(%5 songs matched), scattered letters %6 ms (%7 matched), a typo %8 ms, "
+                                            "a long query %9 ms; after a change %10 ms; "
                                             "longest the GUI thread was held %11 ms; the timer ticked %12 times "
-                                            "while the cache was built; folding the lyrics took %13 ms (medians of three rounds)")
+                                            "while the cache was built; folding the lyrics took %13 ms, the median")
                                  .arg(songCount + 1).arg(firstMs).arg(median(rareMs)).arg(median(commonMs))
                                  .arg(commonTotal).arg(median(scatteredMs)).arg(scatteredTotal).arg(median(typoMs))
                                  .arg(median(longMs)).arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding)

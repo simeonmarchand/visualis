@@ -4,7 +4,7 @@ Date: 2026-12-10. Three checks in `tests/tst_passagepaste.cpp` had fixed wall-cl
 
 ## Setup
 
-The function `timeParsing` in the test file does the timing. Each round parses the tenth ten times and then the full paste once, and divides the second time by the first. The check uses the median of the rounds' ratios. Comparing within a round means a change in load between rounds cancels out, and the median drops a round where one sample was preempted. It runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build.
+The function `timeParsing` in the test file does the timing. Each round parses the tenth ten times and then the full paste once, and divides the second time by the first. The check uses the median of the rounds' ratios, or the mean of the middle two when the count is even. Comparing within a round means a change in load between rounds cancels out, and the median drops a round where one sample was preempted. It runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build. When a check fails, its message gives the median, the lowest and highest round, and the median full-paste time, and lists every round's times when there are five rounds or fewer.
 
 An earlier version kept the best time of each sample across rounds and divided those. That throws away which samples ran together: the best baseline can come from a quiet moment and every full paste from a loaded one. It also read high. The prefix-copying regression below measured 4.6 that way, and 2.9 as a median of per-round ratios, where every round read 2.6 to 3.1.
 
@@ -43,6 +43,6 @@ Each row below is one regression put back into the parser in a debug build. The 
 
 `aLongNumberedListPastTheCountIsQuick` passes with the look-ahead put back, as its comment says. Verse numbers stop at 999, so this check bounds the parse time and does not catch that rescan.
 
-The ratio catches a quadratic step only once that step takes about three times as long as the linear work: with full = L + Q and the baseline = L + Q/10, the ratio passes 3 once Q is about 2.9 L. Copying every 10th prefix sits right at that line, and every 5th prefix is over it.
+The ratio catches a quadratic step only once that step takes about three times as long as the linear work: with full = L + Q and the baseline = L + Q/10, the ratio passes 3 once Q is about 2.9 L. Copying every 10th prefix sits right at that line, and every 5th prefix is over it. A smaller quadratic step stays small in use: `parsePastedPassage` reads only the first 100,000 characters (`kMaxPasteLength`), and the test's paste is about 99,000, so the test already measures the longest paste anyone can make. A step that passes here at 2.9 costs at most about 2.9 times the linear work, or roughly 4 ms becoming 12 ms in debug. Real quadratic regressions read 7 to 10, and the old fixed 500 ms bound only caught a step about 120 times the linear work. A bound of 2 would leave too little room: correct code has read up to 1.23.
 
 #298 failed under AddressSanitizer while a debug `ctest -j8` ran on the same machine. Under those conditions, and with an asan `ctest -j8` added, all three checks passed.

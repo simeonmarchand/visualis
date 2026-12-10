@@ -61,29 +61,63 @@ bool warned(const PastedPassage &p, const QStringList &parts)
 // (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
 // The test parses the tenth ten times so both samples last about as long. A short sample can run
 // entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
-struct ParseTimes {
-    QList<double> ratios;   // the full paste's time over the ten tenths' time, one per round
+// The middle value, or the mean of the middle two for an even count.
+template <typename T>
+double median(QList<T> values)
+{
+    std::sort(values.begin(), values.end());
+    const qsizetype mid = values.size() / 2;
+    return values.size() % 2 ? double(values[mid]) : (double(values[mid - 1]) + double(values[mid])) / 2;
+}
 
+struct ParseTimes {
+    struct Round {
+        qint64 fullNs = 0;
+        qint64 tenTenthsNs = 0;
+        double ratio() const { return double(fullNs) / std::max<qint64>(tenTenthsNs, 1); }
+    };
+    QList<Round> rounds;
+
+    QList<double> ratios() const
+    {
+        QList<double> out;
+        for (const Round &r : rounds)
+            out << r.ratio();
+        return out;
+    }
     // A linear parse takes the same time for both samples. A quadratic parse takes ten times as
     // long for the full paste.
-    double medianRatio() const
-    {
-        QList<double> sorted = ratios;
-        std::sort(sorted.begin(), sorted.end());
-        return sorted[sorted.size() / 2];
-    }
-    bool looksLinear() const { return medianRatio() < 3; }
+    bool looksLinear() const { return median(ratios()) < 3; }
+    // Enough to tell load from a regression: the spread of the ratios, and the times themselves.
     QString describe() const
     {
-        return QStringLiteral("the full paste took %1 times as long as its tenth ten times (median of %2 rounds)")
-            .arg(medianRatio(), 0, 'f', 2).arg(ratios.size());
+        const QList<double> all = ratios();
+        QList<qint64> fullNs;
+        for (const Round &r : rounds)
+            fullNs << r.fullNs;
+        QString out = QStringLiteral("the full paste took %1 times as long as its tenth ten times, the median of %2 "
+                                     "rounds (%3 to %4); the full paste took %5 ms, the median")
+                          .arg(median(all), 0, 'f', 2)
+                          .arg(rounds.size())
+                          .arg(*std::min_element(all.begin(), all.end()), 0, 'f', 2)
+                          .arg(*std::max_element(all.begin(), all.end()), 0, 'f', 2)
+                          .arg(median(fullNs) / 1e6, 0, 'f', 1);
+        if (rounds.size() <= 5) {
+            QStringList each;
+            for (const Round &r : rounds)
+                each << QStringLiteral("%1 ms against %2 ms")
+                            .arg(r.fullNs / 1e6, 0, 'f', 1)
+                            .arg(r.tenTenthsNs / 1e6, 0, 'f', 1);
+            out += QStringLiteral("; each round: ") + each.join(QStringLiteral(", "));
+        }
+        return out;
     }
 };
 
-// Compares the two samples within each round, and the check takes the median round. A change in
-// load between rounds then doesn't count, and neither does one preempted sample. It runs at
-// least three rounds, and keeps going until the full paste has run for 300 ms in total. One turn
-// of another program on the CPU can stretch every sample of a parse that takes a few
+// Compares the two samples within each round, and the check takes the median of the rounds. A
+// change in load between rounds then doesn't count, and neither does one preempted sample. It
+// runs at least three rounds, and keeps going until the full paste has run for 300 ms in total.
+// One turn of another program on the CPU can stretch every sample of a parse that takes a few
 // milliseconds.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
@@ -99,10 +133,11 @@ ParseTimes timeParsing(const QString &full, Parse parse)
     ParseTimes times;
     qint64 fullTotalNs = 0;
     for (int round = 0; round < 3 || fullTotalNs < 300'000'000; ++round) {
-        const qint64 tenTenthsNs = std::max<qint64>(nsToParse(tenth, 10), 1);
-        const qint64 fullNs = nsToParse(full, 1);
-        times.ratios << double(fullNs) / tenTenthsNs;
-        fullTotalNs += fullNs;
+        ParseTimes::Round r;
+        r.tenTenthsNs = nsToParse(tenth, 10);
+        r.fullNs = nsToParse(full, 1);
+        times.rounds << r;
+        fullTotalNs += r.fullNs;
     }
     return times;
 }
