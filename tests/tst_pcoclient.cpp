@@ -469,7 +469,7 @@ private slots:
         QVERIFY(next.wait());
         QCOMPARE(next.result->error.kind, PcoError::RateLimited);
         QCOMPARE(server.requests.size(), 1);
-        // A read that waited out the cap before failing would take all of it.
+        // If the read waited for the cap before failing, it would block for the full cap.
         const qint64 ms = took.elapsed();
         QVERIFY2(ms < cap / 2, qPrintable(QString::number(ms)));
     }
