@@ -142,7 +142,10 @@ private:
     static bool tileInView(QQuickWindow *window, int index)
     {
         QQuickItem *view = preview(window);
-        const QQuickItem *tile = findItem(view, QStringLiteral("previewTile%1").arg(index));
+        // Asked of the view, not found by name: the view builds tiles below the fold a bit at a
+        // time, and one still being built is already in its content at y 0, as if in view (#312).
+        QQuickItem *tile = nullptr;
+        QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, tile), Q_ARG(int, index));
         const qreal top = view->property("contentY").toReal();
         return tile && tile->isVisible() && tile->y() >= top && tile->y() + tile->height() <= top + view->height();
     }
