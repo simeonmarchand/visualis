@@ -14,22 +14,27 @@ ColumnLayout {
     readonly property bool dialogOpen: songList.dialogOpen || mediaPane.dialogOpen || servicePane.dialogOpen
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
-    property int tab: 0   // 0 Songs, 1 Media, 2 Services
+    property string tab: "songs"   // "songs", "media" or "services"
     // Services shows the open service's items rather than the list. Other tabs leave it, so
     // coming back to Services comes back to the service.
     property bool drilledIn: false
+    // What the column shows: "songs", "media", "services" (the list) or "service" (its items).
+    readonly property string page: tab === "services" && drilledIn ? "service" : tab
     // A service is live but the column isn't showing its items: the Services tab says so.
     readonly property bool liveElsewhere: LiveState.liveServiceId !== ""
-        && !(tab === 2 && drilledIn && ServiceList.openId === LiveState.liveServiceId)
+        && !(page === "service" && ServiceList.openId === LiveState.liveServiceId)
 
     signal songPicked()   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
 
     component SidebarTab: AbstractButton {
         id: sidebarTab
-        required property int index
-        readonly property bool current: leftRail.tab === index
+        required property string name   // the tab it shows
+        readonly property bool current: leftRail.tab === name
         default property alias trailing: trailingRow.data
+        // Something dragged from the library over the tab (#263); only tabs that set it hear.
+        property bool hearsLibraryDrags: false
+        signal libraryDragEntered()
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
@@ -42,13 +47,20 @@ ColumnLayout {
 
         // Out of the filter, so the keys drive the output again, as a click on a song does.
         onPressed: leftRail.forceActiveFocus()
-        onClicked: leftRail.tab = index
+        onClicked: leftRail.tab = name
 
         background: Rectangle {
             radius: Theme.radiusSm
             color: sidebarTab.current ? Theme.bgSurfaceHover : "transparent"
             border.width: sidebarTab.current ? 1 : 0
             border.color: Theme.borderDefault
+
+            DropArea {
+                anchors.fill: parent
+                enabled: sidebarTab.hearsLibraryDrags
+                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                onEntered: sidebarTab.libraryDragEntered()
+            }
         }
 
         contentItem: RowLayout {
@@ -91,19 +103,21 @@ ColumnLayout {
 
                 SidebarTab {
                     objectName: "songsTab"
-                    index: 0
+                    name: "songs"
                     text: "Songs"
                 }
                 SidebarTab {
                     objectName: "mediaTab"
-                    index: 1
+                    name: "media"
                     text: "Media"
                 }
                 SidebarTab {
-                    id: servicesTab
                     objectName: "servicesTab"
-                    index: 2
+                    name: "services"
                     text: "Services"
+                    // It springs open to the open service, to be dropped where it goes.
+                    hearsLibraryDrags: true
+                    onLibraryDragEntered: leftRail.showOpenService()
 
                     AbstractButton {
                         id: liveDot
@@ -134,19 +148,12 @@ ColumnLayout {
                     }
                 }
             }
-
-            // A song or media dragged onto the Services tab springs it open to the open service,
-            // to be dropped where it goes (#263).
-            DropArea {
-                parent: servicesTab
-                anchors.fill: parent
-                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
-                onEntered: leftRail.showOpenService()
-            }
         }
     }
 
-    // The pages lie on top of each other, the current one on top.
+    // The pages lie on top of each other, the current tab's on top. Only the current one shows,
+    // but a page a drag started in stays beneath until the drop, since hiding it would cancel
+    // the drag.
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -154,8 +161,8 @@ ColumnLayout {
         Rectangle {
             anchors.fill: parent
             color: Theme.bgPanel
-            visible: leftRail.tab === 0 || songList.dragging
-            z: visible ? 1 : 0
+            visible: leftRail.tab === "songs" || songList.dragging
+            z: leftRail.tab === "songs" ? 1 : 0
 
             SongListPane {
                 id: songList
@@ -167,8 +174,8 @@ ColumnLayout {
         Rectangle {
             anchors.fill: parent
             color: Theme.bgPanel
-            visible: leftRail.tab === 1 || mediaPane.dragging
-            z: visible ? 1 : 0
+            visible: leftRail.tab === "media" || mediaPane.dragging
+            z: leftRail.tab === "media" ? 1 : 0
 
             MediaPane {
                 id: mediaPane
@@ -179,25 +186,20 @@ ColumnLayout {
         Rectangle {
             anchors.fill: parent
             color: Theme.bgPanel
-            visible: leftRail.tab === 2
-            z: visible ? 1 : 0
+            visible: leftRail.tab === "services"
+            z: leftRail.tab === "services" ? 1 : 0
 
             SourceList {
                 anchors.fill: parent
-                visible: !leftRail.drilledIn
+                visible: leftRail.page === "services"
                 onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
                 onNewServiceRequested: servicePane.popupNewServiceMenu()
-                // The open service's own row opens nothing new, so it drills in here.
-                onServiceClicked: serviceId => {
-                    ServiceList.openService(serviceId)
-                    if (ServiceList.openId === serviceId)
-                        leftRail.drilledIn = true
-                }
+                onServiceClicked: serviceId => leftRail.showService(serviceId)
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                visible: leftRail.drilledIn
+                visible: leftRail.page === "service"
                 spacing: 0
 
                 Rectangle {
@@ -282,10 +284,12 @@ ColumnLayout {
             anchors.fill: parent
             anchors.margins: Theme.sm
             // The services list isn't filtered, so it keeps the field's general placeholder.
-            placeholderText: leftRail.tab === 0 ? "Filter songs"
-                : leftRail.tab === 1 ? "Filter media"
-                : leftRail.drilledIn ? "Filter items"
-                : "Filter songs, media and items"
+            placeholderText: ({
+                songs: "Filter songs",
+                media: "Filter media",
+                service: "Filter items",
+                services: "Filter songs, media and items"
+            })[leftRail.page]
             text: SongLibrary.search
             onTextEdited: leftRail.setFilter(text)
             onCleared: leftRail.setFilter("")
@@ -300,14 +304,15 @@ ColumnLayout {
         if (ServiceList.openId === leftRail.seenOpenId)
             return
         leftRail.seenOpenId = ServiceList.openId
-        leftRail.drilledIn = false
-        leftRail.showOpenService()
+        leftRail.drilledIn = ServiceList.openId !== ""
+        if (leftRail.drilledIn)
+            leftRail.tab = "services"
     }
 
     function showOpenService() {
         if (ServiceList.openId === "")
             return
-        leftRail.tab = 2
+        leftRail.tab = "services"
         leftRail.drilledIn = true
     }
     Component.onCompleted: followOpenService()
@@ -318,13 +323,18 @@ ColumnLayout {
         }
     }
 
-    // The live service, in one click. Already open, it isn't opened again, so it keeps its
+    // Shows service `id`'s items. Already open, it isn't opened again, so it keeps its
     // selection.
-    function showLiveService() {
-        if (ServiceList.openId !== LiveState.liveServiceId)
-            ServiceList.openService(LiveState.liveServiceId)
-        if (ServiceList.openId === LiveState.liveServiceId)
+    function showService(id: string) {
+        if (ServiceList.openId !== id)
+            ServiceList.openService(id)
+        if (ServiceList.openId === id)
             leftRail.showOpenService()
+    }
+
+    // The live service, in one click.
+    function showLiveService() {
+        leftRail.showService(LiveState.liveServiceId)
     }
 
     function importFromPlanningCenter() {

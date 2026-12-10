@@ -74,6 +74,19 @@ private slots:
         QCOMPARE(menu->property("serviceId").toString(), easter);
     }
 
+    // #263: back in the open service by its row, the operator finds it as they left it, as
+    // the live dot leaves it: it isn't opened again, which would drop the selection.
+    void theOpenServicesRowKeepsItsSelection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+
+        click(window, serviceRow(window, m_services->openId()));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+    }
+
     // #263: other tabs leave the Services tab as it was, so it comes back to the service.
     void theServicesTabRemembersItsService()
     {
