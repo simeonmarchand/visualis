@@ -431,6 +431,25 @@ private slots:
         QTRY_VERIFY(serviceGrid->isVisible());
     }
 
+    // #265: the live glow on a left-column tile isn't cut off by the grid's clip.
+    void aLeftColumnLiveTileKeepsItsWholeGlow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *libraryGrid = item(window, "slideGrid");
+        m_songs->select(m_songs->songs().first().toMap().value("id").toString());
+        m_services->showLibrarySong();
+        QTRY_VERIFY(libraryGrid->isVisible());
+        QTRY_VERIFY(findItem(libraryGrid, "slideTile0"));
+        click(window, findItem(libraryGrid, "slideTile0"));
+        QCOMPARE(m_live->slideIndex(), 0);
+
+        QQuickItem *glow = findItem(findItem(libraryGrid, "slideTile0"), "liveGlow");
+        QTRY_VERIFY(glow && glow->isVisible());
+        const QRectF inGrid = glow->mapRectToItem(libraryGrid, QRectF(0, 0, glow->width(), glow->height()));
+        QVERIFY2(QRectF(0, 0, libraryGrid->width(), libraryGrid->height()).contains(inGrid),
+                 qPrintable(QStringLiteral("glow at %1,%2").arg(inGrid.x()).arg(inGrid.y())));
+    }
+
     // Opening the live service again comes back to its live slide, not the top, so a click
     // there doesn't take another song live.
     void reopeningTheLiveServiceShowsItsLiveSlide()
