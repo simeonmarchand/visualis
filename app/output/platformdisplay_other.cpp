@@ -2,7 +2,7 @@
 
 #include <QScreen>
 
-QString displayKey(const QScreen *screen)
+std::optional<QString> displayKey(const QScreen *screen)
 {
     return screen->name();
 }

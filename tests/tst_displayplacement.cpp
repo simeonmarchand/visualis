@@ -1,3 +1,4 @@
+#include "output/displaykeys.h"
 #include "output/displayplacement.h"
 #include "output/displaysettle.h"
 
@@ -197,6 +198,70 @@ private slots:
         QCOMPARE(settling.count(), 2);
         QCOMPARE(settling.at(0).at(0).toBool(), true);
         QCOMPARE(settling.at(1).at(0).toBool(), false);
+    }
+
+    // The display has left the system's list, but Qt still has its screen (#276).
+    void aDisplayKeepsItsIdentityWhenItCanNoLongerBeRead()
+    {
+        QObject stage;
+        DisplayKeys keys;
+        keys.update(&stage, "30313:20529:2");
+        keys.update(&stage, std::nullopt);
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+    }
+
+    // A just-added display's geometry isn't final yet (P1 virtual-displays finding 6). An early
+    // read may be wrong, and a later read replaces it.
+    void aNewReadReplacesTheIdentity()
+    {
+        QObject stage;
+        DisplayKeys keys;
+        keys.update(&stage, "30313:20529:1");
+        keys.update(&stage, "30313:20529:2");
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+    }
+
+    void aRemovedDisplayGivesItsIdentityAndIsForgotten()
+    {
+        QObject audience;
+        DisplayKeys keys;
+        keys.update(&audience, "30313:20529:1");
+        QCOMPARE(keys.take(&audience, "Fake Audience"), "30313:20529:1");
+        // Qt can reuse a removed screen's address for the next screen.
+        QCOMPARE(keys.key(&audience, "Other Monitor"), "Other Monitor");
+    }
+
+    // A display asleep when it was first seen is read again once it can be (#296 review).
+    void aDisplayNeverReadIsFilledButAKnownOneIsNotReplaced()
+    {
+        QObject stage, audience;
+        DisplayKeys keys;
+        keys.update(&stage, std::nullopt);
+        QVERIFY(!keys.has(&stage));
+        keys.fill(&stage, "30313:20529:2");
+        QVERIFY(keys.has(&stage));
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:2");
+
+        keys.update(&audience, "30313:20529:1");
+        keys.fill(&audience, "30313:20529:2");
+        QCOMPARE(keys.key(&audience, "Fake Audience"), "30313:20529:1");
+    }
+
+    // Unplugging audience: macOS has moved stage into audience's place, and the stage screen
+    // isn't found where Qt still has it.
+    void aReadOfAllDisplaysIsKeptOnlyIfEveryOneWasFound()
+    {
+        QObject audience, stage;
+        DisplayKeys keys;
+        keys.update(&audience, "30313:20529:1");
+        keys.update(&stage, "30313:20529:2");
+
+        keys.updateAll({{&audience, "30313:20529:2"}, {&stage, std::nullopt}});
+        QCOMPARE(keys.key(&audience, "Fake Audience"), "30313:20529:1");
+
+        keys.updateAll({{&audience, "30313:20529:3"}, {&stage, "30313:20529:4"}});
+        QCOMPARE(keys.key(&audience, "Fake Audience"), "30313:20529:3");
+        QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:4");
     }
 };
 

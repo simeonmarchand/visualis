@@ -70,6 +70,7 @@ OutputController::OutputController(QObject *parent)
         emit settlingChanged();
     });
     connect(&m_settle, &DisplaySettle::settled, this, [this] {
+        rereadKeys();
         placeAll();
         emit displaysChanged();
     });
@@ -77,20 +78,21 @@ OutputController::OutputController(QObject *parent)
     connect(qGuiApp, &QGuiApplication::screenAdded, this, [this](QScreen *s) {
         watchScreen(s);
         // The name arrives a moment later with a geometry change, so this isn't final.
-        onDisplaysChanged("added", s);
+        onDisplaysChanged("added", s, readKey(s));
     });
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &OutputController::onScreenRemoved);
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this,
-            [this](QScreen *s) { onDisplaysChanged("primary changed", s); });
+            [this](QScreen *s) { onDisplaysChanged("primary changed", s, readKey(s)); });
     for (QScreen *s : QGuiApplication::screens()) {
         watchScreen(s);
-        qCInfo(lcOutput).noquote() << "display present:" << describe(s) << "key" << displayKey(s);
+        qCInfo(lcOutput).noquote() << "display present:" << describe(s) << "key" << readKey(s);
     }
 }
 
 void OutputController::watchScreen(QScreen *screen)
 {
-    connect(screen, &QScreen::geometryChanged, this, [this, screen] { onDisplaysChanged("changed", screen); });
+    connect(screen, &QScreen::geometryChanged, this,
+            [this, screen] { onDisplaysChanged("changed", screen, readKey(screen)); });
 }
 
 void OutputController::setOperatorWindow(QQuickWindow *window)
@@ -152,7 +154,7 @@ void OutputController::confirmIdenticalDisplays()
     emit displaysChanged();
 }
 
-QStringList OutputController::identicalDisplays() const
+QStringList OutputController::identicalDisplays()
 {
     const QList<DisplayInfo> displays = currentDisplays();
     QStringList names;
@@ -189,16 +191,49 @@ QScreen *OutputController::operatorScreen() const
     return m_operator && m_operator->screen() ? m_operator->screen() : QGuiApplication::primaryScreen();
 }
 
-QList<DisplayInfo> OutputController::currentDisplays() const
+QString OutputController::readKey(const QScreen *screen)
+{
+    m_keys.update(screen, displayKey(screen));
+    return keyOf(screen);
+}
+
+QString OutputController::keyOf(const QScreen *screen)
+{
+    if (!m_keys.has(screen)) {
+        m_keys.fill(screen, displayKey(screen));
+        if (m_keys.has(screen))
+            qCInfo(lcOutput).noquote() << "display" << describe(screen) << "key" << screen->name() << "->"
+                                       << m_keys.key(screen, screen->name());
+    }
+    return m_keys.key(screen, screen->name());
+}
+
+void OutputController::rereadKeys()
+{
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    QList<std::pair<const QObject *, std::optional<QString>>> reads;
+    QStringList before;
+    for (const QScreen *s : screens) {
+        before.append(keyOf(s));
+        reads.append({s, displayKey(s)});
+    }
+    m_keys.updateAll(reads);
+    for (qsizetype i = 0; i < screens.size(); ++i) {
+        if (const QString after = keyOf(screens[i]); after != before[i])
+            qCInfo(lcOutput).noquote() << "display" << describe(screens[i]) << "key" << before[i] << "->" << after;
+    }
+}
+
+QList<DisplayInfo> OutputController::currentDisplays()
 {
     const QScreen *op = operatorScreen();
     QList<DisplayInfo> list;
     for (QScreen *s : QGuiApplication::screens())
-        list.append(DisplayInfo{displayKey(s), s->name(), s->geometry(), s == op});
+        list.append(DisplayInfo{keyOf(s), s->name(), s->geometry(), s == op});
     return list;
 }
 
-QVariantList OutputController::displays() const
+QVariantList OutputController::displays()
 {
     const QList<DisplayInfo> all = currentDisplays();
     QVariantList list;
@@ -219,9 +254,9 @@ QVariantMap OutputController::assignments() const
     return map;
 }
 
-void OutputController::onDisplaysChanged(const char *what, QScreen *screen)
+void OutputController::onDisplaysChanged(const char *what, QScreen *screen, const QString &key)
 {
-    qCInfo(lcOutput).noquote() << "display" << what << describe(screen) << "key" << displayKey(screen);
+    qCInfo(lcOutput).noquote() << "display" << what << describe(screen) << "key" << key;
     m_settle.changed();
 }
 
@@ -238,7 +273,7 @@ void OutputController::onScreenRemoved(QScreen *screen)
     }
     updateSleepBlocker();
     emit placementChanged();
-    onDisplaysChanged("removed", screen);
+    onDisplaysChanged("removed", screen, m_keys.take(screen, screen->name()));
 }
 
 void OutputController::placeAll()
