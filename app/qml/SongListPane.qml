@@ -76,6 +76,8 @@ ColumnLayout {
                 songId: row.modelData.id
                 songTitle: row.modelData.title
                 onDraggingChanged: pane.dragging = dragging
+                // A reload mid-drag rebuilds the row, and its drag then ends without a change.
+                Component.onDestruction: if (dragging) pane.dragging = false
                 onClicked: {
                     pane.forceActiveFocus()   // out of the search field, so keys drive slides again
                     SongLibrary.select(row.modelData.id)

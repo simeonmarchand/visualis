@@ -664,6 +664,35 @@ private slots:
         QVERIFY(!shown(window, "songList"));   // the drag let go of the Songs page
     }
 
+    // #263: if the library reloads mid-drag (an import finishing, say), the dragged row is
+    // rebuilt, and its page still stops showing beneath the service once the drag is over.
+    void aDragWhoseRowIsRebuiltLetsGoOfItsPage()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        for (const auto &[tabName, rowName, page] : {std::tuple{"mediaTab", "mediaTile0", "mediaGrid"},
+                                                     std::tuple{"songsTab", "librarySong0", "songList"}}) {
+            click(window, item(window, tabName));
+            QPointer<QQuickItem> from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTRY_VERIFY(shown(window, "serviceItems"));
+            QVERIFY2(shown(window, page), page);   // beneath the service while the drag is on
+
+            if (QString(page) == "mediaGrid")
+                importImage("Sunrise");
+            else
+                makeSongs({"Song 5"});
+            QTRY_VERIFY(!from);   // the row was rebuilt
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+            QTRY_VERIFY2(!shown(window, page), page);
+        }
+    }
+
     // #263: with no service open there's no drop target, so the tab doesn't switch.
     void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
     {

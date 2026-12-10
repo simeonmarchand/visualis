@@ -155,6 +155,8 @@ ColumnLayout {
                 ghostHeight: frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
+                // A reload mid-drag rebuilds the row, and its drag then ends without a change.
+                Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {
                     if (mouse.button !== Qt.RightButton) {
