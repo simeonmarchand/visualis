@@ -182,6 +182,12 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItems"));
         QCOMPARE(m_services->selectedIndex(), 0);
 
+        // Once the live service is deleted, there's no live service to lead back to.
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        QVERIFY(m_services->removeService(easter));
+        QTRY_VERIFY(!marker->isVisible());
+
         // A library song is live, so no service is.
         m_songs->select(songs[0]);
         QVERIFY(m_songs->goLive(0));

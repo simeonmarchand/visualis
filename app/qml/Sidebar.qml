@@ -21,8 +21,10 @@ ColumnLayout {
     // What the column shows: "songs", "media", "services" for the list, or "service" for its items.
     readonly property string page: tab === "services" && drilledIn ? "service" : tab
     // A service is live but the column isn't showing its items. The Services tab indicates this.
+    // A deleted service stays LiveState's until something else goes live, so it must still exist.
     readonly property bool liveElsewhere: LiveState.liveServiceId !== ""
         && !(page === "service" && ServiceList.openId === LiveState.liveServiceId)
+        && ServiceList.services.some(s => s.id === LiveState.liveServiceId)
 
     signal songPicked()   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
