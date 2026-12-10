@@ -572,6 +572,7 @@ private slots:
         const SongStore::PaletteRemap r = store.remapOldGroupColors();
         QVERIFY2(r.result.ok, qPrintable(r.result.error));
         QCOMPARE(r.changed, 0);
+        QVERIFY(r.ran);   // a first run that changes nothing still counts as having run
         QCOMPARE(*store.load(s.id), s);
     }
 
@@ -591,6 +592,7 @@ private slots:
         const SongStore::PaletteRemap again = store.remapOldGroupColors();
         QVERIFY2(again.result.ok, qPrintable(again.result.error));
         QCOMPARE(again.changed, 0);
+        QVERIFY(!again.ran);
         QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#7500cc"));
     }
 

@@ -115,7 +115,7 @@ bool SongLibrary::openLibrary(const QString &folder)
         if (const SongStore::PaletteRemap remap = m_store->remapOldGroupColors(); !remap.result.ok)
             qCWarning(lcLibrary).noquote() << "group palette not updated, will try next launch:"
                                            << (remap.result.busy ? QStringLiteral("library busy") : remap.result.error);
-        else if (remap.changed > 0)
+        else if (remap.ran)
             qCInfo(lcLibrary) << "group palette: recolored" << remap.changed << "groups still in an old default color";
     } else {
         m_error = result.message;

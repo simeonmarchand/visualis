@@ -77,6 +77,7 @@ public:
     struct PaletteRemap {
         Result result;
         int changed = 0;   // groups recolored; 0 when it had already run
+        bool ran = false;  // this call did the remap, even if it changed nothing
     };
     // Runs once per library, for #266. For each group whose label is a known kind and whose color
     // is still that kind's pre-#266 default, it sets the color to defaultGroupColor(). Hand-picked

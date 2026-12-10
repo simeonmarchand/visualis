@@ -507,8 +507,11 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
         // Kinds with no default (Blank) are skipped: their empty color would match an empty default.
         const SectionLabel kind = parseLabel(label);
         const auto old = kind.known ? oldDefaults.constFind(kind.kind) : oldDefaults.cend();
-        if (old != oldDefaults.cend() && q.value(2).toString().compare(*old, Qt::CaseInsensitive) == 0)
-            recolor.append({q.value(0).toString(), defaultGroupColor(label)});
+        const QString next = defaultGroupColor(label);
+        // An empty color would bind as NULL and fail the NOT NULL column, rolling the whole remap back.
+        if (old != oldDefaults.cend() && !next.isEmpty()
+            && q.value(2).toString().compare(*old, Qt::CaseInsensitive) == 0)
+            recolor.append({q.value(0).toString(), next});
     }
     for (const auto &[id, color] : recolor) {
         if (QString err = run(db, "UPDATE song_group SET color = ? WHERE id = ?", {color, id}); !err.isEmpty())
@@ -519,7 +522,7 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
         return fail(err);
     if (QString err = t.commit(); !err.isEmpty())
         return fail(err);
-    return {{}, int(recolor.size())};
+    return {{}, int(recolor.size()), true};
 }
 
 } // namespace visualis
