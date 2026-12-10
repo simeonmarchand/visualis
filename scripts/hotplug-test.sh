@@ -60,11 +60,12 @@ expect_count() { # pattern count
 }
 settled() { wait_for "displays settled" 6; }
 # #26: prints yes if macOS reports that the app holds the display-sleep assertion, and no if it does not.
-# Fails when pmset fails or prints nothing (#310).
+# Fails when pmset fails or prints nothing, or when grep errors (#310).
 awake_state() {
     local out
     out=$(pmset -g assertions) && [[ -n $out ]] || return 1
-    grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting" <<< "$out" && echo yes || echo no
+    grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting" <<< "$out"
+    case $? in 0) echo yes ;; 1) echo no ;; *) return 1 ;; esac
 }
 expect_awake() { # yes|no
     local polls=20 state
