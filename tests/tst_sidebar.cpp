@@ -637,6 +637,42 @@ private slots:
         QVERIFY(!m_services->showsLibrarySong());
     }
 
+    // #263: in a library long enough to scroll, an upward drag from the top of the list still
+    // drags the song; the list doesn't take the move to scroll.
+    void aSongDragsUpOutOfAListThatCanScroll()
+    {
+        QStringList hymns;
+        for (int i = 1; i <= 100; ++i)
+            hymns << QStringLiteral("Hymn %1").arg(i, 3, 10, QLatin1Char('0'));
+        makeSongs(hymns);
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *list = item(window, "songList");
+        QVERIFY(list->property("contentHeight").toReal() > list->height());
+        list->setProperty("contentY", 0);
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+
+        // 1px steps, as a real mouse moves, so the list sees the move cross the drag threshold.
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int y = start.y() - 1; y >= over.y(); --y)
+            QTest::mouseMove(window, QPoint(start.x(), y));
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, QPoint(start.x() + (over.x() - start.x()) * step / 10, over.y()));
+        QCOMPARE(list->property("contentY").toReal(), 0.0);   // the list didn't scroll
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the tab sprang open
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(2), title);
+    }
+
     // #263: only a release drops. A drag cancelled over the service adds nothing. Here the
     // drag is cancelled by disabling its source row.
     void aCancelledSongDragAddsNothing()
