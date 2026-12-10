@@ -226,13 +226,40 @@ private slots:
         QVERIFY(p.warnings.isEmpty());
     }
 
+    // #266: the Elevated Slate spec's five group-tag colors, across every known kind.
+    void defaultColorsByKind_data()
+    {
+        QTest::addColumn<QString>("label");
+        QTest::addColumn<QString>("color");
+        const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", preChorusTag = "#27AE60",
+                      misc = "#E2A03F";
+        QTest::newRow("verse") << "Verse 3" << verse;
+        QTest::newRow("chorus") << "Chorus" << chorus;
+        QTest::newRow("postchorus") << "Post-Chorus" << chorus;
+        QTest::newRow("bridge, with a language") << "Spanish - Bridge 1" << bridge;
+        QTest::newRow("prechorus") << "Pre-Chorus" << preChorusTag;
+        QTest::newRow("refrain") << "Refrain" << preChorusTag;
+        QTest::newRow("tag") << "Tag" << preChorusTag;
+        QTest::newRow("vamp") << "Vamp" << preChorusTag;
+        QTest::newRow("intro") << "Intro" << misc;
+        QTest::newRow("outro") << "Outro" << misc;
+        QTest::newRow("ending") << "Ending" << misc;
+        QTest::newRow("interlude") << "Interlude" << misc;
+        QTest::newRow("instrumental") << "Instrumental" << misc;
+        QTest::newRow("turnaround") << "Turnaround" << misc;
+        QTest::newRow("breakdown") << "Breakdown" << misc;
+        QTest::newRow("blank has none") << "Blank" << QString();
+        QTest::newRow("unknown has none") << "Spoken Word" << QString();
+    }
     void defaultColorsByKind()
     {
-        QCOMPARE(defaultGroupColor("Verse 3"), QStringLiteral("#0078cc"));
-        QCOMPARE(defaultGroupColor("Chorus"), QStringLiteral("#cc004f"));
-        QCOMPARE(defaultGroupColor("Spanish - Bridge 1"), QStringLiteral("#7500cc"));
-        QCOMPARE(defaultGroupColor("Spoken Word"), QString());
-        QCOMPARE(parsePastedLyrics("Chorus\nLord God Almighty").groups[0].color, QStringLiteral("#cc004f"));
+        QFETCH(QString, label);
+        QFETCH(QString, color);
+        QCOMPARE(defaultGroupColor(label), color);
+    }
+    void pastedGroupsGetTheirKindsColor()
+    {
+        QCOMPARE(parsePastedLyrics("Chorus\nLord God Almighty").groups[0].color, QStringLiteral("#E05263"));
     }
 
     void arrangementOnlyWhenTheOrderNeedsOne()

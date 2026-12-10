@@ -1,5 +1,7 @@
 #include "songstore.h"
 #include "library/library.h"
+#include "labels.h"
+#include "lyricspaste.h"
 #include "songlimits.h"
 
 #include <QJsonArray>
@@ -470,6 +472,48 @@ std::optional<QList<SongText>> SongStore::texts(const QUuid &after, int limit) c
     if (q.lastError().isValid())
         return std::nullopt;
     return out;
+}
+
+SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Lock lock)
+{
+    static const QString ranKey = QStringLiteral("group_palette_remapped");
+    if (!m_library.setting(ranKey).isEmpty())
+        return {};
+    // defaultGroupColor() before #266, by label kind. Never edit: it says what "unchanged" means.
+    static const QHash<QString, QString> oldDefaults = {
+        {"verse", "#0078cc"},      {"prechorus", "#cc298c"}, {"chorus", "#cc004f"},  {"postchorus", "#cc5c29"},
+        {"bridge", "#7500cc"},     {"refrain", "#cc298c"},   {"tag", "#cc7a00"},     {"vamp", "#cc7a00"},
+        {"intro", "#b3a624"},      {"outro", "#998f1f"},     {"ending", "#998f1f"},  {"interlude", "#24b34d"},
+        {"instrumental", "#24b34d"}, {"turnaround", "#24b34d"}, {"breakdown", "#24b34d"},
+    };
+    auto fail = [](const QString &error) {
+        return PaletteRemap{{false, QStringLiteral("Group colors were left as they were: %1").arg(error)}};
+    };
+
+    Library::Transaction t(m_library, lock);
+    if (!t.ok())
+        return {{false, t.error(), t.busy()}};
+    QSqlDatabase db = m_library.database();
+    QSqlQuery q(db);
+    if (!q.exec("SELECT id, label, color FROM song_group"))
+        return fail(q.lastError().text());
+    QList<std::pair<QString, QString>> recolor;   // id, new color
+    while (q.next()) {
+        const QString label = q.value(1).toString();
+        const SectionLabel kind = parseLabel(label);
+        if (kind.known && q.value(2).toString().compare(oldDefaults.value(kind.kind), Qt::CaseInsensitive) == 0)
+            recolor.append({q.value(0).toString(), defaultGroupColor(label)});
+    }
+    for (const auto &[id, color] : recolor) {
+        if (QString err = run(db, "UPDATE song_group SET color = ? WHERE id = ?", {color, id}); !err.isEmpty())
+            return fail(err);
+    }
+    if (QString err = run(db, "INSERT INTO setting (key, value) VALUES (?, ?)", {ranKey, QStringLiteral("1")});
+        !err.isEmpty())
+        return fail(err);
+    if (QString err = t.commit(); !err.isEmpty())
+        return fail(err);
+    return {{}, int(recolor.size())};
 }
 
 } // namespace visualis

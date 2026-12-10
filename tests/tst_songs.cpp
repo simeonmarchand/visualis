@@ -504,6 +504,101 @@ private slots:
         QCOMPARE(titles, (QStringList{"Amazing Grace", "ancient words", "Build My Life", "way maker"}));
     }
 
+    // #266: a group still in its kind's pre-#266 default color moves to the new palette.
+    void remapMovesAnOldDefaultColorToTheNewOne()
+    {
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group("Verse 1", {"a"}, "#0078cc"), group("Instrumental", {""}, "#24B34D")};
+        SAVE_OK(store, s);
+
+        const SongStore::PaletteRemap r = store.remapOldGroupColors();
+        QVERIFY2(r.result.ok, qPrintable(r.result.error));
+        QCOMPARE(r.changed, 2);
+        const Song loaded = *store.load(s.id);
+        QCOMPARE(loaded.groups[0].color, QStringLiteral("#4A90E2"));
+        QCOMPARE(loaded.groups[1].color, QStringLiteral("#E2A03F"));
+    }
+
+    void remapLeavesHandPickedColorsAndUnknownLabels()
+    {
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group("Chorus", {"a"}, "#123456"),        // picked by hand
+                    group("Verse", {"b"}, "#cc004f"),         // the old chorus color, on a verse
+                    group("Spoken Word", {"c"}, "#0078cc")};  // not a known kind
+        SAVE_OK(store, s);
+
+        const SongStore::PaletteRemap r = store.remapOldGroupColors();
+        QVERIFY2(r.result.ok, qPrintable(r.result.error));
+        QCOMPARE(r.changed, 0);
+        QCOMPARE(*store.load(s.id), s);
+    }
+
+    // It runs once: a color set back to an old default afterwards was picked by hand.
+    void remapRunsOnlyOnce()
+    {
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group("Bridge", {"a"}, "#7500cc")};
+        SAVE_OK(store, s);
+        QCOMPARE(store.remapOldGroupColors().changed, 1);
+
+        s = *store.load(s.id);
+        s.groups[0].color = QStringLiteral("#7500cc");
+        SAVE_OK(store, s);
+        const SongStore::PaletteRemap again = store.remapOldGroupColors();
+        QVERIFY2(again.result.ok, qPrintable(again.result.error));
+        QCOMPARE(again.changed, 0);
+        QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#7500cc"));
+    }
+
+    void remapIsBusyAtOnceAndRunsLater()
+    {
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group("Tag", {"a"}, "#cc7a00")};
+        SAVE_OK(store, s);
+        {
+            OtherProgram other(m_lib->folder());
+            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QElapsedTimer t;
+            t.start();
+            const SongStore::PaletteRemap r = store.remapOldGroupColors();
+            QVERIFY(!r.result.ok && r.result.busy);
+            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        }
+        QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#cc7a00"));
+        QCOMPARE(store.remapOldGroupColors().changed, 1);
+        QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#27AE60"));
+    }
+
+    // A failure part way leaves every color as it was, and the next run tries again.
+    void aFailedRemapChangesNothing()
+    {
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group("Verse 1", {"a"}, "#0078cc"), group("Verse 2", {"b"}, "#0078cc")};
+        SAVE_OK(store, s);
+        QSqlQuery trigger(m_lib->database());
+        QVERIFY(trigger.exec(QStringLiteral("CREATE TEMP TRIGGER refuse BEFORE UPDATE ON song_group "
+                                            "WHEN OLD.label = 'Verse 2' BEGIN SELECT RAISE(ABORT, 'refused'); END")));
+
+        const SongStore::PaletteRemap r = store.remapOldGroupColors();
+        QVERIFY(!r.result.ok && !r.result.busy);
+        QVERIFY2(r.result.error.contains("left as they were"), qPrintable(r.result.error));
+        QCOMPARE(*store.load(s.id), s);
+
+        QVERIFY(trigger.exec("DROP TRIGGER refuse"));
+        QCOMPARE(store.remapOldGroupColors().changed, 2);
+    }
+
     void songsSurviveReopeningTheLibrary()
     {
         const QString folder = m_lib->folder();
