@@ -357,8 +357,10 @@ bool ServiceList::removeService(const QString &serviceId)
     return true;
 }
 
-bool ServiceList::addSong(const QString &songId)
+bool ServiceList::addSong(const QString &songId, int at)
 {
+    if (!m_open || at < -1 || at > m_open->items.size())
+        return false;
     const std::optional<Song> song = m_songs ? m_songs->loadSong(QUuid::fromString(songId)) : std::nullopt;
     if (!song)
         return false;
@@ -366,7 +368,7 @@ bool ServiceList::addSong(const QString &songId)
     item.kind = ServiceItem::Kind::Song;
     item.title = song->title;
     item.ref = song->id;
-    return insert(item);
+    return insert(item, at);
 }
 
 bool ServiceList::addHeader(const QString &serviceId, const QString &title)

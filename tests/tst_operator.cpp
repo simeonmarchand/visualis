@@ -726,6 +726,25 @@ private slots:
         QVERIFY(m_services->items()[0].toMap()["canHaveBackground"].toBool());
     }
 
+    // #263: a song dropped on the service goes where it's dropped, as media does.
+    void aSongIsAddedToAServiceWhereItsDropped()
+    {
+        const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit", "Way Maker"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        QVERIFY(m_services->addSong(ids[1]));
+        QVERIFY(m_services->addSong(ids[2], 1));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Way Maker", "Holy Spirit"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(m_services->addSong(ids[0], -1));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Way Maker", "Amazing Grace", "Holy Spirit"}));
+        QVERIFY(m_services->addSong(ids[1], 4));   // the end
+        QCOMPARE(titles(m_services->items()).last(), QStringLiteral("Holy Spirit"));
+        QVERIFY(!m_services->addSong(ids[0], 6));
+        QVERIFY(!m_services->addSong(ids[0], -2));
+        QCOMPARE(m_services->items().size(), 5);
+    }
+
     // #99: an item's background and the service's default are set from the service list,
     // saved with the service, and reach LiveState.
     void backgroundsAreSetFromTheServiceList()
