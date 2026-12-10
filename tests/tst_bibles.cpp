@@ -251,6 +251,9 @@ private slots:
                                         << QStringList{"8:36", "8:37?", "8:38", "8:39", "8:40", "9:1-2", "9:3", "9:4?", "9:5"};
         QTest::newRow("several ranges, in order")
             << QList{R("ACT", 9, 3, 9, 3), R("PSA", 2, 2, 2, 2)} << QStringList{"9:3", "2:2"};
+        // #307: as written, so the verses both ranges name come twice.
+        QTest::newRow("overlapping ranges, as written")
+            << QList{R("ACT", 8, 38, 8, 39), R("ACT", 8, 39, 8, 40)} << QStringList{"8:38", "8:39", "8:39", "8:40"};
     }
 
     void resolvesVerses()
