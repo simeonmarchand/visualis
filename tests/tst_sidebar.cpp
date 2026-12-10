@@ -87,6 +87,29 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
     }
 
+    // #265: a selected row in the sidebar has a 2px accent bar at its left. A live service item
+    // has its orange live bar there instead.
+    void aSelectedSidebarRowHasTheAccentBar()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QTRY_VERIFY(selectionBarShows(item(window, "serviceItem1")));
+        QVERIFY(!selectionBarShows(item(window, "serviceItem3")));
+
+        QVERIFY(m_services->goLive(1));
+        QTRY_VERIFY(!selectionBarShows(item(window, "serviceItem1")));
+
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(selectionBarShows(serviceRow(window, m_services->openId())));
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        click(window, item(window, "librarySong0"));
+        QTRY_VERIFY(selectionBarShows(item(window, "librarySong0")));
+        QVERIFY(!selectionBarShows(item(window, "librarySong1")));
+    }
+
     // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
     // the service.
     void theServicesTabRemembersItsService()
@@ -1036,6 +1059,14 @@ private:
         for (const QVariant &i : m_services->items())
             list << i.toMap()["title"].toString();
         return list;
+    }
+
+    // Whether `row` shows its selection bar: 2px wide, in the accent blue.
+    static bool selectionBarShows(QQuickItem *row)
+    {
+        QQuickItem *bar = row ? findItem(row, "selectionBar") : nullptr;
+        return bar && bar->isVisible() && bar->width() == 2
+               && bar->property("color").value<QColor>() == QColor("#4C8BF5");
     }
 
     // Drags service row `from` onto the middle of row `onto`.

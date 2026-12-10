@@ -63,6 +63,10 @@ Rectangle {
                     easing.type: Theme.easingType
                 }
             }
+
+            VSelectionBar {
+                visible: sourceRow.current
+            }
         }
 
         contentItem: RowLayout {

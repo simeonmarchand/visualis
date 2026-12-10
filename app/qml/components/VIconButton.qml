@@ -29,6 +29,8 @@ AbstractButton {
     }
 
     readonly property color iconColor: {
+        if (!control.enabled)
+            return Theme.textTertiary
         if (control.danger && (control.isActive || control.hovered))
             return Theme.danger
         if (control.isActive)
@@ -40,7 +42,7 @@ AbstractButton {
     implicitWidth: compact ? 28 : 32
     implicitHeight: compact ? 28 : 32
     padding: 0
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     contentItem: Item {
         VIcon {

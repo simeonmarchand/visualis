@@ -256,6 +256,43 @@ private slots:
         QCOMPARE(property("delete", "fillColor"), danger);
     }
 
+    // #265: a disabled control draws its text and icon in the muted text color at 0.6 opacity.
+    void disabledControlsAreMutedAt60Percent()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Item {\n"
+            "    VButton { objectName: 'button'; text: 'Save'; enabled: false }\n"
+            "    VButton { objectName: 'primary'; text: 'Import'; variant: 'primary'; enabled: false }\n"
+            "    VIconButton { objectName: 'icon'; iconName: 'plus'; enabled: false }\n"
+            "    VButton { objectName: 'enabled'; text: 'Save' }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/disabled.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *button = root->findChild<QQuickItem *>("button");
+        auto *primary = root->findChild<QQuickItem *>("primary");
+        auto *icon = root->findChild<QQuickItem *>("icon");
+        auto *enabled = root->findChild<QQuickItem *>("enabled");
+        QVERIFY(button && primary && icon && enabled);
+        const QColor muted("#6C7689");
+        QCOMPARE(button->property("foregroundColor").value<QColor>(), muted);
+        QCOMPARE(primary->property("foregroundColor").value<QColor>(), muted);
+        QCOMPARE(icon->property("iconColor").value<QColor>(), muted);
+        for (QQuickItem *control : {button, primary, icon})
+            QCOMPARE(control->opacity(), 0.6);
+        QCOMPARE(enabled->opacity(), 1.0);
+        QCOMPARE(enabled->property("foregroundColor").value<QColor>(), QColor("#ECEFF4"));
+    }
+
     // #265: the live slide has a 3px orange border and a glow, the next a 2px teal one, and
     // neither looks like the blue selection.
     void slideTilesMarkLiveNextAndSelectedApart()

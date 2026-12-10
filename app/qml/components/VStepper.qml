@@ -90,7 +90,7 @@ Rectangle {
     color: Theme.bgSurface
     border.width: valueInput.activeFocus ? 1.5 : 1
     border.color: valueInput.activeFocus ? Theme.accent : Theme.borderDefault
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     Behavior on border.color {
         ColorAnimation {

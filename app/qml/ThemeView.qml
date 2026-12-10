@@ -87,6 +87,10 @@ Item {
             color: row.selected ? Theme.accentMuted
                  : (row.down ? Theme.bgSurfacePressed
                  : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
+
+            VSelectionBar {
+                visible: row.selected
+            }
         }
     }
 

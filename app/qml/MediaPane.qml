@@ -33,12 +33,12 @@ ColumnLayout {
         topPadding: 0
         bottomPadding: 0
         font: Theme.fontBody
-        opacity: enabled ? 1.0 : 0.45
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
 
         contentItem: Text {
             text: menuItem.text
             font: menuItem.font
-            color: menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary
+            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }

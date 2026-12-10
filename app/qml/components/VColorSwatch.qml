@@ -13,7 +13,7 @@ AbstractButton {
     implicitWidth: 32
     implicitHeight: 24
     padding: 3
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     contentItem: Rectangle {
         radius: Theme.radiusSm - 2

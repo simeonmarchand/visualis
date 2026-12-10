@@ -13,7 +13,7 @@ ComboBox {
     bottomPadding: 0
     font: Theme.fontBody
     hoverEnabled: true
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     indicator: VIcon {
         x: combo.width - width - Theme.sm
