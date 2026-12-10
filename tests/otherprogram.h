@@ -34,14 +34,15 @@ private:
     QString m_name;
 };
 
-// Fails unless `ms` (an elapsed time) shows nothing waited on another program's lock: a write
-// that waited would take the whole busy timeout (#90). Reads `ms` once, so the time printed is
-// the one that failed. A macro because QVERIFY must run in the test function itself.
+// Fails unless `ms` (an elapsed time, or the longest stall) shows nothing waited on another
+// program's lock: a write that waited would take the whole busy timeout (#90). Reads `ms` once,
+// so the time printed is the one that failed. A macro because QVERIFY must run in the test
+// function itself.
 #define QVERIFY_DIDNT_WAIT_ON_LOCK(ms)                                                           \
     do {                                                                                         \
         const qint64 tookMs_ = (ms);                                                             \
         QVERIFY2(tookMs_ < visualis::Library::kBusyTimeoutMs / 2,                                \
-                 qPrintable(QStringLiteral("took %1 ms; a wait on the lock takes %2 ms")         \
+                 qPrintable(QStringLiteral("%1 ms; a wait on the lock takes %2 ms")              \
                                 .arg(tookMs_)                                                    \
                                 .arg(visualis::Library::kBusyTimeoutMs)));                       \
     } while (false)
