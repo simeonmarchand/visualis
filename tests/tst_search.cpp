@@ -555,7 +555,25 @@ private slots:
         m_search->searchNow();
         QCOMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 10);
         QCOMPARE(m_search->verses(), first);
-        QTRY_VERIFY(changed.count() > 0);
+        QCOMPARE(changed.count(), 1);   // from this search, before the rebuild runs
+    }
+
+    // While the song cache rebuilds, the library totals going alone aren't news: the run after
+    // the rebuild brings them back.
+    void libraryTotalsAloneWaitForTheRebuild()
+    {
+        m_search->setQuery(QStringLiteral("zq"));   // under three letters: no verses either
+        QTRY_VERIFY(m_search->totals().contains("songs"));   // the song cache is built
+        QCOMPARE(m_search->totals().value("songs").toInt(), 0);
+
+        addSong("Holy Forever", {{"Holy forever"}});   // the cache is out of date again
+        QSignalSpy changed(m_search, &GlobalSearch::resultsChanged);
+        m_search->setQuery(QStringLiteral("zx"));
+        m_search->searchNow();
+        QVERIFY(!m_search->totals().contains("songs"));   // another query's totals went
+        QCOMPARE(changed.count(), 0);
+        QTRY_VERIFY(m_search->totals().contains("songs"));
+        QCOMPARE(changed.count(), 1);
     }
 
     // Only the default translation is searched, and a new default is searched at once.

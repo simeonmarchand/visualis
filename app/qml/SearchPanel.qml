@@ -36,11 +36,23 @@ Popup {
     readonly property bool _songTitled: GlobalSearch.songs.length > 0
         && _plain(GlobalSearch.songs[0].title) === _plain(field.text)
     function _plain(s: string): string { return s.trim().replace(/\s+/g, " ").toLowerCase() }
+    // What doesn't change about a group: `prefix` names its rows for tests, `icon` is its rows'
+    // icon (media picks by kind) and `scripture` rows go into a service as a Scripture item.
+    // Apart from `groups`, so a lookup doesn't depend on the results.
+    readonly property var _groupInfo: ({
+        bible: { label: "Bible", prefix: "searchBible", icon: "file-text", scripture: true },
+        songs: { label: "Songs", prefix: "searchSong", icon: "music", scripture: false },
+        verses: { label: "Verses", prefix: "searchVerse", icon: "file-text", scripture: true },
+        media: { label: "Media", prefix: "searchMedia", icon: "image", scripture: false }
+    })
+    function groupOf(group: string): var {
+        return _groupInfo[group]
+    }
     readonly property var groups: {
-        const bible = { group: "bible", label: "Bible", list: GlobalSearch.bible }
-        const songs = { group: "songs", label: "Songs", list: GlobalSearch.songs }
-        const verses = { group: "verses", label: "Verses", list: GlobalSearch.verses }
-        const media = { group: "media", label: "Media", list: GlobalSearch.media }
+        const bible = { group: "bible", list: GlobalSearch.bible }
+        const songs = { group: "songs", list: GlobalSearch.songs }
+        const verses = { group: "verses", list: GlobalSearch.verses }
+        const media = { group: "media", list: GlobalSearch.media }
         return _songTitled ? [songs, bible, verses, media] : [bible, songs, verses, media]
     }
 
@@ -83,7 +95,7 @@ Popup {
 
     // A reading or a verse: added to the service as a Scripture item.
     function isScripture(row: var): bool {
-        return row.group === "bible" || row.group === "verses"
+        return groupOf(row.group).scripture
     }
 
     // Names a result within its group: a reading has no id, only its reference.
@@ -148,11 +160,7 @@ Popup {
     }
 
     function iconFor(row: var): string {
-        if (row.group === "songs")
-            return "music"
-        if (isScripture(row))
-            return "file-text"
-        return row.data.kind === "video" ? "video" : "image"
+        return row.group === "media" && row.data.kind === "video" ? "video" : groupOf(row.group).icon
     }
 
     function titleOf(row: var): string {
@@ -208,7 +216,7 @@ Popup {
             Text {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.sm
-                text: panel.groups.find(g => g.group === header.section).label
+                text: panel.groupOf(header.section).label
                 font: Theme.fontSection
                 color: Theme.textSecondary
             }
@@ -225,14 +233,13 @@ Popup {
             id: row
             required property var modelData
             required property int index
-            readonly property string objectPrefix: ({ bible: "searchBible", songs: "searchSong", verses: "searchVerse", media: "searchMedia" })[modelData.group]
 
             width: ListView.view.width
             implicitHeight: result.implicitHeight
 
             AbstractButton {
                 id: result
-                objectName: row.objectPrefix + row.modelData.index
+                objectName: panel.groupOf(row.modelData.group).prefix + row.modelData.index
                 anchors.fill: parent
                 implicitHeight: resultRow.implicitHeight + Theme.xs * 2
                 focusPolicy: Qt.NoFocus
