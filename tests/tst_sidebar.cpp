@@ -752,6 +752,7 @@ private slots:
             for (int step = 1; step <= 10; ++step)
                 QTest::mouseMove(window, start + (over - start) * step / 10);
             QTest::qWait(100);
+            QVERIFY2(item(window, page)->parentItem()->property("dragging").toBool(), page);   // the pane's
             QVERIFY2(shown(window, page), page);
             QVERIFY(!shown(window, "serviceRows"));
             QTest::mouseRelease(window, Qt::LeftButton, {}, over);
