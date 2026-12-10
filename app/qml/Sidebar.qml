@@ -37,6 +37,7 @@ ColumnLayout {
         // Handles a library item dragged over the tab (#263). Only tabs that set it get the drag.
         property bool hearsLibraryDrags: false
         signal libraryDragEntered()
+        signal libraryDropped(LibraryDrag source)
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
@@ -62,6 +63,10 @@ ColumnLayout {
                 enabled: sidebarTab.hearsLibraryDrags
                 keys: ["application/x-visualis-library-item"]   // LibraryDrag's
                 onEntered: sidebarTab.libraryDragEntered()
+                onDropped: drop => {
+                    sidebarTab.libraryDropped(drop.source as LibraryDrag)
+                    drop.accept()
+                }
             }
         }
 
@@ -120,6 +125,12 @@ ColumnLayout {
                     // The tab switches to the open service so the item can be dropped in place.
                     hearsLibraryDrags: true
                     onLibraryDragEntered: leftRail.showOpenService()
+                    // A release on the tab itself adds the item after the selection, as
+                    // "Add to service" does.
+                    onLibraryDropped: source => {
+                        if (source)
+                            source.addAt(-1)
+                    }
 
                     AbstractButton {
                         id: liveDot

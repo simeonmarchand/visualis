@@ -643,6 +643,50 @@ private slots:
         QVERIFY(!m_services->showsLibrarySong());
     }
 
+    // #263: a song or media file released on the Services tab itself goes in after the selected
+    // item, as "Add to service" puts it, or at the end when nothing is selected.
+    void aReleaseOnTheServicesTabAddsAfterTheSelection()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        auto releaseOnTab = [&](const char *tabName, const char *rowName) {
+            click(window, item(window, tabName));
+            QQuickItem *from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTRY_VERIFY(shown(window, "serviceItems"));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+        };
+        click(window, item(window, "songsTab"));
+        const QString song = item(window, "librarySong1")->property("modelData").toMap()["title"].toString();
+
+        m_services->select(0);
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(1), song);
+        QCOMPARE(m_services->selectedIndex(), 1);
+
+        m_services->select(-1);
+        releaseOnTab("mediaTab", "mediaTile0");
+        QTRY_COMPARE(m_services->items().size(), 7);
+        QCOMPARE(titles().last(), QStringLiteral("Countdown"));
+
+        m_services->select(-1);
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 8);
+        QCOMPARE(titles().last(), song);
+
+        m_services->select(3);
+        releaseOnTab("mediaTab", "mediaTile0");
+        QTRY_COMPARE(m_services->items().size(), 9);
+        QCOMPARE(titles().value(4), QStringLiteral("Countdown"));
+        QCOMPARE(m_live->backgroundId(), QString());   // a drag isn't a click: nothing went live
+    }
+
     // #263: in a library long enough to scroll, an upward drag from the top of the list still
     // drags the song; the list doesn't take the move to scroll.
     void aSongDragsUpOutOfAListThatCanScroll()
