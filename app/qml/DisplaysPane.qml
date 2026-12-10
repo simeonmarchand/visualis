@@ -28,7 +28,6 @@ ScrollView {
         // The banners' warnings again, next to the choices that fix them: Settings may cover
         // the operator window's banners.
         Rectangle {
-            objectName: "displaysPaneIdentical"
             Layout.fillWidth: true
             visible: OutputController.identicalDisplays.length > 0
             implicitHeight: identicalCol.implicitHeight + Theme.sm * 2
@@ -62,7 +61,6 @@ ScrollView {
         }
 
         Label {
-            objectName: "displaysPaneSettling"
             Layout.fillWidth: true
             visible: OutputController.settling
             text: "Displays are reconnecting…"

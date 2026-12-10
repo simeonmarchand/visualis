@@ -20,7 +20,7 @@ These are the live checks that need the church's presentation Mac, projector, st
 4. Everything on this visit uses a separate test library on the Desktop, so nothing you try lands in a library the church might use later. In Terminal, start Visualis like this, and start it the same way every time it's quit or killed below:
    `"$V" --library ~/Desktop/visualis-test &`
    Delete `~/Desktop/visualis-test` when the visit is over.
-5. In its output settings, assign the audience output to the projector and the stage output to the stage screen.
+5. In Settings → Displays (⌘,), assign the audience output to the projector and the stage output to the stage screen.
 
 ## A. Visualis on the real displays (#49, about 45 minutes)
 

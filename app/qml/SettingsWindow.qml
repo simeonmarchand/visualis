@@ -27,9 +27,15 @@ Window {
         biblesPane.shown()
     }
 
-    // Opens Settings in front at one tab, e.g. "Displays" from the identical-displays banner.
-    function showTab(name: string) {
-        tabs.currentIndex = tabs.model.indexOf(name)
+    // Brings Settings to the front: at the tab named, e.g. "Displays" from the identical-displays
+    // banner, or at the one last shown.
+    function bringToFront(tab: string) {
+        if (tab !== "") {
+            const index = tabs.model.indexOf(tab)
+            console.assert(index >= 0, "no Settings tab " + tab)
+            if (index >= 0)
+                tabs.currentIndex = index
+        }
         show()
         raise()
         requestActivate()

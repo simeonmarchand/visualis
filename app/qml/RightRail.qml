@@ -293,7 +293,6 @@ Rectangle {
 
             OutputSettings {
                 id: outputSettings
-                showInlineAlerts: false
                 x: Theme.md
                 y: Theme.md
                 width: Math.max(0, rightRailScroll.width - Theme.md * 2)

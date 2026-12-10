@@ -7,14 +7,11 @@ import Visualis.Ui
 // The live background and Templates…: what the rail keeps for use during a service. Displays,
 // the stage template and Still scaling are set up once per room, in Settings (#261), as are
 // Planning Center and Bibles (#260).
-// Designed for the right rail and standalone test instantiation (tst_outputs).
+// The background alert is in the banners above the panes, so collapsing the rail never hides it.
 ColumnLayout {
     id: settings
     spacing: Theme.md
 
-    // When hosted inside Main.qml, Main surfaces the background alert in the always-visible
-    // top safety banner strip so collapsing the right rail never hides it.
-    property bool showInlineAlerts: true
     readonly property bool dialogOpen: backgroundPicker.visible
 
     signal templatesRequested()
@@ -135,17 +132,6 @@ ColumnLayout {
                 visible: LiveState.backgroundCleared
                 onClicked: Commands.run("show_background")
             }
-        }
-
-        Label {
-            objectName: settings.showInlineAlerts ? "backgroundAlert" : ""
-            readonly property string message: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
-            Layout.fillWidth: true
-            visible: settings.showInlineAlerts && message !== ""
-            text: message
-            font: Theme.fontCaption
-            color: Theme.cued
-            wrapMode: Text.WordWrap
         }
 
         Rectangle {

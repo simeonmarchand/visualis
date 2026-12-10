@@ -320,7 +320,7 @@ ApplicationWindow {
         }
 
         Banners {
-            onDisplaySettingsRequested: settings.showTab("Displays")
+            onDisplaySettingsRequested: settings.bringToFront("Displays")
         }
 
         // 3-Pane Studio SplitView

@@ -8,7 +8,7 @@ MenuBar {
     id: bar
 
     required property Window operatorWindow
-    required property Window settingsWindow
+    required property SettingsWindow settingsWindow
 
     signal aboutRequested()
 
@@ -28,11 +28,7 @@ MenuBar {
             objectName: "settingsAction"
             text: "Settings…"
             shortcut: StandardKey.Preferences
-            onTriggered: {
-                bar.settingsWindow.show()
-                bar.settingsWindow.raise()
-                bar.settingsWindow.requestActivate()
-            }
+            onTriggered: bar.settingsWindow.bringToFront("")
         }
         // No separator here: on macOS Settings… moves to the app menu, which would leave one at the top.
         // Only Settings closes this way: closing the operator window quits the app.
