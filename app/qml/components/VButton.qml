@@ -18,7 +18,8 @@ Button {
     readonly property bool isDanger: variant === "danger"
 
     readonly property color fillColor: {
-        // Disabled, a primary or danger button is a plain control: muted text can't read on color.
+        // A disabled primary or danger button draws as a plain control, because muted text is
+        // unreadable on a colored fill.
         if (!control.enabled && (isPrimary || isDanger))
             return Theme.bgSurface
         if (isPrimary) {

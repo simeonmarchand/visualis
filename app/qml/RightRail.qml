@@ -152,7 +152,7 @@ Rectangle {
                 }
             }
 
-            // The recessed well that frames the output, darker than the panel around it.
+            // The recessed area behind the output, darker than the panel around it.
             Rectangle {
                 objectName: "outputWell"
                 Layout.fillWidth: true
@@ -190,7 +190,7 @@ Rectangle {
                             showsLive: true
                         }
 
-                        // Restrained empty state when nothing is on-air.
+                        // Empty state shown when nothing is live.
                         Item {
                             objectName: "outputClearOverlay"
                             anchors.fill: parent
@@ -224,13 +224,13 @@ Rectangle {
                         anchors.margins: 1
                         active: rightRail.visible && PreviewLayout.shownId !== "" && previewFrame.height >= 20
                         visible: PreviewLayout.shownId !== ""
-                        // The stage output's own view, with the picked template's regions.
+                        // The stage output's view, showing the regions of the chosen template.
                         sourceComponent: StageView {
                             regions: PreviewLayout.regions
                         }
                     }
 
-                    // Top-z border overlay so BackgroundView never paints over the live frame border.
+                    // Draws the live border in an overlay at the top z-order so BackgroundView never paints over it.
                     Rectangle {
                         anchors.fill: parent
                         z: 3

@@ -22,7 +22,8 @@ Item {
     signal clicked(int modifiers)
 
     readonly property color accentColor: Theme.groupFill(groupColor)
-    // Live is orange and thicker, next is teal, a selection is blue: none looks like another.
+    // The live border is orange and thicker, the next border is teal, and the selection border is
+    // blue, so no two states look alike.
     readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext) ? 2 : 1
     readonly property color borderColor: tile.isCurrent ? Theme.live
                                         : tile.isSelected ? Theme.accent
@@ -34,7 +35,7 @@ Item {
 
     height: headerHeight + preview.height
 
-    // The live slide's soft glow: two fading rings outside the border, drawn without MultiEffect.
+    // The live slide's glow is two fading rings outside the border, drawn without MultiEffect.
     Rectangle {
         objectName: "liveGlow"
         visible: tile.isCurrent

@@ -87,7 +87,7 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
     }
 
-    // #265: a selected row in the sidebar has a 2px accent bar at its left. A live service item
+    // #265: a selected row in the sidebar has a 2px accent bar at its left edge. A live service item
     // has the 3px live bar there instead, whether or not it's selected.
     void aSelectedSidebarRowHasTheAccentBar()
     {
@@ -1075,14 +1075,14 @@ private:
         return list;
     }
 
-    // The bar at the left edge of a sidebar row, if it shows one.
+    // Returns the bar at the left edge of a sidebar row, if the row shows one.
     static QQuickItem *edgeBar(QQuickItem *row)
     {
         QQuickItem *bar = row ? findItem(row, "edgeBar") : nullptr;
         return bar && bar->isVisible() ? bar : nullptr;
     }
 
-    // Whether `row` shows an edge bar `width` px wide in the Theme color `token`.
+    // Returns whether `row` shows a left-edge bar `width` px wide in the Theme color `token`.
     bool edgeBarIs(QQuickItem *row, qreal width, const char *token) const
     {
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");

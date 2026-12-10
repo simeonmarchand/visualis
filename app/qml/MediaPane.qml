@@ -7,8 +7,8 @@ import Visualis.Ui
 
 // The library's images and videos (#97): a thumbnail grid, filtered by the sidebar's
 // filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
-// Clicking a tile in Show mode puts it on the background layer (#164). The live one has an
-// orange border and the selected one a blue border.
+// Clicking a tile in Show mode puts it on the background layer (#164). The live tile has an
+// orange border and the selected tile has a blue border.
 ColumnLayout {
     id: pane
     spacing: Theme.sm

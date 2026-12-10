@@ -72,7 +72,7 @@ private slots:
         QVERIFY(theme);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
-        // Elevated Slate (#265): the spec's surfaces, text and accent.
+        // The Elevated Slate spec's surfaces, text and accent (#265).
         auto color = [&](const char *name) { return theme->property(name).value<QColor>(); };
         QCOMPARE(color("bgRecessed"), QColor("#181A1F"));
         QCOMPARE(color("bgWindow"), QColor("#20232A"));
@@ -86,7 +86,7 @@ private slots:
         QCOMPARE(color("accent"), QColor("#4C8BF5"));
         QCOMPARE(color("success"), QColor("#30D158"));
 
-        // The four state colors: on the output, next, danger and warning.
+        // The four state colors: live, next, danger and warning.
         QCOMPARE(color("live"), QColor("#FF7A2F"));
         QCOMPARE(color("liveGlow").name(), QStringLiteral("#ff7a2f"));
         QVERIFY(qAbs(color("liveGlow").alphaF() - 0.25f) < 0.01f);
@@ -95,25 +95,26 @@ private slots:
         QCOMPARE(color("next"), QColor("#2DD4BF"));
         QCOMPARE(color("danger"), QColor("#EF4444"));
         QCOMPARE(color("warning"), QColor("#FBBF24"));
-        // Blue never marks live and orange never marks a selection: all five tell apart.
+        // Blue never marks live and orange never marks a selection. The accent and the four state
+        // colors are all distinct.
         const QList<QColor> states = {color("live"), color("next"), color("danger"), color("warning"),
                                       color("accent")};
         for (qsizetype i = 0; i < states.size(); ++i)
             for (qsizetype j = i + 1; j < states.size(); ++j)
                 QVERIFY2(states[i] != states[j], qPrintable(states[i].name()));
 
-        // The selection fill is the accent at 15%; the other tints are their color at 18%.
+        // The selection fill is the accent at 15% opacity. The other tints are their color at 18% opacity.
         QVERIFY(qAbs(color("accentMuted").alphaF() - 0.15f) < 0.01f);
         for (const char *muted : {"liveMuted", "nextMuted", "dangerMuted", "warningMuted"})
             QVERIFY2(qAbs(color(muted).alphaF() - 0.18f) < 0.01f, muted);
-        // The outlines of live, danger and warning callouts are their color at 40%.
+        // The outlines of live, danger and warning callouts are their color at 40% opacity.
         for (const char *state : {"live", "danger", "warning"}) {
             const QColor border = color((QByteArray(state) + "Border").constData());
             QVERIFY2(qAbs(border.alphaF() - 0.4f) < 0.01f, state);
             QCOMPARE(border.toRgb().name(), color(state).name());
         }
 
-        // Primary and secondary text reach WCAG AA (4.5:1) on the canvas, panel and controls.
+        // Primary and secondary text reach WCAG AA contrast, 4.5:1, on window, panel and surface.
         for (const char *text : {"textPrimary", "textSecondary"})
             for (const char *surface : {"bgWindow", "bgPanel", "bgSurface"})
                 QVERIFY2(contrastRatio(color(text), color(surface)) >= 4.5,
@@ -217,7 +218,7 @@ private slots:
         QCOMPARE(root->findChild<QObject *>("badge")->property("customColor").value<QColor>(), groupNone);
     }
 
-    // #265: badges and the danger controls draw in the state color their meaning calls for.
+    // #265: badges and danger controls draw in the state color that matches their meaning.
     void badgesAndDangerControlsUseTheirStateColor()
     {
         QQmlApplicationEngine engine;
@@ -255,23 +256,24 @@ private slots:
         QCOMPARE(property("next", "foregroundColor"), next);
         QCOMPARE(property("warning", "color"), warning);
         QCOMPARE(property("danger", "color"), danger);
-        // White is under 3:1 on the bright fills, so their text is dark; danger keeps white.
+        // White is under 3:1 on the bright fills, so their text is dark. Danger text stays white.
         QCOMPARE(property("live", "foregroundColor"), darkText);
         QCOMPARE(property("nextFilled", "foregroundColor"), darkText);
         QCOMPARE(property("warning", "foregroundColor"), darkText);
         QCOMPARE(property("danger", "foregroundColor"), white);
-        // The fill decides, not a list of tones: white where it reaches 3:1, otherwise dark.
+        // The text color depends on the fill, not on a list of tones. Text is white where white
+        // reaches 3:1, otherwise dark.
         QCOMPARE(property("success", "foregroundColor"), darkText);
         QCOMPARE(property("ochre", "foregroundColor"), darkText);
         QCOMPARE(property("navy", "foregroundColor"), white);
 
-        // Clear All, armed while something is live, is danger red, not the live orange.
+        // While something is live, Clear All is armed and draws in danger red, not live orange.
         QCOMPARE(property("clearAll", "iconColor"), danger);
         QCOMPARE(property("clearAll", "fillColor").name(), danger.name());
         QCOMPARE(property("delete", "fillColor"), danger);
     }
 
-    // #265: a disabled control draws its text and icon in the muted text color at 0.6 opacity.
+    // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {
         QQmlApplicationEngine engine;
@@ -321,8 +323,8 @@ private slots:
         QCOMPARE(valueInput->property("color").value<QColor>(), muted);
     }
 
-    // #265: the live slide has a 3px orange border and a glow, the next a 2px teal one, and
-    // neither looks like the blue selection.
+    // #265: the live slide has a 3px orange border and a glow, and the next slide has a 2px teal
+    // border. Neither looks like the blue selection border.
     void slideTilesMarkLiveNextAndSelectedApart()
     {
         QQmlApplicationEngine engine;

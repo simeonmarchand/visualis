@@ -1,8 +1,8 @@
 import QtQuick
 
-// The background of a row in a sidebar list (#265): the selected, pressed, hovered or resting
-// fill, and one bar at the left edge, 3px live orange while the row is live, otherwise 2px
-// accent blue while it's selected. Place and size it like any background; the bar follows it.
+// The background of a row in a sidebar list (#265). It draws the selected, pressed, hovered or resting
+// fill and one bar at the left edge. The bar is 3px live orange while the row is live, otherwise 2px
+// accent blue while the row is selected. Place and size it like any background, and the bar moves with it.
 Rectangle {
     id: root
 
