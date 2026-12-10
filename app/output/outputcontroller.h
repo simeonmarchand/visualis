@@ -62,12 +62,12 @@ public:
     // The operator checked that identical displays carry the right outputs; don't ask again.
     Q_INVOKABLE void confirmIdenticalDisplays();
 
-    QVariantList displays() const;
+    QVariantList displays();
     QVariantMap assignments() const;
     QVariantMap status() const { return m_status; }
     bool settling() const { return m_settle.isSettling(); }
     bool keepingDisplaysAwake() const { return m_sleepBlocker.isActive(); }
-    QStringList identicalDisplays() const;
+    QStringList identicalDisplays();
     QVariantList missingOutputs() const;
 
 signals:
@@ -77,11 +77,13 @@ signals:
     void latencyMeasured(const QString &role, const QString &command, double ms);
 
 private:
-    QList<visualis::DisplayInfo> currentDisplays() const;
+    QList<visualis::DisplayInfo> currentDisplays();
     QScreen *operatorScreen() const;
-    // Reads the display's identity now. keyOf returns the identity from the last read.
+    // Reads the display's identity now. keyOf returns the identity from the last read, and
+    // reads one only for a display never read successfully (asleep when first seen).
     QString readKey(const QScreen *screen);
-    QString keyOf(const QScreen *screen) const;
+    QString keyOf(const QScreen *screen);
+    void rereadKeys();
     void watchScreen(QScreen *screen);
     void onDisplaysChanged(const char *what, QScreen *screen, const QString &key);
     void onScreenRemoved(QScreen *screen);
@@ -93,9 +95,9 @@ private:
     void updateSleepBlocker();
 
     visualis::DisplaySettle m_settle;
-    // Updated on Qt's display events and once the displays settle, never in between. macOS
-    // drops an unplugged display before Qt notices. A read in that gap finds nothing, or finds
-    // another display that moved into its place.
+    // Updated on Qt's display events, and once the displays settle if every one is found.
+    // macOS drops an unplugged display before Qt notices. A read in that gap finds nothing, or
+    // finds another display that moved into its place.
     visualis::DisplayKeys m_keys;
     QPointer<QQuickWindow> m_operator;
     QMap<QString, QPointer<QQuickWindow>> m_outputs;

@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QString>
 
+#include <algorithm>
 #include <optional>
+#include <utility>
 
 namespace visualis {
 
@@ -20,6 +23,22 @@ public:
     void update(const QObject *display, const std::optional<QString> &read)
     {
         if (read)
+            m_keys.insert(display, *read);
+    }
+    // For a display never read successfully: stores `read` if it found the display. Never
+    // replaces an identity already stored.
+    void fill(const QObject *display, const std::optional<QString> &read)
+    {
+        if (read && !m_keys.contains(display))
+            m_keys.insert(display, *read);
+    }
+    // A read of every display at once. Stored only if every display was found: while one display
+    // is missing, another may have moved into its place and been read as it.
+    void updateAll(const QList<std::pair<const QObject *, std::optional<QString>>> &reads)
+    {
+        if (std::any_of(reads.cbegin(), reads.cend(), [](const auto &r) { return !r.second; }))
+            return;
+        for (const auto &[display, read] : reads)
             m_keys.insert(display, *read);
     }
     // Returns the identity from the last read, or `fallback` if there is none.

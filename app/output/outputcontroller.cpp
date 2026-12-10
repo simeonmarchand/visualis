@@ -70,8 +70,7 @@ OutputController::OutputController(QObject *parent)
         emit settlingChanged();
     });
     connect(&m_settle, &DisplaySettle::settled, this, [this] {
-        for (QScreen *s : QGuiApplication::screens())
-            readKey(s);
+        rereadKeys();
         placeAll();
         emit displaysChanged();
     });
@@ -155,7 +154,7 @@ void OutputController::confirmIdenticalDisplays()
     emit displaysChanged();
 }
 
-QStringList OutputController::identicalDisplays() const
+QStringList OutputController::identicalDisplays()
 {
     const QList<DisplayInfo> displays = currentDisplays();
     QStringList names;
@@ -198,12 +197,29 @@ QString OutputController::readKey(const QScreen *screen)
     return keyOf(screen);
 }
 
-QString OutputController::keyOf(const QScreen *screen) const
+QString OutputController::keyOf(const QScreen *screen)
 {
+    m_keys.fill(screen, displayKey(screen));
     return m_keys.key(screen, screen->name());
 }
 
-QList<DisplayInfo> OutputController::currentDisplays() const
+void OutputController::rereadKeys()
+{
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    QList<std::pair<const QObject *, std::optional<QString>>> reads;
+    QStringList before;
+    for (const QScreen *s : screens) {
+        before.append(keyOf(s));
+        reads.append({s, displayKey(s)});
+    }
+    m_keys.updateAll(reads);
+    for (qsizetype i = 0; i < screens.size(); ++i) {
+        if (const QString after = keyOf(screens[i]); after != before[i])
+            qCInfo(lcOutput).noquote() << "display" << describe(screens[i]) << "key" << before[i] << "->" << after;
+    }
+}
+
+QList<DisplayInfo> OutputController::currentDisplays()
 {
     const QScreen *op = operatorScreen();
     QList<DisplayInfo> list;
@@ -212,7 +228,7 @@ QList<DisplayInfo> OutputController::currentDisplays() const
     return list;
 }
 
-QVariantList OutputController::displays() const
+QVariantList OutputController::displays()
 {
     const QList<DisplayInfo> all = currentDisplays();
     QVariantList list;
