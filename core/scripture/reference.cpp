@@ -75,7 +75,7 @@ QString rangeText(const VerseRange &r)
 }
 
 // `r` is written after `previous` without naming its book again. A whole one-chapter book has
-// no range text, so it names its book.
+// no range text, so its text names the book.
 bool continuesBook(const VerseRange &previous, const VerseRange &r)
 {
     return previous.book == r.book && (r.startVerse || !oneChapter(r));
@@ -277,7 +277,7 @@ QString formatReference(const QList<VerseRange> &ranges)
     for (qsizetype i = 0; i < ranges.size(); ++i) {
         const VerseRange &r = ranges[i];
         QString text = rangeText(r);
-        // parseReference reads "Jude 1" as the whole book unless more verses of it follow ("Jude 1, 2").
+        // parseReference reads "Jude 1" as the whole book unless more verses of the book follow, as in "Jude 1, 2".
         const bool versesFollow = i + 1 < ranges.size() && continuesBook(r, ranges[i + 1]);
         if (oneChapter(r) && r.startVerse == 1 && r.endVerse == 1 && !versesFollow)
             text = QStringLiteral("1:1");

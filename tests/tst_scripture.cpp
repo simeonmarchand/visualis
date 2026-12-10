@@ -225,7 +225,7 @@ private slots:
         QTest::newRow("one-chapter book, name only") << "Jude" << QList{R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, comma") << "Philemon 4, 6"
                                                  << QList{R("PHM", 1, 4, 1, 4), R("PHM", 1, 6, 1, 6)};
-        // #311: with more verses after it, "1" is verse 1, not the whole book.
+        // #311: when more verses follow it, "1" is verse 1, not the whole book.
         QTest::newRow("one-chapter book, 1 and a verse") << "Jude 1, 2" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 2, 1, 2)};
         QTest::newRow("one-chapter book, 1 and verses") << "Jude 1, 3-5"
                                                         << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
@@ -875,7 +875,7 @@ private slots:
         QVERIFY(!sameVerses("Jn 3:16, 18", "John 3:16-18"));   // 17 isn't named
     }
 
-    // #311: in a one-chapter book, "1" with more verses after it is verse 1, not the whole book.
+    // #311: in a one-chapter book, a "1" followed by more verses is verse 1, not the whole book.
     void aOneChapterVerseListStartingAtOneIsNotTheWholeBook()
     {
         QVERIFY(sameVerses("Jude 1, 2", "Jude 1-2"));
@@ -938,7 +938,7 @@ private slots:
         QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved 17 For God sent not", "John 3:16-17").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3:16, 17"));
 
-        // #311: pasted for verses 1 and 2 of a one-chapter book, it doesn't fit the whole book.
+        // #311: this text is pasted for verses 1 and 2 of a one-chapter book, so it doesn't fit the whole book.
         QVERIFY(itempassage::setPastedText(p, "NLT", "1 Jude, a servant 2 Mercy", "Jude 1-2").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "Jude 1, 2"));
         QVERIFY(!itempassage::pastedFits(p, "NLT", "Jude"));
