@@ -1,7 +1,4 @@
 #include "library/medialibrary.h"
-#include "library/servicelist.h"
-#include "library/songlibrary.h"
-#include "live/livestate.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -9,15 +6,11 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QSemaphore>
-#include <QQmlApplicationEngine>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
 #include "operatorharness.h"
-#include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 

@@ -635,7 +635,7 @@ private slots:
 
         QQuickWindow *window = loadOperatorWindow();
         const auto lyricsA = [&]() -> QQuickItem * {
-            QQuickItem *preview = tile(window, 1);
+            QQuickItem *preview = findItem(window->contentItem(), "slideTile1");
             return preview ? findItem(preview, "lyricsA") : nullptr;
         };
         QQuickItem *text = nullptr;
@@ -661,7 +661,7 @@ private slots:
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         QQuickWindow *window = loadOperatorWindow();
-        QTRY_VERIFY(item(window, "itemWarning0")->isVisible());
+        QTRY_VERIFY(shown(window, "itemWarning0"));
         QVERIFY(m_services->items()[0].toMap()["warnings"].toString().contains("built-in"));
         QVERIFY(!findItem(window->contentItem(), "itemWarning1")->isVisible());
     }
