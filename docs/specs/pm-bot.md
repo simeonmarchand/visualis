@@ -51,7 +51,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
 3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
-   - **No code needed.** The PM owns an open PR and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The PR stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. Step 5 then checks the PR against section 5 again.
+   - **No code needed.** The PM owns the issue's worktree or open PR, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The PR stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. If a PR is open, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
    - **Go ahead.** The answer needs work and the issue is unblocked (step 4). The issue is ready for step 6, which gives it to a new worker with the answer in its task file.
    - **Stop.** Any other answer, such as "don't retry" or "I'll do this one", releases the issue. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. The issue stays released until Simeon asks the PM to take it; the PM then posts a new `PM: took`.
 
@@ -66,7 +66,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    Only case 1 skips the conflict check, because its branch already exists. Section 4's rules for work in progress handle its overlaps with other branches.
 7. **Notify** Simeon if a PR is ready or a decision is needed (section 7). Then schedule the next tick.
 
-**Already taken.** An issue is taken if it's in the ledger, an open PR closes it, a branch `<n>-*` or a worktree `../visualis-<n>` exists for it, or the PM's latest comment on it is `PM: released`.
+**Already taken.** An issue is taken if it's in the ledger, an open PR closes it, a branch `<n>-*` or a worktree `../visualis-<n>` exists for it, or it has a `PM: released` comment with no later `PM: took`.
 
 **The PM records ownership on GitHub.** When the PM takes an issue, it comments `PM: took #<n> on <branch>` on the issue. Work without that comment belongs to someone else, such as Simeon's own sessions or agy. The PM doesn't run gates, fix rounds or notifications for that work, but the conflict check counts it as work in progress. Simeon hands such work to the PM by asking for it. The PM then posts the same comment.
 
