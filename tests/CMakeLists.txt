@@ -2,17 +2,31 @@
 # startup function's registration is always linked in, never dropped like a static library's.
 add_library(visualis_testsettings OBJECT testsettings.cpp)
 target_link_libraries(visualis_testsettings PRIVATE Qt6::Core)
+# Keeps every test that can reach CredentialStore off the login Keychain and away from
+# Keychain dialogs (#274). Every such test links visualis_ui, or visualis_uiplugin, which links
+# it. This is an OBJECT library for the same reason as the one above.
+add_library(visualis_testkeychain OBJECT testkeychainguard.cpp)
+target_include_directories(visualis_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
+target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visualis_core)
+if(APPLE)
+    target_link_libraries(visualis_testkeychain PUBLIC "-framework Security" "-framework CoreFoundation")
+endif()
 
 # One executable per test file; each is registered with CTest.
 function(visualis_add_test name)
     qt_add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings ${ARGN})
+    if(visualis_ui IN_LIST ARGN OR visualis_uiplugin IN_LIST ARGN)
+        target_link_libraries(${name} PRIVATE visualis_testkeychain)
+    endif()
     add_test(NAME ${name} COMMAND ${name})
     # Tests never need a real display; outputs and windows render offscreen.
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
 visualis_add_test(tst_testsettings)
+visualis_add_test(tst_testkeychainguard visualis_ui visualis_core)
+target_include_directories(tst_testkeychainguard PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_outputs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

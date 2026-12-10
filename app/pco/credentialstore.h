@@ -31,6 +31,11 @@ public:
 
     static bool isSupported();
 
+    // Only tests call this (#274). It makes every store in this process keep its entries in the
+    // keychain file at `path` instead of the login Keychain, so tests never leave entries there
+    // or ask to unlock it. Call it once, before any store is used. A second call fails.
+    static bool useKeychainFile(const QString &path, QString *error = nullptr);
+
     struct Result {
         bool ok = true;
         QString error;   // for the operator

@@ -100,13 +100,10 @@ private slots:
     {
         m_service = "org.visualis.tests." + QUuid::createUuid().toString(QUuid::WithoutBraces);
 
+        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
+        // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");
-        // A CI machine may have no unlocked Keychain; say so rather than fail.
-        const CredentialStore probe(m_service);
-        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
-            QSKIP(qPrintable("Keychain not usable here: " + r.error));
-        probe.remove();
     }
 
     void cleanup()

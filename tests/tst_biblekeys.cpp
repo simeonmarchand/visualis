@@ -99,12 +99,10 @@ private slots:
     {
         m_prefix = "org.visualis.tests.bible." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".";
 
+        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
+        // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");
-        const CredentialStore probe(m_prefix + "probe", "api-key", "Visualis test");
-        if (const auto r = probe.saveSecret("probe"); !r.ok)
-            QSKIP(qPrintable("Keychain not usable here: " + r.error));
-        probe.remove();
     }
 
     void cleanup()
