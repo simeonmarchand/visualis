@@ -130,12 +130,16 @@ private slots:
         QTRY_VERIFY(field->hasActiveFocus());
         for (const QChar ch : QStringLiteral("all things work together"))
             QTest::keyClick(window, ch.toLatin1());
-        QQuickItem *row = item(window, "searchVerse0");
-        QVERIFY(row);
-        QTRY_VERIFY(findItem(row, "searchSnippet")->property("text").toString().startsWith(QStringLiteral("And we know")));
+        // The search can rebuild its rows during a wait, so each use looks up the row again.
+        const auto snippet = [&] {
+            QQuickItem *row = findItem(window->contentItem(), "searchVerse0");
+            QQuickItem *text = row ? findItem(row, "searchSnippet") : nullptr;
+            return text ? text->property("text").toString() : QString();
+        };
+        QTRY_VERIFY(snippet().startsWith(QStringLiteral("And we know")));
         QVERIFY(!findItem(window->contentItem(), "searchVerse1"));   // only KJV, the default
 
-        click(window, findItem(row, "searchAdd"));
+        click(window, findItem(item(window, "searchVerse0"), "searchAdd"));
         QTRY_COMPARE(m_services->items().size(), 1);
         const QVariantMap added = m_services->items().value(0).toMap();
         QCOMPARE(added.value("kind").toString(), QStringLiteral("scripture"));

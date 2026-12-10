@@ -675,8 +675,10 @@ private slots:
             QTest::mousePress(window, Qt::LeftButton, {}, start);
             for (int step = 1; step <= 10; ++step)
                 QTest::mouseMove(window, start + (over - start) * step / 10);
-            QTRY_VERIFY(shown(window, "serviceItems"));
+            // Checked after the release, so a failure leaves no button down.
+            const bool sprangOpen = QTest::qWaitFor([&] { return shown(window, "serviceItems"); });
             QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+            QVERIFY2(sprangOpen, "the Services tab didn't spring open");
         };
         click(window, item(window, "songsTab"));
         const QString song = item(window, "librarySong1")->property("modelData").toMap()["title"].toString();
@@ -754,7 +756,7 @@ private slots:
         QQuickItem *onto = item(window, "serviceItem1");
         const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
         click(window, item(window, "songsTab"));
-        QQuickItem *row = item(window, "librarySong1");
+        QPointer<QQuickItem> row = item(window, "librarySong1");
         QQuickItem *tab = item(window, "servicesTab");
         const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
         const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
@@ -762,11 +764,17 @@ private slots:
         QTest::mousePress(window, Qt::LeftButton, {}, start);
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, start + (over - start) * step / 10);
-        QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
+        // The drag is on once the tab springs open. Checked after the release, so a failure leaves no button down.
+        const bool sprangOpen = QTest::qWaitFor([&] { return shown(window, "serviceItems"); });
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
-        row->setEnabled(false);
+        // Uses the drag's own source row. A rebuilt row would already have ended the drag, and the next test covers that case.
+        const bool kept = row;
+        if (row)
+            row->setEnabled(false);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY2(sprangOpen, "the Services tab didn't spring open");
+        QVERIFY2(kept, "the drag's source row was rebuilt");
 
         QTest::qWait(100);
         QCOMPARE(m_services->items().size(), 5);
@@ -915,9 +923,12 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QQuickItem *filter = item(window, "songSearch");
 
-        QQuickItem *row = serviceRow(window, m_services->openId());   // before the filter has focus
+        serviceRow(window, m_services->openId());   // shows the list before the filter has focus
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
+        // Found again after the wait, without serviceRow(), which could click away from the filter.
+        QQuickItem *row = findServiceRow(window, m_services->openId());
+        QVERIFY(row && row->isVisible());
         click(window, row);
         QVERIFY(!filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_PageDown);
@@ -999,16 +1010,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
 
-        QQuickItem *tile = mediaTile(window, sunrise);
-        click(window, tile);
-        QTRY_VERIFY(tile->property("isSelected").toBool());
+        click(window, mediaTile(window, sunrise));
+        // The grid can rebuild its tiles during a wait, so each use looks up the tile again.
+        QTRY_VERIFY(findMediaTile(window, sunrise) && findMediaTile(window, sunrise)->property("isSelected").toBool());
         QCOMPARE(m_live->backgroundId(), QString());
-        QVERIFY(!tile->property("isLive").toBool());
+        QVERIFY(!findMediaTile(window, sunrise)->property("isLive").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-        click(window, tile);
+        click(window, mediaTile(window, sunrise));
         QTRY_COMPARE(m_live->backgroundId(), sunrise);
-        QTRY_VERIFY(tile->property("isLive").toBool());
+        QTRY_VERIFY(findMediaTile(window, sunrise) && findMediaTile(window, sunrise)->property("isLive").toBool());
     }
 
     // #164: a click on a file that's gone warns and keeps the background that's showing.
@@ -1092,16 +1103,21 @@ private:
     {
         click(window, item(window, "mediaTab"));
         for (int waited = 0; waited < 2000; waited += 20) {
-            for (int i = 0;; ++i) {
-                QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
-                if (!tile)
-                    break;
-                if (tile->property("modelData").toMap().value("id").toString() == id)
-                    return tile;
-            }
+            if (QQuickItem *tile = findMediaTile(window, id))
+                return tile;
             QTest::qWait(20);
         }
         qFatal("no media tile for %s", qPrintable(id));
+    }
+
+    // Returns the Media tab's tile for asset `id` without waiting, or null when there is none.
+    static QQuickItem *findMediaTile(QQuickWindow *window, const QString &id)
+    {
+        for (int i = 0;; ++i) {
+            QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
+            if (!tile || tile->property("modelData").toMap().value("id").toString() == id)
+                return tile;
+        }
     }
 
     static void rightClick(QQuickWindow *window, QQuickItem *item)

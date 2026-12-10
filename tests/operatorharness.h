@@ -135,6 +135,10 @@ protected:
         QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
     }
 
+    // Looks up the item named `name` at call time and clicks it. Any wait can rebuild a list row,
+    // so a row found before the wait may be gone (#270).
+    static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
+
     // Picks `text` in `combo` with the mouse: opens its popup and clicks the row. False if a
     // step didn't happen; the popup must close and the pick take.
     [[nodiscard]] static bool pickWithMouse(QQuickWindow *window, QQuickItem *combo, const QString &text)
@@ -201,16 +205,22 @@ protected:
     {
         showServiceList(window);
         for (int waited = 0; waited < 2000; waited += 20) {
-            for (int i = 0;; ++i) {
-                QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));
-                if (!row)
-                    break;
-                if (row->property("serviceId").toString() == id)
-                    return row;
-            }
+            if (QQuickItem *row = findServiceRow(window, id))
+                return row;
             QTest::qWait(20);
         }
         qFatal("no service row for %s", qPrintable(id));
+    }
+
+    // Returns the services list's row for service `id` without showing the list or waiting,
+    // or null when there is none.
+    static QQuickItem *findServiceRow(QQuickWindow *window, const QString &id)
+    {
+        for (int i = 0;; ++i) {
+            QQuickItem *row = findItem(window->contentItem(), QStringLiteral("serviceRow%1").arg(i));
+            if (!row || row->property("serviceId").toString() == id)
+                return row;
+        }
     }
 
     // Drags `from` over the Services tab, waits for the open service to show, and drops at
