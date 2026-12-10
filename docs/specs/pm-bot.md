@@ -50,20 +50,23 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    - comment on each issue the merge unblocks.
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
-3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. If the answer says to go ahead and the issue is unblocked (step 4), the issue is ready for step 6, which gives it to a new worker with the answer in its task file. Otherwise the PM releases the issue, for example when Simeon says not to retry or will do the issue instead. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. A released issue counts as the PM's again only if the PM later posts a new `PM: took`.
+3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
+   - **No code needed.** The PM owns an open PR and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The PR stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. Step 5 then checks the PR against section 5 again.
+   - **Go ahead.** The answer needs work and the issue is unblocked (step 4). The issue is ready for step 6, which gives it to a new worker with the answer in its task file.
+   - **Stop.** Any other answer, such as "don't retry" or "I'll do this one", releases the issue. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. The issue stays released until Simeon asks the PM to take it; the PM then posts a new `PM: took`.
 
    **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
 4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label and every issue in its "Depends on #x" line is closed.
 5. **Check the PM's own PRs** against section 5. A running worker gets its fix round by `SendMessage` right away. The PM queues a PR with no running worker for step 6.
 6. **Assign work.** While fewer than 2 workers are running, start the next piece of work, in this order:
    1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or a decision answered with a go-ahead;
-   2. an issue the PM owns that has no worktree yet and whose decision was answered with a go-ahead, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check, and skips only the architecture pass;
+   2. an issue the PM owns that has no worktree yet and whose decision was answered with a go-ahead, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check. If the question it was waiting on was the architecture pass, it skips running the pass again. It still waits on any other unanswered pass in its milestone ("Starting a worker", step 2);
    3. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
 
    Only case 1 skips the conflict check, because its branch already exists. Section 4's rules for work in progress handle its overlaps with other branches.
 7. **Notify** Simeon if a PR is ready or a decision is needed (section 7). Then schedule the next tick.
 
-**Already taken.** An issue is taken if it's in the ledger, an open PR closes it, or a branch `<n>-*` or a worktree `../visualis-<n>` exists for it.
+**Already taken.** An issue is taken if it's in the ledger, an open PR closes it, a branch `<n>-*` or a worktree `../visualis-<n>` exists for it, or the PM's latest comment on it is `PM: released`.
 
 **The PM records ownership on GitHub.** When the PM takes an issue, it comments `PM: took #<n> on <branch>` on the issue. Work without that comment belongs to someone else, such as Simeon's own sessions or agy. The PM doesn't run gates, fix rounds or notifications for that work, but the conflict check counts it as work in progress. Simeon hands such work to the PM by asking for it. The PM then posts the same comment.
 
