@@ -418,9 +418,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             r.library.reset();
-            const qint64 closing = t.elapsed();
-            // If close waited, it would block for the full busy timeout (#90).
-            QVERIFY2(closing < Library::kBusyTimeoutMs / 2, qPrintable(QStringLiteral("%1 ms").arg(closing)));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
             QVERIFY(q.exec("ROLLBACK"));
             other.close();
@@ -449,7 +447,7 @@ private slots:
             QElapsedTimer t;
             t.start();
             const Library::WriteNow w = Library::writeNow(db, q);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(w.outcome, Library::WriteNow::Outcome::Busy);
             QVERIFY(w.busy());
             QVERIFY(!w.error.isEmpty());
@@ -506,7 +504,7 @@ private slots:
             const Library::WriteNow w = r.library->setSetting("church.name", "Changed");
             QVERIFY(!w.ok());
             QVERIFY(w.busy());
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(r.library->setting("church.name"), QStringLiteral("Grace Church"));
             QVERIFY(hold.exec("ROLLBACK"));
         }

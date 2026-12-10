@@ -18,6 +18,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "otherprogram.h"
+
 #ifndef Q_OS_WIN
 #include <sys/stat.h>
 #endif
@@ -442,7 +444,7 @@ private slots:
             const MediaStore::Result removed = store.remove(kept.id);
             QVERIFY(!saved.ok && saved.busy);
             QVERIFY(!removed.ok && removed.busy);
-            QVERIFY2(t.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString::number(t.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
             QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
             other.close();

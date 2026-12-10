@@ -300,7 +300,7 @@ private slots:
         const ServiceStore::Result r = m_services->saveNewPlan(s);
         QVERIFY(!r.ok);
         QVERIFY(r.busy);
-        QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         QVERIFY(m_services->saveNewPlan(s).ok);
         // The connection's usual busy timeout is back for other saves.
@@ -322,7 +322,7 @@ private slots:
         const ServiceStore::Result r = m_services->save(s);
         QVERIFY(!r.ok);
         QVERIFY(r.busy);
-        QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
         QVERIFY(s.id.isNull());
         QVERIFY(m_services->list().isEmpty());
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
@@ -349,7 +349,7 @@ private slots:
             const ServiceStore::Result r = m_services->remove(s.id);
             QVERIFY(!r.ok);
             QVERIFY(r.busy);
-            QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
             QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         }
@@ -387,7 +387,7 @@ private slots:
             const ServiceStore::Result r = m_services->remove(s.id);
             QVERIFY(!r.ok);
             QVERIFY2(r.busy, qPrintable(r.error));
-            QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
 
             reader.finish();
@@ -496,7 +496,7 @@ private slots:
         const ServiceStore::Result busy = m_services->applyWithoutWaiting(s.id, rename);
         QVERIFY(busy.busy);
         QVERIFY(!decided);
-        QVERIFY2(took.elapsed() < Library::kBusyTimeoutMs / 2, qPrintable(QString("waited %1 ms").arg(took.elapsed())));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Sunday"));
         QVERIFY(m_services->applyWithoutWaiting(s.id, rename).ok);
