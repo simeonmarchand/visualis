@@ -165,9 +165,10 @@ Rectangle {
                 Rectangle {
                     id: previewFrame
                     objectName: "livePreviewFrame"
-                    x: Theme.sm
-                    y: Theme.sm
-                    width: Math.max(0, parent.width - Theme.sm * 2)
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Theme.sm
                     height: width > 0 ? Math.round(width * 9 / 16) : 150
                     color: Theme.canvasBlack
                     radius: Theme.radiusMd
