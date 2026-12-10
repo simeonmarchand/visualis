@@ -66,9 +66,10 @@ struct ReadReference {
 ReadReference readReference(const QString &text);
 
 // Whether two references name the same verses in the same order, however they're written
-// ("John 3:16-18", "Jn 3:16–18", "Jn 3:16, 17, 18"). One that can't be read is never the same
-// as anything. Verses that run on into the next chapter ("John 3:36; 4:1") don't count as one
-// range: where a chapter ends depends on the translation.
+// ("John 3:16-18", "Jn 3:16–18", "Jn 3:16, 17, 18"). Ranges that overlap count their shared
+// verses once ("John 3:16–18; 3:17–20" is "John 3:16–20"). One that can't be read is never the
+// same as anything. Verses that run on into the next chapter ("John 3:36; 4:1") don't count as
+// one range: where a chapter ends depends on the translation.
 bool sameVerses(const QString &a, const QString &b);
 
 // A reference for the operator to read: its display form ("Romans 8:28–39" for

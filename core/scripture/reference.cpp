@@ -74,28 +74,44 @@ QString rangeText(const VerseRange &r)
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
 }
 
-// A run of verses as (chapter, verse) bounds. A whole chapter runs from verse 0 to INT_MAX:
-// how many verses it has depends on the translation.
+// A verse's place as (chapter, verse). A whole chapter runs from verse 1 to INT_MAX: where it
+// ends depends on the translation.
+using VersePos = std::pair<int, int>;
+
+VersePos firstVerse(const VerseRange &r)
+{
+    return {r.startChapter, r.startVerse.value_or(1)};
+}
+
+VersePos lastVerse(const VerseRange &r)
+{
+    return {r.endChapter, r.endVerse.value_or(INT_MAX)};
+}
+
+// The place right after `p`: after a whole chapter comes the next chapter.
+VersePos following(VersePos p)
+{
+    return p.second == INT_MAX ? VersePos(p.first + 1, 1) : VersePos(p.first, p.second + 1);
+}
+
 struct Span {
     QString book;
-    std::pair<int, int> first;
-    std::pair<int, int> last;
+    VersePos first;
+    VersePos last;
 
     bool operator==(const Span &) const = default;
 };
 
-// The ranges with each one that overlaps or follows on from the one before it joined to it:
-// "John 3:16, 17" is "John 3:16–17". Order stays, since slides show verses in the order written.
+// Joins each range to the one before it when it overlaps or directly follows it, so
+// "John 3:16, 17" becomes "John 3:16–17". Order is kept: slides show verses in the order written.
 QList<Span> joinedSpans(const QList<VerseRange> &ranges)
 {
     QList<Span> spans;
     for (const VerseRange &r : ranges) {
-        const Span s{r.book, {r.startChapter, r.startVerse.value_or(0)}, {r.endChapter, r.endVerse.value_or(INT_MAX)}};
+        const Span s{r.book, firstVerse(r), lastVerse(r)};
         if (!spans.isEmpty()) {
             Span &previous = spans.last();
-            const auto [chapter, verse] = previous.last;
-            const std::pair<int, int> next = verse == INT_MAX ? std::pair(chapter + 1, 0) : std::pair(chapter, verse + 1);
-            if (s.book == previous.book && s.first >= previous.first && s.first <= next) {
+            if (s.book == previous.book && s.first >= previous.first && s.first <= following(previous.last)) {
                 previous.last = std::max(previous.last, s.last);
                 continue;
             }
@@ -233,7 +249,7 @@ ParsedReference parseReference(const QString &text)
         }
         if (book->chapters == 1 && (r.startChapter != 1 || r.endChapter != 1))
             return fail(QStringLiteral("%1 has one chapter").arg(QString::fromLatin1(book->name)));
-        if (std::pair(r.endChapter, r.endVerse.value_or(INT_MAX)) < std::pair(r.startChapter, r.startVerse.value_or(0)))
+        if (lastVerse(r) < firstVerse(r))
             return fail(QStringLiteral("'%1' ends before it starts").arg(part));
         ranges << r;
     }

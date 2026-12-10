@@ -864,6 +864,7 @@ private slots:
     {
         QVERIFY(sameVerses("John 3:16-4:2; 4:1-5", "John 3:16-4:5"));
         QVERIFY(sameVerses("Ps 23; 24", "Psalms 23-24"));
+        QVERIFY(sameVerses("John 3; 4:1-5", "John 3:1-4:5"));   // every chapter starts at verse 1
         QVERIFY(!sameVerses("John 3:36; 4:1", "John 3:36-4:1"));
         QVERIFY(!sameVerses("Psalm 23:1-6", "Psalm 23"));
     }
