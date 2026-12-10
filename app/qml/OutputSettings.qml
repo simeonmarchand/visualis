@@ -4,15 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Output displays, stage template, and background controls. Planning Center and Bibles are in
-// the Settings window (#260).
+// The live background and Templates…: what the rail keeps for use during a service. Displays,
+// the stage template and Still scaling are set up once per room, in Settings (#261), as are
+// Planning Center and Bibles (#260).
 // Designed for the right rail and standalone test instantiation (tst_outputs).
 ColumnLayout {
     id: settings
     spacing: Theme.md
 
-    // When hosted inside Main.qml, Main surfaces display and background alerts in the
-    // always-visible top safety banner strip so collapsing the right rail never hides them.
+    // When hosted inside Main.qml, Main surfaces the background alert in the always-visible
+    // top safety banner strip so collapsing the right rail never hides it.
     property bool showInlineAlerts: true
     readonly property bool dialogOpen: backgroundPicker.visible
 
@@ -89,172 +90,7 @@ ColumnLayout {
         }
     }
 
-    // Card 1: Displays & Stage Template
-    SettingsCard {
-        title: "Displays"
-        iconName: "monitor"
-
-        Rectangle {
-            objectName: settings.showInlineAlerts ? "identicalDisplays" : ""
-            Layout.fillWidth: true
-            visible: settings.showInlineAlerts && OutputController.identicalDisplays.length > 0
-            implicitHeight: identicalCol.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSm
-            color: Theme.cuedMuted
-            border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
-
-            ColumnLayout {
-                id: identicalCol
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.xs + 2
-
-                Label {
-                    Layout.fillWidth: true
-                    text: "Identical displays (" + OutputController.identicalDisplays.join(", ")
-                          + ") are told apart by position. Check each output is on the right one."
-                    font: Theme.fontCaption
-                    color: Theme.cued
-                    wrapMode: Text.WordWrap
-                }
-                VButton {
-                    text: "They're right"
-                    variant: "secondary"
-                    compact: true
-                    focusPolicy: Qt.NoFocus
-                    onClicked: OutputController.confirmIdenticalDisplays()
-                }
-            }
-        }
-
-        Label {
-            objectName: settings.showInlineAlerts ? "displaysSettling" : ""
-            Layout.fillWidth: true
-            visible: settings.showInlineAlerts && OutputController.settling
-            text: "Displays are reconnecting…"
-            font: Theme.fontCaption
-            color: Theme.cued
-            wrapMode: Text.WordWrap
-        }
-
-        Repeater {
-            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" }]
-
-            delegate: ColumnLayout {
-                id: roleBlock
-                required property var modelData
-                required property int index
-                readonly property bool isAssigned: (OutputController.assignments[roleBlock.modelData.role] ?? "") !== ""
-                Layout.fillWidth: true
-                spacing: Theme.xs
-
-                Rectangle {
-                    visible: roleBlock.index > 0
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.xs
-                    Layout.bottomMargin: Theme.xs
-                    Layout.preferredHeight: 1
-                    color: Theme.borderSubtle
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.xs + 2
-
-                    Rectangle {
-                        Layout.preferredWidth: 6
-                        Layout.preferredHeight: 6
-                        radius: Theme.radiusPill
-                        color: roleBlock.isAssigned ? Theme.success : Theme.textTertiary
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    Label {
-                        text: roleBlock.modelData.title
-                        font: Theme.fontBodyMedium
-                        color: Theme.textPrimary
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignRight
-                        text: OutputController.status[roleBlock.modelData.role] ?? ""
-                        font: Theme.fontCaption
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
-                    }
-                }
-
-                VComboBox {
-                    id: choice
-                    objectName: roleBlock.modelData.role + "DisplayChoice"
-                    Layout.fillWidth: true
-                    focusPolicy: Qt.NoFocus   // arrow keys belong to the slides
-                    model: OutputController.displays
-                    textRole: "label"
-                    valueRole: "ref"
-                    currentIndex: assignedIndex()
-                    displayText: currentIndex < 0 ? "Choose a display" : currentText
-                    function assignedIndex(): int {
-                        return count > 0 ? indexOfValue(OutputController.assignments[roleBlock.modelData.role] ?? "") : -1
-                    }
-                    onActivated: {
-                        OutputController.assign(roleBlock.modelData.role, currentValue)
-                        // Picking breaks the binding; restore it so the other role's picker
-                        // and replugs keep this one showing the real assignment.
-                        currentIndex = Qt.binding(choice.assignedIndex)
-                    }
-                }
-
-                // The stage's template (#140): it shows what's drawn, and why when that isn't the choice.
-                Loader {
-                    active: roleBlock.modelData.role === "stage"
-                    visible: active
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.xs
-                    sourceComponent: ColumnLayout {
-                        spacing: Theme.xs
-
-                        Label {
-                            text: "Stage template"
-                            font: Theme.fontCaption
-                            color: Theme.textSecondary
-                        }
-
-                        VComboBox {
-                            id: stageTemplate
-                            objectName: "stageTemplateChoice"
-                            Layout.fillWidth: true
-                            focusPolicy: Qt.NoFocus   // arrow keys belong to the slides
-                            model: TemplateLibrary.stageEntries
-                            textRole: "name"
-                            valueRole: "id"
-                            currentIndex: drawnIndex()
-                            // Reads count so it runs again once the model is in.
-                            function drawnIndex(): int { return count > 0 ? indexOfValue(StageLayout.drawnId) : -1 }
-                            onActivated: {
-                                StageLayout.choose(currentValue)
-                                currentIndex = Qt.binding(stageTemplate.drawnIndex)
-                            }
-                        }
-
-                        Label {
-                            objectName: "stageTemplateProblem"
-                            Layout.fillWidth: true
-                            visible: text !== ""
-                            text: StageLayout.problem
-                            color: Theme.cued
-                            font: Theme.fontCaption
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Card 2: Background & Templates
+    // Background & Templates
     SettingsCard {
         title: "Background"
         iconName: "image"
@@ -298,40 +134,6 @@ ColumnLayout {
                 focusPolicy: Qt.NoFocus
                 visible: LiveState.backgroundCleared
                 onClicked: Commands.run("show_background")
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.sm
-
-            Label {
-                text: "Still scaling"
-                font: Theme.fontCaption
-                color: Theme.textSecondary
-            }
-
-            Item { Layout.fillWidth: true }
-
-            VComboBox {
-                id: fillModeCombo
-                objectName: "backgroundFillMode"
-                Layout.preferredWidth: 100
-                focusPolicy: Qt.NoFocus   // arrow keys belong to the slides
-                model: [{ text: "Fill", value: "fill" }, { text: "Fit", value: "fit" }]
-                textRole: "text"
-                valueRole: "value"
-                function fillIndex(): int { return count > 0 ? indexOfValue(BackgroundPlayer.fillMode) : -1 }
-                currentIndex: fillIndex()
-                onActivated: {
-                    BackgroundPlayer.fillMode = currentValue
-                    currentIndex = Qt.binding(fillModeCombo.fillIndex)
-                }
-
-                VTooltip {
-                    visible: fillModeCombo.hovered
-                    text: "Stills: fill the output, cropping the edges, or fit inside it with bars"
-                }
             }
         }
 

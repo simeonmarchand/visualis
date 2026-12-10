@@ -18,6 +18,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
@@ -622,13 +623,13 @@ private slots:
         QCOMPARE(stageLayout()->name(), QStringLiteral("Default"));
     }
 
-    // The stage output's row in the output settings picks its template and says why it isn't
+    // The stage output's row in Settings → Displays picks its template and says why it isn't
     // the one showing.
-    void theStageTemplateIsPickedInTheOutputSettings()
+    void theStageTemplateIsPickedInDisplaySettings()
     {
         const Template t = saveStageTemplate();
         const QString id = t.id.toString(QUuid::WithoutBraces);
-        std::unique_ptr<QObject> settings = outputSettings();
+        std::unique_ptr<QObject> settings = create("DisplaysPane");
         QQuickItem *combo = findItem(qobject_cast<QQuickItem *>(settings.get()), QLatin1String("stageTemplateChoice"));
         QVERIFY(combo);
         QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Default"));
@@ -642,10 +643,10 @@ private slots:
         QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Band"));
     }
 
-    void aBadStageChoiceShowsWhyInTheOutputSettings()
+    void aBadStageChoiceShowsWhyInDisplaySettings()
     {
         QSettings().setValue("outputs/stage-template", QUuid::createUuid().toString(QUuid::WithoutBraces));
-        std::unique_ptr<QObject> settings = outputSettings();
+        std::unique_ptr<QObject> settings = create("DisplaysPane");
         auto *root = qobject_cast<QQuickItem *>(settings.get());
         QQuickItem *problem = findItem(root, QLatin1String("stageTemplateProblem"));
         QVERIFY(problem && problem->isVisible());
@@ -742,6 +743,30 @@ private slots:
         player()->setFillMode("fit");
         QCOMPARE(image->property("fillMode").toInt(), 1);   // Image.PreserveAspectFit
         player()->setFillMode("fill");
+    }
+
+    // #261: Still scaling is set in Settings → General, saved, and applied to the output.
+    void stillScalingIsSetInGeneralSettings()
+    {
+        QQuickWindow *w = output("audience");
+        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        auto *image = w->findChild<QQuickItem *>("backgroundStill");
+        QVERIFY(image);
+        const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
+        std::unique_ptr<QObject> pane = create("GeneralPane");
+        QQuickItem *combo = findItem(qobject_cast<QQuickItem *>(pane.get()), QLatin1String("backgroundFillMode"));
+        QVERIFY(combo);
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Fill"));
+        int fit = -1;
+        QVERIFY(QMetaObject::invokeMethod(combo, "indexOfValue", Q_RETURN_ARG(int, fit), Q_ARG(QVariant, "fit")));
+        combo->setProperty("currentIndex", fit);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, fit)));
+        QCOMPARE(player()->fillMode(), QStringLiteral("fit"));
+        QCOMPARE(QSettings().value("background/fillMode").toString(), QStringLiteral("fit"));
+        QCOMPARE(image->property("fillMode").toInt(), 1);   // Image.PreserveAspectFit
+        // Set elsewhere, the choice follows.
+        player()->setFillMode("fill");
+        QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Fill"));
     }
 
     // #24 acceptance: a command reaches the output's next frame in under 50 ms. The first
@@ -999,8 +1024,6 @@ private:
         }
         return nullptr;
     }
-
-    std::unique_ptr<QObject> outputSettings() { return create("OutputSettings"); }
 
     // A new instance of the Visualis.Ui type `type`.
     std::unique_ptr<QObject> create(const char *type)

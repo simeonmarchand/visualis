@@ -8,6 +8,7 @@ import Visualis.Ui
 // collapsed, and the strip collapses when none is showing.
 Rectangle {
     id: bannersStrip
+    signal displaySettingsRequested()   // the identical-displays banner's Displays…
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -266,6 +267,14 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     font: Theme.fontBody
                     color: Theme.textPrimary
+                }
+                VButton {
+                    objectName: "openDisplaySettings"
+                    text: "Displays…"
+                    variant: "ghost"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    onClicked: bannersStrip.displaySettingsRequested()
                 }
                 VButton {
                     text: "They're right"

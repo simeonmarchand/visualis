@@ -3256,7 +3256,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab.
+    // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab;
+    // Displays and General follow (#261).
     void settingsOpensWithPlanningCenterAndBiblesTabs()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3270,7 +3271,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3289,6 +3290,42 @@ private slots:
         QTRY_VERIFY(!settings->isVisible());
         QCOMPARE(m_live->slideIndex(), 0);
         QVERIFY(m_live->hasSlide());
+    }
+
+    // #261: what's set up once per room is in Settings; the rail keeps what's used in a service.
+    void displaysAndStillScalingAreInSettingsNotTheRail()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice", "backgroundFillMode"})
+            QVERIFY2(!findItem(window->contentItem(), name), name);
+        for (const char *name : {"chooseBackground", "templatesButton"})
+            QVERIFY2(findItem(window->contentItem(), name), name);
+
+        QQuickItem *displays = findItem(settings->contentItem(), "displaysPane");
+        QQuickItem *general = findItem(settings->contentItem(), "generalPane");
+        QVERIFY(displays && general);
+        for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice"})
+            QVERIFY2(findItem(displays, name), name);
+        QVERIFY(findItem(general, "backgroundFillMode"));
+    }
+
+    // #261: the identical-displays banner offers Settings → Displays, where they're fixed. No
+    // test can connect identical displays, so the hidden button is clicked as it is.
+    void theIdenticalDisplaysBannerOpensDisplaySettings()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(!settings->isVisible());
+        QQuickItem *button = findItem(window->contentItem(), "openDisplaySettings");
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *displays = findItem(settings->contentItem(), "displaysPane");
+        QTRY_VERIFY(displays->isVisible());
+        QVERIFY(displays->isEnabled());
+        QVERIFY(!findItem(settings->contentItem(), "planningCenterPane")->isVisible());
+        QCOMPARE(m_live->slideIndex(), 0);   // the output is left alone (plan 5.2)
     }
 
     // The service's keys don't fire from Settings either: Return takes nothing live, Alt+Down moves

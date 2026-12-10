@@ -27,6 +27,14 @@ Window {
         biblesPane.shown()
     }
 
+    // Opens Settings in front at one tab, e.g. "Displays" from the identical-displays banner.
+    function showTab(name: string) {
+        tabs.currentIndex = tabs.model.indexOf(name)
+        show()
+        raise()
+        requestActivate()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.lg
@@ -36,7 +44,7 @@ Window {
             id: tabs
             objectName: "settingsTabs"
             Layout.alignment: Qt.AlignHCenter
-            model: ["Planning Center", "Bibles"]
+            model: ["Planning Center", "Bibles", "Displays", "General"]
             segmentFocusPolicy: Qt.NoFocus
             onActivated: index => currentIndex = index
         }
@@ -54,6 +62,12 @@ Window {
             }
             BiblesPane {
                 id: biblesPane
+                enabled: StackLayout.isCurrentItem
+            }
+            DisplaysPane {
+                enabled: StackLayout.isCurrentItem
+            }
+            GeneralPane {
                 enabled: StackLayout.isCurrentItem
             }
         }

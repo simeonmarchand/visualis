@@ -319,7 +319,9 @@ ApplicationWindow {
             onShowRequested: root.setMode("show")
         }
 
-        Banners {}
+        Banners {
+            onDisplaySettingsRequested: settings.showTab("Displays")
+        }
 
         // 3-Pane Studio SplitView
         SplitView {

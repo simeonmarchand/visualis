@@ -43,6 +43,8 @@ qt_add_qml_module(visualis_ui
         qml/AboutDialog.qml
         qml/PlanningCenterPane.qml
         qml/BiblesPane.qml
+        qml/DisplaysPane.qml
+        qml/GeneralPane.qml
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml
