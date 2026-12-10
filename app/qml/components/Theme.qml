@@ -31,16 +31,20 @@ QtObject {
     readonly property color textSecondary: "#A6B0C3"
     readonly property color textTertiary: "#6C7689"
     readonly property color textOnAccent: "#FFFFFF"
-    // Text on the bright live, next and warning fills, where white text is under 3:1 contrast.
+    // Dark text for fills where it contrasts more than white, such as live, next and warning.
     readonly property color textOnBright: "#181A1F"
 
-    // Returns the text color for a solid `fill`. It's textOnAccent where white reaches 3:1, the
-    // WCAG minimum for UI, otherwise textOnBright. White's contrast is 1.05 / (L + 0.05), so white
-    // reaches 3:1 when relative luminance is at most 0.3.
+    // Returns the text color for a solid `fill`: textOnAccent or textOnBright, whichever has the
+    // higher WCAG contrast with it.
     function textOn(fill: color): color {
-        const linear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
-        const luminance = 0.2126 * linear(fill.r) + 0.7152 * linear(fill.g) + 0.0722 * linear(fill.b)
-        return luminance <= 0.3 ? textOnAccent : textOnBright
+        const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const fillLuminance = luminance(fill)
+        return contrast(luminance(textOnAccent), fillLuminance) >= contrast(luminance(textOnBright), fillLuminance)
+            ? textOnAccent : textOnBright
+    }
+    function luminance(c: color): real {
+        const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
     }
     // A disabled control draws its text and icons in textTertiary at this opacity.
     readonly property real disabledOpacity: 0.6

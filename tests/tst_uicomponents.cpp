@@ -235,6 +235,7 @@ private slots:
             "    VBadge { objectName: 'nextFilled'; text: 'NEXT'; tone: 'next'; filled: true }\n"
             "    VBadge { objectName: 'warning'; text: 'Missing'; tone: 'warning'; filled: true }\n"
             "    VBadge { objectName: 'danger'; text: 'Error'; tone: 'danger'; filled: true }\n"
+            "    VBadge { objectName: 'accent'; text: 'Styled'; tone: 'accent'; filled: true }\n"
             "    VBadge { objectName: 'success'; text: 'OK'; tone: 'success'; filled: true }\n"
             "    VBadge { objectName: 'ochre'; text: 'Misc'; tone: 'custom'; customColor: '#E0A84A'; filled: true }\n"
             "    VBadge { objectName: 'navy'; text: 'Verse'; tone: 'custom'; customColor: '#2A4A8A'; filled: true }\n"
@@ -256,13 +257,15 @@ private slots:
         QCOMPARE(property("next", "foregroundColor"), next);
         QCOMPARE(property("warning", "color"), warning);
         QCOMPARE(property("danger", "color"), danger);
-        // White is under 3:1 on the bright fills, so their text is dark. Danger text stays white.
+        // A filled badge's text is whichever of dark and white contrasts more with its fill.
         QCOMPARE(property("live", "foregroundColor"), darkText);
         QCOMPARE(property("nextFilled", "foregroundColor"), darkText);
         QCOMPARE(property("warning", "foregroundColor"), darkText);
-        QCOMPARE(property("danger", "foregroundColor"), white);
-        // The text color depends on the fill, not on a list of tones. Text is white where white
-        // reaches 3:1, otherwise dark.
+        // White reaches 3:1 on danger red (3.76) and on accent blue (3.32), but dark text reaches
+        // 4.63 and 5.24.
+        QCOMPARE(property("danger", "foregroundColor"), darkText);
+        QCOMPARE(property("accent", "foregroundColor"), darkText);
+        // The text color depends on the fill, not on a list of tones.
         QCOMPARE(property("success", "foregroundColor"), darkText);
         QCOMPARE(property("ochre", "foregroundColor"), darkText);
         QCOMPARE(property("navy", "foregroundColor"), white);
@@ -271,6 +274,19 @@ private slots:
         QCOMPARE(property("clearAll", "iconColor"), danger);
         QCOMPARE(property("clearAll", "fillColor").name(), danger.name());
         QCOMPARE(property("delete", "fillColor"), danger);
+    }
+
+    // #265: a badge with a tone it doesn't know, such as the removed "cued", warns instead of
+    // turning grey without a trace.
+    void anUnknownBadgeToneWarns()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Visualis.Ui\nVBadge { text: 'Next'; tone: 'cued' }\n",
+                          QUrl("qrc:/tst_uicomponents/unknowntone.qml"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("VBadge: unknown tone \"cued\""));
+        std::unique_ptr<QObject> badge(component.create());
+        QVERIFY2(badge, qPrintable(component.errorString()));
     }
 
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.

@@ -25,7 +25,10 @@ Rectangle {
         case "warning": return Theme.warning
         case "success": return Theme.success
         case "custom": return customColor
-        default: return Theme.textSecondary
+        default:
+            if (tone !== "neutral")
+                console.warn(`VBadge: unknown tone "${tone}"`)
+            return Theme.textSecondary
         }
     }
 
