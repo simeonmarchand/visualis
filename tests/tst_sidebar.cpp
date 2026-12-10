@@ -235,6 +235,23 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
         QTRY_VERIFY(!mediaMenu->property("visible").toBool());
 
+        // Into a folded section: it unfolds, so the new item can be seen.
+        foldAndSelectTheFirstHeader();
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addMedia, "triggered"));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+        foldAndSelectTheFirstHeader();
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong1"));
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(addSong, "triggered"));
+        QVERIFY(m_services->collapsed().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(songMenu, "close"));
+        QTRY_VERIFY(!songMenu->property("visible").toBool());
+
         QVERIFY(m_services->removeService(m_services->openId()));
         QCOMPARE(m_services->openId(), QString());
         const QString why = QStringLiteral("Add to service (open a service first)");
@@ -685,6 +702,12 @@ private slots:
         QTRY_COMPARE(m_services->items().size(), 9);
         QCOMPARE(titles().value(4), QStringLiteral("Countdown"));
         QCOMPARE(m_live->backgroundId(), QString());   // a drag isn't a click: nothing went live
+
+        // Into a folded section: it unfolds, so the new item can be seen.
+        foldAndSelectTheFirstHeader();
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_COMPARE(m_services->items().size(), 10);
+        QVERIFY(m_services->collapsed().isEmpty());
     }
 
     // #263: in a library long enough to scroll, an upward drag from the top of the list still
@@ -1030,6 +1053,21 @@ private:
 
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
     // because the media library dedups by content.
+    // Folds the open service's first header and selects it, so an item added after the
+    // selection lands inside the folded section.
+    void foldAndSelectTheFirstHeader()
+    {
+        const QVariantList items = m_services->items();
+        for (int i = 0; i < items.size(); ++i) {
+            if (items[i].toMap()["kind"].toString() == "header") {
+                m_services->setCollapsed(items[i].toMap()["id"].toString(), true);
+                m_services->select(i);
+                return;
+            }
+        }
+        qFatal("the test service has no header");
+    }
+
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");

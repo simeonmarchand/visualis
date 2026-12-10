@@ -126,10 +126,10 @@ ColumnLayout {
                     hearsLibraryDrags: true
                     onLibraryDragEntered: leftRail.showOpenService()
                     // A release on the tab itself adds the item after the selection, as
-                    // "Add to service" does.
+                    // "Add to service" does, and unfolds its section so it can be seen.
                     onLibraryDropped: source => {
-                        if (source)
-                            source.addAt(-1)
+                        if (source && source.addAt(-1))
+                            servicePane.unfoldAround(ServiceList.selectedIndex)
                     }
 
                     AbstractButton {
@@ -181,6 +181,7 @@ ColumnLayout {
                 id: songList
                 anchors.fill: parent
                 onSongPicked: leftRail.songPicked()
+                onAddedToService: servicePane.unfoldAround(ServiceList.selectedIndex)
             }
         }
 
@@ -193,6 +194,7 @@ ColumnLayout {
             MediaPane {
                 id: mediaPane
                 anchors.fill: parent
+                onAddedToService: servicePane.unfoldAround(ServiceList.selectedIndex)
             }
         }
 

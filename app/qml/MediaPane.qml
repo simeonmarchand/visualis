@@ -21,6 +21,8 @@ ColumnLayout {
     // A tile is being dragged. The sidebar then keeps this pane shown beneath the service
     // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
+    // "Add to service" added a file after the open service's selection.
+    signal addedToService()
 
     component DarkMenuItem: MenuItem {
         id: menuItem
@@ -300,7 +302,10 @@ ColumnLayout {
             objectName: "addMediaToService"
             text: tileMenu.addToServiceText
             enabled: tileMenu.serviceId !== ""
-            onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
+            onTriggered: {
+                if (ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1))
+                    pane.addedToService()
+            }
         }
         DarkMenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }
