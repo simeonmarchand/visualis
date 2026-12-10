@@ -50,13 +50,13 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    - comment on each issue the merge unblocks.
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
-3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
+3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. The PM, the workers and Simeon all post as the same GitHub user, so the PM's comments start with `PM:` and workers' with `Worker #<n>:`, and an answer is a later comment with neither prefix. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
    - **No code needed.** The PM owns the issue's worktree or open PR, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The PR stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. If a PR is open, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
    - **Go ahead.** The answer needs work and the issue is unblocked (step 4). The issue is ready for step 6, which gives it to a new worker with the answer in its task file.
    - **Stop.** Any other answer, such as "don't retry" or "I'll do this one", releases the issue. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. The issue stays released until Simeon asks the PM to take it; the PM then posts a new `PM: took`.
 
    **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
-4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label and every issue in its "Depends on #x" line is closed.
+4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label, every issue in its "Depends on #x" line is closed, and its body doesn't say the work waits for something that hasn't happened yet. When the PM can't tell whether that has happened, it asks Simeon.
 5. **Check the PM's own PRs** against section 5. A running worker gets its fix round by `SendMessage` right away. The PM queues a PR with no running worker for step 6.
 6. **Assign work.** While fewer than 2 workers are running, start the next piece of work, in this order:
    1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or a decision answered with a go-ahead;
@@ -185,7 +185,7 @@ When a PR isn't ready, the PM acts:
 
 **GitHub is authoritative:** issues, labels, PRs, checks and comments.
 
-**The PM ledger** is `~/.config/visualis/orchestrator/pm-state.json`, outside the repo. For each issue the PM owns, the ledger holds the branch, worktree, PR, herdr tab, done-file, session file, and the last gate run with its round number.
+**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, PR, herdr tab, done-file, session file, and the last gate run with its round number.
 
 **The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: ready-to-merge notified at <sha>` on the PR, or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
