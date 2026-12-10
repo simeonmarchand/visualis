@@ -1082,6 +1082,29 @@ private slots:
         QCOMPARE(saved.regions.value(0).style.color, QStringLiteral("#ffcc00"));
     }
 
+    // #265: the picked template's row has the sidebar's 2px accent bar, and a disabled row is muted.
+    void thePickedTemplateRowHasTheAccentBar()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString other = editor->create("Other");
+        const QString ours = editor->create("Ours");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+
+        QQuickItem *picked = nullptr, *rest = nullptr;
+        QTRY_VERIFY((picked = themeItem(window, "template_" + ours)) && (rest = themeItem(window, "template_" + other)));
+        QQuickItem *bar = findItem(picked, "edgeBar");
+        QTRY_VERIFY(bar && bar->isVisible());
+        QCOMPARE(bar->width(), 2.0);
+        QCOMPARE(bar->property("color").value<QColor>(), theme->property("accent").value<QColor>());
+        QVERIFY(!findItem(rest, "edgeBar")->isVisible());
+
+        rest->setEnabled(false);
+        QCOMPARE(rest->opacity(), theme->property("disabledOpacity").toReal());
+    }
+
     // Picking another template in the list saves the edit and a name still being typed first.
     void pickingAnotherTemplateSavesTheEditFirst()
     {

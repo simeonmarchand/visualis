@@ -36,6 +36,7 @@ Rectangle {
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
         implicitHeight: 28
         leftPadding: Theme.sm + Theme.xs
         rightPadding: Theme.sm + Theme.xs
@@ -70,7 +71,8 @@ Rectangle {
                 Layout.fillWidth: true
                 text: sourceRow.text
                 font: sourceRow.current ? Theme.fontBodyMedium : Theme.fontBody
-                color: sourceRow.current || sourceRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                color: !sourceRow.enabled ? Theme.textTertiary
+                     : (sourceRow.current || sourceRow.hovered ? Theme.textPrimary : Theme.textSecondary)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
             }

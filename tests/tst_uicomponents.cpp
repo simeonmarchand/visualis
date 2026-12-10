@@ -333,6 +333,9 @@ private slots:
         const QColor muted("#6C7689");
         QCOMPARE(button->property("foregroundColor").value<QColor>(), muted);
         QCOMPARE(primary->property("foregroundColor").value<QColor>(), muted);
+        // A disabled primary button looks like a disabled plain one: the same fill and outline.
+        for (const char *prop : {"fillColor", "strokeColor"})
+            QCOMPARE(primary->property(prop).value<QColor>(), button->property(prop).value<QColor>());
         QCOMPARE(icon->property("iconColor").value<QColor>(), muted);
         for (QQuickItem *control : {button, primary, icon})
             QCOMPARE(control->opacity(), 0.6);

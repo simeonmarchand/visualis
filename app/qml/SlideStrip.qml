@@ -338,7 +338,7 @@ Rectangle {
                             color: Theme.canvasBlack
                             radius: 3
                             clip: true
-                            opacity: rowItem.isDisabled ? 0.45 : 1.0
+                            opacity: rowItem.isDisabled ? Theme.disabledOpacity : 1.0
 
                             AudienceLyrics {
                                 anchors.fill: parent

@@ -46,7 +46,7 @@ Button {
         if (control.visualFocus)
             return isPrimary || isDanger ? Theme.textOnAccent : Theme.accent
         if (isPrimary || isDanger)
-            return "transparent"
+            return control.enabled ? "transparent" : Theme.borderDefault
         if (isGhost)
             return control.hovered ? Theme.borderSubtle : "transparent"
         return control.hovered ? Theme.borderStrong : Theme.borderDefault

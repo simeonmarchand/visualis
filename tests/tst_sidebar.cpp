@@ -105,6 +105,12 @@ private slots:
         click(window, item(window, "drillBack"));
         QTRY_VERIFY(shown(window, "serviceRows"));
         QVERIFY(edgeBarIs(serviceRow(window, m_services->openId()), 2, "accent"));
+        // A disabled row, as when the library can't open, is muted like a disabled control.
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *row = serviceRow(window, m_services->openId());
+        row->setEnabled(false);
+        QCOMPARE(row->opacity(), theme->property("disabledOpacity").toReal());
+        row->setEnabled(true);
 
         click(window, item(window, "songsTab"));
         QTRY_VERIFY(shown(window, "songList"));

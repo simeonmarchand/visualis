@@ -56,6 +56,7 @@ Item {
         padding: 0
         hoverEnabled: true
         highlighted: selected
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
         // Doesn't take focus, so the keys keep reaching the operator controls (#24).
         focusPolicy: Qt.NoFocus
 
