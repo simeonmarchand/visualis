@@ -58,7 +58,7 @@ QString readingReference(const ServiceItem &item);
 struct ReadReference;
 
 // Points a reading at `read`, which must be ok(): the body becomes the reference as written, a
-// title that named the old verses ("Jn 3:16" over "John 3:16") follows it, and
+// title that named the old verses, such as "Jn 3:16" on a "John 3:16" passage, changes with it, and
 // itempassage::referenceChanged updates the passage.
 void setReadingReference(ServiceItem &item, const ReadReference &read);
 
