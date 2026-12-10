@@ -757,7 +757,7 @@ Rectangle {
             anchors.centerIn: parent
             text: dragState.label
             font: Theme.fontCaption
-            color: Theme.textOnAccent
+            color: Theme.groupLabelTextOn(dragState.color)
         }
     }
 

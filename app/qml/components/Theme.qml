@@ -44,14 +44,21 @@ QtObject {
     readonly property color success: "#30D158"
     readonly property color successMuted: Qt.rgba(0.19, 0.82, 0.35, 0.18)
 
-    // Semantic song group colors (§3.2)
-    readonly property color groupVerse: "#3A82F6"
-    readonly property color groupChorus: "#EF4444"
-    readonly property color groupPreChorus: "#F59E0B"
-    readonly property color groupBridge: "#8B5CF6"
-    readonly property color groupIntroOutro: "#14B8A6"
-    readonly property color groupTag: "#EC4899"
-    readonly property color groupMisc: "#6B7280"
+    // Group-tag colors (#266), the same as defaultGroupColor() in core/song/lyricspaste.cpp.
+    // Pre-Chorus also covers Refrain, Tag and Vamp; Misc covers Intro, Outro, Ending, the
+    // instrumental kinds, and groups with no color.
+    readonly property color groupVerse: "#4A90E2"
+    readonly property color groupChorus: "#E05263"
+    readonly property color groupPreChorus: "#27AE60"
+    readonly property color groupBridge: "#9B51E0"
+    readonly property color groupMisc: "#E2A03F"
+    readonly property color groupLabelText: "#ECEFF4"
+    readonly property color groupLabelTextOnMisc: "#181A1F"
+
+    // Text for a group label drawn on a solid group color: dark on the ochre Misc, light elsewhere.
+    function groupLabelTextOn(fill: color): color {
+        return Qt.colorEqual(fill, groupMisc) ? groupLabelTextOnMisc : groupLabelText
+    }
 
     // Typography scale (§3.3)
     readonly property int fontSizeTitle: 15
