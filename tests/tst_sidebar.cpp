@@ -208,6 +208,7 @@ private slots:
         QVERIFY(action && rowEntry && menuEntry);
         QVERIFY(action->property("enabled").toBool());
         QVERIFY(rowEntry->property("enabled").toBool());
+        QVERIFY(menuEntry->property("enabled").toBool());
 
         QFile file(m_dir.filePath("not-a-folder"));
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -259,7 +260,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "edit")));
         QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QVERIFY(!item(window, "sidebar")->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));   // which, unlike triggered, needs enabled
         QTRY_VERIFY(prompt->property("visible").toBool());
         QVERIFY(window->property("dialogOpen").toBool());
         QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
