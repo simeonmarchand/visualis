@@ -736,6 +736,7 @@ private slots:
         QTest::addColumn<QString>("newTitle");
         QTest::newRow("title was the reference") << "John 3:16" << "John 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
         QTest::newRow("title was its display form") << "jn 3:16" << "John 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
+        QTest::newRow("title was a reference that can't be read") << "John 3:18-16" << "John 3:18-16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
         QTest::newRow("title names the same verses another way") << "John 3:16" << "Jn 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
         QTest::newRow("title names other verses") << "John 3:16" << "John 3:17" << "rom 8:28" << "rom 8:28" << "John 3:17";
         QTest::newRow("title can't be read") << "John 3:16" << "Jn 3:16 (NIV)" << "rom 8:28" << "rom 8:28" << "Jn 3:16 (NIV)";
