@@ -128,7 +128,7 @@ private slots:
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
         QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("1 item has missing or damaged media."));
-        // The preflight rebuilds the rows, so each use looks the badge up again.
+        // The preflight rebuilds the rows, so each use looks up the badge again.
         QTRY_VERIFY(shown(window, "itemWarning1"));
         const QString toolTip = item(window, "itemWarning1")->property("toolTipText").toString();
         QVERIFY2(toolTip.contains("Cross.png"), qPrintable(toolTip));

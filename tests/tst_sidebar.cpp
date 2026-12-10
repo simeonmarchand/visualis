@@ -765,7 +765,7 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
-        // The drag's own source row: a rebuilt row would have ended the drag already (the next test).
+        // Uses the drag's own source row. A rebuilt row would already have ended the drag, and the next test covers that case.
         QVERIFY(row);
         row->setEnabled(false);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
@@ -1002,7 +1002,7 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
 
         click(window, mediaTile(window, sunrise));
-        // The grid can rebuild its tiles during a wait, so each use looks the tile up again.
+        // The grid can rebuild its tiles during a wait, so each use looks up the tile again.
         QTRY_VERIFY(findMediaTile(window, sunrise) && findMediaTile(window, sunrise)->property("isSelected").toBool());
         QCOMPARE(m_live->backgroundId(), QString());
         QVERIFY(!findMediaTile(window, sunrise)->property("isLive").toBool());
@@ -1101,7 +1101,7 @@ private:
         qFatal("no media tile for %s", qPrintable(id));
     }
 
-    // The Media tab's tile for asset `id` now, without waiting; null when there's none.
+    // Returns the Media tab's tile for asset `id` without waiting, or null when there is none.
     static QQuickItem *findMediaTile(QQuickWindow *window, const QString &id)
     {
         for (int i = 0;; ++i) {

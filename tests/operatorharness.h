@@ -135,8 +135,8 @@ protected:
         QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
     }
 
-    // Clicks the item named `name`, looked up now. A list row can be rebuilt during any wait,
-    // so a row found before one may be gone (#270).
+    // Looks up the item named `name` at call time and clicks it. Any wait can rebuild a list row,
+    // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
     // Picks `text` in `combo` with the mouse: opens its popup and clicks the row. False if a
