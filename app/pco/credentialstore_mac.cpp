@@ -24,6 +24,14 @@ CFMutableDictionaryRef query(const QString &service, const QString &account)
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
     CFDictionarySetValue(q, kSecAttrAccount, acct);
+    if (!CredentialStore::userPromptsAllowed()) {
+        // Deprecated since macOS 11, and it doesn't stop the file-based login Keychain's unlock
+        // dialog (#274): tests turn dialogs off for the whole process too, and this is a second guard.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        CFDictionarySetValue(q, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
+#pragma clang diagnostic pop
+    }
     CFRelease(svc);
     CFRelease(acct);
     return q;
