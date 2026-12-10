@@ -60,11 +60,18 @@ expect_count() { # pattern count
 }
 settled() { wait_for "displays settled" 6; }
 # #26: whether the app holds the display-sleep assertion, as macOS reports it.
-awake_held() { grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting" <<< "$(pmset -g assertions)"; }
+# Returns 0 held, 1 not held, 2 when pmset fails or prints nothing (#310).
+awake_held() {
+    local out
+    out=$(pmset -g assertions) && [[ -n $out ]] || return 2
+    grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting" <<< "$out"
+}
 expect_awake() { # yes|no
-    local polls=20
+    local polls=20 held
     while ((polls-- > 0)); do
-        if awake_held; then [[ $1 == yes ]] && { pass "displays kept awake"; return; }
+        awake_held; held=$?
+        ((held == 2)) && { fail "couldn't read pmset assertions (expected $1)"; return; }
+        if ((held == 0)); then [[ $1 == yes ]] && { pass "displays kept awake"; return; }
         else [[ $1 == no ]] && { pass "display sleep allowed again"; return; }; fi
         sleep 0.1
     done
