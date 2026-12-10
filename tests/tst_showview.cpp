@@ -992,19 +992,6 @@ private:
         qFatal("no imported asset %s", qPrintable(title));
     }
 
-    // The sidebar's row for service `id`, with the Services list shown (#263).
-    QQuickItem *serviceRow(QQuickWindow *window, const QString &id) const
-    {
-        click(window, item(window, "servicesTab"));
-        if (QQuickItem *back = item(window, "drillBack"); back->isVisible())
-            click(window, back);
-        const QVariantList services = m_services->services();
-        for (int i = 0; i < services.size(); ++i) {
-            if (services[i].toMap().value("id").toString() == id)
-                return item(window, QStringLiteral("serviceRow%1").arg(i));
-        }
-        return nullptr;
-    }
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.
     static int tileCount(QQuickItem *grid)
