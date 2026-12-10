@@ -766,9 +766,11 @@ private slots:
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
         // Uses the drag's own source row. A rebuilt row would already have ended the drag, and the next test covers that case.
-        QVERIFY(row);
-        row->setEnabled(false);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        const bool kept = row;
+        if (row)
+            row->setEnabled(false);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);   // before any check, so no button stays down
+        QVERIFY2(kept, "the drag's source row was rebuilt");
 
         QTest::qWait(100);
         QCOMPARE(m_services->items().size(), 5);
@@ -917,9 +919,12 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QQuickItem *filter = item(window, "songSearch");
 
-        QQuickItem *row = serviceRow(window, m_services->openId());   // before the filter has focus
+        serviceRow(window, m_services->openId());   // shows the list before the filter has focus
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
+        // Found again after the wait, without serviceRow(), which could click away from the filter.
+        QQuickItem *row = findServiceRow(window, m_services->openId());
+        QVERIFY(row);
         click(window, row);
         QVERIFY(!filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_PageDown);
