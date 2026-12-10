@@ -163,7 +163,7 @@ private slots:
             QElapsedTimer switching;
             switching.start();
             QVERIFY(setMode(window, "show"));
-            // A save that waited would take the whole busy timeout (#271).
+            // A save that waited would take the whole busy timeout (#90).
             QVERIFY2(switching.elapsed() < Library::kBusyTimeoutMs / 2,
                      qPrintable(QString::number(switching.elapsed())));
             QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
