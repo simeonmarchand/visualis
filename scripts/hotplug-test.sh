@@ -59,8 +59,8 @@ expect_count() { # pattern count
     ((n == $2)) && pass "$1: $n" || fail "$1: $n times, expected $2"
 }
 settled() { wait_for "displays settled" 6; }
-# #26: prints yes or no for whether the app holds the display-sleep assertion, as macOS
-# reports it. Fails when pmset fails or prints nothing (#310).
+# #26: prints yes if macOS reports that the app holds the display-sleep assertion, and no if it does not.
+# Fails when pmset fails or prints nothing (#310).
 awake_state() {
     local out
     out=$(pmset -g assertions) && [[ -n $out ]] || return 1
