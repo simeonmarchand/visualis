@@ -479,7 +479,8 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
     static const QString ranKey = QStringLiteral("group_palette_remapped");
     if (!m_library.setting(ranKey).isEmpty())
         return {};
-    // defaultGroupColor() before #266, by label kind. Never edit: it says what "unchanged" means.
+    // defaultGroupColor() values from before #266, by label kind. Don't edit this table, because
+    // it defines what "unchanged" means.
     static const QHash<QString, QString> oldDefaults = {
         {"verse", "#0078cc"},      {"prechorus", "#cc298c"}, {"chorus", "#cc004f"},  {"postchorus", "#cc5c29"},
         {"bridge", "#7500cc"},     {"refrain", "#cc298c"},   {"tag", "#cc7a00"},     {"vamp", "#cc7a00"},
@@ -493,7 +494,7 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
     Library::Transaction t(m_library, lock);
     if (!t.ok())
         return {{false, t.error(), t.busy()}};
-    // Again under the lock: another program may have run it since the check above.
+    // Check again under the lock, because another program may have run the remap since the check above.
     if (!m_library.setting(ranKey).isEmpty())
         return {};
     QSqlDatabase db = m_library.database();

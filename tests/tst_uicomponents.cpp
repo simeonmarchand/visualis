@@ -76,14 +76,14 @@ private slots:
         const QColor liveMuted = theme->property("liveMuted").value<QColor>();
         QVERIFY(liveMuted.alphaF() > 0.15 && liveMuted.alphaF() < 0.21);
 
-        // Group-tag colors (#266): the same as defaultGroupColor() gives new groups.
-        // tst_lyricspaste pins the values; this keeps the two copies the same.
+        // Group-tag colors for #266. They match the colors defaultGroupColor() gives new groups.
+        // tst_lyricspaste checks the values. This test checks that the two copies match.
         QCOMPARE(theme->property("groupVerse").value<QColor>(), QColor(defaultGroupColor("Verse")));
         QCOMPARE(theme->property("groupChorus").value<QColor>(), QColor(defaultGroupColor("Chorus")));
         QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor(defaultGroupColor("Pre-Chorus")));
         QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
         QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
-        // Label text on a group color: light, except dark on the ochre Misc.
+        // Label text on a group color is light, except on the ochre Misc, where it is dark.
         auto labelTextOn = [&](const QColor &fill) {
             QColor out;
             QMetaObject::invokeMethod(theme, "groupLabelTextOn", Q_RETURN_ARG(QColor, out), Q_ARG(QColor, fill));

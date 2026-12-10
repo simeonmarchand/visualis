@@ -504,7 +504,7 @@ private slots:
         QCOMPARE(titles, (QStringList{"Amazing Grace", "ancient words", "Build My Life", "way maker"}));
     }
 
-    // #266: a group still in its kind's pre-#266 default color moves to the new palette.
+    // For #266, a group still in its kind's pre-#266 default color moves to the new palette.
     void remapMovesAnOldDefaultColorToTheNewOne()
     {
         SongStore store(*m_lib);
@@ -537,7 +537,7 @@ private slots:
         QCOMPARE(*store.load(s.id), s);
     }
 
-    // It runs once: a color set back to an old default afterwards was picked by hand.
+    // The remap runs once. A color set back to an old default afterwards counts as hand-picked.
     void remapRunsOnlyOnce()
     {
         SongStore store(*m_lib);
@@ -578,7 +578,7 @@ private slots:
         QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#27AE60"));
     }
 
-    // A failure part way leaves every color as it was, and the next run tries again.
+    // A failure partway through leaves every color unchanged, and the next run tries the remap again.
     void aFailedRemapChangesNothing()
     {
         SongStore store(*m_lib);

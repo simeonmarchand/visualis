@@ -78,11 +78,11 @@ public:
         Result result;
         int changed = 0;   // groups recolored; 0 when it had already run
     };
-    // Once per library (#266): moves each group whose label is a known kind and whose color is
-    // still that kind's default from before #266 to defaultGroupColor(). Hand-picked colors
-    // stay. It records that it ran in the same transaction, so a later run changes nothing, even
-    // a color someone sets back to an old default. On failure or busy nothing changes and it
-    // isn't recorded, so the next call tries again.
+    // Runs once per library, for #266. For each group whose label is a known kind and whose color
+    // is still that kind's pre-#266 default, it sets the color to defaultGroupColor(). Hand-picked
+    // colors stay. The same transaction records that the remap ran, so a later run changes
+    // nothing, even for a color someone sets back to an old default. If the database is busy or
+    // the remap fails, nothing changes and nothing is recorded, so the next call runs it again.
     PaletteRemap remapOldGroupColors(Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
 
     // Several saves in one transaction, so they cost one disk sync (imports, #77). Each

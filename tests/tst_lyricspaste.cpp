@@ -226,7 +226,7 @@ private slots:
         QVERIFY(p.warnings.isEmpty());
     }
 
-    // #266: the Elevated Slate spec's five group-tag colors, across every known kind.
+    // For #266, checks the Elevated Slate spec's five group-tag colors for every known kind.
     void defaultColorsByKind_data()
     {
         QTest::addColumn<QString>("label");

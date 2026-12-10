@@ -81,7 +81,7 @@ private slots:
         QCOMPARE(m_editor->previewSlides().size(), 5);
     }
 
-    // #266: opening a library moves groups still in an old default color to the new palette.
+    // For #266, opening a library moves groups still in an old default color to the new palette.
     void openingALibraryRemapsOldGroupColors()
     {
         const QString folder = m_dir.filePath(QStringLiteral("old-palette"));

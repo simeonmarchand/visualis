@@ -132,7 +132,7 @@ QString escapeEditorLine(const QString &line)
 
 QString defaultGroupColor(const QString &label)
 {
-    // The Elevated Slate spec's group-tag colors (#266), the same as Theme.group* in the UI.
+    // Group-tag colors from the Elevated Slate spec, for #266. They match Theme.group* in the UI.
     static const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", preChorusTag = "#27AE60",
                          misc = "#E2A03F";
     static const QHash<QString, QString> colors = {
