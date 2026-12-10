@@ -24,7 +24,8 @@ public:
     // Whole chapters are counted in `bundled`'s `countIn` translation.
     PastedSource(VerseSource &bundled, const ServiceItem &reading, QString countIn);
 
-    // A pasted translation's verses that fall in `ranges`; an error when there are none.
+    // A pasted translation's verses that fall in `ranges`, range by range; an error when there
+    // are none.
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override;
 
 private:

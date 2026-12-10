@@ -40,8 +40,9 @@ class VerseSource
 public:
     virtual ~VerseSource() = default;
 
-    // The verses of `ranges` in `translation`, in order. An error when the translation lacks a
-    // book, chapter or verse the ranges name.
+    // The verses of `ranges` in `translation`, in order, range by range as written: a verse two
+    // ranges name comes twice (#307). An error when the translation lacks a book, chapter or
+    // verse the ranges name.
     virtual PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) = 0;
 };
 

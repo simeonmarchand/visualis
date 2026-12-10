@@ -57,10 +57,18 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
     if (!parsed->ok())
         return {Passage{translation, ranges, {}}, parsed->error};
 
+    // Range by range, as the bundled Bibles give them (#307). A paste of overlapping ranges can
+    // have a verse twice; each range takes its first copy.
     PassageResult out{Passage{translation, ranges, {}}, {}};
-    for (const Verse &v : parsed->passage.verses)
-        if (std::any_of(ranges.cbegin(), ranges.cend(), [&](const VerseRange &r) { return inRange(v, r); }))
-            out.passage.verses << v;
+    for (const VerseRange &r : ranges) {
+        const qsizetype rangeStart = out.passage.verses.size();
+        for (const Verse &v : parsed->passage.verses) {
+            const bool taken = std::any_of(out.passage.verses.cbegin() + rangeStart, out.passage.verses.cend(),
+                                           [&](const Verse &w) { return w.chapter == v.chapter && w.verse == v.verse; });
+            if (inRange(v, r) && !taken)
+                out.passage.verses << v;
+        }
+    }
     if (out.passage.verses.isEmpty())
         out.error = QStringLiteral("The pasted %1 text doesn't have %2.").arg(key, formatReference(ranges));
     return out;
