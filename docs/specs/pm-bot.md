@@ -50,14 +50,17 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    - comment on each issue the merge unblocks.
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
-3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer: a comment on the issue after the PM's question, or `needs-decision` removed. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. In step 6, the PM then gives the issue to a new worker with the answer in its task file.
+3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. In step 6, the PM then gives the issue to a new worker with the answer in its task file.
+
+   **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
 4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label and every issue in its "Depends on #x" line is closed.
 5. **Check the PM's own PRs** against section 5. A running worker gets its fix round by `SendMessage` right away. The PM queues a PR with no running worker for step 6.
 6. **Assign work.** While fewer than 2 workers are running, start the next piece of work, in this order:
-   1. continuing an issue the PM owns: a queued fix round from step 5, a handoff at the context limit, an answered decision, or an answered architecture pass;
-   2. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
+   1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or an answered decision;
+   2. an answered issue the PM owns that has no worktree yet, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check, and skips only the architecture pass;
+   3. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
 
-   An issue with an answered architecture pass picks up at step 3 of "Starting a worker". Continuing an issue skips the conflict check. Section 4's rules for work in progress handle its overlaps with other branches.
+   Only case 1 skips the conflict check, because its branch already exists. Section 4's rules for work in progress handle its overlaps with other branches.
 7. **Notify** Simeon if a PR is ready or a decision is needed (section 7). Then schedule the next tick.
 
 **Already taken.** An issue is taken if it's in the ledger, an open PR closes it, or a branch `<n>-*` or a worktree `../visualis-<n>` exists for it.
@@ -73,7 +76,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 For a new issue:
 
 1. The PM runs the conflict check (section 4).
-2. If the issue's milestone has no closed issues, and none of its issues has a `PM: architecture pass for <milestone>` comment, the issue starts a new phase. The PM runs `/improve-codebase-architecture` on the code that milestone will touch, as CLAUDE.md asks, and posts that comment on the issue. Simeon decides which suggestions to take (section 7). The issue waits until Simeon answers, and holds no slot while it waits.
+2. If the issue's milestone has no closed issues, and none of its issues has a `PM: architecture pass for <milestone>` comment, the issue starts a new phase. The PM runs `/improve-codebase-architecture` on the code that milestone will touch, as CLAUDE.md asks, and posts that comment on the issue. Simeon decides which suggestions to take (section 7). The issue is then waiting on Simeon (section 2, step 3) and holds no slot. Other issues in that milestone also wait until Simeon has answered.
 3. The PM runs `git fetch origin`, then creates the worktree with `git worktree add -b <n>-<slug> ../visualis-<n> refs/remotes/origin/main`.
 4. If the issue is large or unclear, the PM gets a plan from `/improve` first, written to `plans/`, as CLAUDE.md step 2 asks.
 5. The PM writes a task file and starts the worker in a herdr tab, so Simeon can watch it:
@@ -106,16 +109,16 @@ Each task file gives the worker:
 The PM runs the gates, so each reviewer has no context from the implementation. It runs the existing scripts through `herdr-run.sh`. For each issue:
 
 1. The worker finishes the code and the local checks, writes a draft PR body to `pm/<n>/`, and writes `CODE DONE`.
-2. The PM runs `thermo.sh`. The worker applies the valid findings and says why it skipped any. If the report says `THERMO FAILED`, the PM first reads the whole report, as the paragraph after this list explains. If the failure is real, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
+2. The PM runs `thermo.sh`. The worker applies the valid findings and says why it skipped any. If the report says `THERMO FAILED`, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
 3. The PM runs `unslop.sh` on the draft PR body, on any docs the worker wrote, and on the code comments the branch adds. For the comments, it collects the added comment lines from the diff into one file in `pm/<n>/`, never a whole source file. The worker applies the result.
 4. The worker pushes, opens the PR with `Closes #<n>`, and writes `PR OPEN #<n>`.
 5. The PM runs `review.sh`. If there are findings, the worker fixes the valid ones, pushes them together, says why it skipped any, and writes `FIXES PUSHED <sha>`. The PM runs another round after any non-trivial fix.
 
-If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the PM runs the gate again next tick. After two failures in a row, it asks Simeon (section 7). `review.sh` and `thermo.sh` can also mark a real report as failed when the report's own text mentions a usage limit, so the PM reads the whole report before treating it as a failure.
+If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the PM runs the gate again next tick. After two failures in a row, it asks Simeon (section 7).
 
 ### When a worker is done
 
-A worker is done when it has no work left on its issue: the PM has sent the ready-to-merge notification for the PR, the PR is merged or closed, the worker has handed off to a new worker, or it has stopped on a decision. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never takes its context to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix round after the ready-to-merge notification, such as when CI turns red.
+A worker is done when it has no work left on its issue: the PM has sent the ready-to-merge notification for the PR, the PR is merged or closed, the worker has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix round after the ready-to-merge notification, such as when a CI job fails.
 
 ### How the PM and workers talk
 
@@ -191,7 +194,7 @@ The PM sends notifications with Claude Code's push notification tool, one per ev
 **Ready to merge: #PR (closes #n), <title>**, with a one-line summary of the change.
 
 **Decision needed: #n, <question>** when:
-- a `needs-decision` issue reaches the front of the queue, once per issue;
+- the next issue in milestone and number order has `needs-decision`, once per issue;
 - a worker writes `DECISION NEEDED`;
 - Simeon needs to pick which `/improve-codebase-architecture` suggestions to take at the start of a milestone;
 - a worker disputes a review finding, and the outcome changes behavior or architecture;
