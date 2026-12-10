@@ -8,10 +8,11 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QTemporaryDir>
 #include <QThread>
 #include <QUuid>
 #include <QtTest>
+
+#include "testsettings.h"
 
 #include <mutex>
 
@@ -89,7 +90,6 @@ class BibleKeysTest : public QObject
 {
     Q_OBJECT
 
-    QTemporaryDir m_settingsDir;
     QString m_prefix;
 
     std::unique_ptr<BibleKeys> keys() { return std::make_unique<BibleKeys>(BibleKeys::keychainStores(m_prefix)); }
@@ -97,11 +97,6 @@ class BibleKeysTest : public QObject
 private slots:
     void initTestCase()
     {
-        QVERIFY(m_settingsDir.isValid());
-        QCoreApplication::setOrganizationName("VisualisTests");
-        QCoreApplication::setApplicationName("BibleKeysTest");
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
         m_prefix = "org.visualis.tests.bible." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".";
 
         if (!CredentialStore::isSupported())
@@ -257,7 +252,7 @@ private slots:
         k->saveKey("api-bible", kKey);
         QTRY_COMPARE(done.size(), 1);
         QSettings().sync();
-        QDirIterator files(m_settingsDir.path(), QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator files(testSettingsDir(), QDir::Files, QDirIterator::Subdirectories);
         while (files.hasNext()) {
             QFile f(files.next());
             QVERIFY(f.open(QIODevice::ReadOnly));

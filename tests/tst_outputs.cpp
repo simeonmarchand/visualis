@@ -119,12 +119,6 @@ private slots:
     void initTestCase()
     {
         useTestKeychainEntry();
-        // The stage's template is an output setting: keep it out of the user's settings.
-        QVERIFY(m_settings.isValid());
-        QCoreApplication::setOrganizationName("VisualisTests");
-        QCoreApplication::setApplicationName("OutputsTest");
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
     }
 
     void init()
@@ -1093,7 +1087,6 @@ private:
     LiveState *m_live = nullptr;
     std::vector<std::unique_ptr<QObject>> m_windows;
     QTemporaryDir m_files;
-    QTemporaryDir m_settings;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
 };
 

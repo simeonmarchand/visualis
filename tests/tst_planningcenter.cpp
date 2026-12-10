@@ -6,9 +6,10 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QMutex>
-#include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+
+#include "testsettings.h"
 
 using namespace visualis;
 
@@ -97,11 +98,6 @@ class PlanningCenterTest : public QObject
 private slots:
     void initTestCase()
     {
-        QVERIFY(m_settingsDir.isValid());
-        QCoreApplication::setOrganizationName("VisualisTests");
-        QCoreApplication::setApplicationName("PlanningCenterTest");
-        QSettings::setDefaultFormat(QSettings::IniFormat);
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
         m_service = "org.visualis.tests." + QUuid::createUuid().toString(QUuid::WithoutBraces);
 
         if (!CredentialStore::isSupported())
@@ -289,7 +285,7 @@ private:
     QByteArray readSettingsFiles() const
     {
         QByteArray all;
-        QDirIterator it(m_settingsDir.path(), QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator it(testSettingsDir(), QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             QFile f(it.next());
             if (f.open(QIODevice::ReadOnly))
@@ -298,7 +294,6 @@ private:
         return all;
     }
 
-    QTemporaryDir m_settingsDir;
     QString m_service;
 };
 
