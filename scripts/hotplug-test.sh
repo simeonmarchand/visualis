@@ -36,6 +36,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The checks below pass input to grep -q through a here-string instead of a pipe.
+# With a pipe, grep -q exits at the first match, and the writer gets SIGPIPE and exits with status 141.
+# Under pipefail, the pipeline then returns 141, so the check treats a match as no match (#291).
+# expect_count can keep its pipe: grep -c reads all its input, and its status isn't tested.
+
 # Checks only log lines written since the last `mark`.
 mark() { echo "== $1"; since=$(wc -l < "$log"); }
 recent() { tail -n +$((since + 1)) "$log"; }
@@ -44,7 +49,7 @@ fail() { echo "  FAIL $1"; failed=$((failed + 1)); }
 wait_for() { # pattern seconds
     local polls=$(($2 * 10))
     while ((polls-- > 0)); do
-        recent | grep -qF -- "$1" && { pass "$1"; return 0; }
+        grep -qF -- "$1" <<< "$(recent)" && { pass "$1"; return 0; }
         sleep 0.1
     done
     fail "$1 (not within $2 s)"
@@ -55,7 +60,7 @@ expect_count() { # pattern count
 }
 settled() { wait_for "displays settled" 6; }
 # #26: whether the app holds the display-sleep assertion, as macOS reports it.
-awake_held() { pmset -g assertions | grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting"; }
+awake_held() { grep -q "($app_name).*PreventUserIdleDisplaySleep\|Visualis is presenting" <<< "$(pmset -g assertions)"; }
 expect_awake() { # yes|no
     local polls=20
     while ((polls-- > 0)); do
