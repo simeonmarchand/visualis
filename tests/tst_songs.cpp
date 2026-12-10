@@ -521,6 +521,43 @@ private slots:
         QCOMPARE(loaded.groups[1].color, QStringLiteral("#E2A03F"));
     }
 
+    // Every kind's old default, against the frozen table; the new colors are tst_lyricspaste's.
+    void remapCoversEveryKind_data()
+    {
+        QTest::addColumn<QString>("label");
+        QTest::addColumn<QString>("oldColor");
+        QTest::addColumn<QString>("newColor");
+        QTest::newRow("verse") << "Verse 2" << "#0078cc" << "#4A90E2";
+        QTest::newRow("prechorus") << "Pre-Chorus" << "#cc298c" << "#27AE60";
+        QTest::newRow("chorus") << "Chorus" << "#cc004f" << "#E05263";
+        QTest::newRow("postchorus") << "Post-Chorus" << "#cc5c29" << "#E05263";
+        QTest::newRow("bridge") << "Bridge" << "#7500cc" << "#9B51E0";
+        QTest::newRow("refrain") << "Refrain" << "#cc298c" << "#27AE60";
+        QTest::newRow("tag") << "Tag" << "#cc7a00" << "#27AE60";
+        QTest::newRow("vamp") << "Vamp" << "#cc7a00" << "#27AE60";
+        QTest::newRow("intro") << "Intro" << "#b3a624" << "#E2A03F";
+        QTest::newRow("outro") << "Outro" << "#998f1f" << "#E2A03F";
+        QTest::newRow("ending") << "Ending" << "#998f1f" << "#E2A03F";
+        QTest::newRow("interlude") << "Interlude" << "#24b34d" << "#E2A03F";
+        QTest::newRow("instrumental") << "Instrumental" << "#24b34d" << "#E2A03F";
+        QTest::newRow("turnaround") << "Turnaround" << "#24b34d" << "#E2A03F";
+        QTest::newRow("breakdown") << "Breakdown" << "#24b34d" << "#E2A03F";
+        QTest::newRow("upper case") << "Verse" << "#0078CC" << "#4A90E2";
+    }
+    void remapCoversEveryKind()
+    {
+        QFETCH(QString, label);
+        QFETCH(QString, oldColor);
+        QFETCH(QString, newColor);
+        SongStore store(*m_lib);
+        Song s;
+        s.title = QStringLiteral("Remap");
+        s.groups = {group(label, {"a"}, oldColor)};
+        SAVE_OK(store, s);
+        QCOMPARE(store.remapOldGroupColors().changed, 1);
+        QCOMPARE(store.load(s.id)->groups[0].color, newColor);
+    }
+
     void remapLeavesHandPickedColorsAndUnknownLabels()
     {
         SongStore store(*m_lib);
@@ -528,7 +565,8 @@ private slots:
         s.title = QStringLiteral("Remap");
         s.groups = {group("Chorus", {"a"}, "#123456"),        // picked by hand
                     group("Verse", {"b"}, "#cc004f"),         // the old chorus color, on a verse
-                    group("Spoken Word", {"c"}, "#0078cc")};  // not a known kind
+                    group("Spoken Word", {"c"}, "#0078cc"),   // not a known kind
+                    group("Blank", {""})};                    // a known kind with no default
         SAVE_OK(store, s);
 
         const SongStore::PaletteRemap r = store.remapOldGroupColors();

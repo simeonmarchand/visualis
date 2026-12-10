@@ -504,8 +504,10 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
     QList<std::pair<QString, QString>> recolor;   // id, new color
     while (q.next()) {
         const QString label = q.value(1).toString();
+        // Kinds with no default (Blank) are skipped: their empty color would match an empty default.
         const SectionLabel kind = parseLabel(label);
-        if (kind.known && q.value(2).toString().compare(oldDefaults.value(kind.kind), Qt::CaseInsensitive) == 0)
+        const auto old = kind.known ? oldDefaults.constFind(kind.kind) : oldDefaults.cend();
+        if (old != oldDefaults.cend() && q.value(2).toString().compare(*old, Qt::CaseInsensitive) == 0)
             recolor.append({q.value(0).toString(), defaultGroupColor(label)});
     }
     for (const auto &[id, color] : recolor) {
