@@ -64,3 +64,5 @@ Measured by the test on the development machine, best of three:
 In debug most of a search is title scoring (`fuzzyScore`, 40 to 70 ms), not the lyric scan (1 to 14 ms): the core code isn't optimized there, while Homebrew's Qt is. Folding mixes the two in a similar way, which is why the ratio holds across builds.
 
 Checked by breaking the search on purpose, in debug: folding each slide again in every search took 274 ms against a 245 ms baseline, and running the song search four times took 134 ms against 244 ms. Both failed. The old 1 s bound passed both.
+
+The test now runs five searches three times each, and the "GUI thread held" log line's `longestGapMs` covers 15 searches over the built cache, not 5, so it reads higher than before with no regression.
