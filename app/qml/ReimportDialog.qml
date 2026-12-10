@@ -205,7 +205,7 @@ Dialog {
             visible: dialog.ready && PlanImporter.reimportChanges.length > 0
             Layout.preferredHeight: Math.min(changesList.contentHeight + Theme.sm, 280)
             radius: Theme.radiusMd
-            color: Theme.bgSurface
+            color: Theme.bgPanel
             border.width: 1
             border.color: Theme.borderSubtle
 

@@ -200,7 +200,7 @@ Dialog {
 
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: Theme.bgSurface
+                    color: Theme.bgPanel
                     border.width: titleField.activeFocus ? 1.5 : 1
                     border.color: titleField.activeFocus
                                   ? Theme.accent
@@ -245,7 +245,7 @@ Dialog {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: Theme.radiusSm
-                color: Theme.bgSurface
+                color: Theme.bgPanel
                 border.width: lyricsArea.activeFocus ? 1.5 : 1
                 border.color: lyricsArea.activeFocus
                               ? Theme.accent

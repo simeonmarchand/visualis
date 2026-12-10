@@ -228,7 +228,7 @@ Dialog {
                 Layout.minimumHeight: 120
                 Layout.preferredHeight: 248
                 radius: Theme.radiusMd
-                color: Theme.bgSurface
+                color: Theme.bgPanel
                 border.width: 1
                 border.color: Theme.borderSubtle
 

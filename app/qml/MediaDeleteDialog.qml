@@ -110,7 +110,7 @@ Dialog {
 
     contentItem: Rectangle {
         radius: Theme.radiusMd
-        color: deleteDialog.users.length > 0 ? Theme.dangerMuted : Theme.bgSurface
+        color: deleteDialog.users.length > 0 ? Theme.dangerMuted : Theme.bgPanel
         border.width: 1
         border.color: deleteDialog.users.length > 0 ? Theme.dangerBorder : Theme.borderSubtle
         implicitHeight: warningRow.implicitHeight + Theme.md * 2

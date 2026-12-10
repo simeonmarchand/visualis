@@ -145,7 +145,7 @@ Dialog {
 
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: Theme.bgSurface
+                    color: Theme.bgPanel
                     border.width: nameField.activeFocus ? 1.5 : 1
                     border.color: nameField.activeFocus
                                   ? Theme.accent
@@ -189,7 +189,7 @@ Dialog {
                 Layout.minimumHeight: 80
                 Layout.preferredHeight: 132
                 radius: Theme.radiusSm
-                color: Theme.bgSurface
+                color: Theme.bgPanel
                 border.width: bodyArea.activeFocus ? 1.5 : 1
                 border.color: bodyArea.activeFocus
                               ? Theme.accent

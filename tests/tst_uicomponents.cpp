@@ -273,6 +273,34 @@ private slots:
         QVERIFY2(badge, qPrintable(component.errorString()));
     }
 
+    // #265: a text field inside a dialog is a step darker than the dialog, so it's clear where to type.
+    void dialogFieldsAreRecessed()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Item {\n"
+                          "    NameDialog { objectName: 'nameDialog' }\n"
+                          "    PasteSongDialog { objectName: 'pasteDialog' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/dialogfields.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+
+        auto fill = [](QObject *control) {
+            auto *background = control ? control->property("background").value<QObject *>() : nullptr;
+            return background ? background->property("color").value<QColor>() : QColor();
+        };
+        for (const auto &[dialogName, fieldName] : {std::pair{"nameDialog", "nameField"}, {"pasteDialog", "pasteTitle"}}) {
+            auto *dialog = root->findChild<QObject *>(dialogName);
+            QVERIFY(dialog);
+            const QColor dialogFill = fill(dialog), fieldFill = fill(dialog->findChild<QObject *>(fieldName));
+            QVERIFY2(fieldFill.isValid() && relativeLuminance(fieldFill) < relativeLuminance(dialogFill),
+                     qPrintable(QStringLiteral("%1: %2 on %3").arg(fieldName, fieldFill.name(), dialogFill.name())));
+        }
+    }
+
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {
