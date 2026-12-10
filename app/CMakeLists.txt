@@ -51,6 +51,7 @@ qt_add_qml_module(visualis_ui
         qml/ServiceMenu.qml
         qml/ServicePane.qml
         qml/NameDialog.qml
+        qml/ConfirmDialog.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml

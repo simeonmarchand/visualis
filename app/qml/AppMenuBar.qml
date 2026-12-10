@@ -10,7 +10,12 @@ MenuBar {
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
 
+    // Whether File > Import can start now; Main turns it off while a dialog is up or the
+    // library couldn't open.
+    property bool importEnabled: true
+
     signal aboutRequested()
+    signal importFromPlanningCenterRequested()
 
     // The window with focus that has menus to act on: the operator window or Settings, not an output.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
@@ -24,13 +29,21 @@ MenuBar {
 
     Menu {
         title: "&File"
+        // Importing a plan is a weekly action, so it's here, not in Settings (#262).
+        Action {
+            objectName: "importFromPlanningCenterAction"
+            text: "Import from Planning Center…"
+            enabled: bar.importEnabled
+            onTriggered: bar.importFromPlanningCenterRequested()
+        }
+        MenuSeparator {}
         Action {
             objectName: "settingsAction"
             text: "Settings…"
             shortcut: StandardKey.Preferences
             onTriggered: bar.settingsWindow.bringToFront("")
         }
-        // No separator here: on macOS Settings… moves to the app menu, which would leave one at the top.
+        // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
         // Only Settings closes this way: closing the operator window quits the app.
         Action {
             objectName: "closeWindowAction"

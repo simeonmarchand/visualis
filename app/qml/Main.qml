@@ -57,6 +57,20 @@ ApplicationWindow {
         return item && item.kind === "scripture" ? item.id : ""
     }
 
+    // How the window was shown before it was minimized, so restoring keeps Zoom or full screen.
+    property int restoreVisibility: Window.Windowed
+    onVisibilityChanged: {
+        if (visibility !== Window.Minimized && visibility !== Window.Hidden)
+            restoreVisibility = visibility
+    }
+
+    function bringForward() {
+        if (root.visibility === Window.Minimized)   // raise() doesn't restore it
+            root.visibility = root.restoreVisibility
+        root.raise()
+        root.requestActivate()
+    }
+
     function setMode(m: string) {
         if ((m === "edit" || m === "reflow") && m !== mode) {
             const reading = pickedServiceReading
@@ -242,11 +256,17 @@ ApplicationWindow {
     menuBar: AppMenuBar {
         operatorWindow: root
         settingsWindow: settings
+        // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
+        // keep an imported service, as for the Services +.
+        importEnabled: !root.dialogOpen && SongLibrary.error === ""
+        // Both open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
-            // In this window: bring it forward first, or it opens behind Settings.
-            root.raise()
-            root.requestActivate()
+            root.bringForward()
             aboutDialog.open()
+        }
+        onImportFromPlanningCenterRequested: {
+            root.bringForward()
+            sidebar.importFromPlanningCenter()
         }
     }
     SettingsWindow {
@@ -341,6 +361,7 @@ ApplicationWindow {
                 SplitView.maximumWidth: 420
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
+                onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
             }
 
             StackLayout {

@@ -12,8 +12,12 @@ ColumnLayout {
     id: pane
     spacing: Theme.sm
 
+    // Settings at the Planning Center tab, for signing in before an import (#262).
+    signal planningCenterSettingsRequested()
+
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible || planPicker.visible
+                                       || backgroundPicker.visible || planPicker.visible || signInFirstDialog.visible
+                                       || newServiceMenu.visible   // else Esc there would also clear the screen
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -554,6 +558,36 @@ ColumnLayout {
         pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
     }
 
+    // Every Planning Center import starts here (#262). Signed out, it says why instead of
+    // doing nothing.
+    function importFromPlanningCenter() {
+        if (PlanningCenter.signedIn)
+            planPicker.open()
+        else
+            signInFirstDialog.open()
+    }
+
+    // The sidebar's Services + (#262): a blank service or a Planning Center import.
+    function popupNewServiceMenu() {
+        newServiceMenu.popup()
+    }
+
+    ServiceMenu {
+        id: newServiceMenu
+        objectName: "newServiceMenu"
+        DarkMenuItem {
+            objectName: "newServiceItem"
+            text: "New service…"
+            onTriggered: pane.newService()
+        }
+        DarkMenuItem {
+            objectName: "newServiceImport"
+            text: "Import from Planning Center…"
+            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
+            onTriggered: pane.importFromPlanningCenter()
+        }
+    }
+
     ServiceMenu {
         id: serviceMenu
         objectName: "serviceMenu"
@@ -567,8 +601,8 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "importFromPlanningCenter"
             text: "Import from Planning Center…"
-            enabled: PlanningCenter.signedIn
-            onTriggered: planPicker.open()
+            enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
+            onTriggered: pane.importFromPlanningCenter()
         }
         DarkMenuSeparator {}
         DarkMenuItem {
@@ -864,79 +898,25 @@ ColumnLayout {
         }
     }
 
-    Dialog {
+    ConfirmDialog {
         id: deleteDialog
         objectName: "deleteServiceDialog"
         property string forServiceId: ""
         property string forServiceTitle: ""
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
-        modal: true
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        padding: Theme.lg
-        implicitWidth: 340
-
-        Overlay.modal: Rectangle {
-            color: Theme.scrim
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusLg
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-
-        header: Item {
-            implicitHeight: deleteTitle.implicitHeight + Theme.lg + Theme.xs
-            Label {
-                id: deleteTitle
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: Theme.lg
-                anchors.rightMargin: Theme.lg
-                anchors.topMargin: Theme.lg
-                text: deleteDialog.title
-                font: Theme.fontTitle
-                color: Theme.textPrimary
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        contentItem: Label {
-            text: "The songs stay in the library."
-            font: Theme.fontBody
-            color: Theme.textSecondary
-            wrapMode: Text.WordWrap
-        }
-
-        footer: Item {
-            implicitHeight: deleteActions.implicitHeight + Theme.lg
-            RowLayout {
-                id: deleteActions
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.leftMargin: Theme.lg
-                anchors.rightMargin: Theme.lg
-                anchors.bottomMargin: Theme.lg
-                spacing: Theme.sm
-
-                Item { Layout.fillWidth: true }
-                VButton {
-                    text: "Cancel"
-                    variant: "ghost"
-                    onClicked: deleteDialog.reject()
-                }
-                VButton {
-                    text: "Delete"
-                    variant: "danger"
-                    onClicked: deleteDialog.accept()
-                }
-            }
-        }
-
+        message: "The songs stay in the library."
+        acceptText: "Delete"
+        acceptVariant: "danger"
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
+    }
+
+    ConfirmDialog {
+        id: signInFirstDialog
+        objectName: "signInFirstDialog"
+        title: "Sign in to Planning Center first"
+        // Not "add it": a saved sign-in may just be unreadable (a locked Keychain), and Settings says so.
+        message: "You need to be signed in to Planning Center to import a plan. Settings shows your account's status and lets you sign in."
+        acceptText: "Open Settings"
+        onAccepted: pane.planningCenterSettingsRequested()
     }
 }
