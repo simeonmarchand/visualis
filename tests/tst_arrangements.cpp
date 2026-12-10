@@ -304,7 +304,10 @@ private slots:
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         const QColor none = theme->property("groupNone").value<QColor>();
         const QColor misc = theme->property("groupMisc").value<QColor>();
-        const auto accent = [&](const char *name) { return findItem(bar, name)->property("accentCol").value<QColor>(); };
+        const auto accent = [&](const char *name) {
+            QQuickItem *chip = findItem(bar, name);
+            return chip ? chip->property("accentCol").value<QColor>() : QColor();
+        };
         QCOMPARE(accent("masterGroupChip_0"), none);
         QCOMPARE(accent("masterGroupChip_1"), misc);
         QCOMPARE(accent("sequenceStepChip_0"), none);
