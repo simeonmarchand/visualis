@@ -554,7 +554,7 @@ private slots:
         m_search->searchNow();
         QCOMPARE(m_search->totals().value("verses").toInt(), GlobalSearch::kGroupLimit + 10);
         QCOMPARE(m_search->verses(), first);
-        QCOMPARE(changed.count(), 1);   // from this search, not the rebuild's run after it
+        QCOMPARE(changed.count(), 1);   // from this search, before the rebuild runs
     }
 
     // While the song cache rebuilds, the library totals going alone aren't news: the run after
