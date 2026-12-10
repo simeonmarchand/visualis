@@ -33,7 +33,7 @@ public:
 
     // Tests only (#274): every store in this process keeps its entries in the keychain file at
     // `path` instead of the login Keychain, so tests never leave entries there or ask to unlock
-    // it. Call once, before any store is used. The app never calls this.
+    // it. Call once, before any store is used; a second call fails. The app never calls this.
     static bool useKeychainFile(const QString &path, QString *error = nullptr);
 
     struct Result {

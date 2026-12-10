@@ -11,10 +11,19 @@ constexpr char kFolderPrefix[] = "visualis-test-keychain-";
 }
 
 #ifdef Q_OS_MACOS
-#include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
 #include <climits>
+
+namespace {
+
+QTemporaryDir &keychainDir()
+{
+    // Removed at exit with the keychain in it. The keychain was never added to the user's
+    // keychain list, so deleting the file is all the cleanup it needs.
+    static QTemporaryDir dir(QDir::tempPath() + "/" + kFolderPrefix + "XXXXXX");
+    return dir;
+}
 
 // The SecKeychain calls here are deprecated (since macOS 10.10 to 12) but still work, and nothing
 // newer covers them: SecKeychainSetUserInteractionAllowed is the only switch measured to stop the
@@ -23,39 +32,11 @@ constexpr char kFolderPrefix[] = "visualis-test-keychain-";
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
-namespace {
-
-QString message(OSStatus status)
-{
-    CFStringRef text = SecCopyErrorMessageString(status, nullptr);
-    const QString s = text ? QString::fromCFString(text) : QStringLiteral("error %1").arg(status);
-    if (text)
-        CFRelease(text);
-    return s;
-}
-
-QTemporaryDir &keychainDir()
-{
-    static QTemporaryDir dir(QDir::tempPath() + "/" + kFolderPrefix + "XXXXXX");   // removed at exit
-    return dir;
-}
-
-SecKeychainRef s_keychain = nullptr;
-
-void deleteTestKeychain()
-{
-    if (!s_keychain)
-        return;
-    SecKeychainDelete(s_keychain);
-    CFRelease(s_keychain);
-    s_keychain = nullptr;
-}
-
 // Runs in QCoreApplication's constructor, before any test touches the Keychain.
 void guardKeychain()
 {
     if (const OSStatus status = SecKeychainSetUserInteractionAllowed(false); status != errSecSuccess)
-        qFatal("test Keychain: couldn't turn off Keychain dialogs: %s", qPrintable(message(status)));
+        qFatal("test Keychain: couldn't turn off Keychain dialogs (OSStatus %d)", int(status));
 
     // Only those over an hour old: a younger one may belong to a test running now. No test
     // binary runs that long.
@@ -66,77 +47,29 @@ void guardKeychain()
         qFatal("test Keychain: no temp folder: %s", qPrintable(keychainDir().errorString()));
     const QByteArray path = testKeychainPath().toUtf8();
     static constexpr char kPassword[] = "visualis-tests";
+    SecKeychainRef keychain = nullptr;
     // SecKeychainCreate leaves the user's keychain list alone; every store query names this keychain.
     if (const OSStatus status = SecKeychainCreate(path.constData(), sizeof kPassword - 1, kPassword, false,
-                                                  nullptr, &s_keychain);
+                                                  nullptr, &keychain);
         status != errSecSuccess)
-        qFatal("test Keychain: couldn't create %s: %s", path.constData(), qPrintable(message(status)));
+        qFatal("test Keychain: couldn't create %s (OSStatus %d)", path.constData(), int(status));
     SecKeychainSettings settings{SEC_KEYCHAIN_SETTINGS_VERS1, false, false, INT_MAX};   // never locks
-    if (const OSStatus status = SecKeychainSetSettings(s_keychain, &settings); status != errSecSuccess)
-        qFatal("test Keychain: couldn't keep it unlocked: %s", qPrintable(message(status)));
-    qAddPostRoutine(deleteTestKeychain);
+    const OSStatus status = SecKeychainSetSettings(keychain, &settings);
+    CFRelease(keychain);
+    if (status != errSecSuccess)
+        qFatal("test Keychain: couldn't keep it unlocked (OSStatus %d)", int(status));
 
     if (QString error; !CredentialStore::useKeychainFile(testKeychainPath(), &error))
         qFatal("test Keychain: the stores can't use it: %s", qPrintable(error));
 }
 
+#pragma clang diagnostic pop
+
 } // namespace
-
-bool keychainDialogsAllowed()
-{
-    Boolean allowed = true;
-    SecKeychainGetUserInteractionAllowed(&allowed);
-    return allowed;
-}
-
-bool testKeychainHasEntry(const QString &service)
-{
-    CFMutableDictionaryRef q = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
-                                                         &kCFTypeDictionaryValueCallBacks);
-    CFStringRef svc = service.toCFString();
-    const void *keychains[] = {s_keychain};
-    CFArrayRef searchList = CFArrayCreate(nullptr, keychains, 1, &kCFTypeArrayCallBacks);
-    CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
-    CFDictionarySetValue(q, kSecAttrService, svc);
-    CFDictionarySetValue(q, kSecMatchSearchList, searchList);
-    CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
-    CFTypeRef result = nullptr;
-    const OSStatus status = SecItemCopyMatching(q, &result);
-    if (result)
-        CFRelease(result);
-    CFRelease(searchList);
-    CFRelease(svc);
-    CFRelease(q);
-    return status == errSecSuccess;
-}
 
 Q_COREAPP_STARTUP_FUNCTION(guardKeychain)
 
-#pragma clang diagnostic pop
-
-#else
-
-// No Keychain here (CredentialStore::isSupported() is false), so nothing to guard.
-bool keychainDialogsAllowed()
-{
-    return false;
-}
-
-bool testKeychainHasEntry(const QString &)
-{
-    return false;
-}
-
 #endif
-
-void removeStaleTestKeychains(const QString &folder, const QDateTime &cutoff)
-{
-    const QFileInfoList dirs = QDir(folder).entryInfoList({QString(kFolderPrefix) + '*'}, QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const QFileInfo &dir : dirs) {
-        if (dir.lastModified() < cutoff)
-            QDir(dir.filePath()).removeRecursively();
-    }
-}
 
 QString testKeychainPath()
 {
@@ -145,4 +78,13 @@ QString testKeychainPath()
 #else
     return {};
 #endif
+}
+
+void removeStaleTestKeychains(const QString &folder, const QDateTime &cutoff)
+{
+    const QFileInfoList dirs = QDir(folder).entryInfoList({QString(kFolderPrefix) + '*'}, QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &dir : dirs) {
+        if (dir.lastModified() < cutoff)
+            QDir(dir.filePath()).removeRecursively();
+    }
 }

@@ -16,12 +16,6 @@
 // The throwaway keychain file this process's CredentialStores use.
 QString testKeychainPath();
 
-// False once the guard has run (and on systems with no Keychain).
-bool keychainDialogsAllowed();
-
-// Whether the throwaway keychain holds an entry for `service`. Reads attributes only.
-bool testKeychainHasEntry(const QString &service);
-
 // Removes the throwaway keychain folders in `folder` (the temp folder at startup) last changed
 // before `cutoff`. A process that's killed (a cancelled CI job, tst_recovery's crash child) never
 // deletes its own. Leaves every other file alone.

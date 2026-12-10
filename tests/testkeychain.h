@@ -7,8 +7,9 @@
 #include <QUuid>
 #include <QtTest>
 
-// For tests that load the UI: its PlanningCenter and BibleKeys use throwaway Keychain entries,
-// never the real ones (#73). Call before loading any QML.
+// For tests that load the UI: its PlanningCenter and BibleKeys use their own Keychain entries,
+// not the app's (#73). The throwaway keychain (testkeychainguard.h) already keeps every test off
+// the login Keychain. Call before loading any QML.
 inline QString useTestKeychainEntry()
 {
     const QString service = "org.visualis.tests.ui." + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -17,18 +18,14 @@ inline QString useTestKeychainEntry()
     return service;
 }
 
-// Skips the test if this machine can't keep a Planning Center sign-in: a CI machine may have no
-// unlocked Keychain. Fails if the probe saves but can't be removed, as Sign out would then fail
-// too. A macro, since QSKIP and QFAIL must run in the test function itself.
+// Skips the test where there's no Keychain to keep a Planning Center sign-in in. On macOS the
+// throwaway keychain (testkeychainguard.h) is always usable, so a failed save fails the test
+// rather than skipping it. A macro, since QSKIP must run in the test function itself.
 #define SKIP_UNLESS_KEYCHAIN_USABLE(pco)                                                         \
     do {                                                                                         \
+        Q_UNUSED(pco);                                                                           \
         if (!CredentialStore::isSupported())                                                     \
             QSKIP("no Keychain on this system");                                                 \
-        const CredentialStore probe_((pco).credentialService() + ".probe");                      \
-        if (const auto r_ = probe_.save({"probe", "probe"}); !r_.ok)                              \
-            QSKIP(qPrintable("Keychain not usable here: " + r_.error));                          \
-        if (const auto r_ = probe_.remove(); !r_.ok)                                             \
-            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r_.error));                \
     } while (false)
 
 // Signs `pco` out when the returned guard goes, for a test that signs in: later tests share the

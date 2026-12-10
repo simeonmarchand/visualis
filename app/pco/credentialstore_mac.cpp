@@ -5,12 +5,11 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
-#include <atomic>
-
 namespace {
 
-// Set only by tests (useKeychainFile); null in the app, which uses the user's keychains.
-std::atomic<SecKeychainRef> s_keychain{nullptr};
+// Set only by tests (useKeychainFile), before any store is used; null in the app, which uses the
+// user's keychains.
+SecKeychainRef s_keychain = nullptr;
 
 QString message(OSStatus status)
 {
@@ -21,8 +20,11 @@ QString message(OSStatus status)
     return s;
 }
 
+// Finding an entry searches the keychains; adding one puts it in a keychain.
+enum class For { Find, Add };
+
 // A base query for this entry; the caller owns the result.
-CFMutableDictionaryRef query(const QString &service, const QString &account)
+CFMutableDictionaryRef query(const QString &service, const QString &account, For use = For::Find)
 {
     CFMutableDictionaryRef q = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                                          &kCFTypeDictionaryValueCallBacks);
@@ -31,8 +33,11 @@ CFMutableDictionaryRef query(const QString &service, const QString &account)
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
     CFDictionarySetValue(q, kSecAttrAccount, acct);
-    if (const void *keychain = s_keychain.load()) {
-        CFArrayRef searchList = CFArrayCreate(nullptr, &keychain, 1, &kCFTypeArrayCallBacks);
+    if (s_keychain && use == For::Add) {
+        CFDictionarySetValue(q, kSecUseKeychain, s_keychain);
+    } else if (s_keychain) {
+        const void *keychains[] = {s_keychain};
+        CFArrayRef searchList = CFArrayCreate(nullptr, keychains, 1, &kCFTypeArrayCallBacks);
         CFDictionarySetValue(q, kSecMatchSearchList, searchList);
         CFRelease(searchList);
     }
@@ -51,24 +56,27 @@ bool CredentialStore::isSupported()
 bool CredentialStore::useKeychainFile(const QString &path, QString *error)
 {
     // SecKeychainOpen succeeds for a missing file and fails later, so check first.
+    if (s_keychain) {
+        if (error)
+            *error = QStringLiteral("a keychain file is already set");
+        return false;
+    }
     if (!QFile::exists(path)) {
         if (error)
             *error = QStringLiteral("no keychain at %1").arg(path);
         return false;
     }
-    SecKeychainRef keychain = nullptr;
     // Deprecated since macOS 12 with nothing to replace it for keychain files; tests only.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    const OSStatus status = SecKeychainOpen(path.toUtf8().constData(), &keychain);
+    const OSStatus status = SecKeychainOpen(path.toUtf8().constData(), &s_keychain);
 #pragma clang diagnostic pop
     if (status != errSecSuccess) {
+        s_keychain = nullptr;
         if (error)
             *error = message(status);
         return false;
     }
-    if (SecKeychainRef old = s_keychain.exchange(keychain))
-        CFRelease(old);
     return true;
 }
 
@@ -87,15 +95,12 @@ CredentialStore::Result CredentialStore::saveSecret(const QByteArray &data) cons
     CFMutableDictionaryRef q = query(m_service, m_account);
     OSStatus status = SecItemUpdate(q, attributes);
     if (status == errSecItemNotFound) {
+        CFMutableDictionaryRef add = query(m_service, m_account, For::Add);
         CFDictionaryApplyFunction(attributes, [](const void *key, const void *v, void *target) {
             CFDictionarySetValue(static_cast<CFMutableDictionaryRef>(target), key, v);
-        }, q);
-        // A new entry goes to the given keychain; a search list is for finding entries.
-        if (const void *keychain = s_keychain.load()) {
-            CFDictionaryRemoveValue(q, kSecMatchSearchList);
-            CFDictionarySetValue(q, kSecUseKeychain, keychain);
-        }
-        status = SecItemAdd(q, nullptr);
+        }, add);
+        status = SecItemAdd(add, nullptr);
+        CFRelease(add);
     }
     CFRelease(label);
     CFRelease(value);
