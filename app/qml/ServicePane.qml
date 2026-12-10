@@ -6,8 +6,9 @@ import Visualis.Ui
 
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
-// to see its slides. Drop media or a song from the library to add it at the drop position (#99, #263). The item
-// and service menus set backgrounds. The service menu opens from the sidebar's rows (#157).
+// to see its slides. Drop media or a song from the library to add it at the drop position
+// (#99, #263). The item and service menus set backgrounds. The service menu opens from the
+// sidebar's rows (#157).
 ColumnLayout {
     id: pane
     spacing: Theme.sm

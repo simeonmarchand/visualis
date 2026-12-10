@@ -128,7 +128,7 @@ ColumnLayout {
                     anchors.bottomMargin: 1
                     radius: Theme.radiusSm
                     color: row.isSelected ? Theme.accentMuted
-                         : (row.down ? Theme.bgSurfacePressed
+                         : (dragged.down ? Theme.bgSurfacePressed
                          : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
 
                     Behavior on color {

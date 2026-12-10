@@ -837,7 +837,7 @@ private slots:
         showServiceList(window);
         QCOMPARE(filter->property("placeholderText").toString(),
                  QStringLiteral("Filter songs, media and items"));
-        QVERIFY(serviceRow(window, m_services->openId()));
+        serviceRow(window, m_services->openId());   // unfiltered: it fails the test if the row is gone
 
         click(window, item(window, "mediaTab"));
         click(window, filter);
@@ -1080,7 +1080,6 @@ private:
             qFatal("operator window didn't activate");
         return window;
     }
-
 };
 
 QTEST_MAIN(SidebarTest)

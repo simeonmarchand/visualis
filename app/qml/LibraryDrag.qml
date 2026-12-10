@@ -14,6 +14,7 @@ Item {
     property alias ghostHeight: ghost.height
     property alias acceptedButtons: area.acceptedButtons
     readonly property bool dragging: area.drag.active
+    readonly property bool down: area.pressed   // it takes the press from the row beneath
 
     signal pressed()
     signal clicked(var mouse)   // a press that didn't become a drag
