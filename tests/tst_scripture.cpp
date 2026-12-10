@@ -874,6 +874,17 @@ private slots:
         QVERIFY(!sameVerses("Jn 3:16, 18", "John 3:16-18"));   // 17 isn't named
     }
 
+    // #311: in a one-chapter book, "1" with more verses after it is verse 1, not the whole book.
+    void aOneChapterVerseListStartingAtOneIsNotTheWholeBook()
+    {
+        QVERIFY(sameVerses("Jude 1, 2", "Jude 1-2"));
+        QVERIFY(!sameVerses("Jude 1, 2", "Jude"));
+        QVERIFY(sameVerses("Philemon 1, 2, 3", "Phm 1-3"));
+        QVERIFY(sameVerses("Jude 1", "Jude"));
+        QVERIFY(!sameVerses("John 1, 2", "John 1:1-2"));   // chapters 1 and 2
+        QVERIFY(sameVerses("John 1, 2", "John 1-2"));
+    }
+
     void overlappingRangesAreTheSameAsTheRangeTheyCover()
     {
         QVERIFY(sameVerses("John 3:16-18; 3:17-20", "John 3:16-20"));
@@ -925,6 +936,11 @@ private slots:
         // #297: when pasted for a range, it also fits the same verses listed one by one.
         QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved 17 For God sent not", "John 3:16-17").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3:16, 17"));
+
+        // #311: pasted for verses 1 and 2 of a one-chapter book, it doesn't fit the whole book.
+        QVERIFY(itempassage::setPastedText(p, "NLT", "1 Jude, a servant 2 Mercy", "Jude 1-2").isEmpty());
+        QVERIFY(itempassage::pastedFits(p, "NLT", "Jude 1, 2"));
+        QVERIFY(!itempassage::pastedFits(p, "NLT", "Jude"));
 
         // Stored before #210 recorded it: taken as for the reading's reference.
         const QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
