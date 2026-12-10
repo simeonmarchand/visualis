@@ -705,9 +705,29 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
-    // A click on any source row leaves the filter, so the live keys work at once: Page Down
-    // advances and one Esc clears, as after a click on a song or an item.
-    void clickingASourceRowGivesTheKeysBackToTheOutput()
+    // The service's keys don't depend on what the column shows (#263): with the Songs tab
+    // up, Option+Down still moves the selected item and Return still takes it live.
+    void theServiceKeysWorkWhileTheSongsTabShows()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        QVERIFY(!shown(window, "serviceItem1"));
+
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(titles(), (QStringList{"Song 1", "Offering", "Song 2", "Song 3", "Song 4"}));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->itemIndex(), 2);
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+        QVERIFY(shown(window, "songList"));   // neither key pulled the column back to the service
+    }
+
+    // A click on a service row or a tab leaves the filter, so the live keys work at once: Page
+    // Down advances and one Esc clears, as after a click on a song or an item.
+    void clickingAServiceRowOrATabGivesTheKeysBackToTheOutput()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
         QVERIFY(m_services->createService("Sunday"));
