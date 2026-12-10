@@ -83,7 +83,7 @@ private slots:
         QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor(defaultGroupColor("Pre-Chorus")));
         QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
         QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
-        // A group with no color is drawn in a neutral grey, so it doesn't look like an Intro (#293).
+        // Theme draws a group with no color in neutral grey, so it doesn't look like an Intro (#293).
         const QColor groupNone("#636B78");
         QCOMPARE(theme->property("groupNone").value<QColor>(), groupNone);
         auto groupFill = [&](const QString &hex) {
@@ -142,7 +142,7 @@ private slots:
         QCOMPARE(theme->property("easingType").toInt(), int(QEasingCurve::OutCubic));
     }
 
-    // An uncolored group is drawn in groupNone, not in the ochre Misc color an Intro gets (#293).
+    // Theme draws a group with no color in groupNone, not in the ochre Misc color of an Intro (#293).
     void uncoloredGroupsDrawInGroupNone()
     {
         QQmlApplicationEngine engine;
