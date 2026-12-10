@@ -175,6 +175,61 @@ private slots:
         QVERIFY(!marker->isVisible());
     }
 
+    // #263: right-click a song or a media file to add it after the selected item of the open
+    // service. With no service open, the menu item is off and says why.
+    void addToServiceFromASongOrAMediaRow()
+    {
+        const QString countdown = importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QObject *songMenu = window->findChild<QObject *>("songRowMenu");
+        QObject *addSong = window->findChild<QObject *>("addSongToServiceMenu");
+        QObject *mediaMenu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *addMedia = window->findChild<QObject *>("addMediaToService");
+        QVERIFY(songMenu && addSong && mediaMenu && addMedia);
+        m_services->select(1);
+        const QString selectedSong = m_songs->selectedId();
+
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+        QVERIFY(row->property("modelData").toMap()["id"].toString() != selectedSong);
+        rightClick(window, row);
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(addSong->property("enabled").toBool());
+        QCOMPARE(addSong->property("text").toString(), QStringLiteral("Add to service"));
+        QVERIFY(QMetaObject::invokeMethod(addSong, "triggered"));
+        QCOMPARE(titles().value(2), title);
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_songs->selectedId(), selectedSong);   // the right-click didn't pick the song
+        QVERIFY(QMetaObject::invokeMethod(songMenu, "close"));
+        QTRY_VERIFY(!songMenu->property("visible").toBool());
+
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(addMedia->property("enabled").toBool());
+        QCOMPARE(addMedia->property("text").toString(), QStringLiteral("Add to service"));
+        QVERIFY(QMetaObject::invokeMethod(addMedia, "triggered"));
+        QCOMPARE(titles().value(3), QStringLiteral("Countdown"));
+        QCOMPARE(m_services->selectedIndex(), 3);
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+
+        QVERIFY(m_services->removeService(m_services->openId()));
+        QCOMPARE(m_services->openId(), QString());
+        const QString why = QStringLiteral("Add to service (open a service first)");
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(mediaMenu->property("visible").toBool());
+        QVERIFY(!addMedia->property("enabled").toBool());
+        QCOMPARE(addMedia->property("text").toString(), why);
+        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
+        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong0"));
+        QTRY_VERIFY(songMenu->property("visible").toBool());
+        QVERIFY(!addSong->property("enabled").toBool());
+        QCOMPARE(addSong->property("text").toString(), why);
+    }
+
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
     // the open row follows ServiceList.openId however the service was opened.
     void clickingAServiceRowOpensItAndTheOpenRowFollows()

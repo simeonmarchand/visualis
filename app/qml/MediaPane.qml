@@ -319,7 +319,7 @@ ColumnLayout {
         property string mediaTitle: ""
         DarkMenuItem {
             objectName: "addMediaToService"
-            text: "Add to service"
+            text: tileMenu.serviceId !== "" ? "Add to service" : "Add to service (open a service first)"
             enabled: tileMenu.serviceId !== ""
             onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
         }

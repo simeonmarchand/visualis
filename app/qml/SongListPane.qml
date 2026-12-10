@@ -72,6 +72,16 @@ ColumnLayout {
                 pane.songPicked()
             }
 
+            // The row's menu (#263); it neither picks the song nor takes it live.
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: {
+                    pane.forceActiveFocus()
+                    rowMenu.songId = row.modelData.id
+                    rowMenu.popup()
+                }
+            }
+
             contentItem: RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.md + 4
@@ -226,6 +236,18 @@ ColumnLayout {
 
         DarkMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
         DarkMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+    }
+
+    ServiceMenu {
+        id: rowMenu
+        objectName: "songRowMenu"
+        property string songId: ""
+        DarkMenuItem {
+            objectName: "addSongToServiceMenu"
+            text: rowMenu.serviceId !== "" ? "Add to service" : "Add to service (open a service first)"
+            enabled: rowMenu.serviceId !== ""
+            onTriggered: ServiceList.addSong(rowMenu.songId, -1)
+        }
     }
 
     FolderDialog {
