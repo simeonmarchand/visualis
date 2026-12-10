@@ -217,8 +217,8 @@ Rectangle {
                 VTooltip {
                     visible: outputStatusPill.hovered
                     text: toolbar.connectedOutputs > 0
-                        ? "External outputs active — click to view display settings"
-                        : "No external outputs assigned — click to configure displays"
+                        ? "External outputs active — click for Settings → Displays"
+                        : "No external outputs assigned — click for Settings → Displays"
                 }
             }
 

@@ -232,7 +232,7 @@ void OutputController::onScreenRemoved(QScreen *screen)
         QQuickWindow *window = it.value();
         if (window && window->isVisible() && window->screen() == screen) {
             window->hide();
-            setStatus(it.key(), QStringLiteral("Waiting: display not connected"));
+            setStatus(it.key(), QStringLiteral("Waiting: display not connected"), true);
         }
     }
     updateSleepBlocker();
@@ -272,11 +272,11 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
         return;
     case OutputPlacement::Status::DisplayMissing:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: display not connected"));
+        setStatus(role, QStringLiteral("Waiting: display not connected"), true);
         return;
     case OutputPlacement::Status::OperatorScreen:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"));
+        setStatus(role, QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"), true);
         return;
     }
 
@@ -310,8 +310,22 @@ void OutputController::updateSleepBlocker()
                                         : "displays may sleep: no output is showing");
 }
 
-void OutputController::setStatus(const QString &role, const QString &status)
+QStringList OutputController::missingOutputs() const
 {
+    QStringList roles;
+    for (const QString &role : kRoles) {
+        if (m_missing.contains(role))
+            roles << role;
+    }
+    return roles;
+}
+
+void OutputController::setStatus(const QString &role, const QString &status, bool missing)
+{
+    if (missing)
+        m_missing.insert(role);
+    else
+        m_missing.remove(role);
     if (m_status.value(role).toString() == status)
         return;
     m_status[role] = status;

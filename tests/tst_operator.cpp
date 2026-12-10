@@ -3198,9 +3198,9 @@ private slots:
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
-    // #145: toggling the right rail collapses and restores it, and clicking the toolbar's
-    // output status pill re-opens it without stealing keyboard focus.
-    void rightRailTogglesAndOutputPillRestoresIt()
+    // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
+    // #261: the toolbar's output status pill opens Settings → Displays, where the displays are.
+    void rightRailTogglesAndOutputPillOpensDisplaySettings()
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *rail = item(window, "rightRail");
@@ -3215,10 +3215,46 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
 
-        click(window, statusPill);
+        click(window, toggleBtn);
         QTRY_VERIFY(rail->isVisible());
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 2);
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(!settings->isVisible());
+        click(window, statusPill);
+        QTRY_VERIFY(settings->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QCOMPARE(m_live->slideIndex(), 2);   // the output is left alone
+    }
+
+    // #261: an output whose chosen display can't be used says so in the banners, which offer
+    // Settings → Displays: the rail no longer shows each output's status.
+    void anOutputWaitingForItsDisplayShowsABanner()
+    {
+        QSettings().setValue("outputs/audience", "a display that isn't connected");
+        const auto forget = qScopeGuard([] { QSettings().remove("outputs/audience"); });
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTRY_VERIFY(banner->isVisible());
+        const QString text = banner->property("text").toString();
+        QVERIFY2(text.contains("Audience") && text.contains("display not connected"), qPrintable(text));
+        QVERIFY2(!text.contains("Stage"), qPrintable(text));   // never chosen: nothing to warn about
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(findItem(banner, "outputsWaitingDisplays"), "clicked"));
+        QTRY_VERIFY(settings->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+    }
+
+    // An output that was never given a display, with none free, isn't a warning: a laptop on
+    // its own has no display for the outputs.
+    void noBannerWithoutAChosenDisplay()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTest::qWait(50);   // nothing to wait for: show that it doesn't appear
+        QVERIFY2(!banner->isVisible(), qPrintable(banner->property("text").toString()));
     }
 
     // #145: dialogs opened from OutputSettings (e.g. BackgroundPicker) set dialogOpen on

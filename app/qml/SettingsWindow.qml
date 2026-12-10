@@ -17,6 +17,9 @@ Window {
     color: Theme.bgWindow
     // Its own window, not one tied to the operator window: either can be in front.
     transientParent: null
+    // Settings opens over it, never on a display an output may now cover (outputs sit above the
+    // menu bar).
+    property Window operatorWindow
 
     // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
     // would empty what's being typed.
@@ -35,6 +38,11 @@ Window {
             console.assert(index >= 0, "no Settings tab " + tab)
             if (index >= 0)
                 tabs.currentIndex = index
+        }
+        if (operatorWindow && screen !== operatorWindow.screen) {
+            screen = operatorWindow.screen
+            x = operatorWindow.x + (operatorWindow.width - width) / 2
+            y = operatorWindow.y + (operatorWindow.height - height) / 2
         }
         show()
         raise()
