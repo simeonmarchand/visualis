@@ -22,7 +22,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
-#include <limits>
+#include <algorithm>
 #include <memory>
 
 #include "otherprogram.h"
@@ -758,24 +758,42 @@ private slots:
             sinceTick.restart();   // the test held the GUI thread here, not a search
             return ms;
         };
-        // The test keeps the best of three runs of each and alternates between them, so a change in
-        // load affects all of them.
-        constexpr qint64 none = std::numeric_limits<qint64>::max();
-        qint64 foldMs = none, rareMs = none, commonMs = none, scatteredMs = none, typoMs = none, longMs = none;
+        // Three rounds, each folding once and then running each search once. The check compares
+        // each search with the fold in the same round and takes the median round, so a change in
+        // load between rounds doesn't count, and neither does one preempted sample.
+        QList<qint64> foldMs, rareMs, commonMs, scatteredMs, typoMs, longMs;
         int commonTotal = 0, scatteredTotal = 0;
         for (int round = 0; round < 3; ++round) {
-            foldMs = std::min(foldMs, foldingMs());
-            rareMs = std::min(rareMs, timed("a line nobody"));
+            foldMs << foldingMs();
+            rareMs << timed("a line nobody");
             QCOMPARE(m_search->totals().value("songs").toInt(), 1);
-            commonMs = std::min(commonMs, timed("grace"));
+            commonMs << timed("grace");
             QCOMPARE(m_search->songs().size(), GlobalSearch::kGroupLimit);
             commonTotal = m_search->totals().value("songs").toInt();
-            scatteredMs = std::min(scatteredMs, timed("hlylmb"));   // letters spread through many titles
+            scatteredMs << timed("hlylmb");   // letters spread through many titles
             scatteredTotal = m_search->totals().value("songs").toInt();
-            typoMs = std::min(typoMs, timed("neddle"));
+            typoMs << timed("neddle");
             QCOMPARE(titles(m_search->songs()).value(0), QStringLiteral("Needle"));
-            longMs = std::min(longMs, timed("worthy is the lamb who was slain"));
+            longMs << timed("worthy is the lamb who was slain");
         }
+        auto listOf = [](const QList<qint64> &ms) {
+            QStringList out;
+            for (const qint64 m : ms)
+                out << QString::number(m);
+            return out.join(QStringLiteral(", "));
+        };
+        auto median = [](QList<qint64> ms) {
+            std::sort(ms.begin(), ms.end());
+            return ms[ms.size() / 2];
+        };
+        // A search's time as a share of the fold in the same round, the median of the rounds.
+        auto shareOfFold = [&](const QList<qint64> &searchMs) {
+            QList<double> shares;
+            for (qsizetype round = 0; round < searchMs.size(); ++round)
+                shares << double(searchMs[round]) / std::max<qint64>(foldMs[round], 1);
+            std::sort(shares.begin(), shares.end());
+            return shares[shares.size() / 2];
+        };
         m_songs->songsWritten({needle.id});   // the songs changed: the next search rebuilds
         const qint64 rebuiltMs = timed("haystack");
         QCOMPARE(titles(m_search->songs()), QStringList({"Needle"}));
@@ -784,16 +802,20 @@ private slots:
                                             "common word %4 ms (%5 songs matched), scattered letters %6 ms (%7 matched), "
                                             "a typo %8 ms, a long query %9 ms, after a change %10 ms; "
                                             "longest the GUI thread was held %11 ms; the timer ticked %12 times "
-                                            "while the cache was built; folding the lyrics took %13 ms")
-                                 .arg(songCount + 1).arg(firstMs).arg(rareMs).arg(commonMs).arg(commonTotal)
-                                 .arg(scatteredMs).arg(scatteredTotal).arg(typoMs).arg(longMs)
-                                 .arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding).arg(foldMs);
-        // A search over the built cache takes a sixth to an eighth as long as folding the lyrics, in
-        // debug and asan. Requiring the search to take under half as long catches a search that
-        // folds the lyrics again, or one that got four times slower.
-        for (const qint64 ms : {rareMs, commonMs, scatteredMs, typoMs, longMs})
-            QVERIFY2(ms < foldMs / 2, qPrintable(QStringLiteral("a search took %1 ms; folding the lyrics %2 ms")
-                                                     .arg(ms).arg(foldMs)));
+                                            "while the cache was built; folding the lyrics took %13 ms (medians of three rounds)")
+                                 .arg(songCount + 1).arg(firstMs).arg(median(rareMs)).arg(median(commonMs))
+                                 .arg(commonTotal).arg(median(scatteredMs)).arg(scatteredTotal).arg(median(typoMs))
+                                 .arg(median(longMs)).arg(rebuiltMs).arg(longestGapMs).arg(ticksWhileBuilding)
+                                 .arg(median(foldMs));
+        // A search over the built cache takes a tenth to a seventh as long as folding the lyrics,
+        // in debug and asan, loaded or not. Requiring under half catches a search that folds the
+        // lyrics again, or the slowest query getting about four times slower.
+        for (const QList<qint64> &ms : {rareMs, commonMs, scatteredMs, typoMs, longMs}) {
+            const double share = shareOfFold(ms);
+            QVERIFY2(share < 0.5, qPrintable(QStringLiteral("a search took %1 of the fold's time (median of the rounds); "
+                                                            "search %2 ms, folding the lyrics %3 ms")
+                                                 .arg(share, 0, 'f', 2).arg(listOf(ms), listOf(foldMs))));
+        }
         // Built in one go, the timer would tick once or not at all: the build gives the event
         // loop a turn after every batch.
         QVERIFY2(ticksWhileBuilding >= 10, qPrintable(QString::number(ticksWhileBuilding)));

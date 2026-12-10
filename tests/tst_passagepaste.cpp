@@ -4,7 +4,7 @@
 #include <QFile>
 #include <QtTest>
 
-#include <limits>
+#include <algorithm>
 
 using namespace visualis;
 
@@ -62,22 +62,29 @@ bool warned(const PastedPassage &p, const QStringList &parts)
 // The test parses the tenth ten times so both samples last about as long. A short sample can run
 // entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
 struct ParseTimes {
-    qint64 fullNs = std::numeric_limits<qint64>::max();
-    qint64 tenTenthsNs = std::numeric_limits<qint64>::max();
+    QList<double> ratios;   // the full paste's time over the ten tenths' time, one per round
 
     // A linear parse takes the same time for both samples. A quadratic parse takes ten times as
     // long for the full paste.
-    bool looksLinear() const { return fullNs < 3 * tenTenthsNs; }
+    double medianRatio() const
+    {
+        QList<double> sorted = ratios;
+        std::sort(sorted.begin(), sorted.end());
+        return sorted[sorted.size() / 2];
+    }
+    bool looksLinear() const { return medianRatio() < 3; }
     QString describe() const
     {
-        return QStringLiteral("all %1 ms, a tenth ten times %2 ms").arg(fullNs / 1'000'000).arg(tenTenthsNs / 1'000'000);
+        return QStringLiteral("the full paste took %1 times as long as its tenth ten times (median of %2 rounds)")
+            .arg(medianRatio(), 0, 'f', 2).arg(ratios.size());
     }
 };
 
-// Keeps the best time of each sample. The test alternates between the two, so a change in load
-// affects both. It runs at least three rounds, and keeps going until the full paste has run for
-// 300 ms in total. One turn of another program on the CPU can stretch every sample of a parse
-// that takes a few milliseconds.
+// Compares the two samples within each round, and the check takes the median round. A change in
+// load between rounds then doesn't count, and neither does one preempted sample. It runs at
+// least three rounds, and keeps going until the full paste has run for 300 ms in total. One turn
+// of another program on the CPU can stretch every sample of a parse that takes a few
+// milliseconds.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
 {
@@ -89,15 +96,15 @@ ParseTimes timeParsing(const QString &full, Parse parse)
             parse(text);
         return timer.nsecsElapsed();
     };
-    ParseTimes best;
+    ParseTimes times;
     qint64 fullTotalNs = 0;
     for (int round = 0; round < 3 || fullTotalNs < 300'000'000; ++round) {
-        best.tenTenthsNs = std::min(best.tenTenthsNs, nsToParse(tenth, 10));
+        const qint64 tenTenthsNs = std::max<qint64>(nsToParse(tenth, 10), 1);
         const qint64 fullNs = nsToParse(full, 1);
-        best.fullNs = std::min(best.fullNs, fullNs);
+        times.ratios << double(fullNs) / tenTenthsNs;
         fullTotalNs += fullNs;
     }
-    return best;
+    return times;
 }
 
 const QString john316 = QStringLiteral(
@@ -706,7 +713,7 @@ private slots:
     }
 
     // From #232 review round 3. The first marker's look-ahead makes one pass, not one pass per
-    // number. The per-number look-ahead was quadratic. In debug, it took 20 s and this test takes
+    // number. The per-number look-ahead was quadratic. In debug, it took 20 s and the parse takes
     // 0.3 s.
     void manyRepeatedNumbersAreQuick()
     {
