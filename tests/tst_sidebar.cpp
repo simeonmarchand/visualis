@@ -644,14 +644,18 @@ private slots:
         }
     }
 
-    // One filter at the bottom of the sidebar filters the songs, the media and the open
-    // service's items together; the panes have no search fields of their own.
+    // One filter at the bottom of the sidebar filters what the column shows: the songs, the
+    // media or the open service's items, and its placeholder says which. The panes have no
+    // search fields of their own, and the services list isn't filtered.
     void oneFilterFiltersSongsMediaAndItems()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const QString sunrise = importImage("Sunrise");
         QVERIFY(!findItem(window->contentItem(), "mediaSearch"));
         auto *media = m_engine->singletonInstance<QObject *>("Visualis.Ui", "MediaLibrary");
         QQuickItem *filter = item(window, "songSearch");
+        QTRY_VERIFY(shown(window, "serviceItem0"));   // the open service shows at startup
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter items"));
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
         QTest::keyClick(window, '3');
@@ -662,11 +666,33 @@ private slots:
         QVERIFY(shown(window, "serviceItem2") && shown(window, "serviceItem3"));   // Offering, Song 3
         QVERIFY(!shown(window, "serviceItem4"));
 
+        click(window, item(window, "songsTab"));
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter songs"));
+        QTRY_VERIFY(shown(window, "librarySong0"));   // Song 3
+        QVERIFY(!shown(window, "librarySong1"));
+
+        click(window, item(window, "mediaTab"));
+        QCOMPARE(filter->property("placeholderText").toString(), QStringLiteral("Filter media"));
+        QTRY_VERIFY(!shown(window, "mediaTile0"));   // Sunrise
+
+        showServiceList(window);
+        QCOMPARE(filter->property("placeholderText").toString(),
+                 QStringLiteral("Filter songs, media and items"));
+        QVERIFY(serviceRow(window, m_services->openId()));
+
+        click(window, item(window, "mediaTab"));
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(m_songs->search(), QString());
+        QVERIFY(mediaTile(window, sunrise));
+
+        click(window, serviceRow(window, m_services->openId()));
         QTRY_VERIFY(shown(window, "serviceItem0") && shown(window, "serviceItem4"));
 
         // Items match as the library does: every word, in any order.
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
         for (const char ch : QByteArrayView("4 SONG"))
             QTest::keyClick(window, ch);
         QTRY_VERIFY(!shown(window, "serviceItem0"));

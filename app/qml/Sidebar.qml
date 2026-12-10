@@ -281,7 +281,11 @@ ColumnLayout {
             objectName: "songSearch"   // the name tests have always found the song search by
             anchors.fill: parent
             anchors.margins: Theme.sm
-            placeholderText: "Filter songs, media and items"
+            // The services list isn't filtered, so it keeps the field's general placeholder.
+            placeholderText: leftRail.tab === 0 ? "Filter songs"
+                : leftRail.tab === 1 ? "Filter media"
+                : leftRail.drilledIn ? "Filter items"
+                : "Filter songs, media and items"
             text: SongLibrary.search
             onTextEdited: leftRail.setFilter(text)
             onCleared: leftRail.setFilter("")
