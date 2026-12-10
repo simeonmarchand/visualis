@@ -913,7 +913,7 @@ ColumnLayout {
         objectName: "signInFirstDialog"
         title: "Sign in to Planning Center first"
         // Not "add it": a saved sign-in may just be unreadable (a locked Keychain), and Settings says so.
-        message: "Importing a plan needs you signed in to Planning Center. Settings shows the account's status and lets you sign in."
+        message: "You need to be signed in to Planning Center to import a plan. Settings shows your account's status and lets you sign in."
         acceptText: "Open Settings"
         onAccepted: pane.planningCenterSettingsRequested()
     }

@@ -57,9 +57,16 @@ ApplicationWindow {
         return item && item.kind === "scripture" ? item.id : ""
     }
 
+    // How the window was shown before it was minimized, so restoring keeps Zoom or full screen.
+    property int restoreVisibility: Window.Windowed
+    onVisibilityChanged: {
+        if (visibility !== Window.Minimized && visibility !== Window.Hidden)
+            restoreVisibility = visibility
+    }
+
     function bringForward() {
         if (root.visibility === Window.Minimized)   // raise() doesn't restore it
-            root.showNormal()
+            root.visibility = root.restoreVisibility
         root.raise()
         root.requestActivate()
     }
