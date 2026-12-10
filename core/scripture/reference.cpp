@@ -188,6 +188,7 @@ ParsedReference parseReference(const QString &text)
     const auto fail = [](const QString &message) { return ParsedReference{{}, message}; };
     QList<VerseRange> ranges;
     const ScriptureBook *book = nullptr;   // the last book named, for parts that name none
+    bool wholeFromOne = false;             // the last range is a one-chapter book read from "1"
     for (auto pieces = piece.globalMatch(normalized(text)); pieces.hasNext();) {
         const QRegularExpressionMatch p = pieces.next();
         const bool afterComma = p.captured(1) == QLatin1String(",");
@@ -214,6 +215,7 @@ ParsedReference parseReference(const QString &text)
                 return fail(QStringLiteral("'%1' needs a chapter").arg(part));
             book = match.book;
             ranges << VerseRange{QString::fromLatin1(book->code), 1, std::nullopt, 1, std::nullopt};
+            wholeFromOne = false;
             continue;
         }
 
@@ -225,6 +227,8 @@ ParsedReference parseReference(const QString &text)
             book = match.book;
         } else if (!book) {
             return fail(QStringLiteral("'%1' needs a book name").arg(part));
+        } else if (wholeFromOne) {   // "Jude 1, 2": more verses follow, so the 1 was verse 1
+            ranges.last().startVerse = ranges.last().endVerse = 1;
         }
 
         const QString code = QString::fromLatin1(book->code);
@@ -235,9 +239,11 @@ ParsedReference parseReference(const QString &text)
         const bool bareVerse = previous && afterComma && !v1 && previous->startVerse;
 
         VerseRange r;
-        if (book->chapters == 1 && !v1 && !bareVerse) {
-            r = c1 == 1 && !c2 && !n2 ? VerseRange{code, 1, std::nullopt, 1, std::nullopt}   // "Jude 1": the whole book
-                                      : VerseRange{code, 1, c1, c2.value_or(1), n2.value_or(c1)};   // "Jude 3", "Jude 3-5"
+        wholeFromOne = book->chapters == 1 && !v1 && !bareVerse && c1 == 1 && !c2 && !n2;
+        if (wholeFromOne) {       // "Jude 1": the whole book
+            r = {code, 1, std::nullopt, 1, std::nullopt};
+        } else if (book->chapters == 1 && !v1 && !bareVerse) {   // "Jude 3", "Jude 3-5"
+            r = {code, 1, c1, c2.value_or(1), n2.value_or(c1)};
         } else if (bareVerse) {   // "John 3:16, 18-20"
             const int chapter = previous->endChapter;
             r = {code, chapter, c1, c2.value_or(chapter), n2.value_or(c1)};

@@ -225,6 +225,24 @@ private slots:
         QTest::newRow("one-chapter book, name only") << "Jude" << QList{R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, comma") << "Philemon 4, 6"
                                                  << QList{R("PHM", 1, 4, 1, 4), R("PHM", 1, 6, 1, 6)};
+        // #311: with more verses after it, "1" is verse 1, not the whole book.
+        QTest::newRow("one-chapter book, 1 and a verse") << "Jude 1, 2" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1 and verses") << "Jude 1, 3-5"
+                                                        << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1; a verse") << "Jude 1; 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, 1, 1") << "Jude 1, 1" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 1, 1, 1)};
+        QTest::newRow("Obadiah 1, 2") << "Obadiah 1, 2" << QList{R("OBA", 1, 1, 1, 1), R("OBA", 1, 2, 1, 2)};
+        QTest::newRow("Philemon 1, 2") << "Philemon 1, 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
+        QTest::newRow("2 John 1, 2") << "2 John 1, 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
+        QTest::newRow("3 John 1, 2") << "3 John 1, 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1, then another book")
+            << "Jude 1; Rev 1:1" << QList{R("JUD", 1, whole, 1, whole), R("REV", 1, 1, 1, 1)};
+        QTest::newRow("one-chapter book, name only, then a verse")
+            << "Jude; 2" << QList{R("JUD", 1, whole, 1, whole), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1, name only, then a verse")
+            << "Jude 1, Jude, 2"
+            << QList{R("JUD", 1, whole, 1, whole), R("JUD", 1, whole, 1, whole), R("JUD", 1, 2, 1, 2)};
+        QTest::newRow("chapters 1 and 2") << "John 1, 2" << QList{R("JHN", 1, whole, 1, whole), R("JHN", 2, whole, 2, whole)};
     }
 
     void parsesReferences()
