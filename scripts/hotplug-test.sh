@@ -39,6 +39,7 @@ trap cleanup EXIT
 # The checks below pass input to grep -q through a here-string instead of a pipe.
 # With a pipe, grep -q exits at the first match, and the writer gets SIGPIPE and exits with status 141.
 # Under pipefail, the pipeline then returns 141, so the check treats a match as no match (#291).
+# expect_count can keep its pipe: grep -c reads all its input, and its status isn't tested.
 
 # Checks only log lines written since the last `mark`.
 mark() { echo "== $1"; since=$(wc -l < "$log"); }
