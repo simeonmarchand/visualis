@@ -381,8 +381,7 @@ Rectangle {
                                 color: "transparent"
                                 radius: 3
                                 border.width: rowItem.isSelected ? 2 : 1
-                                border.color: rowItem.isSelected ? Theme.cued
-                                            : (rowItem.isActive ? Theme.accent : Theme.borderDefault)
+                                border.color: rowItem.isSelected || rowItem.isActive ? Theme.accent : Theme.borderDefault
                             }
 
                             // Per-slide override marker (kept for tst_songeditor contract)
@@ -395,7 +394,7 @@ Rectangle {
                                 width: 8
                                 height: 8
                                 radius: Theme.radiusPill
-                                color: Theme.cued
+                                color: Theme.warning
                             }
                         }
 
@@ -430,7 +429,7 @@ Rectangle {
                                 visible: !!rowItem.slide.hasNotes
                                 name: "file-text"
                                 size: 11
-                                color: Theme.cued
+                                color: Theme.textSecondary
                             }
                         }
 

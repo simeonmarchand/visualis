@@ -39,8 +39,8 @@ Rectangle {
         readonly property color fillColor: {
             if (layerActive) {
                 if (down)
-                    return Theme.livePressed
-                return hovered ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.28) : Theme.liveMuted
+                    return Theme.dangerPressed
+                return hovered ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.28) : Theme.dangerMuted
             }
             if (down)
                 return Theme.bgSurfacePressed
@@ -54,7 +54,7 @@ Rectangle {
                 Layout.preferredWidth: 6
                 Layout.preferredHeight: 6
                 radius: Theme.radiusPill
-                color: pill.layerActive ? Theme.live : Theme.textTertiary
+                color: pill.layerActive ? Theme.danger : Theme.textTertiary
                 opacity: pill.layerActive ? 1.0 : 0.45
                 Layout.alignment: Qt.AlignVCenter
             }
@@ -82,7 +82,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: pill.fillColor
             border.width: 1
-            border.color: pill.layerActive ? Theme.live : (pill.hovered ? Theme.borderStrong : Theme.borderSubtle)
+            border.color: pill.layerActive ? Theme.danger : (pill.hovered ? Theme.borderStrong : Theme.borderSubtle)
 
             Behavior on color {
                 ColorAnimation {

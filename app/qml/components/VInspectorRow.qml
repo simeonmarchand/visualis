@@ -27,7 +27,7 @@ RowLayout {
         font.pixelSize: Theme.fontSizeBody
         font.weight: root.overridden ? Font.Medium : Font.Normal
         font.italic: root.mixed
-        color: root.overridden ? Theme.cued : Theme.textSecondary
+        color: root.overridden ? Theme.warning : Theme.textSecondary
         elide: Text.ElideRight
         Layout.preferredWidth: root.mixed ? Math.max(root.labelWidth, implicitWidth) : root.labelWidth
         Layout.alignment: Qt.AlignVCenter

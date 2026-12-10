@@ -72,7 +72,7 @@ Dialog {
             VIcon {
                 name: "trash"
                 size: 18
-                color: Theme.live
+                color: Theme.danger
                 Layout.alignment: Qt.AlignVCenter
             }
 
@@ -110,10 +110,10 @@ Dialog {
 
     contentItem: Rectangle {
         radius: Theme.radiusMd
-        color: deleteDialog.users.length > 0 ? Theme.liveMuted : Theme.bgSurface
+        color: deleteDialog.users.length > 0 ? Theme.dangerMuted : Theme.bgSurface
         border.width: 1
         border.color: deleteDialog.users.length > 0
-                      ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
+                      ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.4)
                       : Theme.borderSubtle
         implicitHeight: warningRow.implicitHeight + Theme.md * 2
 
@@ -135,7 +135,7 @@ Dialog {
                     visible: deleteDialog.users.length > 0
                     name: "alert-triangle"
                     size: 16
-                    color: Theme.live
+                    color: Theme.danger
                     Layout.alignment: Qt.AlignTop
                     Layout.topMargin: 1
                 }

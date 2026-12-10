@@ -151,7 +151,7 @@ ColumnLayout {
               : !panel._unsaved ? (panel.check.ok ? panel.check.reference : panel.check.error)
               : (panel.check.ok ? panel.check.reference + ". " : panel.check.error + " ")
                 + (panel._live && panel.check.ok ? "Not saved: press Return to show it." : "Not saved.")
-        color: panel.check.ok && !panel._unsaved ? Theme.textSecondary : Theme.cued
+        color: panel.check.ok && !panel._unsaved ? Theme.textSecondary : Theme.warning
         font: Theme.fontCaption
         wrapMode: Text.WordWrap
     }
@@ -276,7 +276,7 @@ ColumnLayout {
         Layout.topMargin: Theme.sm
         visible: text !== ""
         text: panel.session.warnings.join("\n")
-        color: Theme.cued
+        color: Theme.warning
         font: Theme.fontCaption
         wrapMode: Text.WordWrap
     }

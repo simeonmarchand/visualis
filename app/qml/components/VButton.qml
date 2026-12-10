@@ -25,8 +25,8 @@ Button {
         }
         if (isDanger) {
             if (control.down)
-                return Theme.livePressed
-            return control.hovered ? Theme.liveHover : Theme.live
+                return Theme.dangerPressed
+            return control.hovered ? Theme.dangerHover : Theme.danger
         }
         if (isGhost) {
             if (control.down)

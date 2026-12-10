@@ -73,7 +73,7 @@ SongSessionView {
                 Layout.topMargin: Theme.lg
                 name: "trash"
                 size: 18
-                color: Theme.live
+                color: Theme.danger
             }
             Label {
                 Layout.fillWidth: true

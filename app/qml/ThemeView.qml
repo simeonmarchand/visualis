@@ -256,7 +256,7 @@ Item {
                     visible: text !== ""
                     text: [editor.error].concat(editor.warnings).filter(s => s !== "").join("\n")
                     wrapMode: Text.WordWrap
-                    color: Theme.cued
+                    color: Theme.warning
                 }
                 Label {
                     Layout.fillWidth: true
@@ -368,7 +368,7 @@ Item {
                                             x: 3
                                             y: 2
                                             text: box.region.name
-                                            color: box.region.id === editor.regionId ? Theme.cued : Theme.textSecondary
+                                            color: box.region.id === editor.regionId ? Theme.accent : Theme.textSecondary
                                             font: Theme.fontCaption
                                             style: Text.Outline
                                             styleColor: "black"
@@ -414,7 +414,6 @@ Item {
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
                             moveEnabled: !view.stageKind
-                            accentColor: Theme.cued
                             onDragStarting: view.commitPending()
                         }
                     }

@@ -22,11 +22,38 @@ Item {
     signal clicked(int modifiers)
 
     readonly property color accentColor: Theme.groupFill(groupColor)
-    readonly property int borderWidth: (tile.isCurrent || tile.isSelected || tile.isNext) ? 2 : 1
+    // Live is orange and thicker, next is teal, a selection is blue: none looks like another.
+    readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext) ? 2 : 1
+    readonly property color borderColor: tile.isCurrent ? Theme.live
+                                        : tile.isSelected ? Theme.accent
+                                        : tile.isNext ? Theme.next
+                                        : mouseArea.containsMouse ? Theme.borderStrong
+                                        : Theme.borderSubtle
     // Constant 28px header (accent + label bar) fits cleanly in SongPreview's cellHeight (+34).
     readonly property int headerHeight: 28
 
     height: headerHeight + preview.height
+
+    // The live slide's soft glow: two fading rings outside the border, drawn without MultiEffect.
+    Rectangle {
+        objectName: "liveGlow"
+        visible: tile.isCurrent
+        anchors.fill: parent
+        anchors.margins: -6
+        radius: Theme.radiusMd + 6
+        color: "transparent"
+        border.width: 3
+        border.color: Qt.alpha(Theme.liveGlow, Theme.liveGlow.a / 2)
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: Theme.radiusMd + 3
+            color: "transparent"
+            border.width: 3
+            border.color: Theme.liveGlow
+        }
+    }
 
     Rectangle {
         id: card
@@ -105,7 +132,7 @@ Item {
                     visible: !tile.isCurrent && tile.isNext
                     Layout.alignment: Qt.AlignVCenter
                     Layout.preferredHeight: 18
-                    tone: "cued"
+                    tone: "next"
                     text: "NEXT"
                 }
             }
@@ -168,11 +195,7 @@ Item {
         color: "transparent"
         radius: Theme.radiusMd
         border.width: tile.borderWidth
-        border.color: tile.isCurrent ? Theme.live
-                    : tile.isSelected ? Theme.accent
-                    : tile.isNext ? Theme.cued
-                    : mouseArea.containsMouse ? Theme.borderStrong
-                    : Theme.borderSubtle
+        border.color: tile.borderColor
 
         Behavior on border.color {
             ColorAnimation {

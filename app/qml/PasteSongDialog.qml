@@ -129,9 +129,9 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.problem !== ""
             radius: Theme.radiusMd
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
             Layout.preferredHeight: Math.min(problemRow.implicitHeight + Theme.md * 2, 110)
             Layout.maximumHeight: 110
 
@@ -152,7 +152,7 @@ Dialog {
                     VIcon {
                         name: "alert-triangle"
                         size: 16
-                        color: Theme.cued
+                        color: Theme.warning
                         Layout.alignment: Qt.AlignTop
                         Layout.topMargin: 1
                     }
@@ -164,7 +164,7 @@ Dialog {
                         text: dialog.problem
                         font: Theme.fontBody
                         wrapMode: Text.WordWrap
-                        color: Theme.cued
+                        color: Theme.warning
                     }
                 }
             }

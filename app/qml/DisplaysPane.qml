@@ -32,9 +32,9 @@ ScrollView {
             visible: OutputController.identicalDisplays.length > 0
             implicitHeight: identicalCol.implicitHeight + Theme.sm * 2
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
 
             ColumnLayout {
                 id: identicalCol
@@ -47,7 +47,7 @@ ScrollView {
                     text: "Identical displays (" + OutputController.identicalDisplays.join(", ")
                           + ") are told apart by position. Check each output is on the right one."
                     font: Theme.fontCaption
-                    color: Theme.cued
+                    color: Theme.warning
                     wrapMode: Text.WordWrap
                 }
                 VButton {
@@ -65,7 +65,7 @@ ScrollView {
             visible: OutputController.settling
             text: "Displays are reconnecting…"
             font: Theme.fontCaption
-            color: Theme.cued
+            color: Theme.warning
             wrapMode: Text.WordWrap
         }
 
@@ -175,7 +175,7 @@ ScrollView {
                             Layout.fillWidth: true
                             visible: text !== ""
                             text: StageLayout.problem
-                            color: Theme.cued
+                            color: Theme.warning
                             font: Theme.fontCaption
                             wrapMode: Text.WordWrap
                         }

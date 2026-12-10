@@ -11,11 +11,31 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <algorithm>
+#include <cmath>
+
 #include "testkeychain.h"
 
 using visualis::defaultGroupColor;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+namespace {
+
+// WCAG 2 relative luminance and contrast ratio.
+double relativeLuminance(const QColor &c)
+{
+    auto channel = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * channel(c.redF()) + 0.7152 * channel(c.greenF()) + 0.0722 * channel(c.blueF());
+}
+
+double contrastRatio(const QColor &a, const QColor &b)
+{
+    const double la = relativeLuminance(a), lb = relativeLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+} // namespace
 
 class UiComponentsTest : public QObject
 {
@@ -52,29 +72,45 @@ private slots:
         QVERIFY(theme);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
-        // Core dark palette (§3.1)
-        QCOMPARE(theme->property("bgWindow").value<QColor>(), QColor("#121214"));
-        QCOMPARE(theme->property("bgPanel").value<QColor>(), QColor("#1A1A1D"));
-        QCOMPARE(theme->property("bgSurface").value<QColor>(), QColor("#232327"));
-        QCOMPARE(theme->property("bgSurfaceHover").value<QColor>(), QColor("#2C2C31"));
-        QCOMPARE(theme->property("bgSurfacePressed").value<QColor>(), QColor("#35353B"));
-        QCOMPARE(theme->property("bgElevated").value<QColor>(), QColor("#2A2A2F"));
-        QCOMPARE(theme->property("textPrimary").value<QColor>(), QColor("#F5F5F7"));
-        QCOMPARE(theme->property("textSecondary").value<QColor>(), QColor("#98989F"));
-        QCOMPARE(theme->property("textTertiary").value<QColor>(), QColor("#63636A"));
-        QCOMPARE(theme->property("accent").value<QColor>(), QColor("#0A84FF"));
-        QCOMPARE(theme->property("accentHover").value<QColor>(), QColor("#2997FF"));
-        QCOMPARE(theme->property("live").value<QColor>(), QColor("#FF453A"));
-        QCOMPARE(theme->property("cued").value<QColor>(), QColor("#FF9F0A"));
-        QCOMPARE(theme->property("success").value<QColor>(), QColor("#30D158"));
+        // Elevated Slate (#265): the spec's surfaces, text and accent.
+        auto color = [&](const char *name) { return theme->property(name).value<QColor>(); };
+        QCOMPARE(color("bgRecessed"), QColor("#181A1F"));
+        QCOMPARE(color("bgWindow"), QColor("#20232A"));
+        QCOMPARE(color("bgPanel"), QColor("#272B33"));
+        QCOMPARE(color("bgSurface"), QColor("#313640"));
+        QCOMPARE(color("bgSurfaceHover"), QColor("#3B414D"));
+        QCOMPARE(color("borderSubtle"), QColor("#424857"));
+        QCOMPARE(color("textPrimary"), QColor("#ECEFF4"));
+        QCOMPARE(color("textSecondary"), QColor("#A6B0C3"));
+        QCOMPARE(color("textTertiary"), QColor("#6C7689"));
+        QCOMPARE(color("accent"), QColor("#4C8BF5"));
+        QCOMPARE(color("success"), QColor("#30D158"));
 
-        // Translucent borders and tints use proper alpha (never swapped AARRGGBB)
-        const QColor borderSubtle = theme->property("borderSubtle").value<QColor>();
-        QVERIFY(borderSubtle.alphaF() > 0.05 && borderSubtle.alphaF() < 0.09);
-        const QColor accentMuted = theme->property("accentMuted").value<QColor>();
-        QVERIFY(accentMuted.alphaF() > 0.15 && accentMuted.alphaF() < 0.21);
-        const QColor liveMuted = theme->property("liveMuted").value<QColor>();
-        QVERIFY(liveMuted.alphaF() > 0.15 && liveMuted.alphaF() < 0.21);
+        // The four state colors: on the output, next, danger and warning.
+        QCOMPARE(color("live"), QColor("#FF7A2F"));
+        QCOMPARE(color("liveGlow").name(), QStringLiteral("#ff7a2f"));
+        QVERIFY(qAbs(color("liveGlow").alphaF() - 0.25f) < 0.01f);
+        QCOMPARE(color("next"), QColor("#2DD4BF"));
+        QCOMPARE(color("danger"), QColor("#EF4444"));
+        QCOMPARE(color("warning"), QColor("#FBBF24"));
+        // Blue never marks live and orange never marks a selection: all five tell apart.
+        const QList<QColor> states = {color("live"), color("next"), color("danger"), color("warning"),
+                                      color("accent")};
+        for (qsizetype i = 0; i < states.size(); ++i)
+            for (qsizetype j = i + 1; j < states.size(); ++j)
+                QVERIFY2(states[i] != states[j], qPrintable(states[i].name()));
+
+        // The selection fill is the accent at 15%; the other tints are their color at 18%.
+        QVERIFY(qAbs(color("accentMuted").alphaF() - 0.15f) < 0.01f);
+        for (const char *muted : {"liveMuted", "nextMuted", "dangerMuted", "warningMuted"})
+            QVERIFY2(qAbs(color(muted).alphaF() - 0.18f) < 0.01f, muted);
+
+        // Primary and secondary text reach WCAG AA (4.5:1) on the canvas, panel and controls.
+        for (const char *text : {"textPrimary", "textSecondary"})
+            for (const char *surface : {"bgWindow", "bgPanel", "bgSurface"})
+                QVERIFY2(contrastRatio(color(text), color(surface)) >= 4.5,
+                         qPrintable(QStringLiteral("%1 on %2: %3").arg(text, surface)
+                                        .arg(contrastRatio(color(text), color(surface)))));
 
         // Group-tag colors for #266. They match the colors defaultGroupColor() gives new groups.
         // tst_lyricspaste checks the values. This test checks that the two copies match.
@@ -171,6 +207,94 @@ private slots:
         QCOMPARE(root->findChild<QObject *>("intro")->property("accentColor").value<QColor>(),
                  theme->property("groupMisc").value<QColor>());
         QCOMPARE(root->findChild<QObject *>("badge")->property("customColor").value<QColor>(), groupNone);
+    }
+
+    // #265: badges and the danger controls draw in the state color their meaning calls for.
+    void badgesAndDangerControlsUseTheirStateColor()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Item {\n"
+            "    VBadge { objectName: 'live'; text: 'LIVE'; tone: 'live'; filled: true }\n"
+            "    VBadge { objectName: 'next'; text: 'NEXT'; tone: 'next' }\n"
+            "    VBadge { objectName: 'nextFilled'; text: 'NEXT'; tone: 'next'; filled: true }\n"
+            "    VBadge { objectName: 'warning'; text: 'Missing'; tone: 'warning'; filled: true }\n"
+            "    VBadge { objectName: 'danger'; text: 'Error'; tone: 'danger'; filled: true }\n"
+            "    VIconButton { objectName: 'clearAll'; iconName: 'clear-all'; danger: true; active: true }\n"
+            "    VButton { objectName: 'delete'; text: 'Delete'; variant: 'danger' }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/statecolors.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto property = [&](const char *name, const char *prop) {
+            QObject *o = root->findChild<QObject *>(name);
+            return o ? o->property(prop).value<QColor>() : QColor();
+        };
+        const QColor live("#FF7A2F"), next("#2DD4BF"), danger("#EF4444"), warning("#FBBF24");
+        const QColor darkText("#181A1F"), white("#FFFFFF");
+        QCOMPARE(property("live", "color"), live);
+        QCOMPARE(property("next", "foregroundColor"), next);
+        QCOMPARE(property("warning", "color"), warning);
+        QCOMPARE(property("danger", "color"), danger);
+        // White is under 3:1 on the bright fills, so their text is dark; danger keeps white.
+        QCOMPARE(property("live", "foregroundColor"), darkText);
+        QCOMPARE(property("nextFilled", "foregroundColor"), darkText);
+        QCOMPARE(property("warning", "foregroundColor"), darkText);
+        QCOMPARE(property("danger", "foregroundColor"), white);
+
+        // Clear All, armed while something is live, is danger red, not the live orange.
+        QCOMPARE(property("clearAll", "iconColor"), danger);
+        QCOMPARE(property("clearAll", "fillColor").name(), danger.name());
+        QCOMPARE(property("delete", "fillColor"), danger);
+    }
+
+    // #265: the live slide has a 3px orange border and a glow, the next a 2px teal one, and
+    // neither looks like the blue selection.
+    void slideTilesMarkLiveNextAndSelectedApart()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Item {\n"
+            "    SlideTile { objectName: 'live'; width: 200; isCurrent: true }\n"
+            "    SlideTile { objectName: 'next'; width: 200; isNext: true }\n"
+            "    SlideTile { objectName: 'selected'; width: 200; isSelected: true }\n"
+            "    SlideTile { objectName: 'plain'; width: 200 }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/slidetilestates.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto tile = [&](const char *name) { return root->findChild<QObject *>(name); };
+        auto glowShows = [&](const char *name) {
+            auto *glow = tile(name)->findChild<QQuickItem *>("liveGlow");
+            return glow && glow->isVisible();
+        };
+        QCOMPARE(tile("live")->property("borderWidth").toInt(), 3);
+        QCOMPARE(tile("live")->property("borderColor").value<QColor>(), QColor("#FF7A2F"));
+        QVERIFY(glowShows("live"));
+        QCOMPARE(tile("next")->property("borderWidth").toInt(), 2);
+        QCOMPARE(tile("next")->property("borderColor").value<QColor>(), QColor("#2DD4BF"));
+        QVERIFY(!glowShows("next"));
+        QCOMPARE(tile("selected")->property("borderWidth").toInt(), 2);
+        QCOMPARE(tile("selected")->property("borderColor").value<QColor>(), QColor("#4C8BF5"));
+        QVERIFY(!glowShows("selected"));
+        QCOMPARE(tile("plain")->property("borderWidth").toInt(), 1);
+        QVERIFY(!glowShows("plain"));
     }
 
     void allManifestIconsRenderViaVIconWithoutWarnings()
@@ -562,7 +686,7 @@ private slots:
         // VColorSwatch click
         auto *swatch = window->findChild<QQuickItem *>("colorSwatch");
         QVERIFY(swatch);
-        QCOMPARE(swatch->property("color").value<QColor>(), QColor("#0A84FF"));
+        QCOMPARE(swatch->property("color").value<QColor>(), QColor("#4C8BF5"));
         const QPoint swatchCenter = swatch->mapToScene(QPointF(swatch->width() / 2, swatch->height() / 2)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, swatchCenter);
         QCOMPARE(rootObj->property("swatchClicks").toInt(), 1);

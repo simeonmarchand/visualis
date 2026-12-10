@@ -22,7 +22,7 @@ RowLayout {
 
     Label {
         text: controls.label + (controls.mixed ? " (mixed)" : "")
-        color: controls.overridden ? Theme.cued : Theme.textPrimary
+        color: controls.overridden ? Theme.warning : Theme.textPrimary
         font.italic: controls.mixed
         Layout.preferredWidth: 90
     }

@@ -161,10 +161,10 @@ ColumnLayout {
         visible: text !== ""
         implicitHeight: preflightRow.implicitHeight + Theme.sm + 2
         radius: Theme.radiusSm
-        color: hasProblems ? Theme.liveMuted : Theme.cuedMuted
+        color: hasProblems ? Theme.dangerMuted : Theme.warningMuted
         border.width: 1
-        border.color: hasProblems ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
-                                  : Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.35)
+        border.color: hasProblems ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.4)
+                                  : Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.35)
 
         RowLayout {
             id: preflightRow
@@ -178,7 +178,7 @@ ColumnLayout {
             VIcon {
                 name: preflightCard.hasProblems ? "alert-circle" : "refresh-cw"
                 size: 13
-                color: preflightCard.hasProblems ? Theme.live : Theme.cued
+                color: preflightCard.hasProblems ? Theme.danger : Theme.warning
                 Layout.alignment: Qt.AlignTop
                 Layout.topMargin: 1
             }
@@ -188,7 +188,7 @@ ColumnLayout {
                 text: preflightCard.text
                 wrapMode: Text.WordWrap
                 font: Theme.fontCaption
-                color: preflightCard.hasProblems ? Theme.live : Theme.cued
+                color: preflightCard.hasProblems ? Theme.danger : Theme.warning
             }
         }
     }
@@ -240,7 +240,7 @@ ColumnLayout {
                 }
             }
 
-            // Live item 3px crimson indicator bar.
+            // Live item 3px orange indicator bar.
             Rectangle {
                 anchors.left: rowBg.left
                 anchors.leftMargin: 2
@@ -263,7 +263,7 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 name: pane.iconForKind(row.modelData.kind)
                 size: 13
-                color: row.modelData.kind === "placeholder" ? Theme.cued
+                color: row.modelData.kind === "placeholder" ? Theme.warning
                      : (row.isLive ? Theme.live
                      : (row.isSelected ? Theme.accent
                      : (rowHover.hovered ? Theme.textSecondary : Theme.textTertiary)))
@@ -332,7 +332,7 @@ ColumnLayout {
                 width: 18
                 height: 18
                 radius: Theme.radiusPill
-                color: media ? Theme.live : Theme.cued
+                color: media ? Theme.danger : Theme.warning
                 z: 1   // over the row's MouseArea, so a click reaches it
 
                 Label {

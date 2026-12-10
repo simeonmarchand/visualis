@@ -214,7 +214,7 @@ FocusScope {
                 visible: text !== ""
                 text: canvas.problems
                 wrapMode: Text.WordWrap
-                color: Theme.cued
+                color: Theme.warning
             }
         }
 
@@ -382,9 +382,8 @@ FocusScope {
                         // Crisp when selected, a faint hover cue otherwise.
                         fillColor: canvas.editingText ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10) : "transparent"
                         borderWidth: canvas.objectSelected || canvas.editingText ? 1.5 : 1
-                        borderColor: canvas.editingText ? Theme.cued
-                                   : (canvas.objectSelected ? Theme.accent
-                                   : (regionBox.hovered ? Theme.borderStrong : "transparent"))
+                        borderColor: canvas.editingText || canvas.objectSelected ? Theme.accent
+                                   : (regionBox.hovered ? Theme.borderStrong : "transparent")
 
                         onDragStarting: {
                             canvas.commitInlineEdit()

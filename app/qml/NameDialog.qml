@@ -165,7 +165,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: dialog.check !== null && text !== ""
                 text: dialog.checked.message
-                color: dialog.checked.ok ? Theme.textSecondary : Theme.cued
+                color: dialog.checked.ok ? Theme.textSecondary : Theme.warning
                 font: Theme.fontCaption
                 wrapMode: Text.WordWrap
             }

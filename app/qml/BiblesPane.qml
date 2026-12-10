@@ -62,7 +62,7 @@ ScrollView {
                 }
                 VBadge {
                     text: row.modelData.status
-                    tone: row.modelData.status === "Ready" ? "success" : "cued"
+                    tone: row.modelData.status === "Ready" ? "success" : "warning"
                 }
             }
         }
@@ -129,7 +129,7 @@ ScrollView {
             visible: text !== ""
             text: BibleLibrary.status
             font: Theme.fontCaption
-            color: Theme.cued
+            color: Theme.warning
             wrapMode: Text.WordWrap
         }
 

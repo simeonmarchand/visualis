@@ -68,7 +68,7 @@ Dialog {
             VIcon {
                 name: "alert-circle"
                 size: 18
-                color: Theme.cued
+                color: Theme.warning
                 Layout.alignment: Qt.AlignVCenter
             }
 
