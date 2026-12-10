@@ -857,6 +857,8 @@ private slots:
         QVERIFY(sameVerses("John 3:16-18; 3:17-20", "John 3:16-20"));
         QVERIFY(sameVerses("John 3:16-20, 18", "John 3:16-20"));
         QVERIFY(sameVerses("Psalm 23; 23:4", "Psalm 23"));
+        QVERIFY(sameVerses("John 3:16, 16", "John 3:16"));
+        QVERIFY(sameVerses("John 3:16-17; 3:16-20", "John 3:16-20"));
     }
 
     // The parser doesn't know a chapter's last verse, because it depends on the translation.
