@@ -841,6 +841,39 @@ private slots:
         QVERIFY(!sameVerses("John 3:16", ""));
     }
 
+    // #297: verses listed one by one are the same as the range they make.
+    void aVerseListIsTheSameAsTheRangeItMakes()
+    {
+        QVERIFY(sameVerses("Jn 3:16, 17", "John 3:16-17"));
+        QVERIFY(sameVerses("John 3:14-15, 16-18", "John 3:14-18"));
+        QVERIFY(!sameVerses("Jn 3:16, 18", "John 3:16-18"));   // 17 isn't named
+    }
+
+    void overlappingRangesAreTheSameAsTheRangeTheyCover()
+    {
+        QVERIFY(sameVerses("John 3:16-18; 3:17-20", "John 3:16-20"));
+        QVERIFY(sameVerses("John 3:16-20, 18", "John 3:16-20"));
+        QVERIFY(sameVerses("Psalm 23; 23:4", "Psalm 23"));
+    }
+
+    // A chapter's last verse depends on the translation, and the parser doesn't know it.
+    void rangesJoinAcrossAChapterOnlyWhereTheyMeet()
+    {
+        QVERIFY(sameVerses("John 3:16-4:2; 4:1-5", "John 3:16-4:5"));
+        QVERIFY(sameVerses("Ps 23; 24", "Psalms 23-24"));
+        QVERIFY(!sameVerses("John 3:36; 4:1", "John 3:36-4:1"));
+        QVERIFY(!sameVerses("Psalm 23:1-6", "Psalm 23"));
+    }
+
+    void versesStillDifferInOtherBooksChaptersOrOrder()
+    {
+        QVERIFY(!sameVerses("John 3:16; Romans 3:17", "John 3:16-17"));
+        QVERIFY(!sameVerses("John 3:16; 4:17", "John 3:16-17"));
+        QVERIFY(!sameVerses("Jn 3:16, 17", "John 4:16-17"));
+        QVERIFY(!sameVerses("Jn 3:17, 16", "John 3:16-17"));   // slides show them in the order written
+        QVERIFY(!sameVerses("John 3:17-18; 3:16", "John 3:17-18"));
+    }
+
     // #210: pasted text is for the verses the reading named when it was pasted. Verse numbers
     // alone can't tell John 3:16 from John 4:16, so it fits only while the reading names them.
     void pastedTextFitsOnlyTheVersesItWasPastedFor()

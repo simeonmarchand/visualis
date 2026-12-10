@@ -5,7 +5,9 @@
 #include <QList>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <climits>
+#include <utility>
 
 namespace visualis {
 
@@ -70,6 +72,37 @@ QString rangeText(const VerseRange &r)
     if (r.startChapter == r.endChapter)
         return QStringLiteral("%1:%2").arg(r.startChapter).arg(span(*r.startVerse, *r.endVerse));
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
+}
+
+// A run of verses as (chapter, verse) bounds. A whole chapter runs from verse 0 to INT_MAX:
+// how many verses it has depends on the translation.
+struct Span {
+    QString book;
+    std::pair<int, int> first;
+    std::pair<int, int> last;
+
+    bool operator==(const Span &) const = default;
+};
+
+// The ranges with each one that overlaps or follows on from the one before it joined to it:
+// "John 3:16, 17" is "John 3:16–17". Order stays, since slides show verses in the order written.
+QList<Span> joinedSpans(const QList<VerseRange> &ranges)
+{
+    QList<Span> spans;
+    for (const VerseRange &r : ranges) {
+        const Span s{r.book, {r.startChapter, r.startVerse.value_or(0)}, {r.endChapter, r.endVerse.value_or(INT_MAX)}};
+        if (!spans.isEmpty()) {
+            Span &previous = spans.last();
+            const auto [chapter, verse] = previous.last;
+            const std::pair<int, int> next = verse == INT_MAX ? std::pair(chapter + 1, 0) : std::pair(chapter, verse + 1);
+            if (s.book == previous.book && s.first >= previous.first && s.first <= next) {
+                previous.last = std::max(previous.last, s.last);
+                continue;
+            }
+        }
+        spans << s;
+    }
+    return spans;
 }
 
 } // namespace
@@ -259,7 +292,7 @@ bool sameVerses(const QString &a, const QString &b)
 {
     const ReadReference x = readReference(a);
     const ReadReference y = readReference(b);
-    return x.ok() && y.ok() && x.ranges == y.ranges;
+    return x.ok() && y.ok() && joinedSpans(x.ranges) == joinedSpans(y.ranges);
 }
 
 } // namespace visualis
