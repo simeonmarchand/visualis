@@ -74,8 +74,8 @@ QString rangeText(const VerseRange &r)
     return QStringLiteral("%1:%2%3%4:%5").arg(r.startChapter).arg(*r.startVerse).arg(enDash).arg(r.endChapter).arg(*r.endVerse);
 }
 
-// A verse's place as (chapter, verse). A whole chapter runs from verse 1 to INT_MAX: where it
-// ends depends on the translation.
+// A verse's place as (chapter, verse). A whole chapter runs from verse 1 to INT_MAX, because
+// where a chapter ends depends on the translation.
 using VersePos = std::pair<int, int>;
 
 VersePos firstVerse(const VerseRange &r)
@@ -88,7 +88,7 @@ VersePos lastVerse(const VerseRange &r)
     return {r.endChapter, r.endVerse.value_or(INT_MAX)};
 }
 
-// The place right after `p`: after a whole chapter comes the next chapter.
+// The place right after `p`. After a whole chapter comes the next chapter.
 VersePos following(VersePos p)
 {
     return p.second == INT_MAX ? VersePos(p.first + 1, 1) : VersePos(p.first, p.second + 1);
@@ -103,7 +103,8 @@ struct Span {
 };
 
 // Joins each range to the one before it when it overlaps or directly follows it, so
-// "John 3:16, 17" becomes "John 3:16–17". Order is kept: slides show verses in the order written.
+// "John 3:16, 17" becomes "John 3:16–17". Keeps the written order, because slides show verses
+// in that order.
 QList<Span> joinedSpans(const QList<VerseRange> &ranges)
 {
     QList<Span> spans;

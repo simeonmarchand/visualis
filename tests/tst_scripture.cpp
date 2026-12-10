@@ -859,7 +859,7 @@ private slots:
         QVERIFY(sameVerses("Psalm 23; 23:4", "Psalm 23"));
     }
 
-    // A chapter's last verse depends on the translation, and the parser doesn't know it.
+    // The parser doesn't know a chapter's last verse, because it depends on the translation.
     void rangesJoinAcrossAChapterOnlyWhereTheyMeet()
     {
         QVERIFY(sameVerses("John 3:16-4:2; 4:1-5", "John 3:16-4:5"));
@@ -898,7 +898,7 @@ private slots:
         QVERIFY(itempassage::pastedFits(p, "NLT", "John 3:17"));
         QVERIFY(!itempassage::pastedFits(p, "NLT", "John 3:16"));
 
-        // #297: pasted for a range, it fits the same verses listed one by one.
+        // #297: when pasted for a range, it also fits the same verses listed one by one.
         QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved 17 For God sent not", "John 3:16-17").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3:16, 17"));
 
