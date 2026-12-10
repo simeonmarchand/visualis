@@ -2,34 +2,15 @@
 
 #include "pco/planningcenter.h"
 #include "scripture/biblekeys.h"
-#include "testkeychainguard.h"
 
 #include <QScopeGuard>
 #include <QUuid>
 #include <QtTest>
 
-// Call before a test touches the Keychain. Every CredentialStore call fails rather than showing a
-// dialog (a second guard; testkeychainguard.cpp already turned dialogs off). Once per process,
-// sweeps test entries left by runs that were cancelled before their cleanup(): only those over an
-// hour old, as other test binaries, worktrees and agents may be using fresh ones right now (#274).
-inline void prepareTestKeychain()
-{
-    CredentialStore::setUserPromptsAllowed(false);
-    static const bool swept = [] {
-        const KeychainSweep sweep = sweepTestKeychainEntries(
-            kTestServicePrefix, QDateTime::currentDateTime().addSecs(-60 * 60));
-        for (const QString &error : sweep.errors)
-            qWarning("test Keychain sweep: %s", qPrintable(error));
-        return true;
-    }();
-    Q_UNUSED(swept);
-}
-
 // For tests that load the UI: its PlanningCenter and BibleKeys use throwaway Keychain entries,
 // never the real ones (#73). Call before loading any QML.
 inline QString useTestKeychainEntry()
 {
-    prepareTestKeychain();
     const QString service = "org.visualis.tests.ui." + QUuid::createUuid().toString(QUuid::WithoutBraces);
     PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(service));
     BibleKeys::setQmlServicePrefix(service + ".bible.");

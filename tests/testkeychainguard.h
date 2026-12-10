@@ -2,27 +2,27 @@
 
 #include <QDateTime>
 #include <QString>
-#include <QStringList>
 
-// Keeps tests from showing Keychain dialogs, and their throwaway Keychain entries from piling up
-// in the login Keychain (#274). Linked into every test by visualis_add_test.
-//
-// testkeychainguard.cpp turns Keychain dialogs off for the whole test process before any test
-// code runs, so a locked Keychain, or an entry made by an older build of a test, fails the call
-// at once instead of waiting on a password no one types.
+// Keeps tests off the login Keychain (#274). Linked by visualis_add_test into every test that links
+// visualis_ui, the only code that reaches the Keychain. Before any test code runs,
+// testkeychainguard.cpp:
+// - turns Keychain dialogs off for the process, so a call that would ask for a password fails at
+//   once instead of waiting on a dialog no one answers;
+// - makes a throwaway keychain file for this process, unlocked and never added to the user's
+//   keychain list, and points every CredentialStore at it. It's deleted at exit, so a cancelled
+//   run leaves nothing in the login Keychain;
+// - removes the throwaway keychains of killed processes (removeStaleTestKeychains).
 
-// Every test Keychain entry's service starts with this; nothing else is ever swept.
-inline constexpr char kTestServicePrefix[] = "org.visualis.tests.";
+// The throwaway keychain file this process's CredentialStores use.
+QString testKeychainPath();
 
-// False once the startup guard has run (and on systems with no Keychain).
+// False once the guard has run (and on systems with no Keychain).
 bool keychainDialogsAllowed();
 
-struct KeychainSweep {
-    int removed = 0;
-    QStringList errors;   // entries left in place, e.g. ones that would need a dialog to delete
-};
+// Whether the throwaway keychain holds an entry for `service`. Reads attributes only.
+bool testKeychainHasEntry(const QString &service);
 
-// Deletes the generic passwords whose service starts with `prefix` and that were last modified
-// before `modifiedBefore`. `prefix` must start with kTestServicePrefix, or nothing is touched.
-// A failed delete is reported and left, never retried.
-KeychainSweep sweepTestKeychainEntries(const QString &prefix, const QDateTime &modifiedBefore);
+// Removes the throwaway keychain folders in `folder` (the temp folder at startup) last changed
+// before `cutoff`. A process that's killed (a cancelled CI job, tst_recovery's crash child) never
+// deletes its own. Leaves every other file alone.
+void removeStaleTestKeychains(const QString &folder, const QDateTime &cutoff);

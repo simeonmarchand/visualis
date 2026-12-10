@@ -3,23 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-#include <atomic>
-
 using namespace visualis;
-
-namespace {
-std::atomic<bool> s_userPromptsAllowed{true};
-}
-
-void CredentialStore::setUserPromptsAllowed(bool allowed)
-{
-    s_userPromptsAllowed = allowed;
-}
-
-bool CredentialStore::userPromptsAllowed()
-{
-    return s_userPromptsAllowed;
-}
 
 CredentialStore::CredentialStore(QString service)
     : CredentialStore(std::move(service), QStringLiteral("personal-access-token"),

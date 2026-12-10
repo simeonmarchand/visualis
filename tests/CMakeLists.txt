@@ -2,9 +2,11 @@
 # startup function's registration is always linked in, never dropped like a static library's.
 add_library(visualis_testsettings OBJECT testsettings.cpp)
 target_link_libraries(visualis_testsettings PRIVATE Qt6::Core)
-# Sweeps leftover test Keychain entries and turns off Keychain dialogs (#274).
+# Keeps every test that can reach CredentialStore (they all link visualis_ui) off the login
+# Keychain and away from Keychain dialogs (#274). An OBJECT library for the same reason as above.
 add_library(visualis_testkeychain OBJECT testkeychainguard.cpp)
-target_link_libraries(visualis_testkeychain PUBLIC Qt6::Core)
+target_include_directories(visualis_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
+target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visualis_core)
 if(APPLE)
     target_link_libraries(visualis_testkeychain PUBLIC "-framework Security" "-framework CoreFoundation")
 endif()
@@ -12,14 +14,17 @@ endif()
 # One executable per test file; each is registered with CTest.
 function(visualis_add_test name)
     qt_add_executable(${name} ${name}.cpp)
-    target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings visualis_testkeychain ${ARGN})
+    target_link_libraries(${name} PRIVATE Qt6::Test visualis_testsettings ${ARGN})
+    if(visualis_ui IN_LIST ARGN)
+        target_link_libraries(${name} PRIVATE visualis_testkeychain)
+    endif()
     add_test(NAME ${name} COMMAND ${name})
     # Tests never need a real display; outputs and windows render offscreen.
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
 visualis_add_test(tst_testsettings)
-visualis_add_test(tst_testkeychain Qt6::Network visualis_ui visualis_core)
+visualis_add_test(tst_testkeychain visualis_ui visualis_core)
 target_include_directories(tst_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)

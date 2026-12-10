@@ -1,99 +1,82 @@
 #include "pco/credentialstore.h"
 
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
 
-#include "testkeychain.h"
 #include "testkeychainguard.h"
 
-// #274: tests never show a Keychain dialog, and the sweep clears test Keychain entries left by
-// cancelled runs. Each sweep test sweeps only its own `org.visualis.tests.sweep.<uuid>.` prefix,
-// so it never removes another run's entries.
-#define SKIP_WITHOUT_KEYCHAIN()                     \
-    do {                                           \
-        if (!m_skipReason.isEmpty())               \
-            QSKIP(qPrintable(m_skipReason));       \
-    } while (false)
-
+// #274: tests keep their Keychain entries in a throwaway keychain file, never the login Keychain,
+// and never show a Keychain dialog.
 class TestKeychainTest : public QObject
 {
     Q_OBJECT
 
-    QString m_prefix;
-    QString m_skipReason;     // set when this machine has no usable Keychain
-    QStringList m_services;   // every entry a test made, removed in cleanup()
-
-    // A Keychain entry under `service`, removed again in cleanup().
-    bool makeEntry(const QString &service)
-    {
-        m_services << service;
-        return CredentialStore(service, "sweep", "Visualis test").saveSecret("x").ok;
-    }
-
-    static bool exists(const QString &service)
-    {
-        return CredentialStore(service, "sweep", "Visualis test").loadSecret().has_value();
-    }
-
 private slots:
     void initTestCase()
     {
-        prepareTestKeychain();
-        if (!CredentialStore::isSupported()) {
-            m_skipReason = "no credential store on this system yet";
-            return;
-        }
-        // Probes with the store's own guard off (the process-wide switch still stops any dialog),
-        // so a guard that broke saving fails storesStillWorkWithPromptsOff instead of skipping it.
-        CredentialStore::setUserPromptsAllowed(true);
-        const CredentialStore probe("org.visualis.tests.sweep.probe." + QUuid::createUuid().toString(QUuid::WithoutBraces),
-                                    "sweep", "Visualis test");
-        const CredentialStore::Result r = probe.saveSecret("probe");
-        probe.remove();
-        CredentialStore::setUserPromptsAllowed(false);
-        if (!r.ok)
-            m_skipReason = "Keychain not usable here: " + r.error;
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
     }
 
-    void init()
-    {
-        m_prefix = "org.visualis.tests.sweep." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".";
-    }
-
-    void cleanup()
-    {
-        for (const QString &service : std::as_const(m_services))
-            CredentialStore(service, "sweep", "Visualis test").remove();
-        m_services.clear();
-    }
-
-    // A locked login Keychain can't be set up here without a dialog, so this checks the switch;
-    // on a locked keychain it was measured to make the call fail at once (#274).
+    // A locked keychain can't be set up here without risking a dialog, so this checks the
+    // switch; with it off, a call to a locked keychain was measured to fail at once (#274).
     void keychainDialogsAreOffBeforeAnyTestRuns()
     {
         QVERIFY(!keychainDialogsAllowed());
     }
 
-    void storesStillWorkWithPromptsOff()
+    void storesKeepEntriesInTheThrowawayKeychain()
     {
-        SKIP_WITHOUT_KEYCHAIN();
-        QVERIFY(!CredentialStore::userPromptsAllowed());
-        QVERIFY(makeEntry(m_prefix + "a"));
-        QVERIFY(exists(m_prefix + "a"));
+        const QString service = "org.visualis.tests.guard." + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const CredentialStore store(service, "guard", "Visualis test");
+
+        const CredentialStore::Result saved = store.saveSecret("first");
+        QVERIFY2(saved.ok, qPrintable(saved.error));
+        QVERIFY(testKeychainHasEntry(service));
+        QVERIFY(store.saveSecret("second").ok);   // the update path
+        QCOMPARE(store.loadSecret(), QByteArray("second"));
+
+        QVERIFY(store.remove().ok);
+        QVERIFY(!testKeychainHasEntry(service));
+        QVERIFY(!store.loadSecret());
     }
 
-    void removesEntriesUnderThePrefixModifiedBeforeTheCutoff()
+    void theThrowawayKeychainStaysOutOfTheUsersKeychainList()
     {
-        SKIP_WITHOUT_KEYCHAIN();
-        QVERIFY(makeEntry(m_prefix + "a"));
-        QVERIFY(makeEntry(m_prefix + "b"));
+        QVERIFY(QFile::exists(testKeychainPath()));
+        QProcess security;
+        security.start("security", {"list-keychains", "-d", "user"});
+        QVERIFY(security.waitForFinished());
+        const QString list = QString::fromUtf8(security.readAllStandardOutput());
+        QVERIFY2(list.contains("login.keychain"), qPrintable(list));   // read the real list
+        QVERIFY2(!list.contains(QFileInfo(testKeychainPath()).fileName()), qPrintable(list));
+    }
 
-        const KeychainSweep sweep = sweepTestKeychainEntries(m_prefix, QDateTime::currentDateTime().addSecs(60));
+    void removesThrowawayKeychainsOfKilledRunsOnly()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QDir folder(temp.path());
+        for (const QString &name : {"visualis-test-keychain-aB12cD", "visualis-test-keychain-Zz99yY", "tst_other-aB12cD"}) {
+            QVERIFY(folder.mkdir(name));
+            QFile file(folder.filePath(name + "/tests.keychain"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QFile plain(folder.filePath("visualis-test-keychain-file"));
+        QVERIFY(plain.open(QIODevice::WriteOnly));
+        plain.close();
 
-        QCOMPARE(sweep.errors, QStringList());
-        QCOMPARE(sweep.removed, 2);
-        QVERIFY(!exists(m_prefix + "a"));
-        QVERIFY(!exists(m_prefix + "b"));
+        // Changed within the hour: may belong to a test that's running now.
+        removeStaleTestKeychains(temp.path(), QDateTime::currentDateTime().addSecs(-60 * 60));
+        QVERIFY(folder.exists("visualis-test-keychain-aB12cD"));
+
+        removeStaleTestKeychains(temp.path(), QDateTime::currentDateTime().addSecs(60));
+        QVERIFY(!folder.exists("visualis-test-keychain-aB12cD"));
+        QVERIFY(!folder.exists("visualis-test-keychain-Zz99yY"));
+        QVERIFY(folder.exists("tst_other-aB12cD/tests.keychain"));
+        QVERIFY(folder.exists("visualis-test-keychain-file"));   // only folders
     }
 };
 

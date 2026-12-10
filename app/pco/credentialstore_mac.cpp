@@ -1,9 +1,16 @@
 #include "pco/credentialstore.h"
 
+#include <QFile>
+
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
+#include <atomic>
+
 namespace {
+
+// Set only by tests (useKeychainFile); null in the app, which uses the user's keychains.
+std::atomic<SecKeychainRef> s_keychain{nullptr};
 
 QString message(OSStatus status)
 {
@@ -24,13 +31,10 @@ CFMutableDictionaryRef query(const QString &service, const QString &account)
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
     CFDictionarySetValue(q, kSecAttrAccount, acct);
-    if (!CredentialStore::userPromptsAllowed()) {
-        // Deprecated since macOS 11, and it doesn't stop the file-based login Keychain's unlock
-        // dialog (#274): tests turn dialogs off for the whole process too, and this is a second guard.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        CFDictionarySetValue(q, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
-#pragma clang diagnostic pop
+    if (const void *keychain = s_keychain.load()) {
+        CFArrayRef searchList = CFArrayCreate(nullptr, &keychain, 1, &kCFTypeArrayCallBacks);
+        CFDictionarySetValue(q, kSecMatchSearchList, searchList);
+        CFRelease(searchList);
     }
     CFRelease(svc);
     CFRelease(acct);
@@ -41,6 +45,30 @@ CFMutableDictionaryRef query(const QString &service, const QString &account)
 
 bool CredentialStore::isSupported()
 {
+    return true;
+}
+
+bool CredentialStore::useKeychainFile(const QString &path, QString *error)
+{
+    // SecKeychainOpen succeeds for a missing file and fails later, so check first.
+    if (!QFile::exists(path)) {
+        if (error)
+            *error = QStringLiteral("no keychain at %1").arg(path);
+        return false;
+    }
+    SecKeychainRef keychain = nullptr;
+    // Deprecated since macOS 12 with nothing to replace it for keychain files; tests only.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    const OSStatus status = SecKeychainOpen(path.toUtf8().constData(), &keychain);
+#pragma clang diagnostic pop
+    if (status != errSecSuccess) {
+        if (error)
+            *error = message(status);
+        return false;
+    }
+    if (SecKeychainRef old = s_keychain.exchange(keychain))
+        CFRelease(old);
     return true;
 }
 
@@ -62,6 +90,11 @@ CredentialStore::Result CredentialStore::saveSecret(const QByteArray &data) cons
         CFDictionaryApplyFunction(attributes, [](const void *key, const void *v, void *target) {
             CFDictionarySetValue(static_cast<CFMutableDictionaryRef>(target), key, v);
         }, q);
+        // A new entry goes to the given keychain; a search list is for finding entries.
+        if (const void *keychain = s_keychain.load()) {
+            CFDictionaryRemoveValue(q, kSecMatchSearchList);
+            CFDictionarySetValue(q, kSecUseKeychain, keychain);
+        }
         status = SecItemAdd(q, nullptr);
     }
     CFRelease(label);

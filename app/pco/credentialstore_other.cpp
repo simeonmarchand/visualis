@@ -7,6 +7,13 @@ bool CredentialStore::isSupported()
     return false;
 }
 
+bool CredentialStore::useKeychainFile(const QString &, QString *error)
+{
+    if (error)
+        *error = QStringLiteral("no keychain on this system");
+    return false;
+}
+
 CredentialStore::Result CredentialStore::saveSecret(const QByteArray &) const
 {
     return {false, QStringLiteral("Saving to the keychain isn't supported on this system yet.")};

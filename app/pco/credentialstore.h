@@ -31,11 +31,10 @@ public:
 
     static bool isSupported();
 
-    // Tests turn this off (#274): a Keychain call that would show a dialog fails instead, so a
-    // test skips rather than waiting on a prompt no one answers. The app leaves it on, so a
-    // locked Keychain still asks to be unlocked. For the whole process, from any thread.
-    static void setUserPromptsAllowed(bool allowed);
-    static bool userPromptsAllowed();
+    // Tests only (#274): every store in this process keeps its entries in the keychain file at
+    // `path` instead of the login Keychain, so tests never leave entries there or ask to unlock
+    // it. Call once, before any store is used. The app never calls this.
+    static bool useKeychainFile(const QString &path, QString *error = nullptr);
 
     struct Result {
         bool ok = true;
