@@ -55,6 +55,38 @@ bool warned(const PastedPassage &p, const QStringList &parts)
     return false;
 }
 
+// How long a long paste takes to parse, and a tenth of it ten times over. Checked against each
+// other, not a fixed limit, so a loaded or asan run stretches both (#298). The tenth is parsed
+// ten times so both samples last about as long: a short one can slip between the other
+// programs' turns on the CPU where a long one can't.
+struct ParseTimes {
+    qint64 fullMs = std::numeric_limits<qint64>::max();
+    qint64 tenTenthsMs = std::numeric_limits<qint64>::max();
+
+    // Linear takes as long, quadratic ten times as long.
+    bool looksLinear() const { return fullMs < 3 * tenTenthsMs; }
+    QString describe() const { return QStringLiteral("all %1 ms, a tenth ten times %2 ms").arg(fullMs).arg(tenTenthsMs); }
+};
+
+// The best of three of each, taken in turns so a change in load lands on both.
+template <typename Parse>
+ParseTimes timeParsing(const QString &full, const QString &tenth, Parse parse)
+{
+    auto msToParse = [&](const QString &text, int times) {
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < times; ++i)
+            parse(text);
+        return timer.elapsed();
+    };
+    ParseTimes best;
+    for (int run = 0; run < 3; ++run) {
+        best.tenTenthsMs = std::min(best.tenTenthsMs, msToParse(tenth, 10));
+        best.fullMs = std::min(best.fullMs, msToParse(full, 1));
+    }
+    return best;
+}
+
 const QString john316 = QStringLiteral(
     "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not "
     "perish, but have everlasting life.");
@@ -642,18 +674,17 @@ private slots:
     // numbers stop at 999, so this bounds the parse rather than catching the old rescan.)
     void aLongNumberedListPastTheCountIsQuick()
     {
+        auto numberedList = [](qsizetype length) {
+            QString text;
+            for (int n = 0; text.size() < length; ++n)   // verse numbers have at most 3 digits
+                text += QString::number(n % 999 + 1) + QStringLiteral(" x\n");
+            return text;
+        };
         const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
-        QString text;
-        for (int n = 0; text.size() < 99'000; ++n)   // verse numbers have at most 3 digits
-            text += QString::number(n % 999 + 1) + QStringLiteral(" x\n");
-        qint64 best = std::numeric_limits<qint64>::max();
-        for (int run = 0; run < 3; ++run) {
-            QElapsedTimer timer;
-            timer.start();
+        const ParseTimes times = timeParsing(numberedList(99'000), numberedList(9'900), [&](const QString &text) {
             parsePastedPassage(text, ref("Psalm 117"), lengths);
-            best = std::min(best, timer.elapsed());
-        }
-        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
+        });
+        QVERIFY2(times.looksLinear(), qPrintable(times.describe()));
     }
 
     // #232 review round 3: one verse past the count is a translation's numbering; two or more
@@ -671,22 +702,13 @@ private slots:
         QVERIFY(p.warnings.isEmpty() || !p.warnings[0].contains("past the end"));
     }
 
-    // #232 review round 3: the first marker's look-ahead is one pass, not one per number.
+    // #232 review round 3: the first marker's look-ahead is one pass, not one per number. The
+    // per-number look-ahead was quadratic: it took 20 s where this takes 0.3 s in debug.
     void manyRepeatedNumbersAreQuick()
     {
-        QString text;
-        while (text.size() < 99'000)
-            text += QStringLiteral("5\n");
-        qint64 best = std::numeric_limits<qint64>::max();
-        for (int run = 0; run < 3; ++run) {
-            QElapsedTimer timer;
-            timer.start();
-            parsePastedPassage(text, ref("John 3:16"));
-            best = std::min(best, timer.elapsed());
-        }
-        // Linear, about 0.3 s in debug for 50,000 lines; the per-number look-ahead it replaced
-        // took 20 s. The bound leaves room for a machine running other suites beside it.
-        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
+        const ParseTimes times = timeParsing(QStringLiteral("5\n").repeated(49'500), QStringLiteral("5\n").repeated(4'950),
+                                             [](const QString &text) { parsePastedPassage(text, ref("John 3:16")); });
+        QVERIFY2(times.looksLinear(), qPrintable(times.describe()));
     }
 
     // #232 review 6: lines dropped between verses are kept with the verse they followed, so
