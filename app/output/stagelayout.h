@@ -15,8 +15,8 @@ class TemplateLibrary;
 // `tmpl`'s regions in drawing order as {id, name, source, style}: what StageView draws.
 QVariantList stageRegionMaps(const visualis::Template &tmpl);
 
-// The stage template the stage output draws (#140), chosen per output and saved with the
-// output settings. A missing or unreadable template, or one that isn't a stage template,
+// The stage template the stage output draws (#140), chosen in Settings → Displays and saved
+// with the output settings. A missing or unreadable template, or one that isn't a stage template,
 // draws the built-in Default instead and `problem` says why, so a bad choice never blanks
 // the stage. Follows the library: a template edited or removed there redraws here.
 class StageLayout : public QObject

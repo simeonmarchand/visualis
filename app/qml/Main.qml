@@ -269,7 +269,10 @@ ApplicationWindow {
             sidebar.importFromPlanningCenter()
         }
     }
-    SettingsWindow { id: settings }
+    SettingsWindow {
+        id: settings
+        operatorWindow: root
+    }
     AboutDialog { id: aboutDialog }
 
     OutputWindow { id: audienceOutput; role: "audience" }
@@ -327,19 +330,16 @@ ApplicationWindow {
             rightRailVisible: root.rightRailVisible
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
-            onOutputsRequested: {
-                if (root.mode === "edit")
-                    root.setMode("show")
-                root.rightRailVisible = true
-                rightRail.scrollToTop()
-            }
+            onOutputsRequested: settings.bringToFront("Displays")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()
             onSongEditRequested: songId => root.editSong(songId)
             onShowRequested: root.setMode("show")
         }
 
-        Banners {}
+        Banners {
+            onDisplaySettingsRequested: settings.bringToFront("Displays")
+        }
 
         // 3-Pane Studio SplitView
         SplitView {

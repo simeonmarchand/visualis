@@ -8,7 +8,7 @@ MenuBar {
     id: bar
 
     required property Window operatorWindow
-    required property Window settingsWindow
+    required property SettingsWindow settingsWindow
 
     // Whether File > Import can start now; Main turns it off while a dialog is up or the
     // library couldn't open.
@@ -41,11 +41,7 @@ MenuBar {
             objectName: "settingsAction"
             text: "Settings…"
             shortcut: StandardKey.Preferences
-            onTriggered: {
-                bar.settingsWindow.show()
-                bar.settingsWindow.raise()
-                bar.settingsWindow.requestActivate()
-            }
+            onTriggered: bar.settingsWindow.bringToFront("")
         }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
         // Only Settings closes this way: closing the operator window quits the app.
