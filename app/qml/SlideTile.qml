@@ -192,6 +192,7 @@ Item {
 
     // Crisp outer state border frame (zero MultiEffect).
     Rectangle {
+        objectName: "stateBorder"
         anchors.fill: parent
         color: "transparent"
         radius: Theme.radiusMd

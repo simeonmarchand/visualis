@@ -382,16 +382,22 @@ private slots:
             auto *glow = tile(name)->findChild<QQuickItem *>("liveGlow");
             return glow && glow->isVisible();
         };
-        QCOMPARE(tile("live")->property("borderWidth").toInt(), 3);
-        QCOMPARE(tile("live")->property("borderColor").value<QColor>(), QColor("#FF7A2F"));
+        // The border as drawn: the stateBorder rectangle's pen.
+        auto border = [&](const char *name, const char *prop) {
+            auto *frame = tile(name)->findChild<QQuickItem *>("stateBorder");
+            auto *pen = frame ? frame->property("border").value<QObject *>() : nullptr;
+            return pen ? pen->property(prop) : QVariant();
+        };
+        QCOMPARE(border("live", "width").toReal(), 3.0);
+        QCOMPARE(border("live", "color").value<QColor>(), QColor("#FF7A2F"));
         QVERIFY(glowShows("live"));
-        QCOMPARE(tile("next")->property("borderWidth").toInt(), 2);
-        QCOMPARE(tile("next")->property("borderColor").value<QColor>(), QColor("#2DD4BF"));
+        QCOMPARE(border("next", "width").toReal(), 2.0);
+        QCOMPARE(border("next", "color").value<QColor>(), QColor("#2DD4BF"));
         QVERIFY(!glowShows("next"));
-        QCOMPARE(tile("selected")->property("borderWidth").toInt(), 2);
-        QCOMPARE(tile("selected")->property("borderColor").value<QColor>(), QColor("#4C8BF5"));
+        QCOMPARE(border("selected", "width").toReal(), 2.0);
+        QCOMPARE(border("selected", "color").value<QColor>(), QColor("#4C8BF5"));
         QVERIFY(!glowShows("selected"));
-        QCOMPARE(tile("plain")->property("borderWidth").toInt(), 1);
+        QCOMPARE(border("plain", "width").toReal(), 1.0);
         QVERIFY(!glowShows("plain"));
     }
 
