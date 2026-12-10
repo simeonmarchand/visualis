@@ -10,6 +10,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include "contrast.h"
 #include "operatorharness.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -128,6 +129,11 @@ private slots:
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
         QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("1 item has missing or damaged media."));
+        // #265: the summary's small text reaches 4.5:1 on the card's tint over the sidebar panel.
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor card = over(summary->property("color").value<QColor>(), theme->property("bgPanel").value<QColor>());
+        const QColor text = findItem(summary, "preflightText")->property("color").value<QColor>();
+        QVERIFY2(contrastRatio(text, card) >= 4.5, qPrintable(QString::number(contrastRatio(text, card))));
         // The preflight rebuilds the rows, so each use looks up the badge again.
         QTRY_VERIFY(shown(window, "itemWarning1"));
         const QString toolTip = item(window, "itemWarning1")->property("toolTipText").toString();

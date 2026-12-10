@@ -14,28 +14,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "contrast.h"
 #include "testkeychain.h"
 
 using visualis::defaultGroupColor;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
-
-namespace {
-
-// WCAG 2 relative luminance and contrast ratio.
-double relativeLuminance(const QColor &c)
-{
-    auto channel = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
-    return 0.2126 * channel(c.redF()) + 0.7152 * channel(c.greenF()) + 0.0722 * channel(c.blueF());
-}
-
-double contrastRatio(const QColor &a, const QColor &b)
-{
-    const double la = relativeLuminance(a), lb = relativeLuminance(b);
-    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
-}
-
-} // namespace
 
 class UiComponentsTest : public QObject
 {

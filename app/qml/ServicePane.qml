@@ -183,11 +183,12 @@ ColumnLayout {
             }
 
             Label {
+                objectName: "preflightText"
                 Layout.fillWidth: true
                 text: preflightCard.text
                 wrapMode: Text.WordWrap
                 font: Theme.fontCaption
-                color: preflightCard.hasProblems ? Theme.danger : Theme.warning
+                color: Theme.textPrimary
             }
         }
     }
