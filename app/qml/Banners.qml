@@ -293,7 +293,7 @@ Rectangle {
             id: waitingBanner
             objectName: "outputsWaiting"
             readonly property string text: OutputController.missingOutputs
-                .map(role => (role === "stage" ? "Stage" : "Audience") + " isn't showing. " + (OutputController.status[role] ?? ""))
+                .map(m => (m.role === "stage" ? "Stage" : "Audience") + " isn't showing: " + m.reason + ".")
                 .join(" ")
             Layout.fillWidth: true
             visible: OutputController.missingOutputs.length > 0

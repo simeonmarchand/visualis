@@ -8,7 +8,6 @@
 #include <QLoggingCategory>
 #include <QObject>
 #include <QPointer>
-#include <QSet>
 #include <QQuickWindow>
 #include <QVariantList>
 #include <QVariantMap>
@@ -44,10 +43,10 @@ class OutputController : public QObject
     // Names of identical connected displays (same identity, told apart only by position)
     // that the operator hasn't yet confirmed are on the right outputs.
     Q_PROPERTY(QStringList identicalDisplays READ identicalDisplays NOTIFY displaysChanged)
-    // Roles whose chosen display can't be used (not connected, or it's the operator screen), so
-    // the output isn't showing: a warning for the operator. Not a role that was never given a
-    // display and has none free.
-    Q_PROPERTY(QStringList missingOutputs READ missingOutputs NOTIFY placementChanged)
+    // {role, reason}: outputs whose chosen display can't be used, so they aren't showing; a
+    // warning for the operator. `reason` finishes "Audience isn't showing: …", e.g. "its display
+    // isn't connected". Not a role that was never given a display and has none free.
+    Q_PROPERTY(QVariantList missingOutputs READ missingOutputs NOTIFY placementChanged)
 
 public:
     explicit OutputController(QObject *parent = nullptr);
@@ -68,7 +67,7 @@ public:
     bool settling() const { return m_settle.isSettling(); }
     bool keepingDisplaysAwake() const { return m_sleepBlocker.isActive(); }
     QStringList identicalDisplays() const;
-    QStringList missingOutputs() const;
+    QVariantList missingOutputs() const;
 
 signals:
     void displaysChanged();
@@ -84,7 +83,8 @@ private:
     void onScreenRemoved(QScreen *screen);
     void placeAll();
     void place(const QString &role, QQuickWindow *window, const visualis::OutputPlacement &p);
-    void setStatus(const QString &role, const QString &status, bool missing = false);
+    // `missingReason` is why the output isn't showing although a display was chosen; else empty.
+    void setStatus(const QString &role, const QString &status, const QString &missingReason = {});
     void saveChoices() const;
     void updateSleepBlocker();
 
@@ -98,5 +98,5 @@ private:
     QStringList m_confirmedIdentical;   // display keys
     QStringList m_loggedShared;
     QVariantMap m_status;
-    QSet<QString> m_missing;   // roles, as missingOutputs
+    QMap<QString, QString> m_missing;   // role -> reason, as missingOutputs
 };

@@ -7,7 +7,7 @@ import Visualis.Ui
 
 // Settings → Displays (#261): the display each output is on, its status, and the stage
 // template. Set up once per room; the operator window's banners say when a display needs
-// a look, and the identical-displays one opens this tab.
+// a look, and they and the toolbar's output pill open this tab.
 ScrollView {
     id: pane
     objectName: "displaysPane"

@@ -30,8 +30,8 @@ Window {
         biblesPane.shown()
     }
 
-    // Brings Settings to the front: at the tab named, e.g. "Displays" from the identical-displays
-    // banner, or at the one last shown.
+    // Brings Settings to the front: at the tab named, e.g. "Displays" from the output pill or a
+    // display banner, or at the one last shown.
     function bringToFront(tab: string) {
         if (tab !== "") {
             const index = tabs.model.indexOf(tab)
@@ -39,7 +39,12 @@ Window {
             if (index >= 0)
                 tabs.currentIndex = index
         }
-        if (operatorWindow && screen !== operatorWindow.screen) {
+        // Left where it is when it's already up on the operator's screen. A hidden one may have
+        // been moved by a hotplug, so it opens over the operator window. Screens are compared by
+        // position: each read of `screen` is a new object, and identical displays share a name.
+        const onOperatorScreen = visible && operatorWindow
+            && screen.virtualX === operatorWindow.screen.virtualX && screen.virtualY === operatorWindow.screen.virtualY
+        if (operatorWindow && !onOperatorScreen) {
             screen = operatorWindow.screen
             x = operatorWindow.x + (operatorWindow.width - width) / 2
             y = operatorWindow.y + (operatorWindow.height - height) / 2

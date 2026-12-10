@@ -3237,14 +3237,28 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *banner = item(window, "outputsWaiting");
         QTRY_VERIFY(banner->isVisible());
-        const QString text = banner->property("text").toString();
-        QVERIFY2(text.contains("Audience") && text.contains("display not connected"), qPrintable(text));
-        QVERIFY2(!text.contains("Stage"), qPrintable(text));   // never chosen: nothing to warn about
+        // Stage was never given a display: nothing to warn about.
+        QCOMPARE(banner->property("text").toString(), QStringLiteral("Audience isn't showing: its display isn't connected."));
 
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(findItem(banner, "outputsWaitingDisplays"), "clicked"));
         QTRY_VERIFY(settings->isVisible());
         QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+    }
+
+    void bothOutputsWaitingAreEachNamed()
+    {
+        QSettings().setValue("outputs/audience", "a display that isn't connected");
+        QSettings().setValue("outputs/stage", "another display that isn't connected");
+        const auto forget = qScopeGuard([] {
+            QSettings().remove("outputs/audience");
+            QSettings().remove("outputs/stage");
+        });
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(banner->property("text").toString(),
+                 QStringLiteral("Audience isn't showing: its display isn't connected. Stage isn't showing: its display isn't connected."));
     }
 
     // An output that was never given a display, with none free, isn't a warning: a laptop on
