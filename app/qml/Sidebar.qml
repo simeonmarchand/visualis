@@ -18,6 +18,9 @@ ColumnLayout {
     // Services shows the open service's items rather than the list. Other tabs leave it, so
     // coming back to Services comes back to the service.
     property bool drilledIn: false
+    // A service is live but the column isn't showing its items: the Services tab says so.
+    readonly property bool liveElsewhere: LiveState.liveServiceId !== ""
+        && !(tab === 2 && drilledIn && ServiceList.openId === LiveState.liveServiceId)
 
     signal songPicked()   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
@@ -101,6 +104,34 @@ ColumnLayout {
                     objectName: "servicesTab"
                     index: 2
                     text: "Services"
+
+                    AbstractButton {
+                        id: liveDot
+                        objectName: "goToLiveService"
+                        visible: leftRail.liveElsewhere
+                        hoverEnabled: true
+                        focusPolicy: Qt.NoFocus
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        onPressed: leftRail.forceActiveFocus()
+                        onClicked: leftRail.showLiveService()
+
+                        background: Item {}
+                        contentItem: Item {
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 8
+                                height: 8
+                                radius: Theme.radiusPill
+                                color: Theme.live
+                            }
+                        }
+
+                        VTooltip {
+                            visible: liveDot.hovered
+                            text: "A service is live. Click to show it."
+                        }
+                    }
                 }
             }
 
@@ -281,6 +312,15 @@ ColumnLayout {
         function onServiceChanged() {
             leftRail.followOpenService()
         }
+    }
+
+    // The live service, in one click. Already open, it isn't opened again, so it keeps its
+    // selection.
+    function showLiveService() {
+        if (ServiceList.openId !== LiveState.liveServiceId)
+            ServiceList.openService(LiveState.liveServiceId)
+        if (ServiceList.openId === LiveState.liveServiceId)
+            leftRail.showOpenService()
     }
 
     function importFromPlanningCenter() {

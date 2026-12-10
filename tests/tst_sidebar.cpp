@@ -119,6 +119,62 @@ private slots:
         QVERIFY(!shown(window, "serviceItems"));
     }
 
+    // #263: while a service is live and the column isn't showing its items, the Services tab
+    // says so, and one click there brings the live service back.
+    void theServicesTabShowsAServiceIsLiveAndLeadsBackToIt()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->createService("Easter"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *marker = item(window, "goToLiveService");
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        click(window, item(window, "songsTab"));
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());   // nothing live
+
+        click(window, item(window, "servicesTab"));
+        QVERIFY(m_services->goLive(0, 0));   // Easter's song
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());   // its items are showing
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        click(window, item(window, "mediaTab"));
+        QVERIFY(marker->isVisible());
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(!marker->isVisible());
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(marker->isVisible());   // the list
+
+        click(window, serviceRow(window, christmas));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QVERIFY(marker->isVisible());   // another service
+        click(window, item(window, "songsTab"));
+        click(window, marker);
+        QCOMPARE(m_services->openId(), easter);
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QVERIFY(!marker->isVisible());
+
+        // Open but on another tab, the live service comes back as it was.
+        m_services->select(0);
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(marker->isVisible());
+        click(window, marker);
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QCOMPARE(m_services->selectedIndex(), 0);
+
+        // A library song live: no service is.
+        m_songs->select(songs[0]);
+        QVERIFY(m_songs->goLive(0));
+        click(window, item(window, "songsTab"));
+        QTest::qWait(50);
+        QVERIFY(!marker->isVisible());
+    }
+
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
     // the open row follows ServiceList.openId however the service was opened.
     void clickingAServiceRowOpensItAndTheOpenRowFollows()
