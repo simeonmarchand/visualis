@@ -493,6 +493,9 @@ SongStore::PaletteRemap SongStore::remapOldGroupColors(Library::Transaction::Loc
     Library::Transaction t(m_library, lock);
     if (!t.ok())
         return {{false, t.error(), t.busy()}};
+    // Again under the lock: another program may have run it since the check above.
+    if (!m_library.setting(ranKey).isEmpty())
+        return {};
     QSqlDatabase db = m_library.database();
     QSqlQuery q(db);
     if (!q.exec("SELECT id, label, color FROM song_group"))

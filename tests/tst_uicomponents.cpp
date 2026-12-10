@@ -1,3 +1,5 @@
+#include "song/lyricspaste.h"
+
 #include <QColor>
 #include <QEasingCurve>
 #include <QFont>
@@ -10,6 +12,8 @@
 #include <QtTest>
 
 #include "testkeychain.h"
+
+using visualis::defaultGroupColor;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -73,11 +77,12 @@ private slots:
         QVERIFY(liveMuted.alphaF() > 0.15 && liveMuted.alphaF() < 0.21);
 
         // Group-tag colors (#266): the same as defaultGroupColor() gives new groups.
-        QCOMPARE(theme->property("groupVerse").value<QColor>(), QColor("#4A90E2"));
-        QCOMPARE(theme->property("groupChorus").value<QColor>(), QColor("#E05263"));
-        QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor("#27AE60"));
-        QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor("#9B51E0"));
-        QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor("#E2A03F"));
+        // tst_lyricspaste pins the values; this keeps the two copies the same.
+        QCOMPARE(theme->property("groupVerse").value<QColor>(), QColor(defaultGroupColor("Verse")));
+        QCOMPARE(theme->property("groupChorus").value<QColor>(), QColor(defaultGroupColor("Chorus")));
+        QCOMPARE(theme->property("groupPreChorus").value<QColor>(), QColor(defaultGroupColor("Pre-Chorus")));
+        QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
+        QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
         // Label text on a group color: light, except dark on the ochre Misc.
         auto labelTextOn = [&](const QColor &fill) {
             QColor out;

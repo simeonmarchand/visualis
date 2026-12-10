@@ -81,7 +81,6 @@ private slots:
         QCOMPARE(m_editor->previewSlides().size(), 5);
     }
 
-    // The title field and the slide strip follow the song that opens (#256).
     // #266: opening a library moves groups still in an old default color to the new palette.
     void openingALibraryRemapsOldGroupColors()
     {
@@ -99,6 +98,7 @@ private slots:
         QCOMPARE(SongStore(*m_songs->library()).load(s.id)->groups[0].color, QStringLiteral("#E05263"));
     }
 
+    // The title field and the slide strip follow the song that opens (#256).
     void anotherSongsTitleIsSignalled()
     {
         QSignalSpy retitled(m_editor.get(), &SlideSession::titleChanged);
