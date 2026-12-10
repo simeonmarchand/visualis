@@ -13,6 +13,8 @@ private slots:
     void settingsGoToATempFolder()
     {
         QSettings settings;
+        // Fresh every run: this test writes below, so a folder shared between runs fails here.
+        QVERIFY2(settings.allKeys().isEmpty(), qPrintable(settings.fileName()));
         QCOMPARE(settings.format(), QSettings::IniFormat);
         QVERIFY2(testSettingsDir().startsWith(QDir::tempPath()), qPrintable(testSettingsDir()));
         // This binary's own folder, not one shared with other test binaries.
