@@ -42,30 +42,17 @@ Rectangle {
         topPadding: 0
         bottomPadding: 0
 
-        background: Rectangle {
+        background: VListRowBackground {
             anchors.fill: parent
             anchors.leftMargin: Theme.xs
             anchors.rightMargin: Theme.xs
-            radius: Theme.radiusSm
+            selected: sourceRow.current
+            down: sourceRow.down
+            hovered: sourceRow.hovered
 
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 onTapped: sourceRow.rightClicked()
-            }
-
-            color: sourceRow.current ? Theme.accentMuted
-                 : (sourceRow.down ? Theme.bgSurfacePressed
-                 : (sourceRow.hovered ? Theme.bgSurfaceHover : "transparent"))
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-
-            VSelectionBar {
-                visible: sourceRow.current
             }
         }
 

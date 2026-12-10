@@ -82,15 +82,10 @@ Item {
             }
         }
 
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: row.selected ? Theme.accentMuted
-                 : (row.down ? Theme.bgSurfacePressed
-                 : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
-
-            VSelectionBar {
-                visible: row.selected
-            }
+        background: VListRowBackground {
+            selected: row.selected
+            down: row.down
+            hovered: row.hovered
         }
     }
 

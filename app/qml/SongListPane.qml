@@ -122,27 +122,15 @@ ColumnLayout {
             }
 
             background: Item {
-                Rectangle {
+                VListRowBackground {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.sm
                     anchors.rightMargin: Theme.sm
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
-                    radius: Theme.radiusSm
-                    color: row.isSelected ? Theme.accentMuted
-                         : (dragged.down ? Theme.bgSurfacePressed
-                         : (row.hovered ? Theme.bgSurfaceHover : "transparent"))
-
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: Theme.durationFast
-                            easing.type: Theme.easingType
-                        }
-                    }
-
-                    VSelectionBar {
-                        visible: row.isSelected
-                    }
+                    selected: row.isSelected
+                    down: dragged.down
+                    hovered: row.hovered
                 }
             }
         }

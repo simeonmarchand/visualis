@@ -220,42 +220,17 @@ ColumnLayout {
             HoverHandler { id: rowHover }
 
             // Inset macOS-style rounded row backdrop.
-            Rectangle {
+            VListRowBackground {
                 id: rowBg
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm
                 anchors.topMargin: 1
                 anchors.bottomMargin: 1
-                radius: Theme.radiusSm
-                color: row.isSelected ? Theme.accentMuted
-                     : (rowHover.hovered ? Theme.bgSurfaceHover
-                     : (row.isHeader ? Theme.bgSurface : "transparent"))
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Theme.durationFast
-                        easing.type: Theme.easingType
-                    }
-                }
-
-                VSelectionBar {
-                    visible: row.isSelected && !row.isLive   // the live bar takes its place
-                }
-            }
-
-            // Live item 3px orange indicator bar.
-            Rectangle {
-                anchors.left: rowBg.left
-                anchors.leftMargin: 2
-                anchors.top: rowBg.top
-                anchors.bottom: rowBg.bottom
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
-                width: 3
-                radius: Theme.radiusPill
-                color: Theme.live
-                visible: row.isLive
+                selected: row.isSelected
+                hovered: rowHover.hovered
+                live: row.isLive
+                restColor: row.isHeader ? Theme.bgSurface : "transparent"
             }
 
             // Leading kind icon (hidden on section headers).

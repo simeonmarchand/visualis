@@ -88,26 +88,29 @@ private slots:
     }
 
     // #265: a selected row in the sidebar has a 2px accent bar at its left. A live service item
-    // has its orange live bar there instead.
+    // has the 3px live bar there instead, whether or not it's selected.
     void aSelectedSidebarRowHasTheAccentBar()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
         click(window, item(window, "serviceItem1"));
-        QTRY_VERIFY(selectionBarShows(item(window, "serviceItem1")));
-        QVERIFY(!selectionBarShows(item(window, "serviceItem3")));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem1"), 2, "accent"));
+        QVERIFY(!edgeBar(item(window, "serviceItem3")));
 
         QVERIFY(m_services->goLive(1));
-        QTRY_VERIFY(!selectionBarShows(item(window, "serviceItem1")));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "live"));
+        click(window, item(window, "serviceItem3"));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem3"), 2, "accent"));
+        QVERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "live"));
 
         click(window, item(window, "drillBack"));
         QTRY_VERIFY(shown(window, "serviceRows"));
-        QVERIFY(selectionBarShows(serviceRow(window, m_services->openId())));
+        QVERIFY(edgeBarIs(serviceRow(window, m_services->openId()), 2, "accent"));
 
         click(window, item(window, "songsTab"));
         QTRY_VERIFY(shown(window, "songList"));
         click(window, item(window, "librarySong0"));
-        QTRY_VERIFY(selectionBarShows(item(window, "librarySong0")));
-        QVERIFY(!selectionBarShows(item(window, "librarySong1")));
+        QTRY_VERIFY(edgeBarIs(item(window, "librarySong0"), 2, "accent"));
+        QVERIFY(!edgeBar(item(window, "librarySong1")));
     }
 
     // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
@@ -1061,12 +1064,20 @@ private:
         return list;
     }
 
-    // Whether `row` shows its selection bar: 2px wide, in the accent blue.
-    static bool selectionBarShows(QQuickItem *row)
+    // The bar at the left edge of a sidebar row, if it shows one.
+    static QQuickItem *edgeBar(QQuickItem *row)
     {
-        QQuickItem *bar = row ? findItem(row, "selectionBar") : nullptr;
-        return bar && bar->isVisible() && bar->width() == 2
-               && bar->property("color").value<QColor>() == QColor("#4C8BF5");
+        QQuickItem *bar = row ? findItem(row, "edgeBar") : nullptr;
+        return bar && bar->isVisible() ? bar : nullptr;
+    }
+
+    // Whether `row` shows an edge bar `width` px wide in the Theme color `token`.
+    bool edgeBarIs(QQuickItem *row, qreal width, const char *token) const
+    {
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *bar = edgeBar(row);
+        return bar && bar->width() == width
+               && bar->property("color").value<QColor>() == theme->property(token).value<QColor>();
     }
 
     // Drags service row `from` onto the middle of row `onto`.
