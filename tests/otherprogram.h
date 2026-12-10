@@ -42,7 +42,8 @@ private:
     do {                                                                                         \
         const qint64 tookMs_ = (ms);                                                             \
         QVERIFY2(tookMs_ < visualis::Library::kBusyTimeoutMs / 2,                                \
-                 qPrintable(QStringLiteral("%1 ms; a wait on the lock takes %2 ms")              \
+                 qPrintable(QStringLiteral("%1 = %2 ms; a wait on the lock takes %3 ms")         \
+                                .arg(QStringLiteral(#ms))                                        \
                                 .arg(tookMs_)                                                    \
                                 .arg(visualis::Library::kBusyTimeoutMs)));                       \
     } while (false)
