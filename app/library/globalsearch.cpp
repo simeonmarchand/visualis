@@ -119,9 +119,11 @@ void GlobalSearch::run()
         if (!m_resultsKey.isEmpty() && queryKey != m_resultsKey)
             clearLibraryResults();
     }
-    // 3. Tell the panel what changed. The same results again (a media change that matches
-    //    nothing, say) aren't news; nor are the library totals alone while the cache builds,
-    //    since the run after it brings them all. The verse total doesn't wait on the cache.
+    // 3. Tell the panel what changed: the lists and the verse total, and the other totals
+    //    once the cache is built. The same results again (a media change that matches nothing,
+    //    say) aren't news; nor are the library totals alone while the cache builds, since the
+    //    run after it brings them all. The verse total is compared as a number: none and 0 are
+    //    the same.
     Results news = m_results;
     if (m_songCacheStale)
         news.totals = before.totals;
@@ -275,7 +277,7 @@ void GlobalSearch::findVerses()
         for (const Verse &v : found.verses) {
             const QString reference = formatReference({VerseRange{v.book, v.chapter, v.verse, v.chapter, v.verseEnd}});
             m_results.verses << QVariantMap{{"reference", reference}, {"query", reference},
-                                          {"translation", translation}, {"snippet", v.text}};
+                                            {"translation", translation}, {"snippet", v.text}};
         }
     }
     m_results.totals.insert("verses", total);

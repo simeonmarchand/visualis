@@ -26,9 +26,9 @@ class BundledSource;
 // cached per song, rebuilt after the songs change.
 //
 // Sermons (Phase 5) become a group of their own here: a find step in run(), a list in
-// Results with its property and getter, and an entry in totals; in SearchPanel, a groups
-// entry plus its cases in the row functions that differ by group (keyOf, openResult, add,
-// titleOf, detailOf).
+// Results with its property and getter, and an entry in totals; in SearchPanel, a _groupInfo
+// entry, its place in groups, and its cases where rows differ by group (keyOf, openResult,
+// add, iconFor, titleOf, detailOf, and the delegate's tooltip and Show button).
 class GlobalSearch : public QObject
 {
     Q_OBJECT

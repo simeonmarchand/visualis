@@ -36,22 +36,24 @@ Popup {
     readonly property bool _songTitled: GlobalSearch.songs.length > 0
         && _plain(GlobalSearch.songs[0].title) === _plain(field.text)
     function _plain(s: string): string { return s.trim().replace(/\s+/g, " ").toLowerCase() }
-    // `prefix` names a group's rows for tests, `icon` is its rows' icon (media picks by kind)
-    // and `scripture` rows go into a service as a Scripture item.
-    readonly property var groups: {
-        const bible = { group: "bible", label: "Bible", prefix: "searchBible", icon: "file-text", scripture: true,
-                        list: GlobalSearch.bible }
-        const songs = { group: "songs", label: "Songs", prefix: "searchSong", icon: "music", scripture: false,
-                        list: GlobalSearch.songs }
-        const verses = { group: "verses", label: "Verses", prefix: "searchVerse", icon: "file-text", scripture: true,
-                         list: GlobalSearch.verses }
-        const media = { group: "media", label: "Media", prefix: "searchMedia", icon: "image", scripture: false,
-                        list: GlobalSearch.media }
-        return _songTitled ? [songs, bible, verses, media] : [bible, songs, verses, media]
-    }
-
+    // What doesn't change about a group: `prefix` names its rows for tests, `icon` is its rows'
+    // icon (media picks by kind) and `scripture` rows go into a service as a Scripture item.
+    // Apart from `groups`, so a lookup doesn't depend on the results.
+    readonly property var _groupInfo: ({
+        bible: { label: "Bible", prefix: "searchBible", icon: "file-text", scripture: true },
+        songs: { label: "Songs", prefix: "searchSong", icon: "music", scripture: false },
+        verses: { label: "Verses", prefix: "searchVerse", icon: "file-text", scripture: true },
+        media: { label: "Media", prefix: "searchMedia", icon: "image", scripture: false }
+    })
     function groupOf(group: string): var {
-        return groups.find(g => g.group === group)
+        return _groupInfo[group]
+    }
+    readonly property var groups: {
+        const bible = { group: "bible", list: GlobalSearch.bible }
+        const songs = { group: "songs", list: GlobalSearch.songs }
+        const verses = { group: "verses", list: GlobalSearch.verses }
+        const media = { group: "media", list: GlobalSearch.media }
+        return _songTitled ? [songs, bible, verses, media] : [bible, songs, verses, media]
     }
 
     // Every result, group by group: {group, index, data}. The list's sections draw the
@@ -86,7 +88,7 @@ Popup {
 
     // "50 of 132" for a group the cap cut short, else empty.
     function countOf(group: string): string {
-        const shown = groupOf(group).list.length
+        const shown = groups.find(g => g.group === group).list.length
         const total = GlobalSearch.totals[group] ?? shown
         return total > shown ? shown + " of " + total : ""
     }
@@ -158,7 +160,7 @@ Popup {
     }
 
     function iconFor(row: var): string {
-        return row.data.kind === "video" ? "video" : groupOf(row.group).icon
+        return row.group === "media" && row.data.kind === "video" ? "video" : groupOf(row.group).icon
     }
 
     function titleOf(row: var): string {
