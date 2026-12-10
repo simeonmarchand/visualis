@@ -4,7 +4,7 @@
 #include <QFile>
 #include <QtTest>
 
-#include <limits>
+#include <algorithm>
 
 using namespace visualis;
 
@@ -53,6 +53,93 @@ bool warned(const PastedPassage &p, const QStringList &parts)
             return true;
     }
     return false;
+}
+
+// Measures how long a long paste takes to parse, and how long its first tenth takes to parse
+// ten times over. It counts nanoseconds so a fast parse doesn't round to zero. The test compares
+// the two times with each other instead of a fixed limit, so a loaded or asan run stretches both
+// (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
+// The test parses the tenth ten times so both samples last about as long. A short sample can run
+// entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
+// The middle value, or the mean of the middle two for an even count.
+template <typename T>
+double median(QList<T> values)
+{
+    std::sort(values.begin(), values.end());
+    const qsizetype mid = values.size() / 2;
+    return values.size() % 2 ? double(values[mid]) : (double(values[mid - 1]) + double(values[mid])) / 2;
+}
+
+struct ParseTimes {
+    struct Round {
+        qint64 fullNs = 0;
+        qint64 tenTenthsNs = 0;
+        double ratio() const { return double(fullNs) / std::max<qint64>(tenTenthsNs, 1); }
+    };
+    QList<Round> rounds;
+
+    QList<double> ratios() const
+    {
+        QList<double> out;
+        for (const Round &r : rounds)
+            out << r.ratio();
+        return out;
+    }
+    // A linear parse takes the same time for both samples. A quadratic parse takes ten times as
+    // long for the full paste.
+    bool looksLinear() const { return median(ratios()) < 3; }
+    // Enough to tell load from a regression: the spread of the ratios, and the times themselves.
+    QString describe() const
+    {
+        const QList<double> all = ratios();
+        QList<qint64> fullNs;
+        for (const Round &r : rounds)
+            fullNs << r.fullNs;
+        QString out = QStringLiteral("the full paste took %1 times as long as its tenth ten times, the median of %2 "
+                                     "rounds (%3 to %4); the full paste took %5 ms, the median")
+                          .arg(median(all), 0, 'f', 2)
+                          .arg(rounds.size())
+                          .arg(*std::min_element(all.begin(), all.end()), 0, 'f', 2)
+                          .arg(*std::max_element(all.begin(), all.end()), 0, 'f', 2)
+                          .arg(median(fullNs) / 1e6, 0, 'f', 1);
+        if (rounds.size() <= 5) {
+            QStringList each;
+            for (const Round &r : rounds)
+                each << QStringLiteral("%1 ms against %2 ms")
+                            .arg(r.fullNs / 1e6, 0, 'f', 1)
+                            .arg(r.tenTenthsNs / 1e6, 0, 'f', 1);
+            out += QStringLiteral("; each round: ") + each.join(QStringLiteral(", "));
+        }
+        return out;
+    }
+};
+
+// Compares the two samples within each round, and the check takes the median of the rounds. A
+// change in load between rounds then doesn't count, and neither does one preempted sample. It
+// runs at least three rounds, and keeps going until the full paste has run for 300 ms in total.
+// One turn of another program on the CPU can stretch every sample of a parse that takes a few
+// milliseconds.
+template <typename Parse>
+ParseTimes timeParsing(const QString &full, Parse parse)
+{
+    const QString tenth = full.left(full.size() / 10);
+    auto nsToParse = [&](const QString &text, int times) {
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < times; ++i)
+            parse(text);
+        return timer.nsecsElapsed();
+    };
+    ParseTimes times;
+    qint64 fullTotalNs = 0;
+    for (int round = 0; round < 3 || fullTotalNs < 300'000'000; ++round) {
+        ParseTimes::Round r;
+        r.tenTenthsNs = nsToParse(tenth, 10);
+        r.fullNs = nsToParse(full, 1);
+        times.rounds << r;
+        fullTotalNs += r.fullNs;
+    }
+    return times;
 }
 
 const QString john316 = QStringLiteral(
@@ -479,21 +566,15 @@ private slots:
     }
 
     // #232 review 4: long lines are never tried as references or credit lines, which could
-    // take quadratic time. The best of several runs, so a loaded runner doesn't fail it.
+    // take quadratic time.
     void aLongLineIsQuick()
     {
         QString line;
         while (line.size() < 99'000)
             line += QStringLiteral("Word ");
         const QString text = QStringLiteral("16 ") + john316 + '\n' + line;
-        qint64 best = std::numeric_limits<qint64>::max();
-        for (int run = 0; run < 3; ++run) {
-            QElapsedTimer timer;
-            timer.start();
-            parsePastedPassage(text, ref("John 3:16"));
-            best = std::min(best, timer.elapsed());
-        }
-        QVERIFY2(best < 500, qPrintable(QString::number(best)));
+        const ParseTimes times = timeParsing(text, [](const QString &t) { parsePastedPassage(t, ref("John 3:16")); });
+        QVERIFY2(times.looksLinear(), qPrintable(times.describe()));
     }
 
     // #232 review 5: Bible Gateway puts a notes section under each passage of several; the
@@ -646,14 +727,9 @@ private slots:
         QString text;
         for (int n = 0; text.size() < 99'000; ++n)   // verse numbers have at most 3 digits
             text += QString::number(n % 999 + 1) + QStringLiteral(" x\n");
-        qint64 best = std::numeric_limits<qint64>::max();
-        for (int run = 0; run < 3; ++run) {
-            QElapsedTimer timer;
-            timer.start();
-            parsePastedPassage(text, ref("Psalm 117"), lengths);
-            best = std::min(best, timer.elapsed());
-        }
-        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
+        const ParseTimes times =
+            timeParsing(text, [&](const QString &t) { parsePastedPassage(t, ref("Psalm 117"), lengths); });
+        QVERIFY2(times.looksLinear(), qPrintable(times.describe()));
     }
 
     // #232 review round 3: one verse past the count is a translation's numbering; two or more
@@ -671,22 +747,14 @@ private slots:
         QVERIFY(p.warnings.isEmpty() || !p.warnings[0].contains("past the end"));
     }
 
-    // #232 review round 3: the first marker's look-ahead is one pass, not one per number.
+    // From #232 review round 3. The first marker's look-ahead makes one pass, not one pass per
+    // number. The per-number look-ahead was quadratic. In debug, it took 20 s and the parse takes
+    // 0.3 s.
     void manyRepeatedNumbersAreQuick()
     {
-        QString text;
-        while (text.size() < 99'000)
-            text += QStringLiteral("5\n");
-        qint64 best = std::numeric_limits<qint64>::max();
-        for (int run = 0; run < 3; ++run) {
-            QElapsedTimer timer;
-            timer.start();
-            parsePastedPassage(text, ref("John 3:16"));
-            best = std::min(best, timer.elapsed());
-        }
-        // Linear, about 0.3 s in debug for 50,000 lines; the per-number look-ahead it replaced
-        // took 20 s. The bound leaves room for a machine running other suites beside it.
-        QVERIFY2(best < 8000, qPrintable(QString::number(best)));
+        const ParseTimes times = timeParsing(QStringLiteral("5\n").repeated(49'500),
+                                             [](const QString &t) { parsePastedPassage(t, ref("John 3:16")); });
+        QVERIFY2(times.looksLinear(), qPrintable(times.describe()));
     }
 
     // #232 review 6: lines dropped between verses are kept with the verse they followed, so

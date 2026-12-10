@@ -48,3 +48,30 @@ Main (`75eb3cf`) and this branch were built in release and run alternately, thre
 | Longest the GUI thread was held | 14 to 19 ms | 15 ms |
 
 Scoring titles adds about 2 ms to a search over the built cache, well under the 120 ms typing pause. A query longer than 64 characters skips title scoring (it's longer than any title), so pasting a long line costs only the lyric scan.
+
+## Bound by a baseline from the same run (#298)
+
+Date: 2026-12-10. Under asan on a loaded Mac, the fixed 1 s bound failed. Load slows any CPU-bound work, and the search is CPU-bound. The test now times a baseline in the same run. The baseline folds every slide's lyrics with `searchKey`, which is the work the cache saves on each search. The test runs three rounds; each folds once and then runs each of the five searches over the built cache once. For each search it divides the search's time by the fold's time in the same round, and asserts that the median of the three rounds is under half. Comparing within a round means a change in load between rounds cancels out, and the median drops a round where one sample was preempted.
+
+The test measured these on the development machine. The share is a search's time over the fold's, the median of three rounds, across the five searches:
+
+| Build, load average | Folding the lyrics | Search's share of the fold |
+|---|---|---|
+| Debug, about 10 | 429 to 531 ms | 0.12 to 0.15 |
+| Asan, about 10 | 1287 to 1732 ms | 0.13 to 0.14 |
+| Asan, 10 to 12, beside a debug `ctest -j8` | 812 to 1916 ms | 0.11 to 0.15 |
+| Asan, 60 to 100, beside a debug and an asan `ctest -j8` | 4314 to 11662 ms | 0.09 to 0.15 |
+
+An earlier version kept the best of three of the fold and of each search separately and divided those. That throws away which samples ran together: the best fold can come from a quiet moment and every run of a search from a loaded one. It measured these, best of three:
+
+| Build, load average | Folding the lyrics | Searches over the built cache | Ratio |
+|---|---|---|---|
+| Debug, about 11 | 453 to 461 ms | 53 to 73 ms | 6 to 9 |
+| Asan, about 3 | 782 to 955 ms | 98 to 149 ms | 6 to 8 |
+| Asan, 13 to 49, beside `ctest -j8` | 1423 to 4536 ms | 158 to 742 ms | 5 to 9 |
+
+In debug, title scoring with `fuzzyScore` takes most of a search, 40 to 70 ms. The lyric scan takes 1 to 14 ms. The debug build doesn't optimize the core code, but Homebrew's Qt is built optimized. Folding splits its time between core code and Qt in a similar mix, so the ratio holds across builds.
+
+Breaking the search on purpose in debug shows that the bound catches regressions. With each slide folded again in every search, a search took 278 ms against a 249 ms fold in the median round, a share of 1.12. With the song search run four times, a search took 137 ms against 254 ms, a share of 0.54. The bound failed both. With the earlier best-of-three version they measured 274 ms against 245 ms and 134 ms against 244 ms, and also failed. The old 1 s bound passed both. Four times slower is about where the bound sits: at a share of 0.15, a search that got four times slower reads 0.6, but one at 0.09 reads 0.36 and passes.
+
+The test now runs each of the five searches three times. The `longestGapMs` value in the "GUI thread held" log line now covers 15 searches over the built cache instead of 5. It reads higher than before, and the rise is not a regression. The log line's times are now medians of the three rounds.
