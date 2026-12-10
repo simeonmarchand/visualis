@@ -13,7 +13,7 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible || planPicker.visible
+                                       || backgroundPicker.visible || planPicker.visible || signInFirstDialog.visible
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -554,6 +554,38 @@ ColumnLayout {
         pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
     }
 
+    // Settings at the Planning Center tab, for signing in before an import (#262).
+    signal planningCenterSettingsRequested()
+
+    // Every Planning Center import starts here (#262). Signed out, it says why instead of
+    // doing nothing.
+    function importFromPlanningCenter() {
+        if (PlanningCenter.signedIn)
+            planPicker.open()
+        else
+            signInFirstDialog.open()
+    }
+
+    // The sidebar's Services + (#262): a blank service or a Planning Center import.
+    function popupNewServiceMenu() {
+        newServiceMenu.popup()
+    }
+
+    ServiceMenu {
+        id: newServiceMenu
+        objectName: "newServiceMenu"
+        DarkMenuItem {
+            objectName: "newServiceItem"
+            text: "New service…"
+            onTriggered: pane.newService()
+        }
+        DarkMenuItem {
+            objectName: "newServiceImport"
+            text: "Import from Planning Center…"
+            onTriggered: pane.importFromPlanningCenter()
+        }
+    }
+
     ServiceMenu {
         id: serviceMenu
         objectName: "serviceMenu"
@@ -567,8 +599,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "importFromPlanningCenter"
             text: "Import from Planning Center…"
-            enabled: PlanningCenter.signedIn
-            onTriggered: planPicker.open()
+            onTriggered: pane.importFromPlanningCenter()
         }
         DarkMenuSeparator {}
         DarkMenuItem {
@@ -938,5 +969,80 @@ ColumnLayout {
         }
 
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
+    }
+
+    Dialog {
+        id: signInFirstDialog
+        objectName: "signInFirstDialog"
+        title: "Sign in to Planning Center first"
+        modal: true
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        padding: Theme.lg
+        implicitWidth: 340
+
+        Overlay.modal: Rectangle {
+            color: Theme.scrim
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusLg
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
+        }
+
+        header: Item {
+            implicitHeight: signInTitle.implicitHeight + Theme.lg + Theme.xs
+            Label {
+                id: signInTitle
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: Theme.lg
+                anchors.rightMargin: Theme.lg
+                anchors.topMargin: Theme.lg
+                text: signInFirstDialog.title
+                font: Theme.fontTitle
+                color: Theme.textPrimary
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        contentItem: Label {
+            text: "Importing a plan needs your Planning Center account. Add it in Settings."
+            font: Theme.fontBody
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        footer: Item {
+            implicitHeight: signInActions.implicitHeight + Theme.lg
+            RowLayout {
+                id: signInActions
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Theme.lg
+                anchors.rightMargin: Theme.lg
+                anchors.bottomMargin: Theme.lg
+                spacing: Theme.sm
+
+                Item { Layout.fillWidth: true }
+                VButton {
+                    text: "Cancel"
+                    variant: "ghost"
+                    onClicked: signInFirstDialog.reject()
+                }
+                VButton {
+                    objectName: "openPlanningCenterSettings"
+                    text: "Open Settings"
+                    variant: "primary"
+                    onClicked: signInFirstDialog.accept()
+                }
+            }
+        }
+
+        onAccepted: pane.planningCenterSettingsRequested()
     }
 }

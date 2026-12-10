@@ -132,7 +132,7 @@ Rectangle {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 enabled: SongLibrary.error === ""
-                tooltipText: "New service"
+                tooltipText: "New or imported service"
                 onClicked: sources.newServiceRequested()
             }
         }

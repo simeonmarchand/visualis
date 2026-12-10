@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "fakeplanningcenter.h"
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
@@ -92,12 +93,17 @@ private slots:
         QCOMPARE(menu->property("serviceId").toString(), christmas);
     }
 
+    // The + offers a blank service or a Planning Center import (#262).
     void theNewServiceButtonCreatesAndOpensAService()
     {
         QQuickWindow *window = activeOperatorWindow();
         QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
-        QVERIFY(nameDialog);
+        QObject *menu = window->findChild<QObject *>("newServiceMenu");
+        QVERIFY(nameDialog && menu);
         click(window, item(window, "newService"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(window->findChild<QObject *>("newServiceImport"));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceItem"), "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Pentecost");
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
@@ -140,20 +146,97 @@ private slots:
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
-    // Importing a plan starts from the service menu too. Signed out, it's off; its dialog
-    // stops the keys driving the output while it's up, as every dialog does.
-    void planningCenterImportIsOnTheServiceMenu()
+    // Signed out, importing says to sign in first and offers Settings at the Planning Center
+    // tab, never failing silently (#262). The prompt holds the keys like any dialog.
+    void signedOutImportAsksToSignInFirst()
     {
         QQuickWindow *window = liveOperatorWindow();
-        QObject *menu = window->findChild<QObject *>("serviceMenu");
-        QObject *import = window->findChild<QObject *>("importFromPlanningCenter");
+        QObject *menu = window->findChild<QObject *>("newServiceMenu");
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
         QObject *picker = window->findChild<QObject *>("servicePlanPicker");
-        QVERIFY(menu && import && picker);
-        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-        QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(!import->property("enabled").toBool());
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(menu && prompt && picker && settings);
+        QObject *tabs = settings->findChild<QObject *>("settingsTabs");
+        tabs->setProperty("currentIndex", 1);   // Bibles, so opening must switch it
 
-        QVERIFY(QMetaObject::invokeMethod(import, "triggered"));
+        click(window, item(window, "newService"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceImport"), "triggered"));
+        QTRY_VERIFY(prompt->property("visible").toBool());
+        QVERIFY(!picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(prompt, "accept"));
+        QTRY_VERIFY(!prompt->property("visible").toBool());
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+        QVERIFY(!picker->property("visible").toBool());
+        settings->close();
+    }
+
+    // The File menu and the service rows' menu import the same way: signed out, the prompt.
+    void everyImportEntryAsksToSignInFirst()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(prompt && picker);
+        for (const char *name : {"importFromPlanningCenterAction", "importFromPlanningCenter"}) {
+            QObject *entry = window->findChild<QObject *>(name);
+            QVERIFY2(entry, name);
+            QVERIFY2(entry->property("enabled").toBool(), name);
+            QVERIFY(QMetaObject::invokeMethod(entry, "triggered"));
+            QTRY_VERIFY2(prompt->property("visible").toBool(), name);
+            QVERIFY2(!picker->property("visible").toBool(), name);
+            QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
+            QTRY_VERIFY(!prompt->property("visible").toBool());
+        }
+    }
+
+    // Signed in, every import entry opens the plan picker (#262): the + menu, the File menu and
+    // the service rows' menu. The picker stops the keys driving the output while it's up, as
+    // every dialog does.
+    void signedInEveryImportEntryOpensThePlanPicker()
+    {
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        // A CI machine may have no unlocked Keychain; say so rather than fail.
+        const CredentialStore probe(pco->credentialService() + ".probe");
+        if (const auto r = probe.save({"probe", "probe"}); !r.ok)
+            QSKIP(qPrintable("Keychain not usable here: " + r.error));
+        if (const auto r = probe.remove(); !r.ok)
+            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r.error));
+        visualis::testing::FakePlanningCenter server;
+        server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
+        pco->setBaseUrl(server.url());
+        // Later tests share the Keychain entry and expect to be signed out. A sign-in that's slow
+        // to answer still saves once it does, so wait it out before signing out (as tst_operator).
+        const auto signOut = qScopeGuard([&] {
+            const bool settled = QTest::qWaitFor([&] { return !pco->busy(); }, 20000);
+            pco->signOut();
+            QVERIFY(settled);
+            QVERIFY(QTest::qWaitFor([&] { return !pco->signedIn() && !pco->busy(); }));
+        });
+        pco->signIn("an app id", "a secret");
+        QTRY_VERIFY2_WITH_TIMEOUT(pco->signedIn(), qPrintable(pco->status()), 10000);
+
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(prompt && picker);
+        for (const char *name : {"newServiceImport", "importFromPlanningCenterAction", "importFromPlanningCenter"}) {
+            QObject *entry = window->findChild<QObject *>(name);
+            QVERIFY2(entry, name);
+            QVERIFY(QMetaObject::invokeMethod(entry, "triggered"));
+            QTRY_VERIFY2(picker->property("visible").toBool(), name);
+            QVERIFY2(!prompt->property("visible").toBool(), name);
+            QVERIFY(QMetaObject::invokeMethod(picker, "reject"));
+            QTRY_VERIFY(!picker->property("visible").toBool());
+        }
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importFromPlanningCenter"), "triggered"));
         QTRY_VERIFY(picker->property("visible").toBool());
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 0);

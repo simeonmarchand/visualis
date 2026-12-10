@@ -14,6 +14,7 @@ ColumnLayout {
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     signal songPicked()   // as SongListPane's
+    signal planningCenterSettingsRequested()   // as ServicePane's
 
     SplitView {
         orientation: Qt.Vertical
@@ -29,7 +30,7 @@ ColumnLayout {
             SplitView.preferredHeight: 190
             SplitView.minimumHeight: 120
             onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
-            onNewServiceRequested: servicePane.newService()
+            onNewServiceRequested: servicePane.popupNewServiceMenu()
         }
 
         // The library tab's songs or media, beside the service so media can be dragged onto it.
@@ -70,6 +71,7 @@ ColumnLayout {
 
                 ServicePane {
                     id: servicePane
+                    onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     itemFilter: filterField.text
@@ -101,6 +103,10 @@ ColumnLayout {
             onTextEdited: leftRail.setFilter(text)
             onCleared: leftRail.setFilter("")
         }
+    }
+
+    function importFromPlanningCenter() {
+        servicePane.importFromPlanningCenter()
     }
 
     function setFilter(text: string) {

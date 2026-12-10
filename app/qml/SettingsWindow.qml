@@ -20,6 +20,14 @@ Window {
 
     // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
     // would empty what's being typed.
+    // To sign in before an import (#262).
+    function showPlanningCenter() {
+        tabs.currentIndex = 0
+        show()
+        raise()
+        requestActivate()
+    }
+
     onVisibleChanged: {
         if (!visible)
             return

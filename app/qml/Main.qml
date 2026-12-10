@@ -248,6 +248,12 @@ ApplicationWindow {
             root.requestActivate()
             aboutDialog.open()
         }
+        onImportFromPlanningCenterRequested: {
+            // Its dialogs open in this window, so bring it forward, as for About.
+            root.raise()
+            root.requestActivate()
+            sidebar.importFromPlanningCenter()
+        }
     }
     SettingsWindow { id: settings }
     AboutDialog { id: aboutDialog }
@@ -341,6 +347,7 @@ ApplicationWindow {
                 SplitView.maximumWidth: 420
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
+                onPlanningCenterSettingsRequested: settings.showPlanningCenter()
             }
 
             StackLayout {
