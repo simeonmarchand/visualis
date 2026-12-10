@@ -759,11 +759,9 @@ private:
     BibleLibrary *useBibles()
     {
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(m_libraries));
-        const bool written = writeTestBibles(path, {{testTranslation(QStringLiteral("KJV"), QStringLiteral("synthetic.xml")),
-                                                     syntheticBible(kKjvJohn)},
-                                                    {testTranslation(QStringLiteral("WEB"), QStringLiteral("synthetic.xml")),
-                                                     syntheticBible(kWebJohn)}})
-                                 .isEmpty();
+        const bool written =
+            writeTestBibles(path, {{QStringLiteral("KJV"), syntheticBible(kKjvJohn)}, {QStringLiteral("WEB"), syntheticBible(kWebJohn)}})
+                .isEmpty();
         auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
         if (!written || !bibles)
             return nullptr;

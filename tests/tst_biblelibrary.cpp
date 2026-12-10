@@ -57,12 +57,12 @@ class BibleLibraryTest : public QObject
     // A bibles.sqlite holding each {abbreviation, fixture in fixtures/scripture}.
     QString buildBiblesFrom(const QList<std::pair<QString, QString>> &translations)
     {
-        QList<std::pair<BundledTranslation, UsfxImport>> bibles;
+        QList<std::pair<QString, UsfxImport>> bibles;
         for (const auto &[abbrev, fixture] : translations) {
             QFile f(QStringLiteral(FIXTURES_DIR "/scripture/") + fixture);
             if (!f.open(QIODevice::ReadOnly))
                 return {};
-            bibles.append({testTranslation(abbrev, QStringLiteral("test_usfx.xml")), importUsfx(f)});
+            bibles.append({abbrev, importUsfx(f)});
         }
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
         return writeTestBibles(path, bibles).isEmpty() ? path : QString();

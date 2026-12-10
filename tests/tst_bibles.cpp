@@ -38,12 +38,6 @@ VerseRange R(const char *book, int sc, std::optional<int> sv, int ec, std::optio
     return VerseRange{QString::fromLatin1(book), sc, sv, ec, ev};
 }
 
-BundledTranslation translation(const QString &abbrev)
-{
-    return {abbrev, QStringLiteral("Test Bible"), QStringLiteral("public_domain"), abbrev, QString(),
-            QStringLiteral("test_usfx.xml")};
-}
-
 // Verse numbers as "c:v", "c:v-e" for merged verses, with "?" after a missing verse.
 QStringList numbers(const Passage &p)
 {
@@ -110,16 +104,8 @@ class BiblesTest : public QObject
     // Writes each {abbrev, verses} in turn into a fresh database and returns its path.
     QString writeDatabase(const QList<std::pair<QString, UsfxImport>> &bibles, const QString &name)
     {
-        QList<std::pair<BundledTranslation, UsfxImport>> translations;
-        for (const auto &[abbrev, imported] : bibles)
-            translations.append({translation(abbrev), imported});
         const QString path = m_dir.filePath(name);
-        const QString error = writeTestBibles(path, translations);
-        if (!error.isEmpty()) {
-            qWarning() << error;
-            return {};
-        }
-        return path;
+        return writeTestBibles(path, bibles).isEmpty() ? path : QString();
     }
 
 private slots:
@@ -202,7 +188,7 @@ private slots:
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("nobasis"));
         db.setDatabaseName(m_dir.filePath(QStringLiteral("nobasis.sqlite")));
         QVERIFY(db.open());
-        BundledTranslation t = translation(QStringLiteral("TST"));
+        BundledTranslation t = testTranslation(QStringLiteral("TST"));
         t.licenseBasis.clear();
         QVERIFY(!writeBundledTranslation(db, t, importText(fixture())).isEmpty());
         db.close();
@@ -210,14 +196,16 @@ private slots:
         QSqlDatabase::removeDatabase(QStringLiteral("nobasis"));
     }
 
-    // #245: a test build that fails part-way leaves no connection behind for the next build.
+    // #245: a test build that fails part-way leaves no connection behind to collide with the next.
     void aFailedTestBuildLeavesNoConnection()
     {
-        const QStringList before = QSqlDatabase::connectionNames();
-        BundledTranslation t = translation(QStringLiteral("TST"));
-        t.licenseBasis.clear();
-        QVERIFY(!writeTestBibles(m_dir.filePath(QStringLiteral("failed.sqlite")), {{t, importText(fixture())}}).isEmpty());
-        QCOMPARE(QSqlDatabase::connectionNames(), before);
+        const UsfxImport broken = importText("<usfx><book");
+        QVERIFY(!broken.ok());
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("duplicate connection")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Premature end of document")));
+        QVERIFY(!writeTestBibles(m_dir.filePath(QStringLiteral("failed.sqlite")), {{QStringLiteral("TST"), broken}}).isEmpty());
+        QCOMPARE(writeTestBibles(m_dir.filePath(QStringLiteral("after.sqlite")), {{QStringLiteral("TST"), importText(fixture())}}),
+                 QString());
     }
 
     void rewritingATranslationReplacesIt()
@@ -241,7 +229,7 @@ private slots:
         QVERIFY2(source.openError().isEmpty(), qPrintable(source.openError()));
         const QList<BundledTranslation> list = source.translations();
         QCOMPARE(list.size(), 2);
-        QCOMPARE(list[0], translation(QStringLiteral("AAA")));
+        QCOMPARE(list[0], testTranslation(QStringLiteral("AAA")));
         QCOMPARE(list[1].abbrev, QStringLiteral("BBB"));
     }
 

@@ -210,8 +210,7 @@ private slots:
         const QString path = dir.filePath("bibles.sqlite");
         QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
         QVERIFY(f.open(QIODevice::ReadOnly));
-        const BundledTranslation kjv{"KJV", "King James Version", "public_domain", "KJV", {}, "test_usfx.xml"};
-        QCOMPARE(writeTestBibles(path, {{kjv, importUsfx(f)}}), QString());
+        QCOMPARE(writeTestBibles(path, {{QStringLiteral("KJV"), importUsfx(f)}}), QString());
 
         PassagePastePreview preview;
         preview.setBiblesPath(path);

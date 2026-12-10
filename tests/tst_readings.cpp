@@ -686,9 +686,9 @@ private:
         QBuffer in(&usfx);
         in.open(QIODevice::ReadOnly);
         const UsfxImport imported = importUsfx(in);
-        QList<std::pair<BundledTranslation, UsfxImport>> bibles;
+        QList<std::pair<QString, UsfxImport>> bibles;
         for (const QString &abbrev : abbrevs)
-            bibles.append({testTranslation(abbrev, QStringLiteral("romans8.xml")), imported});
+            bibles.append({abbrev, imported});
         const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
         return writeTestBibles(path, bibles).isEmpty() ? path : QString();
     }

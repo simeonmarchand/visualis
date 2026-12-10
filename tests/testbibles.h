@@ -6,21 +6,21 @@
 #include <QFile>
 #include <QSqlDatabase>
 #include <QSqlError>
-#include <QUuid>
 
-// A translation for a synthetic test Bible: "<abbrev> Test Bible", public domain, built from `source`.
-inline visualis::BundledTranslation testTranslation(const QString &abbrev, const QString &source)
+// A synthetic test translation: "<abbrev> Test Bible", public domain.
+inline visualis::BundledTranslation testTranslation(const QString &abbrev)
 {
-    return {abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"), abbrev, QString(), source};
+    return {abbrev, abbrev + QStringLiteral(" Test Bible"), QStringLiteral("public_domain"), abbrev, QString(),
+            QStringLiteral("test_usfx.xml")};
 }
 
-// Writes each {translation, verses} in turn into a fresh bibles.sqlite at `path`. Returns an
-// error, or empty. The connection it opens is removed on every path, so a failed build doesn't
-// leave one behind for the next.
-inline QString writeTestBibles(const QString &path, const QList<std::pair<visualis::BundledTranslation, visualis::UsfxImport>> &bibles)
+// Writes each {abbrev, verses} in turn, as testTranslation(abbrev), into a fresh bibles.sqlite at
+// `path`. Returns an error, also logged, or empty. Its connection is removed on every path, so a
+// failed build can't collide with the next one.
+inline QString writeTestBibles(const QString &path, const QList<std::pair<QString, visualis::UsfxImport>> &bibles)
 {
+    const QString connection = QStringLiteral("test-bibles");
     QFile::remove(path);
-    const QString connection = QStringLiteral("test-bibles-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString error;
     {
         QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
@@ -28,8 +28,8 @@ inline QString writeTestBibles(const QString &path, const QList<std::pair<visual
         if (!db.open()) {
             error = QStringLiteral("couldn't open %1: %2").arg(path, db.lastError().text());
         } else {
-            for (const auto &[translation, imported] : bibles) {
-                error = visualis::writeBundledTranslation(db, translation, imported);
+            for (const auto &[abbrev, imported] : bibles) {
+                error = visualis::writeBundledTranslation(db, testTranslation(abbrev), imported);
                 if (!error.isEmpty())
                     break;
             }
@@ -37,5 +37,7 @@ inline QString writeTestBibles(const QString &path, const QList<std::pair<visual
         }
     }
     QSqlDatabase::removeDatabase(connection);
+    if (!error.isEmpty())
+        qWarning().noquote() << error;
     return error;
 }
