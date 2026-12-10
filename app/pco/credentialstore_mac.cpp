@@ -55,12 +55,12 @@ bool CredentialStore::isSupported()
 
 bool CredentialStore::useKeychainFile(const QString &path, QString *error)
 {
-    // SecKeychainOpen succeeds for a missing file and fails later, so check first.
     if (s_keychain) {
         if (error)
             *error = QStringLiteral("a keychain file is already set");
         return false;
     }
+    // SecKeychainOpen succeeds for a missing file and fails later, so check first.
     if (!QFile::exists(path)) {
         if (error)
             *error = QStringLiteral("no keychain at %1").arg(path);

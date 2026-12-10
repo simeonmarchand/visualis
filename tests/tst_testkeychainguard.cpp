@@ -142,6 +142,24 @@ private slots:
         QVERIFY(folder.exists("tst_other-aB12cD/tests.keychain"));
         QVERIFY(folder.exists("visualis-test-keychain-file"));   // only folders
     }
+
+    // A link named like a throwaway folder must not make the cleanup empty the folder it points at.
+    void leavesSymlinkedFoldersAndTheirTargetsAlone()
+    {
+        QTemporaryDir temp;
+        QTemporaryDir target;
+        QVERIFY(temp.isValid());
+        QVERIFY(target.isValid());
+        QFile precious(target.filePath("precious.txt"));
+        QVERIFY(precious.open(QIODevice::WriteOnly));
+        precious.close();
+        const QString link = temp.filePath("visualis-test-keychain-link");
+        QVERIFY(QFile::link(target.path(), link));
+
+        removeStaleTestKeychains(temp.path(), QDateTime::currentDateTime().addSecs(60));
+        QVERIFY(QFile::exists(precious.fileName()));
+        QVERIFY(QFileInfo(link).isSymLink());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestKeychainTest)

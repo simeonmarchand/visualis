@@ -35,6 +35,12 @@ QTemporaryDir &keychainDir()
 // Runs in QCoreApplication's constructor, before any test touches the Keychain.
 void guardKeychain()
 {
+    // Qt runs startup functions again for each QCoreApplication a test creates.
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+
     if (const OSStatus status = SecKeychainSetUserInteractionAllowed(false); status != errSecSuccess)
         qFatal("test Keychain: couldn't turn off Keychain dialogs (OSStatus %d)", int(status));
 
@@ -85,7 +91,8 @@ void removeStaleTestKeychains(const QString &folder, const QDateTime &cutoff)
 {
     const QFileInfoList dirs = QDir(folder).entryInfoList({QString(kFolderPrefix) + '*'}, QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QFileInfo &dir : dirs) {
-        if (dir.lastModified() < cutoff)
+        // A link would send removeRecursively into the folder it points at.
+        if (!dir.isSymLink() && dir.lastModified() < cutoff)
             QDir(dir.filePath()).removeRecursively();
     }
 }
