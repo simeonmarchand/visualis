@@ -738,6 +738,7 @@ private slots:
         QTest::newRow("title was its display form") << "jn 3:16" << "John 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
         QTest::newRow("title was a reference that can't be read") << "John 3:18-16" << "John 3:18-16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
         QTest::newRow("title names the same verses another way") << "John 3:16" << "Jn 3:16" << "rom 8:28" << "rom 8:28" << "Romans 8:28";
+        QTest::newRow("title lists the verses the body gives as a range") << "John 3:16-17" << "Jn 3:16, 17" << "rom 8:28" << "rom 8:28" << "Romans 8:28";   // #297
         QTest::newRow("title names other verses") << "John 3:16" << "John 3:17" << "rom 8:28" << "rom 8:28" << "John 3:17";
         QTest::newRow("title can't be read") << "John 3:16" << "Jn 3:16 (NIV)" << "rom 8:28" << "rom 8:28" << "Jn 3:16 (NIV)";
         QTest::newRow("no title") << "John 3:16" << " " << "rom 8:28" << "rom 8:28" << "Romans 8:28";
@@ -768,6 +769,8 @@ private slots:
         item.body = "John 3:16-18";
         QVERIFY(itempassage::setBreak(item.passage, "JHN.3.17", SlideBreak::Before));
         setReadingReference(item, readReference("Jn 3:16–18"));
+        QCOMPARE(itempassage::breaks(item.passage).size(), 1);
+        setReadingReference(item, readReference("Jn 3:16, 17, 18"));   // #297: the same verses, listed
         QCOMPARE(itempassage::breaks(item.passage).size(), 1);
         setReadingReference(item, readReference("John 4:16-18"));
         QVERIFY(itempassage::breaks(item.passage).isEmpty());
@@ -893,6 +896,10 @@ private slots:
         QVERIFY(itempassage::setPastedText(p, "NLT", "17 For God sent not", "John 3:17").isEmpty());
         QVERIFY(itempassage::pastedFits(p, "NLT", "John 3:17"));
         QVERIFY(!itempassage::pastedFits(p, "NLT", "John 3:16"));
+
+        // #297: pasted for a range, it fits the same verses listed one by one.
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God so loved 17 For God sent not", "John 3:16-17").isEmpty());
+        QVERIFY(itempassage::pastedFits(p, "NLT", "Jn 3:16, 17"));
 
         // Stored before #210 recorded it: taken as for the reading's reference.
         const QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
