@@ -71,21 +71,19 @@ void GlobalSearch::setQuery(const QString &query)
 
 void GlobalSearch::clearResults()
 {
-    clearLibraryResults();
-    m_bibleResults.clear();
-    m_verseResults.clear();
+    m_resultsKey.clear();
+    m_results = {};
     m_versesFor = {};
-    m_totals.clear();
     emit resultsChanged();
 }
 
 void GlobalSearch::clearLibraryResults()
 {
     m_resultsKey.clear();
-    m_songResults.clear();
-    m_mediaResults.clear();
-    m_totals.remove(QStringLiteral("songs"));
-    m_totals.remove(QStringLiteral("media"));
+    m_results.songs.clear();
+    m_results.media.clear();
+    m_results.totals.remove(QStringLiteral("songs"));
+    m_results.totals.remove(QStringLiteral("media"));
 }
 
 void GlobalSearch::searchNow()
@@ -105,8 +103,7 @@ void GlobalSearch::refreshSoon()
 void GlobalSearch::run()
 {
     const QString queryKey = searchKey(m_query);
-    const QVariantList songs = m_songResults, media = m_mediaResults, bible = m_bibleResults, verses = m_verseResults;
-    const QVariantMap totals = m_totals;
+    const Results before = m_results;
     // 1. The Bible row and verses, which need no cache.
     findBible();
     findVerses();
@@ -125,10 +122,11 @@ void GlobalSearch::run()
     // 3. Tell the panel what changed. The same results again (a media change that matches
     //    nothing, say) aren't news; nor are the library totals alone while the cache builds,
     //    since the run after it brings them all. The verse total doesn't wait on the cache.
-    const bool listsChanged = songs != m_songResults || media != m_mediaResults || bible != m_bibleResults
-                              || verses != m_verseResults;
-    const bool versesTotalChanged = totals.value("verses").toInt() != m_totals.value("verses").toInt();
-    if (listsChanged || versesTotalChanged || (!m_songCacheStale && totals != m_totals))
+    Results news = m_results;
+    if (m_songCacheStale)
+        news.totals = before.totals;
+    const bool versesTotalChanged = before.totals.value("verses").toInt() != m_results.totals.value("verses").toInt();
+    if (news != before || versesTotalChanged)
         emit resultsChanged();
 }
 
@@ -214,11 +212,11 @@ void GlobalSearch::findSongs(const QString &queryKey)
     std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) {
         return a.band != b.band ? a.band > b.band : a.score > b.score;
     });
-    m_totals.insert("songs", int(found.size()));
-    m_songResults.clear();
+    m_results.totals.insert("songs", int(found.size()));
+    m_results.songs.clear();
     for (const Found &f : found.first(std::min<qsizetype>(found.size(), kGroupLimit))) {
         const QString snippet = f.slide < 0 ? QString() : f.song->slides[f.slide].split(u'\n', Qt::SkipEmptyParts).join(QStringLiteral(" / "));
-        m_songResults << QVariantMap{{"id", braceless(f.song->id)}, {"title", f.song->title}, {"snippet", snippet}};
+        m_results.songs << QVariantMap{{"id", braceless(f.song->id)}, {"title", f.song->title}, {"snippet", snippet}};
     }
 }
 
@@ -233,23 +231,23 @@ void GlobalSearch::findMedia(const QString &queryKey)
     }
     // Best first; equals in the media pane's order.
     std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    m_totals.insert("media", int(found.size()));
-    m_mediaResults.clear();
+    m_results.totals.insert("media", int(found.size()));
+    m_results.media.clear();
     for (const auto &[score, asset] : found.first(std::min<qsizetype>(found.size(), kGroupLimit)))
-        m_mediaResults << m_media->assetMap(asset);
+        m_results.media << m_media->assetMap(asset);
 }
 
 void GlobalSearch::findBible()
 {
-    m_bibleResults.clear();
+    m_results.bible.clear();
     // A chapter after the book's name, so a book alone ("John", "1 John") stays a song search.
     static const QRegularExpression chapter(QStringLiteral("\\p{L}.*\\d"));
     if (const ReadReference read = readReference(m_query); read.ok() && chapter.match(read.written).hasMatch()) {
         const QString translation = m_bibles ? m_bibles->defaultTranslation()
                                              : QString::fromLatin1(TranslationStore::kDefaultTranslation);
-        m_bibleResults << QVariantMap{{"reference", read.display}, {"query", read.written}, {"translation", translation}};
+        m_results.bible << QVariantMap{{"reference", read.display}, {"query", read.written}, {"translation", translation}};
     }
-    m_totals.insert("bible", int(m_bibleResults.size()));
+    m_results.totals.insert("bible", int(m_results.bible.size()));
 }
 
 void GlobalSearch::findVerses()
@@ -261,7 +259,7 @@ void GlobalSearch::findVerses()
     if (searchedFor == m_versesFor)
         return;
     m_versesFor = searchedFor;
-    m_verseResults.clear();
+    m_results.verses.clear();
     int total = 0;
     const qsizetype letters = std::count_if(m_query.cbegin(), m_query.cend(), [](QChar c) { return c.isLetter(); });
     if (m_bibles && letters >= kVerseMinLetters) {
@@ -276,9 +274,9 @@ void GlobalSearch::findVerses()
         total = found.total;
         for (const Verse &v : found.verses) {
             const QString reference = formatReference({VerseRange{v.book, v.chapter, v.verse, v.chapter, v.verseEnd}});
-            m_verseResults << QVariantMap{{"reference", reference}, {"query", reference},
+            m_results.verses << QVariantMap{{"reference", reference}, {"query", reference},
                                           {"translation", translation}, {"snippet", v.text}};
         }
     }
-    m_totals.insert("verses", total);
+    m_results.totals.insert("verses", total);
 }

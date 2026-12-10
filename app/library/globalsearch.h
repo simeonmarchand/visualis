@@ -25,10 +25,10 @@ class BundledSource;
 // best match first (fuzzyScore, searchtext.h). Lyrics are matched against case-folded text
 // cached per song, rebuilt after the songs change.
 //
-// Sermons (Phase 5) become a group of their own here: a find step in run(), a results
-// property and its getter, an entry in totals, the list in clearResults() and in run()'s
-// change check, and in SearchPanel a group plus its cases in the row functions (keyOf,
-// openResult, add, iconFor, titleOf, detailOf, objectPrefix).
+// Sermons (Phase 5) become a group of their own here: a find step in run(), a list in
+// Results with its property and getter, and an entry in totals; in SearchPanel, a groups
+// entry plus its cases in the row functions that differ by group (keyOf, openResult, add,
+// titleOf, detailOf).
 class GlobalSearch : public QObject
 {
     Q_OBJECT
@@ -73,11 +73,11 @@ public:
 
     QString query() const { return m_query; }
     void setQuery(const QString &query);
-    QVariantList songs() const { return m_songResults; }
-    QVariantList media() const { return m_mediaResults; }
-    QVariantList bible() const { return m_bibleResults; }
-    QVariantList verses() const { return m_verseResults; }
-    QVariantMap totals() const { return m_totals; }
+    QVariantList songs() const { return m_results.songs; }
+    QVariantList media() const { return m_results.media; }
+    QVariantList bible() const { return m_results.bible; }
+    QVariantList verses() const { return m_results.verses; }
+    QVariantMap totals() const { return m_results.totals; }
 
 signals:
     void queryChanged();
@@ -91,6 +91,16 @@ private:
         QString titleKey;
         QStringList slides;
         QStringList slideKeys;
+    };
+
+    // What the properties show, as one value, so run() can tell whether it changed.
+    struct Results {
+        QVariantList songs;
+        QVariantList media;
+        QVariantList bible;
+        QVariantList verses;
+        QVariantMap totals;
+        bool operator==(const Results &) const = default;
     };
 
     void refreshSoon();
@@ -119,15 +129,11 @@ private:
     QList<CachedSong> m_built;
     QUuid m_builtUpTo;
     QTimer m_buildStep;
-    QVariantList m_songResults;
-    QVariantList m_mediaResults;
-    QVariantList m_bibleResults;
-    QVariantList m_verseResults;
+    Results m_results;
     // Opened on the first verse search. A find runs on the GUI thread after the 120 ms pause and
     // holds it for up to ~55 ms for common words (debug, M1; docs/benchmarks/2026-12-08-bible-full-text.md).
     std::unique_ptr<visualis::BundledSource> m_verseSource;
     QString m_verseSourcePath;
     QStringList m_versesFor;   // the query, translation and Bibles the verse results are for
-    QVariantMap m_totals;
     QString m_resultsKey;   // the query's searchKey the results are for; empty when cleared
 };
