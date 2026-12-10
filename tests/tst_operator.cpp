@@ -3261,6 +3261,36 @@ private slots:
                  QStringLiteral("Audience isn't showing: its display isn't connected. Stage isn't showing: its display isn't connected."));
     }
 
+    // Settings stays where the operator put it while it's up on their screen; hidden, it comes
+    // back over the operator window, since a hotplug may have left it under an output.
+    void settingsStaysWhereItWasPut()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        const auto bringToFront = [&] {
+            QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, QString())));
+        };
+        const auto centred = [&] {
+            return QPoint(window->x() + (window->width() - settings->width()) / 2,
+                          window->y() + (window->height() - settings->height()) / 2);
+        };
+        bringToFront();
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(settings->position(), centred());
+
+        const QPoint moved = centred() + QPoint(7, 9);
+        settings->setPosition(moved);
+        click(window, item(window, "outputStatusPill"));
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QCOMPARE(settings->position(), moved);
+
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        bringToFront();
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(settings->position(), centred());
+    }
+
     // An output that was never given a display, with none free, isn't a warning: a laptop on
     // its own has no display for the outputs.
     void noBannerWithoutAChosenDisplay()
