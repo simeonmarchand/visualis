@@ -50,14 +50,14 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    - comment on each issue the merge unblocks.
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
-3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. In step 6, the PM then gives the issue to a new worker with the answer in its task file.
+3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. If the answer says to go ahead and the issue is unblocked (step 4), the issue is ready for step 6, which gives it to a new worker with the answer in its task file. Otherwise the PM releases the issue, for example when Simeon says not to retry or will do the issue instead. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. A released issue counts as the PM's again only if the PM later posts a new `PM: took`.
 
    **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
 4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label and every issue in its "Depends on #x" line is closed.
 5. **Check the PM's own PRs** against section 5. A running worker gets its fix round by `SendMessage` right away. The PM queues a PR with no running worker for step 6.
 6. **Assign work.** While fewer than 2 workers are running, start the next piece of work, in this order:
-   1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or an answered decision;
-   2. an answered issue the PM owns that has no worktree yet, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check, and skips only the architecture pass;
+   1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or a decision answered with a go-ahead;
+   2. an issue the PM owns that has no worktree yet and whose decision was answered with a go-ahead, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check, and skips only the architecture pass;
    3. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
 
    Only case 1 skips the conflict check, because its branch already exists. Section 4's rules for work in progress handle its overlaps with other branches.
@@ -76,7 +76,10 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 For a new issue:
 
 1. The PM runs the conflict check (section 4).
-2. If the issue's milestone has no closed issues, and none of its issues has a `PM: architecture pass for <milestone>` comment, the issue starts a new phase. The PM runs `/improve-codebase-architecture` on the code that milestone will touch, as CLAUDE.md asks, and posts that comment on the issue. Simeon decides which suggestions to take (section 7). The issue is then waiting on Simeon (section 2, step 3) and holds no slot. Other issues in that milestone also wait until Simeon has answered.
+2. The PM checks whether the issue starts a new milestone:
+   - If the issue's milestone has no closed issues and none of its issues has a `PM: architecture pass for <milestone>` comment, the PM runs `/improve-codebase-architecture` on the code that milestone will touch, as CLAUDE.md asks, and posts that comment on the issue. Simeon decides which suggestions to take (section 7). The issue is then waiting on Simeon (section 2, step 3) and holds no slot.
+   - If that comment exists on another issue in the milestone and Simeon hasn't answered it yet, this issue doesn't start. Step 6 skips it and tries the next issue, as it does for a conflict.
+   - Otherwise the PM goes on to step 3.
 3. The PM runs `git fetch origin`, then creates the worktree with `git worktree add -b <n>-<slug> ../visualis-<n> refs/remotes/origin/main`.
 4. If the issue is large or unclear, the PM gets a plan from `/improve` first, written to `plans/`, as CLAUDE.md step 2 asks.
 5. The PM writes a task file and starts the worker in a herdr tab, so Simeon can watch it:
@@ -118,7 +121,7 @@ If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the
 
 ### When a worker is done
 
-A worker is done when it has no work left on its issue: the PM has sent the ready-to-merge notification for the PR, the PR is merged or closed, the worker has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix round after the ready-to-merge notification, such as when a CI job fails.
+A worker is done when it has no work left on its issue. That happens when the PM has sent the ready-to-merge notification for the PR, the PR is merged or closed, the worker has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix round after the ready-to-merge notification, such as when a CI job fails.
 
 ### How the PM and workers talk
 
@@ -183,7 +186,7 @@ When a PR isn't ready, the PM acts:
 
 **The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: ready-to-merge notified at <sha>` on the PR, or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
-**If the ledger is lost,** the PM rebuilds it from its `PM: took` comments, `git worktree list` and the issue folders. Its PRs with no running worker get a fix round in step 6 if they aren't ready.
+**If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's PRs with no running worker get a fix round in step 6 if they aren't ready.
 
 **The PM's own context.** When its context grows long, the PM writes a resume note into the ledger, starts a new PM session in a herdr tab with the PM prompt and `/loop`, and ends. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
 
@@ -201,9 +204,9 @@ The PM sends notifications with Claude Code's push notification tool, one per ev
 - a PR has had four review rounds and the review still isn't clean;
 - a PR the PM owns was closed without merging;
 - a worker is stuck, or a review or unslop gate failed twice in a row (section 3);
-- every remaining issue is blocked on `needs-church`, `needs-hardware` or `needs-decision`, or waits on a conflict.
+- every remaining issue is blocked on `needs-church`, `needs-hardware` or `needs-decision`, or waits on a conflict. This one isn't about a single issue, so it's only a push notification. The PM posts no issue comment and marks no issue as waiting. It records the notice in the ledger and sends it again only after the set of blocked issues changes.
 
-The PM posts each question as a comment on the issue, even when it's about the PR, and Simeon answers there.
+The PM posts every other question as a comment on the issue, even when it's about the PR, and Simeon answers there.
 
 The PM sends nothing else: no progress updates and no "started #n" messages. Simeon can read the ledger or the herdr tabs at any time.
 
