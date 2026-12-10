@@ -451,7 +451,7 @@ private slots:
                            {200, server.fixture("items_page2.json"), {}}});
         server.onFixture("/services/v2/service_types", "service_types.json");
         auto pco = client(server);
-        const int cap = 5000;
+        const int cap = 2000;   // well under Waiter::wait()'s 5 s, so a read that waited reaches the bound
         pco->setMaxWaitMs(cap);
         QElapsedTimer took;
         took.start();
