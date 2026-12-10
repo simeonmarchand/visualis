@@ -57,6 +57,7 @@ qt_add_qml_module(visualis_ui
         qml/ImportReportDialog.qml
         qml/MediaDeleteDialog.qml
         qml/MediaDrag.qml
+        qml/SongDrag.qml
         qml/MediaPane.qml
         qml/PercentField.qml
         qml/RegionStyleControls.qml

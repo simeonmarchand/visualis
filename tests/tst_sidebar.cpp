@@ -600,6 +600,50 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem5"));
     }
 
+    // #263: songs drag too. Over the Services tab it springs open, and the song lands where
+    // it's dropped. A drag isn't a click: the song isn't picked, and the service keeps the keys.
+    void aSongDraggedOntoTheServicesTabLandsWhereItsDropped()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const QString selectedSong = m_songs->selectedId();
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        const QString title = row->property("modelData").toMap()["title"].toString();
+        QVERIFY(row->property("modelData").toMap()["id"].toString() != selectedSong);
+
+        dragViaServicesTab(window, row, end);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(titles().value(2), title);
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_songs->selectedId(), selectedSong);
+        QVERIFY(!m_services->showsLibrarySong());
+    }
+
+    // #263: with no service open there's nowhere to drop, so the tab doesn't spring open.
+    void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
+    {
+        importImage("Countdown");
+        makeSongs({"Song 1"});
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        for (const auto &[tabName, rowName, page] : {std::tuple{"mediaTab", "mediaTile0", "mediaGrid"},
+                                                     std::tuple{"songsTab", "librarySong0", "songList"}}) {
+            click(window, item(window, tabName));
+            QQuickItem *from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTest::qWait(100);
+            QVERIFY2(shown(window, page), page);
+            QVERIFY(!shown(window, "serviceRows"));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+        }
+    }
+
     // One filter at the bottom of the sidebar filters the songs, the media and the open
     // service's items together; the panes have no search fields of their own.
     void oneFilterFiltersSongsMediaAndItems()

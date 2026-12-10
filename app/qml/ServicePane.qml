@@ -6,7 +6,7 @@ import Visualis.Ui
 
 // The open service's items (#51): add the library's selected song, headers, and text or
 // blank slides; drag items to reorder (Option+Up/Down moves the selected one). Click an item
-// to see its slides. Drop media from the media pane to add it where it lands (#99); the item
+// to see its slides. Drop media or a song from the library to add it where it lands (#99, #263); the item
 // and service menus set backgrounds. The service menu opens from the sidebar's rows (#157).
 ColumnLayout {
     id: pane
@@ -62,7 +62,7 @@ ColumnLayout {
     // Rows of the list, not item indexes.
     property int dragFrom: -1
     property int dropAt: -1
-    property int mediaDropAt: -1   // the row dragged media will go in before
+    property int mediaDropAt: -1   // the row dragged media or a song will go in before
 
     // The item index a drop before list row `row` goes in at; past the last row, the end.
     function itemIndexAt(row: int): int {
@@ -420,7 +420,7 @@ ColumnLayout {
             }
         }
 
-        // Clean 2px accent insertion line with end-cap dot for dragged media drop.
+        // Clean 2px accent insertion line with end-cap dot for dragged media or a song.
         Item {
             parent: list.contentItem
             visible: pane.mediaDropAt >= 0
@@ -452,7 +452,7 @@ ColumnLayout {
         DropArea {
             objectName: "serviceMediaDrop"
             anchors.fill: parent
-            keys: ["application/x-visualis-media"]
+            keys: ["application/x-visualis-media", "application/x-visualis-song"]
             enabled: ServiceList.openId !== ""
             function rowAt(y: real): int {
                 return Math.max(0, Math.min(list.count, Math.round((y + list.contentY) / pane.rowHeight)))
@@ -461,8 +461,11 @@ ColumnLayout {
             onExited: pane.mediaDropAt = -1
             onDropped: drop => {
                 const media = drop.source as MediaDrag
+                const song = drop.source as SongDrag
                 const at = pane.itemIndexAt(rowAt(drop.y))
-                if (media && ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, at))
+                const added = media ? ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, at)
+                                    : song !== null && ServiceList.addSong(song.songId, at)
+                if (added)
                     pane.unfoldAround(at)
                 pane.mediaDropAt = -1
                 drop.accept()

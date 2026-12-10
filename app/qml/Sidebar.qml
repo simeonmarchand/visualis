@@ -135,12 +135,12 @@ ColumnLayout {
                 }
             }
 
-            // Media dragged onto the Services tab springs it open to the open service, to be
-            // dropped where it goes (#263).
+            // A song or media dragged onto the Services tab springs it open to the open service,
+            // to be dropped where it goes (#263).
             DropArea {
                 parent: servicesTab
                 anchors.fill: parent
-                keys: ["application/x-visualis-media"]
+                keys: ["application/x-visualis-song", "application/x-visualis-media"]
                 onEntered: leftRail.showOpenService()
             }
         }
@@ -154,7 +154,7 @@ ColumnLayout {
         Rectangle {
             anchors.fill: parent
             color: Theme.bgPanel
-            visible: leftRail.tab === 0
+            visible: leftRail.tab === 0 || songList.dragging
             z: visible ? 1 : 0
 
             SongListPane {

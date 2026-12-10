@@ -11,6 +11,9 @@ ColumnLayout {
     spacing: Theme.sm
 
     readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
+    // A song is being dragged: the sidebar keeps the pane shown under the service it's dragged
+    // to (#263), since hiding the pane would cancel the drag.
+    property bool dragging: false
 
     // The operator clicked a song, even the one already selected.
     signal songPicked()
@@ -70,6 +73,44 @@ ColumnLayout {
                 SongLibrary.select(row.modelData.id)
                 ServiceList.showLibrarySong()
                 pane.songPicked()
+            }
+
+            // Dragged into the service (#263). Once the drag starts it holds the pointer, so the
+            // press is no longer a click: the song isn't picked.
+            DragHandler {
+                id: dragHandler
+                target: null
+                acceptedButtons: Qt.LeftButton
+                onActiveChanged: {
+                    if (active) {
+                        dragged.Drag.hotSpot = centroid.pressPosition
+                        dragged.Drag.active = true
+                    } else {
+                        dragged.Drag.drop()
+                    }
+                    pane.dragging = active
+                }
+            }
+
+            SongDrag {
+                id: dragged
+                songId: row.modelData.id
+                songTitle: row.modelData.title
+                width: row.width
+                height: row.height
+                // Above the panes while it moves, so the list's clip doesn't hide it. It stays
+                // until the drop is done, so the drop happens where the pointer let go.
+                states: State {
+                    when: dragged.Drag.active
+                    ParentChange {
+                        target: dragged
+                        parent: row.Window.contentItem
+                    }
+                    PropertyChanges {
+                        dragged.x: dragHandler.centroid.scenePosition.x - dragged.Drag.hotSpot.x
+                        dragged.y: dragHandler.centroid.scenePosition.y - dragged.Drag.hotSpot.y
+                    }
+                }
             }
 
             // The row's menu (#263); it neither picks the song nor takes it live.
