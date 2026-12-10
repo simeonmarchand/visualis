@@ -1,34 +1,37 @@
 #pragma once
 
 #include <QHash>
+#include <QObject>
 #include <QString>
 
-#include <functional>
 #include <optional>
 
 namespace visualis {
 
-// Each display's identity, kept from while the system could still report it (#276). When a
+// Each display's identity, kept from while the system could still read it (#276). When a
 // display is unplugged, macOS drops it from its display list about a second before Qt removes
 // its screen. A choice saved in that gap under the fallback (the name) would never match the
 // display when it comes back, so the output would wait for it forever.
 class DisplayKeys
 {
 public:
-    // Reads a display's identity now; nullopt when the system doesn't list the display.
-    using Lookup = std::function<std::optional<QString>(const void *display)>;
-
-    explicit DisplayKeys(Lookup lookup) : m_lookup(std::move(lookup)) {}
-
-    // The identity read now, else the last one read for this display, else `fallback`.
-    QString key(const void *display, const QString &fallback);
-    // The display is gone: its last identity read, else `fallback`. Not read again, since another
-    // display may have moved to its place. Forgets it, as a new display can reuse its handle.
-    QString remove(const void *display, const QString &fallback);
+    // `read` is the identity read now, or nullopt when the system doesn't list the display,
+    // which keeps the identity last read.
+    void update(const QObject *display, const std::optional<QString> &read)
+    {
+        if (read)
+            m_keys.insert(display, *read);
+    }
+    // The identity last read, else `fallback`.
+    QString key(const QObject *display, const QString &fallback) const { return m_keys.value(display, fallback); }
+    // The display is gone: its identity, else `fallback`. Forgets it, as a new display can reuse its address.
+    QString take(const QObject *display, const QString &fallback)
+    {
+        return m_keys.contains(display) ? m_keys.take(display) : fallback;
+    }
 
 private:
-    Lookup m_lookup;
-    QHash<const void *, QString> m_last;
+    QHash<const QObject *, QString> m_keys;
 };
 
 } // namespace visualis
