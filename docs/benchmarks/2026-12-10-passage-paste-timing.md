@@ -1,40 +1,48 @@
 # Passage paste: timing checks against a baseline (#298)
 
-Date: 2026-12-10. Three checks in `tests/tst_passagepaste.cpp` had fixed wall-clock bounds: `aLongLineIsQuick`, `aLongNumberedListPastTheCountIsQuick`, and `manyRepeatedNumbersAreQuick`. Under AddressSanitizer on a loaded Mac, they failed without any regression. A loaded machine slows a CPU-bound parse as much as any other program. Each check now also times its first tenth parsed ten times, in the same run, as a baseline. It asserts that the full paste takes less than three times as long as that baseline. A linear parse takes about as long as the baseline. A quadratic parse takes about ten times as long.
+Date: 2026-12-10. Three checks in `tests/tst_passagepaste.cpp` had fixed wall-clock bounds: `aLongLineIsQuick`, `aLongNumberedListPastTheCountIsQuick`, and `manyRepeatedNumbersAreQuick`. Under AddressSanitizer on a loaded Mac, two of them failed without any regression. A loaded machine slows a CPU-bound parse as much as any other program. Each check now also times its first tenth parsed ten times, in the same run, as a baseline. It asserts that the full paste takes less than three times as long as that baseline. A linear parse takes about as long as the baseline. A quadratic parse takes about ten times as long.
 
 ## Setup
 
-The function `timeParsing` in the test file does the timing. It alternates between the two samples and keeps the best time of each. It runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build.
+The function `timeParsing` in the test file does the timing. Each round parses the tenth ten times and then the full paste once, and divides the second time by the first. The check uses the median of the rounds' ratios. Comparing within a round means a change in load between rounds cancels out, and the median drops a round where one sample was preempted. It runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build.
+
+An earlier version kept the best time of each sample across rounds and divided those. That throws away which samples ran together: the best baseline can come from a quiet moment and every full paste from a loaded one. It also read high. The prefix-copying regression below measured 4.6 that way, and 2.9 as a median of per-round ratios, where every round read 2.6 to 3.1.
 
 ## Results
 
-The tests measured these ratios on the development machine in a debug build:
+The tests measured these medians on the development machine:
 
-| Check | Full paste / ten tenths |
-|---|---|
-| `aLongLineIsQuick` | 0.87 to 0.94 |
-| `aLongNumberedListPastTheCountIsQuick` | 0.96 |
-| `manyRepeatedNumbersAreQuick` | 1.00 |
+| Build, load average | `aLongLineIsQuick` | `aLongNumberedListPastTheCountIsQuick` | `manyRepeatedNumbersAreQuick` |
+|---|---|---|---|
+| Debug, about 10 | 0.91 to 0.94 | 0.85 to 0.96 | 0.92 to 1.03 |
+| Asan, about 10 | 0.81 to 0.89 | 0.99 to 1.00 | 0.96 to 1.01 |
+| Asan, 10 to 12, beside a debug `ctest -j8` | 0.75 to 0.88 | 0.98 to 0.99 | 0.97 to 1.01 |
+| Asan, 60 to 100, beside a debug and an asan `ctest -j8` | 0.85 to 1.00 | 1.02 to 1.04 | 1.01 to 1.23 |
 
-Across builds and load levels, the ratios stayed between 0.8 and 1.2.
+`aLongLineIsQuick` ran 6 to 48 rounds; the other two ran 3.
 
 ## Why ten tenths, not one
 
 An earlier version timed the tenth once, so a linear parse should have given a ratio of 10. The measured ratio ranged from 9.6 to 15. A sample a tenth as long can run entirely between other programs' time slices on the CPU. The full paste cannot, so the ratio changed with load. Parsing the tenth ten times makes the two samples about the same length.
 
+## Run time
+
+Each round parses the paste twice over, once whole and once as ten tenths, so the checks take about twice as long as timing the full paste alone. Under asan, the three checks took 17 to 30 s together at load averages of 10 to 12, and 125 to 131 s at 60 to 100. A quadratic regression under asan and heavy load could run past QtTest's per-function timeout (5 minutes by default). The test still fails, with a timeout instead of the ratio message.
+
 ## Checked by breaking the parser on purpose
 
 Each row below is one regression put back into the parser in a debug build. The parser was restored after each run.
 
-| Regression put back | Check | Full paste / ten tenths | Full paste time | Result |
-|---|---|---|---|---|
-| #232's per-candidate look-ahead in `placeMarkers` | `manyRepeatedNumbersAreQuick` | 6.9 | 18,994 ms | Fails |
-| A loop over every later candidate for each candidate, in `placeMarkers` | `aLongNumberedListPastTheCountIsQuick` | 3.9 | 2,829 ms | Fails |
-| A loop over every later candidate for each candidate, in `placeMarkers` | `manyRepeatedNumbersAreQuick` | 9.5 | 22,808 ms | Fails |
-| Copying and trimming every 10th prefix of each line, in `scriptureLines` | `aLongLineIsQuick` | 4.6 | 41 ms | Fails |
+| Regression put back | Check | Median ratio | Result |
+|---|---|---|---|
+| #232's per-candidate look-ahead in `placeMarkers` | `manyRepeatedNumbersAreQuick` | 7.33 | Fails |
+| A loop over every later candidate for each candidate, in `placeMarkers` | `aLongNumberedListPastTheCountIsQuick` | 3.96 | Fails |
+| A loop over every later candidate for each candidate, in `placeMarkers` | `manyRepeatedNumbersAreQuick` | 7.57 | Fails |
+| Copying and trimming every 5th prefix of each line, in `scriptureLines` | `aLongLineIsQuick` | 4.00 to 4.07 | Fails |
+| Copying and trimming every 10th prefix of each line, in `scriptureLines` | `aLongLineIsQuick` | 2.86 to 2.94 | Passes |
 
 `aLongNumberedListPastTheCountIsQuick` passes with the look-ahead put back, as its comment says. Verse numbers stop at 999, so this check bounds the parse time and does not catch that rescan.
 
-The ratio catches a quadratic step only once that step takes about three times as long as the linear work. Copying every 100th prefix instead of every 10th added 3 ms to a 4 ms parse, and `aLongLineIsQuick` passed with a ratio of 1.2.
+The ratio catches a quadratic step only once that step takes about three times as long as the linear work: with full = L + Q and the baseline = L + Q/10, the ratio passes 3 once Q is about 2.9 L. Copying every 10th prefix sits right at that line, and every 5th prefix is over it.
 
-#298 failed under AddressSanitizer while a debug `ctest -j8` ran on the same machine. Under those conditions, all three checks passed.
+#298 failed under AddressSanitizer while a debug `ctest -j8` ran on the same machine. Under those conditions, and with an asan `ctest -j8` added, all three checks passed.
