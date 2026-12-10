@@ -675,8 +675,10 @@ private slots:
             QTest::mousePress(window, Qt::LeftButton, {}, start);
             for (int step = 1; step <= 10; ++step)
                 QTest::mouseMove(window, start + (over - start) * step / 10);
-            QTRY_VERIFY(shown(window, "serviceItems"));
+            // Checked after the release, so a failure leaves no button down.
+            const bool sprangOpen = QTest::qWaitFor([&] { return shown(window, "serviceItems"); });
             QTest::mouseRelease(window, Qt::LeftButton, {}, over);
+            QVERIFY2(sprangOpen, "the Services tab didn't spring open");
         };
         click(window, item(window, "songsTab"));
         const QString song = item(window, "librarySong1")->property("modelData").toMap()["title"].toString();
