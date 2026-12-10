@@ -244,10 +244,11 @@ void setReadingReference(ServiceItem &item, const ReadReference &read)
 {
     Q_ASSERT(read.ok());
     const QString before = readingReference(item);
-    // A title that was the old reference follows it; one the operator wrote stays.
+    // A title that named the old verses, in any spelling, changes to name the new verses. Any other
+    // title is the operator's own, so it stays. The `title == before` check still matters when the
+    // old reference can't be parsed.
     const QString title = item.title.trimmed();
-    const ReadReference old = readReference(before);
-    if (title.isEmpty() || title == before || (old.ok() && title == old.display))
+    if (title.isEmpty() || title == before || sameVerses(title, before))
         item.title = read.display;
     itempassage::referenceChanged(item.passage, before, read.written);
     item.body = read.written;
