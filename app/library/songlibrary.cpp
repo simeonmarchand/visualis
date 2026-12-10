@@ -109,6 +109,13 @@ bool SongLibrary::openLibrary(const QString &folder)
         m_store = std::make_unique<SongStore>(*m_library);
         m_error.clear();
         qCInfo(lcLibrary).noquote() << "library:" << folder;
+        // #266: a startup pass rather than a schema step, so a failure here can't keep the
+        // library closed. Busy or failed, it tries again next time the library opens.
+        if (const SongStore::PaletteRemap remap = m_store->remapOldGroupColors(); !remap.result.ok)
+            qCWarning(lcLibrary).noquote() << "group palette not updated, will try next launch:"
+                                           << (remap.result.busy ? QStringLiteral("library busy") : remap.result.error);
+        else if (remap.changed > 0)
+            qCInfo(lcLibrary) << "group palette: recolored" << remap.changed << "groups still in an old default color";
     } else {
         m_error = result.message;
         qCWarning(lcLibrary).noquote() << "library not opened:" << folder << "-" << result.message;
