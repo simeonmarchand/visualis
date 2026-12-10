@@ -418,7 +418,9 @@ private slots:
             QElapsedTimer t;
             t.start();
             r.library.reset();
-            QVERIFY2(t.elapsed() < 100, qPrintable(QStringLiteral("%1 ms").arg(t.elapsed())));
+            const qint64 closing = t.elapsed();
+            // A close that waited would take the whole busy timeout (#90).
+            QVERIFY2(closing < Library::kBusyTimeoutMs / 2, qPrintable(QStringLiteral("%1 ms").arg(closing)));
 
             QVERIFY(q.exec("ROLLBACK"));
             other.close();
