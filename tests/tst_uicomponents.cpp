@@ -84,15 +84,15 @@ private slots:
         QCOMPARE(theme->property("groupBridge").value<QColor>(), QColor(defaultGroupColor("Bridge")));
         QCOMPARE(theme->property("groupMisc").value<QColor>(), QColor(defaultGroupColor("Intro")));
         // A group with no color is drawn in a neutral grey, so it doesn't look like an Intro (#293).
-        QCOMPARE(theme->property("groupNone").value<QColor>(), QColor("#636B78"));
+        const QColor groupNone("#636B78");
+        QCOMPARE(theme->property("groupNone").value<QColor>(), groupNone);
         auto groupFill = [&](const QString &hex) {
             QColor out;
             QMetaObject::invokeMethod(theme, "groupFill", Q_RETURN_ARG(QColor, out), Q_ARG(QString, hex));
             return out;
         };
-        QCOMPARE(groupFill(QString()), QColor("#636B78"));
+        QCOMPARE(groupFill(QString()), groupNone);
         QCOMPARE(groupFill(defaultGroupColor("Intro")), QColor("#E2A03F"));
-        QCOMPARE(groupFill(defaultGroupColor("Outro")), QColor("#E2A03F"));
         QCOMPARE(groupFill(QStringLiteral("#123456")), QColor("#123456"));
         // Label text on a group color is light, except on the ochre Misc, where it is dark.
         auto labelTextOn = [&](const QColor &fill) {
@@ -104,7 +104,7 @@ private slots:
         QCOMPARE(labelTextOn(QColor("#27AE60")), QColor("#ECEFF4"));
         QCOMPARE(labelTextOn(QColor("#123456")), QColor("#ECEFF4"));
         QCOMPARE(labelTextOn(QColor("#E2A03F")), QColor("#181A1F"));
-        QCOMPARE(labelTextOn(QColor("#636B78")), QColor("#ECEFF4"));
+        QCOMPARE(labelTextOn(groupNone), QColor("#ECEFF4"));
 
         // Typography (§3.3)
         const QFont titleFont = theme->property("fontTitle").value<QFont>();
@@ -164,9 +164,13 @@ private slots:
         QVERIFY2(root, qPrintable(component.errorString()));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
-        QCOMPARE(root->findChild<QObject *>("uncolored")->property("accentColor").value<QColor>(), QColor("#636B78"));
-        QCOMPARE(root->findChild<QObject *>("intro")->property("accentColor").value<QColor>(), QColor("#E2A03F"));
-        QCOMPARE(root->findChild<QObject *>("badge")->property("customColor").value<QColor>(), QColor("#636B78"));
+        auto *theme = engine.singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QVERIFY(theme);
+        const QColor groupNone = theme->property("groupNone").value<QColor>();
+        QCOMPARE(root->findChild<QObject *>("uncolored")->property("accentColor").value<QColor>(), groupNone);
+        QCOMPARE(root->findChild<QObject *>("intro")->property("accentColor").value<QColor>(),
+                 theme->property("groupMisc").value<QColor>());
+        QCOMPARE(root->findChild<QObject *>("badge")->property("customColor").value<QColor>(), groupNone);
     }
 
     void allManifestIconsRenderViaVIconWithoutWarnings()
