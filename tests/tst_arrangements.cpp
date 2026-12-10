@@ -283,6 +283,37 @@ private slots:
         QVERIFY(lock.exec(QStringLiteral("ROLLBACK")));
     }
 
+    // #293: a chip for a group with no color (Blank) is grey, and an Intro chip keeps the ochre Misc color.
+    void aChipForAGroupWithNoColorIsGrey()
+    {
+        QVERIFY(m_songs->createFromPaste(QStringLiteral("Uncolored"), QStringLiteral("Blank\n\nIntro\n\nVerse 1\nOne\n")));
+        const QString songId = m_songs->selectedId();
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(window);
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+
+        QQuickItem *toggle = findItem(window->contentItem(), "libraryArrangementsToggle");
+        QQuickItem *bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QVERIFY(toggle && bar);
+        QTRY_VERIFY(toggle->isVisible());
+        click(window, toggle);
+        QTRY_VERIFY(bar->isVisible());
+        QTRY_VERIFY(findItem(bar, "masterGroupChip_1") && findItem(bar, "sequenceStepChip_1"));
+
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor none = theme->property("groupNone").value<QColor>();
+        const QColor misc = theme->property("groupMisc").value<QColor>();
+        const auto accent = [&](const char *name) {
+            QQuickItem *chip = findItem(bar, name);
+            return chip ? chip->property("accentCol").value<QColor>() : QColor();
+        };
+        QCOMPARE(accent("masterGroupChip_0"), none);
+        QCOMPARE(accent("masterGroupChip_1"), misc);
+        QCOMPARE(accent("sequenceStepChip_0"), none);
+        QCOMPARE(accent("sequenceStepChip_1"), misc);
+    }
+
     // QML integration (Library Show mode): toggle inline drawer, create a named arrangement,
     // click a Master chip to append, drag a sequence chip to reorder, drag a Master chip into
     // a specific slot, and remove a step via its x button.

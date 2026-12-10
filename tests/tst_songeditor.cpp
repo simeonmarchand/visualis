@@ -1269,6 +1269,34 @@ private slots:
         QVERIFY(m_editor->flush());
     }
 
+    // #293: in Edit mode a group with no color (Blank) is grey, and an Intro keeps the ochre Misc color.
+    void aGroupWithNoColorIsGreyInEditMode()
+    {
+        QVERIFY(m_songs->createFromPaste("Uncolored", "Blank\n\nIntro\n\nVerse 1\nOne\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        QVERIFY(editView);
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor none = theme->property("groupNone").value<QColor>();
+        const QColor misc = theme->property("groupMisc").value<QColor>();
+        // The strip's header band is the group color at 34%; compare the color, not the alpha.
+        const auto rgb = [&](const char *name) {
+            QQuickItem *i = findItem(editView, name);
+            QColor c = i ? i->property("color").value<QColor>() : QColor();
+            c.setAlpha(255);
+            return c;
+        };
+        QTRY_VERIFY(findItem(editView, "slideGroupHeader_1"));
+        QCOMPARE(rgb("slideGroupHeader_0"), none);
+        QCOMPARE(rgb("slideGroupHeader_1"), misc);
+        QTRY_VERIFY(findItem(editView, "groupColorSwatch_1"));
+        QCOMPARE(rgb("groupColorSwatch_0"), none);
+        QCOMPARE(rgb("groupColorSwatch_1"), misc);
+        QTRY_VERIFY(findItem(editView, "sequenceStep_1"));
+        QCOMPARE(rgb("sequenceStep_0"), none);
+        QCOMPARE(rgb("sequenceStep_1"), misc);
+    }
+
     // #177: Edit mode takes the full window width (hiding Show's sidebar and right rail) for
     // its 3-pane workspace: grouped slide strip + objects panel, center stage preview, and
     // right inspector with a quick Show button.

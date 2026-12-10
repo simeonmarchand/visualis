@@ -265,7 +265,7 @@ Rectangle {
                     readonly property var slide: modelData.slide
                     readonly property int slideIndex: modelData.slideIndex
                     readonly property bool collapsed: strip.isSectionCollapsed(modelData.sectionKey)
-                    readonly property color groupTint: slide.groupColor !== "" ? slide.groupColor : Theme.groupMisc
+                    readonly property color groupTint: Theme.groupFill(slide.groupColor)
                     readonly property bool isSelected: strip.session.selectedKeys.includes(slide.key)
                     readonly property bool isActive: strip.session.activeSlideKey === slide.key
                     readonly property bool isDisabled: slide.enabled === false

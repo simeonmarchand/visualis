@@ -122,11 +122,6 @@ Rectangle {
     onSongIdChanged: resetTransientState()
     onItemIdChanged: resetTransientState()
 
-    // Helper: parses a group's hex color or falls back to Theme.groupMisc.
-    function chipColor(hex: string): color {
-        return hex !== "" ? hex : Theme.groupMisc
-    }
-
     // Cohesive drag-and-drop state shared across Master palette chips and Sequence chips.
     QtObject {
         id: dragState
@@ -134,7 +129,7 @@ Rectangle {
         property string groupId: ""
         property int fromIndex: -1
         property string label: ""
-        property color color: Theme.groupMisc
+        property color color: Theme.groupNone
         property real x: 0
         property real y: 0
         property int dropSlot: -1
@@ -503,7 +498,7 @@ Rectangle {
                     required property int index
                     objectName: "masterGroupChip_" + index
 
-                    readonly property color accentCol: bar.chipColor(modelData.color ?? "")
+                    readonly property color accentCol: Theme.groupFill(modelData.color ?? "")
                     readonly property bool hovered: masterArea.containsMouse
 
                     height: 26
@@ -618,7 +613,7 @@ Rectangle {
                             required property int index
                             objectName: "sequenceStepChip_" + index
 
-                            readonly property color accentCol: bar.chipColor(modelData.color ?? "")
+                            readonly property color accentCol: Theme.groupFill(modelData.color ?? "")
                             readonly property bool isBeingDragged: dragState.source === "sequence" && dragState.fromIndex === index
                             readonly property bool hovered: stepArea.containsMouse || removeArea.containsMouse
 

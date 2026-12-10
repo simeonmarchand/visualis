@@ -9,7 +9,9 @@ Rectangle {
     property string text: ""
     // "neutral" | "accent" | "live" | "cued" | "success" | "custom"
     property string tone: "neutral"
-    property color customColor: Theme.groupMisc
+    // The default grey is too faint for unfilled text (about 2.7:1 on its own tint). For a badge
+    // on a group with no color, set filled, which draws light text on the grey.
+    property color customColor: Theme.groupNone
     property bool showDot: false
     property bool filled: false
     property bool monospace: false

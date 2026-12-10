@@ -45,15 +45,25 @@ QtObject {
     readonly property color successMuted: Qt.rgba(0.19, 0.82, 0.35, 0.18)
 
     // Group-tag colors for #266. They match defaultGroupColor() in core/song/lyricspaste.cpp.
-    // Pre-Chorus also covers Refrain, Tag and Vamp. Misc covers Intro, Outro, Ending, the
-    // instrumental kinds, and groups with no color.
+    // Pre-Chorus also covers Refrain, Tag and Vamp. Misc covers Intro, Outro, Ending and the
+    // instrumental kinds.
     readonly property color groupVerse: "#4A90E2"
     readonly property color groupChorus: "#E05263"
     readonly property color groupPreChorus: "#27AE60"
     readonly property color groupBridge: "#9B51E0"
     readonly property color groupMisc: "#E2A03F"
+    // A group with no color is grey, so it doesn't look like an Intro (#293). Blank, an unknown
+    // label and a transparent ProPresenter group have no color. Light label text on grey has a
+    // 4.7:1 contrast ratio.
+    readonly property color groupNone: "#636B78"
     readonly property color groupLabelText: "#ECEFF4"
     readonly property color groupLabelTextOnMisc: "#181A1F"
+
+    // Returns the color to draw for a group whose stored color is `hex`, or `groupNone` when the
+    // group has no color.
+    function groupFill(hex: string): color {
+        return hex !== "" ? hex : groupNone
+    }
 
     // Text color for a group label on a solid group color. It is dark on the ochre Misc and light on the rest.
     function groupLabelTextOn(fill: color): color {

@@ -21,7 +21,7 @@ Item {
 
     signal clicked(int modifiers)
 
-    readonly property color accentColor: groupColor !== "" ? groupColor : Theme.groupMisc
+    readonly property color accentColor: Theme.groupFill(groupColor)
     readonly property int borderWidth: (tile.isCurrent || tile.isSelected || tile.isNext) ? 2 : 1
     // Constant 28px header (accent + label bar) fits cleanly in SongPreview's cellHeight (+34).
     readonly property int headerHeight: 28
