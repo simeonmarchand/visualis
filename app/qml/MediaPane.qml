@@ -142,43 +142,20 @@ ColumnLayout {
                 }
             }
 
+            // Dragged into the service (#99). A drag that started doesn't count as a click, so
+            // dropping media on the service never takes it live.
             MediaDrag {
                 id: dragged
+                anchors.fill: parent
                 assetId: tile.modelData.id
                 mediaTitle: pane.titleOf(tile.modelData.name)
                 thumbnail: tile.modelData.thumbnail
                 kind: tile.modelData.kind
-                width: frame.width
-                height: frame.height
-                Drag.active: dragArea.drag.active
-                Drag.onActiveChanged: pane.dragging = Drag.active
-                // Above the panes while it moves, so the grid's clip doesn't hide it.
-                states: State {
-                    when: dragArea.drag.active
-                    ParentChange { target: dragged; parent: tile.Window.contentItem }
-                }
-            }
-
-            MouseArea {
-                id: dragArea
-                anchors.fill: parent
+                ghostWidth: frame.width
+                ghostHeight: frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                drag.target: dragged
-                // Dropped where the pointer is: not the thumbnail's middle, and not trailing it by
-                // the drag threshold.
-                drag.smoothed: false
-                onPressed: mouse => {
-                    pane.forceActiveFocus()
-                    dragged.Drag.hotSpot = Qt.point(mouse.x, mouse.y)
-                }
-                onReleased: {
-                    if (drag.active)
-                        dragged.Drag.drop()
-                    dragged.x = 0
-                    dragged.y = 0
-                }
-                // A drag that started doesn't count as a click, so dropping media on the
-                // service never takes it live.
+                onDraggingChanged: pane.dragging = dragging
+                onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {
                     if (mouse.button !== Qt.RightButton) {
                         pane.selectedId = tile.modelData.id

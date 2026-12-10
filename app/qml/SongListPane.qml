@@ -68,48 +68,19 @@ ColumnLayout {
             // Doesn't take focus, so keys keep reaching the operator controls (#24).
             focusPolicy: Qt.NoFocus
 
-            onClicked: {
-                pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                SongLibrary.select(row.modelData.id)
-                ServiceList.showLibrarySong()
-                pane.songPicked()
-            }
-
-            // Dragged into the service (#263). Once the drag starts it holds the pointer, so the
-            // press is no longer a click: the song isn't picked.
-            DragHandler {
-                id: dragHandler
-                target: null
-                acceptedButtons: Qt.LeftButton
-                onActiveChanged: {
-                    if (active) {
-                        dragged.Drag.hotSpot = centroid.pressPosition
-                        dragged.Drag.active = true
-                    } else {
-                        dragged.Drag.drop()
-                    }
-                    pane.dragging = active
-                }
-            }
-
+            // A click picks the song; a drag takes it into the service (#263) and doesn't
+            // pick it.
             SongDrag {
                 id: dragged
+                anchors.fill: parent
                 songId: row.modelData.id
                 songTitle: row.modelData.title
-                width: row.width
-                height: row.height
-                // Above the panes while it moves, so the list's clip doesn't hide it. It stays
-                // until the drop is done, so the drop happens where the pointer let go.
-                states: State {
-                    when: dragged.Drag.active
-                    ParentChange {
-                        target: dragged
-                        parent: row.Window.contentItem
-                    }
-                    PropertyChanges {
-                        dragged.x: dragHandler.centroid.scenePosition.x - dragged.Drag.hotSpot.x
-                        dragged.y: dragHandler.centroid.scenePosition.y - dragged.Drag.hotSpot.y
-                    }
+                onDraggingChanged: pane.dragging = dragging
+                onClicked: {
+                    pane.forceActiveFocus()   // out of the search field, so keys drive slides again
+                    SongLibrary.select(row.modelData.id)
+                    ServiceList.showLibrarySong()
+                    pane.songPicked()
                 }
             }
 

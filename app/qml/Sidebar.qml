@@ -140,7 +140,7 @@ ColumnLayout {
             DropArea {
                 parent: servicesTab
                 anchors.fill: parent
-                keys: ["application/x-visualis-song", "application/x-visualis-media"]
+                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
                 onEntered: leftRail.showOpenService()
             }
         }

@@ -621,6 +621,33 @@ private slots:
         QVERIFY(!m_services->showsLibrarySong());
     }
 
+    // #263: only a release drops. A drag that's cancelled over the service (here its row is
+    // disabled under it) adds nothing there.
+    void aCancelledSongDragAddsNothing()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        click(window, item(window, "songsTab"));
+        QQuickItem *row = item(window, "librarySong1");
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (over - start) * step / 10);
+        QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, over + (end - over) * step / 10);
+        row->setEnabled(false);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+
+        QTest::qWait(100);
+        QCOMPARE(m_services->items().size(), 5);
+        QVERIFY(!shown(window, "songList"));   // the drag let go of the Songs page
+    }
+
     // #263: with no service open there's nowhere to drop, so the tab doesn't spring open.
     void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
     {

@@ -62,7 +62,7 @@ ColumnLayout {
     // Rows of the list, not item indexes.
     property int dragFrom: -1
     property int dropAt: -1
-    property int mediaDropAt: -1   // the row dragged media or a song will go in before
+    property int libraryDropAt: -1   // the row something dragged from the library will go in before
 
     // The item index a drop before list row `row` goes in at; past the last row, the end.
     function itemIndexAt(row: int): int {
@@ -420,14 +420,14 @@ ColumnLayout {
             }
         }
 
-        // Clean 2px accent insertion line with end-cap dot for dragged media or a song.
+        // Clean 2px accent insertion line with end-cap dot for something dragged from the library.
         Item {
             parent: list.contentItem
-            visible: pane.mediaDropAt >= 0
+            visible: pane.libraryDropAt >= 0
             x: Theme.sm
             width: Math.max(0, list.width - Theme.sm * 2)
             height: 6
-            y: pane.mediaDropAt * pane.rowHeight - 3
+            y: pane.libraryDropAt * pane.rowHeight - 3
             z: 2
 
             Rectangle {
@@ -450,24 +450,21 @@ ColumnLayout {
         }
 
         DropArea {
-            objectName: "serviceMediaDrop"
+            objectName: "serviceLibraryDrop"
             anchors.fill: parent
-            keys: ["application/x-visualis-media", "application/x-visualis-song"]
+            keys: ["application/x-visualis-library-item"]   // LibraryDrag's
             enabled: ServiceList.openId !== ""
             function rowAt(y: real): int {
                 return Math.max(0, Math.min(list.count, Math.round((y + list.contentY) / pane.rowHeight)))
             }
-            onPositionChanged: drag => pane.mediaDropAt = rowAt(drag.y)
-            onExited: pane.mediaDropAt = -1
+            onPositionChanged: drag => pane.libraryDropAt = rowAt(drag.y)
+            onExited: pane.libraryDropAt = -1
             onDropped: drop => {
-                const media = drop.source as MediaDrag
-                const song = drop.source as SongDrag
+                const source = drop.source as LibraryDrag
                 const at = pane.itemIndexAt(rowAt(drop.y))
-                const added = media ? ServiceList.addMedia(ServiceList.openId, media.assetId, media.mediaTitle, at)
-                                    : song !== null && ServiceList.addSong(song.songId, at)
-                if (added)
+                if (source && source.addAt(at))
                     pane.unfoldAround(at)
-                pane.mediaDropAt = -1
+                pane.libraryDropAt = -1
                 drop.accept()
             }
         }

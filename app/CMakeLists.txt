@@ -56,6 +56,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/MediaDeleteDialog.qml
+        qml/LibraryDrag.qml
         qml/MediaDrag.qml
         qml/SongDrag.qml
         qml/MediaPane.qml
