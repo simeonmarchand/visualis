@@ -34,10 +34,10 @@ private:
     QString m_name;
 };
 
-// Fails unless `ms` (an elapsed time, or the longest stall) shows nothing waited on another
-// program's lock: a write that waited would take the whole busy timeout (#90). Reads `ms` once,
-// so the time printed is the one that failed. A macro because QVERIFY must run in the test
-// function itself.
+// Fails unless `ms` shows that nothing waited on another program's lock. `ms` is an
+// elapsed time or the longest stall. A write that waited would take the whole busy timeout
+// (#90). Reads `ms` once, so the printed time is the one that failed. This is a macro because
+// QVERIFY must run in the test function itself.
 #define QVERIFY_DIDNT_WAIT_ON_LOCK(ms)                                                           \
     do {                                                                                         \
         const qint64 tookMs_ = (ms);                                                             \
