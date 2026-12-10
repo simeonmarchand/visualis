@@ -765,7 +765,7 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItems"));   // the drag is on: the tab sprang open
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
-        row->setEnabled(false);
+        item(window, "librarySong1")->setEnabled(false);   // found again: the wait may have rebuilt the row
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
 
         QTest::qWait(100);

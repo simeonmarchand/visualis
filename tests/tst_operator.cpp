@@ -634,11 +634,12 @@ private slots:
         m_songs->select(ids[0]);
 
         QQuickWindow *window = loadOperatorWindow();
-        QQuickItem *preview = tile(window, 1);
-        QVERIFY(preview);
-        QQuickItem *text = findItem(preview, "lyricsA");
-        QVERIFY(text);
-        QTRY_VERIFY(!text->property("text").toString().isEmpty());
+        const auto lyricsA = [&]() -> QQuickItem * {
+            QQuickItem *preview = tile(window, 1);
+            return preview ? findItem(preview, "lyricsA") : nullptr;
+        };
+        QQuickItem *text = nullptr;
+        QTRY_VERIFY((text = lyricsA()) && !text->property("text").toString().isEmpty());
         QCOMPARE(text->property("font").value<QFont>().family(), QStringLiteral("Georgia"));
         // The frame sits where the template puts it, at the tile's scale.
         auto *lyrics = text->parentItem()->parentItem();   // the frame's AudienceLyrics
@@ -660,9 +661,7 @@ private slots:
         QVERIFY(m_services->addSong(ids[0]));
         QVERIFY(m_services->addSong(ids[1]));
         QQuickWindow *window = loadOperatorWindow();
-        QQuickItem *marked = findItem(window->contentItem(), "itemWarning0");
-        QVERIFY(marked);
-        QTRY_VERIFY(marked->isVisible());
+        QTRY_VERIFY(item(window, "itemWarning0")->isVisible());
         QVERIFY(m_services->items()[0].toMap()["warnings"].toString().contains("built-in"));
         QVERIFY(!findItem(window->contentItem(), "itemWarning1")->isVisible());
     }
@@ -3062,17 +3061,18 @@ private slots:
         QVERIFY(m_services->openImported());
         QVERIFY(item(1)["pcoRemoved"].toBool());
 
-        QQuickItem *row = nullptr;
-        QTRY_VERIFY((row = findItem(window->contentItem(), "serviceItem1")));
-        const auto marked = [](QQuickItem *r) {
-            for (QQuickItem *c : r->childItems()) {
+        const auto marked = [&] {
+            QQuickItem *row = findItem(window->contentItem(), "serviceItem1");
+            if (!row)
+                return false;
+            for (QQuickItem *c : row->childItems()) {
                 if (c->property("text").toString().endsWith("(removed in Planning Center)")
                     && c->property("font").value<QFont>().strikeOut())
                     return true;
             }
             return false;
         };
-        QTRY_VERIFY(marked(row));
+        QTRY_VERIFY(marked());
         auto *serviceMenu = window->findChild<QObject *>("serviceMenu");
         auto *update = window->findChild<QObject *>("reimportService");
         QVERIFY(serviceMenu && update);

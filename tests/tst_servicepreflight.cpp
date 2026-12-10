@@ -16,6 +16,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include "operatorharness.h"
 #include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -24,7 +25,7 @@ using namespace visualis;
 
 // The missing-media preflight in the service list (#100): it runs when a service opens and on
 // demand, on a worker, and marks the items whose media is missing or damaged.
-class ServicePreflightTest : public QObject
+class ServicePreflightTest : public OperatorHarness
 {
     Q_OBJECT
 
@@ -33,14 +34,9 @@ private slots:
 
     void init()
     {
-        QVERIFY(m_dir.isValid());
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-        m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(initHarness());
         m_media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-        QVERIFY(m_songs && m_live && m_services && m_media);
-        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QVERIFY(m_media);
     }
 
     void cleanup() { m_engine.reset(); }
@@ -139,18 +135,16 @@ private slots:
         QQuickItem *summary = nullptr;
         QTRY_VERIFY((summary = findItem(window->contentItem(), "preflightSummary")) && summary->isVisible());
         QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("1 item has missing or damaged media."));
-        QQuickItem *badge = findItem(window->contentItem(), "itemWarning1");
-        QVERIFY(badge);
-        QTRY_VERIFY(badge->isVisible());
-        QVERIFY2(badge->property("toolTipText").toString().contains("Cross.png"),
-                 qPrintable(badge->property("toolTipText").toString()));
+        // The preflight rebuilds the rows, so each use looks the badge up again.
+        QTRY_VERIFY(shown(window, "itemWarning1"));
+        const QString toolTip = item(window, "itemWarning1")->property("toolTipText").toString();
+        QVERIFY2(toolTip.contains("Cross.png"), qPrintable(toolTip));
         QVERIFY(!findItem(window->contentItem(), "itemWarning0")->isVisible());
 
         // Clicking it selects the item and opens its menu, where relink and remove are.
         auto *menu = window->findChild<QObject *>("itemMenu");
         QVERIFY(menu);
-        const QPointF centre = badge->mapToScene(QPointF(badge->width() / 2, badge->height() / 2));
-        QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
+        click(window, "itemWarning1");
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(m_services->selectedIndex(), 1);
         auto *relink = window->findChild<QObject *>("relinkMedia");
@@ -753,37 +747,11 @@ private:
         return ids;
     }
 
-    QQuickWindow *loadOperatorWindow()
-    {
-        m_engine->loadFromModule("Visualis.Ui", "Main");
-        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
-        if (!window || !QTest::qWaitForWindowExposed(window))
-            qFatal("operator window didn't open");
-        return window;
-    }
-
-    // Delegates have no QObject parent, so this searches the visual item tree.
-    static QQuickItem *findItem(QQuickItem *item, const QString &name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
-                return found;
-        }
-        return nullptr;
-    }
-
     QString pathOf(const QString &id) const { return checkMedia(m_media->snapshot(), QUuid::fromString(id)).path; }
+    using OperatorHarness::item;   // beside item(int) below
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
     QString itemId(int index) const { return item(index).value("id").toString(); }
 
-    QTemporaryDir m_dir;
-    int m_libraries = 0;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    SongLibrary *m_songs = nullptr;
-    LiveState *m_live = nullptr;
-    ServiceList *m_services = nullptr;
     MediaLibrary *m_media = nullptr;
 };
 

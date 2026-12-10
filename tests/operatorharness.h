@@ -135,6 +135,10 @@ protected:
         QTest::mouseClick(window, Qt::LeftButton, {}, centre.toPoint());
     }
 
+    // Clicks the item named `name`, looked up now. A list row can be rebuilt during any wait,
+    // so a row found before one may be gone (#270).
+    static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
+
     // Picks `text` in `combo` with the mouse: opens its popup and clicks the row. False if a
     // step didn't happen; the popup must close and the pick take.
     [[nodiscard]] static bool pickWithMouse(QQuickWindow *window, QQuickItem *combo, const QString &text)
