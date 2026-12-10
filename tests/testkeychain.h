@@ -17,19 +17,19 @@ inline QString useTestKeychainEntry()
     return service;
 }
 
-// Why this machine can't keep a Planning Center sign-in, or empty if it can. A CI machine may
-// have no unlocked Keychain: tests skip then rather than fail (QSKIP has to be in the test).
-inline QString keychainUnusable(const PlanningCenter &pco)
-{
-    if (!CredentialStore::isSupported())
-        return QStringLiteral("no Keychain on this system");
-    const CredentialStore probe(pco.credentialService() + ".probe");
-    if (const auto r = probe.save({"probe", "probe"}); !r.ok)
-        return "Keychain not usable here: " + r.error;
-    if (const auto r = probe.remove(); !r.ok)
-        return "couldn't remove the Keychain probe: " + r.error;
-    return {};
-}
+// Skips the test if this machine can't keep a Planning Center sign-in: a CI machine may have no
+// unlocked Keychain. Fails if the probe saves but can't be removed, as Sign out would then fail
+// too. A macro, since QSKIP and QFAIL must run in the test function itself.
+#define SKIP_UNLESS_KEYCHAIN_USABLE(pco)                                                         \
+    do {                                                                                         \
+        if (!CredentialStore::isSupported())                                                     \
+            QSKIP("no Keychain on this system");                                                 \
+        const CredentialStore probe_((pco).credentialService() + ".probe");                      \
+        if (const auto r_ = probe_.save({"probe", "probe"}); !r_.ok)                              \
+            QSKIP(qPrintable("Keychain not usable here: " + r_.error));                          \
+        if (const auto r_ = probe_.remove(); !r_.ok)                                             \
+            QFAIL(qPrintable("couldn't remove the Keychain probe: " + r_.error));                \
+    } while (false)
 
 // Signs `pco` out when the returned guard goes, for a test that signs in: later tests share the
 // Keychain entry and expect to be signed out. A sign-in that's slow to answer still saves once

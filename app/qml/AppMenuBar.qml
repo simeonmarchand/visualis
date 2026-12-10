@@ -10,6 +10,9 @@ MenuBar {
     required property Window operatorWindow
     required property Window settingsWindow
 
+    // Off while a dialog is up in the operator window, so no second one opens over it.
+    property bool importEnabled: true
+
     signal aboutRequested()
     signal importFromPlanningCenterRequested()
 
@@ -29,6 +32,7 @@ MenuBar {
         Action {
             objectName: "importFromPlanningCenterAction"
             text: "Import from Planning Center…"
+            enabled: bar.importEnabled
             onTriggered: bar.importFromPlanningCenterRequested()
         }
         MenuSeparator {}

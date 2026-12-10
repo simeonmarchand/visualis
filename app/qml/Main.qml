@@ -57,6 +57,13 @@ ApplicationWindow {
         return item && item.kind === "scripture" ? item.id : ""
     }
 
+    function bringForward() {
+        if (root.visibility === Window.Minimized)   // raise() doesn't restore it
+            root.showNormal()
+        root.raise()
+        root.requestActivate()
+    }
+
     function setMode(m: string) {
         if ((m === "edit" || m === "reflow") && m !== mode) {
             const reading = pickedServiceReading
@@ -242,16 +249,14 @@ ApplicationWindow {
     menuBar: AppMenuBar {
         operatorWindow: root
         settingsWindow: settings
+        importEnabled: !root.dialogOpen   // the native menu bar isn't blocked by a modal dialog
+        // Both open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
-            // In this window: bring it forward first, or it opens behind Settings.
-            root.raise()
-            root.requestActivate()
+            root.bringForward()
             aboutDialog.open()
         }
         onImportFromPlanningCenterRequested: {
-            // Its dialogs open in this window, so bring it forward, as for About.
-            root.raise()
-            root.requestActivate()
+            root.bringForward()
             sidebar.importFromPlanningCenter()
         }
     }

@@ -3373,8 +3373,7 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        if (const QString why = keychainUnusable(*pco); !why.isEmpty())
-            QSKIP(qPrintable(why));
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());

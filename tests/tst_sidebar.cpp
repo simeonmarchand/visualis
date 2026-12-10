@@ -102,7 +102,10 @@ private slots:
         QVERIFY(nameDialog && menu);
         click(window, item(window, "newService"));
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(window->findChild<QObject *>("newServiceImport"));
+        for (const char *name : {"newServiceItem", "newServiceImport"}) {
+            QObject *entry = window->findChild<QObject *>(name);
+            QVERIFY2(entry && entry->property("menu").value<QObject *>() == menu, name);
+        }
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceItem"), "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Pentecost");
@@ -194,6 +197,52 @@ private slots:
         }
     }
 
+    // While the + menu is up, the output keys don't act: Esc closes the menu, it doesn't clear
+    // the screen (#282 review).
+    void theNewServiceMenuHoldsTheKeys()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("newServiceMenu");
+        QVERIFY(menu);
+        click(window, item(window, "newService"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
+            QTest::keyClick(window, key);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!m_live->backgroundCleared());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // The sidebar is hidden in Edit, but File > Import still asks and still holds the keys.
+    // While another dialog is up, the File entry is off, so no second dialog opens over it.
+    void fileImportWorksInEditAndWaitsForOtherDialogs()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *action = window->findChild<QObject *>("importFromPlanningCenterAction");
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(action && prompt && nameDialog);
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newServiceItem"), "triggered"));
+        QTRY_VERIFY(nameDialog->property("visible").toBool());
+        QTRY_VERIFY(!action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "reject"));
+        QTRY_VERIFY(action->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "edit")));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QVERIFY(!item(window, "sidebar")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QTRY_VERIFY(prompt->property("visible").toBool());
+        QVERIFY(window->property("dialogOpen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
+        QTRY_VERIFY(!prompt->property("visible").toBool());
+    }
+
     // Signed in, every import entry opens the plan picker (#262): the + menu, the File menu and
     // the service rows' menu. The picker stops the keys driving the output while it's up, as
     // every dialog does.
@@ -201,8 +250,7 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        if (const QString why = keychainUnusable(*pco); !why.isEmpty())
-            QSKIP(qPrintable(why));
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());

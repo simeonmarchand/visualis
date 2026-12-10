@@ -17,6 +17,7 @@ ColumnLayout {
 
     readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
                                        || backgroundPicker.visible || planPicker.visible || signInFirstDialog.visible
+                                       || newServiceMenu.visible   // else Esc there would also clear the screen
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -911,7 +912,8 @@ ColumnLayout {
         id: signInFirstDialog
         objectName: "signInFirstDialog"
         title: "Sign in to Planning Center first"
-        message: "Importing a plan needs your Planning Center account. Add it in Settings."
+        // Not "add it": a saved sign-in may just be unreadable (a locked Keychain), and Settings says so.
+        message: "Importing a plan needs you signed in to Planning Center. Settings shows the account's status and lets you sign in."
         acceptText: "Open Settings"
         onAccepted: pane.planningCenterSettingsRequested()
     }
