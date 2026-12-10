@@ -232,6 +232,9 @@ private slots:
             "    VBadge { objectName: 'nextFilled'; text: 'NEXT'; tone: 'next'; filled: true }\n"
             "    VBadge { objectName: 'warning'; text: 'Missing'; tone: 'warning'; filled: true }\n"
             "    VBadge { objectName: 'danger'; text: 'Error'; tone: 'danger'; filled: true }\n"
+            "    VBadge { objectName: 'success'; text: 'OK'; tone: 'success'; filled: true }\n"
+            "    VBadge { objectName: 'ochre'; text: 'Misc'; tone: 'custom'; customColor: '#E0A84A'; filled: true }\n"
+            "    VBadge { objectName: 'navy'; text: 'Verse'; tone: 'custom'; customColor: '#2A4A8A'; filled: true }\n"
             "    VIconButton { objectName: 'clearAll'; iconName: 'clear-all'; danger: true; active: true }\n"
             "    VButton { objectName: 'delete'; text: 'Delete'; variant: 'danger' }\n"
             "}\n",
@@ -255,6 +258,10 @@ private slots:
         QCOMPARE(property("nextFilled", "foregroundColor"), darkText);
         QCOMPARE(property("warning", "foregroundColor"), darkText);
         QCOMPARE(property("danger", "foregroundColor"), white);
+        // The fill decides, not a list of tones: white where it reaches 3:1, otherwise dark.
+        QCOMPARE(property("success", "foregroundColor"), darkText);
+        QCOMPARE(property("ochre", "foregroundColor"), darkText);
+        QCOMPARE(property("navy", "foregroundColor"), white);
 
         // Clear All, armed while something is live, is danger red, not the live orange.
         QCOMPARE(property("clearAll", "iconColor"), danger);

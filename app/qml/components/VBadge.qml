@@ -42,11 +42,11 @@ Rectangle {
         }
     }
 
-    // Text and dot color. White is under 3:1 on the bright live, next and warning fills.
+    // Text and dot color.
     readonly property color foregroundColor: {
         if (!filled)
             return tone === "neutral" ? Theme.textSecondary : semanticColor
-        return tone === "live" || tone === "next" || tone === "warning" ? Theme.textOnBright : Theme.textOnAccent
+        return Theme.textOn(semanticColor)
     }
 
     readonly property color outlineColor: {

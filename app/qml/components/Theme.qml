@@ -32,6 +32,14 @@ QtObject {
     readonly property color textOnAccent: "#FFFFFF"
     // Text on the bright live, next and warning fills, where white is under 3:1.
     readonly property color textOnBright: "#181A1F"
+
+    // Text on a solid `fill`: textOnAccent where white reaches 3:1 (WCAG for UI), otherwise
+    // textOnBright. White's contrast is 1.05 / (L + 0.05), so that's relative luminance <= 0.3.
+    function textOn(fill: color): color {
+        const linear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+        const luminance = 0.2126 * linear(fill.r) + 0.7152 * linear(fill.g) + 0.0722 * linear(fill.b)
+        return luminance <= 0.3 ? textOnAccent : textOnBright
+    }
     // A disabled control: its text and icons in textTertiary, at this opacity.
     readonly property real disabledOpacity: 0.6
 

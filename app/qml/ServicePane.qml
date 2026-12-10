@@ -318,7 +318,7 @@ ColumnLayout {
                     text: "!"
                     font.pixelSize: Theme.fontSizeCaption
                     font.weight: Font.Bold
-                    color: Theme.canvasBlack
+                    color: Theme.textOn(warning.color)
                 }
                 HoverHandler { id: warningHover }
                 TapHandler {
