@@ -2,9 +2,9 @@
 # startup function's registration is always linked in, never dropped like a static library's.
 add_library(visualis_testsettings OBJECT testsettings.cpp)
 target_link_libraries(visualis_testsettings PRIVATE Qt6::Core)
-# Keeps every test that can reach CredentialStore off the login Keychain and away from Keychain
-# dialogs (#274). Every such test links visualis_ui or visualis_uiplugin, which links it. This is an OBJECT library for the same
-# reason as the one above.
+# Keeps every test that can reach CredentialStore off the login Keychain and away from
+# Keychain dialogs (#274). Every such test links visualis_ui, or visualis_uiplugin, which links
+# it. This is an OBJECT library for the same reason as the one above.
 add_library(visualis_testkeychain OBJECT testkeychainguard.cpp)
 target_include_directories(visualis_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visualis_core)
