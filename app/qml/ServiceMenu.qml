@@ -24,6 +24,9 @@ Menu {
     property bool shownForOpen: false
     // ServiceList edits only the open service, so most actions need this.
     readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
+    // For a library row's "Add to service" (#263): with no service open, it says why it's off.
+    readonly property string addToServiceText: serviceId !== "" ? "Add to service"
+                                                                : "Add to service (open a service first)"
 
     padding: Theme.xs
 

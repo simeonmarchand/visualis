@@ -256,7 +256,7 @@ ColumnLayout {
         property string songId: ""
         DarkMenuItem {
             objectName: "addSongToServiceMenu"
-            text: rowMenu.serviceId !== "" ? "Add to service" : "Add to service (open a service first)"
+            text: rowMenu.addToServiceText
             enabled: rowMenu.serviceId !== ""
             onTriggered: ServiceList.addSong(rowMenu.songId, -1)
         }
