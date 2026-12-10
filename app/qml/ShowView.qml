@@ -63,7 +63,7 @@ Rectangle {
         radius: Theme.radiusSm
         color: Theme.liveMuted
         border.width: 1
-        border.color: Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
+        border.color: Theme.liveBorder
 
         RowLayout {
             id: liveRow

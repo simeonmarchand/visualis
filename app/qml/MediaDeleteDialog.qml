@@ -112,9 +112,7 @@ Dialog {
         radius: Theme.radiusMd
         color: deleteDialog.users.length > 0 ? Theme.dangerMuted : Theme.bgSurface
         border.width: 1
-        border.color: deleteDialog.users.length > 0
-                      ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.4)
-                      : Theme.borderSubtle
+        border.color: deleteDialog.users.length > 0 ? Theme.dangerBorder : Theme.borderSubtle
         implicitHeight: warningRow.implicitHeight + Theme.md * 2
 
         ScrollView {

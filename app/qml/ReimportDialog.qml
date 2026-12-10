@@ -156,7 +156,7 @@ Dialog {
             radius: Theme.radiusMd
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
             implicitHeight: noticeRow.implicitHeight + Theme.md * 2
 
             RowLayout {

@@ -104,6 +104,12 @@ private slots:
         QVERIFY(qAbs(color("accentMuted").alphaF() - 0.15f) < 0.01f);
         for (const char *muted : {"liveMuted", "nextMuted", "dangerMuted", "warningMuted"})
             QVERIFY2(qAbs(color(muted).alphaF() - 0.18f) < 0.01f, muted);
+        // The outlines of live, danger and warning callouts are their color at 40%.
+        for (const char *state : {"live", "danger", "warning"}) {
+            const QColor border = color((QByteArray(state) + "Border").constData());
+            QVERIFY2(qAbs(border.alphaF() - 0.4f) < 0.01f, state);
+            QCOMPARE(border.toRgb().name(), color(state).name());
+        }
 
         // Primary and secondary text reach WCAG AA (4.5:1) on the canvas, panel and controls.
         for (const char *text : {"textPrimary", "textSecondary"})

@@ -163,8 +163,7 @@ ColumnLayout {
         radius: Theme.radiusSm
         color: hasProblems ? Theme.dangerMuted : Theme.warningMuted
         border.width: 1
-        border.color: hasProblems ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.4)
-                                  : Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.35)
+        border.color: hasProblems ? Theme.dangerBorder : Theme.warningBorder
 
         RowLayout {
             id: preflightRow

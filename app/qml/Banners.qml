@@ -40,7 +40,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: recoveryRow
@@ -85,7 +85,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             Connections {
                 target: LiveState
@@ -135,7 +135,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: heldBackRow
@@ -171,7 +171,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.dangerMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.45)
+            border.color: Theme.dangerBorder
 
             RowLayout {
                 id: libraryErrorRow
@@ -208,7 +208,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: bgAlertRow
@@ -244,7 +244,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: identicalRow
@@ -301,7 +301,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: waitingRow
@@ -346,7 +346,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: settlingRow

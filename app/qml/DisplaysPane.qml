@@ -34,7 +34,7 @@ ScrollView {
             radius: Theme.radiusSm
             color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.4)
+            border.color: Theme.warningBorder
 
             ColumnLayout {
                 id: identicalCol

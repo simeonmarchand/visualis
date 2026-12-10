@@ -46,6 +46,7 @@ QtObject {
     readonly property color live: "#FF7A2F"
     readonly property color liveGlow: Qt.alpha(live, 0.25)
     readonly property color liveMuted: Qt.alpha(live, 0.18)
+    readonly property color liveBorder: Qt.alpha(live, 0.4)
 
     // The next slide, and the stage display in use.
     readonly property color next: "#2DD4BF"
@@ -56,10 +57,12 @@ QtObject {
     readonly property color dangerHover: "#F16060"
     readonly property color dangerPressed: "#CB3A3A"
     readonly property color dangerMuted: Qt.alpha(danger, 0.18)
+    readonly property color dangerBorder: Qt.alpha(danger, 0.4)
 
     // Banners, preflight warnings, overrides.
     readonly property color warning: "#FBBF24"
     readonly property color warningMuted: Qt.alpha(warning, 0.18)
+    readonly property color warningBorder: Qt.alpha(warning, 0.4)
 
     readonly property color success: "#30D158"
     readonly property color successMuted: Qt.rgba(0.19, 0.82, 0.35, 0.18)

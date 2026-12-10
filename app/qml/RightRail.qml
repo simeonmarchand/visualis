@@ -40,7 +40,7 @@ Rectangle {
             if (layerActive) {
                 if (down)
                     return Theme.dangerPressed
-                return hovered ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.28) : Theme.dangerMuted
+                return hovered ? Qt.alpha(Theme.danger, 0.28) : Theme.dangerMuted
             }
             if (down)
                 return Theme.bgSurfacePressed
