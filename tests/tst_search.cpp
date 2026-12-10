@@ -748,12 +748,14 @@ private slots:
         auto foldingMs = [&] {
             QElapsedTimer timer;
             timer.start();
-            QStringList keys;
-            keys.reserve(lyrics.size());
-            for (const QString &slide : std::as_const(lyrics))
-                keys << searchKey(slide);
+            {
+                QStringList keys;
+                keys.reserve(lyrics.size());
+                for (const QString &slide : std::as_const(lyrics))
+                    keys << searchKey(slide);
+            }
             const qint64 ms = timer.elapsed();
-            sinceTick.restart();   // the GUI thread was held here by the test, not the search
+            sinceTick.restart();   // the test held the GUI thread here, not a search
             return ms;
         };
         // The best of three of each, taken in turns so a change in load lands on all of them.
