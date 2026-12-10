@@ -847,12 +847,26 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QQuickItem *filter = item(window, "songSearch");
 
+        QQuickItem *row = serviceRow(window, m_services->openId());   // before the filter has focus
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());
-        click(window, serviceRow(window, m_services->openId()));
+        click(window, row);
         QVERIFY(!filter->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_PageDown);
         QCOMPARE(m_live->slideIndex(), 1);
+
+        // The drill header's "…" too: once its menu closes, focus doesn't go back to the filter.
+        click(window, filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QVERIFY(menu);
+        click(window, item(window, "drillMenu"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!filter->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 2);
 
         click(window, filter);
         QTRY_VERIFY(filter->hasActiveFocus());

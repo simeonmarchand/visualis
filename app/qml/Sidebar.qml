@@ -243,6 +243,9 @@ ColumnLayout {
                             compact: true
                             focusPolicy: Qt.NoFocus
                             tooltipText: "Service options"
+                            // Out of the filter, or focus goes back to it when the menu closes
+                            // and the keys stop driving the output.
+                            onPressed: leftRail.forceActiveFocus()
                             onClicked: servicePane.popupServiceMenu(ServiceList.openId)
                         }
                     }
