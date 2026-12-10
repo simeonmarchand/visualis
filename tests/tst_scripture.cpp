@@ -229,6 +229,8 @@ private slots:
         QTest::newRow("one-chapter book, 1 and a verse") << "Jude 1, 2" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 2, 1, 2)};
         QTest::newRow("one-chapter book, 1 and verses") << "Jude 1, 3-5"
                                                         << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1 and verses, en dash") << "Jude 1, 3–5"
+                                                                 << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
         QTest::newRow("one-chapter book, 1; a verse") << "Jude 1; 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
         QTest::newRow("one-chapter book, 1, 1") << "Jude 1, 1" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 1, 1, 1)};
         QTest::newRow("Obadiah 1, 2") << "Obadiah 1, 2" << QList{R("OBA", 1, 1, 1, 1), R("OBA", 1, 2, 1, 2)};
@@ -301,6 +303,8 @@ private slots:
         QTest::newRow("one-chapter book, 1 and a verse") << "jude 1, 2" << "Jude 1, 2";
         QTest::newRow("one-chapter book, 1 and verses") << "jude 1, 3-5" << "Jude 1, 3–5";
         QTest::newRow("one-chapter book, 1; a verse") << "jude 1; 3" << "Jude 1, 3";
+        QTest::newRow("one-chapter book, verse 1 after another verse") << "jude 2, 1" << "Jude 2, 1";
+        QTest::newRow("one-chapter book, whole, then 1 and a verse") << "jude; 1, 2" << "Jude; 1, 2";
         QTest::newRow("one-chapter book, verse 1, then another book") << "jude 1:1; rev 1:1" << "Jude 1:1; Revelation 1:1";
         QTest::newRow("one-chapter book, verse 1, then the whole book") << "jude 1:1; jude" << "Jude 1:1; Jude";
         QTest::newRow("whole chapters, same book") << "ps 23, 24" << "Psalm 23; 24";
