@@ -2557,9 +2557,12 @@ private slots:
         int batches = 0;
         connect(m_songs, &SongLibrary::importProgressChanged, this, [&] { ++batches; });
         QSet<int> batchesAtEachPaste;
-        const QDeadlineTimer deadline(60000);
+        // Only catches an import that never ends; it doesn't time the import. Under asan on a loaded
+        // Mac the import ran past 60 s (#321). 240 s stays under QtTest's 300 s per-function
+        // watchdog, which would abort with no message.
+        const QDeadlineTimer deadline(240'000);
         while (m_songs->importing()) {
-            QVERIFY2(!deadline.hasExpired(), "the import never finished");
+            QVERIFY2(!deadline.hasExpired(), "the import never finished in 240 s");
             onlyOneConnection = onlyOneConnection && QSqlDatabase::connectionNames().size() == 1;
             batchesAtEachPaste.insert(batches);
             QElapsedTimer save;
