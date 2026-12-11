@@ -125,7 +125,7 @@ Port `spikes/scripture/refparse.py` into `core/scripture/`. `findScriptureRefere
 - In a one-chapter book, "Jude 1" is the whole book and "Jude 3" is verse 3. A "1" followed by more verses of the book is verse 1: "Jude 1, 2", "Jude 1; 3-5" (#311).
 - For an ambiguous abbreviation, the parser asks instead of guessing, for example "'Ju' could be Judges or Jude".
 - A range can cross chapters ("John 3:16-4:2").
-- Ranges that overlap show as written (#307): "John 3:16-18; 3:17-20" shows 16, 17, 18, then 17, 18, 19, 20, from the bundled Bibles and from pasted text alike. Only comparing references joins them, so that reference still names the same verses as "John 3:16-20" (#297).
+- Overlapping ranges show as written (#307). For example, "John 3:16-18; 3:17-20" shows 16, 17, 18, then 17, 18, 19, 20, from the bundled Bibles and from pasted text alike. Only reference comparison merges overlapping ranges, so that reference still names the same verses as "John 3:16-20" (#297).
 
 ### Validating against a translation
 

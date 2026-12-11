@@ -740,8 +740,8 @@ private slots:
         QCOMPARE(e.translations, (QStringList{"KJV", "BSB", QString()}));
     }
 
-    // #307: ranges that overlap show as written, the shared verses again in the second range,
-    // in every layout. sameVerses joins them only to compare references (#297).
+    // Overlapping ranges show as written in every layout (#307). The second range shows the
+    // shared verses again. sameVerses joins the ranges only to compare references (#297).
     void overlappingRangesRepeatAsWritten_data()
     {
         QTest::addColumn<int>("layout");

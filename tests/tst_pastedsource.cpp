@@ -165,10 +165,10 @@ private slots:
         QVERIFY(!source.verses("NLT", ref("John 3:17")).ok());
     }
 
-    // #307: ranges that overlap show as written, the shared verses again in the second range,
-    // as the bundled Bibles show them. A paste may have each verse once, or the shared verses
-    // twice, as Bible Gateway shows "John 3:16-18; 3:17-20". Each range is in Bible order, even
-    // when it goes back to verses pasted earlier.
+    // Overlapping ranges show as written (#307). The second range shows the shared verses again,
+    // as the bundled Bibles do. A paste may have each verse once, or the shared verses twice, as
+    // Bible Gateway shows "John 3:16-18; 3:17-20". Each range is in Bible order, even when it
+    // includes verses that appeared earlier in the paste.
     void overlappingRangesRepeatAsWritten_data()
     {
         QTest::addColumn<QString>("reference");

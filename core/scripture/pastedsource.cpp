@@ -48,8 +48,8 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
             m_lengths = countChapters(m_bundled, m_countIn, *m_reference);
         }
         const PastedPassage read = parsePastedPassage(text, *m_reference, m_lengths);
-        // A paste of overlapping ranges can have a verse twice (#307): keep its first copy, in
-        // order within its book, so each range below comes out once and in Bible order.
+        // A paste of overlapping ranges can have a verse twice (#307). Keep the first copy of each
+        // verse, in order within its book. Each range below then lists its verses once, in Bible order.
         QMap<std::tuple<QString, int, int>, Verse> firstCopies;
         for (const Verse &v : read.passage.verses)
             if (!firstCopies.contains({v.book, v.chapter, v.verse}))
@@ -67,7 +67,8 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
     if (!parsed->ok())
         return {Passage{translation, ranges, {}}, parsed->error};
 
-    // Range by range, as the bundled Bibles give them, so a verse two ranges name comes twice.
+    // Returns the verses range by range, as the bundled Bibles do, so a verse that two ranges name
+    // appears twice.
     PassageResult out{Passage{translation, ranges, {}}, {}};
     for (const VerseRange &r : ranges)
         for (const Verse &v : parsed->passage.verses)
