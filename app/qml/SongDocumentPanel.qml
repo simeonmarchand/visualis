@@ -6,8 +6,7 @@ import Visualis.Ui
 
 // The Song tab of Edit's inspector (#181): what a song has beyond its slides. Template,
 // default background, credits and other details (#403), artwork, Groups & Arrangements,
-// and Delete. SlideEditorShell shows it
-// as the document panel; EditView supplies it.
+// and Delete. SlideEditorShell shows it as the document panel; EditView supplies it.
 ColumnLayout {
     id: panel
     objectName: "songDocumentPanel"
@@ -25,11 +24,9 @@ ColumnLayout {
 
     // The artwork's asset in the form MediaLibrary.assets uses. It is {} when the song has no
     // artwork or the asset no longer exists.
-    // Reads `revision` so the binding re-evaluates when the library's assets change.
-    readonly property var artwork: {
-        void MediaLibrary.revision
-        return MediaLibrary.asset(panel.session.artworkId)
-    }
+    // The binding uses `revision`'s value so it re-evaluates when the library's assets change.
+    // A bare `void MediaLibrary.revision` statement left the binding without the dependency.
+    readonly property var artwork: MediaLibrary.revision >= 0 ? MediaLibrary.asset(panel.session.artworkId) : ({})
 
     function typedCredits() {
         return { ccliNumber: ccli.text, authors: authors.text, copyright: copyright.text, artist: artist.text,
