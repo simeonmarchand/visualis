@@ -3109,8 +3109,9 @@ private slots:
         QVERIFY(!update->property("enabled").toBool());
     }
 
-    // #329: a section header's title is real text, so it reaches WCAG AA, 4.5:1, on its row.
-    void aSectionHeaderTitleIsReadableOnItsRow()
+    // #329: a section header's title is real text, so it reaches WCAG AA, 4.5:1, on its row. Its
+    // collapse chevron is the only sign the header folds, so it reaches 3:1, WCAG's bar for controls.
+    void aSectionHeaderIsReadableOnItsRow()
     {
         QQuickWindow *window = loadOperatorWindow();
         QVERIFY(m_services->createService("Sunday"));
@@ -3119,19 +3120,14 @@ private slots:
         QVERIFY(m_services->addText(service, "", ""));
         QCOMPARE(m_services->selectedIndex(), 1);   // the header row is at rest, not selected
 
-        QQuickItem *title = nullptr;
-        QQuickItem *rowBg = nullptr;
-        for (QQuickItem *c : item(window, "serviceItem0")->childItems()) {
-            if (c->property("text").toString() == QStringLiteral("Welcome"))
-                title = c;
-            if (c->property("restColor").isValid())
-                rowBg = c;
-        }
-        QVERIFY(title && rowBg);
-        const QColor text = title->property("color").value<QColor>();
+        QQuickItem *rowBg = item(window, "itemRowBackground0");
         QTRY_COMPARE(rowBg->property("color").value<QColor>(), rowBg->property("restColor").value<QColor>());
-        const QColor background = rowBg->property("color").value<QColor>();
-        QVERIFY2(contrastRatio(text, background) >= 4.5, qPrintable(QString::number(contrastRatio(text, background))));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor background = over(rowBg->property("color").value<QColor>(), theme->property("bgPanel").value<QColor>());
+        const QColor title = item(window, "itemTitle0")->property("color").value<QColor>();
+        QVERIFY2(contrastRatio(title, background) >= 4.5, qPrintable(QString::number(contrastRatio(title, background))));
+        const QColor chevron = item(window, "itemCollapseIcon0")->property("color").value<QColor>();
+        QVERIFY2(contrastRatio(chevron, background) >= 3, qPrintable(QString::number(contrastRatio(chevron, background))));
     }
 
     void importReportNamesSkippedFilesByReason()

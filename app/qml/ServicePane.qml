@@ -219,6 +219,7 @@ ColumnLayout {
             // Inset macOS-style rounded row backdrop.
             VListRowBackground {
                 id: rowBg
+                objectName: "itemRowBackground" + row.itemIndex
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm
@@ -258,10 +259,11 @@ ColumnLayout {
                 z: 1   // over the row's MouseArea, so a click reaches it
 
                 VIcon {
+                    objectName: "itemCollapseIcon" + row.itemIndex
                     anchors.centerIn: parent
                     name: row.isCollapsed ? "chevron-right" : "chevron-down"
                     size: 13
-                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textTertiary
+                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textSecondary
                 }
                 HoverHandler { id: collapseHover }
                 TapHandler {
@@ -271,6 +273,7 @@ ColumnLayout {
 
             // Direct child of serviceItem<itemIndex> (expected by tst_operator's removed-item check).
             Label {
+                objectName: "itemTitle" + row.itemIndex
                 anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
                 anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
                 anchors.right: warning.visible ? warning.left : rowBg.right
