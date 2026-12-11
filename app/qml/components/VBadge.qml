@@ -7,7 +7,7 @@ Rectangle {
     id: root
 
     property string text: ""
-    // "neutral" | "accent" | "live" | "cued" | "success" | "custom"
+    // "neutral" | "accent" | "live" | "next" | "danger" | "warning" | "success" | "custom"
     property string tone: "neutral"
     // The default grey is too faint for unfilled text (about 2.7:1 on its own tint). For a badge
     // on a group with no color, set filled, which draws light text on the grey.
@@ -20,10 +20,15 @@ Rectangle {
         switch (tone) {
         case "accent": return Theme.accent
         case "live": return Theme.live
-        case "cued": return Theme.cued
+        case "next": return Theme.next
+        case "danger": return Theme.danger
+        case "warning": return Theme.warning
         case "success": return Theme.success
         case "custom": return customColor
-        default: return Theme.textSecondary
+        default:
+            if (tone !== "neutral")
+                console.warn(`VBadge: unknown tone "${tone}"`)
+            return Theme.textSecondary
         }
     }
 
@@ -31,11 +36,20 @@ Rectangle {
         switch (tone) {
         case "accent": return Theme.accentMuted
         case "live": return Theme.liveMuted
-        case "cued": return Theme.cuedMuted
+        case "next": return Theme.nextMuted
+        case "danger": return Theme.dangerMuted
+        case "warning": return Theme.warningMuted
         case "success": return Theme.successMuted
         case "custom": return Qt.rgba(customColor.r, customColor.g, customColor.b, 0.18)
         default: return Theme.bgSurface
         }
+    }
+
+    // Text and dot color.
+    readonly property color foregroundColor: {
+        if (!filled)
+            return tone === "neutral" ? Theme.textSecondary : semanticColor
+        return Theme.textOn(semanticColor)
     }
 
     readonly property color outlineColor: {
@@ -63,14 +77,14 @@ Rectangle {
             Layout.preferredWidth: 6
             Layout.preferredHeight: 6
             radius: Theme.radiusPill
-            color: root.filled ? Theme.textOnAccent : root.semanticColor
+            color: root.foregroundColor
         }
 
         Text {
             visible: root.text !== ""
             text: root.text
             font: root.monospace ? Theme.fontMonoCaption : Theme.fontCaption
-            color: root.filled ? Theme.textOnAccent : (root.tone === "neutral" ? Theme.textSecondary : root.semanticColor)
+            color: root.foregroundColor
         }
     }
 }

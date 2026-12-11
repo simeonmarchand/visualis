@@ -80,7 +80,7 @@ SongSessionView {
             visible: text !== ""
             text: view.problems
             wrapMode: Text.WordWrap
-            color: Theme.cued
+            color: Theme.warning
         }
 
         RowLayout {
@@ -158,7 +158,7 @@ SongSessionView {
             visible: text !== ""
             text: view.readingSession.warnings.join("\n")
             wrapMode: Text.WordWrap
-            color: Theme.cued
+            color: Theme.warning
         }
 
         ListView {

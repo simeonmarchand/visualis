@@ -38,9 +38,9 @@ Rectangle {
             visible: Recovery.message !== ""
             implicitHeight: recoveryRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: recoveryRow
@@ -54,7 +54,7 @@ Rectangle {
                 VIcon {
                     name: "alert-triangle"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -83,9 +83,9 @@ Rectangle {
             visible: reason !== ""
             implicitHeight: refusalRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             Connections {
                 target: LiveState
@@ -104,7 +104,7 @@ Rectangle {
                 VIcon {
                     name: "alert-circle"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -133,9 +133,9 @@ Rectangle {
             visible: LiveState.heldBack !== ""
             implicitHeight: heldBackRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: heldBackRow
@@ -149,7 +149,7 @@ Rectangle {
                 VIcon {
                     name: "alert-triangle"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -169,9 +169,9 @@ Rectangle {
             visible: SongLibrary.error !== ""
             implicitHeight: libraryErrorRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.liveMuted
+            color: Theme.dangerMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.45)
+            border.color: Theme.dangerBorder
 
             RowLayout {
                 id: libraryErrorRow
@@ -185,7 +185,7 @@ Rectangle {
                 VIcon {
                     name: "alert-circle"
                     size: 14
-                    color: Theme.live
+                    color: Theme.danger
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -206,9 +206,9 @@ Rectangle {
             visible: text !== ""
             implicitHeight: bgAlertRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: bgAlertRow
@@ -222,7 +222,7 @@ Rectangle {
                 VIcon {
                     name: "alert-triangle"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -242,9 +242,9 @@ Rectangle {
             visible: OutputController.identicalDisplays.length > 0
             implicitHeight: identicalRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: identicalRow
@@ -258,7 +258,7 @@ Rectangle {
                 VIcon {
                     name: "alert-triangle"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -299,9 +299,9 @@ Rectangle {
             visible: OutputController.missingOutputs.length > 0
             implicitHeight: waitingRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: waitingRow
@@ -315,7 +315,7 @@ Rectangle {
                 VIcon {
                     name: "monitor"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {
@@ -344,9 +344,9 @@ Rectangle {
             visible: OutputController.settling
             implicitHeight: settlingRow.implicitHeight + Theme.sm
             radius: Theme.radiusSm
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
 
             RowLayout {
                 id: settlingRow
@@ -360,7 +360,7 @@ Rectangle {
                 VIcon {
                     name: "refresh-cw"
                     size: 14
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignVCenter
                 }
                 Label {

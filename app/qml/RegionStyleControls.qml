@@ -47,7 +47,7 @@ ColumnLayout {
         readonly property bool isOverridden: paths.some(p => controls.overridden.includes(p))
         readonly property bool isMixed: paths.some(p => controls.mixed.includes(p))
         text: label + (isMixed ? " (mixed)" : "")
-        color: isOverridden ? Theme.cued : Theme.textPrimary
+        color: isOverridden ? Theme.warning : Theme.textPrimary
         font.italic: isMixed
         Layout.preferredWidth: 90
     }

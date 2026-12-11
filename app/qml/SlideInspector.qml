@@ -256,7 +256,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                     text: inspector.session.slideEnabled ? "Shown in Show mode" : "Skipped in Show mode"
                                     font: Theme.fontCaption
-                                    color: inspector.session.slideEnabled ? Theme.textTertiary : Theme.cued
+                                    color: inspector.session.slideEnabled ? Theme.textTertiary : Theme.warning
                                     elide: Text.ElideRight
                                 }
                             }
@@ -481,7 +481,7 @@ Rectangle {
                         visible: inspector.session.selectedKeys.length > 0
                         text: notesField.text.length + "/" + inspector.session.maxSlideNotesLength
                         font: Theme.fontMonoCaption
-                        color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.cued : Theme.textTertiary
+                        color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.warning : Theme.textTertiary
                     }
 
                     VIconButton {

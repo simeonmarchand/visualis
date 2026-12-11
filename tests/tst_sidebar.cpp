@@ -87,6 +87,38 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
     }
 
+    // #265: a selected row in the sidebar has a 2px accent bar at its left edge. A live service item
+    // has the 3px live bar there instead, whether or not it's selected.
+    void aSelectedSidebarRowHasTheAccentBar()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem1"), 2, "accent"));
+        QVERIFY(!edgeBar(item(window, "serviceItem3")));
+
+        QVERIFY(m_services->goLive(1));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "live"));
+        click(window, item(window, "serviceItem3"));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem3"), 2, "accent"));
+        QVERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "live"));
+
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QVERIFY(edgeBarIs(serviceRow(window, m_services->openId()), 2, "accent"));
+        // A disabled row, as when the library can't open, is muted like a disabled control.
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *row = serviceRow(window, m_services->openId());
+        row->setEnabled(false);
+        QCOMPARE(row->opacity(), theme->property("disabledOpacity").toReal());
+        row->setEnabled(true);
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songList"));
+        click(window, item(window, "librarySong0"));
+        QTRY_VERIFY(edgeBarIs(item(window, "librarySong0"), 2, "accent"));
+        QVERIFY(!edgeBar(item(window, "librarySong1")));
+    }
+
     // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
     // the service.
     void theServicesTabRemembersItsService()
@@ -1047,6 +1079,22 @@ private:
         for (const QVariant &i : m_services->items())
             list << i.toMap()["title"].toString();
         return list;
+    }
+
+    // Returns the bar at the left edge of a sidebar row, if the row shows one.
+    static QQuickItem *edgeBar(QQuickItem *row)
+    {
+        QQuickItem *bar = row ? findItem(row, "edgeBar") : nullptr;
+        return bar && bar->isVisible() ? bar : nullptr;
+    }
+
+    // Returns whether `row` shows a left-edge bar `width` px wide in the Theme color `token`.
+    bool edgeBarIs(QQuickItem *row, qreal width, const char *token) const
+    {
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *bar = edgeBar(row);
+        return bar && bar->width() == width
+               && bar->property("color").value<QColor>() == theme->property(token).value<QColor>();
     }
 
     // Drags service row `from` onto the middle of row `onto`.

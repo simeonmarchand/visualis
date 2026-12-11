@@ -111,7 +111,7 @@ ColumnLayout {
         topPadding: 0
         bottomPadding: 0
         font: Theme.fontBody
-        opacity: enabled ? 1.0 : 0.45
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
 
         indicator: VIcon {
             x: Theme.sm
@@ -126,7 +126,7 @@ ColumnLayout {
             leftPadding: menuItem.checkable ? 18 : 0
             text: menuItem.text
             font: menuItem.font
-            color: menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary
+            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
@@ -161,10 +161,9 @@ ColumnLayout {
         visible: text !== ""
         implicitHeight: preflightRow.implicitHeight + Theme.sm + 2
         radius: Theme.radiusSm
-        color: hasProblems ? Theme.liveMuted : Theme.cuedMuted
+        color: hasProblems ? Theme.dangerMuted : Theme.warningMuted
         border.width: 1
-        border.color: hasProblems ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.4)
-                                  : Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.35)
+        border.color: hasProblems ? Theme.dangerBorder : Theme.warningBorder
 
         RowLayout {
             id: preflightRow
@@ -178,17 +177,18 @@ ColumnLayout {
             VIcon {
                 name: preflightCard.hasProblems ? "alert-circle" : "refresh-cw"
                 size: 13
-                color: preflightCard.hasProblems ? Theme.live : Theme.cued
+                color: preflightCard.hasProblems ? Theme.danger : Theme.warning
                 Layout.alignment: Qt.AlignTop
                 Layout.topMargin: 1
             }
 
             Label {
+                objectName: "preflightText"
                 Layout.fillWidth: true
                 text: preflightCard.text
                 wrapMode: Text.WordWrap
                 font: Theme.fontCaption
-                color: preflightCard.hasProblems ? Theme.live : Theme.cued
+                color: Theme.textPrimary
             }
         }
     }
@@ -220,38 +220,17 @@ ColumnLayout {
             HoverHandler { id: rowHover }
 
             // Inset macOS-style rounded row backdrop.
-            Rectangle {
+            VListRowBackground {
                 id: rowBg
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm
                 anchors.topMargin: 1
                 anchors.bottomMargin: 1
-                radius: Theme.radiusSm
-                color: row.isSelected ? Theme.accentMuted
-                     : (rowHover.hovered ? Theme.bgSurfaceHover
-                     : (row.isHeader ? Theme.bgSurface : "transparent"))
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Theme.durationFast
-                        easing.type: Theme.easingType
-                    }
-                }
-            }
-
-            // Live item 3px crimson indicator bar.
-            Rectangle {
-                anchors.left: rowBg.left
-                anchors.leftMargin: 2
-                anchors.top: rowBg.top
-                anchors.bottom: rowBg.bottom
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
-                width: 3
-                radius: Theme.radiusPill
-                color: Theme.live
-                visible: row.isLive
+                selected: row.isSelected
+                hovered: rowHover.hovered
+                live: row.isLive
+                restColor: row.isHeader ? Theme.bgSurface : "transparent"
             }
 
             // Leading kind icon (hidden on section headers).
@@ -263,7 +242,7 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 name: pane.iconForKind(row.modelData.kind)
                 size: 13
-                color: row.modelData.kind === "placeholder" ? Theme.cued
+                color: row.modelData.kind === "placeholder" ? Theme.warning
                      : (row.isLive ? Theme.live
                      : (row.isSelected ? Theme.accent
                      : (rowHover.hovered ? Theme.textSecondary : Theme.textTertiary)))
@@ -332,7 +311,7 @@ ColumnLayout {
                 width: 18
                 height: 18
                 radius: Theme.radiusPill
-                color: media ? Theme.live : Theme.cued
+                color: media ? Theme.danger : Theme.warning
                 z: 1   // over the row's MouseArea, so a click reaches it
 
                 Label {
@@ -340,7 +319,7 @@ ColumnLayout {
                     text: "!"
                     font.pixelSize: Theme.fontSizeCaption
                     font.weight: Font.Bold
-                    color: Theme.canvasBlack
+                    color: Theme.textOn(warning.color)
                 }
                 HoverHandler { id: warningHover }
                 TapHandler {

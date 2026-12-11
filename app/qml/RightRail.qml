@@ -39,8 +39,8 @@ Rectangle {
         readonly property color fillColor: {
             if (layerActive) {
                 if (down)
-                    return Theme.livePressed
-                return hovered ? Qt.rgba(Theme.live.r, Theme.live.g, Theme.live.b, 0.28) : Theme.liveMuted
+                    return Theme.dangerPressed
+                return hovered ? Qt.alpha(Theme.danger, 0.28) : Theme.dangerMuted
             }
             if (down)
                 return Theme.bgSurfacePressed
@@ -54,7 +54,7 @@ Rectangle {
                 Layout.preferredWidth: 6
                 Layout.preferredHeight: 6
                 radius: Theme.radiusPill
-                color: pill.layerActive ? Theme.live : Theme.textTertiary
+                color: pill.layerActive ? Theme.danger : Theme.textTertiary
                 opacity: pill.layerActive ? 1.0 : 0.45
                 Layout.alignment: Qt.AlignVCenter
             }
@@ -82,7 +82,7 @@ Rectangle {
             radius: Theme.radiusSm
             color: pill.fillColor
             border.width: 1
-            border.color: pill.layerActive ? Theme.live : (pill.hovered ? Theme.borderStrong : Theme.borderSubtle)
+            border.color: pill.layerActive ? Theme.danger : (pill.hovered ? Theme.borderStrong : Theme.borderSubtle)
 
             Behavior on color {
                 ColorAnimation {
@@ -115,7 +115,7 @@ Rectangle {
                 visible: PreviewLayout.shownId === "" ? rightRail.audienceAssigned
                        : rightRail.stageAssigned && PreviewLayout.shownId === StageLayout.drawnId
                 text: "Display"
-                tone: "success"
+                tone: PreviewLayout.shownId === "" ? "success" : "next"   // teal marks the stage display in use
                 showDot: true
             }
 
@@ -152,84 +152,98 @@ Rectangle {
                 }
             }
 
+            // The recessed area behind the output, darker than the panel around it.
             Rectangle {
-                id: previewFrame
-                objectName: "livePreviewFrame"
+                objectName: "outputWell"
                 Layout.fillWidth: true
-                Layout.preferredHeight: width > 0 ? Math.round(width * 9 / 16) : 150
-                color: Theme.canvasBlack
-                radius: Theme.radiusMd
-                clip: true
+                Layout.preferredHeight: previewFrame.height + Theme.sm * 2
+                color: Theme.bgRecessed
+                radius: Theme.radiusMd + Theme.sm
+                border.width: 1
+                border.color: Theme.borderSubtle
 
-                Item {
-                    id: audiencePreview
-                    objectName: "audiencePreview"
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    visible: PreviewLayout.shownId === ""
+                Rectangle {
+                    id: previewFrame
+                    objectName: "livePreviewFrame"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Theme.sm
+                    height: width > 0 ? Math.round(width * 9 / 16) : 150
+                    color: Theme.canvasBlack
+                    radius: Theme.radiusMd
+                    clip: true
 
-                    BackgroundView {
-                        anchors.fill: parent
-                    }
-
-                    AudienceLyrics {
-                        anchors.fill: parent
-                        showsLive: true
-                    }
-
-                    // Restrained empty state when nothing is on-air.
                     Item {
-                        objectName: "outputClearOverlay"
+                        id: audiencePreview
+                        objectName: "audiencePreview"
                         anchors.fill: parent
-                        visible: !rightRail.anyLive
+                        anchors.margins: 1
+                        visible: PreviewLayout.shownId === ""
 
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: Theme.xs
+                        BackgroundView {
+                            anchors.fill: parent
+                        }
 
-                            VIcon {
-                                Layout.alignment: Qt.AlignHCenter
-                                name: "monitor"
-                                size: 22
-                                color: Theme.textTertiary
-                            }
+                        AudienceLyrics {
+                            anchors.fill: parent
+                            showsLive: true
+                        }
 
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: "Output Clear"
-                                font: Theme.fontCaption
-                                color: Theme.textTertiary
+                        // Empty state shown when nothing is live.
+                        Item {
+                            objectName: "outputClearOverlay"
+                            anchors.fill: parent
+                            visible: !rightRail.anyLive
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                spacing: Theme.xs
+
+                                VIcon {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    name: "monitor"
+                                    size: 22
+                                    color: Theme.textTertiary
+                                }
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "Output Clear"
+                                    font: Theme.fontCaption
+                                    color: Theme.textTertiary
+                                }
                             }
                         }
                     }
-                }
 
-                Loader {
-                    id: stagePreviewLoader
-                    objectName: "stagePreviewLoader"
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    active: rightRail.visible && PreviewLayout.shownId !== "" && previewFrame.height >= 20
-                    visible: PreviewLayout.shownId !== ""
-                    // The stage output's own view, with the picked template's regions.
-                    sourceComponent: StageView {
-                        regions: PreviewLayout.regions
+                    Loader {
+                        id: stagePreviewLoader
+                        objectName: "stagePreviewLoader"
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        active: rightRail.visible && PreviewLayout.shownId !== "" && previewFrame.height >= 20
+                        visible: PreviewLayout.shownId !== ""
+                        // The stage output's view, showing the regions of the chosen template.
+                        sourceComponent: StageView {
+                            regions: PreviewLayout.regions
+                        }
                     }
-                }
 
-                // Top-z border overlay so BackgroundView never paints over the live frame border.
-                Rectangle {
-                    anchors.fill: parent
-                    z: 3
-                    radius: Theme.radiusMd
-                    color: "transparent"
-                    border.width: 1
-                    border.color: rightRail.anyLive ? Theme.live : Theme.borderDefault
+                    // Draws the live border in an overlay at the top z-order so BackgroundView never paints over it.
+                    Rectangle {
+                        anchors.fill: parent
+                        z: 3
+                        radius: Theme.radiusMd
+                        color: "transparent"
+                        border.width: 1
+                        border.color: rightRail.anyLive ? Theme.live : Theme.borderDefault
 
-                    Behavior on border.color {
-                        ColorAnimation {
-                            duration: Theme.durationFast
-                            easing.type: Theme.easingType
+                        Behavior on border.color {
+                            ColorAnimation {
+                                duration: Theme.durationFast
+                                easing.type: Theme.easingType
+                            }
                         }
                     }
                 }

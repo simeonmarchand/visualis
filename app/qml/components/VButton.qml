@@ -18,6 +18,10 @@ Button {
     readonly property bool isDanger: variant === "danger"
 
     readonly property color fillColor: {
+        // A disabled primary or danger button draws as a plain control, because muted text is
+        // unreadable on a colored fill.
+        if (!control.enabled && (isPrimary || isDanger))
+            return Theme.bgSurface
         if (isPrimary) {
             if (control.down)
                 return Theme.accentPressed
@@ -25,8 +29,8 @@ Button {
         }
         if (isDanger) {
             if (control.down)
-                return Theme.livePressed
-            return control.hovered ? Theme.liveHover : Theme.live
+                return Theme.dangerPressed
+            return control.hovered ? Theme.dangerHover : Theme.danger
         }
         if (isGhost) {
             if (control.down)
@@ -42,13 +46,15 @@ Button {
         if (control.visualFocus)
             return isPrimary || isDanger ? Theme.textOnAccent : Theme.accent
         if (isPrimary || isDanger)
-            return "transparent"
+            return control.enabled ? "transparent" : Theme.borderDefault
         if (isGhost)
             return control.hovered ? Theme.borderSubtle : "transparent"
         return control.hovered ? Theme.borderStrong : Theme.borderDefault
     }
 
     readonly property color foregroundColor: {
+        if (!control.enabled)
+            return Theme.textTertiary
         if (isPrimary || isDanger)
             return Theme.textOnAccent
         if (isGhost)
@@ -64,7 +70,7 @@ Button {
     bottomPadding: 0
     implicitHeight: compact ? 28 : 32
     implicitWidth: Math.max(implicitHeight, contentItem.implicitWidth + leftPadding + rightPadding)
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     contentItem: Item {
         implicitWidth: row.implicitWidth

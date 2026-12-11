@@ -36,32 +36,24 @@ Rectangle {
 
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
         implicitHeight: 28
         leftPadding: Theme.sm + Theme.xs
         rightPadding: Theme.sm + Theme.xs
         topPadding: 0
         bottomPadding: 0
 
-        background: Rectangle {
+        background: VListRowBackground {
             anchors.fill: parent
             anchors.leftMargin: Theme.xs
             anchors.rightMargin: Theme.xs
-            radius: Theme.radiusSm
+            selected: sourceRow.current
+            down: sourceRow.down
+            hovered: sourceRow.hovered
 
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 onTapped: sourceRow.rightClicked()
-            }
-
-            color: sourceRow.current ? Theme.accentMuted
-                 : (sourceRow.down ? Theme.bgSurfacePressed
-                 : (sourceRow.hovered ? Theme.bgSurfaceHover : "transparent"))
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
             }
         }
 
@@ -79,7 +71,8 @@ Rectangle {
                 Layout.fillWidth: true
                 text: sourceRow.text
                 font: sourceRow.current ? Theme.fontBodyMedium : Theme.fontBody
-                color: sourceRow.current || sourceRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                color: !sourceRow.enabled ? Theme.textTertiary
+                     : (sourceRow.current || sourceRow.hovered ? Theme.textPrimary : Theme.textSecondary)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
             }

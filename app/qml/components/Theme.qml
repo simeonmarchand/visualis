@@ -2,44 +2,84 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Central design tokens for the Visualis dark production UI (spec §3).
-// Translucent colors use Qt.rgba() rather than 8-digit hex (#AARRGGBB).
+// Design tokens for the Visualis dark production UI, from the "Elevated Slate" spec (#265).
+// Lighter surfaces sit in front. From back to front: recessed, window, panel, surface, hover, pressed.
+// Translucent colors use Qt.alpha() or Qt.rgba() rather than 8-digit hex (#AARRGGBB).
 QtObject {
-    // Surfaces (§3.1)
-    readonly property color bgWindow: "#121214"
-    readonly property color bgPanel: "#1A1A1D"
-    readonly property color bgSurface: "#232327"
-    readonly property color bgSurfaceHover: "#2C2C31"
-    readonly property color bgSurfacePressed: "#35353B"
-    readonly property color bgElevated: "#2A2A2F"
+    // Surfaces
+    readonly property color bgRecessed: "#181A1F"   // the output preview's well
+    readonly property color bgWindow: "#20232A"
+    readonly property color bgPanel: "#272B33"
+    readonly property color bgSurface: "#313640"
+    readonly property color bgSurfaceHover: "#3B414D"
+    // The spec has no pressed or popup shade. Pressed is one more step up the surface scale, and
+    // each step adds about 10, 11 and 13 to R, G and B. A popup uses surface with a borderSubtle outline.
+    readonly property color bgSurfacePressed: "#454C5A"
+    readonly property color bgElevated: bgSurface
     readonly property color canvasBlack: "#000000"
     readonly property color scrim: Qt.rgba(0, 0, 0, 0.45)
 
-    // Borders & hairlines (§3.1)
-    readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.07)
-    readonly property color borderDefault: Qt.rgba(1, 1, 1, 0.12)
-    readonly property color borderStrong: Qt.rgba(1, 1, 1, 0.20)
+    // Borders are 1px lines with no shadows. Each step from Subtle to Default to Strong adds 13, 14
+    // and 16 to R, G and B.
+    readonly property color borderSubtle: "#424857"
+    readonly property color borderDefault: "#4F5667"
+    readonly property color borderStrong: "#5C6477"
     readonly property color innerHighlight: Qt.rgba(1, 1, 1, 0.06)
 
-    // Text hierarchy (§3.1)
-    readonly property color textPrimary: "#F5F5F7"
-    readonly property color textSecondary: "#98989F"
-    readonly property color textTertiary: "#63636A"
+    // Text colors. Primary and secondary text reach 4.5:1 contrast on window, panel and surface.
+    readonly property color textPrimary: "#ECEFF4"
+    readonly property color textSecondary: "#A6B0C3"
+    readonly property color textTertiary: "#6C7689"
     readonly property color textOnAccent: "#FFFFFF"
+    // Dark text for the bright state fills (live, next, warning, danger, accent), where it
+    // contrasts more than white. Use textOn(fill) to pick between the two.
+    readonly property color textOnBright: "#181A1F"
 
-    // Semantic accents (§3.1)
-    readonly property color accent: "#0A84FF"
-    readonly property color accentHover: "#2997FF"
-    readonly property color accentPressed: "#0071E3"
-    readonly property color accentMuted: Qt.rgba(0.04, 0.52, 1.0, 0.18)
+    // Returns the text color for a solid `fill`: textOnAccent or textOnBright, whichever has the
+    // higher WCAG contrast with it.
+    function textOn(fill: color): color {
+        const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const fillLuminance = luminance(fill)
+        return contrast(luminance(textOnAccent), fillLuminance) >= contrast(luminance(textOnBright), fillLuminance)
+            ? textOnAccent : textOnBright
+    }
+    function luminance(c: color): real {
+        const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+    // A disabled control draws its text and icons in textTertiary at this opacity.
+    readonly property real disabledOpacity: 0.6
 
-    readonly property color live: "#FF453A"
-    readonly property color liveHover: "#FF6961"
-    readonly property color livePressed: "#D9382E"
-    readonly property color liveMuted: Qt.rgba(1.0, 0.27, 0.23, 0.18)
+    // Marks selection, focus and primary actions. Never marks what's live.
+    // Hover mixes the accent 15% toward white, and pressed mixes it 15% toward black.
+    readonly property color accent: "#4C8BF5"
+    readonly property color accentHover: "#679CF6"
+    readonly property color accentPressed: "#4176D0"
+    readonly property color accentMuted: Qt.alpha(accent, 0.15)
 
-    readonly property color cued: "#FF9F0A"
-    readonly property color cuedMuted: Qt.rgba(1.0, 0.62, 0.04, 0.18)
+    // Marks what's live on the output. Never marks a selection.
+    readonly property color live: "#FF7A2F"
+    readonly property color liveGlow: Qt.alpha(live, 0.25)
+    readonly property color liveGlowOuter: Qt.alpha(live, 0.125)   // the glow's fainter outer ring
+    readonly property color liveMuted: Qt.alpha(live, 0.18)
+    readonly property color liveBorder: Qt.alpha(live, 0.4)
+
+    // Marks the next slide and the stage display in use.
+    readonly property color next: "#2DD4BF"
+    readonly property color nextMuted: Qt.alpha(next, 0.18)
+
+    // Marks Clear All, errors and missing media. Hover mixes 15% toward white, and pressed mixes
+    // 15% toward black.
+    readonly property color danger: "#EF4444"
+    readonly property color dangerHover: "#F16060"
+    readonly property color dangerPressed: "#CB3A3A"
+    readonly property color dangerMuted: Qt.alpha(danger, 0.18)
+    readonly property color dangerBorder: Qt.alpha(danger, 0.4)
+
+    // Marks banners, preflight warnings and overrides.
+    readonly property color warning: "#FBBF24"
+    readonly property color warningMuted: Qt.alpha(warning, 0.18)
+    readonly property color warningBorder: Qt.alpha(warning, 0.4)
 
     readonly property color success: "#30D158"
     readonly property color successMuted: Qt.rgba(0.19, 0.82, 0.35, 0.18)

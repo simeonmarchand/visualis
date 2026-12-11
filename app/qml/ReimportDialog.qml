@@ -28,7 +28,7 @@ Dialog {
         case "added":
             return { text: (c.pcoItemId !== "" ? "Adding back: " : "Added: ") + c.title, color: Theme.success, muted: false }
         case "removed":
-            return { text: "Removed in Planning Center: " + c.title + " (kept here, marked removed)", color: Theme.cued, muted: false }
+            return { text: "Removed in Planning Center: " + c.title + " (kept here, marked removed)", color: Theme.warning, muted: false }
         case "restored":
             return { text: "Back in the plan: " + c.title, color: Theme.success, muted: false }
         case "moved":
@@ -40,14 +40,14 @@ Dialog {
         case "keptPosition":
             return { text: c.title + ": kept where you put it; Planning Center moved it", color: Theme.textTertiary, muted: true }
         case "relink":
-            return { text: c.title + ": Planning Center has another song here, so it needs a song again", color: Theme.cued, muted: false }
+            return { text: c.title + ": Planning Center has another song here, so it needs a song again", color: Theme.warning, muted: false }
         case "changedButDeleted":
         case "linked":
             return { text: c.title + ": " + c.detail, color: Theme.accent, muted: false }
         case "unreadable":
             return {
                 text: c.title !== "" ? c.title + ": " + c.detail : c.detail.charAt(0).toUpperCase() + c.detail.slice(1),
-                color: Theme.cued,
+                color: Theme.warning,
                 muted: false
             }
         }
@@ -154,9 +154,9 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.ready && PlanImporter.reimportNotice !== ""
             radius: Theme.radiusMd
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
             implicitHeight: noticeRow.implicitHeight + Theme.md * 2
 
             RowLayout {
@@ -173,7 +173,7 @@ Dialog {
                 VIcon {
                     name: "alert-triangle"
                     size: 16
-                    color: Theme.cued
+                    color: Theme.warning
                     Layout.alignment: Qt.AlignTop
                     Layout.topMargin: 1
                 }
@@ -205,7 +205,7 @@ Dialog {
             visible: dialog.ready && PlanImporter.reimportChanges.length > 0
             Layout.preferredHeight: Math.min(changesList.contentHeight + Theme.sm, 280)
             radius: Theme.radiusMd
-            color: Theme.bgSurface
+            color: Theme.bgPanel
             border.width: 1
             border.color: Theme.borderSubtle
 

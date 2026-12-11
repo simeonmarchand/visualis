@@ -18,7 +18,7 @@ AbstractButton {
 
     readonly property color fillColor: {
         if (control.danger && control.isActive)
-            return Theme.liveMuted
+            return Theme.dangerMuted
         if (control.isActive)
             return Theme.accentMuted
         if (control.down)
@@ -29,8 +29,10 @@ AbstractButton {
     }
 
     readonly property color iconColor: {
+        if (!control.enabled)
+            return Theme.textTertiary
         if (control.danger && (control.isActive || control.hovered))
-            return Theme.live
+            return Theme.danger
         if (control.isActive)
             return Theme.accent
         return control.hovered || control.down ? Theme.textPrimary : Theme.textSecondary
@@ -40,7 +42,7 @@ AbstractButton {
     implicitWidth: compact ? 28 : 32
     implicitHeight: compact ? 28 : 32
     padding: 0
-    opacity: enabled ? 1.0 : 0.45
+    opacity: enabled ? 1.0 : Theme.disabledOpacity
 
     contentItem: Item {
         VIcon {
@@ -56,7 +58,7 @@ AbstractButton {
         radius: Theme.radiusSm
         color: control.fillColor
         border.width: control.visualFocus ? 2 : (control.danger && control.isActive ? 1 : 0)
-        border.color: control.visualFocus ? Theme.accent : (control.danger && control.isActive ? Theme.live : "transparent")
+        border.color: control.visualFocus ? Theme.accent : (control.danger && control.isActive ? Theme.danger : "transparent")
 
         Behavior on color {
             ColorAnimation {

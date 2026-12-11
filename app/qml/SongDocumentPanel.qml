@@ -248,7 +248,7 @@ ColumnLayout {
                 }
                 Label {
                     text: groupRow.modelData.slideCount + (groupRow.modelData.arranged ? "" : " · off")
-                    color: groupRow.modelData.arranged ? Theme.textSecondary : Theme.cued
+                    color: groupRow.modelData.arranged ? Theme.textSecondary : Theme.warning
                     font: Theme.fontCaption
                 }
                 VIconButton {

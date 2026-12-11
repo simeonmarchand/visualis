@@ -7,7 +7,7 @@ import Visualis.Ui
 // Slides in play order: the library's selected song (Show mode lists a service's items in
 // ServiceGridView, #156).
 // Each tile renders the slide's content, as the audience output does, under its group's
-// color accent and label. Click a tile to take it live; live and cued slides are highlighted.
+// color accent and label. Clicking a tile takes it live. The grid marks the live and next slides.
 Rectangle {
     id: pane
     color: Theme.bgPanel
@@ -233,7 +233,8 @@ Rectangle {
                 id: grid
                 objectName: "slideGrid"
                 anchors.fill: parent
-                anchors.leftMargin: Theme.md
+                // The view's own margins, not anchor margins, so the clip leaves room for the live glow.
+                leftMargin: Theme.md
                 topMargin: Theme.md
                 bottomMargin: Theme.xs
                 clip: true
@@ -241,8 +242,9 @@ Rectangle {
 
                 readonly property int gutter: Theme.md
                 readonly property int minTileWidth: Math.round(zoomSlider.value)
-                readonly property int columns: Math.max(1, Math.floor(width / (minTileWidth + gutter)))
-                cellWidth: Math.max(1, Math.floor(width / columns))
+                readonly property real tileArea: width - leftMargin
+                readonly property int columns: Math.max(1, Math.floor(tileArea / (minTileWidth + gutter)))
+                cellWidth: Math.max(1, Math.floor(tileArea / columns))
                 // 28px matches SlideTile's constant headerHeight.
                 cellHeight: Math.round(Math.max(1, cellWidth - gutter) * 9 / 16) + 28 + gutter
                 boundsBehavior: Flickable.StopAtBounds

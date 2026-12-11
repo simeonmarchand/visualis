@@ -137,9 +137,9 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.problem !== "" || preview.mismatches.length > 0
             radius: Theme.radiusMd
-            color: Theme.cuedMuted
+            color: Theme.warningMuted
             border.width: 1
-            border.color: Qt.rgba(Theme.cued.r, Theme.cued.g, Theme.cued.b, 0.4)
+            border.color: Theme.warningBorder
             Layout.preferredHeight: Math.min(mismatchRow.implicitHeight + Theme.md * 2, 110)
             Layout.maximumHeight: 110
 
@@ -160,7 +160,7 @@ Dialog {
                     VIcon {
                         name: "alert-triangle"
                         size: 16
-                        color: Theme.cued
+                        color: Theme.warning
                         Layout.alignment: Qt.AlignTop
                         Layout.topMargin: 1
                     }
@@ -171,7 +171,7 @@ Dialog {
                         text: (dialog.problem !== "" ? [dialog.problem] : []).concat(preview.mismatches).join("\n")
                         font: Theme.fontBody
                         wrapMode: Text.WordWrap
-                        color: Theme.cued
+                        color: Theme.warning
                     }
                 }
             }
@@ -195,10 +195,11 @@ Dialog {
                 }
 
                 Rectangle {
+                    objectName: "passageField"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: Theme.radiusSm
-                    color: Theme.bgSurface
+                    color: Theme.bgPanel
                     border.width: passageArea.activeFocus ? 1.5 : 1
                     border.color: passageArea.activeFocus
                                   ? Theme.accent
@@ -309,7 +310,7 @@ Dialog {
                                             visible: verseRow.modelData.dropped.length > 0
                                             text: "Dropped: " + verseRow.modelData.dropped.join(" · ")
                                             font: Theme.fontCaption
-                                            color: Theme.cued
+                                            color: Theme.warning
                                             wrapMode: Text.WordWrap
                                         }
                                     }

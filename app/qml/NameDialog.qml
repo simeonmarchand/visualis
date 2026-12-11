@@ -145,7 +145,7 @@ Dialog {
 
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: Theme.bgSurface
+                    color: Theme.bgPanel
                     border.width: nameField.activeFocus ? 1.5 : 1
                     border.color: nameField.activeFocus
                                   ? Theme.accent
@@ -165,7 +165,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: dialog.check !== null && text !== ""
                 text: dialog.checked.message
-                color: dialog.checked.ok ? Theme.textSecondary : Theme.cued
+                color: dialog.checked.ok ? Theme.textSecondary : Theme.warning
                 font: Theme.fontCaption
                 wrapMode: Text.WordWrap
             }
@@ -189,7 +189,7 @@ Dialog {
                 Layout.minimumHeight: 80
                 Layout.preferredHeight: 132
                 radius: Theme.radiusSm
-                color: Theme.bgSurface
+                color: Theme.bgPanel
                 border.width: bodyArea.activeFocus ? 1.5 : 1
                 border.color: bodyArea.activeFocus
                               ? Theme.accent

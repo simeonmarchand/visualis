@@ -725,7 +725,7 @@ Rectangle {
             Layout.fillWidth: true
             text: editor.error
             font: Theme.fontCaption
-            color: Theme.cued
+            color: Theme.warning
             wrapMode: Text.WordWrap
         }
     }

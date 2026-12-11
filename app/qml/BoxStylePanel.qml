@@ -295,14 +295,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: "Fill"
                 font: Theme.fontBodyMedium
-                color: panel.fillOverridden ? Theme.cued : Theme.textPrimary
+                color: panel.fillOverridden ? Theme.warning : Theme.textPrimary
             }
             Rectangle {
                 visible: panel.fillOverridden
                 Layout.preferredWidth: 6
                 Layout.preferredHeight: 6
                 radius: Theme.radiusPill
-                color: Theme.cued
+                color: Theme.warning
             }
         }
 

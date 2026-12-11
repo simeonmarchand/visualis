@@ -92,14 +92,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: hdr.title
                 font: Theme.fontBodyMedium
-                color: hdr.hasOverride ? Theme.cued : Theme.textPrimary
+                color: hdr.hasOverride ? Theme.warning : Theme.textPrimary
             }
             Rectangle {
                 visible: hdr.hasOverride
                 Layout.preferredWidth: 6
                 Layout.preferredHeight: 6
                 radius: Theme.radiusPill
-                color: Theme.cued
+                color: Theme.warning
             }
         }
 
