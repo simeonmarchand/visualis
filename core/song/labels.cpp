@@ -99,17 +99,27 @@ SectionLabel parseLabel(const QString &text)
     QString s = fold(text);
     SectionLabel label;
 
-    // "Spanish - Chorus 1" or "Bridge 1 Tamil"
-    for (const QString &lang : languages()) {
+    // "Spanish - Chorus 1" or "Bridge 1 Tamil". Built once: a group hot key parses labels while
+    // the operator waits.
+    struct LanguagePattern {
+        QString language;
+        QRegularExpression before, after;
+    };
+    static const QList<LanguagePattern> patterns = [] {
         static const QString sep = QStringLiteral("\\s*[-:–]\\s*");
-        QRegularExpression before("^" + lang + sep + "(.*)$"), after("^(.*?)\\s+" + lang + "$");
-        if (auto m = before.match(s); m.hasMatch()) {
-            label.language = lang == "espanol" ? "spanish" : lang;
-            s = m.captured(1);
-            break;
-        }
-        if (auto m = after.match(s); m.hasMatch()) {
-            label.language = lang == "espanol" ? "spanish" : lang;
+        QList<LanguagePattern> list;
+        for (const QString &lang : languages())
+            list << LanguagePattern{lang == "espanol" ? QStringLiteral("spanish") : lang,
+                                    QRegularExpression("^" + lang + sep + "(.*)$"),
+                                    QRegularExpression("^(.*?)\\s+" + lang + "$")};
+        return list;
+    }();
+    for (const LanguagePattern &p : patterns) {
+        auto m = p.before.match(s);
+        if (!m.hasMatch())
+            m = p.after.match(s);
+        if (m.hasMatch()) {
+            label.language = p.language;
             s = m.captured(1);
             break;
         }
