@@ -291,15 +291,9 @@ bool LiveState::goToGroupWithHotKey(const QString &letter)
     const QString key = normalizedHotKey(letter);
     if (key.isEmpty())
         return false;
-    // A group starts at its first enabled slide in this step: either the first slide of the
-    // item, a different group than the previous slide, or a repeated step of the same group.
     QList<int> starts;
     for (int i = 0; i < m_live.slides.size(); ++i) {
-        const SongSlide &s = m_live.slides[i].slide;
-        const bool isStart = i == 0
-            || s.groupId != m_live.slides[i - 1].slide.groupId
-            || s.indexInGroup <= m_live.slides[i - 1].slide.indexInGroup;
-        if (isStart && groupHotKey(m_groups, s.groupLabel) == key)
+        if (startsGroup(m_live.slides, i) && groupHotKey(m_groups, m_live.slides[i].slide.groupLabel) == key)
             starts.append(i);
     }
     if (starts.isEmpty())

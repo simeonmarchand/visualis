@@ -512,6 +512,22 @@ private slots:
         QCOMPARE(live.slides[0].notes, QStringLiteral("Soft pads only"));
         QCOMPARE(live.slides[1].notes, QString());
     }
+
+    // #429: a group starts at a new group, or at a repeat of the same one; the grids put the
+    // group's hot key on that tile. A skipped first slide moves the start to the next one.
+    void slideMapsMarkWhereEachGroupStarts()
+    {
+        const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();
+        auto slide = [](QUuid group, int step, int indexInGroup) {
+            return LiveSlide{SongSlide{QStringLiteral("x"), group, {}, {}, step, indexInGroup, 2, {}}, {}};
+        };
+        const QList<LiveSlide> slides{slide(verse, 0, 1), slide(chorus, 1, 0), slide(chorus, 1, 1),
+                                      slide(chorus, 2, 0), slide(verse, 3, 0)};
+        QList<bool> starts;
+        for (const QVariant &map : slideMaps(slides))
+            starts << map.toMap().value("groupStart").toBool();
+        QCOMPARE(starts, (QList<bool>{true, true, false, true, true}));
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveItemTest)

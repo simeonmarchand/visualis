@@ -180,6 +180,8 @@ ListView {
                             groupLabel: slideData ? slideData.groupLabel : ""
                             groupColor: slideData ? slideData.groupColor : ""
                             slideNumber: slide + 1
+                            // Reads entries so the badge follows an edit in Settings → Groups.
+                            hotKey: slideData && slideData.groupStart && GroupLibrary.entries ? GroupLibrary.hotKeyFor(slideData.groupLabel) : ""
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)

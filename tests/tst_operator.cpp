@@ -353,6 +353,21 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
+    // #429: the first tile of each group shows its hot key, and follows an edit in Settings.
+    void aGroupsFirstTileShowsItsHotKey()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto hotKey = [window](int slide) { return item(window, "slideTile" + QString::number(slide))->property("hotKey").toString(); };
+        QCOMPARE(hotKey(0), "V");
+        QCOMPARE(hotKey(1), "");   // Verse 1's second slide
+        QCOMPARE(hotKey(2), "C");
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->setHotKey(0, "A"));   // Verse
+        QTRY_COMPARE(hotKey(0), "A");
+        QVERIFY(findItem(item(window, "slideTile0"), "hotKeyBadge")->isVisible());
+        QVERIFY(!findItem(item(window, "slideTile1"), "hotKeyBadge")->isVisible());
+    }
+
     void typingInSearchDoesNotDriveSlides()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -453,6 +468,7 @@ private slots:
         // Show lists the whole service (#156): both items' slides, under their headers.
         QVERIFY(serviceTile(window, 0, 2)->isVisible());
         QVERIFY(serviceTile(window, 1, 0)->isVisible());
+        QCOMPARE(serviceTile(window, 0, 0)->property("hotKey").toString(), "V");   // #429
         click(window, item(window, "serviceItem0"));
         QCOMPARE(m_services->selectedIndex(), 0);
         QCOMPARE(m_services->selectedSongId(), songs[0]);

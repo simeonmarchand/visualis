@@ -204,6 +204,8 @@ Rectangle {
                     groupLabel: modelData.groupLabel
                     groupColor: modelData.groupColor
                     slideNumber: index + 1
+                    // Reads entries so the badge follows an edit in Settings → Groups.
+                    hotKey: modelData.groupStart && GroupLibrary.entries ? GroupLibrary.hotKeyFor(modelData.groupLabel) : ""
                     isCurrent: pane.showingLive && index === LiveState.slideIndex
                     isNext: pane.showingLive && index === LiveState.slideIndex + 1
                     onClicked: {

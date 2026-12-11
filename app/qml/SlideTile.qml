@@ -18,6 +18,8 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
+    // The letter Shift plus it jumps to this group (#429); empty for no badge.
+    property string hotKey
 
     signal clicked(int modifiers)
 
@@ -108,6 +110,17 @@ Item {
                     font: Theme.fontMonoCaption
                     color: Theme.textTertiary
                     Layout.alignment: Qt.AlignVCenter
+                }
+
+                VBadge {
+                    objectName: "hotKeyBadge"
+                    visible: tile.hotKey !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredHeight: 18
+                    tone: "custom"
+                    customColor: tile.accentColor
+                    monospace: true
+                    text: tile.hotKey
                 }
 
                 Text {

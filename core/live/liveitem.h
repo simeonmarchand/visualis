@@ -112,7 +112,13 @@ struct LiveItem {
     QUuid templateId() const { return tmpl.id; }
 };
 
-// For QML's slide grids and previews: each slide's text, group label and color, and content.
+// Whether slides[i] starts a group: the first slide, a different group than the one before, or
+// a repeat of the same group. Skipped slides aren't in `slides`, so a start can be a group's
+// second slide.
+bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
+
+// For QML's slide grids and previews: each slide's text, group label and color, content, and
+// whether it starts its group (startsGroup).
 QVariantList slideMaps(const QList<LiveSlide> &slides);
 
 // The template an item with template `wanted` (null: the built-in for `kind`) renders with:
