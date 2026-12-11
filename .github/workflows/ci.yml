@@ -3,13 +3,17 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # Issue branches (<n>-<slug>) run only the hosted Linux and Windows jobs: see the macOS
+    # job's `if`. Issues land on main without a pull request, so this is their portability check.
+    branches: [main, '[0-9]*-*']
 
 # A newer push to the same branch cancels the older run: the macOS job has one runner,
-# and the hosted jobs use CI minutes.
+# and the hosted jobs use CI minutes. Each push to main gets its own group and is never
+# cancelled: every landed commit needs its own run. (A shared group would still drop a
+# pending run when a newer one queues, even without cancel-in-progress.)
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -36,6 +40,8 @@ jobs:
   macos:
     name: Build and test (macOS)
     runs-on: [self-hosted, macOS, ARM64]
+    # Pull requests and main only: pushes to issue branches stay off the self-hosted runner.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
