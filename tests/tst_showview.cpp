@@ -1113,13 +1113,6 @@ private:
         return shown;
     }
 
-    static void forEachItem(QQuickItem *root, const std::function<void(QQuickItem *)> &visit)
-    {
-        visit(root);
-        for (QQuickItem *child : root->childItems())
-            forEachItem(child, visit);
-    }
-
 };
 
 QTEST_MAIN(ShowViewTest)

@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <functional>
+
 #include "testkeychain.h"
 
 // Shared setup for the tests that load the operator window: a new library per test, the
@@ -129,6 +131,13 @@ protected:
         return nullptr;
     }
 
+    static void forEachItem(QQuickItem *root, const std::function<void(QQuickItem *)> &visit)
+    {
+        visit(root);
+        for (QQuickItem *child : root->childItems())
+            forEachItem(child, visit);
+    }
+
     static void click(QQuickWindow *window, QQuickItem *item)
     {
         const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
@@ -138,6 +147,36 @@ protected:
     // Looks up the item named `name` at call time and clicks it. Any wait can rebuild a list row,
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
+
+    // Opens `popup` over the live 3-slide song at slide 0, using liveOperatorWindow. Checks that
+    // the popup blocks Main's output keys: Space, Right, PgDown, C and B do nothing, Esc closes
+    // the popup without clearing the screen, and the keys work again after the popup closes.
+    // Returns the failure message, or an empty string.
+    [[nodiscard]] QString popupHoldsTheKeys(QQuickWindow *window, QObject *popup)
+    {
+        if (!QMetaObject::invokeMethod(popup, "open"))
+            return QStringLiteral("couldn't call open()");
+        if (!QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }))
+            return QStringLiteral("it didn't open");
+        for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
+            QTest::keyClick(window, key);
+        if (m_live->slideIndex() != 0)
+            return QStringLiteral("a key moved the slide");
+        if (m_live->textCleared() || m_live->backgroundCleared())
+            return QStringLiteral("C or B cleared the screen");
+        QTest::keyClick(window, Qt::Key_Escape);
+        if (!QTest::qWaitFor([popup] { return !popup->property("visible").toBool(); }))
+            return QStringLiteral("Esc didn't close it");
+        if (m_live->textCleared())
+            return QStringLiteral("Esc cleared the text");
+        QTest::keyClick(window, Qt::Key_Space);
+        if (m_live->slideIndex() != 1)
+            return QStringLiteral("Space didn't move the slide once it closed");
+        QTest::keyClick(window, Qt::Key_Left);
+        if (m_live->slideIndex() != 0)
+            return QStringLiteral("Left didn't move the slide once it closed");
+        return {};
+    }
 
     // Picks `text` in `combo` with the mouse: opens its popup and clicks the row. False if a
     // step didn't happen; the popup must close and the pick take.
