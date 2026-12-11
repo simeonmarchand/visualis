@@ -1,4 +1,7 @@
 #include "library/songeditor.h"
+#include "library/medialibrary.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "song/songlimits.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -8,6 +11,8 @@
 #include "song/songtext.h"
 #include "template/overrides.h"
 
+#include <QCryptographicHash>
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -237,26 +242,74 @@ private slots:
                  QStringLiteral("#123456"));
     }
 
-    // #403: the Song tab's artwork button offers only images and saves the choice.
+    // #403: the Song tab's artwork button offers only images, saves the choice, and shows its
+    // thumbnail until the image is deleted.
     void artworkIsPickedFromImagesInTheSongTab()
     {
+        // A video saved as a row, then an image imported, which loads both into the library.
+        const QString hash = QCryptographicHash::hash("Sunrise.mp4", QCryptographicHash::Sha256).toHex();
+        MediaAsset video{{}, hash, mediaFileFor(hash, "mp4"), "Sunrise.mp4", MediaAsset::Kind::Video, 8, 8, 0, 0, {}, {}};
+        QVERIFY(MediaStore(*m_songs->library()).save(video).ok);
+        QTemporaryDir in;
+        QImage cover(64, 48, QImage::Format_RGB32);
+        cover.fill(Qt::blue);
+        QVERIFY(cover.save(in.filePath("Cover.png")));
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QSignalSpy imported(media, &MediaLibrary::importFinished);
+        QVERIFY(media->importFiles({QUrl::fromLocalFile(in.filePath("Cover.png"))}));
+        QTRY_COMPARE_WITH_TIMEOUT(imported.count(), 1, 30'000);
+        QCOMPARE(media->assets().size(), 2);
+        const QString imageId = media->assets()[0].toMap().value("id").toString();   // by name: Cover first
+
         QQuickWindow *main = editInMain(m_songs->selectedId());
         QQuickItem *editView = view(main, "editView");
         SongEditor *windowEditor = session(main);
         QQuickItem *button = findItem(editView, "songArtwork");
+        QQuickItem *thumb = findItem(editView, "songArtworkThumbnail");
         auto *picker = main->findChild<QObject *>("songArtworkPicker");
-        QVERIFY(windowEditor && button && picker);
+        auto *backgroundPicker = main->findChild<QObject *>("slideEditorBackgroundPicker");
+        QVERIFY(windowEditor && button && thumb && picker && backgroundPicker);
         QCOMPARE(button->property("text").toString(), QStringLiteral("Choose artwork…"));
-        QVERIFY(picker->property("imagesOnly").toBool());
+        QVERIFY(!thumb->isVisible());
 
+        // The artwork picker lists the image only; the background picker lists both.
+        const auto choices = [](QObject *popup) {
+            QQuickItem *grid = findItem(popup->property("contentItem").value<QQuickItem *>(), "backgroundChoices");
+            return grid ? grid->property("count").toInt() : -1;
+        };
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QTRY_VERIFY(picker->property("opened").toBool());
-        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, asset)));
-        QCOMPARE(windowEditor->artworkId(), asset);
-        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->artwork, QUuid::fromString(asset));
-        // The asset isn't in the media library, so the button says it's missing.
-        QCOMPARE(button->property("text").toString(), QStringLiteral("Artwork missing: choose…"));
+        QCOMPARE(choices(picker), 1);
+        QCOMPARE(choices(backgroundPicker), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, imageId)));
+        QCOMPARE(windowEditor->artworkId(), imageId);
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->artwork, QUuid::fromString(imageId));
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Change artwork…"));
+        QTRY_VERIFY(thumb->isVisible());
+
+        // Deleting the image is seen at once, through MediaLibrary.revision.
+        QVERIFY(media->removeAsset(imageId));
+        QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Artwork missing: choose…"));
+        QVERIFY(!thumb->isVisible());
+    }
+
+    // #403 review: what was typed in a detail is saved when the artwork picker opens: the
+    // picker takes focus, which finishes the edit.
+    void typedDetailsAreSavedBeforePickingArtwork()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        auto *artist = findItem(editView, "songArtist");
+        QQuickItem *button = findItem(editView, "songArtwork");
+        QVERIFY(windowEditor && artist && button);
+        artist->forceActiveFocus();
+        QVERIFY(artist->hasActiveFocus());
+        for (const char key : {'T', 'y', 'p', 'e', 'd'})
+            QTest::keyClick(main, key);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->credits.artist, QStringLiteral("Typed"));
     }
 
     // #99: the song's and a group's default backgrounds save at once; "" clears them.
