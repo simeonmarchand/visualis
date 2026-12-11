@@ -220,6 +220,99 @@ private slots:
         }
         QCOMPARE(listed, asWritten);
     }
+
+    // #331: since #297, "John 3:16-18; 3:17-20" and "John 3:16-20" name the same verses, so text
+    // pasted for one stays when the reference changes to the other. The text is read against the
+    // reference it was pasted for, so Bible Gateway's repeats of 17 and 18 still match.
+    void aPasteStaysWithAReferenceForTheSameVerses()
+    {
+        const QString pasted = QStringLiteral("16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n"
+                                              "18 Again 18.\n19 Pasted 19.\n20 Pasted 20.\n");
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-18; 3:17-20", "NLT", pasted);
+        item.body = "John 3:16-20";
+        PastedSource source(bible, item, "KJV");
+
+        const PassageResult r = source.verses("NLT", ref("John 3:16-20"));
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(numbers(r), (QList<int>{16, 17, 18, 19, 20}));
+        for (const Verse &v : r.passage.verses)
+            QCOMPARE(v.text, QStringLiteral("Pasted %1.").arg(v.verse));
+
+        const ScriptureExpansion e = expandScripture(item, source, {{"NLT", "NLT"}}, {}, RegionStyle{},
+                                                     BudgetTextMeasure(40, 4, 0.1));
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QCOMPARE(e.verses.size(), 5);
+    }
+
+    // Text stored before #210 doesn't record what it was pasted for, so it's read against the
+    // reading's reference.
+    void textFromBeforeItsReferenceWasRecordedIsReadAgainstTheReadings()
+    {
+        TinyBible bible;
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = "John 3:16-17";
+        item.passage["pasted"] = QJsonObject{{"NLT", QJsonObject{{"text", kJohn316 + kJohn317}}}};
+        QVERIFY(itempassage::pastedFor(item.passage, "NLT").isEmpty());
+        PastedSource source(bible, item, "KJV");
+        const PassageResult r = source.verses("NLT", ref("John 3:16-17"));
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(numbers(r), (QList<int>{16, 17}));
+        QVERIFY(r.passage.verses[1].text.endsWith("might be saved."));
+    }
+
+    // In the reverse case, text pasted for "John 3:16-20" supplies the overlapping ranges as
+    // written.
+    void aPasteForOneRangeServesOverlappingRangesForTheSameVerses()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-20", "NLT", "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n"
+                                                          "19 Pasted 19.\n20 Pasted 20.\n");
+        item.body = "John 3:16-18; 3:17-20";
+        PastedSource source(bible, item, "KJV");
+        const PassageResult r = source.verses("NLT", ref("John 3:16-18; 3:17-20"));
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(numbers(r), (QList<int>{16, 17, 18, 17, 18, 19, 20}));
+    }
+
+    // A mismatch names the reference the text was checked against, and says where it came from
+    // when the reading shows its verses written another way.
+    void aMismatchNamesTheReferenceTheTextWasPastedFor()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-18; 3:17-20", "NLT",
+                                   "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n18 Again 18.\n"
+                                   "19 Pasted 19.\n");
+        item.body = "John 3:16-20";
+        PastedSource source(bible, item, "KJV");
+        QCOMPARE(source.verses("NLT", ref("John 3:16-20")).error,
+                 QStringLiteral("The pasted NLT text doesn't match John 3:16–18, 17–20 (the reference it was "
+                                "pasted for): John 3:20 isn't in the pasted text."));
+    }
+
+    // Each translation's text is read against its own reference, even when a translation pasted for
+    // another reference is looked up first (ESV here; a cache shared with NLT would bring #331 back).
+    void eachTranslationIsReadAgainstTheReferenceItWasPastedFor()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-18; 3:17-20", "NLT",
+                                   "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n18 Again 18.\n"
+                                   "19 Pasted 19.\n20 Pasted 20.\n");
+        QVERIFY(itempassage::setPastedText(item.passage, "ESV",
+                                           "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n19 Pasted 19.\n"
+                                           "20 Pasted 20.\n",
+                                           "John 3:16-20")
+                    .isEmpty());
+        item.body = "John 3:16-20";
+        PastedSource source(bible, item, "KJV");
+        for (const QString translation : {"ESV", "NLT"}) {
+            const PassageResult r = source.verses(translation, ref("John 3:16-20"));
+            QVERIFY2(r.ok(), qPrintable(translation + ": " + r.error));
+            QCOMPARE(numbers(r), (QList<int>{16, 17, 18, 19, 20}));
+        }
+    }
 };
 
 QTEST_MAIN(PastedSourceTest)
