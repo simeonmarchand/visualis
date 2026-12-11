@@ -15,8 +15,6 @@
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QJsonArray>
-#include <QSqlDatabase>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 #include <algorithm>
@@ -315,14 +313,14 @@ private slots:
         // paste and why.
         {
             OtherProgram other(m_libraryFolder);
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             click(window, child("passageAccept"));
             QTRY_VERIFY(child("passageMismatches")->isVisible());
             QVERIFY(dialog->property("opened").toBool());
             QVERIFY2(child("passageMismatches")->property("text").toString().contains("in use by another program"),
                      qPrintable(child("passageMismatches")->property("text").toString()));
             QCOMPARE(child("passageText")->property("text").toString(), pasted);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         click(window, child("passageAccept"));
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("NLT"));
@@ -413,12 +411,12 @@ private slots:
         retype(window, reference, "Rom 8:31");
         {
             OtherProgram other(m_libraryFolder);
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::keyClick(window, Qt::Key_Return);
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QVERIFY2(check->property("text").toString().contains("Not saved"), qPrintable(check->property("text").toString()));
             QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:31"));
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));

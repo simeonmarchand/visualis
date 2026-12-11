@@ -976,10 +976,8 @@ private slots:
         Template kept = sample();
         QVERIFY(store.save(kept).ok);
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-            other.setDatabaseName(m_library->databasePath());
-            QVERIFY(other.open());
-            QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+            OtherProgram other(m_library->folder());
+            QVERIFY(other.holdWriteLock());
 
             QElapsedTimer t;
             t.start();
@@ -993,10 +991,8 @@ private slots:
             QCOMPARE(edited.revision, kept.revision);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
-            QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
-            other.close();
+            QVERIFY(other.releaseLock());
         }
-        QSqlDatabase::removeDatabase("other-program");
         Template edited = kept;
         QVERIFY(store.save(edited).ok);
         QVERIFY(store.remove(kept.id).ok);

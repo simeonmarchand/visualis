@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTest>
 #include <QUuid>
 
@@ -29,6 +30,19 @@ public:
     OtherProgram &operator=(const OtherProgram &) = delete;
 
     QSqlDatabase database() const { return QSqlDatabase::database(m_name, false); }
+
+    // Each lock is held until releaseLock() or until this object is destroyed.
+    // Destroying it closes the connection, which rolls the transaction back.
+    // The write lock that `BEGIN IMMEDIATE` takes in sqlite3.
+    [[nodiscard]] bool holdWriteLock() { return QSqlQuery(database()).exec(QStringLiteral("BEGIN IMMEDIATE")); }
+    // A reader partway through a read transaction. Its snapshot stops a checkpoint
+    // from finishing. In rollback-journal mode, its shared lock also blocks every write.
+    [[nodiscard]] bool holdReadLock()
+    {
+        QSqlQuery q(database());
+        return q.exec(QStringLiteral("BEGIN")) && q.exec(QStringLiteral("SELECT count(*) FROM sqlite_master")) && q.next();
+    }
+    bool releaseLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
 
 private:
     QString m_name;

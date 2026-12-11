@@ -338,7 +338,7 @@ private slots:
         const QUuid songId = QUuid::fromString(m_editor->songId());
         {
             OtherProgram other(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             m_editor->setBackgroundId(asset);
@@ -347,7 +347,7 @@ private slots:
             QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
             QCOMPARE(m_editor->backgroundId(), asset);
             QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], asset);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
         QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground, QUuid::fromString(asset));
@@ -363,11 +363,11 @@ private slots:
         const QString other = m_songs->selectedId();
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(asset);
             m_editor->setSongId(other);
             QCOMPARE(m_editor->songId(), first.toString(QUuid::WithoutBraces));   // stays until it saves
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(m_editor->songId(), other);
         QCOMPARE(m_songs->loadSong(first)->defaultBackground, QUuid::fromString(asset));
@@ -382,11 +382,11 @@ private slots:
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             m_editor->setSongId(m_songs->selectedId());
             m_editor->applyLyrics(tooLong);   // still busy; refused once the library is free
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
         QTest::qWait(4 * SongEditor::kSaveDelayMs);
@@ -424,7 +424,7 @@ private slots:
         QVERIFY(windowEditor && typedIn);
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             windowEditor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             windowEditor->setSongId(other);
             QCOMPARE(windowEditor->songId(), first);
@@ -435,7 +435,7 @@ private slots:
             QVERIFY(typedIn->property("text").toString().contains("Typed"));
             QTest::qWait(5 * SongEditor::kSaveDelayMs);   // past the backed-off retry
             QVERIFY2(typedIn->property("text").toString().contains("Typed"), qPrintable(typedIn->property("text").toString()));
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
@@ -460,10 +460,10 @@ private slots:
         const QString other = m_songs->selectedId();
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             m_editor->setSongId(other);
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
         QVERIFY(m_editor->deleteSong());
@@ -478,10 +478,10 @@ private slots:
         const QString deleted = m_editor->songId();
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             m_editor->setSongId(deleted);
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
         QVERIFY(m_editor->deleteSong());
@@ -508,10 +508,10 @@ private slots:
     void flushingWhileAWholeSaveWaitsReportsItUnsaved()
     {
         OtherProgram program(m_dir.filePath(QString::number(m_n)));
-        QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+        QVERIFY(program.holdWriteLock());
         m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
         QVERIFY(!m_editor->flush());
-        QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+        QVERIFY(program.releaseLock());
     }
 
     // Thermo: deleting the song drops its pending save, so nothing retries an empty song.
@@ -519,9 +519,9 @@ private slots:
     {
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QSignalSpy emptied(m_editor.get(), &SongEditor::emptied);
         QVERIFY(m_editor->deleteSong());
@@ -538,9 +538,9 @@ private slots:
         const QUuid songId = QUuid::fromString(m_editor->songId());
         {
             OtherProgram other(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             m_editor->setBackgroundId(asset);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         m_editor.reset();   // before the retry runs
         QCOMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
@@ -931,7 +931,7 @@ private slots:
         m_editor->selectSlide(slideKey(1), false);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             m_editor->setSlideProperty("color", "#ffcc00");
@@ -939,7 +939,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
             QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));   // still shown
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(storedColor(1), QStringLiteral("#ffcc00"));
         QVERIFY(m_editor->error().isEmpty());
@@ -953,10 +953,10 @@ private slots:
         QSignalSpy reset(m_editor.get(), &SongEditor::lyricsReset);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_n)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             m_editor->setSlideProperty("color", "#ffcc00");
             QVERIFY(!m_editor->flush());   // busy: waits to retry
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         const QString tooLong = m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a'));
         m_editor->applyLyrics(tooLong);

@@ -4,7 +4,6 @@
 #include "song/songtext.h"
 
 #include <QElapsedTimer>
-#include <QSqlQuery>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -157,7 +156,7 @@ private slots:
         QQuickItem *lyrics = editIn(window, song, "reflow", "lyricsText");
         {
             OtherProgram program(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(program.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(program.holdWriteLock());
             typeInto(window, lyrics, "Typed ");
             QElapsedTimer switching;
             switching.start();
@@ -167,7 +166,7 @@ private slots:
             QTest::keyClick(window, Qt::Key_Space);
             QCOMPARE(m_live->slideIndex(), 1);
             QVERIFY(!savedField(song, "lyricsText").contains("Typed"));
-            QVERIFY(QSqlQuery(program.database()).exec("ROLLBACK"));
+            QVERIFY(program.releaseLock());
         }
         QTRY_VERIFY(savedField(song, "lyricsText").contains("Typed"));
     }

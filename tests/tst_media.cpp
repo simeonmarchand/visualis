@@ -13,7 +13,6 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -432,10 +431,8 @@ private slots:
         MediaAsset kept = asset("Kept.png");
         QVERIFY(store.save(kept).ok);
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-            other.setDatabaseName(library->databasePath());
-            QVERIFY(other.open());
-            QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+            OtherProgram other(library->folder());
+            QVERIFY(other.holdWriteLock());
 
             QElapsedTimer t;
             t.start();
@@ -446,10 +443,8 @@ private slots:
             QVERIFY(!removed.ok && removed.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
-            QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
-            other.close();
+            QVERIFY(other.releaseLock());
         }
-        QSqlDatabase::removeDatabase("other-program");
         MediaAsset a = asset("Cross.png");
         QVERIFY(store.save(a).ok);   // the busy timeout is back for everything else
     }
