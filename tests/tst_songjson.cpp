@@ -42,6 +42,11 @@ Song fullSong()
     s.defaultBackground = QUuid::createUuid();   // #99
     s.groups[0].defaultBackground = QUuid::createUuid();
     s.groups[1].regionText = {{"reference", "John 3:16"}, {"attribution", "KJV &amp; more"}};   // #205
+    s.credits.artist = "Chris Tomlin";   // #403
+    s.credits.album = "See the Morning";
+    s.credits.publisher = "worshiptogether.com songs";
+    s.credits.year = "2006";
+    s.artwork = QUuid::createUuid();
     return s;
 }
 

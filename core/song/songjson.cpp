@@ -150,7 +150,9 @@ QByteArray songToJson(const Song &s)
         {"id", idOrNull(s.id)},
         {"title", s.title},
         {"credits", QJsonObject{{"ccliNumber", s.credits.ccliNumber}, {"authors", s.credits.authors},
-                                {"copyright", s.credits.copyright}}},
+                                {"copyright", s.credits.copyright}, {"artist", s.credits.artist},
+                                {"album", s.credits.album}, {"publisher", s.credits.publisher},
+                                {"year", s.credits.year}}},
         {"pcoSongId", s.pcoSongId},
         {"groups", groups},
         {"arrangements", arrangements},
@@ -160,6 +162,8 @@ QByteArray songToJson(const Song &s)
         o["defaultTemplate"] = idText(s.defaultTemplate);
     if (!s.defaultBackground.isNull())
         o["defaultBackground"] = idText(s.defaultBackground);
+    if (!s.artwork.isNull())
+        o["artwork"] = idText(s.artwork);
     if (s.created.isValid())
         o["created"] = time(s.created);
     if (s.updated.isValid())
@@ -199,10 +203,13 @@ SongJsonResult songFromJson(const QByteArray &json)
         return fail(QStringLiteral("the song has no title"));
     const QJsonObject credits = o.value("credits").toObject();
     s.credits = {credits.value("ccliNumber").toString(), credits.value("authors").toString(),
-                 credits.value("copyright").toString()};
+                 credits.value("copyright").toString(), credits.value("artist").toString(),
+                 credits.value("album").toString(), credits.value("publisher").toString(),
+                 credits.value("year").toString()};
     s.pcoSongId = o.value("pcoSongId").toString();
     s.defaultTemplate = QUuid::fromString(o.value("defaultTemplate").toString());
     s.defaultBackground = QUuid::fromString(o.value("defaultBackground").toString());
+    s.artwork = QUuid::fromString(o.value("artwork").toString());
     s.created = QDateTime::fromString(o.value("created").toString(), Qt::ISODateWithMs);
     s.updated = QDateTime::fromString(o.value("updated").toString(), Qt::ISODateWithMs);
 
