@@ -43,11 +43,13 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
                          shownReference(readingReference(m_reading)))};
     auto parsed = m_parsed.constFind(key);
     if (parsed == m_parsed.cend()) {
-        if (!m_reference) {
-            m_reference = parseReference(readingReference(m_reading)).ranges;
-            m_lengths = countChapters(m_bundled, m_countIn, *m_reference);
-        }
-        const PastedPassage read = parsePastedPassage(text, *m_reference, m_lengths);
+        // Read against the reference the text was pasted for. It names the reading's verses (above),
+        // but it may have overlapping ranges, so the paste may have a verse twice (#331).
+        const QString pastedWith = itempassage::pastedFor(m_reading.passage, translation);
+        const QList<VerseRange> expected =
+            parseReference(pastedWith.isEmpty() ? readingReference(m_reading) : pastedWith).ranges;
+        const PastedPassage read =
+            parsePastedPassage(text, expected, countChapters(m_bundled, m_countIn, expected));
         // A paste of overlapping ranges can have a verse twice (#307). Keep the first copy of each
         // verse, in order within its book. Each range below then lists its verses once, in Bible order.
         QMap<std::tuple<QString, int, int>, Verse> firstCopies;
@@ -60,7 +62,7 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
             const QStringList why = read.mismatches.isEmpty() ? QStringList{QStringLiteral("it has no verses")}
                                                               : read.mismatches;
             result.error = QStringLiteral("The pasted %1 text doesn't match %2: %3")
-                               .arg(key, formatReference(*m_reference), why.join(QLatin1Char(' ')));
+                               .arg(key, formatReference(expected), why.join(QLatin1Char(' ')));
         }
         parsed = m_parsed.insert(key, result);
     }
