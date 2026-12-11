@@ -55,7 +55,7 @@ struct Credits {
     QString ccliNumber;
     QString authors;
     QString copyright;
-    // ProPresenter's other song details (#403). Planning Center has none of them.
+    // The other song details ProPresenter keeps (#403). Planning Center has none of them.
     QString artist;
     QString album;
     QString publisher;
@@ -64,8 +64,8 @@ struct Credits {
     bool operator==(const Credits &) const = default;
 };
 
-// Each credit field by the name song files and the editor's QML use for it, so those loop
-// over one list. SongStore spells out its own snake_case columns.
+// Lists each credit field by the name that song files and the editor's QML use. Both loop
+// over this list. SongStore names its own snake_case columns separately.
 inline constexpr std::array<std::pair<const char *, QString Credits::*>, 7> kCreditFields{{
     {"ccliNumber", &Credits::ccliNumber},
     {"authors", &Credits::authors},

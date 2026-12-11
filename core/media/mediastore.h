@@ -40,7 +40,7 @@ public:
     QList<MediaAsset> list() const;
     // What shows the asset, so deleting it can ask first: the titles of the services with it as
     // a media item, an item's background, or their default, newest first; and of the songs
-    // with it as their own or a group's default, or as their artwork, by title.
+    // with it as their own default, a group's default, or their artwork, sorted by title.
     struct UsedBy {
         QStringList services;
         QStringList songs;

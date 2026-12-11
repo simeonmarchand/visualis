@@ -44,8 +44,8 @@ class MediaLibrary : public QObject
     // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details} matching the
     // search, by name.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
-    // Counts the changes to the library's assets, not the search: a binding that looks one
-    // asset up (asset(id)) reads it to be looked up again.
+    // Counts changes to the library's assets. Search changes don't count. A binding that
+    // calls asset(id) reads this so it re-evaluates when the assets change.
     Q_PROPERTY(int revision READ revision NOTIFY snapshotChanged)
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(QString reportSummary READ reportSummary NOTIFY reportChanged)
@@ -65,7 +65,8 @@ public:
     // The services and songs that use the asset (MediaStore::usedBy), as the delete dialog
     // names them: services by title, then `the song “X”`.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
-    // One asset as `assets` gives it, whatever the search; {} when there's no such asset.
+    // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
+    // asset has that id.
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
 

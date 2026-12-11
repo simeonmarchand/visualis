@@ -154,7 +154,7 @@ private slots:
 #endif
     }
 
-    // #403: a song's artwork is found by id, whatever the search shows.
+    // #403: asset(id) finds a song's artwork even when the search filters it out.
     void assetIsFoundByIdOutsideTheSearch()
     {
         QTemporaryDir in;
@@ -174,8 +174,8 @@ private slots:
         m_media->setSearch("");
     }
 
-    // #403 thermo: `revision` moves when the assets do, not when the search does, so a
-    // binding on it (the song's artwork) isn't looked up again on every keystroke.
+    // #403 thermo: `revision` changes when the assets change, not when the search changes.
+    // A binding on it, like the song's artwork, doesn't re-evaluate on every keystroke.
     void revisionFollowsTheAssetsNotTheSearch()
     {
         QTemporaryDir in;

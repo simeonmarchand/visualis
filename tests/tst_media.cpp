@@ -547,7 +547,7 @@ private slots:
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
-    // #403: a song's artwork counts too, so deleting the image asks first.
+    // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
     void usedByCountsASongsArtwork()
     {
         QTemporaryDir lib;

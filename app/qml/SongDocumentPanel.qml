@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The Song tab of Edit's inspector (#181): what a song has beyond its slides. Template,
-// default background, credits and the other details (#403), artwork, Groups & Arrangements,
+// default background, credits and other details (#403), artwork, Groups & Arrangements,
 // and Delete. SlideEditorShell shows it
 // as the document panel; EditView supplies it.
 ColumnLayout {
@@ -23,8 +23,9 @@ ColumnLayout {
     signal deleteSongRequested()
     signal themeRequested()
 
-    // The artwork's asset as MediaLibrary.assets gives it, {} for none or one that's gone.
-    // Reads `revision` so it's looked up again when the library's assets change.
+    // The artwork's asset in the form MediaLibrary.assets uses. It is {} when the song has no
+    // artwork or the asset no longer exists.
+    // Reads `revision` so the binding re-evaluates when the library's assets change.
     readonly property var artwork: {
         void MediaLibrary.revision
         return MediaLibrary.asset(panel.session.artworkId)
@@ -437,8 +438,8 @@ ColumnLayout {
         onClicked: panel.deleteSongRequested()
     }
 
-    // The panel's own picker, not the shell's that backgroundPickRequested opens: artwork is
-    // images only, and nothing else in the shell picks it.
+    // The panel has its own picker instead of the shell's, which backgroundPickRequested opens.
+    // Artwork must be an image, and nothing else in the shell picks artwork.
     BackgroundPicker {
         id: artworkPicker
         objectName: "songArtworkPicker"

@@ -660,7 +660,8 @@ private slots:
         QCOMPARE(*SongStore(*m_lib).load(s.id), s);
     }
 
-    // #403: a song from before artist, album, publisher, year and artwork loads with them empty.
+    // #403: a song saved before artist, album, publisher, year and artwork existed loads with
+    // those fields empty.
     void aVersion10LibraryGainsTheSongDetails()
     {
         const QString folder = m_tmp.filePath("v10");

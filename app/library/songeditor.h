@@ -29,8 +29,8 @@ class SongEditor : public SlideSession
     // fieldsReset (and titleChanged with it) is signalled only when the values change (load, an
     // edit applied, a refused save reloaded), not on every save attempt, so a field being typed
     // in isn't reset under the cursor.
-    // {ccliNumber, authors, copyright, artist, album, publisher, year}: kCreditFields, the
-    // same map setCredits takes.
+    // The credits, keyed by kCreditFields: ccliNumber, authors, copyright, artist, album,
+    // publisher and year. setCredits takes the same map.
     Q_PROPERTY(QVariantMap credits READ credits NOTIFY fieldsReset)
     // The lyrics as text. Signalled only when the text should be replaced (load, a group
     // renamed from the list), not after each typed edit, so the cursor stays put.
@@ -52,7 +52,7 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
     // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
     Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
-    // The song's artwork (#403): a media asset id, "" for none.
+    // The song's artwork as a media asset id, or "" for none (#403).
     Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -110,8 +110,8 @@ public:
     QString error() const { return m_error; }
 
     Q_INVOKABLE void setTitle(const QString &title);
-    // Sets the credits named in `fields`, by their names in `credits`, trimmed; the ones left
-    // out keep their values, and an unknown name is logged.
+    // Sets each credit named in `fields` to its trimmed value. The names are the keys of
+    // `credits`. Credits missing from `fields` keep their values. Logs any unknown name.
     Q_INVOKABLE void setCredits(const QVariantMap &fields);
     Q_INVOKABLE void applyLyrics(const QString &text);
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads

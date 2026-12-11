@@ -94,7 +94,7 @@ private slots:
         QCOMPARE(s.credits.ccliNumber, QStringLiteral("12345"));
         QCOMPARE(s.credits.authors, QStringLiteral("Isaac Watts"));
         QCOMPARE(s.credits.copyright, QStringLiteral("1719 Public Domain"));
-        // #403: the details ProPresenter keeps beside them.
+        // #403: the other song details ProPresenter keeps: artist, album, publisher and year.
         QCOMPARE(s.credits.artist, QStringLiteral("Hymnal Choir"));
         QCOMPARE(s.credits.album, QStringLiteral("Carols"));
         QCOMPARE(s.credits.publisher, QStringLiteral("Public Domain"));

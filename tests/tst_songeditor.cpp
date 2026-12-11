@@ -187,7 +187,7 @@ private slots:
         QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
     }
 
-    // #403: a field left out of the map keeps its value; one given as "" is cleared.
+    // #403: a field left out of the map keeps its value. A field given as "" is cleared.
     void setCreditsChangesOnlyTheFieldsGiven()
     {
         m_editor->setCredits({{"artist", "Chris Tomlin"}, {"year", "2006"}});
@@ -201,7 +201,8 @@ private slots:
         QCOMPARE(reset.count(), 1);
     }
 
-    // #403 thermo: a misspelled key from QML would drop what was typed; say so.
+    // #403 thermo: a misspelled key from QML would discard what the user typed, so setCredits
+    // logs the key.
     void setCreditsWarnsOfAnUnknownField()
     {
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("unknown song detail \"artst\""));
@@ -210,7 +211,7 @@ private slots:
         QCOMPARE(saved.credits.year, QStringLiteral("2006"));   // the known fields still save
     }
 
-    // #403: the artwork is a media asset id, saved at once; "" clears it.
+    // #403: the artwork is a media asset id and saves immediately. Setting "" clears it.
     void artworkIsSetAndCleared()
     {
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -236,7 +237,7 @@ private slots:
                  QStringLiteral("#123456"));
     }
 
-    // #403: the Song tab's artwork button picks from images only and saves the choice.
+    // #403: the Song tab's artwork button offers only images and saves the choice.
     void artworkIsPickedFromImagesInTheSongTab()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -254,7 +255,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, asset)));
         QCOMPARE(windowEditor->artworkId(), asset);
         QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->artwork, QUuid::fromString(asset));
-        // No such asset in the media library: the button says so.
+        // The asset isn't in the media library, so the button says it's missing.
         QCOMPARE(button->property("text").toString(), QStringLiteral("Artwork missing: choose…"));
     }
 
