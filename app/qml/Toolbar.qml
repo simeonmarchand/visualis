@@ -27,8 +27,8 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. Green
-    // while it's on a display, amber and "Off" while turned off, plain while it's waiting for one.
+    // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
+    // while the output is on a display, amber with "Off" while it's turned off, and plain while it waits for a display.
     component OutputToggle: AbstractButton {
         id: pill
         required property string role
@@ -37,7 +37,7 @@ Rectangle {
         readonly property bool off: OutputController.turnedOff.includes(role)
         readonly property bool assigned: (OutputController.assignments[role] ?? "") !== ""
         readonly property bool waiting: !off && !assigned
-        // The dot and label colour; a waiting pill keeps the plain surface around it.
+        // The dot and label colour. A waiting pill keeps the plain background around it.
         readonly property color tone: off ? Theme.warning : (assigned ? Theme.success : Theme.textSecondary)
 
         objectName: role + "OutputToggle"

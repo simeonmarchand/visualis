@@ -243,8 +243,8 @@ ApplicationWindow {
         }
     }
 
-    // Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on (#422), where
-    // ProPresenter uses Cmd+1 and Cmd+2 (the modes, here).
+    // Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on (#422).
+    // ProPresenter uses Cmd+1 and Cmd+2 for this, but here those keys switch modes.
     Shortcut {
         sequence: "Ctrl+Shift+1"
         context: Qt.ApplicationShortcut

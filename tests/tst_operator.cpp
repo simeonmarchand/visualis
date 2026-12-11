@@ -3220,7 +3220,7 @@ private slots:
     }
 
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
-    // #261: the toolbar's displays button opens Settings → Displays, where the displays are.
+    // #261: the toolbar's displays button opens the Displays page in Settings.
     void rightRailTogglesAndDisplaysButtonOpensDisplaySettings()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3250,7 +3250,7 @@ private slots:
     }
 
     // #422: one click turns an output off. Its window stays up and shows black, so the display
-    // never shows the desktop; a second click turns it back on.
+    // never shows the desktop. A second click turns the output back on.
     void theToolbarTurnsAnOutputOffAndOn()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3274,8 +3274,8 @@ private slots:
         QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
     }
 
-    // #422: Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on, and the
-    // live keys keep driving the slides while one is off.
+    // #422: Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on. The
+    // live keys still change slides while an output is off.
     void keysTurnEachOutputOffAndOn()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3301,7 +3301,7 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));   // not Cmd+1/Cmd+2
     }
 
-    // #422: Settings → Displays says an output is off, and turns it back on.
+    // #422: the Displays page in Settings says an output is off and can turn it back on.
     void displaySettingsShowAnOutputIsOff()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3324,8 +3324,8 @@ private slots:
         QVERIFY(!note->isVisible());
     }
 
-    // #422: the Live Output preview keeps showing what's live, so its badge says the audience
-    // display is off rather than showing it.
+    // #422: the Live Output preview keeps showing what's live, so its badge, not the preview,
+    // tells the operator the audience display is off.
     void thePreviewSaysTheAudienceIsOff()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3341,8 +3341,8 @@ private slots:
         QCOMPARE(badge->property("tone").toString(), QStringLiteral("warning"));
     }
 
-    // #422: a role that isn't an output is ignored, and setting the state it already has
-    // changes nothing, so the outputs and pills aren't told to redraw.
+    // #422: setting a role that isn't an output does nothing. Setting an output to the state it
+    // already has changes nothing, so no change signal reaches the outputs and pills.
     void turningOffAnUnknownRoleChangesNothing()
     {
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
@@ -3365,8 +3365,8 @@ private slots:
         QCOMPARE(outputs->turnedOff(), QStringList{"stage"});
     }
 
-    // #422: off lasts only for the session, so a relaunch after a crash brings every output back.
-    // Nothing is saved today, so this guards against someone adding persistence later.
+    // #422: off lasts only for the session, so a relaunch after a crash turns every output back on.
+    // Nothing is saved today. This test fails if someone adds persistence later.
     void outputsAreBackOnAfterARelaunch()
     {
         QQuickWindow *window = liveOperatorWindow();

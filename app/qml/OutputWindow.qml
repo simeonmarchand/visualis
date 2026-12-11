@@ -37,7 +37,7 @@ Window {
         visible: root.role === "stage"
     }
 
-    // Turned off (#422): black over everything, cut, while the window keeps its display.
+    // When the output is off (#422), it cuts to black over everything, and the window stays on its display.
     Rectangle {
         objectName: "outputOff"
         anchors.fill: parent

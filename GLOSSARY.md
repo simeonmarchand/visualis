@@ -30,6 +30,6 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Service default background**: the background a service fills an empty layer with when a slide carries none (`Service::defaultBackground`). It never replaces a background that's up or cleared.
 
-**Output off**: an output the operator turned off (#422): its window stays on its display showing black, so the display never shows the desktop. Per output and for the session only, kept in `OutputController::turnedOff`, not in the live state. Go to black (#360) is a live-state command instead.
+**Output off**: an output that the operator turned off (#422). Its window stays on its display and shows black, so the display never shows the desktop. The setting applies per output and lasts for the session only. `OutputController::turnedOff` stores it, and the live state does not. Go to black (#360) is different because it is a live-state command.
 
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.

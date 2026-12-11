@@ -48,9 +48,9 @@ class OutputController : public QObject
     // warning for the operator. `reason` finishes "Audience isn't showing: …", e.g. "its display
     // isn't connected". Not a role that was never given a display and has none free.
     Q_PROPERTY(QVariantList missingOutputs READ missingOutputs NOTIFY placementChanged)
-    // Roles the operator turned off (#422). An output that's off stays on its display showing
-    // black, so the display never shows the desktop. Per output, unlike go to black (#360),
-    // which is live state. Not saved: a relaunch brings every output back on.
+    // Roles the operator turned off (#422). An output that's off stays on its display and shows
+    // black, so the display never shows the desktop. Off is set per output, unlike go to black
+    // (#360), which is part of the live state. Off isn't saved, so a relaunch turns every output back on.
     Q_PROPERTY(QStringList turnedOff READ turnedOff NOTIFY turnedOffChanged)
 
 public:
