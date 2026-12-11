@@ -138,7 +138,7 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.services << q.value(0).toString();
-    q.prepare("SELECT s.title FROM song s WHERE s.default_background = :id OR EXISTS ("
+    q.prepare("SELECT s.title FROM song s WHERE s.default_background = :id OR s.artwork = :id OR EXISTS ("
               " SELECT 1 FROM song_group g WHERE g.song_id = s.id AND g.default_background = :id)"
               " ORDER BY s.title COLLATE NOCASE");
     q.bindValue(":id", key(id));

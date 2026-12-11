@@ -524,6 +524,7 @@ void MediaLibrary::reloadAssets()
     m_assets = m_store ? m_store->list() : QList<MediaAsset>{};
     Library *library = m_songs ? m_songs->library() : nullptr;
     m_snapshot = snapshotOf(library && m_store ? library->mediaPath() : QString(), m_assets);
+    ++m_revision;
     emit assetsChanged();
     emit snapshotChanged();
 }
@@ -544,6 +545,18 @@ QVariantList MediaLibrary::assets() const
             out << assetMap(a);
     }
     return out;
+}
+
+QVariantMap MediaLibrary::asset(const QString &id) const
+{
+    const QUuid wanted = QUuid::fromString(id);
+    if (wanted.isNull())
+        return {};
+    for (const MediaAsset &a : m_assets) {
+        if (a.id == wanted)
+            return assetMap(a);
+    }
+    return {};
 }
 
 QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const

@@ -44,6 +44,9 @@ class MediaLibrary : public QObject
     // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details} matching the
     // search, by name.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
+    // Counts changes to the library's assets. Search changes don't count. A binding that
+    // calls asset(id) reads this so it re-evaluates when the assets change.
+    Q_PROPERTY(int revision READ revision NOTIFY snapshotChanged)
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(QString reportSummary READ reportSummary NOTIFY reportChanged)
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
@@ -62,6 +65,9 @@ public:
     // The services and songs that use the asset (MediaStore::usedBy), as the delete dialog
     // names them: services by title, then `the song “X”`.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
+    // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
+    // asset has that id.
+    Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
 
     // Why an asset can't be deleted now (empty: it can), asked before every delete. The
@@ -93,6 +99,7 @@ public:
     QString report() const { return m_report; }
     QString reportSummary() const;
     bool importing() const { return m_import != nullptr; }
+    int revision() const { return m_revision; }
     QString importProgress() const;
 
 signals:
@@ -123,6 +130,7 @@ private:
     std::unique_ptr<visualis::MediaStore> m_store;
     QList<visualis::MediaAsset> m_assets;
     visualis::MediaSnapshot m_snapshot;
+    int m_revision = 0;
     QString m_search;
     QString m_report;
     std::unique_ptr<ImportRun> m_import;
