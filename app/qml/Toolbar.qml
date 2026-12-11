@@ -93,8 +93,10 @@ Rectangle {
         }
 
         VTooltip {
+            objectName: pill.role + "OutputTip"
             visible: pill.hovered
-            text: pill.off ? pill.title + " is off, showing black. Click to turn it on."
+            text: pill.off ? pill.title + (pill.assigned ? " is off, showing black." : " is off and has no display yet.")
+                             + " Click to turn it on."
                            : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
             shortcutText: pill.shortcutText
         }
