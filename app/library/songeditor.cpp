@@ -428,7 +428,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
     SongLibrary *songs = library();
     const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
                                              /*includeDisabled=*/true).slides;
-    QVariantList list = slideMaps(slides);
+    QVariantList list = slideMaps(slides, /*songGroups=*/false);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
         const Group *g = song.group(s.groupId);

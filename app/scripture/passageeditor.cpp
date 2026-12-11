@@ -111,7 +111,7 @@ void PassageEditor::reload()
     const QString titleBefore = title();
     m_reading = m_services ? m_services->reading(m_itemId) : std::nullopt;
     const QList<LiveSlide> shown = m_reading ? m_reading->live.slides : QList<LiveSlide>{};
-    m_slides = slideMaps(shown);
+    m_slides = slideMaps(shown, /*songGroups=*/false);
     QStringList keys;
     for (int i = 0; i < m_slides.size(); ++i) {
         // A reading's group has one slide: the group's id names it.

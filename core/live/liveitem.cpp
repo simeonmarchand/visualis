@@ -175,14 +175,14 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
     return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
 }
 
-QVariantList slideMaps(const QList<LiveSlide> &slides)
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &l = slides[i];
         const SongSlide &s = l.slide;
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
-                                {"groupStart", startsGroup(slides, i)},
+                                {"groupStart", songGroups && startsGroup(slides, i)},
                                 {"content", QVariant::fromValue(l.content.value_or(Content()))}});
     }
     return list;

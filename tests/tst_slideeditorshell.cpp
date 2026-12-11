@@ -76,7 +76,7 @@ public:
                 content.regions.insert(r.id, {r.id == QStringLiteral("main") ? m_slides[i] : r.name, r.style});
             live << LiveSlide{SongSlide{m_slides[i], m_group, QStringLiteral("Passage"), {}, 0, i, int(m_slides.size())}, content};
         }
-        QVariantList list = slideMaps(live);
+        QVariantList list = slideMaps(live, /*songGroups=*/false);
         for (int i = 0; i < list.size(); ++i) {
             QVariantMap map = list[i].toMap();
             map.insert("key", key(i));

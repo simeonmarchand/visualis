@@ -183,7 +183,7 @@ QVariantList SongLibrary::selectedSlides() const
     if (!m_selected)
         return {};
     // What goLive() shows, so grid index n is live slide n and the tile matches the output.
-    return slideMaps(liveSong(*m_selected, {}, templates()).slides);
+    return slideMaps(liveSong(*m_selected, {}, templates()).slides, /*songGroups=*/true);
 }
 
 bool SongLibrary::goLive(int index)

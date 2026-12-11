@@ -469,6 +469,7 @@ private slots:
         QVERIFY(serviceTile(window, 0, 2)->isVisible());
         QVERIFY(serviceTile(window, 1, 0)->isVisible());
         QCOMPARE(serviceTile(window, 0, 0)->property("hotKey").toString(), "V");   // #429
+        QCOMPARE(serviceTile(window, 1, 0)->property("hotKey").toString(), "");   // not a song
         click(window, item(window, "serviceItem0"));
         QCOMPARE(m_services->selectedIndex(), 0);
         QCOMPARE(m_services->selectedSongId(), songs[0]);
