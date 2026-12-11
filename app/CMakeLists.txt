@@ -123,6 +123,7 @@ qt_add_qml_module(visualis_ui
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
         library/globalsearch.h
+        library/grouplibrary.h library/grouplibrary.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

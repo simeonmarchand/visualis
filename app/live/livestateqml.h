@@ -1,6 +1,8 @@
 #pragma once
 
+#include "library/grouplibrary.h"
 #include "library/medialibrary.h"
+#include "library/songlibrary.h"
 #include "live/livestate.h"
 
 #include <QFont>
@@ -31,6 +33,10 @@ public:
         live->setMediaCheck([media](const QUuid &id) {
             return visualis::checkMedia(media ? media->snapshot() : visualis::MediaSnapshot{}, id);
         });
+        // The group hot keys follow the church's group list (#429).
+        GroupLibrary *groups = qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary")->groupLibrary();
+        live->setGroupList(groups->groups());
+        QObject::connect(groups, &GroupLibrary::groupsChanged, live, [live, groups] { live->setGroupList(groups->groups()); });
         return live;
     }
 };

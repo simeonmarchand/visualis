@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/slidesession.h"
+#include "song/grouplist.h"
 #include "song/song.h"
 #include "template/template.h"
 
@@ -218,6 +219,8 @@ signals:
 
 private:
     SongLibrary *library() const;
+    // New groups take their colors from it (#429).
+    visualis::GroupList groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
     void save();
     visualis::Template songTemplate() const;

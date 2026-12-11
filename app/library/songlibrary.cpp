@@ -2,6 +2,7 @@
 
 #include "import/propresenter.h"
 #include "library/library.h"
+#include "library/grouplibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
 #include "pco/songlink.h"
@@ -54,6 +55,7 @@ SongLibrary::SongLibrary(QObject *parent)
     m_importSave.setInterval(10);
     connect(&m_importSave, &QTimer::timeout, this, &SongLibrary::saveImported);
     m_templates = new TemplateLibrary(this);
+    m_groups = new GroupLibrary(this);
     connect(m_templates, &TemplateLibrary::templatesChanged, this, [this] {
         emit templatesChanged();
         emit selectionChanged();   // the grid's previews
@@ -405,7 +407,9 @@ bool SongLibrary::createFromPaste(const QString &title, const QString &lyrics)
         return false;
     }
     QStringList warnings;
-    Song song = songFromPastedLyrics(title.trimmed(), lyrics, {}, &warnings);
+    PasteOptions options;
+    options.groups = m_groups->groups();
+    Song song = songFromPastedLyrics(title.trimmed(), lyrics, options, &warnings);
     if (const SongStore::Result saved = m_store->saveAlone(song, Library::Transaction::Lock::NowOrBusy); !saved.ok) {
         setReport(saved.busy
                       ? QStringLiteral("Couldn't save \"%1\": the library is in use by another program. Try again.")
