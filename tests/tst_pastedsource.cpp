@@ -174,10 +174,15 @@ private slots:
         QTest::addColumn<QString>("reference");
         QTest::addColumn<QString>("pasted");
         QTest::addColumn<QList<int>>("asWritten");
+        // A verse pasted again has other text, so the first copy is seen to win.
         const auto verses = [](const QList<int> &numbers) {
             QString text;
-            for (int n : numbers)
-                text += QStringLiteral("%1 Pasted %1.\n").arg(n);
+            QList<int> pasted;
+            for (int n : numbers) {
+                const char *format = pasted.contains(n) ? "%1 Again %1.\n" : "%1 Pasted %1.\n";
+                text += QString::fromLatin1(format).arg(n);
+                pasted << n;
+            }
             return text;
         };
         const QString forwards = QStringLiteral("John 3:16-18; 3:17-20");
@@ -201,6 +206,8 @@ private slots:
         const PassageResult all = source.verses("NLT", ref(reference));
         QVERIFY2(all.ok(), qPrintable(all.error));
         QCOMPARE(numbers(all), asWritten);
+        for (const Verse &v : all.passage.verses)
+            QCOMPARE(v.text, QStringLiteral("Pasted %1.").arg(v.verse));
 
         const ScriptureExpansion e = expandScripture(item, source, {{"NLT", "NLT"}}, {}, RegionStyle{},
                                                      BudgetTextMeasure(40, 4, 0.1));
