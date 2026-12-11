@@ -292,7 +292,8 @@ private slots:
                                 "pasted for): John 3:20 isn't in the pasted text."));
     }
 
-    // Each translation's text is read against its own reference, whichever is looked up first.
+    // Each translation's text is read against its own reference, even when a translation pasted for
+    // another reference is looked up first (ESV here; a cache shared with NLT would bring #331 back).
     void eachTranslationIsReadAgainstTheReferenceItWasPastedFor()
     {
         TinyBible bible;
