@@ -1093,7 +1093,9 @@ private slots:
 
         // Looked up each time: the grid makes new tiles whenever the slides change.
         auto item = [&](QQuickItem *in, const char *name) { return in ? findItem(in, name) : nullptr; };
-        auto tile = [&] { return item(editView, "previewTile1"); };
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        auto tile = [&] { return slideTile(strip, 1); };
         auto centre = [](QQuickItem *i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); };
         QTRY_VERIFY(tile());
         QTest::mouseClick(main, Qt::LeftButton, {}, centre(tile()));
@@ -1710,8 +1712,10 @@ private slots:
         QVERIFY(!slideTab->isVisible() && !boxTab->isVisible() && !textTab->isVisible());
 
         // Selecting a slide in SlideStrip switches Context A to the Slide tab.
-        QQuickItem *tile1 = findItem(editView, "previewTile1");
-        QVERIFY(tile1);
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        QQuickItem *tile1 = nullptr;
+        QTRY_VERIFY((tile1 = slideTile(strip, 1)));
         const QPoint tile1Pt = tile1->mapToScene(QPointF(tile1->width() / 2, tile1->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, tile1Pt);
         QTRY_VERIFY(slideTab->isVisible());
@@ -1855,8 +1859,8 @@ private slots:
         QVERIFY(inspector && tabs && slideTab && boxTab && textTab && strip);
 
         // Select slide 1 in SlideStrip -> Slide tab opens with Enabled checkbox & Background picker.
-        const auto tile1 = [&]() { return findItem(strip, "previewTile1"); };
-        QVERIFY(tile1());
+        const auto tile1 = [&]() { return slideTile(strip, 1); };
+        QTRY_VERIFY(tile1());
         const auto clickItem = [&](QQuickItem *target) {
             const QPoint pt = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
             QTest::mouseClick(main, Qt::LeftButton, {}, pt);
@@ -2018,12 +2022,17 @@ private:
         return row;
     }
 
-    // True when slide `index`'s thumbnail tile, which today sits in row `index`, is placed and visible.
-    // False when the tile is hidden or not in that row.
-    static bool slideTileShown(QQuickItem *strip, int index)
+    // Slide `index`'s thumbnail tile, which today sits in row `index`, once its row is placed, else nullptr.
+    static QQuickItem *slideTile(QQuickItem *strip, int index)
     {
         QQuickItem *row = slideRow(strip, index);
-        QQuickItem *tile = row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+        return row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+    }
+
+    // True when slide `index`'s thumbnail tile is placed and visible.
+    static bool slideTileShown(QQuickItem *strip, int index)
+    {
+        QQuickItem *tile = slideTile(strip, index);
         return tile && tile->isVisible();
     }
 

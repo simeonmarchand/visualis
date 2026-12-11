@@ -332,12 +332,12 @@ private slots:
         QHash<int, qreal> heights;
         QStringList changed;
         const auto measure = [&] {
-            if (QQuickItem *first = row(grid, 0))
+            if (QQuickItem *first = placedItem(grid, 0))
                 worstGap = std::max(worstGap, first->mapToItem(grid, QPointF()).y());
-            if (QQuickItem *last = row(grid, rows - 1))
+            if (QQuickItem *last = placedItem(grid, rows - 1))
                 worstGap = std::max(worstGap, end - last->mapToItem(grid, QPointF(0, last->height())).y());
             for (int i = 0; i < rows; ++i) {
-                QQuickItem *r = row(grid, i);
+                QQuickItem *r = placedItem(grid, i);
                 if (!r)
                     continue;
                 if (heights.contains(i) && heights[i] != r->height())
@@ -960,8 +960,7 @@ private:
         int row = -1;
         QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
                                   Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        QQuickItem *rowItem = nullptr;
-        QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, rowItem), Q_ARG(int, row));
+        QQuickItem *rowItem = placedItem(grid, row);
         return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
     }
 
@@ -1060,14 +1059,6 @@ private:
             return false;
         const QRectF r = item->mapRectToItem(list, QRectF(0, 0, item->width(), item->height()));
         return r.top() >= 0 && r.bottom() <= list->height();
-    }
-
-    // The list's row `index` while it's made, else nullptr.
-    static QQuickItem *row(QQuickItem *list, int index)
-    {
-        QQuickItem *found = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index));
-        return found;
     }
 
     // `gestures` trackpad swipes over the list, `dy` px a step (negative scrolls down), as macOS
