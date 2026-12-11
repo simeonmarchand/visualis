@@ -229,19 +229,10 @@ ColumnLayout {
         objectName: "libraryReportDialog"
     }
 
-    Menu {
+    VMenu {
         id: importMenu
         objectName: "songImportMenu"
-        padding: Theme.xs
-        CountsAsOpen { open: importMenu.visible }
-
-        background: Rectangle {
-            implicitWidth: 240
-            radius: Theme.radiusMd
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
+        minimumWidth: 240
 
         DarkMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
         DarkMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
