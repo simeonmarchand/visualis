@@ -30,8 +30,8 @@ QByteArray sampleSong()
     p += pb::bytes(13, pb::cue("c1", "Joy to the world\nThe Lord is come"));
     p += pb::bytes(13, pb::cue("c2", "Let earth receive her King"));
     p += pb::bytes(13, pb::cue("c3", "And heaven and nature sing — ¡Gloria!"));
-    p += pb::bytes(14, pb::str(1, "Isaac Watts") + pb::str(4, "Public Domain") + pb::number(5, 1719)
-                       + pb::number(6, 12345));
+    p += pb::bytes(14, pb::str(1, "Isaac Watts") + pb::str(2, "Hymnal Choir") + pb::str(4, "Public Domain")
+                       + pb::number(5, 1719) + pb::number(6, 12345) + pb::str(8, "Carols"));
     return p;
 }
 
@@ -94,6 +94,11 @@ private slots:
         QCOMPARE(s.credits.ccliNumber, QStringLiteral("12345"));
         QCOMPARE(s.credits.authors, QStringLiteral("Isaac Watts"));
         QCOMPARE(s.credits.copyright, QStringLiteral("1719 Public Domain"));
+        // #403: the details ProPresenter keeps beside them.
+        QCOMPARE(s.credits.artist, QStringLiteral("Hymnal Choir"));
+        QCOMPARE(s.credits.album, QStringLiteral("Carols"));
+        QCOMPARE(s.credits.publisher, QStringLiteral("Public Domain"));
+        QCOMPARE(s.credits.year, QStringLiteral("1719"));
     }
 
     void givesFreshIdsEachTime()

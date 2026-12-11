@@ -27,7 +27,8 @@ constexpr int Color_red = 1, Color_green = 2, Color_blue = 3, Color_alpha = 4;
 constexpr int Cue_uuid = 1, Cue_actions = 10;
 constexpr int Action_slide = 23, SlideType_presentation = 2, PresentationSlide_baseSlide = 1;
 constexpr int Slide_elements = 1, SlideElement_element = 1, GraphicsElement_text = 13, Text_rtfData = 5;
-constexpr int Ccli_author = 1, Ccli_artist = 2, Ccli_title = 3, Ccli_publisher = 4, Ccli_year = 5, Ccli_songNumber = 6;
+constexpr int Ccli_author = 1, Ccli_artist = 2, Ccli_title = 3, Ccli_publisher = 4, Ccli_year = 5, Ccli_songNumber = 6,
+              Ccli_album = 8;
 constexpr int Uuid_string = 1;
 } // namespace F
 
@@ -143,15 +144,17 @@ ReadResult readBytes(const QByteArray &bytes, const QString &title)
     const ProtoMessage ccli = p.message(F::Presentation_ccli);
     if (const quint64 number = ccli.varint(F::Ccli_songNumber))
         song.credits.ccliNumber = QString::number(number);
-    QString authors = ccli.string(F::Ccli_author).trimmed();
-    if (authors.isEmpty())
-        authors = ccli.string(F::Ccli_artist).trimmed();
-    song.credits.authors = authors;
-    const QString publisher = ccli.string(F::Ccli_publisher).trimmed();
-    if (!publisher.isEmpty()) {
-        const quint64 year = ccli.varint(F::Ccli_year);
-        song.credits.copyright = year ? QStringLiteral("%1 %2").arg(year).arg(publisher) : publisher;
-    }
+    song.credits.artist = ccli.string(F::Ccli_artist).trimmed();
+    song.credits.album = ccli.string(F::Ccli_album).trimmed();
+    song.credits.authors = ccli.string(F::Ccli_author).trimmed();
+    if (song.credits.authors.isEmpty())
+        song.credits.authors = song.credits.artist;
+    song.credits.publisher = ccli.string(F::Ccli_publisher).trimmed();
+    const quint64 year = ccli.varint(F::Ccli_year);
+    if (year)
+        song.credits.year = QString::number(year);
+    if (!song.credits.publisher.isEmpty())
+        song.credits.copyright = year ? QStringLiteral("%1 %2").arg(year).arg(song.credits.publisher) : song.credits.publisher;
 
     for (const Group &g : std::as_const(song.groups)) {
         if (parseLabel(g.label).known) {
