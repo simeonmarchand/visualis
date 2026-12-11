@@ -54,6 +54,7 @@ qt_add_qml_module(visualis_ui
         qml/BiblesPane.qml
         qml/DisplaysPane.qml
         qml/GeneralPane.qml
+        qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml
@@ -123,6 +124,7 @@ qt_add_qml_module(visualis_ui
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/globalsearch.cpp
         library/globalsearch.h
+        library/grouplibrary.h library/grouplibrary.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

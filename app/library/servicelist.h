@@ -212,8 +212,8 @@ public:
     // stored, the live item stays the journal's copy on screen and in the grid (#176), and
     // the live service opens if nothing is open, with its live item selected.
     void resumeLive();
-    // {text, groupLabel, groupColor, content} per slide of item `index`, as LiveState steps
-    // them; empty when there's no such item. For Show mode's whole-service grid (#155).
+    // The slideMaps() of item `index`'s slides, in the order LiveState steps through them. Empty
+    // when no item has that index. Show mode's whole-service grid uses it (#155).
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);

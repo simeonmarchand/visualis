@@ -1,5 +1,6 @@
 #include "library/songeditor.h"
 
+#include "library/grouplibrary.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
 #include "song/lyricspaste.h"
@@ -82,6 +83,13 @@ SongLibrary *SongEditor::library() const
 {
     QQmlEngine *engine = qmlEngine(this);
     return engine ? engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary") : nullptr;
+}
+
+const GroupMatcher &SongEditor::groupList() const
+{
+    static const GroupMatcher builtIn;
+    const SongLibrary *songs = library();
+    return songs ? songs->groupLibrary()->matcher() : builtIn;
 }
 
 QString SongEditor::songId() const
@@ -236,7 +244,7 @@ void SongEditor::applyLyrics(const QString &text)
 {
     if (!loaded() || text == lyricsText(m_song))
         return;
-    LyricsEdit edit = applyLyricsText(m_song, text);
+    LyricsEdit edit = applyLyricsText(m_song, text, groupList().list());
     m_song = edit.song;
     m_warnings = edit.warnings;
     // Each selected slide to where it is now, matched as its style was (#124); a slide that's
@@ -420,7 +428,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
     SongLibrary *songs = library();
     const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
                                              /*includeDisabled=*/true).slides;
-    QVariantList list = slideMaps(slides);
+    QVariantList list = slideMaps(slides, /*songGroups=*/false);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;
         const Group *g = song.group(s.groupId);
@@ -602,7 +610,7 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     Group g;
     g.id = QUuid::createUuid();
     g.label = trimmed;
-    g.color = color.isEmpty() ? defaultGroupColor(trimmed) : color;
+    g.color = color.isEmpty() ? groupList().color(trimmed) : color;
     g.slides = {QString()};
     g.slideOverrides = {QJsonObject()};
     candidate.groups << g;

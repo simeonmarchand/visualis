@@ -112,8 +112,17 @@ struct LiveItem {
     QUuid templateId() const { return tmpl.id; }
 };
 
-// For QML's slide grids and previews: each slide's text, group label and color, and content.
-QVariantList slideMaps(const QList<LiveSlide> &slides);
+// Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its
+// group differs from the previous slide's, or if it begins a repeat of the group before it.
+// Skipped slides aren't in `slides`, so a group can start at its second slide.
+bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
+
+// Slide data for QML's slide grids and previews. Each slide has its text, group label and
+// color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
+// where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
+// media groups are named for the reading or file, and the editors show every slide, including
+// skipped ones, so their group starts differ from the live ones.
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
 // The template an item with template `wanted` (null: the built-in for `kind`) renders with:
 // that one, or the built-in for `kind` when it isn't in `templates` or has no "main" region

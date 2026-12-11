@@ -5,6 +5,7 @@ qt_add_library(visualis_core STATIC
     library/searchtext.h library/searchtext.cpp
     song/song.h song/song.cpp
     song/labels.h song/labels.cpp
+    song/grouplist.h song/grouplist.cpp
     song/lyricspaste.h song/lyricspaste.cpp
     song/slidelist.h song/slidelist.cpp
     song/songlimits.h song/songlimits.cpp

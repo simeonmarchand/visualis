@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
@@ -352,6 +353,21 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
+    // The first tile of each group shows its hot key and updates after an edit in Settings (#429).
+    void aGroupsFirstTileShowsItsHotKey()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto hotKey = [window](int slide) { return item(window, "slideTile" + QString::number(slide))->property("hotKey").toString(); };
+        QCOMPARE(hotKey(0), "V");
+        QCOMPARE(hotKey(1), "");   // Verse 1's second slide
+        QCOMPARE(hotKey(2), "C");
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->setHotKey(0, "A"));   // Verse
+        QTRY_COMPARE(hotKey(0), "A");
+        QVERIFY(findItem(item(window, "slideTile0"), "hotKeyBadge")->isVisible());
+        QVERIFY(!findItem(item(window, "slideTile1"), "hotKeyBadge")->isVisible());
+    }
+
     void typingInSearchDoesNotDriveSlides()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -448,10 +464,15 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->addText(m_services->openId(), "Notices", "Coffee after the service"));
+        QVERIFY(m_services->addMedia(m_services->openId(), importImage("Sunrise"), "Sunrise", -1));
         QQuickWindow *window = loadOperatorWindow();
-        // Show lists the whole service (#156): both items' slides, under their headers.
+        // Show lists the whole service (#156): each item's slides, under its header.
         QVERIFY(serviceTile(window, 0, 2)->isVisible());
         QVERIFY(serviceTile(window, 1, 0)->isVisible());
+        // Only songs show hot keys (#429). The media item's group is named "Sunrise", so it
+        // would show S if non-songs got them.
+        QCOMPARE(serviceTile(window, 0, 0)->property("hotKey").toString(), "V");
+        QCOMPARE(serviceTile(window, 2, 0)->property("hotKey").toString(), "");
         click(window, item(window, "serviceItem0"));
         QCOMPARE(m_services->selectedIndex(), 0);
         QCOMPARE(m_services->selectedSongId(), songs[0]);
@@ -3552,7 +3573,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "Groups", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3589,6 +3610,72 @@ private slots:
         for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice"})
             QVERIFY2(findItem(displays, name), name);
         QVERIFY(findItem(general, "backgroundFillMode"));
+    }
+
+    // The Groups pane in Settings edits the name, color, and hot key of each group in the
+    // church's group list (#429).
+    void settingsGroupsEditsTheGroupList()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        // Until the window is exposed, its content is laid out at implicit sizes taller than the
+        // window, so a click on Add Group would land outside it.
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        QQuickItem *name = findItem(pane, "groupPresetName0");
+        QQuickItem *key = findItem(pane, "groupPresetKey0");
+        QVERIFY(name && key);
+        QCOMPARE(name->property("text").toString(), "Verse");
+        QCOMPARE(key->property("text").toString(), "V");
+        name->setProperty("text", "Strophe");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(groups->groups().first().name, "Strophe");
+        // The row's fields stay, so pressing Tab from the name to the key keeps the key field.
+        QCOMPARE(findItem(pane, "groupPresetKey0"), key);
+        key->setProperty("text", "s");
+        QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
+        QCOMPARE(groups->groups().first().hotKey, "S");
+        // The fields show what was saved, also after an edit that changes nothing.
+        key->setProperty("text", "s");
+        QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
+        QCOMPARE(key->property("text").toString(), "S");
+        name->setProperty("text", " Strophe ");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Strophe");
+
+        // A refused edit restores the field and shows the reason.
+        name = findItem(pane, "groupPresetName0");
+        name->setProperty("text", "Chorus");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Strophe");
+        QVERIFY(findItem(pane, "groupListReport")->property("text").toString().contains("Chorus"));
+
+        // OK on the color dialog of an entry with no color, without choosing one, keeps no color.
+        QVERIFY(groups->setColor(0, ""));
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(groups->groups().first().color, "");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(groups->groups().first().color, "#336699");
+
+        const int before = int(groups->groups().size());
+        click(settings, findItem(pane, "addGroupPreset"));
+        QCOMPARE(groups->groups().size(), before + 1);
+        QTRY_VERIFY(findItem(pane, "groupPresetRemove" + QString::number(before)));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetRemove" + QString::number(before)), "clicked"));
+        QCOMPARE(groups->groups().size(), before);
+        settings->close();
     }
 
     // #261: the identical-displays banner offers Settings → Displays, where they're fixed. No

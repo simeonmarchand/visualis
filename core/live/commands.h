@@ -12,7 +12,7 @@ class LiveState;
 // there's one place to log them and, later, to switch external input off.
 //
 //   next_slide, prev_slide, goto_slide (arg: 0-based index),
-//   goto_group (arg: a letter; see LiveState::goToGroupStartingWith),
+//   goto_group (arg: a hot key letter; see LiveState::goToGroupWithHotKey),
 //   goto_item (arg: the 0-based item index in the live service, or [item, slide] to land
 //              on a slide other than the first, as a slide tile click does),
 //   clear_text, clear_background, show_background, clear_all

@@ -60,6 +60,18 @@ private slots:
         QVERIFY(p.warnings.isEmpty());
     }
 
+    // New groups take their colors from the church's group list (#429).
+    void groupsAreColoredFromTheGroupList()
+    {
+        PasteOptions options;
+        options.groups = {{"Verse", "#123456", "V"}, {"Chorus 2", "#ABCDEF", "C"}};
+        const PastedLyrics p = parsePastedLyrics("Verse 1\nOne\n\nChorus 2\nTwo\n\nBridge\nThree\n", options);
+        QCOMPARE(labels(p), (QStringList{"Verse 1", "Chorus 2", "Bridge"}));
+        QCOMPARE(p.groups[0].color, "#123456");
+        QCOMPARE(p.groups[1].color, "#ABCDEF");
+        QCOMPARE(p.groups[2].color, "");   // not in the list
+    }
+
     void headerSpellings_data()
     {
         QTest::addColumn<QString>("line");

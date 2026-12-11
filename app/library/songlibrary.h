@@ -16,6 +16,7 @@
 #include <optional>
 
 class QThread;
+class GroupLibrary;
 class TemplateLibrary;
 
 namespace visualis {
@@ -100,6 +101,8 @@ public:
     // The library's templates (#93), which this owns, and their snapshot.
     TemplateLibrary *templateLibrary() const { return m_templates; }
     const visualis::TemplateSet &templates() const;
+    // The church-wide group list (#429). This class owns it.
+    GroupLibrary *groupLibrary() const { return m_groups; }
 
     QString folder() const;
     QString error() const { return m_error; }
@@ -182,4 +185,5 @@ private:
     std::unique_ptr<ImportRun> m_import;
     QTimer m_importSave;   // saves what the worker has read, a batch at a time
     TemplateLibrary *m_templates = nullptr;   // a child; follows m_library
+    GroupLibrary *m_groups = nullptr;          // a child; follows m_library
 };

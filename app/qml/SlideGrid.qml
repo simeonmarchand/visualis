@@ -204,6 +204,7 @@ Rectangle {
                     groupLabel: modelData.groupLabel
                     groupColor: modelData.groupColor
                     slideNumber: index + 1
+                    groupStart: modelData.groupStart
                     isCurrent: pane.showingLive && index === LiveState.slideIndex
                     isNext: pane.showingLive && index === LiveState.slideIndex + 1
                     onClicked: {

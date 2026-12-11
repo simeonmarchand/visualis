@@ -95,9 +95,11 @@ QString lyricsText(const Song &song)
     return blocks.join(QStringLiteral("\n\n"));
 }
 
-LyricsEdit applyLyricsText(const Song &song, const QString &text)
+LyricsEdit applyLyricsText(const Song &song, const QString &text, const GroupList &groups)
 {
-    const PastedLyrics parsed = parsePastedLyrics(text, editorOptions());
+    PasteOptions options = editorOptions();
+    options.groups = groups;
+    const PastedLyrics parsed = parsePastedLyrics(text, options);
 
     const QList<Group> &old = song.groups;
     QList<int> matchOf(parsed.groups.size(), -1);   // parsed group -> old group index
