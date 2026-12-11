@@ -464,12 +464,15 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addSong(songs[0]));
         QVERIFY(m_services->addText(m_services->openId(), "Notices", "Coffee after the service"));
+        QVERIFY(m_services->addMedia(m_services->openId(), importImage("Sunrise"), "Sunrise", -1));
         QQuickWindow *window = loadOperatorWindow();
-        // Show lists the whole service (#156): both items' slides, under their headers.
+        // Show lists the whole service (#156): each item's slides, under its header.
         QVERIFY(serviceTile(window, 0, 2)->isVisible());
         QVERIFY(serviceTile(window, 1, 0)->isVisible());
-        QCOMPARE(serviceTile(window, 0, 0)->property("hotKey").toString(), "V");   // #429
-        QCOMPARE(serviceTile(window, 1, 0)->property("hotKey").toString(), "");   // not a song
+        // Only songs show hot keys (#429). The media item's group is named "Sunrise", so it
+        // would show S if non-songs got them.
+        QCOMPARE(serviceTile(window, 0, 0)->property("hotKey").toString(), "V");
+        QCOMPARE(serviceTile(window, 2, 0)->property("hotKey").toString(), "");
         click(window, item(window, "serviceItem0"));
         QCOMPARE(m_services->selectedIndex(), 0);
         QCOMPARE(m_services->selectedSongId(), songs[0]);
