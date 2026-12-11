@@ -8,6 +8,9 @@
 #include <QStringList>
 #include <QUuid>
 
+#include <array>
+#include <utility>
+
 namespace visualis {
 
 // A labeled, colored block of slides: what ProPresenter calls a group (plan 5.2 "Groups").
@@ -52,9 +55,26 @@ struct Credits {
     QString ccliNumber;
     QString authors;
     QString copyright;
+    // The other song details ProPresenter keeps (#403). Planning Center has none of them.
+    QString artist;
+    QString album;
+    QString publisher;
+    QString year;       // text, as typed: "1779", "c. 1779"
 
     bool operator==(const Credits &) const = default;
 };
+
+// Lists each credit field by the name that song files and the editor's QML use. Both loop
+// over this list. SongStore names its own snake_case columns separately.
+inline constexpr std::array<std::pair<const char *, QString Credits::*>, 7> kCreditFields{{
+    {"ccliNumber", &Credits::ccliNumber},
+    {"authors", &Credits::authors},
+    {"copyright", &Credits::copyright},
+    {"artist", &Credits::artist},
+    {"album", &Credits::album},
+    {"publisher", &Credits::publisher},
+    {"year", &Credits::year},
+}};
 
 struct Song {
     QUuid id;                       // null until first saved
@@ -66,6 +86,7 @@ struct Song {
     QUuid defaultArrangement;       // null: the first arrangement, or groups in order
     QUuid defaultTemplate;          // null: the built-in for the kind (plan 5.2)
     QUuid defaultBackground;        // media asset its slides carry (#99); null: they leave it alone
+    QUuid artwork;                  // media asset (an image) for the song's album art (#403); null: none
     QDateTime created;              // set by SongStore, UTC
     QDateTime updated;
 

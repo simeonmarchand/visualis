@@ -1,4 +1,7 @@
 #include "library/songeditor.h"
+#include "library/medialibrary.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "song/songlimits.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -8,6 +11,8 @@
 #include "song/songtext.h"
 #include "template/overrides.h"
 
+#include <QCryptographicHash>
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -16,6 +21,8 @@
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
+
+#include <functional>
 
 #include "otherprogram.h"
 #include "testkeychain.h"
@@ -168,12 +175,58 @@ private slots:
     void titleAndCreditsSave()
     {
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
-        m_editor->setCredits("4768151", "Chris Tomlin, Louie Giglio, John Newton", "Public Domain");
+        m_editor->setCredits({{"ccliNumber", "4768151"}, {"authors", "Chris Tomlin, Louie Giglio, John Newton"},
+                              {"copyright", "Public Domain"}, {"artist", " Chris Tomlin "}, {"album", "See the Morning"},
+                              {"publisher", "worshiptogether.com songs"}, {"year", "2006"}});
         QCOMPARE(strings(m_songs->songs(), "title"), QStringList{"Amazing Grace (My Chains Are Gone)"});
         const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QCOMPARE(saved.credits.ccliNumber, QStringLiteral("4768151"));
+        QCOMPARE(saved.credits.artist, QStringLiteral("Chris Tomlin"));   // trimmed
+        QCOMPARE(saved.credits.album, QStringLiteral("See the Morning"));
+        QCOMPARE(saved.credits.publisher, QStringLiteral("worshiptogether.com songs"));
+        QCOMPARE(saved.credits.year, QStringLiteral("2006"));
+        QCOMPARE(m_editor->credits().value("artist").toString(), QStringLiteral("Chris Tomlin"));
+        QCOMPARE(m_editor->credits().value("year").toString(), QStringLiteral("2006"));
+        QCOMPARE(m_editor->credits().size(), 7);   // every field, so QML reads the map it writes
         m_editor->setTitle("   ");   // a title can't be emptied
         QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+    }
+
+    // #403: a field left out of the map keeps its value. A field given as "" is cleared.
+    void setCreditsChangesOnlyTheFieldsGiven()
+    {
+        m_editor->setCredits({{"artist", "Chris Tomlin"}, {"year", "2006"}});
+        QSignalSpy reset(m_editor.get(), &SongEditor::fieldsReset);
+        m_editor->setCredits({{"year", ""}});
+        QCOMPARE(reset.count(), 1);
+        const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(saved.credits.artist, QStringLiteral("Chris Tomlin"));
+        QCOMPARE(saved.credits.year, QString());
+        m_editor->setCredits({{"artist", "Chris Tomlin"}});   // no change, no reset
+        QCOMPARE(reset.count(), 1);
+    }
+
+    // #403 thermo: a misspelled key from QML would discard what the user typed, so setCredits
+    // logs the key.
+    void setCreditsWarnsOfAnUnknownField()
+    {
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("unknown song detail \"artst\""));
+        m_editor->setCredits({{"artst", "Chris Tomlin"}, {"year", "2006"}});
+        const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(saved.credits.year, QStringLiteral("2006"));   // the known fields still save
+    }
+
+    // #403: the artwork is a media asset id and saves immediately. Setting "" clears it.
+    void artworkIsSetAndCleared()
+    {
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_editor->setArtworkId(asset);
+        QCOMPARE(m_editor->artworkId(), asset);
+        QCOMPARE(m_songs->loadSong(songId)->artwork, QUuid::fromString(asset));
+        m_editor->setArtworkId("");
+        QCOMPARE(m_editor->artworkId(), QString());
+        QVERIFY(m_songs->loadSong(songId)->artwork.isNull());
     }
 
     void renamingAGroupUpdatesTheTextAndKeepsItsPlaces()
@@ -187,6 +240,76 @@ private slots:
         m_editor->setGroupColor(chorusId, "#123456");
         QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->group(QUuid::fromString(chorusId))->color,
                  QStringLiteral("#123456"));
+    }
+
+    // #403: the Song tab's artwork button offers only images, saves the choice, and shows its
+    // thumbnail until the image is deleted.
+    void artworkIsPickedFromImagesInTheSongTab()
+    {
+        // A video saved as a row, then an image imported, which loads both into the library.
+        const QString hash = QCryptographicHash::hash("Sunrise.mp4", QCryptographicHash::Sha256).toHex();
+        MediaAsset video{{}, hash, mediaFileFor(hash, "mp4"), "Sunrise.mp4", MediaAsset::Kind::Video, 8, 8, 0, 0, {}, {}};
+        QVERIFY(MediaStore(*m_songs->library()).save(video).ok);
+        QTemporaryDir in;
+        QImage cover(64, 48, QImage::Format_RGB32);
+        cover.fill(Qt::blue);
+        QVERIFY(cover.save(in.filePath("Cover.png")));
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QSignalSpy imported(media, &MediaLibrary::importFinished);
+        QVERIFY(media->importFiles({QUrl::fromLocalFile(in.filePath("Cover.png"))}));
+        QTRY_COMPARE_WITH_TIMEOUT(imported.count(), 1, 30'000);
+        QCOMPARE(media->assets().size(), 2);
+        const QString imageId = media->assets()[0].toMap().value("id").toString();   // by name: Cover first
+
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QQuickItem *button = findItem(editView, "songArtwork");
+        QQuickItem *thumb = findItem(editView, "songArtworkThumbnail");
+        auto *picker = main->findChild<QObject *>("songArtworkPicker");
+        auto *backgroundPicker = main->findChild<QObject *>("slideEditorBackgroundPicker");
+        QVERIFY(windowEditor && button && thumb && picker && backgroundPicker);
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Choose artwork…"));
+        QVERIFY(!thumb->isVisible());
+
+        // The artwork picker lists the image only; the background picker lists both.
+        const auto choices = [](QObject *popup) {
+            QQuickItem *grid = findItem(popup->property("contentItem").value<QQuickItem *>(), "backgroundChoices");
+            return grid ? grid->property("count").toInt() : -1;
+        };
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(choices(picker), 1);
+        QCOMPARE(choices(backgroundPicker), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, imageId)));
+        QCOMPARE(windowEditor->artworkId(), imageId);
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->artwork, QUuid::fromString(imageId));
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Change artwork…"));
+        QTRY_VERIFY(thumb->isVisible());
+
+        // Deleting the image is seen at once, through MediaLibrary.revision.
+        QVERIFY(media->removeAsset(imageId));
+        QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Artwork missing: choose…"));
+        QVERIFY(!thumb->isVisible());
+    }
+
+    // #403 review: what was typed in a detail is saved when the artwork picker opens: the
+    // picker takes focus, which finishes the edit.
+    void typedDetailsAreSavedBeforePickingArtwork()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        auto *artist = findItem(editView, "songArtist");
+        QQuickItem *button = findItem(editView, "songArtwork");
+        QVERIFY(windowEditor && artist && button);
+        artist->forceActiveFocus();
+        QVERIFY(artist->hasActiveFocus());
+        for (const char key : {'T', 'y', 'p', 'e', 'd'})
+            QTest::keyClick(main, key);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->credits.artist, QStringLiteral("Typed"));
     }
 
     // #99: the song's and a group's default backgrounds save at once; "" clears them.
@@ -283,6 +406,10 @@ private slots:
         QTest::newRow("lyrics, before the typing pause") << QStringLiteral("reflow") << QStringLiteral("lyricsText");
         QTest::newRow("title, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songTitle");
         QTest::newRow("authors, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAuthors");
+        QTest::newRow("artist, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songArtist");   // #403
+        QTest::newRow("album, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAlbum");
+        QTest::newRow("publisher, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songPublisher");
+        QTest::newRow("year, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songYear");
     }
 
     void typingWhileAPickWaitsIsSavedFirst()
@@ -315,9 +442,17 @@ private slots:
         }
         QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
-        const QString kept = field == "lyricsText" ? lyricsText(saved)
-                           : field == "songTitle"  ? saved.title
-                                                   : saved.credits.authors;
+        const QHash<QString, std::function<QString(const Song &)>> savedText{
+            {"lyricsText", [](const Song &s) { return lyricsText(s); }},
+            {"songTitle", [](const Song &s) { return s.title; }},
+            {"songAuthors", [](const Song &s) { return s.credits.authors; }},
+            {"songArtist", [](const Song &s) { return s.credits.artist; }},
+            {"songAlbum", [](const Song &s) { return s.credits.album; }},
+            {"songPublisher", [](const Song &s) { return s.credits.publisher; }},
+            {"songYear", [](const Song &s) { return s.credits.year; }},
+        };
+        QVERIFY2(savedText.contains(field), qPrintable(field));
+        const QString kept = savedText[field](saved);
         QVERIFY2(kept.contains("Typed"), qPrintable(kept));
     }
 

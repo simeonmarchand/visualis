@@ -553,9 +553,6 @@ ColumnLayout {
     ServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
-        // Otherwise Esc here would also clear the screen. Other menus don't block the output
-        // keys yet (#283).
-        CountsAsOpen { open: newServiceMenu.visible }
         DarkMenuItem {
             objectName: "newServiceItem"
             text: "New service…"
@@ -716,20 +713,12 @@ ColumnLayout {
         objectName: "itemMenu"
         forItem: true
         // The template for this service only (#95); the song keeps its own.
-        Menu {
+        VMenu {
             id: templateMenu
             objectName: "itemTemplateMenu"
             title: "Template"
-            padding: Theme.xs
+            minimumWidth: 200
             readonly property string chosen: itemMenu.item?.templateId ?? ""
-
-            background: Rectangle {
-                implicitWidth: 200
-                radius: Theme.radiusMd
-                color: Theme.bgElevated
-                border.width: 1
-                border.color: Theme.borderDefault
-            }
 
             DarkMenuItem {
                 objectName: "itemTemplateOwn"

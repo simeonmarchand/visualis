@@ -272,6 +272,13 @@ const std::vector<Migration> &Library::migrations()
         // A reading's translations, layout, pasted text and moved slide breaks (Phase 4 spec
         // section 6, #206), as JSON: scripture/itempassage.h has the keys.
         {10, {"ALTER TABLE service_item ADD COLUMN passage TEXT NOT NULL DEFAULT '{}'"}},
+        // The other song details ProPresenter keeps (#403). Year is stored as text, as typed.
+        // Artwork is a media asset id, like default_background.
+        {11, {"ALTER TABLE song ADD COLUMN artist TEXT NOT NULL DEFAULT ''",
+              "ALTER TABLE song ADD COLUMN album TEXT NOT NULL DEFAULT ''",
+              "ALTER TABLE song ADD COLUMN publisher TEXT NOT NULL DEFAULT ''",
+              "ALTER TABLE song ADD COLUMN year TEXT NOT NULL DEFAULT ''",
+              "ALTER TABLE song ADD COLUMN artwork TEXT NOT NULL DEFAULT ''"}},
     };
     return all;
 }

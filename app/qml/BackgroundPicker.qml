@@ -6,8 +6,9 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Picks a background from the media library: the live one (#98), or a service's, item's,
-// song's, or group's default (#99): open it with pick(), or bind `currentId` and act on
-// `chosen`. "None" chooses "". The search is the media pane's.
+// song's, or group's default (#99). With imagesOnly, it picks a song's artwork instead (#403).
+// Open it with pick(), or bind `currentId` and handle `chosen`. "None" chooses "". The picker
+// shares the media pane's search.
 Popup {
     id: picker
     parent: Overlay.overlay
@@ -20,6 +21,9 @@ Popup {
 
     // Highlighted as the current choice.
     property string currentId: ""
+    property string title: "Choose Background"
+    // Lists only still images, for picking a song's artwork (#403).
+    property bool imagesOnly: false
     signal chosen(string id)
 
     property var then: null
@@ -92,7 +96,7 @@ Popup {
                 }
 
                 Label {
-                    text: "Choose Background"
+                    text: picker.title
                     font: Theme.fontTitle
                     color: Theme.textPrimary
                     elide: Text.ElideRight
@@ -154,7 +158,7 @@ Popup {
                     clip: true
                     cellWidth: Math.max(120, Math.floor(width / 3))
                     cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 34
-                    model: MediaLibrary.assets
+                    model: picker.imagesOnly ? MediaLibrary.assets.filter(a => a.kind === "image") : MediaLibrary.assets
 
                     delegate: Item {
                         id: tile
@@ -314,7 +318,9 @@ Popup {
                             color: Theme.textSecondary
                             text: MediaLibrary.search !== ""
                                   ? "No media matches."
-                                  : "No media yet. Import images or videos in the media pane."
+                                  : picker.imagesOnly
+                                    ? "No images yet. Import images in the media pane."
+                                    : "No media yet. Import images or videos in the media pane."
                         }
                     }
                 }

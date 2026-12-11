@@ -154,6 +154,45 @@ private slots:
 #endif
     }
 
+    // #403: asset(id) finds a song's artwork even when the search filters it out.
+    void assetIsFoundByIdOutsideTheSearch()
+    {
+        QTemporaryDir in;
+        QImage image(64, 48, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(in.filePath("Cover.png")));
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cover.png"))}));
+        const QString id = asset("Cover.png").value("id").toString();
+        m_media->setSearch("no such name");
+        QVERIFY(m_media->assets().isEmpty());
+
+        const QVariantMap found = m_media->asset(id);
+        QCOMPARE(found.value("name").toString(), QStringLiteral("Cover.png"));
+        QVERIFY(QFile::exists(found.value("thumbnail").toUrl().toLocalFile()));
+        QVERIFY(m_media->asset(QUuid::createUuid().toString(QUuid::WithoutBraces)).isEmpty());
+        QVERIFY(m_media->asset("").isEmpty());
+        m_media->setSearch("");
+    }
+
+    // #403 thermo: `revision` changes when the assets change, not when the search changes.
+    // A binding on it, like the song's artwork, doesn't re-evaluate on every keystroke.
+    void revisionFollowsTheAssetsNotTheSearch()
+    {
+        QTemporaryDir in;
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(in.filePath("Cover.png")));
+        const int before = m_media->property("revision").toInt();
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cover.png"))}));
+        const int imported = m_media->property("revision").toInt();
+        QVERIFY(imported != before);
+        m_media->setSearch("cover");
+        QCOMPARE(m_media->property("revision").toInt(), imported);
+        QVERIFY(m_media->removeAsset(asset("Cover.png").value("id").toString()));
+        QVERIFY(m_media->property("revision").toInt() != imported);
+        m_media->setSearch("");
+    }
+
     // The same content under another name, or imported twice, is one asset.
     void importDeduplicatesByContent()
     {

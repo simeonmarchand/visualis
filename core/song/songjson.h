@@ -18,7 +18,8 @@ namespace visualis {
 // {
 //   "format": "visualis-song", "version": 1,
 //   "id": "…", "title": "Amazing Grace",
-//   "credits": {"ccliNumber": "", "authors": "John Newton", "copyright": "Public Domain"},
+//   "credits": {"ccliNumber": "", "authors": "John Newton", "copyright": "Public Domain",
+//               "artist": "", "album": "", "publisher": "", "year": "1779"},
 //   "pcoSongId": "",
 //   "groups": [{"id": "…", "label": "Verse 1", "color": "#0078cc", "slides": ["line\nline", "…"],
 //               "slideOverrides": [{}, {"regions": {"main": {"color": "#ffcc00"}}}],     // optional
@@ -26,6 +27,7 @@ namespace visualis {
 //               "regionText": {"reference": "John 3:16", "attribution": "KJV"}}],        // optional
 //   "defaultTemplate": "<template id>",                                                // optional
 //   "defaultBackground": "<media asset id>",                                           // optional
+//   "artwork": "<media asset id>",                                                     // optional
 //   "arrangements": [{"id": "…", "name": "Default", "sequence": ["<group id or label>", …],
 //                     "pcoArrangementId": ""}],
 //   "defaultArrangement": "<arrangement id or name>",

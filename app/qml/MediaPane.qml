@@ -271,17 +271,10 @@ ColumnLayout {
         report: MediaLibrary.report
     }
 
-    Menu {
+    VMenu {
         id: importMenu
-        padding: Theme.xs
-
-        background: Rectangle {
-            implicitWidth: 200
-            radius: Theme.radiusMd
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
+        objectName: "mediaImportMenu"
+        minimumWidth: 200
 
         DarkMenuItem { text: "Images and videos…"; onTriggered: filesDialog.open() }
         DarkMenuItem { text: "Folder…"; onTriggered: folderDialog.open() }
