@@ -4,6 +4,7 @@
 #include "scripture/biblekeys.h"
 
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QUuid>
 #include <QtTest>
 
@@ -17,6 +18,29 @@ inline QString useTestKeychainEntry()
     BibleKeys::setQmlServicePrefix(service + ".bible.");
     return service;
 }
+
+// A Planning Center store whose reads wait until the test calls release(), like a Keychain
+// read held up by a macOS access prompt (#284). Release it before the PlanningCenter goes:
+// its Keychain thread waits for the read to finish.
+class GatedLoads : public CredentialStore
+{
+public:
+    using CredentialStore::CredentialStore;
+    std::optional<visualis::PcoCredentials> load(QString *error) const override
+    {
+        m_gate.acquire();
+        m_gate.release();
+        return CredentialStore::load(error);
+    }
+    void release() const
+    {
+        if (m_gate.available() == 0)
+            m_gate.release();
+    }
+
+private:
+    mutable QSemaphore m_gate;
+};
 
 // Skips the test where there's no Keychain to keep a Planning Center sign-in in. On macOS the
 // throwaway keychain (testkeychainguard.h) is always usable, so a failed save fails the test

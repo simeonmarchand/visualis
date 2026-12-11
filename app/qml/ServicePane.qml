@@ -537,9 +537,12 @@ ColumnLayout {
     }
 
     // Every Planning Center import starts here (#262). Signed out, it says why instead of
-    // doing nothing.
+    // doing nothing. Until the saved sign-in has been read, it says so and goes on once it has
+    // (#284).
     function importFromPlanningCenter() {
-        if (PlanningCenter.signedIn)
+        if (PlanningCenter.loading)
+            checkingSignInDialog.open()
+        else if (PlanningCenter.signedIn)
             planPicker.open()
         else
             signInFirstDialog.open()
@@ -876,6 +879,37 @@ ColumnLayout {
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         message: "The songs stay in the library."
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
+    }
+
+    VDialog {
+        id: checkingSignInDialog
+        objectName: "checkingSignInDialog"
+        title: "Checking your Planning Center sign-in…"
+        contentItem: Label {
+            text: "The import goes on when it's done. If macOS asks to use the Keychain, allow it."
+            font: Theme.fontBody
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+        footer: VDialogFooter {
+            VButton {
+                text: "Cancel"
+                variant: "secondary"
+                onClicked: checkingSignInDialog.reject()
+            }
+            Item { Layout.fillWidth: true }
+        }
+    }
+    // Cancelling the check closes the dialog, so the import doesn't go on.
+    Connections {
+        target: PlanningCenter
+        enabled: checkingSignInDialog.visible
+        function onChanged() {
+            if (PlanningCenter.loading)
+                return
+            checkingSignInDialog.close()
+            pane.importFromPlanningCenter()
+        }
     }
 
     ConfirmDialog {
