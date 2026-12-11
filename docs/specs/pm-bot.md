@@ -1,38 +1,38 @@
 # Spec: the project-manager bot
 
-**Status:** Draft, 2026-12-09. Issue #278.
+**Status:** Draft, 2026-12-09. Issue #278. Updated 2026-12-11 for #453: workers land issues on `main` instead of opening pull requests.
 
-Today one Claude session handles every step of each issue. It picks the issue, writes the code, runs the gates, watches CI and tells Simeon when the PR is ready. This spec splits that work. A **project-manager bot**, the PM, tracks the issues and PRs and hands the coding to **worker bots**. The PM contacts Simeon only when a PR is ready to merge or a decision is Simeon's to make.
+Today one Claude session handles every step of each issue. It picks the issue, writes the code, runs the gates, watches CI and tells Simeon when the PR is ready. This spec splits that work. A **project-manager bot**, the PM, tracks the issues and PRs and hands the coding to **worker bots**. The PM contacts Simeon only when an issue has landed on `main` or a decision is Simeon's to make.
 
-The workflow in [CLAUDE.md](../../CLAUDE.md) stays as it is: branches, plans, test-first work, thermo, unslop, review rounds, CI, and Simeon merging every PR. This spec only says which bot does each step, with one change. Workers can't use plan mode, so a worker writes its plan to `plans/` instead, as section 3 describes.
+The workflow in [CLAUDE.md](../../CLAUDE.md) stays as it is: branches, plans, test-first work, thermo, unslop, review rounds, landing on `main` one issue at a time, and CI on `main` after each landing. This spec only says which bot does each step, with one change. Workers can't use plan mode, so a worker writes its plan to `plans/` instead, as section 3 describes.
 
 ## Goals
 
-- **The PM interrupts Simeon for only two things:** a PR is ready to merge, or a decision is needed.
-- **Routine steps don't wait for Simeon.** The PM picks up unblocked issues, sends review findings back to a worker, and closes and cleans up merged issues.
-- **At most two issues are in progress at once, and only when it's safe.** Two issues run in parallel only if both are unblocked and won't conflict at merge.
+- **The PM interrupts Simeon for only two things:** an issue has landed, or a decision is needed.
+- **Routine steps don't wait for Simeon.** The PM picks up unblocked issues, sends review findings back to a worker, and closes and cleans up landed issues.
+- **At most two issues are in progress at once, and only when it's safe.** Two issues run in parallel only if both are unblocked and won't conflict when they land.
 
 ## Non-goals
 
 - The PM doesn't write, fix or review code.
-- The PM doesn't merge, and never pushes.
+- The PM doesn't merge or land, and never pushes. Workers land their own issues.
 - The PM and its workers run on Simeon's Mac, not in the cloud or in GitHub Actions.
-- Labels, branch names, gates and the meaning of "ready" don't change. Section 5 writes out today's definition.
+- Labels, branch names and gates don't change. Section 5 defines when an issue is ready to land.
 
 ## 1. Role and limits
 
-The PM reads GitHub issues, PRs, checks and comments, the workers' output, and the gate reports.
+The PM reads GitHub issues, PRs, checks and comments, the branch diffs, the workers' output, and the gate reports.
 
 It writes only:
 - issue and PR comments and labels;
 - re-runs of failed CI jobs;
 - worker task files, gate prompts and reports, and the PM ledger (section 6);
-- worktrees it creates as `../visualis-<n>`, and their local branches, which it removes after the merge;
+- worktrees it creates as `../visualis-<n>`, and their local branches, which it removes after the landing;
 - push notifications to Simeon.
 
-It also closes issues that a merge didn't close.
+It also closes issues that a landing didn't close.
 
-It never edits code or docs in a worktree, commits, pushes, opens a PR, edits a PR body, deletes a remote branch, or merges. Workers commit, push and open the PR. Simeon merges.
+It never edits code or docs in a worktree, commits, pushes, opens a PR, edits a PR body, deletes a remote branch, merges, or lands. Workers commit, push their branches, land on `main` and delete their remote branches. The PM still never pushes, to `main` or anywhere else.
 
 GitHub is the only source of work, as in today's workflow. The PM never takes an issue or a follow-up from memory.
 
@@ -42,35 +42,35 @@ On this repo, plain `gh pr view` and `gh issue view` fail with the Projects (cla
 
 The PM is a local Claude Code session paced with `/loop`. A tick runs about every 10 minutes while a worker or a gate is running, and about every 30 minutes when nothing is. When a gate the PM started in a herdr tab ends, the PM runs a tick right away. Each tick:
 
-1. **Sync.** Read `gh issue list --state open`, `gh pr list`, the checks of each PR the PM owns, and each worker's state from the ledger. Check each PR in the ledger with `gh pr view <n> --json state,mergedAt`, since `gh pr list` shows only open PRs.
-2. **Handle merged and closed PRs.** For each ledger PR that is now merged:
-   - close its issue if `Closes #n` didn't;
-   - remove its worktree with `git worktree remove`, never with `--force`, and delete its local branch. GitHub or Simeon deletes the remote branch. If `git worktree remove` refuses, the PM leaves the worktree and its branch. It says so in its next decision question or in the ledger for Simeon to see;
-   - drop the issue from the ledger;
-   - comment on each issue the merge unblocks.
+1. **Sync.** Read `gh issue list --state open`, `gh pr list`, each worker's state from the ledger, and the CI checks on each `main` commit a worker landed. For a PR still in the ledger (work in flight before the landing flow), read its checks and `gh pr view <n> --json state,mergedAt`, since `gh pr list` shows only open PRs.
+2. **Handle landed issues and closed PRs.** For each ledger issue whose worker wrote `LANDED <sha>`, or whose PR is now merged:
+   - confirm `Closes #n` closed the issue, and close it if not;
+   - remove its worktree with `git worktree remove`, never with `--force`, and delete its local branch. The worker deletes the remote branch after landing; for a merged PR, GitHub or Simeon does. If `git worktree remove` refuses, the PM leaves the worktree and its branch. It says so in its next decision question or in the ledger for Simeon to see;
+   - drop the issue from the ledger, but keep its landing commit there until CI on it finishes (section 5);
+   - comment on each issue the landing unblocks.
 
    For a ledger PR closed without merging, the PM stops its gates and fix rounds, keeps the worktree, drops the PR from the ledger, leaves the issue open, and asks Simeon whether to try again (section 7).
 3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. The PM, the workers and Simeon all post as the same GitHub user, so the PM's comments start with `PM:` and workers' with `Worker #<n>:`, and an answer is a later comment with neither prefix. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
-   - **No code needed.** The PM owns the issue's worktree or open PR, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The PR stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. If a PR is open, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
+   - **No code needed.** The PM owns the issue's worktree, pushed branch or open PR, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The issue stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. If the branch is pushed or a PR is open, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
    - **Go ahead.** The answer needs work and the issue is unblocked (step 4). The issue is ready for step 6, which gives it to a new worker with the answer in its task file.
    - **Stop.** Any other answer, such as "don't retry" or "I'll do this one", releases the issue. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. The issue stays released until Simeon asks the PM to take it; the PM then posts a new `PM: took`.
 
    **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
 4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label, every issue in its "Depends on #x" line is closed, and its body doesn't say the work waits for something that hasn't happened yet. When the PM can't tell whether that has happened, it asks Simeon.
-5. **Check the PM's own PRs** against section 5. A running worker gets its fix round by `SendMessage` right away. The PM queues a PR with no running worker for step 6.
-6. **Assign work.** While fewer than 2 workers are running, start the next piece of work, in this order:
+5. **Check the PM's own pushed branches and PRs** against section 5, and the CI on each landed `main` commit. A running worker gets its fix round or the landing slot by `SendMessage` right away. The PM queues an issue with no running worker for step 6.
+6. **Assign work.** While fewer than 2 workers are running, start the next piece of work. A fix for a red `main` (section 5) comes before everything else. Then, in this order:
    1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or a decision answered with a go-ahead;
    2. an issue the PM owns that has no worktree yet and whose decision was answered with a go-ahead, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check. If the question it was waiting on was the architecture pass, it skips running the pass again. It still waits on any other unanswered pass in its milestone ("Starting a worker", step 2);
    3. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
 
    Only case 1 skips the conflict check, because its branch already exists. Section 4's rules for work in progress handle its overlaps with other branches.
-7. **Notify** Simeon if a PR is ready or a decision is needed (section 7). Then schedule the next tick.
+7. **Notify** Simeon if an issue landed or a decision is needed (section 7). Then schedule the next tick.
 
 **Already taken.** An issue is taken if it's in the ledger, an open PR closes it, a branch `<n>-*` or a worktree `../visualis-<n>` exists for it, or it has a `PM: released` comment with no later `PM: took`.
 
 **The PM records ownership on GitHub.** When the PM takes an issue, it comments `PM: took #<n> on <branch>` on the issue. Work without that comment belongs to someone else, such as Simeon's own sessions or agy. The PM doesn't run gates, fix rounds or notifications for that work, but the conflict check counts it as work in progress. Simeon hands such work to the PM by asking for it. The PM then posts the same comment.
 
-**A slot is a running worker.** At most 2 workers run at once. A worker holds its slot from the moment it starts until it's done (section 3), including while it waits on gates and review rounds. A PR with no running worker holds no slot, but it still counts in the conflict check until it merges.
+**A slot is a running worker.** At most 2 workers run at once. A worker holds its slot from the moment it starts until it's done (section 3), including while it waits on gates, review rounds and the landing slot. A pushed branch or PR with no running worker holds no slot, but it still counts in the conflict check until it lands.
 
 ## 3. Delegation
 
@@ -88,11 +88,11 @@ For a new issue:
 5. The PM writes a task file and starts the worker in a herdr tab, so Simeon can watch it:
    - `spawn.sh impl <tab> <worktree> <task-file>` for a new issue, on Opus at high effort.
 
-To continue an issue whose worktree already exists, the PM skips steps 1 to 4 and writes a task file with the handoff, the answer or the findings. It starts the worker with `spawn.sh impl` if no PR is open yet. If one is, it uses `spawn.sh pr`, on Sonnet at high effort.
+To continue an issue whose worktree already exists, the PM skips steps 1 to 4 and writes a task file with the handoff, the answer or the findings. It starts the worker with `spawn.sh impl` if the branch isn't pushed yet. If it is, it uses `spawn.sh pr`, on Sonnet at high effort.
 
 A fix round goes to the issue's running worker by `SendMessage` when there is one. Two workers never share a worktree.
 
-The PM keeps each issue's task files, done-file and draft PR body in `~/.config/visualis/orchestrator/pm/<n>/`, outside the worktree. There the worker can't commit them, and they don't block `git worktree remove`.
+The PM keeps each issue's task files, done-file and draft landing message in `~/.config/visualis/orchestrator/pm/<n>/`, outside the worktree. There the worker can't commit them, and they don't block `git worktree remove`.
 
 The scripts named here live in `~/.config/visualis/orchestrator/`, outside the repo.
 
@@ -102,7 +102,8 @@ Each task file gives the worker:
 - the issue number and link, and the branch it owns;
 - the `/improve` plan, if there is one;
 - what to do, from CLAUDE.md's Workflow: read the issue, write a plan to the git-ignored `plans/<n>-<slug>.md` before any code, build test-first, commit in Conventional Commits style, and run the local checks. The local checks are the debug tests repeated three times, asan for import code, and qmllint. The worker doesn't run thermo, unslop or review. The PM runs those, as the next section describes;
-- the done-file the worker writes when it reaches a stopping point, and what goes in it: `CODE DONE`, `PR OPEN #<n>`, `FIXES PUSHED <sha>`, `HANDOFF <file>` or `DECISION NEEDED: <question>`, with the local check results;
+- the done-file the worker writes when it reaches a stopping point, and what goes in it: `CODE DONE`, `THERMO APPLIED <sha>`, `BRANCH PUSHED <sha>`, `FIXES PUSHED <sha>`, `CONFLICT RESOLVED <sha>`, `LANDED <sha>`, `HANDOFF <file>` or `DECISION NEEDED: <question>`, with the local check results;
+- the landing steps (CLAUDE.md step 9), which the worker starts only when the PM gives it the landing slot;
 - for a fix round, the review report, thermo report or CI log to work from;
 - any conflict notes from the PM (section 4);
 - the context-limit rule from `handoff-orchestrator.md`. When the PM says the worker is near 150,000 tokens, the worker finishes at a point where the build and tests pass, pushes, writes the handoff file the PM names, and stops;
@@ -114,17 +115,21 @@ Each task file gives the worker:
 
 The PM runs the gates, so each reviewer has no context from the implementation. It runs the existing scripts through `herdr-run.sh`. For each issue:
 
-1. The worker finishes the code and the local checks, writes a draft PR body to `pm/<n>/`, and writes `CODE DONE`.
-2. The PM runs `thermo.sh`. The worker applies the valid findings and says why it skipped any. If the report says `THERMO FAILED`, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
-3. The PM runs `unslop.sh` on the draft PR body, on any docs the worker wrote, and on the code comments the branch adds. For the comments, it collects the added comment lines from the diff into one file in `pm/<n>/`, never a whole source file. The worker applies the result.
-4. The worker pushes, opens the PR with `Closes #<n>`, and writes `PR OPEN #<n>`.
+The gates run on the branch diff, `origin/main...<branch>`, since there is no PR.
+
+1. The worker finishes the code and the local checks, writes a draft landing message to `pm/<n>/`, and writes `CODE DONE`. The landing message is the body of the merge commit that lands the issue: a summary, how it was tested, what's left for later, and `Closes #<n>`.
+2. The PM runs `thermo.sh`. The worker applies the valid findings, says why it skipped any, and writes `THERMO APPLIED <sha>`. If the report says `THERMO FAILED`, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
+3. The PM runs `unslop.sh` on the draft landing message, on any docs the worker wrote, and on the code comments the branch adds. For the comments, it collects the added comment lines from the diff into one file in `pm/<n>/`, never a whole source file. The worker applies the result.
+4. The worker pushes its branch as a backup, opens no PR, and writes `BRANCH PUSHED <sha>`.
 5. The PM runs `review.sh`. If there are findings, the worker fixes the valid ones, pushes them together, says why it skipped any, and writes `FIXES PUSHED <sha>`. The PM runs another round after any non-trivial fix.
+6. **Landing, one issue at a time.** When the issue is ready to land (section 5), the PM gives its worker the landing slot. Only one issue holds it at a time. The worker merges `origin/main` into its branch and resolves any conflicts, renumbers its schema migration to main's highest + 1 if needed, and re-runs the local checks. If the merge needed a non-trivial conflict resolution, the worker writes `CONFLICT RESOLVED <sha>`, and the PM runs one more review round before landing.
+7. The worker lands from its worktree with `git checkout --detach origin/main && git merge --no-ff <branch>`, using the landing message, then `git push origin HEAD:main`. (`git checkout main` would fail: the main checkout already has `main`.) If the push is rejected because `main` moved, it repeats step 6. It deletes its remote branch and writes `LANDED <merge sha>`. Each issue is one `--no-ff` merge, so `git revert -m 1 <sha>` undoes it. The PM frees the landing slot and handles the landing in its next tick (section 2, step 2).
 
 If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the PM runs the gate again next tick. After two failures in a row, it asks Simeon (section 7).
 
 ### When a worker is done
 
-A worker is done when it has no work left on its issue. That happens when the PM has sent the ready-to-merge notification for the PR, the PR is merged or closed, the worker has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix round after the ready-to-merge notification, such as when a CI job fails.
+A worker is done when it has no work left on its issue. That happens when the worker has landed the issue, its PR is merged or closed, the worker has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix for a red `main` after a landing.
 
 ### How the PM and workers talk
 
@@ -147,49 +152,59 @@ Two issues **conflict** if any of these hold:
 - both are likely to change the same files or modules, judging from the issue bodies, their `area:` labels and the diff of the branch in progress;
 - one reshapes UI the other builds on, such as a sidebar or settings layout.
 
-The PM checks the new issue against every other issue in progress, including PRs not yet merged and work the PM doesn't own. If the new issue conflicts, it waits, and the PM comments on it once with the reason, for example "waits for #N: both change `SourceList.qml`".
+The PM checks the new issue against every other issue in progress, including branches and PRs not yet landed and work the PM doesn't own. If the new issue conflicts, it waits, and the PM comments on it once with the reason, for example "waits for #N: both change `SourceList.qml`".
 
 The shared lists are `QML_FILES`, `tests/CMakeLists.txt` and the CMake sources. Overlap only in these lists isn't a conflict when the new entries go in different places. CLAUDE.md's rule of adding entries beside related ones keeps those merges free of conflicts.
 
 ### While work is in progress
 
-Each tick, the PM compares the open PRs' files with `gh pr diff <n> --name-only`, leaving out the shared lists, and checks `gh pr view <n> --json mergeable` on each. When two branches change the same file, or `main` has moved and a PR no longer merges cleanly, the PM tells the affected worker, once per new overlap:
-- which PR it overlaps and which files;
-- what to do, such as "merge main into your branch after #N merges" or "renumber your migration to vN".
+Each tick, the PM compares the files of the pushed branches with `git diff --name-only origin/main...<branch>`, or of an open PR with `gh pr diff <n> --name-only`, leaving out the shared lists. It checks that each branch still merges cleanly with `git merge-tree --write-tree origin/main <branch>`, or `gh pr view <n> --json mergeable` for a PR. When two branches change the same file, or `main` has moved and a branch no longer merges cleanly, the PM tells the affected worker, once per new overlap:
+- which branch it overlaps and which files;
+- what to do, such as "whoever lands second merges main and resolves it" or "renumber your migration to vN".
 
-The PM also comments on the PR, so Simeon can see it.
+The PM also comments on the issue, or on the PR if there is one, so Simeon can see it.
 
-## 5. Ready to merge
+## 5. Ready to land
 
-This is today's definition, written out. A PR is ready when:
-- its base is `main`, since stacked PRs don't retarget on their own;
+An issue is ready to land when:
 - the review is clean on the pushed head. Every finding of the latest round is fixed in a later commit or skipped with a reason, and any non-trivial fix had another round after it;
-- all three CI jobs are green: macOS on the self-hosted runner, Linux and Windows;
-- the PR body is current;
+- the landing message is current;
 - the worker reported the local checks passing on that head.
 
-When a PR isn't ready, the PM acts:
+The local checks gate the landing. CI runs on `main` after it (below). When an issue is ready, the PM gives its worker the landing slot (section 3, step 6) as soon as no other issue holds it.
+
+When an issue isn't ready, the PM acts:
 
 | State | What the PM does |
 |---|---|
 | The latest round has findings not yet fixed or skipped | Fix round (section 3). |
-| A CI job failed | Fix round with the failing log. For a known flaky failure that also happens on `main` and has its own issue, re-run the job once first. |
-| The macOS check failed after waiting 24 hours | Re-run it. The Mac's runner was asleep or busy, so the code isn't at fault. |
-| CI still running or queued | Wait. |
-| `mergeable` is `CONFLICTING` | Fix round that merges main into the branch. |
-| Base isn't `main` | Once the base has merged, a fix round merges main into the branch and retargets the PR with `gh api -X PATCH repos/simeonmarchand/visualis/pulls/<n> -f base=main`, because `gh pr edit` fails on this repo. |
-| Body out of date | Fix round that updates the body with `gh api -X PATCH`, as CLAUDE.md says. |
+| The branch no longer merges cleanly with `main` | Nothing yet: the worker merges main and resolves it when it gets the landing slot. |
+| Landing message out of date | Fix round that updates it in `pm/<n>/`. |
 | Four review rounds and the review still isn't clean | Ask Simeon (section 7) right away, with round 4's findings. No fix round until Simeon answers. |
+
+### A red `main`
+
+CI builds, tests and lints every push to `main`: macOS on the self-hosted runner, Linux and Windows. After each landing, the PM watches the checks on that merge commit:
+
+| State | What the PM does |
+|---|---|
+| CI still running or queued | Wait. |
+| A CI job failed | **A red `main` is top priority.** The PM starts a fix-forward worker with the failing log ahead of everything else (section 2, step 6). If the fix isn't quick, the PM has a worker revert the merge with `git revert -m 1 <sha>` and push the revert to `main` instead. For a known flaky failure that also happens on earlier `main` commits and has its own issue, re-run the job once first. |
+| The macOS check failed after waiting 24 hours | Re-run it. The Mac's runner was asleep or busy, so the code isn't at fault. |
+
+### PRs still in flight
+
+Work already in flight when the landing flow started (PR #452 and issue #422) finishes as a PR. It is ready to merge when its base is `main`, the review is clean on the pushed head, all three CI jobs are green, the PR body is current, and the worker reported the local checks passing on that head. The PM handles a PR that isn't ready as before: a fix round for a failed CI job or a `CONFLICTING` merge state, `gh api -X PATCH repos/simeonmarchand/visualis/pulls/<n>` to retarget the base or update the body (`gh pr edit` fails on this repo), and the same re-run and four-round rules as above. Simeon merges these PRs.
 
 ## 6. State
 
 **GitHub is authoritative:** issues, labels, PRs, checks and comments.
 
-**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, PR, herdr tab, done-file, session file, and the last gate run with its round number.
+**The PM ledger** is `~/.config/visualis/orchestrator/pm/pm-state.json`, outside the repo, beside the PM's other files. For each issue the PM owns, the ledger holds the branch, worktree, PR if any, herdr tab, done-file, session file, and the last gate run with its round number. It also holds who has the landing slot, and each landed `main` commit until CI on it finishes.
 
-**The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: ready-to-merge notified at <sha>` on the PR, or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
+**The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: landed notified at <sha>` on the issue (`PM: ready-to-merge notified at <sha>` on a PR still in flight), or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
-**If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's PRs with no running worker get a fix round in step 6 if they aren't ready.
+**If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's pushed branches and PRs with no running worker get a fix round in step 6 if they aren't ready.
 
 **The PM's own context.** When its context grows long, the PM writes a resume note into the ledger, starts a new PM session in a herdr tab with the PM prompt and `/loop`, and ends. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
 
@@ -197,19 +212,19 @@ When a PR isn't ready, the PM acts:
 
 The PM sends notifications with Claude Code's push notification tool, one per event, never the same one twice (section 6).
 
-**Ready to merge: #PR (closes #n), <title>**, with a one-line summary of the change.
+**Landed #n at <sha>: <one line>**, a one-line summary of the change, after the worker writes `LANDED` and the PM confirms the issue closed. For a PR still in flight (section 5), the notification is **Ready to merge: #PR (closes #n), <title>**, as before.
 
 **Decision needed: #n, <question>** when:
 - the next issue in milestone and number order has `needs-decision`, once per issue;
 - a worker writes `DECISION NEEDED`;
 - Simeon needs to pick which `/improve-codebase-architecture` suggestions to take at the start of a milestone;
 - a worker disputes a review finding, and the outcome changes behavior or architecture;
-- a PR has had four review rounds and the review still isn't clean;
+- an issue has had four review rounds and the review still isn't clean;
 - a PR the PM owns was closed without merging;
 - a worker is stuck, or a review or unslop gate failed twice in a row (section 3);
 - every remaining issue is blocked on `needs-church`, `needs-hardware` or `needs-decision`, or waits on a conflict. This one isn't about a single issue, so it's only a push notification. The PM posts no issue comment and marks no issue as waiting. It records the notice in the ledger and sends it again only after the set of blocked issues changes.
 
-The PM posts every other question as a comment on the issue, even when it's about the PR, and Simeon answers there.
+The PM posts every other question as a comment on the issue, even when it's about a PR, and Simeon answers there.
 
 The PM sends nothing else: no progress updates and no "started #n" messages. Simeon can read the ledger or the herdr tabs at any time.
 
