@@ -619,6 +619,40 @@ private slots:
         QTRY_VERIFY(!picker->property("visible").toBool());
     }
 
+    // Update from Planning Center… waits for the check too, then updates the service. Before,
+    // it said "Sign in to Planning Center first" while the read ran (#284 review).
+    void updateWaitsForTheSignInCheck()
+    {
+        HeldSignInCheck check;
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        auto *importer = m_engine->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        importer->setPlanningCenter(pco);   // as main.cpp does
+        importer->setSongLibrary(m_songs);
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *update = window->findChild<QObject *>("reimportService");
+        QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
+        QObject *reimport = window->findChild<QObject *>("reimportDialog");
+        QVERIFY(menu && update && checking && reimport);
+
+        menu->setProperty("forServiceId", service);
+        QVERIFY(QMetaObject::invokeMethod(update, "triggered"));
+        QTRY_VERIFY(checking->property("visible").toBool());
+        QVERIFY(!reimport->property("visible").toBool());
+        QVERIFY2(importer->status().isEmpty(), qPrintable(importer->status()));
+
+        check.release();
+        QTRY_VERIFY(reimport->property("visible").toBool());
+        QVERIFY(!checking->property("visible").toBool());
+        // A local service, so the update stops there, but past the sign-in.
+        QCOMPARE(importer->status(), QStringLiteral("This service wasn't imported from Planning Center."));
+        QVERIFY(QMetaObject::invokeMethod(reimport, "reject"));
+    }
+
     // The check finds no saved sign-in, so the import says there is no sign-in (#284).
     void aCheckThatFindsNoSignInAsksToSignInFirst()
     {

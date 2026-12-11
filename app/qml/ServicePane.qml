@@ -536,17 +536,26 @@ ColumnLayout {
         pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
     }
 
+    // Runs `action` now, or once the saved sign-in has been read. Until then the operator sees
+    // that it's being checked and can cancel (#284).
+    function afterSignInCheck(action) {
+        if (!PlanningCenter.loading) {
+            action()
+            return
+        }
+        checkingSignInDialog.whenDone = action
+        checkingSignInDialog.open()
+    }
+
     // Every Planning Center import starts here (#262). Signed out, it says why instead of
-    // doing nothing. Until the saved sign-in has been read, it says so, and it continues once the
-    // read finishes (#284).
+    // doing nothing.
     function importFromPlanningCenter() {
-        if (PlanningCenter.loading) {
-            checkingSignInDialog.importWhenDone = true
-            checkingSignInDialog.open()
-        } else if (PlanningCenter.signedIn)
-            planPicker.open()
-        else
-            signInFirstDialog.open()
+        afterSignInCheck(() => {
+            if (PlanningCenter.signedIn)
+                planPicker.open()
+            else
+                signInFirstDialog.open()
+        })
     }
 
     // The sidebar's Services + (#262): a blank service or a Planning Center import.
@@ -603,8 +612,10 @@ ColumnLayout {
             enabled: serviceMenu.serviceImported && !PlanImporter.busy
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
-                reimportDialog.open()
-                PlanImporter.reimport(serviceId)
+                pane.afterSignInCheck(() => {
+                    reimportDialog.open()
+                    PlanImporter.reimport(serviceId)
+                })
             }
         }
         DarkMenuSeparator {}
@@ -885,12 +896,13 @@ ColumnLayout {
     VDialog {
         id: checkingSignInDialog
         objectName: "checkingSignInDialog"
-        // Cleared as soon as the dialog starts to hide, so Cancel still takes effect during a close transition.
-        property bool importWhenDone: false
+        // What to do once the sign-in has been read. Cleared as soon as the dialog starts to
+        // hide, so Cancel still takes effect during a close transition.
+        property var whenDone: null
         title: "Checking your Planning Center sign-in…"
-        onAboutToHide: importWhenDone = false
+        onAboutToHide: whenDone = null
         contentItem: Label {
-            text: "The import goes on when it's done. If macOS asks to use the Keychain, allow it."
+            text: "It goes on when the check is done. If macOS asks to use the Keychain, allow it."
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
@@ -906,10 +918,11 @@ ColumnLayout {
     }
     Connections {
         target: PlanningCenter
-        enabled: checkingSignInDialog.importWhenDone
+        enabled: checkingSignInDialog.whenDone !== null
         function onLoadingChanged() {
+            const action = checkingSignInDialog.whenDone
             checkingSignInDialog.close()
-            pane.importFromPlanningCenter()
+            action()
         }
     }
 
