@@ -7,16 +7,13 @@ import Visualis.Ui
 
 // Pick a Planning Center plan and import it into a new service (#54). Upcoming plans come
 // first. Nothing here waits on the network: lists fill in when Planning Center answers.
-Dialog {
+VDialog {
     id: dialog
     objectName: "planPickerDialog"
     title: "Import a plan from Planning Center"
-    modal: true
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: parent ? Math.min(580, parent.width - 48) : 580
-    height: parent ? Math.min(implicitHeight, Math.max(320, parent.height - 48)) : implicitHeight
-    padding: 20
+    iconName: "cloud-download"
+    preferredWidth: 580
+    squeezedHeight: 320
 
     readonly property string serviceTypeId: types.currentIndex >= 0 && types.currentIndex < PlanImporter.serviceTypes.length
                                             ? PlanImporter.serviceTypes[types.currentIndex].id : ""
@@ -25,83 +22,6 @@ Dialog {
 
     onOpened: PlanImporter.loadServiceTypes()
     onServiceTypeIdChanged: if (serviceTypeId !== "") PlanImporter.loadPlans(serviceTypeId)
-
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        radius: Theme.radiusLg
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: Theme.borderDefault
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                leftMargin: Theme.radiusLg
-                rightMargin: Theme.radiusLg
-                topMargin: 1
-            }
-            height: 1
-            color: Theme.innerHighlight
-        }
-    }
-
-    header: Item {
-        implicitHeight: headerRow.implicitHeight + Theme.lg * 2
-
-        RowLayout {
-            id: headerRow
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: parent.verticalCenter
-                leftMargin: 20
-                rightMargin: 16
-            }
-            spacing: Theme.sm + 2
-
-            VIcon {
-                name: "cloud-download"
-                size: 18
-                color: Theme.accent
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            Label {
-                text: dialog.title
-                font: Theme.fontTitle
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            VIconButton {
-                iconName: "x"
-                iconSize: 15
-                tooltipText: "Close"
-                shortcutText: "Esc"
-                Layout.alignment: Qt.AlignVCenter
-                onClicked: dialog.reject()
-            }
-        }
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                bottom: parent.bottom
-                leftMargin: 1
-                rightMargin: 1
-            }
-            height: 1
-            color: Theme.borderSubtle
-        }
-    }
 
     contentItem: ColumnLayout {
         spacing: Theme.md
@@ -341,56 +261,30 @@ Dialog {
         }
     }
 
-    footer: Item {
-        implicitHeight: footerRow.implicitHeight + Theme.lg * 2
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                leftMargin: 1
-                rightMargin: 1
-            }
-            height: 1
-            color: Theme.borderSubtle
+    footer: VDialogFooter {
+        VButton {
+            text: "Close"
+            variant: "secondary"
+            onClicked: dialog.reject()
         }
 
-        RowLayout {
-            id: footerRow
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: parent.verticalCenter
-                leftMargin: 20
-                rightMargin: 20
-            }
-            spacing: Theme.sm
+        Item { Layout.fillWidth: true }
 
-            VButton {
-                text: "Close"
-                variant: "secondary"
-                onClicked: dialog.reject()
-            }
+        VButton {
+            text: "Open in Planning Center"
+            iconName: "link"
+            variant: "ghost"
+            enabled: dialog.plan !== null && dialog.plan.url !== ""
+            onClicked: Qt.openUrlExternally(dialog.plan.url)
+        }
 
-            Item { Layout.fillWidth: true }
-
-            VButton {
-                text: "Open in Planning Center"
-                iconName: "link"
-                variant: "ghost"
-                enabled: dialog.plan !== null && dialog.plan.url !== ""
-                onClicked: Qt.openUrlExternally(dialog.plan.url)
-            }
-
-            VButton {
-                objectName: "importPlan"
-                text: "Import"
-                iconName: "cloud-download"
-                variant: "primary"
-                enabled: !PlanImporter.busy && dialog.plan !== null
-                onClicked: PlanImporter.importPlan(dialog.serviceTypeId, dialog.plan.id)
-            }
+        VButton {
+            objectName: "importPlan"
+            text: "Import"
+            iconName: "cloud-download"
+            variant: "primary"
+            enabled: !PlanImporter.busy && dialog.plan !== null
+            onClicked: PlanImporter.importPlan(dialog.serviceTypeId, dialog.plan.id)
         }
     }
 }

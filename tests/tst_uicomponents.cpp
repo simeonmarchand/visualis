@@ -310,6 +310,113 @@ private slots:
         }
     }
 
+    // #280: one dialog can open over another, such as Update over the plan picker. The count, which
+    // blocks the output keys, stays above zero until the last dialog closes. The colour picker counts too.
+    void openDialogsCountsUntilTheLastOneCloses()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 800; height: 600\n"
+                          "    VDialog { objectName: 'under'; title: 'Under' }\n"
+                          "    VDialog { objectName: 'over'; title: 'Over' }\n"
+                          "    VColorDialog { objectName: 'colour' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/opendialogs.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *under = root->findChild<QObject *>("under");
+        auto *over = root->findChild<QObject *>("over");
+        auto *colour = root->findChild<QObject *>("colour");
+        QVERIFY(openDialogs && under && over && colour);
+        auto count = [&] { return openDialogs->property("count").toInt(); };
+
+        QCOMPARE(count(), 0);
+        QVERIFY(QMetaObject::invokeMethod(under, "open"));
+        QVERIFY(QMetaObject::invokeMethod(over, "open"));
+        QTRY_COMPARE(count(), 2);
+        QVERIFY(QMetaObject::invokeMethod(over, "close"));
+        QTRY_VERIFY(!over->property("visible").toBool());
+        QCOMPARE(count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(under, "close"));
+        QTRY_COMPARE(count(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(colour, "open"));
+        QTRY_COMPARE(count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(colour, "close"));
+        QTRY_COMPARE(count(), 0);
+    }
+
+    // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
+    // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
+    // one declared as an inline component or with a module prefix. It also fails on a popup that declares
+    // `modal:` as anything but `false` (a binding counts) unless a CountsAsOpen is one of its direct
+    // children. It doesn't see a popup that's modal without that line, such as a Drawer (modal by
+    // default) or one set modal from JS, and it doesn't check that the tracker binds `open`.
+    // It doesn't check FileDialog and FolderDialog. They weren't counted before #280 either, because on
+    // macOS they're native sheets that deactivate the window, and that blocks the keys.
+    void dialogsAndModalPopupsCountThemselves()
+    {
+        const QRegularExpression plain(
+            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Dialog|ColorDialog|MessageDialog)\s*\{)"),
+            QRegularExpression::MultilineOption);
+        // Not `Overlay.modal:`, which styles the scrim.
+        const QRegularExpression modal(QStringLiteral(R"((?<![\w.])modal\s*:(?!\s*false\b))"));
+        const QRegularExpression tracker(QStringLiteral(R"(\bCountsAsOpen\s*\{)"));
+        // Strings and comments go first, so their braces and words can't count.
+        // Not a raw string: moc misreads the quotes in one.
+        const QRegularExpression noise(QStringLiteral(
+            "\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/"));
+        // Whether the object around `pos` has a CountsAsOpen among its direct children.
+        const auto tracked = [&tracker](const QString &s, qsizetype pos) {
+            qsizetype open = pos;
+            for (int depth = 0; --open >= 0;) {
+                if (s[open] == u'}') {
+                    ++depth;
+                } else if (s[open] == u'{') {
+                    if (depth == 0)
+                        break;
+                    --depth;
+                }
+            }
+            for (qsizetype i = open + 1, depth = 0; i < s.size() && depth >= 0; ++i) {
+                if (s[i] == u'{')
+                    ++depth;
+                else if (s[i] == u'}')
+                    --depth;
+                else if (depth == 0 && s[i] == u'C'
+                         && tracker.match(s, i, QRegularExpression::NormalMatch,
+                                          QRegularExpression::AnchorAtOffsetMatchOption).hasMatch())
+                    return true;
+            }
+            return false;
+        };
+        QStringList offenders;
+        QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+        int files = 0;
+        while (it.hasNext()) {
+            const QString path = it.next();
+            ++files;
+            QFile file(path);
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
+            const QString source = QString::fromUtf8(file.readAll()).replace(noise, QString());
+            const QString name = QFileInfo(path).fileName();
+            const bool base = name == QLatin1String("VDialog.qml") || name == QLatin1String("VColorDialog.qml");
+            if (!base && plain.match(source).hasMatch())
+                offenders << name + QStringLiteral(" (plain dialog)");
+            for (auto m = modal.globalMatch(source); m.hasNext();) {
+                if (!tracked(source, m.next().capturedStart()))
+                    offenders << name + QStringLiteral(" (modal, not counted)");
+            }
+        }
+        QVERIFY(files > 20);   // found the sources
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {

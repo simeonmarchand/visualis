@@ -10,7 +10,6 @@ ColumnLayout {
     id: pane
     spacing: Theme.sm
 
-    readonly property bool dialogOpen: pasteDialog.visible || reportDialog.visible
     // A song is being dragged. The sidebar then keeps this pane shown beneath the service
     // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false

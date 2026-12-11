@@ -16,7 +16,6 @@ Item {
     property real aspect: 16 / 9
 
     property bool available: true
-    readonly property bool dialogOpen: confirmDelete.visible
 
     // Out of every field first, so a number or name still being typed is applied (a close
     // or a click on a list row or icon button doesn't take focus, and the next key would
@@ -170,21 +169,16 @@ Item {
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 
-    Dialog {
+    DeleteConfirm {
         id: confirmDelete
         objectName: "confirmDeleteTemplate"
         title: "Delete \"" + editor.name + "\"?"
-        modal: true
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        standardButtons: Dialog.Yes | Dialog.Cancel
         // Set as it opens: a binding re-lays the closed dialog out on every template picked.
         function ask() {
-            consequence.text = view.stageKind ? "A stage display using it shows the built-in Default instead."
-                                              : "Songs using it show with the built-in template instead."
+            confirmDelete.message = view.stageKind ? "A stage display using it shows the built-in Default instead."
+                                                   : "Songs using it show with the built-in template instead."
             open()
         }
-        Label { id: consequence }
         onAccepted: editor.remove()
     }
 

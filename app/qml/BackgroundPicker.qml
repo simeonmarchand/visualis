@@ -24,6 +24,9 @@ Popup {
 
     property var then: null
 
+    // It's a modal choice like a dialog, so it also blocks Main's output keys (#145, #280).
+    CountsAsOpen { open: picker.visible }
+
     // Opens with `current` highlighted; `then(id)` gets the choice.
     function pick(current, then) {
         picker.currentId = current

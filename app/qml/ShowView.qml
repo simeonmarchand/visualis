@@ -12,7 +12,6 @@ Rectangle {
 
     // The view contract every mode's view keeps (#154).
     property bool available: true
-    readonly property bool dialogOpen: false
     function commitPending() {}
 
     signal editRequested(string songId)

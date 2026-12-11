@@ -4,23 +4,10 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Help → About Visualis (#260); in the app menu on macOS.
-Dialog {
-    modal: true
-    parent: Overlay.overlay
-    anchors.centerIn: parent
+VDialog {
+    id: dialog
+    preferredWidth: implicitWidth
     padding: Theme.xl
-    standardButtons: Dialog.Ok
-
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        radius: Theme.radiusLg
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: Theme.borderDefault
-    }
 
     contentItem: ColumnLayout {
         spacing: Theme.xs
@@ -39,6 +26,16 @@ Dialog {
             text: "Free software under the GNU GPL, version 3."
             font: Theme.fontCaption
             color: Theme.textSecondary
+        }
+    }
+
+    footer: VDialogFooter {
+        Item { Layout.fillWidth: true }
+
+        VButton {
+            text: "OK"
+            variant: "primary"
+            onClicked: dialog.accept()
         }
     }
 }

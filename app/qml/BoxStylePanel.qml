@@ -20,8 +20,6 @@ ColumnLayout {
     property int refHeight: 1080
     property bool fillExpanded: false
 
-    readonly property bool dialogOpen: fillColorDialog.visible
-
     signal alignRequested(string edge)
     signal edited(string path, var value)
     signal resetRequested(string path)
@@ -32,7 +30,7 @@ ColumnLayout {
     readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h"].some(p => panel.overridden.includes(p))
     readonly property bool fillOverridden: ["fill.enabled", "fill.color", "fill.opacity", "fill.radius", "fill.padding"].some(p => panel.overridden.includes(p))
 
-    ColorDialog {
+    VColorDialog {
         id: fillColorDialog
         options: ColorDialog.ShowAlphaChannel
         onAccepted: panel.edited("fill.color", selectedColor.toString())

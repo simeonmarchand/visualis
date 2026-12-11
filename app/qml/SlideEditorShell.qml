@@ -31,8 +31,6 @@ FocusScope {
 
     signal showRequested()
 
-    readonly property bool dialogOpen: backgroundPicker.visible || inspectorPane.dialogOpen
-
     readonly property int activeSlideIndex: {
         const slides = shell.session.previewSlides
         if (slides.length === 0)
