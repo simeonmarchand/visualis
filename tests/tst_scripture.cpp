@@ -237,6 +237,20 @@ private slots:
         QTest::newRow("Philemon 1, 2") << "Philemon 1, 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
         QTest::newRow("2 John 1, 2") << "2 John 1, 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
         QTest::newRow("3 John 1, 2") << "3 John 1, 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
+        // #326: so is a "1" whose verses follow with the book named again.
+        QTest::newRow("one-chapter book, 1; the book again and a verse")
+            << "Jude 1; Jude 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("one-chapter book, 1, the book again and verses")
+            << "Jude 1, Jude 3-5" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 5)};
+        QTest::newRow("one-chapter book, 1; the book abbreviated and a verse")
+            << "Jude 1; Jud 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
+        QTest::newRow("Obadiah 1; Obadiah 2") << "Obadiah 1; Obadiah 2" << QList{R("OBA", 1, 1, 1, 1), R("OBA", 1, 2, 1, 2)};
+        QTest::newRow("Philemon 1; Philemon 2")
+            << "Philemon 1; Philemon 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
+        QTest::newRow("2 John 1; 2 John 2") << "2 John 1; 2 John 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
+        QTest::newRow("3 John 1; 3 John 2") << "3 John 1; 3 John 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1, then another one-chapter book")
+            << "2 John 1; 3 John 2" << QList{R("2JN", 1, whole, 1, whole), R("3JN", 1, 2, 1, 2)};
         QTest::newRow("one-chapter book, 1, then another book")
             << "Jude 1; Rev 1:1" << QList{R("JUD", 1, whole, 1, whole), R("REV", 1, 1, 1, 1)};
         QTest::newRow("one-chapter book, name only, then a verse")
@@ -303,6 +317,7 @@ private slots:
         QTest::newRow("one-chapter book, 1 and a verse") << "jude 1, 2" << "Jude 1, 2";
         QTest::newRow("one-chapter book, 1 and verses") << "jude 1, 3-5" << "Jude 1, 3–5";
         QTest::newRow("one-chapter book, 1; a verse") << "jude 1; 3" << "Jude 1, 3";
+        QTest::newRow("one-chapter book, 1; the book again and a verse") << "jude 1; jude 3" << "Jude 1, 3";
         QTest::newRow("one-chapter book, verse 1 after another verse") << "jude 2, 1" << "Jude 2, 1";
         QTest::newRow("one-chapter book, whole, then 1 and a verse") << "jude; 1, 2" << "Jude; 1, 2";
         QTest::newRow("one-chapter book, verse 1, then another book") << "jude 1:1; rev 1:1" << "Jude 1:1; Revelation 1:1";
@@ -886,6 +901,7 @@ private slots:
         QVERIFY(!sameVerses("Jude 1, 2", "Jude"));
         QVERIFY(sameVerses("Philemon 1, 2, 3", "Phm 1-3"));
         QVERIFY(sameVerses("Jude 1", "Jude"));
+        QVERIFY(sameVerses("Jude 1; Jude 3", "Jude 1, 3"));   // #326
         QVERIFY(!sameVerses("John 1, 2", "John 1:1-2"));   // chapters 1 and 2
         QVERIFY(sameVerses("John 1, 2", "John 1-2"));
     }
