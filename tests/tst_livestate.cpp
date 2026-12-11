@@ -255,8 +255,8 @@ private slots:
         QCOMPARE(spy.count(), 0);
     }
 
-    // The church's group list assigns the letters (#429): two groups can share one, and a
-    // group the list gives no key isn't reached by its first letter.
+    // The church's group list assigns the letters (#429). Two groups can share a letter, and
+    // a group's first letter doesn't reach it when the list gives it no key.
     void goToGroupUsesTheGroupListsHotKeys()
     {
         LiveState live;

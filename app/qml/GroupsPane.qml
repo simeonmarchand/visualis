@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → Groups (#429), as ProPresenter's: the church's group names, each with the color
-// new groups of that name get and the letter Shift plus it jumps to. Songs already in the
-// library keep their own colors.
+// The Groups pane in Settings (#429), modeled on ProPresenter's. It lists the church's group
+// names, each with the color that new groups with that name get and the letter that jumps to
+// them with Shift. Songs already in the library keep their own colors.
 ColumnLayout {
     id: pane
     objectName: "groupsPane"
@@ -91,7 +91,7 @@ ColumnLayout {
                 objectName: "groupPresetName" + row.index
                 Layout.fillWidth: true
                 text: row.name
-                // A refused name goes back to the stored one; the report says why.
+                // A refused name reverts to the stored one, and the report gives the reason.
                 onEditingFinished: {
                     if (text !== row.name && !GroupLibrary.setName(row.index, text))
                         text = row.name

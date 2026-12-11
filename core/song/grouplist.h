@@ -8,8 +8,9 @@
 
 namespace visualis {
 
-// One entry of the church-wide group list (#429), as ProPresenter's Settings → Groups: the
-// color new groups of this name get, and the letter that Shift plus it jumps to.
+// One entry of the church-wide group list (#429), modeled on ProPresenter's Groups settings.
+// It holds the color that new groups with this name get and the letter that jumps to them
+// with Shift.
 struct GroupPreset {
     QString name;
     QString color;      // "#rrggbb", or empty for none
@@ -20,16 +21,17 @@ struct GroupPreset {
 
 using GroupList = QList<GroupPreset>;
 
-// The list a library starts with: each known section kind, colored as before #429, with its
-// first letter as its hot key.
+// The list a library starts with. It has each known section kind in the color it had before
+// #429, with its first letter as its hot key.
 GroupList builtInGroups();
 
-// The color a new group with this label got before #429, from the built-in list. Songs saved
-// with it are recolored by the #266 remap.
+// The color that a new group with this label got before #429, from the built-in list. The
+// #266 remap recolors songs saved with it.
 QString defaultGroupColor(const QString &label);
 
-// Finds the entry of a group list that a song's group label belongs to. It parses each entry's
-// name once, so keep one per list: parsing a label is slow enough to matter on a key press.
+// Finds the entry of a group list that a song's group label belongs to. It parses each
+// entry's name once, so keep one GroupMatcher per list. Parsing a label takes long enough to
+// delay a key press.
 class GroupMatcher
 {
 public:
@@ -37,18 +39,19 @@ public:
 
     const GroupList &list() const { return m_list; }
 
-    // The entry a label belongs to, ignoring case, spelling, and language ("Spanish - Pre Chorus
-    // 2" -> "Pre-Chorus"): one with the same number first, else the one with none, so "Verse"
-    // covers every verse. Null when no entry matches.
+    // The entry a label belongs to, ignoring case, spelling, and language. For example,
+    // "Spanish - Pre Chorus 2" belongs to "Pre-Chorus". An entry with the same number wins,
+    // then the entry with no number, so "Verse" covers every verse. Null when no entry matches.
     const GroupPreset *find(const QString &label) const;
-    // The color a new group with this label gets: its entry's, or empty.
+    // The color that a new group with this label gets. It is the entry's color, or empty.
     QString color(const QString &label) const;
-    // The letter that jumps to a group with this label: its entry's, whatever the language, so
-    // "Spanish - Chorus" gets Chorus's key (empty when the entry has none). A label with no entry
-    // gets its first letter as written, as before #429.
+    // The letter that jumps to a group with this label. It is the entry's key in every
+    // language, so "Spanish - Chorus" gets Chorus's key, or nothing when that entry has no key.
+    // A label with no entry gets its first letter as written, as before #429.
     QString hotKey(const QString &label) const;
     // The index of the entry, other than `except`, that an entry named `name` couldn't be told
-    // apart from: the same kind and number, in any language. -1 when there's none.
+    // apart from. Two entries can't be told apart when they have the same kind and number, in
+    // any language. Returns -1 when there is no such entry.
     qsizetype sameAs(const QString &name, qsizetype except = -1) const;
 
 private:
@@ -60,13 +63,13 @@ private:
     QList<Parsed> m_parsed;   // per entry of m_list
 };
 
-// "A".."Z" for a letter in either case, otherwise empty.
+// "A" through "Z" for a letter in either case, otherwise empty.
 QString normalizedHotKey(const QString &key);
 
 // As stored in the library's settings: [{"name", "color", "hotKey"}, ...].
 QString groupListToJson(const GroupList &list);
-// Fails soft: text that isn't a JSON array gives the built-in list, an entry with no name is
-// skipped, and a bad color or key is dropped, each with a warning.
+// Fails soft and logs a warning for each problem. Text that isn't a JSON array gives the
+// built-in list, an entry with no name is skipped, and a bad color or key is dropped.
 GroupList groupListFromJson(const QString &json, QStringList *warnings = nullptr);
 
 } // namespace visualis

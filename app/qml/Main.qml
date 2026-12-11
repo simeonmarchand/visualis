@@ -216,8 +216,9 @@ ApplicationWindow {
         enabled: root.keysEnabled && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
-    // Shift + a group's hot key from Settings → Groups (#429): by default its first letter, so
-    // Shift+C the next Chorus, Shift+V the next Verse...
+    // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
+    // group with that key. By default the key is the group's first letter, so Shift+C goes to the
+    // next Chorus and Shift+V to the next Verse.
     Instantiator {
         model: 26
         delegate: Shortcut {

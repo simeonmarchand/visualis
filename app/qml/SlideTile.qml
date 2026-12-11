@@ -18,8 +18,9 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
-    // The first tile of a song's group (slideMaps' groupStart) shows the letter Shift plus it
-    // jumps to (#429). Reads revision so the badge follows an edit in Settings → Groups.
+    // The first tile of a song's group, where slideMaps sets groupStart, shows the letter that
+    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit
+    // in the Groups pane in Settings.
     property bool groupStart: false
     readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
 

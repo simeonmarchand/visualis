@@ -21,7 +21,7 @@ QString normalizedColor(const QString &color)
 
 GroupList builtInGroups()
 {
-    // The Elevated Slate group-tag colors (#266); Theme.group* in the UI match them.
+    // The Elevated Slate group tag colors (#266). The Theme.group* colors in the UI match them.
     static const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", green = "#27AE60",
                          misc = "#E2A03F";
     static const GroupList list = [] {

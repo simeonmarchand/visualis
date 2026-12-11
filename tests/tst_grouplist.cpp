@@ -73,7 +73,7 @@ private slots:
         QCOMPARE(normalizedHotKey(""), "");
     }
 
-    // The built-in list keeps the colors new groups got before #429.
+    // The built-in list keeps the colors that new groups got before #429.
     void builtInListMatchesTheOldDefaults_data()
     {
         QTest::addColumn<QString>("label");

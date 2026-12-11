@@ -35,8 +35,8 @@ QVariant roleData(const QAbstractItemModel *model, int row, const QByteArray &ro
 
 } // namespace
 
-// The church-wide group list in the app (#429): kept in the library, edited in Settings, and
-// followed by new songs and the group hot keys.
+// The church-wide group list in the app (#429). The library stores it, Settings edits it,
+// and new songs and the group hot keys follow it.
 class GroupLibraryTest : public QObject
 {
     Q_OBJECT
@@ -65,8 +65,8 @@ private slots:
         QCOMPARE(roleData(m_groups, 0, "hotKey").toString(), "V");
     }
 
-    // An edit changes its own row, so Settings keeps the other rows' fields, and the one Tab
-    // moved to, instead of rebuilding them all (thermo #8).
+    // An edit changes only its own row, so Settings keeps the other rows' fields and the field
+    // Tab moved to, instead of rebuilding them all (thermo #8).
     void anEditChangesOnlyItsRow()
     {
         QSignalSpy rowChanged(m_groups, &QAbstractItemModel::dataChanged);
@@ -113,7 +113,8 @@ private slots:
         QVERIFY(!m_groups->report().isEmpty());
         QVERIFY(!m_groups->setName(0, "chorus"));   // Chorus is already there
         QVERIFY(m_groups->report().contains("chorus", Qt::CaseInsensitive));
-        // A name a song's label can't tell from another entry's would never be used (thermo #4).
+        // A name that a song's label can't tell apart from another entry's would never be used
+        // (thermo #4).
         QVERIFY(!m_groups->setName(0, "Pre Chorus"));
         QVERIFY(m_groups->report().contains("Pre-Chorus"));
         QVERIFY(!m_groups->setName(0, "Spanish - Bridge"));

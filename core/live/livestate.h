@@ -125,13 +125,15 @@ public:
     Q_INVOKABLE bool previous();
     // Also brings back cleared text when n is the current slide.
     Q_INVOKABLE bool goToSlide(int n);
-    // Jumps to the start of the next group whose hot key (GroupMatcher::hotKey) is `letter`
-    // (ignoring case), searching ahead of the current slide and wrapping to the start, so
-    // pressing it again steps Verse 1 -> Verse 2 and "go to Chorus" works when the arrangement
-    // doesn't have it next. A label in another language takes its entry's key: "Spanish -
-    // Chorus" is C (before #429 it was S). False when no group in the arrangement has that key.
+    // Jumps to the start of the next group whose hot key, from GroupMatcher::hotKey, is
+    // `letter`, ignoring case. The search starts after the current slide and wraps to the
+    // beginning. Pressing the key again steps from Verse 1 to Verse 2, and "go to Chorus" works
+    // when the Chorus isn't next in the arrangement. A label in another language takes its
+    // entry's key, so "Spanish - Chorus" is C. Before #429 it was S. Returns false when no
+    // group in the arrangement has that key.
     Q_INVOKABLE bool goToGroupWithHotKey(const QString &letter);
-    // The church's group list (#429), which gives each group its hot key. Built-in until set.
+    // The church's group list (#429), which gives each group its hot key. It is the built-in
+    // list until set.
     void setGroupList(const GroupList &groups) { m_groups = GroupMatcher(groups); }
 
     // Clearing keeps the song and position, so Next carries on from where it was.

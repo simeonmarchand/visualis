@@ -513,8 +513,9 @@ private slots:
         QCOMPARE(live.slides[1].notes, QString());
     }
 
-    // #429: a song's group starts at a new group, or at a repeat of the same one; the grids put
-    // the group's hot key on that tile. A skipped first slide moves the start to the next one.
+    // A song's group starts at a new group or at a repeat of the same group, and the grids put
+    // the group's hot key on that start tile (#429). If the first slide is skipped, the start
+    // moves to the next slide.
     void slideMapsMarkWhereEachGroupStarts()
     {
         const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();
@@ -530,7 +531,7 @@ private slots:
             return out;
         };
         QCOMPARE(starts(true), (QList<bool>{true, true, false, true, true}));
-        // Scripture and media groups are named for the reading or the file: no badges there.
+        // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
 };

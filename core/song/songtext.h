@@ -29,7 +29,7 @@ struct LyricsEdit {
 // splitting). Groups keep their ids and colors, so arrangements stay intact:
 //  - a header with an existing group's label is that group (ignoring case);
 //  - a new header where a group disappeared at the same position is that group renamed;
-//  - other new headers are new groups, with their label's color from `groups`;
+//  - other new headers start new groups, colored for their label from `groups`;
 //  - groups whose header is gone are removed, along with their arrangement steps.
 // A matched group's per-slide overrides follow their slides, since the text has no slide
 // identity (ADR 0002):

@@ -353,7 +353,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
-    // #429: the first tile of each group shows its hot key, and follows an edit in Settings.
+    // The first tile of each group shows its hot key and updates after an edit in Settings (#429).
     void aGroupsFirstTileShowsItsHotKey()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3609,7 +3609,8 @@ private slots:
         QVERIFY(findItem(general, "backgroundFillMode"));
     }
 
-    // #429: Settings → Groups edits the church's group list: name, color and hot key per group.
+    // The Groups pane in Settings edits the name, color, and hot key of each group in the
+    // church's group list (#429).
     void settingsGroupsEditsTheGroupList()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3619,8 +3620,8 @@ private slots:
         QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
         QVERIFY(pane);
         QTRY_VERIFY(pane->isVisible());
-        // Until the window is exposed its content is laid out at implicit sizes, taller than the
-        // window, and a click on Add Group would land outside it.
+        // Until the window is exposed, its content is laid out at implicit sizes taller than the
+        // window, so a click on Add Group would land outside it.
         QVERIFY(QTest::qWaitForWindowExposed(settings));
         QQuickItem *stack = pane->parentItem();
         QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
@@ -3633,13 +3634,13 @@ private slots:
         name->setProperty("text", "Strophe");
         QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
         QCOMPARE(groups->groups().first().name, "Strophe");
-        // The row's fields stay, so Tab from the name to its key keeps the key field.
+        // The row's fields stay, so pressing Tab from the name to the key keeps the key field.
         QCOMPARE(findItem(pane, "groupPresetKey0"), key);
         key->setProperty("text", "s");
         QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
         QCOMPARE(groups->groups().first().hotKey, "S");
 
-        // A refused edit puts the field back and says why.
+        // A refused edit restores the field and shows the reason.
         name = findItem(pane, "groupPresetName0");
         name->setProperty("text", "Chorus");
         QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));

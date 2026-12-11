@@ -101,7 +101,7 @@ public:
     // The library's templates (#93), which this owns, and their snapshot.
     TemplateLibrary *templateLibrary() const { return m_templates; }
     const visualis::TemplateSet &templates() const;
-    // The church-wide group list (#429), which this owns.
+    // The church-wide group list (#429). This class owns it.
     GroupLibrary *groupLibrary() const { return m_groups; }
 
     QString folder() const;

@@ -99,8 +99,8 @@ SectionLabel parseLabel(const QString &text)
     QString s = fold(text);
     SectionLabel label;
 
-    // "Spanish - Chorus 1" or "Bridge 1 Tamil". Built once: a group hot key parses labels while
-    // the operator waits.
+    // "Spanish - Chorus 1" or "Bridge 1 Tamil". Built once, because a group hot key parses
+    // labels while the operator waits.
     struct LanguagePattern {
         QString language;
         QRegularExpression before, after;
