@@ -276,6 +276,42 @@ private slots:
         QVERIFY2(r.ok(), qPrintable(r.error));
         QCOMPARE(numbers(r), (QList<int>{16, 17, 18, 17, 18, 19, 20}));
     }
+
+    // A mismatch names the reference the text was checked against, and says where it came from
+    // when the reading shows its verses written another way.
+    void aMismatchNamesTheReferenceTheTextWasPastedFor()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-18; 3:17-20", "NLT",
+                                   "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n18 Again 18.\n"
+                                   "19 Pasted 19.\n");
+        item.body = "John 3:16-20";
+        PastedSource source(bible, item, "KJV");
+        QCOMPARE(source.verses("NLT", ref("John 3:16-20")).error,
+                 QStringLiteral("The pasted NLT text doesn't match John 3:16–18, 17–20 (the reference it was "
+                                "pasted for): John 3:20 isn't in the pasted text."));
+    }
+
+    // Each translation's text is read against its own reference, whichever is looked up first.
+    void eachTranslationIsReadAgainstTheReferenceItWasPastedFor()
+    {
+        TinyBible bible;
+        ServiceItem item = reading("John 3:16-18; 3:17-20", "NLT",
+                                   "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n18 Again 18.\n"
+                                   "19 Pasted 19.\n20 Pasted 20.\n");
+        QVERIFY(itempassage::setPastedText(item.passage, "ESV",
+                                           "16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n19 Pasted 19.\n"
+                                           "20 Pasted 20.\n",
+                                           "John 3:16-20")
+                    .isEmpty());
+        item.body = "John 3:16-20";
+        PastedSource source(bible, item, "KJV");
+        for (const QString translation : {"ESV", "NLT"}) {
+            const PassageResult r = source.verses(translation, ref("John 3:16-20"));
+            QVERIFY2(r.ok(), qPrintable(translation + ": " + r.error));
+            QCOMPARE(numbers(r), (QList<int>{16, 17, 18, 19, 20}));
+        }
+    }
 };
 
 QTEST_MAIN(PastedSourceTest)

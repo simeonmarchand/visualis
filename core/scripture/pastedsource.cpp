@@ -61,8 +61,12 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
         if (!read.ok()) {
             const QStringList why = read.mismatches.isEmpty() ? QStringList{QStringLiteral("it has no verses")}
                                                               : read.mismatches;
+            QString against = formatReference(expected);
+            // The reading may show the same verses written another way.
+            if (against != shownReference(readingReference(m_reading)))
+                against += QStringLiteral(" (the reference it was pasted for)");
             result.error = QStringLiteral("The pasted %1 text doesn't match %2: %3")
-                               .arg(key, formatReference(expected), why.join(QLatin1Char(' ')));
+                               .arg(key, against, why.join(QLatin1Char(' ')));
         }
         parsed = m_parsed.insert(key, result);
     }
