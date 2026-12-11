@@ -249,6 +249,8 @@ private slots:
             << "Philemon 1; Philemon 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
         QTest::newRow("2 John 1; 2 John 2") << "2 John 1; 2 John 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
         QTest::newRow("3 John 1; 3 John 2") << "3 John 1; 3 John 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
+        QTest::newRow("one-chapter book, 1; the book again and 1")
+            << "Jude 1; Jude 1" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, whole, 1, whole)};
         QTest::newRow("one-chapter book, 1, then another one-chapter book")
             << "2 John 1; 3 John 2" << QList{R("2JN", 1, whole, 1, whole), R("3JN", 1, 2, 1, 2)};
         QTest::newRow("one-chapter book, 1, then another book")
