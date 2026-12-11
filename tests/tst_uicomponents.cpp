@@ -352,8 +352,10 @@ private slots:
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
     // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
-    // one declared as an inline component or with a module prefix. It also fails on a popup whose `modal`
-    // isn't `false` (a binding counts as modal) unless a CountsAsOpen is one of its direct children.
+    // one declared as an inline component or with a module prefix. It also fails on a popup that declares
+    // `modal:` as anything but `false` (a binding counts) unless a CountsAsOpen is one of its direct
+    // children. It doesn't see a popup that's modal without that line, such as a Drawer (modal by
+    // default) or one set modal from JS, and it doesn't check that the tracker binds `open`.
     // It doesn't check FileDialog and FolderDialog. They weren't counted before #280 either, because on
     // macOS they're native sheets that deactivate the window, and that blocks the keys.
     void dialogsAndModalPopupsCountThemselves()
