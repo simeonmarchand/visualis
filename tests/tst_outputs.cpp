@@ -507,7 +507,7 @@ private slots:
     }
 
     // #313: a group with no color draws the operator UI's groupNone on stage too.
-    void stagePillIsGreyForAGroupWithNoColor()
+    void stagePillUsesGroupNoneForAGroupWithNoColor()
     {
         QQuickWindow *stage = output("stage");
         Song s = oneSlide("Uncolored");
