@@ -113,8 +113,11 @@ Rectangle {
                 // A stage template is on a display only if it's the one the stage output draws.
                 visible: PreviewLayout.shownId === "" ? rightRail.audienceAssigned
                        : rightRail.stageAssigned && PreviewLayout.shownId === StageLayout.drawnId
-                text: "Display"
-                tone: PreviewLayout.shownId === "" ? "success" : "next"   // teal marks the stage display in use
+                // An output that's off (#422) shows black there, whatever the preview shows.
+                readonly property bool outputOff: OutputController.turnedOff.includes(PreviewLayout.shownId === "" ? "audience" : "stage")
+                text: outputOff ? "Off" : "Display"
+                tone: outputOff ? "warning"
+                    : PreviewLayout.shownId === "" ? "success" : "next"   // teal marks the stage display in use
                 showDot: true
             }
 

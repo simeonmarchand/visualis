@@ -3320,6 +3320,23 @@ private slots:
         QVERIFY(!note->isVisible());
     }
 
+    // #422: the Live Output preview keeps showing what's live, so its badge says the audience
+    // display is off rather than showing it.
+    void thePreviewSaysTheAudienceIsOff()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *badge = item(window, "previewDisplayBadge");
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("Display"));
+
+        click(window, item(window, "stageOutputToggle"));
+        QTest::qWait(50);   // nothing to wait for: the stage doesn't change the audience preview
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("Display"));
+
+        click(window, item(window, "audienceOutputToggle"));
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Off"));
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("warning"));
+    }
+
     // #422: off lasts only for the session, so a relaunch after a crash brings every output back.
     void outputsAreBackOnAfterARelaunch()
     {
