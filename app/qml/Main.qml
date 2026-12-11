@@ -145,7 +145,6 @@ ApplicationWindow {
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool anyLive: textLive || backgroundLive
 
-
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
     // test, row 8). While typing in a text field the keys type instead, and while a dialog

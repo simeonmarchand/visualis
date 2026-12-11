@@ -70,8 +70,7 @@ ScrollView {
         }
 
         Repeater {
-            model: [{ role: "audience", title: "Audience", onOffKey: "\u21E7\u23181" },
-                    { role: "stage", title: "Stage", onOffKey: "\u21E7\u23182" }]
+            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" }]
 
             delegate: ColumnLayout {
                 id: roleBlock
@@ -132,7 +131,8 @@ ScrollView {
                     objectName: roleBlock.modelData.role + "OffNote"
                     Layout.fillWidth: true
                     visible: roleBlock.isOff
-                    text: "Off: its display shows black until it's turned back on (" + roleBlock.modelData.onOffKey + ")."
+                    text: roleBlock.isAssigned ? "Off: its display shows black until it's turned back on."
+                                               : "Off, with no display yet. A display it's given shows black until it's turned back on."
                     font: Theme.fontCaption
                     color: Theme.warning
                     wrapMode: Text.WordWrap

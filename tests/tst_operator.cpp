@@ -3318,6 +3318,14 @@ private slots:
         click(window, item(window, "stageOutputToggle"));
         QTRY_VERIFY(note->isVisible());
         QCOMPARE(button->property("text").toString(), QStringLiteral("Turn On"));
+        // Offscreen, the stage has no display, so nothing is showing black yet. The note
+        // names no key: the output keys don't work while Settings is the active window.
+        const QString noteText = note->property("text").toString();
+        QVERIFY2(noteText.contains("no display yet") && !noteText.contains(u'\u2318'), qPrintable(noteText));
+        auto *tip = window->findChild<QObject *>("stageOutputTip");
+        QVERIFY(tip);
+        QVERIFY2(tip->property("text").toString().contains("has no display yet"),
+                 qPrintable(tip->property("text").toString()));
 
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QTRY_VERIFY(outputs->property("turnedOff").toStringList().isEmpty());

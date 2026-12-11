@@ -1,5 +1,6 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
+#include "output/outputcontroller.h"
 #include "output/stagelayout.h"
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
@@ -717,6 +718,34 @@ private slots:
         snapshot(w, "still-background");
     }
 
+    // #422: turning an output off cuts it to black on the next frame, with no fade, and nothing
+    // live draws over the black. Turning it back on shows the background again. Neither changes
+    // the live state or emits placementChanged. This window isn't placed by OutputController, so
+    // whether a placed output stays shown is left to a test with a second screen.
+    void turningAnOutputOffCutsToBlackAndBack()
+    {
+        QQuickWindow *w = output("audience");
+        // No shadow, so the lyrics draw as plain Text: MultiEffect draws nothing offscreen.
+        m_live->show(throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; }), 1);
+        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        // The lyrics are in the frame, so the black check below would see them over the cover.
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::red));
+        const QString slide = shownLyrics(w);
+        QSignalSpy placement(outputs(), &OutputController::placementChanged);
+        QSignalSpy live(m_live, &LiveState::changed);
+
+        outputs()->setTurnedOff("audience", true);
+        QVERIFY(isAll(w->grabWindow(), Qt::black));
+        snapshot(w, "output-off");
+
+        outputs()->setTurnedOff("audience", false);
+        QVERIFY(isMostly(w->grabWindow(), Qt::red));
+        QCOMPARE(shownLyrics(w), slide);
+        QCOMPARE(live.count(), 0);
+        QCOMPARE(placement.count(), 0);
+    }
+
     void switchingStillsShowsTheNewOne()
     {
         QQuickWindow *w = output("audience");
@@ -953,6 +982,11 @@ private slots:
     }
 
 private:
+    OutputController *outputs() const
+    {
+        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
     BackgroundPlayer *player() const
     {
         return m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
@@ -976,14 +1010,31 @@ private:
         return addMedia(MediaAsset::Kind::Image, path);
     }
 
+    // Each channel within 40 of the color's.
+    static bool matches(const QColor &c, const QColor &color)
+    {
+        return qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
+               && qAbs(c.blue() - color.blue()) < 40;
+    }
+
+    // Every pixel, so a thin glyph stroke over the color fails it.
+    static bool isAll(const QImage &image, const QColor &color)
+    {
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (!matches(image.pixelColor(x, y), color))
+                    return false;
+            }
+        }
+        return !image.isNull();
+    }
+
     static bool isMostly(const QImage &image, const QColor &color)
     {
         int matching = 0, total = 0;
         for (int y = 0; y < image.height(); y += 16) {
             for (int x = 0; x < image.width(); x += 16, ++total) {
-                const QColor c = image.pixelColor(x, y);
-                matching += qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
-                            && qAbs(c.blue() - color.blue()) < 40;
+                matching += matches(image.pixelColor(x, y), color);
             }
         }
         return total > 0 && matching > total * 9 / 10;
