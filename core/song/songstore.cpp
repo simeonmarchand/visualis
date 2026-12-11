@@ -202,16 +202,20 @@ SongStore::Result SongStore::save(Song &song)
 
     QString err = run(db,
         "INSERT INTO song (id, title, ccli_number, authors, copyright, pco_song_id, default_arrangement, "
-        "default_template, default_background, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "default_template, default_background, created_at, updated_at, artist, album, publisher, year, artwork) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET title = excluded.title, ccli_number = excluded.ccli_number, "
         "authors = excluded.authors, copyright = excluded.copyright, pco_song_id = excluded.pco_song_id, "
         "default_arrangement = excluded.default_arrangement, default_template = excluded.default_template, "
-        "default_background = excluded.default_background, updated_at = excluded.updated_at",
+        "default_background = excluded.default_background, updated_at = excluded.updated_at, "
+        "artist = excluded.artist, album = excluded.album, publisher = excluded.publisher, year = excluded.year, "
+        "artwork = excluded.artwork",
         {songId, s.title, text(s.credits.ccliNumber), text(s.credits.authors), text(s.credits.copyright), text(s.pcoSongId),
          s.defaultArrangement.isNull() ? QVariant() : QVariant(key(s.defaultArrangement)),
          s.defaultTemplate.isNull() ? QStringLiteral("") : key(s.defaultTemplate),
          s.defaultBackground.isNull() ? QStringLiteral("") : key(s.defaultBackground),
-         timestamp(s.created), timestamp(s.updated)});
+         timestamp(s.created), timestamp(s.updated), text(s.credits.artist), text(s.credits.album),
+         text(s.credits.publisher), text(s.credits.year), s.artwork.isNull() ? QStringLiteral("") : key(s.artwork)});
     if (!err.isEmpty())
         return fail(err);
 
@@ -366,7 +370,8 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     const QString songId = key(id);
     QSqlQuery q(db);
     q.prepare("SELECT title, ccli_number, authors, copyright, pco_song_id, default_arrangement, created_at, "
-              "updated_at, default_template, default_background FROM song WHERE id = ?");
+              "updated_at, default_template, default_background, artist, album, publisher, year, artwork "
+              "FROM song WHERE id = ?");
     q.addBindValue(songId);
     if (!q.exec() || !q.next())
         return std::nullopt;
@@ -381,6 +386,11 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     s.updated = fromTimestamp(q.value(7));
     s.defaultTemplate = uuid(q.value(8));
     s.defaultBackground = uuid(q.value(9));
+    s.credits.artist = q.value(10).toString();
+    s.credits.album = q.value(11).toString();
+    s.credits.publisher = q.value(12).toString();
+    s.credits.year = q.value(13).toString();
+    s.artwork = uuid(q.value(14));
 
     QSqlQuery g(db);
     g.prepare("SELECT id, label, color, slides, slide_overrides, default_background FROM song_group WHERE song_id = ? ORDER BY position");

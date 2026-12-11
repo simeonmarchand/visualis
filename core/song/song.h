@@ -52,6 +52,11 @@ struct Credits {
     QString ccliNumber;
     QString authors;
     QString copyright;
+    // ProPresenter's other song details (#403). Planning Center has none of them.
+    QString artist;
+    QString album;
+    QString publisher;
+    QString year;       // text, as typed: "1779", "c. 1779"
 
     bool operator==(const Credits &) const = default;
 };
@@ -66,6 +71,7 @@ struct Song {
     QUuid defaultArrangement;       // null: the first arrangement, or groups in order
     QUuid defaultTemplate;          // null: the built-in for the kind (plan 5.2)
     QUuid defaultBackground;        // media asset its slides carry (#99); null: they leave it alone
+    QUuid artwork;                  // media asset (an image) for the song's album art (#403); null: none
     QDateTime created;              // set by SongStore, UTC
     QDateTime updated;
 

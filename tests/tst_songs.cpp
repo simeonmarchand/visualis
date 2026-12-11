@@ -26,6 +26,11 @@ Song sampleSong()
     Song s;
     s.title = QStringLiteral("I Thank God");
     s.credits = {"7169680", "Aaron Moses, Chuck Butler", "Bethel Worship Publishing"};
+    s.credits.artist = "Maverick City Music";   // #403
+    s.credits.album = "Maverick City Vol. 3";
+    s.credits.publisher = "Maverick City Publishing";
+    s.credits.year = "2020";
+    s.artwork = QUuid::createUuid();
     s.pcoSongId = "31176997";
     s.groups = {
         group("Intro", {""}, "#b3a624"),
@@ -213,7 +218,10 @@ private slots:
         SAVE_OK(store, s);
         Song relinked = s;
         relinked.pcoSongId = "999";
-        relinked.credits = {"111", "New Author", "New Copyright"};
+        relinked.credits.ccliNumber = "111";
+        relinked.credits.authors = "New Author";
+        relinked.credits.copyright = "New Copyright";
+        relinked.credits.artist = "Not Saved";   // Planning Center has no artist (#403)
         relinked.title = "Not Saved";   // everything else is left as stored
         relinked.groups[1].slides = {"not saved"};
         relinked.arrangements.clear();
@@ -221,7 +229,9 @@ private slots:
 
         Song expected = s;
         expected.pcoSongId = "999";
-        expected.credits = relinked.credits;
+        expected.credits.ccliNumber = "111";
+        expected.credits.authors = "New Author";
+        expected.credits.copyright = "New Copyright";
         QCOMPARE(*store.load(s.id), expected);   // updated_at too
     }
 
@@ -648,6 +658,34 @@ private slots:
         m_lib = Library::open(folder).library;
         QVERIFY(m_lib);
         QCOMPARE(*SongStore(*m_lib).load(s.id), s);
+    }
+
+    // #403: a song from before artist, album, publisher, year and artwork loads with them empty.
+    void aVersion10LibraryGainsTheSongDetails()
+    {
+        const QString folder = m_tmp.filePath("v10");
+        const QUuid id = QUuid::createUuid();
+        {
+            auto v10 = Library::open(folder, std::vector<Migration>(Library::migrations().begin(), Library::migrations().begin() + 10));
+            QVERIFY2(v10.library, qPrintable(v10.message));
+            QCOMPARE(v10.library->schemaVersion(), 10);
+            QSqlQuery q(v10.library->database());
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO song (id, title, authors, created_at, updated_at) "
+                                          "VALUES ('%1', 'Before', 'John Newton', '', '')")
+                               .arg(id.toString(QUuid::WithoutBraces))));
+        }
+        auto now = Library::open(folder);
+        QVERIFY2(now.library, qPrintable(now.message));
+        SongStore store(*now.library);
+        std::optional<Song> s = store.load(id);
+        QVERIFY(s);
+        QCOMPARE(s->credits.authors, QStringLiteral("John Newton"));
+        QCOMPARE(s->credits.artist, QString());
+        QCOMPARE(s->credits.year, QString());
+        QVERIFY(s->artwork.isNull());
+        s->credits.album = "Hymns";
+        SAVE_OK(store, *s);
+        QCOMPARE(store.load(id)->credits.album, QStringLiteral("Hymns"));
     }
 
     void playOrder()
