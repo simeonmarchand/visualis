@@ -286,9 +286,10 @@ void LiveState::enterSlide()
         takeBackground(m_serviceDefault, m_live.tmpl.transitions.background);
 }
 
-bool LiveState::goToGroupStartingWith(const QString &letter)
+bool LiveState::goToGroupWithHotKey(const QString &letter)
 {
-    if (letter.isEmpty())
+    const QString key = normalizedHotKey(letter);
+    if (key.isEmpty())
         return false;
     // A group starts at its first enabled slide in this step: either the first slide of the
     // item, a different group than the previous slide, or a repeated step of the same group.
@@ -298,7 +299,7 @@ bool LiveState::goToGroupStartingWith(const QString &letter)
         const bool isStart = i == 0
             || s.groupId != m_live.slides[i - 1].slide.groupId
             || s.indexInGroup <= m_live.slides[i - 1].slide.indexInGroup;
-        if (isStart && s.groupLabel.startsWith(letter, Qt::CaseInsensitive))
+        if (isStart && groupHotKey(m_groups, s.groupLabel) == key)
             starts.append(i);
     }
     if (starts.isEmpty())

@@ -23,7 +23,7 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return itemOk && slideOk && parts.size() <= 2 && live.goToItem(item, slide);
     }
     if (name == "goto_group")
-        return live.goToGroupStartingWith(arg.toString().left(1));
+        return live.goToGroupWithHotKey(arg.toString().left(1));
     if (name == "clear_text") {
         live.clearText();
         return true;

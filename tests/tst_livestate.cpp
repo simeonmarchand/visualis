@@ -216,11 +216,11 @@ private slots:
     {
         LiveState live;
         live.show(libraryItem(arranged()), 3);   // Verse 2
-        QVERIFY(live.goToGroupStartingWith("c"));
+        QVERIFY(live.goToGroupWithHotKey("c"));
         QCOMPARE(live.slideIndex(), 4);   // the Chorus after Verse 2, not the first one
-        QVERIFY(live.goToGroupStartingWith("C"));
+        QVERIFY(live.goToGroupWithHotKey("C"));
         QCOMPARE(live.slideIndex(), 6);
-        QVERIFY(live.goToGroupStartingWith("c"));   // none ahead: wraps to the first
+        QVERIFY(live.goToGroupWithHotKey("c"));   // none ahead: wraps to the first
         QCOMPARE(live.slideIndex(), 2);
     }
 
@@ -228,9 +228,9 @@ private slots:
     {
         LiveState live;
         live.show(libraryItem(arranged()), 0);
-        QVERIFY(live.goToGroupStartingWith("v"));
+        QVERIFY(live.goToGroupWithHotKey("v"));
         QCOMPARE(live.groupLabel(), QStringLiteral("Verse 2"));
-        QVERIFY(live.goToGroupStartingWith("v"));
+        QVERIFY(live.goToGroupWithHotKey("v"));
         QCOMPARE(live.groupLabel(), QStringLiteral("Verse 1"));
         QCOMPARE(live.slideIndex(), 0);   // its first slide
     }
@@ -239,7 +239,7 @@ private slots:
     {
         LiveState live;
         live.show(libraryItem(arranged()), 1);   // second slide of Verse 1
-        QVERIFY(live.goToGroupStartingWith("b"));
+        QVERIFY(live.goToGroupWithHotKey("b"));
         QCOMPARE(live.slideIndex(), 5);
     }
 
@@ -248,11 +248,26 @@ private slots:
         LiveState live;
         live.show(libraryItem(arranged()), 2);
         QSignalSpy spy(&live, &LiveState::changed);
-        QVERIFY(!live.goToGroupStartingWith("t"));   // Tag isn't arranged
-        QVERIFY(!live.goToGroupStartingWith("x"));
-        QVERIFY(!live.goToGroupStartingWith(""));
+        QVERIFY(!live.goToGroupWithHotKey("t"));   // Tag isn't arranged
+        QVERIFY(!live.goToGroupWithHotKey("x"));
+        QVERIFY(!live.goToGroupWithHotKey(""));
         QCOMPARE(live.slideIndex(), 2);
         QCOMPARE(spy.count(), 0);
+    }
+
+    // The church's group list assigns the letters (#429): two groups can share one, and a
+    // group the list gives no key isn't reached by its first letter.
+    void goToGroupUsesTheGroupListsHotKeys()
+    {
+        LiveState live;
+        live.setGroupList({{"Verse", "", "A"}, {"Chorus", "", "A"}, {"Bridge", "", ""}});
+        live.show(libraryItem(arranged()), 0);   // Verse 1
+        QVERIFY(live.goToGroupWithHotKey("a"));
+        QCOMPARE(live.groupLabel(), QStringLiteral("Chorus"));
+        QVERIFY(live.goToGroupWithHotKey("a"));
+        QCOMPARE(live.groupLabel(), QStringLiteral("Verse 2"));
+        QVERIFY(!live.goToGroupWithHotKey("v"));
+        QVERIFY(!live.goToGroupWithHotKey("b"));
     }
 
     void goToGroupBringsBackClearedText()
@@ -260,7 +275,7 @@ private slots:
         LiveState live;
         live.show(libraryItem(arranged()), 0);
         live.clearText();
-        QVERIFY(live.goToGroupStartingWith("c"));
+        QVERIFY(live.goToGroupWithHotKey("c"));
         QVERIFY(!live.textCleared());
     }
 
@@ -886,7 +901,7 @@ private slots:
         QVERIFY(live.previous());
         QVERIFY(live.goToItem(1, 2));
         QVERIFY(live.goToSlide(0));
-        QVERIFY(live.goToGroupStartingWith("c"));
+        QVERIFY(live.goToGroupWithHotKey("c"));
         live.clearText();
         Song song = arranged();
         song.id = QUuid::createUuid();
@@ -1263,12 +1278,12 @@ private slots:
         QCOMPARE(live.currentText(), s.groups[1].slides[1]);
         QCOMPARE(live.currentNotes(), QStringLiteral("Modulate up"));
 
-        QVERIFY(live.goToGroupStartingWith("C"));
+        QVERIFY(live.goToGroupWithHotKey("C"));
         QCOMPARE(live.groupLabel(), QStringLiteral("Chorus"));
         QCOMPARE(live.currentNotes(), QString());
 
         // Jumping back to V still lands on Verse 1's first enabled slide!
-        QVERIFY(live.goToGroupStartingWith("V"));
+        QVERIFY(live.goToGroupWithHotKey("V"));
         QCOMPARE(live.groupLabel(), QStringLiteral("Verse 1"));
         QCOMPARE(live.currentNotes(), QStringLiteral("Modulate up"));
     }
