@@ -17,6 +17,8 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <functional>
+
 #include "otherprogram.h"
 #include "testkeychain.h"
 
@@ -178,8 +180,9 @@ private slots:
         QCOMPARE(saved.credits.album, QStringLiteral("See the Morning"));
         QCOMPARE(saved.credits.publisher, QStringLiteral("worshiptogether.com songs"));
         QCOMPARE(saved.credits.year, QStringLiteral("2006"));
-        QCOMPARE(m_editor->artist(), QStringLiteral("Chris Tomlin"));
-        QCOMPARE(m_editor->year(), QStringLiteral("2006"));
+        QCOMPARE(m_editor->credits().value("artist").toString(), QStringLiteral("Chris Tomlin"));
+        QCOMPARE(m_editor->credits().value("year").toString(), QStringLiteral("2006"));
+        QCOMPARE(m_editor->credits().size(), 7);   // every field, so QML reads the map it writes
         m_editor->setTitle("   ");   // a title can't be emptied
         QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
     }
@@ -196,6 +199,15 @@ private slots:
         QCOMPARE(saved.credits.year, QString());
         m_editor->setCredits({{"artist", "Chris Tomlin"}});   // no change, no reset
         QCOMPARE(reset.count(), 1);
+    }
+
+    // #403 thermo: a misspelled key from QML would drop what was typed; say so.
+    void setCreditsWarnsOfAnUnknownField()
+    {
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("unknown song detail \"artst\""));
+        m_editor->setCredits({{"artst", "Chris Tomlin"}, {"year", "2006"}});
+        const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(saved.credits.year, QStringLiteral("2006"));   // the known fields still save
     }
 
     // #403: the artwork is a media asset id, saved at once; "" clears it.
@@ -376,13 +388,17 @@ private slots:
         }
         QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
-        const QString kept = field == "lyricsText"    ? lyricsText(saved)
-                           : field == "songTitle"     ? saved.title
-                           : field == "songArtist"    ? saved.credits.artist
-                           : field == "songAlbum"     ? saved.credits.album
-                           : field == "songPublisher" ? saved.credits.publisher
-                           : field == "songYear"      ? saved.credits.year
-                                                      : saved.credits.authors;
+        const QHash<QString, std::function<QString(const Song &)>> savedText{
+            {"lyricsText", [](const Song &s) { return lyricsText(s); }},
+            {"songTitle", [](const Song &s) { return s.title; }},
+            {"songAuthors", [](const Song &s) { return s.credits.authors; }},
+            {"songArtist", [](const Song &s) { return s.credits.artist; }},
+            {"songAlbum", [](const Song &s) { return s.credits.album; }},
+            {"songPublisher", [](const Song &s) { return s.credits.publisher; }},
+            {"songYear", [](const Song &s) { return s.credits.year; }},
+        };
+        QVERIFY2(savedText.contains(field), qPrintable(field));
+        const QString kept = savedText[field](saved);
         QVERIFY2(kept.contains("Typed"), qPrintable(kept));
     }
 

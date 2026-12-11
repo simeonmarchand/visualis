@@ -144,15 +144,15 @@ QByteArray songToJson(const Song &s)
         arrangements.append(QJsonObject{{"id", idText(a.id)}, {"name", a.name}, {"sequence", seq},
                                         {"pcoArrangementId", a.pcoArrangementId}});
     }
+    QJsonObject credits;
+    for (const auto &[name, field] : kCreditFields)
+        credits[QLatin1String(name)] = s.credits.*field;
     QJsonObject o{
         {"format", kFormat},
         {"version", kVersion},
         {"id", idOrNull(s.id)},
         {"title", s.title},
-        {"credits", QJsonObject{{"ccliNumber", s.credits.ccliNumber}, {"authors", s.credits.authors},
-                                {"copyright", s.credits.copyright}, {"artist", s.credits.artist},
-                                {"album", s.credits.album}, {"publisher", s.credits.publisher},
-                                {"year", s.credits.year}}},
+        {"credits", credits},
         {"pcoSongId", s.pcoSongId},
         {"groups", groups},
         {"arrangements", arrangements},
@@ -202,10 +202,8 @@ SongJsonResult songFromJson(const QByteArray &json)
     if (s.title.isEmpty())
         return fail(QStringLiteral("the song has no title"));
     const QJsonObject credits = o.value("credits").toObject();
-    s.credits = {credits.value("ccliNumber").toString(), credits.value("authors").toString(),
-                 credits.value("copyright").toString(), credits.value("artist").toString(),
-                 credits.value("album").toString(), credits.value("publisher").toString(),
-                 credits.value("year").toString()};
+    for (const auto &[name, field] : kCreditFields)
+        s.credits.*field = credits.value(QLatin1String(name)).toString();
     s.pcoSongId = o.value("pcoSongId").toString();
     s.defaultTemplate = QUuid::fromString(o.value("defaultTemplate").toString());
     s.defaultBackground = QUuid::fromString(o.value("defaultBackground").toString());

@@ -206,20 +206,25 @@ void SongEditor::setTitle(const QString &title)
     emit fieldsReset();
 }
 
+QVariantMap SongEditor::credits() const
+{
+    QVariantMap map;
+    for (const auto &[name, field] : kCreditFields)
+        map.insert(QLatin1String(name), m_song.credits.*field);
+    return map;
+}
+
 void SongEditor::setCredits(const QVariantMap &fields)
 {
     Credits credits = m_song.credits;
-    const auto take = [&fields](const char *name, QString &field) {
-        if (const auto it = fields.constFind(QLatin1String(name)); it != fields.constEnd())
-            field = it->toString().trimmed();
-    };
-    take("ccliNumber", credits.ccliNumber);
-    take("authors", credits.authors);
-    take("copyright", credits.copyright);
-    take("artist", credits.artist);
-    take("album", credits.album);
-    take("publisher", credits.publisher);
-    take("year", credits.year);
+    for (auto it = fields.cbegin(); it != fields.cend(); ++it) {
+        const auto field = std::find_if(kCreditFields.begin(), kCreditFields.end(),
+                                        [&it](const auto &f) { return it.key() == QLatin1String(f.first); });
+        if (field == kCreditFields.end())
+            qCWarning(lcSongEditor).noquote() << QStringLiteral("unknown song detail \"%1\" was not saved").arg(it.key());
+        else
+            credits.*field->second = it->toString().trimmed();
+    }
     if (!loaded() || credits == m_song.credits)
         return;
     m_song.credits = credits;

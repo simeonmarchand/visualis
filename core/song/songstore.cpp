@@ -201,21 +201,23 @@ SongStore::Result SongStore::save(Song &song)
     }
 
     QString err = run(db,
-        "INSERT INTO song (id, title, ccli_number, authors, copyright, pco_song_id, default_arrangement, "
-        "default_template, default_background, created_at, updated_at, artist, album, publisher, year, artwork) "
+        "INSERT INTO song (id, title, ccli_number, authors, copyright, artist, album, publisher, year, "
+        "pco_song_id, default_arrangement, default_template, default_background, artwork, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET title = excluded.title, ccli_number = excluded.ccli_number, "
-        "authors = excluded.authors, copyright = excluded.copyright, pco_song_id = excluded.pco_song_id, "
-        "default_arrangement = excluded.default_arrangement, default_template = excluded.default_template, "
-        "default_background = excluded.default_background, updated_at = excluded.updated_at, "
-        "artist = excluded.artist, album = excluded.album, publisher = excluded.publisher, year = excluded.year, "
-        "artwork = excluded.artwork",
-        {songId, s.title, text(s.credits.ccliNumber), text(s.credits.authors), text(s.credits.copyright), text(s.pcoSongId),
+        "authors = excluded.authors, copyright = excluded.copyright, artist = excluded.artist, "
+        "album = excluded.album, publisher = excluded.publisher, year = excluded.year, "
+        "pco_song_id = excluded.pco_song_id, default_arrangement = excluded.default_arrangement, "
+        "default_template = excluded.default_template, default_background = excluded.default_background, "
+        "artwork = excluded.artwork, updated_at = excluded.updated_at",
+        {songId, s.title, text(s.credits.ccliNumber), text(s.credits.authors), text(s.credits.copyright),
+         text(s.credits.artist), text(s.credits.album), text(s.credits.publisher), text(s.credits.year),
+         text(s.pcoSongId),
          s.defaultArrangement.isNull() ? QVariant() : QVariant(key(s.defaultArrangement)),
          s.defaultTemplate.isNull() ? QStringLiteral("") : key(s.defaultTemplate),
          s.defaultBackground.isNull() ? QStringLiteral("") : key(s.defaultBackground),
-         timestamp(s.created), timestamp(s.updated), text(s.credits.artist), text(s.credits.album),
-         text(s.credits.publisher), text(s.credits.year), s.artwork.isNull() ? QStringLiteral("") : key(s.artwork)});
+         s.artwork.isNull() ? QStringLiteral("") : key(s.artwork),
+         timestamp(s.created), timestamp(s.updated)});
     if (!err.isEmpty())
         return fail(err);
 
@@ -369,8 +371,8 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     QSqlDatabase db = m_library.database();
     const QString songId = key(id);
     QSqlQuery q(db);
-    q.prepare("SELECT title, ccli_number, authors, copyright, pco_song_id, default_arrangement, created_at, "
-              "updated_at, default_template, default_background, artist, album, publisher, year, artwork "
+    q.prepare("SELECT title, ccli_number, authors, copyright, artist, album, publisher, year, pco_song_id, "
+              "default_arrangement, default_template, default_background, artwork, created_at, updated_at "
               "FROM song WHERE id = ?");
     q.addBindValue(songId);
     if (!q.exec() || !q.next())
@@ -379,18 +381,20 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     Song s;
     s.id = id;
     s.title = q.value(0).toString();
-    s.credits = {q.value(1).toString(), q.value(2).toString(), q.value(3).toString()};
-    s.pcoSongId = q.value(4).toString();
-    s.defaultArrangement = q.value(5).isNull() ? QUuid() : uuid(q.value(5));
-    s.created = fromTimestamp(q.value(6));
-    s.updated = fromTimestamp(q.value(7));
-    s.defaultTemplate = uuid(q.value(8));
-    s.defaultBackground = uuid(q.value(9));
-    s.credits.artist = q.value(10).toString();
-    s.credits.album = q.value(11).toString();
-    s.credits.publisher = q.value(12).toString();
-    s.credits.year = q.value(13).toString();
-    s.artwork = uuid(q.value(14));
+    s.credits = {.ccliNumber = q.value(1).toString(),
+                 .authors = q.value(2).toString(),
+                 .copyright = q.value(3).toString(),
+                 .artist = q.value(4).toString(),
+                 .album = q.value(5).toString(),
+                 .publisher = q.value(6).toString(),
+                 .year = q.value(7).toString()};
+    s.pcoSongId = q.value(8).toString();
+    s.defaultArrangement = q.value(9).isNull() ? QUuid() : uuid(q.value(9));
+    s.defaultTemplate = uuid(q.value(10));
+    s.defaultBackground = uuid(q.value(11));
+    s.artwork = uuid(q.value(12));
+    s.created = fromTimestamp(q.value(13));
+    s.updated = fromTimestamp(q.value(14));
 
     QSqlQuery g(db);
     g.prepare("SELECT id, label, color, slides, slide_overrides, default_background FROM song_group WHERE song_id = ? ORDER BY position");

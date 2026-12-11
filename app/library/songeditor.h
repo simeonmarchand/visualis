@@ -29,13 +29,9 @@ class SongEditor : public SlideSession
     // fieldsReset (and titleChanged with it) is signalled only when the values change (load, an
     // edit applied, a refused save reloaded), not on every save attempt, so a field being typed
     // in isn't reset under the cursor.
-    Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY fieldsReset)
-    Q_PROPERTY(QString authors READ authors NOTIFY fieldsReset)
-    Q_PROPERTY(QString copyright READ copyright NOTIFY fieldsReset)
-    Q_PROPERTY(QString artist READ artist NOTIFY fieldsReset)
-    Q_PROPERTY(QString album READ album NOTIFY fieldsReset)
-    Q_PROPERTY(QString publisher READ publisher NOTIFY fieldsReset)
-    Q_PROPERTY(QString year READ year NOTIFY fieldsReset)
+    // {ccliNumber, authors, copyright, artist, album, publisher, year}: kCreditFields, the
+    // same map setCredits takes.
+    Q_PROPERTY(QVariantMap credits READ credits NOTIFY fieldsReset)
     // The lyrics as text. Signalled only when the text should be replaced (load, a group
     // renamed from the list), not after each typed edit, so the cursor stays put.
     Q_PROPERTY(QString lyrics READ lyrics NOTIFY lyricsReset)
@@ -72,13 +68,7 @@ public:
     void setSongId(const QString &id);
     bool loaded() const override { return !m_song.id.isNull(); }
     QString title() const override { return m_song.title; }
-    QString ccliNumber() const { return m_song.credits.ccliNumber; }
-    QString authors() const { return m_song.credits.authors; }
-    QString copyright() const { return m_song.credits.copyright; }
-    QString artist() const { return m_song.credits.artist; }
-    QString album() const { return m_song.credits.album; }
-    QString publisher() const { return m_song.credits.publisher; }
-    QString year() const { return m_song.credits.year; }
+    QVariantMap credits() const;
     QString lyrics() const;
     QVariantList groups() const;
     QVariantList arrangements() const;
@@ -120,8 +110,8 @@ public:
     QString error() const { return m_error; }
 
     Q_INVOKABLE void setTitle(const QString &title);
-    // Sets the credits named in `fields`, by property name (ccliNumber, authors, copyright,
-    // artist, album, publisher, year), trimmed; the ones left out keep their values.
+    // Sets the credits named in `fields`, by their names in `credits`, trimmed; the ones left
+    // out keep their values, and an unknown name is logged.
     Q_INVOKABLE void setCredits(const QVariantMap &fields);
     Q_INVOKABLE void applyLyrics(const QString &text);
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads

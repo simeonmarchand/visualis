@@ -8,6 +8,9 @@
 #include <QStringList>
 #include <QUuid>
 
+#include <array>
+#include <utility>
+
 namespace visualis {
 
 // A labeled, colored block of slides: what ProPresenter calls a group (plan 5.2 "Groups").
@@ -60,6 +63,18 @@ struct Credits {
 
     bool operator==(const Credits &) const = default;
 };
+
+// Each credit field by the name song files and the editor's QML use for it, so those loop
+// over one list. SongStore spells out its own snake_case columns.
+inline constexpr std::array<std::pair<const char *, QString Credits::*>, 7> kCreditFields{{
+    {"ccliNumber", &Credits::ccliNumber},
+    {"authors", &Credits::authors},
+    {"copyright", &Credits::copyright},
+    {"artist", &Credits::artist},
+    {"album", &Credits::album},
+    {"publisher", &Credits::publisher},
+    {"year", &Credits::year},
+}};
 
 struct Song {
     QUuid id;                       // null until first saved

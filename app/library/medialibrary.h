@@ -44,6 +44,9 @@ class MediaLibrary : public QObject
     // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details} matching the
     // search, by name.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
+    // Counts the changes to the library's assets, not the search: a binding that looks one
+    // asset up (asset(id)) reads it to be looked up again.
+    Q_PROPERTY(int revision READ revision NOTIFY snapshotChanged)
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(QString reportSummary READ reportSummary NOTIFY reportChanged)
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
@@ -95,6 +98,7 @@ public:
     QString report() const { return m_report; }
     QString reportSummary() const;
     bool importing() const { return m_import != nullptr; }
+    int revision() const { return m_revision; }
     QString importProgress() const;
 
 signals:
@@ -125,6 +129,7 @@ private:
     std::unique_ptr<visualis::MediaStore> m_store;
     QList<visualis::MediaAsset> m_assets;
     visualis::MediaSnapshot m_snapshot;
+    int m_revision = 0;
     QString m_search;
     QString m_report;
     std::unique_ptr<ImportRun> m_import;

@@ -6,8 +6,9 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Picks a background from the media library: the live one (#98), or a service's, item's,
-// song's, or group's default (#99): open it with pick(), or bind `currentId` and act on
-// `chosen`. "None" chooses "". The search is the media pane's.
+// song's, or group's default (#99); or, with imagesOnly, a song's artwork (#403). Open it
+// with pick(), or bind `currentId` and act on `chosen`. "None" chooses "". The search is the
+// media pane's.
 Popup {
     id: picker
     parent: Overlay.overlay

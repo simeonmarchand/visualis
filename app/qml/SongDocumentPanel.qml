@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The Song tab of Edit's inspector (#181): what a song has beyond its slides. Template,
-// default background, credits, Groups & Arrangements, and Delete. SlideEditorShell shows it
+// default background, credits and the other details (#403), artwork, Groups & Arrangements,
+// and Delete. SlideEditorShell shows it
 // as the document panel; EditView supplies it.
 ColumnLayout {
     id: panel
@@ -23,9 +24,9 @@ ColumnLayout {
     signal themeRequested()
 
     // The artwork's asset as MediaLibrary.assets gives it, {} for none or one that's gone.
-    // Reads `assets` so it's looked up again when the library changes.
+    // Reads `revision` so it's looked up again when the library's assets change.
     readonly property var artwork: {
-        void MediaLibrary.assets
+        void MediaLibrary.revision
         return MediaLibrary.asset(panel.session.artworkId)
     }
 
@@ -163,7 +164,7 @@ ColumnLayout {
         objectName: "songAuthors"
         Layout.fillWidth: true
         placeholderText: "Authors"
-        text: panel.session.authors
+        text: panel.session.credits.authors
         onEditingFinished: panel.applyCredits()
     }
 
@@ -172,7 +173,7 @@ ColumnLayout {
         objectName: "songArtist"
         Layout.fillWidth: true
         placeholderText: "Artist"
-        text: panel.session.artist
+        text: panel.session.credits.artist
         onEditingFinished: panel.applyCredits()
     }
 
@@ -181,7 +182,7 @@ ColumnLayout {
         objectName: "songAlbum"
         Layout.fillWidth: true
         placeholderText: "Album"
-        text: panel.session.album
+        text: panel.session.credits.album
         onEditingFinished: panel.applyCredits()
     }
 
@@ -193,7 +194,7 @@ ColumnLayout {
             objectName: "songPublisher"
             Layout.fillWidth: true
             placeholderText: "Publisher"
-            text: panel.session.publisher
+            text: panel.session.credits.publisher
             onEditingFinished: panel.applyCredits()
         }
         TextField {
@@ -201,7 +202,7 @@ ColumnLayout {
             objectName: "songYear"
             Layout.preferredWidth: 72
             placeholderText: "Year"
-            text: panel.session.year
+            text: panel.session.credits.year
             onEditingFinished: panel.applyCredits()
         }
     }
@@ -213,14 +214,14 @@ ColumnLayout {
             id: ccli
             Layout.preferredWidth: 112
             placeholderText: "CCLI #"
-            text: panel.session.ccliNumber
+            text: panel.session.credits.ccliNumber
             onEditingFinished: panel.applyCredits()
         }
         TextField {
             id: copyright
             Layout.fillWidth: true
             placeholderText: "Copyright"
-            text: panel.session.copyright
+            text: panel.session.credits.copyright
             onEditingFinished: panel.applyCredits()
         }
     }
@@ -250,13 +251,6 @@ ColumnLayout {
             compact: true
             onClicked: artworkPicker.pick(panel.session.artworkId, id => panel.session.artworkId = id)
         }
-    }
-
-    BackgroundPicker {
-        id: artworkPicker
-        objectName: "songArtworkPicker"
-        title: "Choose Artwork"
-        imagesOnly: true
     }
 
     // Collapsible Groups & Arrangements section (expanded by default).
@@ -441,5 +435,14 @@ ColumnLayout {
         iconName: "trash"
         compact: true
         onClicked: panel.deleteSongRequested()
+    }
+
+    // The panel's own picker, not the shell's that backgroundPickRequested opens: artwork is
+    // images only, and nothing else in the shell picks it.
+    BackgroundPicker {
+        id: artworkPicker
+        objectName: "songArtworkPicker"
+        title: "Choose Artwork"
+        imagesOnly: true
     }
 }

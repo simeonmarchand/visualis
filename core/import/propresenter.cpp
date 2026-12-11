@@ -153,6 +153,8 @@ ReadResult readBytes(const QByteArray &bytes, const QString &title)
     const quint64 year = ccli.varint(F::Ccli_year);
     if (year)
         song.credits.year = QString::number(year);
+    // Copyright is composed once, here, as the line shown on slides; it isn't derived from
+    // publisher and year afterwards, so editing those doesn't change it (it's one string from PCO).
     if (!song.credits.publisher.isEmpty())
         song.credits.copyright = year ? QStringLiteral("%1 %2").arg(year).arg(song.credits.publisher) : song.credits.publisher;
 

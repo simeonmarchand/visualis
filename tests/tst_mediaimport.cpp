@@ -174,6 +174,25 @@ private slots:
         m_media->setSearch("");
     }
 
+    // #403 thermo: `revision` moves when the assets do, not when the search does, so a
+    // binding on it (the song's artwork) isn't looked up again on every keystroke.
+    void revisionFollowsTheAssetsNotTheSearch()
+    {
+        QTemporaryDir in;
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(in.filePath("Cover.png")));
+        const int before = m_media->property("revision").toInt();
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cover.png"))}));
+        const int imported = m_media->property("revision").toInt();
+        QVERIFY(imported != before);
+        m_media->setSearch("cover");
+        QCOMPARE(m_media->property("revision").toInt(), imported);
+        QVERIFY(m_media->removeAsset(asset("Cover.png").value("id").toString()));
+        QVERIFY(m_media->property("revision").toInt() != imported);
+        m_media->setSearch("");
+    }
+
     // The same content under another name, or imported twice, is one asset.
     void importDeduplicatesByContent()
     {
