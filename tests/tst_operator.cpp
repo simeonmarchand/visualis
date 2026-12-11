@@ -3272,6 +3272,30 @@ private slots:
         QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
     }
 
+    // #422: Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on, and the
+    // live keys keep driving the slides while one is off.
+    void keysTurnEachOutputOffAndOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        const auto off = [&] { return outputs->property("turnedOff").toStringList(); };
+
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), QStringList{"audience"});
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), (QStringList{"audience", "stage"}));
+        QCOMPARE(m_live->slideIndex(), 0);
+
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), QStringList{"stage"});
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(off().isEmpty());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));   // not Cmd+1/Cmd+2
+    }
+
     // #261: an output whose chosen display can't be used says so in the banners, which offer
     // Settings → Displays: the rail no longer shows each output's status.
     void anOutputWaitingForItsDisplayShowsABanner()
