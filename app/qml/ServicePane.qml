@@ -537,8 +537,8 @@ ColumnLayout {
     }
 
     // Every Planning Center import starts here (#262). Signed out, it says why instead of
-    // doing nothing. Until the saved sign-in has been read, it says so and goes on once it has
-    // (#284).
+    // doing nothing. Until the saved sign-in has been read, it says so, and it continues once the
+    // read finishes (#284).
     function importFromPlanningCenter() {
         if (PlanningCenter.loading) {
             checkingSignInDialog.importWhenDone = true
@@ -885,7 +885,7 @@ ColumnLayout {
     VDialog {
         id: checkingSignInDialog
         objectName: "checkingSignInDialog"
-        // Cleared as soon as the dialog starts to hide, so Cancel holds even during a close transition.
+        // Cleared as soon as the dialog starts to hide, so Cancel still takes effect during a close transition.
         property bool importWhenDone: false
         title: "Checking your Planning Center sign-in…"
         onAboutToHide: importWhenDone = false

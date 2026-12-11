@@ -3684,8 +3684,8 @@ private slots:
         QTRY_VERIFY(!appId->hasActiveFocus());
     }
 
-    // #284: until the saved sign-in has been read, Settings says it's checking rather than
-    // offering a signed-in operator the sign-in form. Then it shows the account.
+    // Until the saved sign-in has been read, Settings says it's checking. It doesn't offer a
+    // signed-in operator the sign-in form (#284). After the read, Settings shows the account.
     void settingsSaysItsCheckingTheSignIn()
     {
         HeldSignInCheck check;
@@ -3711,8 +3711,8 @@ private slots:
         settings->close();
     }
 
-    // A check that finds no sign-in shows the form, App ID ready to type in, as opening
-    // Settings signed out does.
+    // When the check finds no sign-in, Settings shows the form with the App ID field ready for
+    // typing, the same as opening Settings while signed out.
     void settingsShowsTheSignInFormOnceTheCheckFindsNone()
     {
         HeldSignInCheck check;

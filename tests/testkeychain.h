@@ -8,7 +8,7 @@
 #include <QUuid>
 #include <QtTest>
 
-// The entry useTestKeychainEntry gave PlanningCenter in this process.
+// The entry that useTestKeychainEntry gave PlanningCenter in this process.
 inline QString &testPlanningCenterService()
 {
     static QString service;
@@ -28,8 +28,8 @@ inline QString useTestKeychainEntry()
 }
 
 // A Planning Center store whose reads wait until the test calls release(), like a Keychain
-// read held up by a macOS access prompt (#284). Release it before the PlanningCenter goes:
-// its Keychain thread waits for the read to finish.
+// read that a macOS access prompt delays (#284). Call release() before the PlanningCenter is
+// destroyed, because its Keychain thread waits for the read to finish.
 class GatedLoads : public CredentialStore
 {
 public:
@@ -50,10 +50,10 @@ private:
     mutable QSemaphore m_gate;
 };
 
-// Holds the startup Keychain read of the next PlanningCenter QML creates until release(), in a
-// test that called useTestKeychainEntry (#284). Make it before the engine creates the
-// PlanningCenter, and let it go before the engine does: when it goes, it releases the read,
-// removes any sign-in saved with saveSignIn(), and puts the usual store back.
+// Holds the startup Keychain read of the next PlanningCenter that QML creates until release(),
+// in a test that called useTestKeychainEntry (#284). Create it before the engine creates the
+// PlanningCenter, and destroy it before the engine is destroyed. Its destructor releases the
+// read, removes any sign-in saved with saveSignIn(), and restores the usual store.
 class HeldSignInCheck
 {
 public:
@@ -66,7 +66,7 @@ public:
     }
     Q_DISABLE_COPY_MOVE(HeldSignInCheck)
 
-    // A sign-in for the held read to find. False if the Keychain wouldn't keep it.
+    // Saves a sign-in for the held read to find. Returns false if the Keychain doesn't keep it.
     [[nodiscard]] bool saveSignIn()
     {
         return CredentialStore(testPlanningCenterService()).save({"an app id", "a secret"}).ok;

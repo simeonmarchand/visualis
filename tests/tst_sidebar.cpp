@@ -585,9 +585,10 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Just after launch, or while macOS asks about the Keychain, the saved sign-in hasn't been
-    // read yet. Importing then says it's checking, not "sign in first", and goes on to the
-    // picker once the read finds the sign-in (#284). The check holds the keys like any dialog.
+    // Just after launch, or while macOS asks about Keychain access, the saved sign-in hasn't
+    // been read yet. Importing then says it's checking instead of "sign in first". It continues
+    // to the picker once the read finds the sign-in (#284). The checking dialog holds the
+    // output keys like any other dialog.
     void importWaitsForTheSignInCheck()
     {
         HeldSignInCheck check;
@@ -618,7 +619,7 @@ private slots:
         QTRY_VERIFY(!picker->property("visible").toBool());
     }
 
-    // The check finds no saved sign-in: the import goes on to say so (#284).
+    // The check finds no saved sign-in, so the import says there is no sign-in (#284).
     void aCheckThatFindsNoSignInAsksToSignInFirst()
     {
         HeldSignInCheck check;
@@ -635,7 +636,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
     }
 
-    // Cancelling the check cancels the import: nothing opens once the read finishes.
+    // Cancelling the check cancels the import. Nothing opens after the read finishes.
     void cancellingTheCheckOpensNothingLater()
     {
         HeldSignInCheck check;

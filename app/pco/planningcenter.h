@@ -32,7 +32,7 @@ class PlanningCenter : public QObject
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     // The Keychain read at startup hasn't finished, so signedIn isn't known yet (#284). A
-    // macOS access prompt can hold it up for as long as it's left open.
+    // macOS access prompt can delay the read for as long as the prompt stays open.
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
@@ -69,7 +69,7 @@ public:
 
 signals:
     void changed();
-    // After changed(), so signedIn is already known.
+    // Comes after changed(), so signedIn is already known.
     void loadingChanged();
     void signInFinished(bool ok);
 

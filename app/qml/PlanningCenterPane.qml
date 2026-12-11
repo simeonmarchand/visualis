@@ -15,7 +15,7 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
-    // Not until the saved sign-in has been read: a signed-in operator would be asked to sign in (#284).
+    // Not before the saved sign-in has been read. Any earlier, a signed-in operator would be asked to sign in (#284).
     readonly property bool showSignIn: !PlanningCenter.signedIn && !PlanningCenter.loading
 
     // Settings calls this each time it opens, as the dialog's onOpened did: a token typed
