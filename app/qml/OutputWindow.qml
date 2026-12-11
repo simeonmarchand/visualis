@@ -32,6 +32,7 @@ Window {
     }
 
     StageDisplay {
+        objectName: "stageDisplay"
         anchors.fill: parent
         visible: root.role === "stage"
     }
