@@ -54,7 +54,4 @@ PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options 
 Song songFromPastedLyrics(const QString &title, const QString &text, const PasteOptions &options = {},
                           QStringList *warnings = nullptr);
 
-// The color a group of this label gets in the built-in group list (verses blue, chorus red...).
-QString defaultGroupColor(const QString &label);
-
 } // namespace visualis

@@ -38,7 +38,7 @@ struct LyricsEdit {
 //  2. then, if the group has as many slides as before, the rest match by position, so
 //     fixing a typo keeps the slide's style;
 //  3. any other override is dropped, with one warning per group saying how many.
-LyricsEdit applyLyricsText(const Song &song, const QString &text, const GroupList &groups = builtInGroups());
+LyricsEdit applyLyricsText(const Song &song, const QString &text, const GroupList &groups);
 
 // Where a cursor at `position` is in editor text: the index of its group among the text's
 // groups, that group's label, and the index of its slide in it, as applyLyricsText reads them,

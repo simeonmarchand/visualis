@@ -910,13 +910,13 @@ private slots:
         s.groups[1].slideOverrides = {gold};
 
         // Unchanged text keeps everything.
-        LyricsEdit same = applyLyricsText(s, lyricsText(s));
+        LyricsEdit same = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(same.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QCOMPARE(same.song.groups[1].slideOverrides, s.groups[1].slideOverrides);
         QVERIFY(same.warnings.isEmpty());
 
         // Editing the chorus's one slide keeps both groups' (#95: it follows by position).
-        const LyricsEdit edited = applyLyricsText(s, "[Verse 1]\none\n\ntwo\n\n[Chorus]\nsing it");
+        const LyricsEdit edited = applyLyricsText(s, "[Verse 1]\none\n\ntwo\n\n[Chorus]\nsing it", builtInGroups());
         QCOMPARE(edited.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QCOMPARE(edited.song.groups[1].slideOverrides, s.groups[1].slideOverrides);
         QVERIFY(edited.warnings.isEmpty());
@@ -953,7 +953,7 @@ private slots:
                     Group{QUuid::createUuid(), "Chorus", {}, {"sing"}}};
         s.groups[0].slideOverrides = {gold, {}, gold};
 
-        const LyricsEdit same = applyLyricsText(s, lyricsText(s));
+        const LyricsEdit same = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(same.song.groups[0].slides, s.groups[0].slides);
         QCOMPARE(same.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QVERIFY2(same.warnings.isEmpty(), qPrintable(same.warnings.join('\n')));
@@ -961,7 +961,7 @@ private slots:
         // Editing another group leaves this one alone too.
         QString text = lyricsText(s);
         text.replace("[Chorus]\nsing", "[Chorus]\nsing it");
-        const LyricsEdit other = applyLyricsText(s, text);
+        const LyricsEdit other = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(other.song.groups[0].slides, s.groups[0].slides);
         QCOMPARE(other.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QVERIFY(other.warnings.isEmpty());

@@ -293,7 +293,7 @@ bool LiveState::goToGroupWithHotKey(const QString &letter)
         return false;
     QList<int> starts;
     for (int i = 0; i < m_live.slides.size(); ++i) {
-        if (startsGroup(m_live.slides, i) && groupHotKey(m_groups, m_live.slides[i].slide.groupLabel) == key)
+        if (startsGroup(m_live.slides, i) && m_groups.hotKey(m_live.slides[i].slide.groupLabel) == key)
             starts.append(i);
     }
     if (starts.isEmpty())

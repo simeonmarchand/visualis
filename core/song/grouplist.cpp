@@ -40,35 +40,60 @@ GroupList builtInGroups()
     return list;
 }
 
-const GroupPreset *findGroup(const GroupList &list, const QString &label)
+QString defaultGroupColor(const QString &label)
+{
+    static const GroupMatcher builtIn;
+    return builtIn.color(label);
+}
+
+GroupMatcher::GroupMatcher(GroupList list)
+    : m_list(std::move(list))
+{
+    for (const GroupPreset &p : std::as_const(m_list)) {
+        const SectionLabel l = parseLabel(p.name);
+        m_parsed << Parsed{l.kind, l.number};
+    }
+}
+
+const GroupPreset *GroupMatcher::find(const QString &label) const
 {
     const SectionLabel want = parseLabel(label);
     if (want.kind.isEmpty())
         return nullptr;
     const GroupPreset *unnumbered = nullptr;
-    for (const GroupPreset &p : list) {
-        const SectionLabel have = parseLabel(p.name);
+    for (qsizetype i = 0; i < m_list.size(); ++i) {
+        const Parsed &have = m_parsed[i];
         if (have.kind != want.kind)
             continue;
         if (have.number == want.number)
-            return &p;
+            return &m_list[i];
         if (!have.number && !unnumbered)
-            unnumbered = &p;
+            unnumbered = &m_list[i];
     }
     return unnumbered;
 }
 
-QString groupColor(const GroupList &list, const QString &label)
+QString GroupMatcher::color(const QString &label) const
 {
-    const GroupPreset *p = findGroup(list, label);
+    const GroupPreset *p = find(label);
     return p ? p->color : QString();
 }
 
-QString groupHotKey(const GroupList &list, const QString &label)
+QString GroupMatcher::hotKey(const QString &label) const
 {
-    if (const GroupPreset *p = findGroup(list, label))
+    if (const GroupPreset *p = find(label))
         return p->hotKey;
     return normalizedHotKey(label.trimmed().left(1));
+}
+
+qsizetype GroupMatcher::sameAs(const QString &name, qsizetype except) const
+{
+    const SectionLabel want = parseLabel(name);
+    for (qsizetype i = 0; i < m_list.size(); ++i) {
+        if (i != except && m_parsed[i].kind == want.kind && m_parsed[i].number == want.number)
+            return i;
+    }
+    return -1;
 }
 
 QString normalizedHotKey(const QString &key)

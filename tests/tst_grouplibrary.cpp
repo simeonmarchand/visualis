@@ -19,12 +19,18 @@ using namespace visualis;
 
 namespace {
 
-QStringList names(const QVariantList &entries)
+QStringList names(const GroupList &groups)
 {
     QStringList out;
-    for (const QVariant &v : entries)
-        out << v.toMap().value("name").toString();
+    for (const GroupPreset &g : groups)
+        out << g.name;
     return out;
+}
+
+// What QML's delegate for `row` reads as `role`.
+QVariant roleData(const QAbstractItemModel *model, int row, const QByteArray &role)
+{
+    return model->data(model->index(row, 0), int(model->roleNames().key(role, -1)));
 }
 
 } // namespace
@@ -53,10 +59,30 @@ private slots:
     void aNewLibraryStartsWithTheBuiltInList()
     {
         QCOMPARE(m_groups->groups(), builtInGroups());
-        const QVariantMap first = m_groups->entries().value(0).toMap();
-        QCOMPARE(first.value("name").toString(), "Verse");
-        QCOMPARE(first.value("color").toString(), "#4A90E2");
-        QCOMPARE(first.value("hotKey").toString(), "V");
+        QCOMPARE(m_groups->rowCount(), builtInGroups().size());
+        QCOMPARE(roleData(m_groups, 0, "name").toString(), "Verse");
+        QCOMPARE(roleData(m_groups, 0, "color").toString(), "#4A90E2");
+        QCOMPARE(roleData(m_groups, 0, "hotKey").toString(), "V");
+    }
+
+    // An edit changes its own row, so Settings keeps the other rows' fields, and the one Tab
+    // moved to, instead of rebuilding them all (thermo #8).
+    void anEditChangesOnlyItsRow()
+    {
+        QSignalSpy rowChanged(m_groups, &QAbstractItemModel::dataChanged);
+        QSignalSpy reset(m_groups, &QAbstractItemModel::modelReset);
+        QVERIFY(m_groups->setName(2, "Spoken Word"));
+        QCOMPARE(rowChanged.count(), 1);
+        QCOMPARE(rowChanged[0][0].value<QModelIndex>().row(), 2);
+        QCOMPARE(roleData(m_groups, 2, "name").toString(), "Spoken Word");
+
+        QSignalSpy inserted(m_groups, &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(m_groups, &QAbstractItemModel::rowsRemoved);
+        const int added = m_groups->add();
+        QCOMPARE(inserted.count(), 1);
+        QVERIFY(m_groups->remove(added));
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(reset.count(), 0);
     }
 
     void editsAreKeptInTheLibrary()
@@ -77,7 +103,7 @@ private slots:
         const GroupList list = m_groups->groups();
         QCOMPARE(list.first(), (GroupPreset{"Strophe", "#00FF00", "S"}));
         QCOMPARE(list.last().name, "Spoken Word");
-        QVERIFY(!names(m_groups->entries()).contains("Pre-Chorus"));
+        QVERIFY(!names(m_groups->groups()).contains("Pre-Chorus"));
         QVERIFY(m_groups->report().isEmpty());
     }
 
@@ -87,6 +113,11 @@ private slots:
         QVERIFY(!m_groups->report().isEmpty());
         QVERIFY(!m_groups->setName(0, "chorus"));   // Chorus is already there
         QVERIFY(m_groups->report().contains("chorus", Qt::CaseInsensitive));
+        // A name a song's label can't tell from another entry's would never be used (thermo #4).
+        QVERIFY(!m_groups->setName(0, "Pre Chorus"));
+        QVERIFY(m_groups->report().contains("Pre-Chorus"));
+        QVERIFY(!m_groups->setName(0, "Spanish - Bridge"));
+        QVERIFY(!m_groups->setName(0, "-"));
         QVERIFY(!m_groups->setHotKey(0, "7"));
         QVERIFY(!m_groups->setColor(0, "not a color"));
         QVERIFY(!m_groups->setName(99, "Verse 9"));

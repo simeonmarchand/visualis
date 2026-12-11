@@ -219,8 +219,8 @@ signals:
 
 private:
     SongLibrary *library() const;
-    // New groups take their colors from it (#429).
-    visualis::GroupList groupList() const;
+    // The church's group list, where new groups take their colors (#429).
+    const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
     void save();
     visualis::Template songTemplate() const;

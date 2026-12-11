@@ -62,7 +62,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        model: GroupLibrary.entries
+        model: GroupLibrary
         spacing: Theme.xs
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
@@ -70,14 +70,16 @@ ColumnLayout {
         delegate: RowLayout {
             id: row
             required property int index
-            required property var modelData
+            required property string name
+            required property string color
+            required property string hotKey
             width: ListView.view.width - Theme.md
             spacing: Theme.sm
 
             VColorSwatch {
                 objectName: "groupPresetColor" + row.index
-                color: Theme.groupFill(row.modelData.color)
-                tooltipText: "Color for new " + row.modelData.name + " groups"
+                color: Theme.groupFill(row.color)
+                tooltipText: "Color for new " + row.name + " groups"
                 onClicked: {
                     colorDialog.row = row.index
                     colorDialog.selectedColor = color
@@ -88,11 +90,11 @@ ColumnLayout {
                 id: nameField
                 objectName: "groupPresetName" + row.index
                 Layout.fillWidth: true
-                text: row.modelData.name
+                text: row.name
                 // A refused name goes back to the stored one; the report says why.
                 onEditingFinished: {
-                    if (text !== row.modelData.name && !GroupLibrary.setName(row.index, text))
-                        text = row.modelData.name
+                    if (text !== row.name && !GroupLibrary.setName(row.index, text))
+                        text = row.name
                 }
             }
             TextField {
@@ -100,21 +102,21 @@ ColumnLayout {
                 objectName: "groupPresetKey" + row.index
                 Layout.preferredWidth: 56
                 horizontalAlignment: Text.AlignHCenter
-                text: row.modelData.hotKey
+                text: row.hotKey
                 placeholderText: "None"
                 maximumLength: 1
                 validator: RegularExpressionValidator {
                     regularExpression: /[A-Za-z]?/
                 }
                 onEditingFinished: {
-                    if (text.toUpperCase() !== row.modelData.hotKey && !GroupLibrary.setHotKey(row.index, text))
-                        text = row.modelData.hotKey
+                    if (text.toUpperCase() !== row.hotKey && !GroupLibrary.setHotKey(row.index, text))
+                        text = row.hotKey
                 }
             }
             VIconButton {
                 objectName: "groupPresetRemove" + row.index
                 iconName: "trash"
-                tooltipText: "Remove " + row.modelData.name
+                tooltipText: "Remove " + row.name
                 onClicked: GroupLibrary.remove(row.index)
             }
         }

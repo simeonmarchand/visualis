@@ -3632,7 +3632,8 @@ private slots:
         name->setProperty("text", "Strophe");
         QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
         QCOMPARE(groups->groups().first().name, "Strophe");
-        key = findItem(pane, "groupPresetKey0");
+        // The row's fields stay, so Tab from the name to its key keeps the key field.
+        QCOMPARE(findItem(pane, "groupPresetKey0"), key);
         key->setProperty("text", "s");
         QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
         QCOMPARE(groups->groups().first().hotKey, "S");

@@ -131,14 +131,10 @@ QString escapeEditorLine(const QString &line)
     return line;
 }
 
-QString defaultGroupColor(const QString &label)
-{
-    return groupColor(builtInGroups(), label);
-}
-
 PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
 {
     PastedLyrics out;
+    const GroupMatcher groups(options.groups);
     std::optional<Header> current;      // nullopt: before the first header
     QStringList body;
     bool sawHeader = false;
@@ -186,7 +182,7 @@ PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
             }
         }
         // A header with no text (Intro, Interlude) gets one blank slide, as in ProPresenter.
-        Group g{QUuid::createUuid(), label, groupColor(options.groups, label), slides.isEmpty() ? QStringList{QString()} : slides};
+        Group g{QUuid::createUuid(), label, groups.color(label), slides.isEmpty() ? QStringList{QString()} : slides};
         out.groups << g;
         for (int i = 0; i < repeat; ++i)
             out.sequence << g.id;

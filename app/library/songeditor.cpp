@@ -85,10 +85,11 @@ SongLibrary *SongEditor::library() const
     return engine ? engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary") : nullptr;
 }
 
-GroupList SongEditor::groupList() const
+const GroupMatcher &SongEditor::groupList() const
 {
+    static const GroupMatcher builtIn;
     const SongLibrary *songs = library();
-    return songs ? songs->groupLibrary()->groups() : builtInGroups();
+    return songs ? songs->groupLibrary()->matcher() : builtIn;
 }
 
 QString SongEditor::songId() const
@@ -243,7 +244,7 @@ void SongEditor::applyLyrics(const QString &text)
 {
     if (!loaded() || text == lyricsText(m_song))
         return;
-    LyricsEdit edit = applyLyricsText(m_song, text, groupList());
+    LyricsEdit edit = applyLyricsText(m_song, text, groupList().list());
     m_song = edit.song;
     m_warnings = edit.warnings;
     // Each selected slide to where it is now, matched as its style was (#124); a slide that's
@@ -609,7 +610,7 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     Group g;
     g.id = QUuid::createUuid();
     g.label = trimmed;
-    g.color = color.isEmpty() ? groupColor(groupList(), trimmed) : color;
+    g.color = color.isEmpty() ? groupList().color(trimmed) : color;
     g.slides = {QString()};
     g.slideOverrides = {QJsonObject()};
     candidate.groups << g;

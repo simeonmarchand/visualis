@@ -40,7 +40,7 @@ Song withGroups(QList<Group> groups)
 
 void verifyLossless(const Song &s)
 {
-    const LyricsEdit e = applyLyricsText(s, lyricsText(s));
+    const LyricsEdit e = applyLyricsText(s, lyricsText(s), builtInGroups());
     QCOMPARE(e.song.groups, s.groups);
     QCOMPARE(e.song.arrangements, s.arrangements);
     QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -79,7 +79,7 @@ private slots:
     void unchangedTextChangesNothing()
     {
         const Song s = sample();
-        const LyricsEdit e = applyLyricsText(s, lyricsText(s));
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(e.song.groups, s.groups);
         QCOMPARE(e.song.arrangements, s.arrangements);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -90,7 +90,7 @@ private slots:
         const Song s = sample();
         QString text = lyricsText(s);
         text.replace("set free", "set free!");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(e.song.groups[2].id, s.groups[2].id);
         QCOMPARE(e.song.groups[2].color, s.groups[2].color);
         QCOMPARE(e.song.groups[2].slides, QStringList{"My chains are gone\nI've been set free!"});
@@ -104,7 +104,7 @@ private slots:
         verifyLossless(s);
         QString text = lyricsText(s);
         text.replace("set free", "set free!");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(e.song.groups[2].defaultBackground, s.groups[2].defaultBackground);
     }
 
@@ -114,7 +114,7 @@ private slots:
         QString text = lyricsText(s);
         // Join the verse's two slides into one four-line slide.
         text.replace("like me\n\nI once", "like me\nI once");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(e.song.groups[1].slides.size(), 1);
         QCOMPARE(e.song.groups[1].slides[0].count('\n'), 3);
     }
@@ -124,7 +124,7 @@ private slots:
         const Song s = sample();
         QString text = lyricsText(s);
         text.replace("[Chorus]", "[Refrain]");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(labels(e.song), (QStringList{"Intro", "Verse 1", "Refrain"}));
         QCOMPARE(e.song.groups[2].id, s.groups[2].id);   // so the arrangement still plays it
         QCOMPARE(e.song.arrangements, s.arrangements);
@@ -133,7 +133,7 @@ private slots:
     void labelsMatchIgnoringCaseAndOrder()
     {
         const Song s = sample();
-        const LyricsEdit e = applyLyricsText(s, "[chorus]\nMy chains are gone\n\n[verse 1]\nAmazing grace\n\n[Intro]");
+        const LyricsEdit e = applyLyricsText(s, "[chorus]\nMy chains are gone\n\n[verse 1]\nAmazing grace\n\n[Intro]", builtInGroups());
         QCOMPARE(e.song.groups[0].id, s.groups[2].id);
         QCOMPARE(e.song.groups[1].id, s.groups[1].id);
         QCOMPARE(e.song.groups[2].id, s.groups[0].id);
@@ -143,7 +143,7 @@ private slots:
     void aNewGroupIsAddedWithItsDefaultColorAndAWarning()
     {
         const Song s = sample();
-        const LyricsEdit e = applyLyricsText(s, lyricsText(s) + "\n\n[Bridge]\nThe Lord has promised good to me");
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s) + "\n\n[Bridge]\nThe Lord has promised good to me", builtInGroups());
         QCOMPARE(labels(e.song), (QStringList{"Intro", "Verse 1", "Chorus", "Bridge"}));
         QVERIFY(!e.song.groups[3].id.isNull());
         QVERIFY(!e.song.groups[3].color.isEmpty());
@@ -164,7 +164,7 @@ private slots:
         const Song s = sample();
         QString text = lyricsText(s);
         text = text.left(text.indexOf("\n\n[Chorus]"));   // the chorus is gone
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(labels(e.song), (QStringList{"Intro", "Verse 1"}));
         const QList<QUuid> expected{s.groups[0].id, s.groups[1].id, s.groups[1].id};
         QCOMPARE(e.song.arrangements[0].sequence, expected);
@@ -184,7 +184,7 @@ private slots:
         // Still the same groups after an edit elsewhere.
         QString text = lyricsText(s);
         text.replace("the sound", "the sound!");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(labels(e.song), (QStringList{"Verse 1", "Spoken Word", "Tag A", "Chorus x2"}));
         QCOMPARE(e.song.arrangements, s.arrangements);
     }
@@ -226,7 +226,7 @@ private slots:
 
         QString text = lyricsText(s);
         text.replace("are gone", "are gone!");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(e.song.groups[0].slides, (QStringList{"", "First", "", "Last", ""}));
         QCOMPARE(e.song.groups[2].slides, (QStringList{"", ""}));
         QCOMPARE(e.song.groups[1].slides, QStringList{"My chains are gone!"});
@@ -243,7 +243,7 @@ private slots:
         });
         QString text = lyricsText(s);
         text.replace(text.indexOf("[Chorus]"), 8, "[Refrain]");
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(labels(e.song), (QStringList{"Refrain", "Verse 1", "Chorus"}));
         for (int i = 0; i < 3; ++i)
             QCOMPARE(e.song.groups[i].id, s.groups[i].id);
@@ -259,7 +259,7 @@ private slots:
         });
         QString text = lyricsText(s);
         text.remove(0, text.indexOf("[Verse 1]"));
-        const LyricsEdit e = applyLyricsText(s, text);
+        const LyricsEdit e = applyLyricsText(s, text, builtInGroups());
         QCOMPARE(e.song.groups.size(), 2);
         QCOMPARE(e.song.groups[1].id, s.groups[2].id);
         QCOMPARE(e.song.groups[1].slides, QStringList{"Second chorus"});
@@ -280,14 +280,14 @@ private slots:
     {
         Song s = songFromPastedLyrics("Psalm", "[Verse 1]\nThe Lord is my shepherd\n[Spoken Word]");
         QCOMPARE(s.groups.size(), 1);
-        const LyricsEdit e = applyLyricsText(s, lyricsText(s));
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(e.song.groups, s.groups);
     }
 
     void aGroupWithoutLyricsStaysABlankSlide()
     {
         const Song s = sample();
-        const LyricsEdit e = applyLyricsText(s, lyricsText(s));
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(e.song.groups[0].slides, QStringList{""});
     }
 
@@ -296,7 +296,7 @@ private slots:
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"one", "two", "three"}}});
         s.groups[0].slideOverrides = {styled("#000001"), {}, styled("#000003")};
-        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nthree\n\none\n\ntwo");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nthree\n\none\n\ntwo", builtInGroups());
         QCOMPARE(e.song.groups[0].slides, (QStringList{"three", "one", "two"}));
         QCOMPARE(e.song.groups[0].slideOverrides, (QList<QJsonObject>{styled("#000003"), styled("#000001"), {}}));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -307,7 +307,7 @@ private slots:
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"one", "two", "three"}},
                              Group{QUuid::createUuid(), "Chorus", {}, {"sing"}}});
-        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nthree\n\nnew\n\none\n\ntwo");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nthree\n\nnew\n\none\n\ntwo", builtInGroups());
         QCOMPARE(e.slidesWere.value(s.groups[0].id), (QList<int>{2, -1, 0, 1}));
         QVERIFY(!e.slidesWere.contains(s.groups[1].id));   // removed
     }
@@ -316,7 +316,7 @@ private slots:
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"Amazng grace", "how sweet"}}});
         s.groups[0].slideOverrides = {styled("#000001"), styled("#000002")};
-        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nAmazing grace\n\nhow sweet the sound");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\nAmazing grace\n\nhow sweet the sound", builtInGroups());
         QCOMPARE(e.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
     }
@@ -326,7 +326,7 @@ private slots:
         Song s = withGroups({Group{QUuid::createUuid(), "Chorus", {}, {"one", "two", "three"}}});
         s.groups[0].slideOverrides = {styled("#000001"), styled("#000002"), styled("#000003")};
         // "two" is reworded and a slide inserted: the count changed, so "two"'s can't follow by position.
-        const LyricsEdit e = applyLyricsText(s, "[Chorus]\none\n\nnew\n\ntwo, changed\n\nthree");
+        const LyricsEdit e = applyLyricsText(s, "[Chorus]\none\n\nnew\n\ntwo, changed\n\nthree", builtInGroups());
         QCOMPARE(e.song.groups[0].slideOverrides,
                  (QList<QJsonObject>{styled("#000001"), {}, {}, styled("#000003")}));
         QCOMPARE(e.warnings.size(), 1);
@@ -338,12 +338,12 @@ private slots:
         Song s = withGroups({Group{QUuid::createUuid(), "Chorus", {}, {"sing", "sing", "amen"}}});
         s.groups[0].slideOverrides = {styled("#000001"), styled("#000002"), {}};
         // One "sing" removed: the first keeps the first's, the other's is dropped.
-        const LyricsEdit e = applyLyricsText(s, "[Chorus]\nsing\n\namen");
+        const LyricsEdit e = applyLyricsText(s, "[Chorus]\nsing\n\namen", builtInGroups());
         QCOMPARE(e.song.groups[0].slideOverrides, (QList<QJsonObject>{styled("#000001"), {}}));
         QCOMPARE(e.warnings.size(), 1);
 
         // Three where there were two: the third has none to take.
-        const LyricsEdit more = applyLyricsText(s, "[Chorus]\nsing\n\nsing\n\nsing\n\namen");
+        const LyricsEdit more = applyLyricsText(s, "[Chorus]\nsing\n\nsing\n\nsing\n\namen", builtInGroups());
         QCOMPARE(more.song.groups[0].slideOverrides, (QList<QJsonObject>{styled("#000001"), styled("#000002"), {}, {}}));
         QVERIFY(more.warnings.isEmpty());
     }
@@ -353,7 +353,7 @@ private slots:
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Chorus", {}, {"sing ", "sing"}}});
         s.groups[0].slideOverrides = {styled("#000001"), styled("#000002")};
-        const LyricsEdit e = applyLyricsText(s, lyricsText(s));
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s), builtInGroups());
         QCOMPARE(e.song.groups[0].slides, s.groups[0].slides);
         QCOMPARE(e.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
@@ -363,7 +363,7 @@ private slots:
     {
         Song s = withGroups({Group{QUuid::createUuid(), "Verse 1", {}, {"one", "two"}}});
         s.groups[0].slideOverrides = {{}, styled("#000002")};
-        const LyricsEdit e = applyLyricsText(s, "[Verse 2]\none\n\ntwo!");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 2]\none\n\ntwo!", builtInGroups());
         QCOMPARE(e.song.groups[0].id, s.groups[0].id);
         QCOMPARE(e.song.groups[0].slideOverrides, s.groups[0].slideOverrides);
     }
@@ -375,7 +375,7 @@ private slots:
         s.title = "Unarranged";
         s.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {"one"}}, Group{QUuid::createUuid(), "Tag", {}, {"end it"}}};
         s.groups[1].slideOverrides = {styled("#000001")};
-        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\none");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\none", builtInGroups());
         QCOMPARE(e.song.groups.size(), 1);
         QCOMPARE(e.warnings.size(), 1);
         QVERIFY2(e.warnings[0].contains("\"Tag\"") && e.warnings[0].contains("1 slide"), qPrintable(e.warnings[0]));
@@ -387,7 +387,7 @@ private slots:
                              Group{QUuid::createUuid(), "Chorus", {}, {"sing"}}});
         s.groups[0].slideOverrides = {styled("#000001"), styled("#000002"), styled("#000003")};
         s.groups[1].slideOverrides = {styled("#000004")};
-        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\none\n\nthree\n\n[Chorus]\nsing");
+        const LyricsEdit e = applyLyricsText(s, "[Verse 1]\none\n\nthree\n\n[Chorus]\nsing", builtInGroups());
         QCOMPARE(e.song.groups[0].slideOverrides, (QList<QJsonObject>{styled("#000001"), styled("#000003")}));
         QCOMPARE(e.song.groups[1].slideOverrides, s.groups[1].slideOverrides);
         QCOMPARE(e.warnings.size(), 1);

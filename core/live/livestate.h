@@ -125,13 +125,14 @@ public:
     Q_INVOKABLE bool previous();
     // Also brings back cleared text when n is the current slide.
     Q_INVOKABLE bool goToSlide(int n);
-    // Jumps to the start of the next group whose hot key (groupHotKey() in the group list) is
-    // `letter` (ignoring case), searching ahead of the current slide and wrapping to the start,
-    // so pressing it again steps Verse 1 -> Verse 2 and "go to Chorus" works when the
-    // arrangement doesn't have it next. False when no group in the arrangement has that key.
+    // Jumps to the start of the next group whose hot key (GroupMatcher::hotKey) is `letter`
+    // (ignoring case), searching ahead of the current slide and wrapping to the start, so
+    // pressing it again steps Verse 1 -> Verse 2 and "go to Chorus" works when the arrangement
+    // doesn't have it next. A label in another language takes its entry's key: "Spanish -
+    // Chorus" is C (before #429 it was S). False when no group in the arrangement has that key.
     Q_INVOKABLE bool goToGroupWithHotKey(const QString &letter);
     // The church's group list (#429), which gives each group its hot key. Built-in until set.
-    void setGroupList(const GroupList &groups) { m_groups = groups; }
+    void setGroupList(const GroupList &groups) { m_groups = GroupMatcher(groups); }
 
     // Clearing keeps the song and position, so Next carries on from where it was.
     Q_INVOKABLE void clearText();
@@ -254,7 +255,7 @@ private:
     QUuid m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;
     MediaCheckFn m_check;
-    GroupList m_groups = builtInGroups();
+    GroupMatcher m_groups;
     QString m_heldBack;
     QUuid m_serviceId;
     QUuid m_liveService;   // the service m_live came from; null for a library song
