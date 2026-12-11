@@ -69,15 +69,18 @@ void DisplaySleepWatcher::setAsleep(bool asleep)
 
 std::optional<QString> displayKey(const QScreen *screen)
 {
+    // The online list, which Qt builds its screens from. The active list leaves out sleeping
+    // displays, so a display asleep at launch got its name as its key (#294).
     constexpr uint32_t maxDisplays = 32;
     CGDirectDisplayID ids[maxDisplays];
     uint32_t count = 0;
-    if (CGGetActiveDisplayList(maxDisplays, ids, &count) != kCGErrorSuccess)
+    if (CGGetOnlineDisplayList(maxDisplays, ids, &count) != kCGErrorSuccess)
         return std::nullopt;
     QList<visualis::SystemDisplay> listed;
     for (uint32_t i = 0; i < count; ++i) {
         const CGRect b = CGDisplayBounds(ids[i]);
-        listed.append({QRectF(b.origin.x, b.origin.y, b.size.width, b.size.height).toRect(), false,
+        listed.append({QRectF(b.origin.x, b.origin.y, b.size.width, b.size.height).toRect(),
+                       CGDisplayMirrorsDisplay(ids[i]) != kCGNullDirectDisplay,
                        CGDisplayVendorNumber(ids[i]), CGDisplayModelNumber(ids[i]), CGDisplaySerialNumber(ids[i])});
     }
     return visualis::identityAt(listed, screen->geometry(), screen->name());

@@ -65,7 +65,8 @@ struct SystemDisplay
     quint32 vendor, model, serial;   // from the monitor's EDID; all 0 when it reports none
 };
 
-// The identity of the screen at `geometry`, or nullopt if no listed display is there.
+// The identity of the screen at `geometry`, or nullopt if no listed display is there. A mirror
+// is never the screen: Qt makes a screen only for a mirror set's primary, and the mirrors share its bounds.
 // The identity is the monitor's EDID vendor:model:serial, so it survives replugs, restarts, and
 // other ports. Not the display UUID: a replugged virtual display got a new one depending on what
 // else was connected (#19). A display that reports no vendor or model (AirPlay, Sidecar) is
@@ -74,7 +75,7 @@ inline std::optional<QString> identityAt(const QList<SystemDisplay> &listed, con
                                          const QString &name)
 {
     for (const SystemDisplay &d : listed) {
-        if (d.bounds != geometry)
+        if (d.mirrorsAnother || d.bounds != geometry)
             continue;
         if (d.vendor == 0 && d.model == 0)
             return name;

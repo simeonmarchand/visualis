@@ -272,6 +272,15 @@ private slots:
         QCOMPARE(identityAt(listed, QRect(3360, 0, 1920, 1080), "Fake Stage"), std::nullopt);
     }
 
+    // Displays in a mirror set share bounds. Qt makes a screen for the set's primary only, and
+    // the system lists the mirror too (#294).
+    void aMirrorIsNotTakenForTheScreenItMirrors()
+    {
+        const QList<SystemDisplay> listed{{QRect(0, 0, 1920, 1080), true, 30313, 20529, 9},
+                                          {QRect(0, 0, 1920, 1080), false, 30313, 20529, 1}};
+        QCOMPARE(identityAt(listed, QRect(0, 0, 1920, 1080), "Fake Audience"), "30313:20529:1");
+    }
+
     // AirPlay and Sidecar report no vendor or model.
     void aDisplayWithoutEdidIsIdentifiedByName()
     {
