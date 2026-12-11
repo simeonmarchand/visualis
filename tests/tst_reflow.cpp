@@ -44,10 +44,11 @@ private slots:
         putCursorAt(window, at);
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), tile);
         QTRY_VERIFY(tileInView(window, tile));
-        QQuickItem *picked = findItem(preview(window), QStringLiteral("previewTile%1").arg(tile));
+        QQuickItem *picked = tileAt(window, tile);
+        QVERIFY(picked);
         QTRY_VERIFY(picked->property("isSelected").toBool());
         for (int i = 0; i < labels(window).size(); ++i) {
-            const QQuickItem *other = findItem(preview(window), QStringLiteral("previewTile%1").arg(i));
+            const QQuickItem *other = tileAt(window, i);
             if (i != tile && other)   // a tile scrolled out of view may not exist
                 QVERIFY(!other->property("isSelected").toBool());
         }
@@ -138,14 +139,22 @@ private:
         return item(window, "reflowView")->property("session").value<SongEditor *>();
     }
 
+    // The preview's tile `index` once the view has placed it, else nullptr. Asked of the view, not
+    // found by name: the view builds tiles below the fold a bit at a time, and one still being
+    // built is already in its content at y 0, as if in view (#312).
+    static QQuickItem *tileAt(QQuickWindow *window, int index)
+    {
+        QQuickItem *tile = nullptr;
+        if (!QMetaObject::invokeMethod(preview(window), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, tile), Q_ARG(int, index)))
+            qFatal("the preview has no itemAtIndex");
+        return tile;
+    }
+
     // Tile `index` exists and lies wholly within the preview's visible area.
     static bool tileInView(QQuickWindow *window, int index)
     {
         QQuickItem *view = preview(window);
-        // Asked of the view, not found by name: the view builds tiles below the fold a bit at a
-        // time, and one still being built is already in its content at y 0, as if in view (#312).
-        QQuickItem *tile = nullptr;
-        QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, tile), Q_ARG(int, index));
+        const QQuickItem *tile = tileAt(window, index);
         const qreal top = view->property("contentY").toReal();
         return tile && tile->isVisible() && tile->y() >= top && tile->y() + tile->height() <= top + view->height();
     }
