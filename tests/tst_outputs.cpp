@@ -506,7 +506,7 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
-    // #313: a group with no color draws the operator UI's groupNone on stage too.
+    // #313: The stage draws a group with no color in groupNone, the same color the operator UI uses.
     void stagePillUsesGroupNoneForAGroupWithNoColor()
     {
         QQuickWindow *stage = output("stage");
