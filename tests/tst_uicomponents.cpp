@@ -26,11 +26,12 @@ namespace {
 struct QmlSource
 {
     QString name;
-    QString code;   // with strings and comments removed
+    QString code;   // strings and comments replaced by newlines
 };
 
-// Returns every .qml file under app/qml for the tests that scan the source. It strips strings and comments
-// so their braces and words can't match. It returns an empty list if any file can't be read.
+// Returns every .qml file under app/qml for the tests that scan the source. It replaces strings and comments
+// with a newline, so their braces and words can't match and a block comment can't join two lines. It returns
+// an empty list if any file can't be read.
 QList<QmlSource> appQmlSources()
 {
     // This is not a raw string because moc misreads the quotes in a raw string.
@@ -46,7 +47,8 @@ QList<QmlSource> appQmlSources()
             qWarning("can't read %s", qPrintable(path));
             return {};
         }
-        sources.append({QFileInfo(path).fileName(), QString::fromUtf8(file.readAll()).replace(noise, QString())});
+        const QString code = QString::fromUtf8(file.readAll()).replace(noise, QStringLiteral("\n"));
+        sources.append({QFileInfo(path).fileName(), code});
     }
     return sources;
 }
@@ -393,8 +395,7 @@ private slots:
     void dialogsAndModalPopupsCountThemselves()
     {
         const QRegularExpression plain(
-            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Dialog|ColorDialog|MessageDialog)\s*\{)"),
-            QRegularExpression::MultilineOption);
+            QStringLiteral(R"((?<![\w.])(?:\w+\.)?(?:Dialog|ColorDialog|MessageDialog)\s*\{)"));
         // Not `Overlay.modal:`, which styles the scrim.
         const QRegularExpression modal(QStringLiteral(R"((?<![\w.])modal\s*:(?!\s*false\b))"));
         const QRegularExpression tracker(QStringLiteral(R"(\bCountsAsOpen\s*\{)"));
@@ -511,6 +512,7 @@ private slots:
             "        objectName: 'slider'\n"
             "        x: 20; y: 10; width: 200\n"
             "        value: 0.25\n"
+            "        focusPolicy: Qt.StrongFocus\n"   // macOS defaults to TabFocus; Linux and Windows click-focus
             "        onMoved: win.movedTo = value\n"
             "    }\n"
             "}\n",
@@ -549,8 +551,11 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_VERIFY(qAbs(root->property("movedTo").toDouble() - 0.75) < 0.05);
         QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#ECEFF4"));
+        QVERIFY(slider->hasActiveFocus());
+        QCOMPARE(handleBorder->property("width").toReal(), 1.0);   // a click shows no focus ring
 
         // Keyboard focus shows as an accent ring on the handle, like the other focusable controls.
+        slider->setFocus(false);
         slider->forceActiveFocus(Qt::TabFocusReason);
         QTRY_COMPARE(handleBorder->property("width").toReal(), 2.0);
         QCOMPARE(handleBorder->property("color").value<QColor>(), QColor("#4C8BF5"));
@@ -561,9 +566,7 @@ private slots:
     // component or written with a module prefix.
     void everySliderIsAVSlider()
     {
-        const QRegularExpression plain(
-            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Range)?Slider\s*\{)"),
-            QRegularExpression::MultilineOption);
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?(?:Range)?Slider\s*\{)"));
         const QList<QmlSource> sources = appQmlSources();
         QVERIFY(sources.size() > 20);   // found the sources
         QStringList offenders;
