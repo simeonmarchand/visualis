@@ -1,6 +1,6 @@
 # Spec: the project-manager bot
 
-**Status:** Draft, 2026-12-09. Issue #278. Updated 2026-12-11 for #453: workers land issues on `main` instead of opening pull requests.
+**Status:** Draft, 2026-12-09. Issue #278. Updated 2026-12-11 for #453, which has workers land issues on `main` instead of opening pull requests.
 
 Today one Claude session handles every step of each issue. It picks the issue, writes the code, runs the gates, watches CI and tells Simeon when the PR is ready. This spec splits that work. A **project-manager bot**, the PM, tracks the issues and hands the coding to **worker bots**. The PM contacts Simeon only when an issue has landed on `main` or a decision is Simeon's to make.
 
@@ -10,7 +10,7 @@ The workflow in [CLAUDE.md](../../CLAUDE.md) stays as it is: branches, plans, te
 
 - **The PM interrupts Simeon for only two things:** an issue has landed, or a decision is needed.
 - **Routine steps don't wait for Simeon.** The PM picks up unblocked issues, sends review findings back to a worker, and closes and cleans up landed issues.
-- **At most two issues are in progress at once, and only when it's safe.** Two issues run in parallel only if both are unblocked and won't conflict when they land.
+- **At most two issues are in progress at once.** Two issues run in parallel only if both are unblocked and won't conflict when they land.
 
 ## Non-goals
 
@@ -19,9 +19,9 @@ The workflow in [CLAUDE.md](../../CLAUDE.md) stays as it is: branches, plans, te
 - The PM and its workers run on Simeon's Mac, not in the cloud or in GitHub Actions.
 - Labels, branch names and gates don't change. Section 5 defines when an issue is ready to land.
 
-## PRs still in flight
+## PRs opened before #453
 
-PR #452 and issue #422 were already in flight when the landing flow started, and they finish as PRs. Until both have merged, the PM handles them by the pre-#453 version of this spec (`git show 484cee1:docs/specs/pm-bot.md`): its section 2 step 2 for merged and closed PRs, its section 5 for when a PR is ready, and its section 7 for the ready-to-merge notification. An open PR also marks its issue as taken and counts in the conflict check. Delete this section once both have merged.
+PR #452 and issue #422 were already in progress when workers started landing on `main`, and they finish as PRs. Until both have merged, the PM handles them by the pre-#453 version of this spec, which `git show 484cee1:docs/specs/pm-bot.md` prints. It uses that version's section 2 step 2 for merged and closed PRs, its section 5 for when a PR is ready, and its section 7 for the ready-to-merge notification. An open PR also marks its issue as taken and counts in the conflict check. Delete this section once both have merged.
 
 ## 1. Role and limits
 
@@ -53,7 +53,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
    - drop the issue from the ledger, but keep its landing commit there until CI on it finishes (section 5);
    - comment on each issue the landing unblocks.
 3. **Handle answered decisions.** For each issue waiting on Simeon (section 7), look for Simeon's answer. Simeon answers by commenting on the issue after the PM's question or by removing `needs-decision`. The PM, the workers and Simeon all post as the same GitHub user, so the PM's comments start with `PM:` and workers' with `Worker #<n>:`, and an answer is a later comment with neither prefix. Record the answer in the ledger, and remove `needs-decision` if the answer unblocks the issue. The answer then has one of three outcomes:
-   - **No code needed.** The PM owns the issue's worktree, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The issue stays in the ledger. A skip Simeon accepted counts as skipped with a reason, and if the question was about a gate, the PM re-runs that gate. If the issue is in review, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
+   - **No code needed.** The PM owns the issue's worktree, and the answer needs no code change, such as "agree, skip that finding", "the remaining findings are fine" or "try the gate again". The issue stays in the ledger. A skip Simeon accepted counts as skipped with a reason. If the question was about a gate, the PM re-runs that gate. If the issue is in review, step 5 then checks it against section 5 again. If not, the issue goes to step 6.1 once the gate has run, and a new worker applies the report and carries on from the next gate step.
    - **Go ahead.** The answer needs work and the issue is unblocked (step 4). The issue is ready for step 6, which gives it to a new worker with the answer in its task file.
    - **Stop.** Any other answer, such as "don't retry" or "I'll do this one", releases the issue. The PM drops the issue from the ledger, comments `PM: released #<n>`, and leaves any worktree for Simeon. The issue stays released until Simeon asks the PM to take it; the PM then posts a new `PM: took`.
 
@@ -74,7 +74,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 
 **A slot is a running worker.** At most 2 workers run at once. A worker holds its slot from the moment it starts until it's done (section 3), including while it waits on gates, review rounds and the landing slot. An issue in review with no running worker holds no slot, but it still counts in the conflict check until it lands.
 
-**In review.** An issue is in review once its worker has written `BRANCH PUSHED <sha>` in its done-file (section 3). The remote branch alone isn't the signal: a worker near its context limit pushes before it hands off, long before review.
+**In review.** An issue is in review once its worker has written `BRANCH PUSHED <sha>` in its done-file (section 3). A pushed remote branch alone doesn't mean the issue is in review. A worker near its context limit pushes before it hands off, long before review.
 
 ## 3. Delegation
 
@@ -132,7 +132,7 @@ If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the
 
 ### When a worker is done
 
-A worker is done when it has no work left on its issue. That happens when the worker has landed the issue, has handed off to a new worker, it has stopped on a decision, or the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix for a red `main` after a landing.
+A worker is done when it has no work left on its issue. That happens when the worker has landed the issue, has handed off to a new worker, or has stopped on a decision, or when the PM has asked Simeon about its issue. The PM then closes the worker's herdr tab and removes the worker from the ledger, which frees its slot. A worker never moves on to another issue. Each new piece of work gets a new worker from `spawn.sh`. That includes the next issue, the work that follows a decision, and a fix for a red `main` after a landing.
 
 ### How the PM and workers talk
 
@@ -175,7 +175,7 @@ An issue is ready to land when:
 - the landing message is current;
 - the worker reported the local checks passing on that head.
 
-The local checks gate the landing for macOS. CI on `main` runs after it (below). When an issue is ready, the PM gives its worker the landing slot (section 3, step 6) as soon as no other issue holds it.
+Before the landing, the local checks are the only macOS check. CI on `main` runs after it (below). When an issue is ready, the PM gives its worker the landing slot (section 3, step 6) as soon as no other issue holds it.
 
 When an issue isn't ready, the PM acts:
 
@@ -184,7 +184,7 @@ When an issue isn't ready, the PM acts:
 | The latest round has findings not yet fixed or skipped | Fix round (section 3). |
 | A Linux or Windows job failed on the pushed head | Fix round with the failing log. |
 | Linux or Windows still running or queued | Wait. |
-| The branch no longer merges cleanly with `main` | Nothing yet: the worker merges main and resolves it when it gets the landing slot. |
+| The branch no longer merges cleanly with `main` | Nothing yet. The worker merges `main` and resolves the conflict when it gets the landing slot. |
 | Landing message out of date | Fix round that updates it in `pm/<n>/`. |
 | Four review rounds and the review still isn't clean | Ask Simeon (section 7) right away, with round 4's findings. No fix round until Simeon answers. |
 
@@ -195,14 +195,14 @@ CI builds, tests and lints every push to `main`: macOS on the self-hosted runner
 | State | What the PM does |
 |---|---|
 | CI still running or queued | Wait. |
-| The macOS check failed after waiting 24 hours | Re-run it. The Mac's runner was asleep or busy, so the code isn't at fault. |
+| The macOS check failed after waiting 24 hours | Re-run it. The Mac's runner was asleep or busy, so the code didn't cause the failure. |
 | A known flaky failure that also happens on earlier `main` commits and has its own issue | Re-run the job once. |
 | Any other failed job | `main` is red. Follow the steps below. |
 
 **A red `main` is top priority.** Let `<n>` be the issue whose landing turned it red.
-1. **Landing freezes.** Until `main` is green, the PM gives the landing slot only to the fix or the revert. A worker that holds the slot stops before its landing push and queues again.
-2. **Fix forward.** The PM starts a fix-forward worker ahead of everything else (section 2, step 6), with the failing log. It works on a new branch `<n>-fix-main` from `origin/main` ("Starting a worker", step 3), skipping the conflict check and the architecture pass. There is no thermo or unslop: the worker runs the local checks, the PM runs one review round, and the worker lands the fix with the landing slot.
-3. **Revert if the fix isn't quick**, meaning one fix attempt failed: its local checks or review didn't pass, or `main` is still red after it landed. The PM has the worker revert the landing as CLAUDE.md says, which needs only the local checks. The PM then reopens issue `<n>` with a comment linking the failed run.
+1. **Landings stop.** Until `main` is green, the PM gives the landing slot only to the fix or the revert. A worker that holds the slot stops before its landing push and queues again.
+2. **Fix forward.** The PM starts a fix-forward worker ahead of everything else (section 2, step 6), with the failing log. It works on a new branch `<n>-fix-main` from `origin/main` ("Starting a worker", step 3), skipping the conflict check and the architecture pass. The fix skips thermo and unslop. The worker runs the local checks, the PM runs one review round, and the worker lands the fix with the landing slot.
+3. **Revert if one fix attempt fails.** A fix attempt fails when its local checks or review don't pass, or when `main` is still red after it lands. The PM has the worker revert the landing as CLAUDE.md says, which needs only the local checks. The PM then reopens issue `<n>` with a comment linking the failed run.
 4. When `main` is green, the PM removes the `<n>-fix-main` worktree and branch as in section 2, step 2, and landing resumes.
 
 ## 6. State
