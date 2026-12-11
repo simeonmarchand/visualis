@@ -547,6 +547,23 @@ private slots:
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
+    // #403: a song's artwork counts too, so deleting the image asks first.
+    void usedByCountsASongsArtwork()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Cover.jpg", MediaAsset::Kind::Image);
+        QVERIFY(media.save(a).ok);
+        SongStore songs(*library);
+        Song s;
+        s.title = "How Great Is Our God";
+        s.artwork = a.id;
+        QVERIFY(songs.save(s).ok);
+
+        QCOMPARE(media.usedBy(a.id).songs, QStringList{"How Great Is Our God"});
+    }
+
     // PR #127 review: an override written by hand or another tool may brace or capitalize
     // the id, and liveItem still shows it, so usedBy must count it.
     void usedByCountsAnOverrideIdWrittenWithBraces()
