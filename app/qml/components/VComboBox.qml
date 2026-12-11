@@ -101,6 +101,13 @@ ComboBox {
         margins: Theme.sm
         padding: Theme.xs
 
+        // While the popup is open, Main ignores the output keys, so its Esc doesn't clear the
+        // screen (#449).
+        CountsAsOpen { open: popupBox.visible }
+        // A combo with focus closes its popup on Esc. One without (the pickers in Show, which
+        // leave the keys to the slides) can't, so its popup takes focus to get the Esc.
+        focus: combo.focusPolicy === Qt.NoFocus
+
         contentItem: ListView {
             id: popupList
             clip: true

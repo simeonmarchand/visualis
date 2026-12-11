@@ -3,9 +3,9 @@ pragma Singleton
 import QtQuick
 
 // The dialogs open now, across the app. Main ignores its output keys, the shortcuts that control
-// the output, while `count` is above zero (#280). VDialog, VColorDialog and VMenu count themselves.
-// Anything else that should block the output keys while it's open declares a CountsAsOpen
-// rather than calling track().
+// the output, while `count` is above zero (#280). VDialog, VColorDialog, VMenu and VComboBox count
+// themselves. Anything else that should block the output keys while it's open declares a
+// CountsAsOpen rather than calling track().
 QtObject {
     readonly property int count: _open.length
 
