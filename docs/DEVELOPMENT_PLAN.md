@@ -6,7 +6,7 @@ Changes in draft 2: incorporated Simeon's answers to the open product decisions 
 
 Changes in draft 3: other churches may use the app (D8). Added section 7.5 on what that changes: Planning Center sign-in for many churches, per-church content licensing, signed downloads and updates, settings per church, and support. The first version still targets one church; the changes mostly add rules now so nothing has to be undone later.
 
-Draft 4 adds the gaps found when Visualis was compared with ProPresenter screen by screen, using Simeon's screenshots (2026-12-10, #339). Each gap has an issue in a phase milestone, cited where the plan names it. Gaps in features already built refine 3.2 and the design sections they touch: 5.2, 5.4, 5.5, 5.6, 5.8, and 5.9. New features go to 3.3. Exclusions stay in 3.4, which now names each one. The app still doesn't try to match ProPresenter feature for feature (section 1). The plan records the gaps so each one is planned or declined on purpose. Two decisions came with the comparison: several libraries (D13) and no separate Bible mode for now (D14).
+Draft 4 adds the gaps found when Visualis was compared with ProPresenter screen by screen, using Simeon's screenshots (2026-12-10, #339). Each gap has an issue in a phase milestone, cited where the plan names it. Gaps in features already built refine 3.2 and the design sections they touch: 5.2, 5.4, 5.5, 5.6, and 5.8. Unstarted phases in section 4 gain the gaps that join their deliverables. New features go to 3.3. Two decisions go to section 8 and 5.9. Exclusions stay in 3.4, which now names each one. The app still doesn't try to match ProPresenter feature for feature (section 1). The plan records the gaps so each one is planned or declined on purpose. The decisions are several libraries (D13) and no separate Bible mode for now (D14).
 
 Decisions move into `docs/adr/` (architecture decision records) as they are made.
 
@@ -75,7 +75,7 @@ These exist to answer the risks in section 6. They are not features.
 
 - Song library with sections, arrangements, CCLI number, copyright line, and Planning Center link ID (W3), plus artist, album, publisher, year, and artwork (#403). New songs follow one church-wide list of group names, colors, and hot keys (#429).
 - Planning Center plan import with song matching and placeholders; re-import that merges changes (W1, W2).
-- Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items. Headers have a color and settings (#412). The list shows each media item's duration, the service's item count, and the service's total running time, and the library shows its item count (#409). The list marks services imported from Planning Center (#413).
+- Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items. Headers have a color and settings (#412). The list shows each media item's duration, the service's item count, and the service's total media time, and the library shows its item count (#409). The list marks services imported from Planning Center (#413).
 - Template system with a small set of templates: lyrics, scripture, title, lower third, and stage (W4). The title template is for headers and text items (#363).
 - Text slide editor: text boxes in a template, without free-form design tools. Any template can gain or lose regions, boxes have their own stroke and shadow, and edits can be undone (5.4).
 - Transitions per layer, set in the template and overridable per slide or live by the operator, with more kinds than cut and fade (5.4).
@@ -103,21 +103,21 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Windows and Linux builds that are tested and packaged (CI compile checks start earlier; see D1).
 - Key-and-fill pair outputs for hardware switchers, beyond the v1 livestream window.
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
-- Multiple simultaneous audience outputs with different looks (e.g. a lobby screen).
+- Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
 - More than one stage screen, each switched between layouts from the right rail during a service (#396).
 - An output in a window instead of a whole display (#424), an on-screen overlay that shows frame rate and dropped frames (#425), and test patterns for checking projector focus, color, and edges (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.
-- CCLI SongSelect import, which depends on partner access (see 7.1).
+- CCLI SongSelect import, which depends on partner access (see 7.1, #369).
 - Planning Center OAuth sign-in for other churches (7.5).
-- Public release work: signed installers, automatic update checks, a documentation site, and an issue tracker (7.5).
-- Remote control from a phone on the local network, and a stage view for musicians' phones or tablets. Both are web pages, because mobile apps are out of scope (3.4).
+- Public release work: signed installers, automatic update checks, a documentation site, and an issue tracker (7.5, #371).
+- Remote control from a phone on the local network, and a stage view for musicians' phones or tablets. Both are web pages, because mobile apps are out of scope (3.4; #374).
 
 **Running a service**
 - Timers that count down from a duration, count to a time of day, or count up. The operator manages them from the right rail, and stage boxes show them. Also service-item timing, and a playing video's remaining time on stage (#372).
 - Stage messages such as "wrap up." The operator shows and clears them from a saved list in the right rail. A message can include a timer or the clock in its text, takes its look from a template, and can clear itself after a set time (#373). It shows in the stage template's Message box.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
-- Song usage report for CCLI reporting.
+- Song usage report for CCLI reporting (#378).
 
 **Editing and templates**
 - Several slide layouts inside one template, like the layouts a ProPresenter theme holds (#398), and a size per template or stage layout, such as 4:3 for a stage monitor (#437).
@@ -147,14 +147,14 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Built-in streaming or recording, and capture status on the stage display.
 - Edge blending, multi-projector warping, LED-wall pixel mapping.
 - Timecode, DMX lighting control, and Planning Center Live.
-- A content store (like ProContent), user accounts, and licensing or activation. The app is free and has no sign-in of its own.
+- A content store (like ProContent), user accounts, and app licensing or activation. The app is free and has no sign-in of its own.
 - Mobile apps.
 
 ---
 
 ## 4. Phased roadmap
 
-Estimates assume about 6 to 10 focused hours per week. They are rough and mainly show relative size. Every phase ends with something runnable and a short written note of what was learned. Refinements from the draft 4 ProPresenter comparison go in the milestone of the phase that built the feature, even when that phase is otherwise done. The deliverables below change only for phases not yet started.
+Estimates assume about 6 to 10 focused hours per week. They are rough and mainly show relative size. Every phase ends with something runnable and a short written note of what was learned. Refinements from the draft 4 ProPresenter comparison go in the milestone of the phase that built the feature, even when that phase is otherwise done, or of the unstarted phase whose deliverable they join. The deliverables below change only for phases not yet started.
 
 ### Phase 0: Spikes and framework decision (about 4 to 6 weeks)
 
@@ -322,7 +322,7 @@ Service { id, title, date, pco_plan_id?, pco_service_type_id?, last_imported_at 
                   import_snapshot (raw PCO fields for diffing) }
 ```
 
-**Groups.** A `Section` is what ProPresenter calls a group: a labeled, colored block of slides (Verse 1, Chorus, Bridge), and an arrangement is an ordered list of groups that may repeat one ("V1 C V2 C B C C"). Operators work in groups: the slide list shows each group's label and color, a group can be jumped to directly by key or MIDI cue ("go to Chorus", even when the arrangement doesn't have it next), and editing a group's lyrics changes every place the arrangement uses it. Imports map onto groups: ProPresenter groups and arrangements directly (7.4), Planning Center arrangement sections and sequences (5.3), and pasted lyrics by their section labels. Group names, colors, and hot keys come from one church-wide list in Settings, and new songs follow it. Each group's hot key shows on its tiles, and the operator can reassign it when two groups share a letter (#429). Song credits (CCLI number, copyright) are optional; a church that doesn't use CCLI leaves them empty, and the credit line is a template setting (5.4).
+**Groups.** A `Section` is what ProPresenter calls a group: a labeled, colored block of slides (Verse 1, Chorus, Bridge), and an arrangement is an ordered list of groups that may repeat one ("V1 C V2 C B C C"). Operators work in groups: the slide list shows each group's label and color, a group can be jumped to directly by key or MIDI cue ("go to Chorus", even when the arrangement doesn't have it next), and editing a group's lyrics changes every place the arrangement uses it. Imports map onto groups: ProPresenter groups and arrangements directly (7.4), Planning Center arrangement sections and sequences (5.3), and pasted lyrics by their section labels. Group names, colors, and hot keys come from one church-wide list (#429). Song credits (CCLI number, copyright) are optional; a church that doesn't use CCLI leaves them empty, and the credit line is a template setting (5.4).
 
 Rendering pipeline (shared by preview and live output):
 `ServiceItem → expand (arrangement or passage or deck) → Slide[] → apply Template → Layers {background, content, lower_third} → Output(role)`.
@@ -331,7 +331,7 @@ Rendering pipeline (shared by preview and live output):
 
 | Layer | Holds | Set by |
 |---|---|---|
-| `background` | a video, a still image, or a solid color | a media item, or a song, section, or service default |
+| `background` | a video, a still image, or a solid color | a media item; a song, section, or service default; or a template or slide background (precedence: #399) |
 | `content` | lyrics, scripture, a text or presentation slide | each slide |
 | `lower_third` | a name or announcement bar | lower-third items (Phase 6) |
 
@@ -377,7 +377,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
 
 ### 5.6 Still-image and video backgrounds
 
-- The background layer is independent of the content layer, so changing slides never touches the video. A background stays until something replaces or clears it: a media item, a song or section default, or `clear_background` (5.2, Layers).
+- The background layer is independent of the content layer, so changing slides never touches the video. A background stays until something replaces or clears it: anything in the layer table's "Set by" column, or `clear_background` (5.2, Layers).
 - **Stills, video, and color:** the background layer shows a video, a still image, or a solid color. Switching between them uses the background layer's transition.
 - **Decode once, show many:** where possible, one decoder feeds every output that shows the same background. In Qt, `QMediaPlayer` has a single output [Verified], so P1 must test a `QVideoSink` that fans frames out to several scene-graph textures, versus one player per window kept roughly in sync.
 - **Seamless looping:** `QMediaPlayer.loops = Infinite` exists [Verified], but whether the loop point is gapless is not documented. Test it in P1. A fallback is two players crossfading.
@@ -425,7 +425,7 @@ Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, bu
 
 ### 5.9 Persistence, media storage, and backup and recovery
 
-- **Library:** a folder containing `library.sqlite` (songs, services, templates, translations metadata, settings) and a `media/` directory of content-addressed files (`media/ab/abcdef….mp4`). Content addressing stops duplicates and broken links when files are renamed. v1 opens one library; several come later (D13).
+- **Library:** a folder containing `library.sqlite` (songs, services, templates, translations metadata, settings) and a `media/` directory of content-addressed files (`media/ab/abcdef….mp4`). Content addressing stops duplicates and broken links when files are renamed. Several libraries come later (D13).
 - SQLite in WAL mode with schema migrations, plus integrity check on start.
 - **Autosave:** every edit commits immediately. There's no "Save" button to forget.
 - **Live state journal:** current service, item, slide, and layer state written on every change to a small file, read on crash restart.
@@ -553,7 +553,7 @@ Simeon said other churches may use the app (D8). Version 1 still targets one chu
 **Content licensing is always per church**
 - The app ships **no** copyrighted song lyrics or Bible text, and no shared song library between churches. Each church brings its own CCLI license, Bible permissions, and API keys.
 - Bible API keys (API.Bible, the ESV API, the NLT API) are entered by each church in settings, never built into the app. A shared project key would make the project the licensee for every church's usage, which the providers' terms may not allow [Unverified], and ESV's API is limited to non-commercial use [Verified: Crossway permissions].
-- Settings hold the church's CCLI license number so the song credit slide can show it [Assumption about what CCLI's license requires on screen; confirm].
+- Settings hold the church's CCLI license number so the credit region (5.4) can show it [Assumption about what CCLI's license requires on screen; confirm].
 - Translation records carry their license basis per library, so a library moved to another church doesn't carry permissions with it. The export screen warns when a library contains copyrighted translation text.
 
 **Distribution and updates**
