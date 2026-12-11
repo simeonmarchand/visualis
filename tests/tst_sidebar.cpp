@@ -620,7 +620,7 @@ private slots:
     }
 
     // Update from Planning Center… waits for the check too, then updates the service. Before,
-    // it said "Sign in to Planning Center first" while the read ran (#284 review).
+    // it said "Not signed in to Planning Center." while the read ran (#284 review).
     void updateWaitsForTheSignInCheck()
     {
         HeldSignInCheck check;
@@ -648,7 +648,7 @@ private slots:
         check.release();
         QTRY_VERIFY(reimport->property("visible").toBool());
         QVERIFY(!checking->property("visible").toBool());
-        // A local service, so the update stops there, but past the sign-in.
+        // A local service, so the update stops there. It ran only once the check finished.
         QCOMPARE(importer->status(), QStringLiteral("This service wasn't imported from Planning Center."));
         QVERIFY(QMetaObject::invokeMethod(reimport, "reject"));
     }

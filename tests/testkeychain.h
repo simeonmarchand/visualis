@@ -50,10 +50,10 @@ private:
     mutable QSemaphore m_gate;
 };
 
-// Holds the startup Keychain read of the next PlanningCenter that QML creates until release(),
-// in a test that called useTestKeychainEntry (#284). Create it before the engine creates the
-// PlanningCenter, and destroy it before the engine is destroyed. Its destructor releases the
-// read, removes any sign-in saved with saveSignIn(), and restores the usual store.
+// In a test that called useTestKeychainEntry, holds the startup Keychain read of the next
+// PlanningCenter that QML creates until release() (#284). Create it before the engine creates
+// the PlanningCenter, and destroy it before the engine is destroyed. Its destructor releases
+// the read, removes any sign-in saved with saveSignIn(), and restores the usual store.
 class HeldSignInCheck
 {
 public:

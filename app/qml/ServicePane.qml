@@ -537,7 +537,7 @@ ColumnLayout {
     }
 
     // Runs `action` now, or once the saved sign-in has been read. Until then the operator sees
-    // that it's being checked and can cancel (#284).
+    // that the sign-in is being checked and can cancel (#284).
     function afterSignInCheck(action) {
         if (!PlanningCenter.loading) {
             action()
@@ -896,8 +896,8 @@ ColumnLayout {
     VDialog {
         id: checkingSignInDialog
         objectName: "checkingSignInDialog"
-        // What to do once the sign-in has been read. Cleared as soon as the dialog starts to
-        // hide, so Cancel still takes effect during a close transition.
+        // What to do once the sign-in has been read. It is cleared as soon as the dialog starts
+        // to hide, so Cancel still takes effect during a close transition.
         property var whenDone: null
         title: "Checking your Planning Center sign-in…"
         onAboutToHide: whenDone = null
