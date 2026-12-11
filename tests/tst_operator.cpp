@@ -3642,6 +3642,13 @@ private slots:
         key->setProperty("text", "s");
         QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
         QCOMPARE(groups->groups().first().hotKey, "S");
+        // The fields show what was saved, also after an edit that changes nothing.
+        key->setProperty("text", "s");
+        QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
+        QCOMPARE(key->property("text").toString(), "S");
+        name->setProperty("text", " Strophe ");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Strophe");
 
         // A refused edit restores the field and shows the reason.
         name = findItem(pane, "groupPresetName0");

@@ -91,10 +91,12 @@ ColumnLayout {
                 objectName: "groupPresetName" + row.index
                 Layout.fillWidth: true
                 text: row.name
-                // A refused name reverts to the stored one, and the report gives the reason.
+                // The field always ends up showing the stored name. After a refused name, the
+                // report gives the reason.
                 onEditingFinished: {
-                    if (text !== row.name && !GroupLibrary.setName(row.index, text))
-                        text = row.name
+                    if (text !== row.name)
+                        GroupLibrary.setName(row.index, text)
+                    text = row.name
                 }
             }
             TextField {
@@ -109,8 +111,9 @@ ColumnLayout {
                     regularExpression: /[A-Za-z]?/
                 }
                 onEditingFinished: {
-                    if (text.toUpperCase() !== row.hotKey && !GroupLibrary.setHotKey(row.index, text))
-                        text = row.hotKey
+                    if (text.toUpperCase() !== row.hotKey)
+                        GroupLibrary.setHotKey(row.index, text)
+                    text = row.hotKey
                 }
             }
             VIconButton {
