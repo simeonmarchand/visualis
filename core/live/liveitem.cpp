@@ -166,12 +166,23 @@ QVariantMap Content::regionMap() const
     return out;
 }
 
-QVariantList slideMaps(const QList<LiveSlide> &slides)
+bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
+{
+    if (i == 0)
+        return true;
+    const SongSlide &s = slides[i].slide;
+    const SongSlide &before = slides[i - 1].slide;
+    return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
+}
+
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
-    for (const LiveSlide &l : slides) {
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const LiveSlide &l = slides[i];
         const SongSlide &s = l.slide;
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
+                                {"groupStart", songGroups && startsGroup(slides, i)},
                                 {"content", QVariant::fromValue(l.content.value_or(Content()))}});
     }
     return list;

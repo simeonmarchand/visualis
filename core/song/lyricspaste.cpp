@@ -1,7 +1,8 @@
 #include "lyricspaste.h"
+
+#include "grouplist.h"
 #include "labels.h"
 
-#include <QHash>
 #include <QRegularExpression>
 
 namespace visualis {
@@ -130,24 +131,10 @@ QString escapeEditorLine(const QString &line)
     return line;
 }
 
-QString defaultGroupColor(const QString &label)
-{
-    // Group-tag colors from the Elevated Slate spec, for #266. They match Theme.group* in the UI.
-    static const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", preChorusTag = "#27AE60",
-                         misc = "#E2A03F";
-    static const QHash<QString, QString> colors = {
-        {"verse", verse},        {"chorus", chorus},     {"postchorus", chorus},     {"bridge", bridge},
-        {"prechorus", preChorusTag}, {"refrain", preChorusTag}, {"tag", preChorusTag}, {"vamp", preChorusTag},
-        {"intro", misc},         {"outro", misc},        {"ending", misc},           {"interlude", misc},
-        {"instrumental", misc},  {"turnaround", misc},   {"breakdown", misc},
-    };
-    const SectionLabel l = parseLabel(label);
-    return l.known ? colors.value(l.kind) : QString();
-}
-
 PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
 {
     PastedLyrics out;
+    const GroupMatcher groups(options.groups);
     std::optional<Header> current;      // nullopt: before the first header
     QStringList body;
     bool sawHeader = false;
@@ -195,7 +182,7 @@ PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
             }
         }
         // A header with no text (Intro, Interlude) gets one blank slide, as in ProPresenter.
-        Group g{QUuid::createUuid(), label, defaultGroupColor(label), slides.isEmpty() ? QStringList{QString()} : slides};
+        Group g{QUuid::createUuid(), label, groups.color(label), slides.isEmpty() ? QStringList{QString()} : slides};
         out.groups << g;
         for (int i = 0; i < repeat; ++i)
             out.sequence << g.id;

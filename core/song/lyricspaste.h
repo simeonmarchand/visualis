@@ -1,5 +1,6 @@
 #pragma once
 
+#include "grouplist.h"
 #include "song.h"
 
 #include <QList>
@@ -19,6 +20,7 @@ struct PasteOptions {
     // "[...]" line is a header with its label as written ("[]" is unlabelled), groups with
     // the same label are never merged, and there are no footer lines.
     bool editorText = false;
+    GroupList groups = builtInGroups();   // where new groups get their colors (#429)
 };
 
 // In editorText, a slide that is only this line is a blank slide (#67).
@@ -30,7 +32,7 @@ inline QString blankSlideLine() { return QStringLiteral("(blank)"); }
 QString escapeEditorLine(const QString &line);
 
 struct PastedLyrics {
-    QList<Group> groups;        // new ids, default colors by kind
+    QList<Group> groups;        // new ids, colored from options.groups
     QList<QUuid> sequence;      // the order as pasted, with repeats
     Credits credits;            // from SongSelect-style footer lines, if any
     QStringList warnings;       // for the operator
@@ -51,8 +53,5 @@ PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options 
 // group once, in order.
 Song songFromPastedLyrics(const QString &title, const QString &text, const PasteOptions &options = {},
                           QStringList *warnings = nullptr);
-
-// The color a new group of this label gets (ProPresenter-like: verses blue, chorus red...).
-QString defaultGroupColor(const QString &label);
 
 } // namespace visualis

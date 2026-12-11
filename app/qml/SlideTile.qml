@@ -18,6 +18,11 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
+    // The first tile of a song's group, where slideMaps sets groupStart, shows the letter that
+    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit
+    // in the Groups pane in Settings.
+    property bool groupStart: false
+    readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
 
     signal clicked(int modifiers)
 
@@ -108,6 +113,17 @@ Item {
                     font: Theme.fontMonoCaption
                     color: Theme.textTertiary
                     Layout.alignment: Qt.AlignVCenter
+                }
+
+                VBadge {
+                    objectName: "hotKeyBadge"
+                    visible: tile.hotKey !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredHeight: 18
+                    tone: "custom"
+                    customColor: tile.accentColor
+                    monospace: true
+                    text: tile.hotKey
                 }
 
                 Text {

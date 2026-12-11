@@ -1413,7 +1413,8 @@ QVariantList ServiceList::slidesFor(int index) const
 {
     if (index < 0 || index >= m_liveItems.size())
         return {};
-    return slideMaps(m_liveItems[index].slides);
+    const LiveItem &item = m_liveItems[index];
+    return slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
 }
 
 // After serviceChanged's listeners have the new items: another service opened, or an item

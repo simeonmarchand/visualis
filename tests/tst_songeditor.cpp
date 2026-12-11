@@ -969,7 +969,7 @@ private slots:
         QTest::qWait(3 * SongEditor::kSaveDelayMs);
         QVERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
         QCOMPARE(reset.count(), 0);
-        QCOMPARE(m_editor->lyrics(), lyricsText(applyLyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId())), tooLong).song));
+        QCOMPARE(m_editor->lyrics(), lyricsText(applyLyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId())), tooLong, builtInGroups()).song));
         QCOMPARE(m_editor->slideStyle()["color"].toString(), QStringLiteral("#ffcc00"));
 
         // A save that works takes everything, and the error goes.

@@ -180,6 +180,7 @@ ListView {
                             groupLabel: slideData ? slideData.groupLabel : ""
                             groupColor: slideData ? slideData.groupColor : ""
                             slideNumber: slide + 1
+                            groupStart: slideData ? slideData.groupStart : false
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)

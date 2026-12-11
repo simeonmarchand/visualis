@@ -512,6 +512,28 @@ private slots:
         QCOMPARE(live.slides[0].notes, QStringLiteral("Soft pads only"));
         QCOMPARE(live.slides[1].notes, QString());
     }
+
+    // A song's group starts at a new group or at a repeat of the same group, and the grids put
+    // the group's hot key on that start tile (#429). If the first slide is skipped, the start
+    // moves to the next slide.
+    void slideMapsMarkWhereEachGroupStarts()
+    {
+        const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();
+        auto slide = [](QUuid group, int step, int indexInGroup) {
+            return LiveSlide{SongSlide{QStringLiteral("x"), group, {}, {}, step, indexInGroup, 2, {}}, {}};
+        };
+        const QList<LiveSlide> slides{slide(verse, 0, 1), slide(chorus, 1, 0), slide(chorus, 1, 1),
+                                      slide(chorus, 2, 0), slide(verse, 3, 0)};
+        auto starts = [&](bool songGroups) {
+            QList<bool> out;
+            for (const QVariant &map : slideMaps(slides, songGroups))
+                out << map.toMap().value("groupStart").toBool();
+            return out;
+        };
+        QCOMPARE(starts(true), (QList<bool>{true, true, false, true, true}));
+        // Scripture and media groups are named for the reading or the file, so they get no badges.
+        QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveItemTest)

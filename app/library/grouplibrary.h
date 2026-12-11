@@ -1,0 +1,90 @@
+#pragma once
+
+#include "song/grouplist.h"
+
+#include <QAbstractListModel>
+#include <QPointer>
+#include <QString>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+
+class QJSEngine;
+class QQmlEngine;
+class SongLibrary;
+
+namespace visualis {
+class Library;
+}
+
+// The church-wide group list (#429), which the Groups pane in Settings edits. Each entry
+// gives the color that new groups with its name get and the letter that jumps to them with
+// Shift. The list is stored in the open library's settings, and a library without one uses
+// builtInGroups(). SongLibrary owns the list, and the list tracks the library SongLibrary has
+// open.
+class GroupLibrary : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    // Increases on every change to the list, so bindings that call hotKeyFor update.
+    Q_PROPERTY(int revision READ revision NOTIFY groupsChanged)
+    // Why the last edit failed, for Settings to show. Empty after a successful edit.
+    Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+
+public:
+    enum Role { NameRole = Qt::UserRole + 1, ColorRole, HotKeyRole };
+
+    explicit GroupLibrary(SongLibrary *songs);
+    // The instance SongLibrary owns, so QML and C++ share one list.
+    static GroupLibrary *create(QQmlEngine *qml, QJSEngine *);
+
+    const visualis::GroupList &groups() const { return m_groups.list(); }
+    const visualis::GroupMatcher &matcher() const { return m_groups; }
+    int revision() const { return m_revision; }
+    QString report() const { return m_report; }
+
+    // One row per group, in list order, with the roles name, color, and hotKey.
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    // The letter that jumps to a group with this label, from GroupMatcher::hotKey. The slide
+    // tiles show it.
+    Q_INVOKABLE QString hotKeyFor(const QString &label) const;
+
+    // Each edit is saved immediately, without waiting on another program's lock. An edit that
+    // can't be made or saved leaves the list unchanged, returns false, and puts the reason in
+    // `report`.
+    // The list refuses a name that a song's label couldn't tell apart from another entry's
+    // name, because that entry would never be used.
+    Q_INVOKABLE bool setName(int index, const QString &name);
+    // "" for no color.
+    Q_INVOKABLE bool setColor(int index, const QString &color);
+    // One letter, or "" for no key.
+    Q_INVOKABLE bool setHotKey(int index, const QString &key);
+    // Adds a group at the end with an unused name and returns its index, or -1 if saving failed.
+    Q_INVOKABLE int add();
+    Q_INVOKABLE bool remove(int index);
+
+signals:
+    void groupsChanged();
+    void reportChanged();
+
+private:
+    void reload();
+    void setReport(const QString &why);
+    bool refuse(const QString &why);
+    // Saves `next` to the library and clears the report on success. The caller then shows the
+    // list with setGroups, between the model's begin and end calls.
+    bool write(const visualis::GroupList &next);
+    void setGroups(visualis::GroupList next);
+    // Saves entry `index` as modified by `change` and updates its row.
+    bool editEntry(int index, const std::function<void(visualis::GroupPreset &)> &change);
+    visualis::Library *library() const;
+
+    QPointer<SongLibrary> m_songs;
+    visualis::GroupMatcher m_groups;
+    int m_revision = 0;
+    QString m_report;
+};
