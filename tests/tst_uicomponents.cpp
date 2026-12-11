@@ -21,6 +21,38 @@ using visualis::defaultGroupColor;
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
+namespace {
+
+struct QmlSource
+{
+    QString name;
+    QString code;   // with strings and comments removed
+};
+
+// Every .qml file under app/qml, for the tests that scan the source. Strings and comments are removed, so
+// their braces and words can't match. Empty if any file can't be read.
+QList<QmlSource> appQmlSources()
+{
+    // Not a raw string: moc misreads the quotes in one.
+    static const QRegularExpression noise(QStringLiteral(
+        "\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/"));
+    QList<QmlSource> sources;
+    QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            qWarning("can't read %s", qPrintable(path));
+            return {};
+        }
+        sources.append({QFileInfo(path).fileName(), QString::fromUtf8(file.readAll()).replace(noise, QString())});
+    }
+    return sources;
+}
+
+} // namespace
+
 class UiComponentsTest : public QObject
 {
     Q_OBJECT
@@ -366,10 +398,6 @@ private slots:
         // Not `Overlay.modal:`, which styles the scrim.
         const QRegularExpression modal(QStringLiteral(R"((?<![\w.])modal\s*:(?!\s*false\b))"));
         const QRegularExpression tracker(QStringLiteral(R"(\bCountsAsOpen\s*\{)"));
-        // Strings and comments go first, so their braces and words can't count.
-        // Not a raw string: moc misreads the quotes in one.
-        const QRegularExpression noise(QStringLiteral(
-            "\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/"));
         // Whether the object around `pos` has a CountsAsOpen among its direct children.
         const auto tracked = [&tracker](const QString &s, qsizetype pos) {
             qsizetype open = pos;
@@ -394,17 +422,10 @@ private slots:
             }
             return false;
         };
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
         QStringList offenders;
-        QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
-                        QDirIterator::Subdirectories);
-        int files = 0;
-        while (it.hasNext()) {
-            const QString path = it.next();
-            ++files;
-            QFile file(path);
-            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
-            const QString source = QString::fromUtf8(file.readAll()).replace(noise, QString());
-            const QString name = QFileInfo(path).fileName();
+        for (const auto &[name, source] : sources) {
             const bool base = name == QLatin1String("VDialog.qml") || name == QLatin1String("VColorDialog.qml");
             if (!base && plain.match(source).hasMatch())
                 offenders << name + QStringLiteral(" (plain dialog)");
@@ -413,7 +434,6 @@ private slots:
                     offenders << name + QStringLiteral(" (modal, not counted)");
             }
         }
-        QVERIFY(files > 20);   // found the sources
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
@@ -435,6 +455,7 @@ private slots:
             "    VButton { objectName: 'enabled'; text: 'Save' }\n"
             "    VComboBox { objectName: 'combo'; model: ['Lyrics']; enabled: false }\n"
             "    VStepper { objectName: 'stepper'; value: 4; enabled: false }\n"
+            "    VSlider { objectName: 'slider'; enabled: false }\n"
             "}\n",
             QUrl("qrc:/tst_uicomponents/disabled.qml"));
         std::unique_ptr<QObject> root(component.create());
@@ -445,7 +466,8 @@ private slots:
         auto *primary = root->findChild<QQuickItem *>("primary");
         auto *icon = root->findChild<QQuickItem *>("icon");
         auto *enabled = root->findChild<QQuickItem *>("enabled");
-        QVERIFY(button && primary && icon && enabled);
+        auto *slider = root->findChild<QQuickItem *>("slider");
+        QVERIFY(button && primary && icon && enabled && slider);
         const QColor muted("#6C7689");
         QCOMPARE(button->property("foregroundColor").value<QColor>(), muted);
         QCOMPARE(primary->property("foregroundColor").value<QColor>(), muted);
@@ -453,7 +475,7 @@ private slots:
         for (const char *prop : {"fillColor", "strokeColor"})
             QCOMPARE(primary->property(prop).value<QColor>(), button->property(prop).value<QColor>());
         QCOMPARE(icon->property("iconColor").value<QColor>(), muted);
-        for (QQuickItem *control : {button, primary, icon})
+        for (QQuickItem *control : {button, primary, icon, slider})
             QCOMPARE(control->opacity(), 0.6);
         QCOMPARE(enabled->opacity(), 1.0);
         QCOMPARE(enabled->property("foregroundColor").value<QColor>(), QColor("#ECEFF4"));
@@ -491,7 +513,6 @@ private slots:
             "        value: 0.25\n"
             "        onMoved: win.movedTo = value\n"
             "    }\n"
-            "    VSlider { objectName: 'off'; x: 20; y: 60; width: 200; enabled: false }\n"
             "}\n",
             QUrl("qrc:/tst_uicomponents/slider.qml"));
         std::unique_ptr<QObject> root(component.create());
@@ -502,55 +523,54 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
         auto *slider = window->findChild<QQuickItem *>("slider");
-        auto *off = window->findChild<QQuickItem *>("off");
-        QVERIFY(slider && off);
+        QVERIFY(slider);
         auto *track = slider->property("background").value<QQuickItem *>();
         auto *handle = slider->property("handle").value<QQuickItem *>();
         auto *fill = slider->findChild<QQuickItem *>("sliderFill");
         QVERIFY(track && handle && fill);
 
-        // Elevated Slate: a recessed track, an accent fill up to the value, a light handle (never black).
+        // Elevated Slate: a recessed track, a quiet fill up to the value, a light handle (never black).
         QCOMPARE(track->property("color").value<QColor>(), QColor("#313640"));
         auto *trackBorder = track->property("border").value<QObject *>();
         QVERIFY(trackBorder);
         QCOMPARE(trackBorder->property("color").value<QColor>(), QColor("#424857"));
-        QCOMPARE(fill->property("color").value<QColor>(), QColor("#4C8BF5"));
+        QCOMPARE(fill->property("color").value<QColor>(), QColor("#5C6477"));
         QVERIFY(qAbs(fill->width() - 0.25 * track->width()) < 1.0);
         QCOMPARE(handle->property("color").value<QColor>(), QColor("#ECEFF4"));
+        auto *handleBorder = handle->property("border").value<QObject *>();
+        QVERIFY(handleBorder);
+        QCOMPARE(handleBorder->property("width").toReal(), 1.0);
 
-        QCOMPARE(slider->opacity(), 1.0);
-        QCOMPARE(off->opacity(), 0.6);
-
-        // Pressing on the track moves the value there, and the handle turns accent while held.
+        // Pressing on the track moves the value there; the handle and fill turn accent while held.
         const QPoint at = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#4C8BF5"));
+        QTRY_COMPARE(fill->property("color").value<QColor>(), QColor("#4C8BF5"));
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_VERIFY(qAbs(root->property("movedTo").toDouble() - 0.75) < 0.05);
         QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#ECEFF4"));
+
+        // Keyboard focus shows as an accent ring on the handle, like the other focusable controls.
+        slider->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(handleBorder->property("width").toReal(), 2.0);
+        QCOMPARE(handleBorder->property("color").value<QColor>(), QColor("#4C8BF5"));
     }
 
-    // #318: every slider in the app is a VSlider, so none falls back to the Basic style's look.
+    // #318: every slider in the app is a VSlider, so none falls back to the Basic style's look. It fails on a
+    // plain Slider or RangeSlider outside VSlider, including one declared as an inline component or with a
+    // module prefix.
     void everySliderIsAVSlider()
     {
-        const QRegularExpression plain(QStringLiteral(R"(^\s*(\w+\.)?Slider\s*\{)"),
-                                       QRegularExpression::MultilineOption);
+        const QRegularExpression plain(
+            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Range)?Slider\s*\{)"),
+            QRegularExpression::MultilineOption);
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
         QStringList offenders;
-        QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
-                        QDirIterator::Subdirectories);
-        int files = 0;
-        while (it.hasNext()) {
-            const QString path = it.next();
-            ++files;
-            const QString name = QFileInfo(path).fileName();
-            if (name == QLatin1String("VSlider.qml"))
-                continue;
-            QFile file(path);
-            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
-            if (plain.match(QString::fromUtf8(file.readAll())).hasMatch())
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VSlider.qml") && plain.match(source).hasMatch())
                 offenders << name;
         }
-        QVERIFY(files > 20);   // found the sources
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 

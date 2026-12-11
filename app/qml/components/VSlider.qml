@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// A slider on dark panels: a recessed pill track, an accent fill up to the value, and a light handle.
+// A slider on dark panels: a recessed pill track, a fill up to the value that turns accent on hover, and a
+// light handle with a focus ring.
 Slider {
     id: slider
     hoverEnabled: true
@@ -24,7 +25,14 @@ Slider {
             width: slider.visualPosition * parent.width
             height: parent.height
             radius: Theme.radiusPill
-            color: Theme.accent
+            color: slider.pressed || slider.hovered ? Theme.accent : Theme.borderStrong
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easingType
+                }
+            }
         }
     }
 
@@ -35,8 +43,9 @@ Slider {
         implicitHeight: 12
         radius: Theme.radiusPill
         color: slider.pressed ? Theme.accent : Theme.textPrimary
-        border.width: 1
-        border.color: slider.pressed || slider.hovered ? Theme.borderStrong : Theme.borderDefault
+        border.width: slider.visualFocus ? 2 : 1
+        border.color: slider.visualFocus ? Theme.accent
+                    : (slider.pressed || slider.hovered ? Theme.borderStrong : Theme.borderDefault)
         scale: slider.pressed ? 1.12 : (slider.hovered ? 1.06 : 1.0)
 
         Behavior on scale {
