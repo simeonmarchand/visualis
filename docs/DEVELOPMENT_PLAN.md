@@ -6,7 +6,7 @@ Changes in draft 2: incorporated Simeon's answers to the open product decisions 
 
 Changes in draft 3: other churches may use the app (D8). Added section 7.5 on what that changes: Planning Center sign-in for many churches, per-church content licensing, signed downloads and updates, settings per church, and support. The first version still targets one church; the changes mostly add rules now so nothing has to be undone later.
 
-Changes in draft 4: Visualis was compared with ProPresenter screen by screen from Simeon's screenshots (2026-12-10, #339), and every gap is now in this plan. The gaps are tracked as issues in the phase milestones, cited where the plan names them. Gaps in features already built refine those features' sections (3.2, 5.2 to 5.9); new features go to 3.3; what 3.4 already rules out stays there. The app still doesn't try to match ProPresenter feature for feature (section 1); the gaps are recorded so each can be planned or declined on purpose. One decision changes the design: the app will support several libraries, each holding any kind of content (3.3, 5.9).
+Changes in draft 4: Visualis was compared with ProPresenter screen by screen from Simeon's screenshots (2026-12-10, #339), and the gaps found are now in this plan. Each is tracked as an issue in a phase milestone, cited where the plan names it. Gaps in features already built refine 3.2 and the design sections they touch (5.2, 5.4, 5.5, 5.6, 5.8, 5.9); new features go to 3.3; what 3.4 rules out stays there, now named outright. The app still doesn't try to match ProPresenter feature for feature (section 1); the gaps are recorded so each can be planned or declined on purpose. Two decisions came with it: several libraries (D13) and no separate Bible mode for now (D14).
 
 Decisions move into `docs/adr/` (architecture decision records) as they are made.
 
@@ -77,11 +77,12 @@ These exist to answer the risks in section 6. They are not features.
 - Planning Center plan import with song matching and placeholders; re-import that merges changes (W1, W2).
 - Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items. Headers have a color and settings (#412); the list shows each media item's duration and the service's item count and total running time, and the library shows its item count (#409); services imported from Planning Center are marked as such (#413).
 - Template system with a small set of templates: lyrics, scripture, title (for headers and text items, #363), lower third, and stage (W4).
-- Text slide editor: text boxes in a template, without free-form design tools. A template's text regions can be added, removed, renamed, and reordered (#397); boxes have a stroke, a shadow, and an aspect-ratio lock (#400); slide and template edits can be undone (#404).
+- Text slide editor: text boxes in a template, without free-form design tools. Regions can be added and removed in any template, boxes have their own stroke and shadow, and edits can be undone (5.4).
+- Transitions per layer, set in the template and overridable per slide or live by the operator, with more kinds than cut and fade (5.4).
 - Scripture: KJV, BSB, WEB and LSV shipped in the app; ESV, NLT, NKJV and CSB through the church's own API keys or pasted passages (see 7.1); one translation by default, with side-by-side or alternating slides as an option; the verse look and the reference look are chosen separately (W5, #417).
 - PowerPoint import as **non-editable rendered slides** through LibreOffice, plus direct PDF import, with speaker notes extracted for the stage display (W6). See 5.7.
 - Layered slides: background, content (lyrics, scripture, slides), and lower third are separate layers. A slide changes only the layers it carries, and each layer can be cleared on its own (W7, 5.2).
-- Still, video, and solid-color backgrounds, and a background per template (#399). Video backgrounds play or pause, loop or play once, and fade in and out (#361); they stay silent, so there's no mute control. Backgrounds survive slide changes (W7). Missing media is looked for in chosen folders before the operator has to relink it (#421).
+- Still, video, and solid-color backgrounds, and a background per template (#399). Video backgrounds play or pause, scrub, loop or play once, and fade in and out (#361); for now they play without their audio track, so there's no mute control. Backgrounds survive slide changes (W7). Missing media is looked for in chosen folders before the operator has to relink it (#421).
 - Audience output, one stage output, and a livestream output window (W8). Each output turns on and off with one click or key (#422).
 - A stage display whose boxes draw every style their template sets, show the current and next slide as text or as images, look ahead across the whole service, and include a clock, notes, and fixed labels (5.5).
 - Lower thirds that can be routed to the main screen, the livestream output, or both, chosen per template and overridable per item. The livestream output can show lower thirds over a solid key color or a transparent-style black background for the encoder (W8).
@@ -90,7 +91,7 @@ These exist to answer the risks in section 6. They are not features.
 - Autosave, crash recovery to the last live item, and display reassignment by saved display identity (W11).
 - Manual and scheduled library backup to a folder; library export and import from the File menu: songs, services, or the whole library with media (#352).
 - Operator preview (current, next) and a "panic" clear-all.
-- Show mode tiles look like the output: media items show a thumbnail, duration, and play state, and slides show their background (#407). The service grid has list and text views and a thumbnail size slider (#410). The operator can override the transition live, and there are more kinds than cut and fade (#414).
+- Show mode tiles look like the output: media items show a thumbnail, duration, and play state, and slides show their background (#407). The service grid has list and text views and a thumbnail size slider (#410).
 - Settings can be searched and show the library folder (#433).
 
 ### 3.3 Later features
@@ -114,25 +115,25 @@ These wait until v1 is done (Phase 7), unless Simeon pulls one forward.
 **Running a service**
 - Timers that count down from a duration, count to a time of day, or count up, managed from the right rail and shown in stage boxes; service-item timing; and a playing video's remaining time on stage (#372).
 - Stage messages ("wrap up"): a saved list the operator shows and clears from the right rail, with a timer or the clock inside the text, a look set by a template, and an optional time after which the message clears itself (#373). The stage template's Message box is the place it shows.
-- Props, announcement loops, and masks, each a layer with its own clear button (5.2). Slide timers advance a slide or item on its own, on to the next service item when the item ends (#377).
+- Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item on its own, on to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
 - Song usage report for CCLI reporting.
 
 **Editing and templates**
-- Several slide layouts inside one template, as ProPresenter's themes hold (#398), and a size per template, e.g. for a 4:3 stage monitor.
-- Free-form objects on slides: shapes, images, video, and web pages (5.4).
+- Several slide layouts inside one template, as ProPresenter's themes hold (#398), and a size per template or stage layout, e.g. for a 4:3 stage monitor (#437).
+- Free-form objects on slides: shapes, images, video, and web pages (5.4; video and web objects are #438).
 - Rotate and flip boxes (#401); rulers on the slide canvas (#406).
 - Text that fills behind each line only, scrolling (ticker) text, bulleted and numbered lists, and scaling up to fit as well as down (#402).
 - Slide labels (Blank, Instrumental, Spoken Word, or custom) with a name and color per slide, separate from groups, from a list in Settings (#405).
 
 **Scripture and media**
-- Look up a passage and take it live without adding it to a service, with a lookup history (#416). Readings are still added through the service list and search (Phase 4 spec, section 6); there's no separate Bible mode for now (Simeon, 2026-12-10).
+- Look up a passage and take it live without adding it to a service, with a lookup history (#416). Readings are still added through the service list and search; there's no separate Bible mode (D14).
 - Install more translations, each with a recorded license basis (7.1, #418).
 - Media bins or playlists, a list view, and a thumbnail size slider (#419).
 - Behavior set per media import: how long a still shows, what happens after (next item or loop), and scaling (#420).
 
 **Library and files**
-- Several libraries, each holding any kind of content: songs, presentations, media, and readings (5.9, #431).
+- Several libraries, each holding any kind of content (D13, #431).
 - Export slides as images, templates, and bundles that carry their media (#430).
 - Print songs and services (#432).
 
@@ -153,7 +154,7 @@ These wait until v1 is done (Phase 7), unless Simeon pulls one forward.
 
 ## 4. Phased roadmap
 
-Estimates assume about 6 to 10 focused hours per week. They are rough and mainly show relative size. Every phase ends with something runnable and a short written note of what was learned. Refinements found in the ProPresenter comparison (draft 4) sit in the milestone of the phase that built the feature, even when that phase is otherwise done.
+Estimates assume about 6 to 10 focused hours per week. They are rough and mainly show relative size. Every phase ends with something runnable and a short written note of what was learned. Refinements found in the ProPresenter comparison (draft 4) sit in the milestone of the phase that built the feature, even when that phase is otherwise done; the deliverables below change only for phases not yet started.
 
 ### Phase 0: Spikes and framework decision (about 4 to 6 weeks)
 
@@ -300,12 +301,11 @@ Windows and Linux being a plus, not a requirement, favors Qt slightly more: it h
 
 ### 5.2 Service and song data model
 
-Core entities. IDs are UUIDs, and timestamps are UTC.
+Core entities, sketched as planned for v1; each issue that adds a field or entity owns its schema. IDs are UUIDs, and timestamps are UTC.
 
 ```
 Library
  ├─ Song { id, title, aliases[], ccli_number?, authors, copyright, pco_song_id?,
- │         artist?, album?, publisher?, year?, artwork_media_id?,
  │         default_template_id?, default_background_id? }
  │    ├─ Section { id, label (Verse 1, Chorus...), color, lyrics_text, slide_breaks[] }
  │    └─ Arrangement { id, name, pco_arrangement_id?, sequence: [section_id...] }
@@ -331,11 +331,11 @@ Rendering pipeline (shared by preview and live output):
 
 | Layer | Holds | Set by |
 |---|---|---|
-| `background` | a looping video or a still image | a media item, or a song, section, or service default |
+| `background` | a video, a still image, or a solid color | a media item, or a song, section, or service default |
 | `content` | lyrics, scripture, a text or presentation slide | each slide |
 | `lower_third` | a name or announcement bar | lower-third items (Phase 6) |
 
-The rule: **a slide changes only the layers it carries.** A lyric slide with no background of its own leaves the live background alone, so a motion clicked before a song keeps playing, unrestarted, under every lyric slide. A song or section with a default background sets it when it goes live; clicking a media item replaces it. Each layer clears on its own (`clear_text` clears `content`, `clear_background` clears `background`), and each layer changes with its own transition (5.4). Later layers (props, announcements, stage messages, masks) follow the same rule, and each gets its own clear. Go to logo and go to black cover every layer on the audience output until the next slide or a second press (#360).
+The rule: **a slide changes only the layers it carries.** A lyric slide with no background of its own leaves the live background alone, so a motion clicked before a song keeps playing, unrestarted, under every lyric slide. A song or section with a default background sets it when it goes live; clicking a media item replaces it. Each layer clears on its own (`clear_text` clears `content`, `clear_background` clears `background`), and each layer changes with its own transition (5.4). Later layers (props, announcements, masks) follow the same rule, and each gets its own clear. Go to logo and go to black cover every layer on the audience output until the next slide or a second press (#360).
 
 The key rule is that **outputs are views of one live state**. The live state holds the current item, slide index, and layer contents. The audience, stage, and lower-third outputs each render that state through their own layout. Nothing in an output window owns state, so a crashed or reopened window just re-renders.
 
@@ -355,16 +355,16 @@ The key rule is that **outputs are views of one live state**. The live state hol
 - Templates are declarative JSON: named text regions, each with a frame (where it sits on screen and how big it is), font family, size range, weight, color, alignment, shadow/outline, line-height, and auto-shrink; plus a background slot, safe-area margins, and a transition per layer. Stored in the library and versioned.
 - **Regions and boxes.** Every kind of template can gain, lose, rename, and reorder its text regions, not only stage templates (#397). A box has a fill, opacity, a stroke, and a shadow of its own as well as its text's, and resizes with its aspect ratio locked on request (#400). Lyrics templates have a credit region for the copyright and CCLI line, shown on a song's first or last slide as the template sets, with the church's CCLI license number from Settings (#362).
 - **Backgrounds.** The template's background slot holds media or a solid color, and so can a song's or a slide's background (#399). It follows the layer rule in 5.2; where a template background ranks against slide, song, and service backgrounds is settled in that issue.
-- **Transitions** are set per layer in the template and can be overridden per slide: `cut` (the default; Simeon prefers direct cuts), `fade` with a duration, and others later (e.g. slide or dissolve). The background layer's transition is separate from the text's. In Show mode the operator can override the transition for what goes live next, with a duration, without editing templates (#414).
+- **Transitions** are set per layer in the template and can be overridden per slide: `cut` (the default; Simeon prefers direct cuts), `fade` with a duration, and more kinds such as slide or dissolve (#414). The background layer's transition is separate from the text's. In Show mode the operator can override the transition for what goes live next, with a duration, without editing templates (#414).
 - **Per-slide overrides:** a slide can override any template property (font, size, weight, color, position, transition) for itself. Overridden properties stick; everything else still follows the template, so changing the template updates every slide except what each slide overrides. The editor shows which properties a slide overrides and can reset them. Slide and template edits (moving a box, changing a style, splitting or deleting a slide) go on an undo stack, not only the focused text field's (#404).
-- Free-form design (shapes, images, video, and web pages as objects on the content layer), rotation and flip, rulers, several layouts per template, and text effects such as lines-only fill, scrolling text, and lists are later (3.3). Styling and positioning text regions, per template and per slide, is in scope.
+- Free-form design (shapes, images, video, and web pages as objects on the content layer) and text effects are later (3.3). Styling and positioning text regions, per template and per slide, is in scope.
 - Lyrics editing is text-first: a plain-text editor with `[Verse 1]` style headers and blank-line slide breaks, with a live preview. This is fast for volunteers and easy to import from Planning Center, SongSelect exports, or ProPresenter text exports.
 - Text rendering must handle auto-fit, explicit line breaks, and non-Latin scripts. Qt Quick Text and Skia both do shaping via HarfBuzz [Unverified for Avalonia].
 
 ### 5.5 Audience, stage, and lower-third outputs
 
 - **Output roles:** `audience`, `stage`, `livestream`. Each lower-third template has a route setting: `main`, `livestream`, or `both`, overridable per service item. The `livestream` output renders the lower-third layer over a configurable background (solid key color for chroma keying, or black), optionally with the lyrics layer too, so it can feed a capture card or streaming encoder. Later: key/fill output pairs and NDI/Syphon.
-- **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits or goes to a preview window and is never placed on the operator screen. The operator can turn the audience or stage output off and on with one click or key without reassigning displays (#422).
+- **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits or goes to a preview window and is never placed on the operator screen.
 - **Stage layout:** boxes for the current and next slide's text, item title, group, clock, timer, speaker notes, and a message line. Refinements from the ProPresenter comparison:
   - The stage draws every style its template holds (box fill, shadow, opacity, and the text styles), and Theme mode sets them all with the same controls as Edit's inspector, including Copy and Paste Style (#390).
   - Every "next" box looks ahead across the service: at a song's last slide it shows the next item's first slide, or its title when it has no text. Next-slide notes, the next group, and the next group in the arrangement are box sources too (#391).
@@ -378,12 +378,10 @@ The key rule is that **outputs are views of one live state**. The live state hol
 ### 5.6 Still-image and video backgrounds
 
 - The background layer is independent of the content layer, so changing slides never touches the video. A background stays until something replaces or clears it: a media item, a song or section default, or `clear_background` (5.2, Layers).
-- **Stills, video, and color:** the background layer shows a video, a still image, or a solid color (#399). Switching between them uses the background layer's transition.
-- **Video controls:** each background loops or plays once, and the operator can pause and play it from the right rail and fade it in and out (#361). Later, each media import can set how long a still shows, what happens after (next item or loop), and its scaling (#420).
+- **Stills, video, and color:** the background layer shows a video, a still image, or a solid color. Switching between them uses the background layer's transition.
 - **Decode once, show many:** where possible, one decoder feeds every output that shows the same background. In Qt, `QMediaPlayer` has a single output [Verified], so P1 must test a `QVideoSink` that fans frames out to several scene-graph textures, versus one player per window kept roughly in sync.
 - **Seamless looping:** `QMediaPlayer.loops = Infinite` exists [Verified], but whether the loop point is gapless is not documented. Test it in P1. A fallback is two players crossfading.
 - **Media pipeline:** on import, probe the codec, resolution, frame rate, and duration. Generate thumbnails. Warn about codecs that won't hardware-decode on the target machine. Optionally offer to transcode to a known-good profile (e.g. H.264 or HEVC 1080p) with an external FFmpeg, as a later feature.
-- **Missing media:** besides relinking by hand, the app searches folders the operator chooses for a missing file by name (#421). Show mode tiles show each media item's thumbnail and duration and mark missing media (#407).
 - Separate **framework overhead** from **decode and render cost**. Video cost comes from codec, resolution, bitrate, hardware decoder availability, color conversion, and the number of composited outputs, regardless of framework. Framework choice mainly affects how frames get to the GPU (zero-copy texture vs. CPU copy). See 6.1.
 
 ### 5.7 PowerPoint import
@@ -418,7 +416,7 @@ Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, bu
 ### 5.8 Keyboard, mouse, and MIDI input
 
 - **Command layer:** every operator action is a named command (`next_slide`, `prev_slide`, `goto_slide(n)`, `goto_section(label)`, `goto_item(n)`, `show_background(media)`, `clear_text`, `clear_background`, `clear_all`, `black`, `logo`). Keyboard shortcuts, mouse clicks, clicker keys, and MIDI all dispatch the same commands. This gives one place for logging, testing, and an "ignore external input" safety switch. Later, macros run several commands from one button, key, or cue (3.3).
-- **Keyboard:** shortcuts work when the operator window is focused. The MIDI mapping table maps keys too, so the operator can change them; group hot keys come from the church-wide group list (5.2) (#381, #429). Global hotkeys when other apps are focused are a later item and need macOS Accessibility permission [Unverified].
+- **Keyboard:** shortcuts work when the operator window is focused. Keys go through the same mapping table as MIDI (#381), and group hot keys come from the church-wide group list (5.2). Global hotkeys when other apps are focused are a later item and need macOS Accessibility permission [Unverified].
 - **MIDI:** CoreMIDI through RtMidi (C++) or the chosen stack's equivalent. The app listens on chosen sources and optionally creates its own virtual destination (supported on CoreMIDI) [Verified: RtMidi docs]. On macOS the IAC Driver lets apps on the same Mac exchange MIDI over named buses [Verified: Apple Audio MIDI Setup guide]. Ableton can send Program Change messages [Verified: Ableton help article title; read the article during P2].
 - **What Playback sends:** cues have an editable MIDI bus, message type, value, and velocity [Verified: MultiTracks help center], but the exact message types available must be confirmed in P2. Their default cues are designed for ProPresenter playlists; the app must define its **own** mapping scheme rather than copying ProPresenter's.
 - **Proposed default mapping (to confirm):** Note On on a chosen channel, note number = slide index within the current item; Program Change = service item index; specific CCs for clear/black/next. Fully remappable in a learn mode.
@@ -427,12 +425,12 @@ Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, bu
 
 ### 5.9 Persistence, media storage, and backup and recovery
 
-- **Library:** a folder containing `library.sqlite` (songs, services, templates, translations metadata, settings) and a `media/` directory of content-addressed files (`media/ab/abcdef….mp4`). Content addressing stops duplicates and broken links when files are renamed. Settings shows which folder is open (#433). v1 opens one library; later the app supports several, each holding any kind of content: songs, presentations, media, and readings (#431). Decided by Simeon on 2026-12-10.
+- **Library:** a folder containing `library.sqlite` (songs, services, templates, translations metadata, settings) and a `media/` directory of content-addressed files (`media/ab/abcdef….mp4`). Content addressing stops duplicates and broken links when files are renamed. v1 opens one library; several come later (D13).
 - SQLite in WAL mode with schema migrations, plus integrity check on start.
 - **Autosave:** every edit commits immediately. There's no "Save" button to forget.
 - **Live state journal:** current service, item, slide, and layer state written on every change to a small file, read on crash restart.
 - **Backup:** scheduled zip of the database (consistent snapshot through SQLite's backup API) plus a media manifest, to a user-chosen folder (e.g. a synced cloud folder or external drive). Keep the last N. Media is copied incrementally.
-- **Export format:** human-readable JSON/plain-text export of songs and services, so data never depends on this app's database. Also doubles as the test fixture format. The File menu exports songs, services, or the whole library with media, and imports them (#352).
+- **Export format:** human-readable JSON/plain-text export of songs and services, so data never depends on this app's database. Also doubles as the test fixture format.
 - **Recovery test** is part of Phase 7 acceptance.
 
 ---
@@ -596,6 +594,8 @@ Decided by Simeon on 2026-11-21 unless marked open.
 | D10 | Planning Center sign-in for other churches | **Open, later.** Tokens first; OAuth approach (PKCE, exchange service, or per-church app) decided after checking Planning Center's support (7.5). |
 | D11 | Paying for code signing (Apple Developer Program, later a Windows certificate) | **Open, later.** Only needed when other churches start downloading builds. |
 | D12 | Slide layers and template editing | **Layered like Photoshop**: a slide changes only the layers it carries, so a background clicked before a song survives its lyric slides (5.2). Users edit font, size, weight, position, and transitions per template, and can override them per slide (5.4). **Cuts by default**, fade and others as options. |
+| D13 | Libraries | **Several, after v1** (2026-12-10). Each library can hold any kind of content: songs, presentations, media, and readings. v1 opens one library (5.9). What libraries share (templates, settings, the group list) and how an item in one refers to another are settled in #431, with an ADR, before it's built. |
+| D14 | A separate Bible mode | **Not for now** (2026-12-10). Readings are added through the service list and search ([Phase 4 spec](specs/phase-4-scripture.md), section 6). A lookup that goes live without a service is a later feature (3.3, #416). |
 
 ---
 
