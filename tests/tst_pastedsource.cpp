@@ -221,9 +221,9 @@ private slots:
         QCOMPARE(listed, asWritten);
     }
 
-    // #331: since #297 "John 3:16-18; 3:17-20" and "John 3:16-20" are the same verses, so text
-    // pasted for one stays when the reference changes to the other. It's read against the
-    // reference it was pasted for, so Bible Gateway's repeats of 17 and 18 still fit.
+    // #331: since #297, "John 3:16-18; 3:17-20" and "John 3:16-20" name the same verses, so text
+    // pasted for one stays when the reference changes to the other. The text is read against the
+    // reference it was pasted for, so Bible Gateway's repeats of 17 and 18 still match.
     void aPasteStaysWithAReferenceForTheSameVerses()
     {
         const QString pasted = QStringLiteral("16 Pasted 16.\n17 Pasted 17.\n18 Pasted 18.\n17 Again 17.\n"
@@ -246,7 +246,7 @@ private slots:
         QCOMPARE(e.verses.size(), 5);
     }
 
-    // Text stored before #210 doesn't record what it was pasted for: it's read against the
+    // Text stored before #210 doesn't record what it was pasted for, so it's read against the
     // reading's reference.
     void textFromBeforeItsReferenceWasRecordedIsReadAgainstTheReadings()
     {
@@ -263,7 +263,8 @@ private slots:
         QVERIFY(r.passage.verses[1].text.endsWith("might be saved."));
     }
 
-    // The other way: text pasted for "John 3:16-20" serves the overlapping ranges as written.
+    // In the reverse case, text pasted for "John 3:16-20" supplies the overlapping ranges as
+    // written.
     void aPasteForOneRangeServesOverlappingRangesForTheSameVerses()
     {
         TinyBible bible;

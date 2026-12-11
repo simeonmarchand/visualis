@@ -43,10 +43,11 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
                     .arg(key, shownReference(pastedWith), shownReference(readingReference(m_reading)))};
     auto parsed = m_parsed.constFind(key);
     if (parsed == m_parsed.cend()) {
-        // Read against the reference the text was pasted for, or the reading's for text from before
-        // #210. It names the reading's verses (above), but its ranges may overlap, so the paste may
-        // have a verse twice (#307, #331). Keep the first copy of each verse, in order within its
-        // book. Each range below then lists its verses once, in Bible order.
+        // Read the text against the reference it was pasted for. Text from before #210 has no
+        // such reference, so read it against the reading's. Either reference names the reading's
+        // verses (above), but its ranges may overlap, so the paste may have a verse twice (#307,
+        // #331). Keep the first copy of each verse, in order within its book. Each range below
+        // then lists its verses once, in Bible order.
         const QList<VerseRange> expected =
             parseReference(pastedWith.isEmpty() ? readingReference(m_reading) : pastedWith).ranges;
         const PastedPassage read =
