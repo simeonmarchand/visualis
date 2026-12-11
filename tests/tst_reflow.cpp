@@ -139,9 +139,10 @@ private:
         return item(window, "reflowView")->property("session").value<SongEditor *>();
     }
 
-    // The preview's tile `index` once the view has placed it, else nullptr. Asked of the view, not
-    // found by name: the view builds tiles below the fold a bit at a time, and one still being
-    // built is already in its content at y 0, as if in view (#312).
+    // Returns the preview's tile at `index` once the view has placed it, else nullptr. This asks the
+    // view for the tile instead of finding it by name. The view builds tiles below the visible area
+    // a few at a time, and a tile still being built already sits in the view's content at y 0, so a
+    // lookup by name would treat it as visible (#312).
     static QQuickItem *tileAt(QQuickWindow *window, int index)
     {
         QQuickItem *tile = nullptr;
