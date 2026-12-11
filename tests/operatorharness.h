@@ -148,9 +148,10 @@ protected:
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
-    // Opens `popup` over the live 3-slide song at slide 0 (liveOperatorWindow) and checks it holds
-    // Main's output keys: Space, Right, PgDown, C and B do nothing, Esc closes it without clearing
-    // the screen, and the keys work again after. Returns what went wrong, or an empty string.
+    // Opens `popup` over the live 3-slide song at slide 0, using liveOperatorWindow. Checks that
+    // the popup blocks Main's output keys: Space, Right, PgDown, C and B do nothing, Esc closes
+    // the popup without clearing the screen, and the keys work again after the popup closes.
+    // Returns the failure message, or an empty string.
     [[nodiscard]] QString popupHoldsTheKeys(QQuickWindow *window, QObject *popup)
     {
         QMetaObject::invokeMethod(popup, "open");

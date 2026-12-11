@@ -233,9 +233,9 @@ private slots:
         QTRY_VERIFY(!stage->property("active").toBool());
     }
 
-    // While the popup of a combo box on screen in Show is open, such as this picker's, Main
-    // ignores the output keys, and the Esc that closes it doesn't clear the screen (#449). The
-    // test finds the combo boxes instead of listing them, so it also checks a new one.
+    // While the popup of a combo box on screen in Show is open, Main ignores the output keys, and
+    // the Esc that closes the popup doesn't clear the screen (#449). This picker is one such combo
+    // box. The test finds the combo boxes instead of listing them, so it also checks a new one.
     void everyShowComboBoxHoldsTheKeys()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
@@ -256,8 +256,8 @@ private slots:
         }
     }
 
-    // A combo box with focus keeps Esc and the arrows while its popup is open. A popup opened
-    // while its combo has no focus takes the focus, so Esc still closes it (#449).
+    // A combo box with focus keeps Esc and the arrow keys while its popup is open. A popup that
+    // opens while its combo box has no focus takes the focus, so Esc still closes it (#449).
     void aComboBoxPopupGetsEscWithOrWithoutFocus()
     {
         QQmlComponent component(m_engine.get());
