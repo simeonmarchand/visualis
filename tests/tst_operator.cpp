@@ -2557,12 +2557,10 @@ private slots:
         int batches = 0;
         connect(m_songs, &SongLibrary::importProgressChanged, this, [&] { ++batches; });
         QSet<int> batchesAtEachPaste;
-        // Only catches an import that never ends; it doesn't time the import. Under asan on a loaded
-        // Mac the import ran past 60 s (#321). 240 s stays under QtTest's 300 s per-function
-        // watchdog, which would abort with no message.
-        const QDeadlineTimer deadline(240'000);
+        const QDeadlineTimer deadline(kImportHangMs);
         while (m_songs->importing()) {
-            QVERIFY2(!deadline.hasExpired(), "the import never finished in 240 s");
+            QVERIFY2(!deadline.hasExpired(),
+                     qPrintable(QString("the import never finished in %1 s").arg(kImportHangMs / 1000)));
             onlyOneConnection = onlyOneConnection && QSqlDatabase::connectionNames().size() == 1;
             batchesAtEachPaste.insert(batches);
             QElapsedTimer save;
@@ -3618,7 +3616,7 @@ private:
         if (!m_songs->importing())
             return true;
         QSignalSpy finished(m_songs, &SongLibrary::importFinished);
-        return finished.wait(60000);
+        return finished.wait(kImportHangMs);
     }
 
     // `count` synthetic songs as Visualis exports, in their own folder.
@@ -3665,6 +3663,10 @@ private:
     // writes and that saves interleave with an import are the exact ones.
     static constexpr qint64 kMaxStallMs = 1000;
     static constexpr qint64 kMaxSaveMs = 1000;
+    // Only catches an import that never ends; it doesn't time the import. Under asan on a loaded
+    // Mac a 2,000-song import ran past 60 s (#321). 240 s leaves time for setup under QtTest's
+    // 300 s per-function watchdog, which would kill the whole binary instead of failing the check.
+    static constexpr int kImportHangMs = 240'000;
     int m_folders = 0;
 };
 
