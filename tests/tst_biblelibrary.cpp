@@ -654,7 +654,7 @@ private slots:
 
         {
             OtherProgram other(folder);
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer timer;
             timer.start();
             QVERIFY(!services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
@@ -664,7 +664,7 @@ private slots:
             QVERIFY(!services.setReadingPastedText(services.openId(), id, QStringLiteral("NLT"), QStringLiteral("36 A verse.")));
             QVERIFY2(services.report().contains("pasted NLT text wasn't saved"), qPrintable(services.report()));
             QVERIFY2(timer.elapsed() < 1000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
         QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
 

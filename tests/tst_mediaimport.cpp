@@ -12,7 +12,6 @@
 #include <QImage>
 #include <QSemaphore>
 #include <QSignalSpy>
-#include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -262,10 +261,8 @@ private slots:
         image.fill(Qt::yellow);
         QVERIFY(image.save(in.filePath("Cross.png")));
         m_media->setLockWaitLimit(60'000);   // longer than any wait below, however slow the runner
-        QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-        other.setDatabaseName(m_songs->library()->databasePath());
-        QVERIFY(other.open());
-        QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
 
         QElapsedTimer sinceTick;
         qint64 longestGap = 0;
@@ -286,12 +283,9 @@ private slots:
         const int ticksBefore = ticks;
         QTRY_VERIFY_WITH_TIMEOUT(ticks - ticksBefore >= 10, 10'000);
         QVERIFY(m_media->assets().isEmpty());
-        QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
+        QVERIFY(other.releaseWriteLock());
         QVERIFY(finished.wait(5'000));
         tick.stop();
-        other.close();
-        other = {};
-        QSqlDatabase::removeDatabase("other-program");
 
         QCOMPARE(m_media->assets().size(), 1);
         QVERIFY_DIDNT_WAIT_ON_LOCK(longestGap);
@@ -306,15 +300,11 @@ private slots:
         QVERIFY(image.save(in.filePath("Cross.png")));
         m_media->setLockWaitLimit(300);
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-            other.setDatabaseName(m_songs->library()->databasePath());
-            QVERIFY(other.open());
-            QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
-            QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
-            other.close();
+            QVERIFY(other.releaseWriteLock());
         }
-        QSqlDatabase::removeDatabase("other-program");
         QVERIFY2(m_media->report().contains("another program kept the library busy"), qPrintable(m_media->report()));
         QVERIFY(m_media->assets().isEmpty());
         QVERIFY2(filesUnder(m_songs->library()->mediaPath(), "").isEmpty(),
@@ -522,7 +512,7 @@ private slots:
         m_media->setLockWaitLimit(60'000);
         const QString media = m_songs->library()->mediaPath();
         OtherProgram other(m_songs->library()->folder());
-        QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         QSignalSpy finished(m_media.get(), &MediaLibrary::importFinished);
         QVERIFY(m_media->importFiles({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
         QTRY_VERIFY_WITH_TIMEOUT(m_media->importProgress().contains("Waiting for the library"), 5'000);
@@ -536,7 +526,7 @@ private slots:
             QVERIFY(m_songs->openLibrary(elsewhere.path()));
             QVERIFY(finished.count() == 1 || finished.wait(5'000));
         }
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseWriteLock());
         QVERIFY2(filesUnder(media, "").isEmpty(), qPrintable(filesUnder(media, "").join('\n')));
     }
 

@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTest>
 #include <QUuid>
 
@@ -29,6 +30,11 @@ public:
     OtherProgram &operator=(const OtherProgram &) = delete;
 
     QSqlDatabase database() const { return QSqlDatabase::database(m_name, false); }
+
+    // Takes the database's write lock, as `BEGIN IMMEDIATE` in sqlite3 does, and holds it until
+    // releaseWriteLock() or until this goes: closing the connection rolls the transaction back.
+    [[nodiscard]] bool holdWriteLock() { return QSqlQuery(database()).exec(QStringLiteral("BEGIN IMMEDIATE")); }
+    bool releaseWriteLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
 
 private:
     QString m_name;

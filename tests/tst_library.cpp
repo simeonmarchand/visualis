@@ -407,10 +407,8 @@ private slots:
         QCOMPARE(r.error, E::None);
         r.library->setSetting("church.name", "Grace Church");
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other");
-            other.setDatabaseName(tmp.filePath("library.sqlite"));
-            QVERIFY(other.open());
-            QSqlQuery q(other);
+            OtherProgram other(tmp.path());
+            QSqlQuery q(other.database());
             QVERIFY(q.exec(hold));
             QVERIFY(q.exec("SELECT count(*) FROM sqlite_master"));   // starts the read
             q.finish();
@@ -421,9 +419,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
             QVERIFY(q.exec("ROLLBACK"));
-            other.close();
         }
-        QSqlDatabase::removeDatabase("other");
 
         auto again = Library::open(tmp.path());
         QCOMPARE(again.error, E::None);
@@ -439,8 +435,7 @@ private slots:
         QSqlDatabase db = r.library->database();
         {
             OtherProgram other(tmp.path());
-            QSqlQuery hold(other.database());
-            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
 
             QSqlQuery q(db);
             q.prepare("INSERT INTO setting (key, value) VALUES ('church.name', 'Grace Church')");
@@ -451,7 +446,7 @@ private slots:
             QCOMPARE(w.outcome, Library::WriteNow::Outcome::Busy);
             QVERIFY(w.busy());
             QVERIFY(!w.error.isEmpty());
-            QVERIFY(hold.exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
         QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
     }
@@ -496,8 +491,7 @@ private slots:
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
         {
             OtherProgram other(tmp.path());
-            QSqlQuery hold(other.database());
-            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting church\\.name"));
             QElapsedTimer t;
             t.start();
@@ -506,11 +500,37 @@ private slots:
             QVERIFY(w.busy());
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(r.library->setting("church.name"), QStringLiteral("Grace Church"));
-            QVERIFY(hold.exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
         QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
         QVERIFY(r.library->setSetting("church.name", "Changed").ok());
         QCOMPARE(r.library->setting("church.name"), QStringLiteral("Changed"));
+    }
+
+    // #324: the one way tests hold another program's write lock.
+    void otherProgramHoldsTheWriteLockUntilReleased()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        OtherProgram other(tmp.path());
+        QVERIFY(other.holdWriteLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting church\\.name"));
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").busy());
+        QVERIFY(other.releaseWriteLock());
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
+    }
+
+    void otherProgramReleasesTheWriteLockWhenItGoes()
+    {
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        {
+            OtherProgram other(tmp.path());
+            QVERIFY(other.holdWriteLock());
+        }
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
     }
 
     void openingTwiceSkipsTheBackup()

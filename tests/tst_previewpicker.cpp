@@ -132,14 +132,14 @@ private slots:
         const QString band = saveStageTemplate("Band");
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
             QElapsedTimer t;
             t.start();
             preview()->choose(band);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(preview()->shownId(), band);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
         QTRY_COMPARE(m_songs->library()->setting("operator.preview"), band);
         restart();
@@ -152,10 +152,10 @@ private slots:
         const QString band = saveStageTemplate("Band");
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
             preview()->choose(band);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
         preview()->finish();   // at aboutToQuit, before any retry has run
         restart();
@@ -168,12 +168,12 @@ private slots:
         const QString first = m_dir.filePath(QString::number(m_libraries));
         const QString band = saveStageTemplate("Band");
         OtherProgram other(first);
-        QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
         preview()->choose(band);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("preview's choice wasn't saved"));
         QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseWriteLock());
         QTest::qWait(600);   // longer than a retry: nothing may be saved here
         QVERIFY(m_songs->library()->setting("operator.preview").isEmpty());
         QVERIFY(m_songs->openLibrary(first));

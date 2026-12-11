@@ -135,14 +135,14 @@ private slots:
         const QString welcome = itemId(0);
         {
             OtherProgram other(libraryFolder());
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             m_services->setCollapsed(welcome, true);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->collapsed(), QStringList{welcome});
             QVERIFY(m_services->report().isEmpty());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseWriteLock());
         }
 
         m_engine.reset();   // quit
