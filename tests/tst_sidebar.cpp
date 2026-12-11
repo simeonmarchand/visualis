@@ -585,6 +585,116 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // Just after launch, or while macOS asks about Keychain access, the saved sign-in hasn't
+    // been read yet. Importing then says it's checking instead of "sign in first". It continues
+    // to the picker once the read finds the sign-in (#284). The checking dialog holds the
+    // output keys like any other dialog.
+    void importWaitsForTheSignInCheck()
+    {
+        HeldSignInCheck check;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        visualis::testing::FakePlanningCenter server;   // so the picker's requests stay local
+        pco->setBaseUrl(server.url());
+        QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(checking && prompt && picker);
+        QVERIFY(pco->loading());
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importFromPlanningCenter"), "triggered"));
+        QTRY_VERIFY(checking->property("visible").toBool());
+        QVERIFY(!prompt->property("visible").toBool());
+        QVERIFY(!picker->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 0);
+
+        check.release();
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(!checking->property("visible").toBool());
+        QVERIFY(!prompt->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "reject"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+    }
+
+    // Update from Planning Center… waits for the check too, then updates the service. Before,
+    // it said "Not signed in to Planning Center." while the read ran (#284 review).
+    void updateWaitsForTheSignInCheck()
+    {
+        HeldSignInCheck check;
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QQuickWindow *window = activeOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        auto *importer = m_engine->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        importer->setPlanningCenter(pco);   // as main.cpp does
+        importer->setSongLibrary(m_songs);
+        QObject *menu = window->findChild<QObject *>("serviceMenu");
+        QObject *update = window->findChild<QObject *>("reimportService");
+        QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
+        QObject *reimport = window->findChild<QObject *>("reimportDialog");
+        QVERIFY(menu && update && checking && reimport);
+
+        menu->setProperty("forServiceId", service);
+        QVERIFY(QMetaObject::invokeMethod(update, "triggered"));
+        QTRY_VERIFY(checking->property("visible").toBool());
+        QVERIFY(!reimport->property("visible").toBool());
+        QVERIFY2(importer->status().isEmpty(), qPrintable(importer->status()));
+
+        check.release();
+        QTRY_VERIFY(reimport->property("visible").toBool());
+        QVERIFY(!checking->property("visible").toBool());
+        // A local service, so the update stops there. It ran only once the check finished.
+        QCOMPARE(importer->status(), QStringLiteral("This service wasn't imported from Planning Center."));
+        QVERIFY(QMetaObject::invokeMethod(reimport, "reject"));
+    }
+
+    // The check finds no saved sign-in, so the import says there is no sign-in (#284).
+    void aCheckThatFindsNoSignInAsksToSignInFirst()
+    {
+        HeldSignInCheck check;
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QVERIFY(checking && prompt);
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importFromPlanningCenterAction"), "triggered"));
+        QTRY_VERIFY(checking->property("visible").toBool());
+        check.release();
+        QTRY_VERIFY(prompt->property("visible").toBool());
+        QVERIFY(!checking->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
+    }
+
+    // Cancelling the check cancels the import. Nothing opens after the read finishes.
+    void cancellingTheCheckOpensNothingLater()
+    {
+        HeldSignInCheck check;
+        QQuickWindow *window = activeOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
+        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
+        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
+        QVERIFY(checking && prompt && picker);
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importFromPlanningCenter"), "triggered"));
+        QTRY_VERIFY(checking->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(checking, "reject"));
+        QTRY_VERIFY(!checking->property("visible").toBool());
+        check.release();
+        QTRY_VERIFY(!pco->loading());
+        QVERIFY(pco->signedIn());
+        QTest::qWait(100);
+        QVERIFY(!picker->property("visible").toBool());
+        QVERIFY(!prompt->property("visible").toBool());
+    }
+
     // A header item folds the items under it, up to the next header. The state is
     // ServiceList's (#155), so Show and the sidebar fold together; rows keep their item's index.
     void collapsingAHeaderHidesItsItemsUntilTheNextHeader()

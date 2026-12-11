@@ -4,8 +4,16 @@
 #include "scripture/biblekeys.h"
 
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QUuid>
 #include <QtTest>
+
+// The entry that useTestKeychainEntry gave PlanningCenter in this process.
+inline QString &testPlanningCenterService()
+{
+    static QString service;
+    return service;
+}
 
 // Gives PlanningCenter and BibleKeys their own Keychain entries, separate from the app's, in
 // tests that load the UI (#73). The throwaway keychain (testkeychainguard.h) already keeps every
@@ -13,10 +21,61 @@
 inline QString useTestKeychainEntry()
 {
     const QString service = "org.visualis.tests.ui." + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    testPlanningCenterService() = service;
     PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(service));
     BibleKeys::setQmlServicePrefix(service + ".bible.");
     return service;
 }
+
+// A Planning Center store whose reads wait until the test calls release(), like a Keychain
+// read that a macOS access prompt delays (#284). Call release() before the PlanningCenter is
+// destroyed, because its Keychain thread waits for the read to finish.
+class GatedLoads : public CredentialStore
+{
+public:
+    using CredentialStore::CredentialStore;
+    std::optional<visualis::PcoCredentials> load(QString *error) const override
+    {
+        m_gate.acquire();
+        m_gate.release();
+        return CredentialStore::load(error);
+    }
+    void release()
+    {
+        if (m_gate.available() == 0)
+            m_gate.release();
+    }
+
+private:
+    mutable QSemaphore m_gate;
+};
+
+// In a test that called useTestKeychainEntry, holds the startup Keychain read of the next
+// PlanningCenter that QML creates until release() (#284). Create it before the engine creates
+// the PlanningCenter, and destroy it before the engine is destroyed. Its destructor releases
+// the read, removes any sign-in saved with saveSignIn(), and restores the usual store.
+class HeldSignInCheck
+{
+public:
+    HeldSignInCheck() { PlanningCenter::setQmlStore(m_store); }
+    ~HeldSignInCheck()
+    {
+        m_store->release();
+        CredentialStore(testPlanningCenterService()).remove();
+        PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(testPlanningCenterService()));
+    }
+    Q_DISABLE_COPY_MOVE(HeldSignInCheck)
+
+    // Saves a sign-in for the held read to find. Returns false if the Keychain doesn't keep it.
+    [[nodiscard]] bool saveSignIn()
+    {
+        return CredentialStore(testPlanningCenterService()).save({"an app id", "a secret"}).ok;
+    }
+    void release() { m_store->release(); }
+
+private:
+    std::shared_ptr<GatedLoads> m_store = std::make_shared<GatedLoads>(testPlanningCenterService());
+};
 
 // Skips the test where there's no Keychain to keep a Planning Center sign-in in. On macOS the
 // throwaway keychain (testkeychainguard.h) is always usable, so a failed save fails the test

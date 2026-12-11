@@ -9,6 +9,7 @@
 #include <QThread>
 #include <QtTest>
 
+#include "testkeychain.h"
 #include "testsettings.h"
 
 using namespace visualis;
@@ -212,6 +213,28 @@ private slots:
         again.testConnection();
         QVERIFY(finished.wait(5000));
         QCOMPARE(again.organization(), QStringLiteral("Renamed Church"));
+    }
+
+    // Until the startup Keychain read finishes, "signed out" isn't known yet (#284). A macOS
+    // access prompt can delay that read for as long as the operator leaves the prompt open.
+    void itsLoadingUntilTheKeychainIsRead()
+    {
+        QVERIFY(CredentialStore(m_service).save({"app", "secret"}).ok);
+        auto gated = std::make_shared<GatedLoads>(m_service);
+        PlanningCenter pco(gated);
+        // Declared after pco, so its destructor runs first. pco's destructor waits for the held
+        // read.
+        const auto release = qScopeGuard([gated] { gated->release(); });
+        QSignalSpy loadingChanged(&pco, &PlanningCenter::loadingChanged);
+        QVERIFY(pco.loading());
+        QTest::qWait(50);
+        QVERIFY(pco.loading());
+        QVERIFY(!pco.signedIn());
+
+        gated->release();
+        QTRY_VERIFY(!pco.loading());
+        QVERIFY(pco.signedIn());
+        QCOMPARE(loadingChanged.size(), 1);
     }
 
     void signingOutRemovesTheToken()

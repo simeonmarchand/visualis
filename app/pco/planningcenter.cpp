@@ -48,6 +48,7 @@ PlanningCenter::PlanningCenter(std::shared_ptr<const CredentialStore> store, QOb
         l.credentials = s.load(&l.error);
         return l;
     }, [this](const Loaded &l) {
+        m_loading = false;
         m_credentials = l.credentials;
         m_loadError = l.error;
         m_signedIn = l.credentials.has_value();
@@ -57,6 +58,7 @@ PlanningCenter::PlanningCenter(std::shared_ptr<const CredentialStore> store, QOb
             emit changed();
         else
             setStatus(l.error);
+        emit loadingChanged();
     });
 }
 
