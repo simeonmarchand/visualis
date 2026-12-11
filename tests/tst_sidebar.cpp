@@ -500,9 +500,10 @@ private slots:
         QVERIFY(!menuEntry->property("enabled").toBool());
     }
 
-    // While any sidebar menu is up, the output keys don't act: Esc closes the menu and doesn't
-    // also clear the screen (#282 review, #283). The menus are found rather than listed, so a new
-    // one is checked too. A submenu opens only over its parent menu, which holds the keys for it.
+    // While any sidebar menu is open, Main ignores the output keys. Esc closes the menu and doesn't
+    // clear the screen (#282 review, #283). The test finds the menus instead of listing them, so it
+    // also checks a new menu. A submenu opens only over its parent menu, which already blocks the
+    // keys.
     void everySidebarMenuHoldsTheKeys()
     {
         QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
@@ -524,7 +525,7 @@ private slots:
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY2(!menu->property("visible").toBool(), name);
             QVERIFY2(!m_live->textCleared(), name);
-            // The keys work again once it closes.
+            // The output keys work again once the menu closes.
             QTest::keyClick(window, Qt::Key_Space);
             QVERIFY2(m_live->slideIndex() == 1, name);
             QTest::keyClick(window, Qt::Key_Left);

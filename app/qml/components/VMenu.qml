@@ -2,12 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The app's popup menu, on the elevated background. While it's open it counts in OpenDialogs, so
-// Main ignores the output keys and the Esc that closes it doesn't also clear the screen (#283).
+// The app's popup menu, drawn on the elevated background. While the menu is open, it counts in
+// OpenDialogs, so Main ignores the output keys, and the Esc that closes it doesn't clear the
+// screen (#283).
 Menu {
     id: menu
 
-    // The menu grows past this to fit its widest item.
+    // The menu grows wider than this to fit its widest item.
     property real minimumWidth: 210
 
     padding: Theme.xs
