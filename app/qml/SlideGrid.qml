@@ -91,7 +91,7 @@ Rectangle {
                         onClicked: zoomSlider.value = Math.max(zoomSlider.from, zoomSlider.value - 30)
                     }
 
-                    Slider {
+                    VSlider {
                         id: zoomSlider
                         objectName: "slideZoomSlider"
                         Layout.preferredWidth: 72
@@ -101,61 +101,6 @@ Rectangle {
                         to: 340
                         value: 220
                         focusPolicy: Qt.NoFocus
-                        hoverEnabled: true
-
-                        background: Rectangle {
-                            x: zoomSlider.leftPadding
-                            y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
-                            implicitWidth: 72
-                            implicitHeight: 4
-                            width: zoomSlider.availableWidth
-                            height: implicitHeight
-                            radius: Theme.radiusPill
-                            color: Theme.bgSurface
-                            border.width: 1
-                            border.color: Theme.borderSubtle
-
-                            Rectangle {
-                                width: zoomSlider.visualPosition * parent.width
-                                height: parent.height
-                                radius: Theme.radiusPill
-                                color: zoomSlider.pressed || zoomSlider.hovered ? Theme.accent : Theme.borderStrong
-
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: Theme.durationFast
-                                        easing.type: Theme.easingType
-                                    }
-                                }
-                            }
-                        }
-
-                        handle: Rectangle {
-                            x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
-                            y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
-                            implicitWidth: 12
-                            implicitHeight: 12
-                            width: implicitWidth
-                            height: implicitHeight
-                            radius: Theme.radiusPill
-                            color: zoomSlider.pressed ? Theme.accent : Theme.textPrimary
-                            border.width: 1
-                            border.color: zoomSlider.pressed || zoomSlider.hovered ? Theme.borderStrong : Theme.borderDefault
-                            scale: zoomSlider.pressed ? 1.12 : (zoomSlider.hovered ? 1.06 : 1.0)
-
-                            Behavior on scale {
-                                NumberAnimation {
-                                    duration: Theme.durationFast
-                                    easing.type: Theme.easingType
-                                }
-                            }
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.durationFast
-                                    easing.type: Theme.easingType
-                                }
-                            }
-                        }
 
                         VTooltip {
                             visible: zoomSlider.hovered && !zoomSlider.pressed
