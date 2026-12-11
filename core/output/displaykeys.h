@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QString>
 
 #include <algorithm>
@@ -55,5 +56,31 @@ public:
 private:
     QHash<const QObject *, QString> m_keys;
 };
+
+// A display as the system lists it (CoreGraphics on macOS).
+struct SystemDisplay
+{
+    QRect bounds;           // global points, origin at the top-left of the main display, like QScreen
+    bool mirrorsAnother;    // a secondary in a mirror set
+    quint32 vendor, model, serial;   // from the monitor's EDID; all 0 when it reports none
+};
+
+// The identity of the screen at `geometry`, or nullopt if no listed display is there.
+// The identity is the monitor's EDID vendor:model:serial, so it survives replugs, restarts, and
+// other ports. Not the display UUID: a replugged virtual display got a new one depending on what
+// else was connected (#19). A display that reports no vendor or model (AirPlay, Sidecar) is
+// identified by `name`.
+inline std::optional<QString> identityAt(const QList<SystemDisplay> &listed, const QRect &geometry,
+                                         const QString &name)
+{
+    for (const SystemDisplay &d : listed) {
+        if (d.bounds != geometry)
+            continue;
+        if (d.vendor == 0 && d.model == 0)
+            return name;
+        return QStringLiteral("%1:%2:%3").arg(d.vendor).arg(d.model).arg(d.serial);
+    }
+    return std::nullopt;
+}
 
 } // namespace visualis
