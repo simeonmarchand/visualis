@@ -1,5 +1,6 @@
 #pragma once
 
+#include "grouplist.h"
 #include "song.h"
 
 #include <QHash>
@@ -28,7 +29,7 @@ struct LyricsEdit {
 // splitting). Groups keep their ids and colors, so arrangements stay intact:
 //  - a header with an existing group's label is that group (ignoring case);
 //  - a new header where a group disappeared at the same position is that group renamed;
-//  - other new headers are new groups, with the default color for their label;
+//  - other new headers are new groups, with their label's color from `groups`;
 //  - groups whose header is gone are removed, along with their arrangement steps.
 // A matched group's per-slide overrides follow their slides, since the text has no slide
 // identity (ADR 0002):
@@ -37,7 +38,7 @@ struct LyricsEdit {
 //  2. then, if the group has as many slides as before, the rest match by position, so
 //     fixing a typo keeps the slide's style;
 //  3. any other override is dropped, with one warning per group saying how many.
-LyricsEdit applyLyricsText(const Song &song, const QString &text);
+LyricsEdit applyLyricsText(const Song &song, const QString &text, const GroupList &groups = builtInGroups());
 
 // Where a cursor at `position` is in editor text: the index of its group among the text's
 // groups, that group's label, and the index of its slide in it, as applyLyricsText reads them,

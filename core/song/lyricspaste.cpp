@@ -186,7 +186,7 @@ PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
             }
         }
         // A header with no text (Intro, Interlude) gets one blank slide, as in ProPresenter.
-        Group g{QUuid::createUuid(), label, defaultGroupColor(label), slides.isEmpty() ? QStringList{QString()} : slides};
+        Group g{QUuid::createUuid(), label, groupColor(options.groups, label), slides.isEmpty() ? QStringList{QString()} : slides};
         out.groups << g;
         for (int i = 0; i < repeat; ++i)
             out.sequence << g.id;

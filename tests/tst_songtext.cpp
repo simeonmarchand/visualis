@@ -150,6 +150,15 @@ private slots:
         QVERIFY(e.warnings.join(' ').contains("Bridge"));
     }
 
+    void aNewGroupTakesItsColorFromTheGroupList()
+    {
+        const Song s = sample();
+        const LyricsEdit e = applyLyricsText(s, lyricsText(s) + "\n\n[Bridge]\nThe Lord has promised good to me",
+                                             {{"Bridge", "#010203", "B"}});
+        QCOMPARE(e.song.groups[3].color, "#010203");
+        QCOMPARE(e.song.groups[2].color, s.groups[2].color);   // a kept group keeps its own
+    }
+
     void aRemovedGroupLeavesTheArrangementsWithAWarning()
     {
         const Song s = sample();
