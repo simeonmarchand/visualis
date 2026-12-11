@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QString>
 
 #include <algorithm>
@@ -12,9 +13,10 @@
 namespace visualis {
 
 // Each display's identity, as last read while the system still listed the display (#276).
-// When a display is unplugged, macOS drops it from its display list about a second before Qt
-// removes its screen. A choice saved in that gap would use the fallback, which is the name, and
-// would never match the display when it comes back. The output would then wait for it forever.
+// In #276, macOS dropped an unplugged display from its active display list about a second
+// before Qt removed its screen. A choice saved in that gap would use the fallback key, which is
+// the name, and would never match the display when it comes back. The output would then wait
+// for it forever.
 class DisplayKeys
 {
 public:
@@ -55,5 +57,34 @@ public:
 private:
     QHash<const QObject *, QString> m_keys;
 };
+
+// A display as the system lists it. On macOS the list comes from CoreGraphics.
+struct SystemDisplay
+{
+    QRect bounds;   // global points, origin at the top-left of the main display, like QScreen
+    bool mirrorsAnother = false;   // a secondary in a mirror set
+    quint32 vendor = 0;   // vendor, model, and serial are from the monitor's EDID; 0 when it has none
+    quint32 model = 0;
+    quint32 serial = 0;
+};
+
+// Returns the key of the screen at `geometry`, or nullopt if no listed display is there. A display
+// that mirrors another is never the screen: Qt makes no screen for it, and it can sit at its
+// primary's bounds. The key is the monitor's EDID vendor:model:serial, so it stays the same after
+// replugs, restarts, and moves to another port. The key is not the display UUID, because a
+// replugged virtual display got a new UUID depending on what else was connected (#19). A display
+// that reports no vendor or model, such as AirPlay or Sidecar, uses `name` as its key.
+inline std::optional<QString> displayKeyAt(const QList<SystemDisplay> &listed, const QRect &geometry,
+                                           const QString &name)
+{
+    for (const SystemDisplay &d : listed) {
+        if (d.mirrorsAnother || d.bounds != geometry)
+            continue;
+        if (d.vendor == 0 && d.model == 0)
+            return name;
+        return QStringLiteral("%1:%2:%3").arg(d.vendor).arg(d.model).arg(d.serial);
+    }
+    return std::nullopt;
+}
 
 } // namespace visualis

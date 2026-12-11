@@ -263,6 +263,40 @@ private slots:
         QCOMPARE(keys.key(&audience, "Fake Audience"), "30313:20529:3");
         QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:4");
     }
+
+    void aScreenIsKeyedByTheDisplayAtItsBounds()
+    {
+        const QList<SystemDisplay> listed{
+            {.bounds = QRect(0, 0, 1440, 900), .vendor = 1552, .model = 41031, .serial = 7},
+            {.bounds = QRect(1440, 0, 1920, 1080), .vendor = 30313, .model = 20529, .serial = 2}};
+        QCOMPARE(displayKeyAt(listed, QRect(1440, 0, 1920, 1080), "Fake Stage"), "30313:20529:2");
+        QCOMPARE(displayKeyAt(listed, QRect(3360, 0, 1920, 1080), "Fake Stage"), std::nullopt);
+    }
+
+    // The system lists a mirror, but Qt makes no screen for it, and the mirror can sit at its
+    // primary's bounds (#294).
+    void aMirrorIsNotTakenForTheScreenItMirrors()
+    {
+        const SystemDisplay mirror{.bounds = QRect(0, 0, 1920, 1080), .mirrorsAnother = true,
+                                   .vendor = 30313, .model = 20529, .serial = 9};
+        const SystemDisplay primary{.bounds = QRect(0, 0, 1920, 1080), .vendor = 30313, .model = 20529, .serial = 1};
+        QCOMPARE(displayKeyAt({mirror, primary}, QRect(0, 0, 1920, 1080), "Fake Audience"), "30313:20529:1");
+        QCOMPARE(displayKeyAt({primary, mirror}, QRect(0, 0, 1920, 1080), "Fake Audience"), "30313:20529:1");
+    }
+
+    // AirPlay and Sidecar report no vendor or model.
+    void aDisplayWithoutEdidIsKeyedByName()
+    {
+        const QList<SystemDisplay> listed{{.bounds = QRect(0, 0, 1920, 1080)}};
+        QCOMPARE(displayKeyAt(listed, QRect(0, 0, 1920, 1080), "Sidecar Display"), "Sidecar Display");
+    }
+
+    // Only a display with neither a vendor nor a model falls back to its name.
+    void aDisplayWithAModelButNoVendorIsKeyedByItsEdid()
+    {
+        const QList<SystemDisplay> listed{{.bounds = QRect(0, 0, 1920, 1080), .model = 5, .serial = 3}};
+        QCOMPARE(displayKeyAt(listed, QRect(0, 0, 1920, 1080), "Fake Stage"), "0:5:3");
+    }
 };
 
 QTEST_GUILESS_MAIN(DisplayPlacementTest)
