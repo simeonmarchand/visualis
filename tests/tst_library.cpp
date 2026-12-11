@@ -394,36 +394,29 @@ private slots:
     // program that holds the database (it used to wait out the 5 s busy timeout).
     void closingNeverWaitsOnAnotherConnection_data()
     {
-        QTest::addColumn<QString>("hold");
-        QTest::newRow("write lock") << "BEGIN IMMEDIATE";
-        QTest::newRow("read transaction") << "BEGIN";
+        QTest::addColumn<bool>("write");
+        QTest::newRow("write lock") << true;
+        QTest::newRow("read transaction") << false;
     }
 
     void closingNeverWaitsOnAnotherConnection()
     {
-        QFETCH(QString, hold);
+        QFETCH(bool, write);
         QTemporaryDir tmp;
         auto r = Library::open(tmp.path());
         QCOMPARE(r.error, E::None);
         r.library->setSetting("church.name", "Grace Church");
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other");
-            other.setDatabaseName(tmp.filePath("library.sqlite"));
-            QVERIFY(other.open());
-            QSqlQuery q(other);
-            QVERIFY(q.exec(hold));
-            QVERIFY(q.exec("SELECT count(*) FROM sqlite_master"));   // starts the read
-            q.finish();
+            OtherProgram other(tmp.path());
+            QVERIFY(write ? other.holdWriteLock() : other.holdReadLock());
 
             QElapsedTimer t;
             t.start();
             r.library.reset();
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
-            QVERIFY(q.exec("ROLLBACK"));
-            other.close();
+            QVERIFY(other.releaseLock());
         }
-        QSqlDatabase::removeDatabase("other");
 
         auto again = Library::open(tmp.path());
         QCOMPARE(again.error, E::None);
@@ -439,8 +432,7 @@ private slots:
         QSqlDatabase db = r.library->database();
         {
             OtherProgram other(tmp.path());
-            QSqlQuery hold(other.database());
-            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
 
             QSqlQuery q(db);
             q.prepare("INSERT INTO setting (key, value) VALUES ('church.name', 'Grace Church')");
@@ -451,7 +443,7 @@ private slots:
             QCOMPARE(w.outcome, Library::WriteNow::Outcome::Busy);
             QVERIFY(w.busy());
             QVERIFY(!w.error.isEmpty());
-            QVERIFY(hold.exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
     }
@@ -496,8 +488,7 @@ private slots:
         QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
         {
             OtherProgram other(tmp.path());
-            QSqlQuery hold(other.database());
-            QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting church\\.name"));
             QElapsedTimer t;
             t.start();
@@ -506,11 +497,39 @@ private slots:
             QVERIFY(w.busy());
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(r.library->setting("church.name"), QStringLiteral("Grace Church"));
-            QVERIFY(hold.exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(pragma(*r.library, "busy_timeout").toInt(), Library::kBusyTimeoutMs);
         QVERIFY(r.library->setSetting("church.name", "Changed").ok());
         QCOMPARE(r.library->setting("church.name"), QStringLiteral("Changed"));
+    }
+
+    // #324: The other program releases its lock when it is destroyed, even if a failed check skipped releaseLock().
+    void otherProgramReleasesItsLockWhenItGoes_data()
+    {
+        QTest::addColumn<bool>("write");
+        QTest::newRow("write lock") << true;
+        QTest::newRow("read lock") << false;
+    }
+
+    void otherProgramReleasesItsLockWhenItGoes()
+    {
+        QFETCH(bool, write);
+        QTemporaryDir tmp;
+        auto r = Library::open(tmp.path());
+        QCOMPARE(r.error, E::None);
+        // In rollback-journal mode, a reader's shared lock also blocks writes, so both locks appear.
+        QSqlQuery mode(r.library->database());
+        QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
+        QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
+        mode.finish();
+        {
+            OtherProgram other(tmp.path());
+            QVERIFY(write ? other.holdWriteLock() : other.holdReadLock());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting church\\.name"));
+            QVERIFY(r.library->setSetting("church.name", "Grace Church").busy());
+        }
+        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
     }
 
     void openingTwiceSkipsTheBackup()

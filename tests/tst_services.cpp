@@ -290,8 +290,7 @@ private slots:
     void saveNewPlanDoesNotWaitForALockHeldElsewhere()
     {
         OtherProgram other(m_library->folder());
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         Service s;
         s.title = "Sunday";
         s.pcoPlanId = "70002";
@@ -301,7 +300,7 @@ private slots:
         QVERIFY(!r.ok);
         QVERIFY(r.busy);
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QVERIFY(m_services->saveNewPlan(s).ok);
         // The connection's usual busy timeout is back for other saves.
         QSqlQuery timeout(m_library->database());
@@ -313,8 +312,7 @@ private slots:
     void saveDoesNotWaitForALockHeldElsewhere()
     {
         OtherProgram other(m_library->folder());
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         Service s;
         s.title = "Sunday";
         QElapsedTimer took;
@@ -325,7 +323,7 @@ private slots:
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
         QVERIFY(s.id.isNull());
         QVERIFY(m_services->list().isEmpty());
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QVERIFY(m_services->save(s).ok);
         QCOMPARE(m_services->list().size(), 1);
         QSqlQuery timeout(m_library->database());
@@ -342,8 +340,7 @@ private slots:
         QVERIFY(m_services->save(s).ok);
         {
             OtherProgram other(m_library->folder());
-            QSqlQuery lock(other.database());
-            QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer took;
             took.start();
             const ServiceStore::Result r = m_services->remove(s.id);
@@ -351,7 +348,7 @@ private slots:
             QVERIFY(r.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->remove(s.id).ok);
         QVERIFY(!m_services->load(s.id).has_value());
@@ -378,9 +375,7 @@ private slots:
             mode.finish();
 
             OtherProgram other(m_library->folder());
-            QSqlQuery reader(other.database());
-            QVERIFY(reader.exec("BEGIN"));
-            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+            QVERIFY(other.holdReadLock());
 
             QElapsedTimer took;
             took.start();
@@ -390,8 +385,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
 
-            reader.finish();
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->remove(s.id).ok);
         QVERIFY(!m_services->load(s.id).has_value());
@@ -427,8 +421,7 @@ private slots:
 
         // Busy: neither is written.
         OtherProgram other(m_library->folder());
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         song.pcoSongId = "p-78";
         const ServiceStore::Result busy = m_services->applyWithoutWaiting(s.id, [&](const Service &current) {
             Service next = current;
@@ -436,7 +429,7 @@ private slots:
             return std::optional(ServiceStore::Decision{next, link});
         });
         QVERIFY(busy.busy);
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QCOMPARE(m_songs->load(m_songId)->pcoSongId, QStringLiteral("p-77"));
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Imported"));
     }
@@ -482,8 +475,7 @@ private slots:
 
         // Busy: refused at once, before `decide` runs, and nothing changes; free again, it saves.
         OtherProgram other(m_library->folder());
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         bool decided = false;
         QElapsedTimer took;
         took.start();
@@ -497,7 +489,7 @@ private slots:
         QVERIFY(busy.busy);
         QVERIFY(!decided);
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Sunday"));
         QVERIFY(m_services->applyWithoutWaiting(s.id, rename).ok);
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Evening"));

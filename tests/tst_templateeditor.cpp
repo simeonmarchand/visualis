@@ -11,7 +11,6 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -42,28 +41,6 @@ QStringList names(const QVariantList &templates)
 // JSON written with single quotes, so it reads in a C++ string.
 QJsonObject json(const char *text) { return QJsonDocument::fromJson(QByteArray(text).replace('\'', '"')).object(); }
 QVariantMap map(const char *text) { return json(text).toVariantMap(); }
-
-// Another program writing to the library: holds its write lock while in scope.
-class LockingProgram
-{
-public:
-    explicit LockingProgram(const Library &library)
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-        db.setDatabaseName(library.databasePath());
-        QVERIFY(db.open());
-        QVERIFY(QSqlQuery(db).exec("BEGIN IMMEDIATE"));
-    }
-    ~LockingProgram()
-    {
-        {
-            QSqlDatabase db = QSqlDatabase::database("other-program");
-            QSqlQuery(db).exec("ROLLBACK");
-            db.close();
-        }
-        QSqlDatabase::removeDatabase("other-program");
-    }
-};
 
 constexpr int kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 
@@ -533,7 +510,8 @@ private slots:
     {
         m_editor->create("Ours");
         {
-            const LockingProgram other(*m_songs->library());
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             m_editor->setStyle(map("{'color': '#ffcc00'}"));
             QElapsedTimer t;
             t.start();
@@ -542,6 +520,7 @@ private slots:
             QVERIFY2(m_editor->error().contains("in use"), qPrintable(m_editor->error()));
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
             QCOMPARE(storedStyle().color, QStringLiteral("#ffffff"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
         QVERIFY(m_editor->error().isEmpty());
@@ -552,7 +531,8 @@ private slots:
     {
         m_editor->create("Band", "stage");
         {
-            const LockingProgram other(*m_songs->library());
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             m_editor->addRegion("notes");
@@ -564,6 +544,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_editor->error().contains("in use"), qPrintable(m_editor->error()));
             QVERIFY(stored().region("title"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_VERIFY(!stored().region("title"));
         QVERIFY(stored().region("notes"));
@@ -576,23 +557,22 @@ private slots:
     void quittingWaitsForABusyLibraryToSaveTheLastEdit()
     {
         m_editor->create("Ours");
-        const QString path = m_songs->library()->databasePath();
+        const QString folder = m_songs->library()->folder();
+        std::atomic<bool> tried = false;
         std::atomic<bool> locked = false;
         // Another program on its own thread: the GUI thread is blocked in the save meanwhile.
         std::thread other([&] {
-            {
-                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "other-thread");
-                db.setDatabaseName(path);
-                db.open();
-                QSqlQuery(db).exec("BEGIN IMMEDIATE");
-                locked = true;
-                std::this_thread::sleep_for(std::chrono::milliseconds(400));
-                QSqlQuery(db).exec("ROLLBACK");
-                db.close();
-            }
-            QSqlDatabase::removeDatabase("other-thread");
+            OtherProgram program(folder);
+            locked = program.holdWriteLock();
+            tried = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            program.releaseLock();
         });
-        QTRY_VERIFY(locked);
+        QTRY_VERIFY(tried);
+        if (!locked) {
+            other.join();   // a std::thread left joinable at return would abort the whole test program
+            QFAIL("the other program couldn't take the write lock");
+        }
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         const QString id = m_editor->templateId();
         m_editor.reset();
@@ -603,7 +583,8 @@ private slots:
     void anEditThatCantBeSavedAtQuitIsLogged()
     {
         m_editor->create("Ours");
-        const LockingProgram other(*m_songs->library());
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ours.*not saved"));
         m_editor.reset();
@@ -614,10 +595,12 @@ private slots:
     {
         m_editor->create("Ours");
         {
-            const LockingProgram other(*m_songs->library());
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             m_editor->setStyle(map("{'color': '#ffcc00'}"));
             m_editor->rename("Christmas");
             QCOMPARE(m_editor->name(), QStringLiteral("Christmas"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(stored().name, QStringLiteral("Christmas"));
         QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
@@ -645,7 +628,8 @@ private slots:
     {
         const QString ours = m_editor->create("Ours");
         {
-            const LockingProgram other(*m_songs->library());
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             m_editor->setStyle(map("{'color': '#ffcc00'}"));
             m_editor->select(idText(builtInLyricsTemplateId()));
             QCOMPARE(m_editor->templateId(), ours);
@@ -655,6 +639,7 @@ private slots:
             QCOMPARE(m_editor->templateId(), ours);
             QVERIFY(!m_editor->error().isEmpty());
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
         QCOMPARE(m_templates->templates().size(), builtInTemplates().size() + 1);
@@ -1027,7 +1012,8 @@ private slots:
         QVERIFY(editor);
         const QString id = editor->create("Ours");
         {
-            const LockingProgram other(*m_songs->library());
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
             editor->setStyle(map("{'color': '#ffcc00'}"));
             QElapsedTimer t;
             t.start();
@@ -1036,6 +1022,7 @@ private slots:
             QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
             QVERIFY2(editor->error().contains("in use"), qPrintable(editor->error()));
             QCOMPARE(styleOf(id).color, QStringLiteral("#ffffff"));
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
     }
@@ -1048,7 +1035,8 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Ours");
-        const LockingProgram other(*m_songs->library());
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
         editor->setStyle(map("{'color': '#ffcc00'}"));
         QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
         window->close();

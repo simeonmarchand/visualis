@@ -305,13 +305,13 @@ private slots:
         SAVE_OK(store, s);
         s.groups[0].slideOverrides = {{{"regions", QJsonObject{{"main", QJsonObject{{"weight", 700}}}}}}};
         OtherProgram other(m_lib->folder());
-        QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         QElapsedTimer t;
         t.start();
         const SongStore::Result r = store.saveSlideOverrides(s);
         QVERIFY(!r.ok && r.busy);
         QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QVERIFY(store.saveSlideOverrides(s).ok);
     }
 
@@ -322,7 +322,7 @@ private slots:
         Song s = sampleSong();
         {
             OtherProgram other(m_lib->folder());
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             const SongStore::Result r = store.saveAlone(s, Library::Transaction::Lock::NowOrBusy);
@@ -330,7 +330,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY(s.id.isNull());
             QVERIFY(store.list().isEmpty());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(store.saveAlone(s, Library::Transaction::Lock::NowOrBusy).ok);
         QCOMPARE(store.list().size(), 1);
@@ -615,13 +615,13 @@ private slots:
         SAVE_OK(store, s);
         {
             OtherProgram other(m_lib->folder());
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             const SongStore::PaletteRemap r = store.remapOldGroupColors();
             QVERIFY(!r.result.ok && r.result.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(store.load(s.id)->groups[0].color, QStringLiteral("#cc7a00"));
         QCOMPARE(store.remapOldGroupColors().changed, 1);
