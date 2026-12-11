@@ -352,15 +352,23 @@ private slots:
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
     // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
-    // one declared as an inline component. It also fails on a `modal: true` popup without a CountsAsOpen.
+    // one declared as an inline component or with a module prefix. It also fails when a file has more
+    // `modal: true` popups than CountsAsOpen trackers.
     // It doesn't check FileDialog and FolderDialog. They weren't counted before #280 either, because on
     // macOS they're native sheets that deactivate the window, and that blocks the keys.
     void dialogsAndModalPopupsCountThemselves()
     {
         const QRegularExpression plain(
-            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(Dialog|ColorDialog|MessageDialog)\s*\{)"),
+            QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Dialog|ColorDialog|MessageDialog)\s*\{)"),
             QRegularExpression::MultilineOption);
-        const QRegularExpression modal(QStringLiteral(R"(^\s*modal:\s*true)"), QRegularExpression::MultilineOption);
+        const QRegularExpression modal(QStringLiteral(R"(\bmodal:\s*true\b)"));
+        const QRegularExpression tracker(QStringLiteral(R"(\bCountsAsOpen\s*\{)"));
+        const auto matches = [](const QRegularExpression &re, const QString &source) {
+            int n = 0;
+            for (auto it = re.globalMatch(source); it.hasNext(); it.next())
+                ++n;
+            return n;
+        };
         QStringList offenders;
         QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
                         QDirIterator::Subdirectories);
@@ -375,7 +383,7 @@ private slots:
             const bool base = name == QLatin1String("VDialog.qml") || name == QLatin1String("VColorDialog.qml");
             if (!base && plain.match(source).hasMatch())
                 offenders << name + QStringLiteral(" (plain dialog)");
-            if (modal.match(source).hasMatch() && !source.contains(QLatin1String("CountsAsOpen {")))
+            if (matches(modal, source) > matches(tracker, source))
                 offenders << name + QStringLiteral(" (modal, not counted)");
         }
         QVERIFY(files > 20);   // found the sources
