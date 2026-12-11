@@ -237,7 +237,7 @@ private slots:
         QTest::newRow("Philemon 1, 2") << "Philemon 1, 2" << QList{R("PHM", 1, 1, 1, 1), R("PHM", 1, 2, 1, 2)};
         QTest::newRow("2 John 1, 2") << "2 John 1, 2" << QList{R("2JN", 1, 1, 1, 1), R("2JN", 1, 2, 1, 2)};
         QTest::newRow("3 John 1, 2") << "3 John 1, 2" << QList{R("3JN", 1, 1, 1, 1), R("3JN", 1, 2, 1, 2)};
-        // #326: so is a "1" whose verses follow with the book named again.
+        // #326: a "1" followed by more verses that name the book again is also verse 1.
         QTest::newRow("one-chapter book, 1; the book again and a verse")
             << "Jude 1; Jude 3" << QList{R("JUD", 1, 1, 1, 1), R("JUD", 1, 3, 1, 3)};
         QTest::newRow("one-chapter book, 1, the book again and verses")
