@@ -15,8 +15,16 @@ ColumnLayout {
 
     VColorDialog {
         id: colorDialog
+        objectName: "groupColorDialog"
         property int row: -1
-        onAccepted: GroupLibrary.setColor(row, selectedColor.toString())
+        // An entry with no color opens on the placeholder gray. OK without choosing a color keeps
+        // the entry without one instead of saving the gray.
+        property color placeholder: "transparent"
+        onAccepted: {
+            // Compared as text: the dialog keeps its color in another spec, so colorEqual fails.
+            if (selectedColor.toString() !== placeholder.toString())
+                GroupLibrary.setColor(row, selectedColor.toString())
+        }
     }
 
     Label {
@@ -82,6 +90,7 @@ ColumnLayout {
                 tooltipText: "Color for new " + row.name + " groups"
                 onClicked: {
                     colorDialog.row = row.index
+                    colorDialog.placeholder = row.color === "" ? color : "transparent"
                     colorDialog.selectedColor = color
                     colorDialog.open()
                 }

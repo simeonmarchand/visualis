@@ -3657,6 +3657,18 @@ private slots:
         QCOMPARE(name->property("text").toString(), "Strophe");
         QVERIFY(findItem(pane, "groupListReport")->property("text").toString().contains("Chorus"));
 
+        // OK on the color dialog of an entry with no color, without choosing one, keeps no color.
+        QVERIFY(groups->setColor(0, ""));
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(groups->groups().first().color, "");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(groups->groups().first().color, "#336699");
+
         const int before = int(groups->groups().size());
         click(settings, findItem(pane, "addGroupPreset"));
         QCOMPARE(groups->groups().size(), before + 1);
