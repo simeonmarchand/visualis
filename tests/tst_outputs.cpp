@@ -725,9 +725,12 @@ private slots:
     void turningAnOutputOffCutsToBlackAndBack()
     {
         QQuickWindow *w = output("audience");
-        m_live->show(libraryItem(sample()), 1);
+        // No shadow, so the lyrics draw as plain Text: MultiEffect draws nothing offscreen.
+        m_live->show(throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; }), 1);
         QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        // The lyrics are in the frame, so the black check below would see them over the cover.
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::red));
         const QString slide = shownLyrics(w);
         QSignalSpy placement(outputs(), &OutputController::placementChanged);
         QSignalSpy live(m_live, &LiveState::changed);
@@ -1007,14 +1010,19 @@ private:
         return addMedia(MediaAsset::Kind::Image, path);
     }
 
+    // Each channel within 40 of the color's.
+    static bool matches(const QColor &c, const QColor &color)
+    {
+        return qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
+               && qAbs(c.blue() - color.blue()) < 40;
+    }
+
     // Every pixel, so a thin glyph stroke over the color fails it.
     static bool isAll(const QImage &image, const QColor &color)
     {
         for (int y = 0; y < image.height(); ++y) {
             for (int x = 0; x < image.width(); ++x) {
-                const QColor c = image.pixelColor(x, y);
-                if (qAbs(c.red() - color.red()) >= 40 || qAbs(c.green() - color.green()) >= 40
-                    || qAbs(c.blue() - color.blue()) >= 40)
+                if (!matches(image.pixelColor(x, y), color))
                     return false;
             }
         }
@@ -1026,9 +1034,7 @@ private:
         int matching = 0, total = 0;
         for (int y = 0; y < image.height(); y += 16) {
             for (int x = 0; x < image.width(); x += 16, ++total) {
-                const QColor c = image.pixelColor(x, y);
-                matching += qAbs(c.red() - color.red()) < 40 && qAbs(c.green() - color.green()) < 40
-                            && qAbs(c.blue() - color.blue()) < 40;
+                matching += matches(image.pixelColor(x, y), color);
             }
         }
         return total > 0 && matching > total * 9 / 10;
