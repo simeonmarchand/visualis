@@ -68,9 +68,9 @@ struct SystemDisplay
     quint32 serial = 0;
 };
 
-// Returns the key of the screen at `geometry`, or nullopt if no listed display is there. A mirror
-// is never the screen, because Qt makes a screen only for a mirror set's primary and the mirrors
-// share its bounds. The key is the monitor's EDID vendor:model:serial, so it stays the same after
+// Returns the key of the screen at `geometry`, or nullopt if no listed display is there. A display
+// that mirrors another is never the screen: Qt makes no screen for it, and it can sit at its
+// primary's bounds. The key is the monitor's EDID vendor:model:serial, so it stays the same after
 // replugs, restarts, and moves to another port. The key is not the display UUID, because a
 // replugged virtual display got a new UUID depending on what else was connected (#19). A display
 // that reports no vendor or model, such as AirPlay or Sidecar, uses `name` as its key.

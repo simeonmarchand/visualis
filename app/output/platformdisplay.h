@@ -16,8 +16,8 @@ class QWindow;
 // manufacturer, or model), so on macOS this is CoreGraphics' vendor:model:serial from the
 // monitor's EDID. Two identical monitors without serials share a key (#20 handles that).
 // Elsewhere, or for a display that reports no EDID, it is the name. It returns nothing when
-// macOS no longer lists the display. In #276 this happened before Qt removed the unplugged
-// display's screen.
+// macOS no longer lists the display. In #276, macOS dropped an unplugged display from its
+// active list before Qt removed its screen. The online list used now hasn't been timed.
 std::optional<QString> displayKey(const QScreen *screen);
 
 // Keeps the displays from idle-sleeping while it's active: the spike saw display sleep
