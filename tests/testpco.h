@@ -8,8 +8,8 @@
 #include <QtTest>
 
 // A Planning Center store whose reads wait until the test calls release(), like a Keychain
-// read that a macOS access prompt delays (#284). Call release() before the PlanningCenter is
-// destroyed, because its Keychain thread waits for the read to finish.
+// read that a macOS access prompt delays (#284). Call release() before destroying the
+// PlanningCenter, because its Keychain thread waits for the read to finish.
 class GatedLoads : public CredentialStore
 {
 public:
@@ -30,10 +30,10 @@ private:
     mutable QSemaphore m_gate;
 };
 
-// Holds the startup Keychain read of the next PlanningCenter that QML creates until release()
-// (#284). Create it before the engine creates the PlanningCenter, and destroy it before the
-// engine is destroyed. Its destructor releases the read, removes any sign-in saved with
-// saveSignIn(), and puts back the app's own store.
+// Holds the startup Keychain read of the next PlanningCenter that QML creates until the test calls
+// release() (#284). Create it before the engine creates the PlanningCenter, and destroy it before
+// the engine is destroyed. Its destructor releases the read, removes any sign-in saved with
+// saveSignIn(), and restores the app's own store.
 class HeldSignInCheck
 {
 public:
@@ -50,7 +50,7 @@ public:
     }
     Q_DISABLE_COPY_MOVE(HeldSignInCheck)
 
-    // Saves a sign-in for the held read to find. Returns false if the Keychain doesn't keep it.
+    // Saves a sign-in for the held read to find. Returns false if the Keychain doesn't save it.
     [[nodiscard]] bool saveSignIn()
     {
         return CredentialStore(CredentialStore::kDefaultService).save({"an app id", "a secret"}).ok;
@@ -61,10 +61,10 @@ private:
     std::shared_ptr<GatedLoads> m_store = std::make_shared<GatedLoads>(CredentialStore::kDefaultService);
 };
 
-// Signs `pco` out when the returned guard goes, for a test that signs in: later tests share the
-// Keychain entry and expect to be signed out. A sign-in that's slow to answer still saves once
-// it does, so wait it out (the transfer gives up after 15 s) before signing out. Not QTRY: it
-// gives up at once on a test that already failed.
+// Signs `pco` out when the returned guard is destroyed. Use it in a test that signs in, because later
+// tests share the Keychain entry and expect to be signed out. A slow sign-in request still saves the
+// sign-in when its reply arrives, so wait for the reply before signing out. The transfer gives up
+// after 15 seconds. This doesn't use QTRY, because QTRY gives up at once on a test that already failed.
 [[nodiscard]] inline auto signOutAtEnd(PlanningCenter *pco)
 {
     requireTestKeychain();

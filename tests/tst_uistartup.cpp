@@ -31,7 +31,7 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
         // The operator window shows the sign-in state, so it creates the PlanningCenter
-        // singleton. It uses the app's own entry, which here is in the throwaway keychain (#274).
+        // singleton. It uses the app's own entry, which is in the throwaway keychain during tests (#274).
         auto *pco = engine.singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
         QVERIFY(pco);
         QCOMPARE(pco->credentialService(), QString::fromLatin1(CredentialStore::kDefaultService));

@@ -62,10 +62,10 @@ public:
     void setBaseUrl(const QUrl &url) { m_baseUrl = url; }
     QString credentialService() const { return m_store->service(); }
 
-    // QML's instance: the app's Keychain entry (the only place that names it).
+    // QML's instance uses the app's Keychain entry. This is the only place that names that entry.
     static PlanningCenter *create(QQmlEngine *, QJSEngine *);
-    // For tests: the store the next QML instance uses, such as one whose startup read waits (#284). Null puts back the
-    // app's own store.
+    // For tests, sets the store that the next QML instance uses, such as one whose startup read waits (#284).
+    // Passing null restores the app's own store.
     static void setQmlStore(std::shared_ptr<const CredentialStore> store);
 
 signals:

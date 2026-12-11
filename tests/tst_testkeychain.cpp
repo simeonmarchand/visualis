@@ -83,7 +83,7 @@ private slots:
 
     void storesKeepEntriesInTheThrowawayKeychain()
     {
-        // The app's own entry, which the other tests now use (#305).
+        // This is the app's own entry, which the other tests now use (#305).
         const QString service = QString::fromLatin1(CredentialStore::kDefaultService);
         const CredentialStore store(service);
 
