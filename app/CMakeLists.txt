@@ -31,6 +31,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VColorSwatch.qml
         qml/components/VComboBox.qml
         qml/components/OpenDialogs.qml
+        qml/components/CountsAsOpen.qml
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
@@ -58,6 +59,7 @@ qt_add_qml_module(visualis_ui
         qml/ServicePane.qml
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
+        qml/DeleteConfirm.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml

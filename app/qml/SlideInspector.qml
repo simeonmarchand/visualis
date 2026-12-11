@@ -24,7 +24,6 @@ Rectangle {
     readonly property var _documentItem: documentLoader.item
     property bool objectSelected: false
 
-
     // Active tab inside each context.
     property string contextATab: "document"   // "document" | "slide"
     property string contextBTab: "text"   // "box"  | "text"

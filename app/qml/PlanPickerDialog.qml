@@ -13,7 +13,7 @@ VDialog {
     title: "Import a plan from Planning Center"
     iconName: "cloud-download"
     preferredWidth: 580
-    minimumHeight: 320
+    squeezedHeight: 320
 
     readonly property string serviceTypeId: types.currentIndex >= 0 && types.currentIndex < PlanImporter.serviceTypes.length
                                             ? PlanImporter.serviceTypes[types.currentIndex].id : ""

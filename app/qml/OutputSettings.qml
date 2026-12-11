@@ -12,7 +12,6 @@ ColumnLayout {
     id: settings
     spacing: Theme.md
 
-
     signal templatesRequested()
 
     component SettingsCard: Rectangle {

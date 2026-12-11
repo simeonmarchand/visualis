@@ -19,7 +19,6 @@ SongSessionView {
     required property PassageEditor readingSession
     property bool showsReading: false
 
-
     function commitPending() {
         applyPendingLyrics()
         view.session.flush()

@@ -21,7 +21,6 @@ ColumnLayout {
     property bool hasCopiedStyle: false
     property int refHeight: 1080
 
-
     property bool outlineExpanded: false
     property bool shadowExpanded: false
 

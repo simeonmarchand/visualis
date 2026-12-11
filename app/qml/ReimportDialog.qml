@@ -13,7 +13,7 @@ VDialog {
     title: "Update from Planning Center"
     iconName: "refresh-cw"
     preferredWidth: 580
-    minimumHeight: 280
+    squeezedHeight: 280
 
     readonly property bool ready: PlanImporter.reimportServiceId !== ""
     readonly property bool upToDate: ready && PlanImporter.reimportChanges.length === 0 && !PlanImporter.reimportNeedsSave

@@ -20,7 +20,6 @@ ColumnLayout {
     property int refHeight: 1080
     property bool fillExpanded: false
 
-
     signal alignRequested(string edge)
     signal edited(string path, var value)
     signal resetRequested(string path)

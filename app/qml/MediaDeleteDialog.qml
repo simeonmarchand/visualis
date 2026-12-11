@@ -8,7 +8,7 @@ import Visualis.Ui
 // Always asks: deleting removes the file from the library. When a service or song uses the
 // asset (as a media item, a background, or a default), it says which, since nothing will
 // show in its place.
-VDialog {
+DeleteConfirm {
     id: deleteDialog
     objectName: "mediaDeleteDialog"
 
@@ -22,9 +22,6 @@ VDialog {
     }
 
     title: "Delete \"" + assetName + "\"?"
-    iconName: "trash"
-    iconColor: Theme.danger
-    titleElide: Text.ElideMiddle
 
     onAccepted: MediaLibrary.removeAsset(assetId)
 
@@ -70,23 +67,6 @@ VDialog {
                             + ". Nothing will show in its place."
                 }
             }
-        }
-    }
-
-    footer: VDialogFooter {
-        VButton {
-            text: "Cancel"
-            variant: "secondary"
-            onClicked: deleteDialog.reject()
-        }
-
-        Item { Layout.fillWidth: true }
-
-        VButton {
-            text: "Delete"
-            iconName: "trash"
-            variant: "danger"
-            onClicked: deleteDialog.accept()
         }
     }
 }

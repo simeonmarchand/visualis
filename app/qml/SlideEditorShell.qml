@@ -31,7 +31,6 @@ FocusScope {
 
     signal showRequested()
 
-
     readonly property int activeSlideIndex: {
         const slides = shell.session.previewSlides
         if (slides.length === 0)

@@ -3,8 +3,8 @@ pragma Singleton
 import QtQuick
 
 // The dialogs open now, across the app. Main's keys stop driving the output while `count` is
-// above zero (#280). VDialog and VColorDialog track themselves; anything else that should take
-// the keys while it's up calls track() when its `visible` changes.
+// above zero (#280). VDialog and VColorDialog count themselves; anything else that should take
+// the keys while it's up declares a CountsAsOpen rather than calling track() itself.
 QtObject {
     readonly property int count: _open.length
 

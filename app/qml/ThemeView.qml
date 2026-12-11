@@ -169,12 +169,10 @@ Item {
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 
-    ConfirmDialog {
+    DeleteConfirm {
         id: confirmDelete
         objectName: "confirmDeleteTemplate"
         title: "Delete \"" + editor.name + "\"?"
-        acceptText: "Delete"
-        acceptVariant: "danger"
         // Set as it opens: a binding re-lays the closed dialog out on every template picked.
         function ask() {
             confirmDelete.message = view.stageKind ? "A stage display using it shows the built-in Default instead."

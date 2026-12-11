@@ -554,8 +554,7 @@ ColumnLayout {
         id: newServiceMenu
         objectName: "newServiceMenu"
         // Else Esc here would also clear the screen. Other menus don't take the keys yet (#283).
-        onVisibleChanged: OpenDialogs.track(newServiceMenu, visible)
-        Component.onDestruction: OpenDialogs.track(newServiceMenu, false)
+        CountsAsOpen { open: newServiceMenu.visible }
         DarkMenuItem {
             objectName: "newServiceItem"
             text: "New service…"
@@ -879,15 +878,13 @@ ColumnLayout {
         }
     }
 
-    ConfirmDialog {
+    DeleteConfirm {
         id: deleteDialog
         objectName: "deleteServiceDialog"
         property string forServiceId: ""
         property string forServiceTitle: ""
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         message: "The songs stay in the library."
-        acceptText: "Delete"
-        acceptVariant: "danger"
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
     }
 

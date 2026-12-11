@@ -12,7 +12,7 @@ VDialog {
     iconName: "alert-circle"
     iconColor: Theme.warning
     preferredWidth: 640
-    height: parent ? Math.min(520, parent.height - 48) : 520
+    implicitHeight: 520
 
     property string report: SongLibrary.report
     property bool copied: false

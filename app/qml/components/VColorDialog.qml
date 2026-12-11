@@ -7,6 +7,5 @@ import Visualis.Ui
 ColorDialog {
     id: dialog
 
-    onVisibleChanged: OpenDialogs.track(dialog, visible)
-    Component.onDestruction: OpenDialogs.track(dialog, false)
+    CountsAsOpen { open: dialog.visible }
 }

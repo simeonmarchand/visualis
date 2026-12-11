@@ -14,21 +14,20 @@ Dialog {
 
     property string iconName: ""
     property color iconColor: Theme.accent
-    property int titleElide: Text.ElideRight
     // Narrower when the window is.
     property real preferredWidth: 440
-    // The height is the content's, kept inside the window down to this.
-    property real minimumHeight: 200
+    // The height is the content's (or implicitHeight, if set), kept inside the window. Not a
+    // floor: how far a short window may squeeze the dialog before it overflows instead.
+    property real squeezedHeight: 200
 
     modal: true
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: parent ? Math.min(preferredWidth, parent.width - 48) : preferredWidth
-    height: parent ? Math.min(implicitHeight, Math.max(minimumHeight, parent.height - 48)) : implicitHeight
+    height: parent ? Math.min(implicitHeight, Math.max(squeezedHeight, parent.height - 48)) : implicitHeight
     padding: 20
 
-    onVisibleChanged: OpenDialogs.track(dialog, visible)
-    Component.onDestruction: OpenDialogs.track(dialog, false)
+    CountsAsOpen { open: dialog.visible }
 
     Overlay.modal: Rectangle {
         color: Theme.scrim
@@ -81,7 +80,8 @@ Dialog {
                 text: dialog.title
                 font: Theme.fontTitle
                 color: Theme.textPrimary
-                elide: dialog.titleElide
+                // The end stays: the ? of Delete "…"?, the translation of Paste … (BSB).
+                elide: Text.ElideMiddle
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
             }

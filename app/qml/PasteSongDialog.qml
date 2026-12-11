@@ -13,7 +13,7 @@ VDialog {
     title: "New song from pasted lyrics"
     iconName: "music"
     preferredWidth: 580
-    height: parent ? Math.min(620, parent.height - 48) : 620
+    implicitHeight: 620
 
     // The title to start with, e.g. a Planning Center song's (#55).
     property string initialTitle: ""

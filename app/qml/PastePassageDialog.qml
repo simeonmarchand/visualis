@@ -14,7 +14,7 @@ VDialog {
     title: "Paste " + (reference !== "" ? reference : "passage") + (translation !== "" ? " (" + translation + ")" : "")
     iconName: "file-text"
     preferredWidth: 820
-    height: parent ? Math.min(620, parent.height - 48) : 620
+    implicitHeight: 620
     // Not on a click outside: the paste may be an edit of the reading's stored text.
     closePolicy: Popup.CloseOnEscape
 

@@ -15,8 +15,6 @@ VDialog {
     property string acceptVariant: "primary"
     property string acceptIcon: ""
 
-    titleElide: Text.ElideMiddle
-
     contentItem: Label {
         text: dialog.message
         font: Theme.fontBody

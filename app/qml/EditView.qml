@@ -25,7 +25,6 @@ SongSessionView {
     signal showRequested()
     signal themeRequested()
 
-
     // Main calls this on leaving what Edit shows: another mode or item, or quitting.
     function commitPending() {
         if (showsReading) {
@@ -42,16 +41,11 @@ SongSessionView {
         onAccepted: view.session.setGroupColor(groupId, selectedColor.toString())
     }
 
-    ConfirmDialog {
+    DeleteConfirm {
         id: confirmDelete
         objectName: "confirmDelete"
         title: "Delete \"" + view.session.title + "\"?"
-        iconName: "trash"
-        iconColor: Theme.danger
         message: "The song and its arrangements are removed from the library. What's on screen now stays."
-        acceptText: "Delete"
-        acceptIcon: "trash"
-        acceptVariant: "danger"
         onAccepted: view.session.deleteSong()
     }
 
