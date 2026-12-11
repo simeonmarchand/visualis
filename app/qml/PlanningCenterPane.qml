@@ -15,12 +15,15 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
+    // Not until the saved sign-in has been read: a signed-in operator would be asked to sign in (#284).
+    readonly property bool showSignIn: !PlanningCenter.signedIn && !PlanningCenter.loading
+
     // Settings calls this each time it opens, as the dialog's onOpened did: a token typed
     // earlier isn't left in the fields.
     function shown() {
         appId.text = ""
         secret.text = ""
-        if (visible && !PlanningCenter.signedIn)
+        if (visible && showSignIn)
             appId.forceActiveFocus()
     }
 
@@ -29,6 +32,10 @@ ScrollView {
         function onSignInFinished(ok: bool) {
             if (ok)
                 secret.text = ""
+        }
+        function onLoadingChanged() {
+            if (pane.visible && pane.showSignIn)
+                appId.forceActiveFocus()
         }
     }
 
@@ -102,10 +109,20 @@ ScrollView {
             }
         }
 
+        Label {
+            objectName: "pcoChecking"
+            Layout.fillWidth: true
+            visible: PlanningCenter.loading
+            text: "Checking your Planning Center sign-in…"
+            font: Theme.fontBody
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
         // Signed-out instructions and PAT fields
         Label {
             Layout.fillWidth: true
-            visible: !PlanningCenter.signedIn
+            visible: pane.showSignIn
             wrapMode: Text.WordWrap
             textFormat: Text.StyledText
             font: Theme.fontBody
@@ -119,8 +136,8 @@ ScrollView {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: !PlanningCenter.signedIn
-            enabled: !PlanningCenter.signedIn   // hidden, so a field here mustn't keep the keys
+            visible: pane.showSignIn
+            enabled: pane.showSignIn   // hidden, so a field here mustn't keep the keys
             spacing: Theme.xs + 2
 
             Label {
@@ -167,8 +184,8 @@ ScrollView {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: !PlanningCenter.signedIn
-            enabled: !PlanningCenter.signedIn
+            visible: pane.showSignIn
+            enabled: pane.showSignIn
             spacing: Theme.xs + 2
 
             Label {
@@ -220,8 +237,8 @@ ScrollView {
             objectName: "pcoSignIn"
             text: "Sign in"
             variant: "primary"
-            visible: !PlanningCenter.signedIn
-            enabled: !PlanningCenter.signedIn && !PlanningCenter.busy && appId.text !== "" && secret.text !== ""
+            visible: pane.showSignIn
+            enabled: pane.showSignIn && !PlanningCenter.busy && appId.text !== "" && secret.text !== ""
             onClicked: PlanningCenter.signIn(appId.text, secret.text)
         }
 
