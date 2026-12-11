@@ -19,6 +19,7 @@
 
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include <QQmlIncubationController>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -46,6 +47,17 @@ QStringList titles(const QVariantList &list)
         out << s.toMap().value("title").toString();
     return out;
 }
+
+// Incubates only when the test asks, so a test can stop a delegate partway through being built.
+class HeldIncubation : public QQmlIncubationController
+{
+public:
+    ~HeldIncubation()
+    {
+        while (incubatingObjectCount() > 0)   // the engine outlives this; leave it nothing pending
+            incubateFor(5);
+    }
+};
 
 } // namespace
 
@@ -1599,6 +1611,45 @@ private slots:
         dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
         QTRY_COMPARE(m_services->items().size(), 61);
         QCOMPARE(m_services->items()[14].toMap()["title"].toString(), QStringLiteral("Countdown"));
+    }
+
+    // #328: the list builds rows below the fold a step at a time, and a row still being built
+    // already has its name, at y 0. Held incubation stops one there: found by name it reads y 0,
+    // while placedItem waits for the row's own place.
+    void aRowStillBeingBuiltIsNotPlaced()
+    {
+        HeldIncubation held;
+        m_engine->setIncubationController(&held);   // before the window, which sets one only if none is set
+        QVERIFY(m_services->createService("Sunday"));
+        for (int i = 0; i < 60; ++i)
+            QVERIFY(m_services->addHeader(m_services->openId(), QStringLiteral("Header %1").arg(i)));
+        QQuickWindow *window = loadOperatorWindow();
+        QQuickItem *list = item(window, "serviceItems");
+        QTRY_VERIFY(held.incubatingObjectCount() > 0);   // the rows past the fold
+
+        QQuickItem *halfBuilt = nullptr;
+        int index = -1;
+        for (int step = 0; step < 10000 && !halfBuilt && held.incubatingObjectCount() > 0; ++step) {
+            held.incubateFor(0);
+            for (int i = 0; i < 60 && !halfBuilt; ++i) {
+                const QString name = QStringLiteral("serviceItem%1").arg(i);
+                QQuickItem *byName = findItem(list, name);
+                if (byName && !placedItem(list, i)) {
+                    halfBuilt = byName;
+                    index = i;
+                }
+            }
+        }
+        QVERIFY2(halfBuilt, "no row was caught half-built");
+        QVERIFY(index > 0);
+        QCOMPARE(halfBuilt->y(), 0.0);
+        QVERIFY(!placedItem(list, halfBuilt->objectName()));   // waits it out, still held
+
+        while (held.incubatingObjectCount() > 0)
+            held.incubateFor(5);
+        QQuickItem *placed = placedItem(list, QStringLiteral("serviceItem%1").arg(index));
+        QVERIFY(placed);
+        QCOMPARE(placed->y(), index * placed->height());
     }
 
     // PR #127 review: adding to a service from the GUI thread never waits on another

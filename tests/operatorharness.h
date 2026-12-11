@@ -129,6 +129,35 @@ protected:
         return nullptr;
     }
 
+    // The delegate `view` (a ListView or GridView) shows for row `index` once the view has placed
+    // it, else nullptr. Ask the view rather than search by name for anything whose position
+    // matters: the view builds rows past the visible area a step at a time, and a row still being
+    // built already has its name but sits at y 0 (#328). Fails the test if the view can't be asked.
+    static QQuickItem *placedItem(QQuickItem *view, int index)
+    {
+        QQuickItem *found = nullptr;
+        if (!QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index)))
+            qFatal("%s has no itemAtIndex", qPrintable(view->objectName()));
+        return found;
+    }
+
+    // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to
+    // 2 seconds for it, then returns nullptr.
+    static QQuickItem *placedItem(QQuickItem *view, const QString &name)
+    {
+        for (int waited = 0; waited < 2000; waited += 20) {
+            const int count = view->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                if (QQuickItem *row = placedItem(view, i); row) {
+                    if (QQuickItem *found = findItem(row, name))
+                        return found;
+                }
+            }
+            QTest::qWait(20);
+        }
+        return nullptr;
+    }
+
     static void forEachItem(QQuickItem *root, const std::function<void(QQuickItem *)> &visit)
     {
         visit(root);
