@@ -31,10 +31,18 @@ public:
 
     QSqlDatabase database() const { return QSqlDatabase::database(m_name, false); }
 
-    // Takes the database's write lock, as `BEGIN IMMEDIATE` in sqlite3 does, and holds it until
-    // releaseWriteLock() or until this goes: closing the connection rolls the transaction back.
+    // Each lock is held until releaseLock() or until this goes: closing the connection rolls
+    // the transaction back.
+    // The write lock, as `BEGIN IMMEDIATE` in sqlite3 takes it.
     [[nodiscard]] bool holdWriteLock() { return QSqlQuery(database()).exec(QStringLiteral("BEGIN IMMEDIATE")); }
-    bool releaseWriteLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
+    // A reader part-way through a read transaction. Its snapshot keeps a checkpoint from
+    // finishing, and in rollback-journal mode its shared lock blocks every write.
+    [[nodiscard]] bool holdReadLock()
+    {
+        QSqlQuery q(database());
+        return q.exec(QStringLiteral("BEGIN")) && q.exec(QStringLiteral("SELECT count(*) FROM sqlite_master")) && q.next();
+    }
+    bool releaseLock() { return QSqlQuery(database()).exec(QStringLiteral("ROLLBACK")); }
 
 private:
     QString m_name;

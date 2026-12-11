@@ -5,7 +5,6 @@
 #include "template/template.h"
 
 #include <QElapsedTimer>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -139,7 +138,7 @@ private slots:
             preview()->choose(band);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(preview()->shownId(), band);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(m_songs->library()->setting("operator.preview"), band);
         restart();
@@ -155,7 +154,7 @@ private slots:
             QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.preview"));
             preview()->choose(band);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         preview()->finish();   // at aboutToQuit, before any retry has run
         restart();
@@ -173,7 +172,7 @@ private slots:
         preview()->choose(band);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("preview's choice wasn't saved"));
         QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QTest::qWait(600);   // longer than a retry: nothing may be saved here
         QVERIFY(m_songs->library()->setting("operator.preview").isEmpty());
         QVERIFY(m_songs->openLibrary(first));

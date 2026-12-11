@@ -5,7 +5,6 @@
 #include "service/servicestore.h"
 
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -279,7 +278,7 @@ private slots:
         QVERIFY(created.isEmpty());
         QVERIFY(editor.error().contains(QStringLiteral("another program")));
         QCOMPARE(editor.arrangements().size(), 1);
-        QVERIFY(blocker.releaseWriteLock());
+        QVERIFY(blocker.releaseLock());
     }
 
     // #293: a chip for a group with no color (Blank) is grey, and an Intro chip keeps the ochre Misc color.

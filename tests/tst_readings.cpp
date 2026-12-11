@@ -15,8 +15,6 @@
 #include <QBuffer>
 #include <QElapsedTimer>
 #include <QJsonArray>
-#include <QSqlDatabase>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 #include <algorithm>
@@ -324,7 +322,7 @@ private slots:
             QVERIFY2(child("passageMismatches")->property("text").toString().contains("in use by another program"),
                      qPrintable(child("passageMismatches")->property("text").toString()));
             QCOMPARE(child("passageText")->property("text").toString(), pasted);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         click(window, child("passageAccept"));
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("NLT"));
@@ -420,7 +418,7 @@ private slots:
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QVERIFY2(check->property("text").toString().contains("Not saved"), qPrintable(check->property("text").toString()));
             QCOMPARE(reference->property("text").toString(), QStringLiteral("Rom 8:31"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(storedReading().body, QStringLiteral("Rom 8:28"));
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));

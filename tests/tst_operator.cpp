@@ -1621,7 +1621,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->addMedia(service, asset, "Countdown", 0));
         QCOMPARE(titles(m_services->items()), (QStringList{"Countdown", "Welcome"}));
@@ -1667,7 +1667,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeItem(service, welcomeId));
         QCOMPARE(titles(m_services->items()), QStringList{"Offering"});
@@ -1735,7 +1735,7 @@ private slots:
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
             QCOMPARE(m_services->selectedIndex(), 0);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->leaveBlank(service, secondPlaceholder));
         QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
@@ -2094,7 +2094,7 @@ private slots:
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
             QCOMPARE(m_services->selectedIndex(), 0);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->moveItem(0, 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Offering", "Welcome"}));
@@ -2143,7 +2143,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
@@ -2166,7 +2166,7 @@ private slots:
             QCOMPARE(changed.count(), 0);
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(m_services->openId(), firstId);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->createService("Easter"));
         QCOMPARE(m_services->services().size(), 2);
@@ -2192,7 +2192,7 @@ private slots:
             QCOMPARE(m_services->openId(), service);
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeService(service));
         QVERIFY(m_services->openId().isEmpty());
@@ -2213,9 +2213,7 @@ private slots:
             mode.finish();
 
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QSqlQuery reader(other.database());
-            QVERIFY(reader.exec("BEGIN"));
-            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+            QVERIFY(other.holdReadLock());
 
             QSignalSpy changed(m_services, &ServiceList::servicesChanged);
             QElapsedTimer t;
@@ -2229,8 +2227,7 @@ private slots:
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
 
-            reader.finish();
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeService(service));
         QVERIFY(m_services->openId().isEmpty());
@@ -2384,7 +2381,7 @@ private slots:
             QSqlQuery itemsCount(m_songs->library()->database());
             QVERIFY(itemsCount.exec("SELECT COUNT(*) FROM service_item") && itemsCount.next());
             QCOMPARE(itemsCount.value(0).toInt(), 0);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
 
         m_services->importServices(QUrl::fromLocalFile(folder.path()));
@@ -2491,7 +2488,7 @@ private slots:
                      QStringLiteral("Opened \"First\", but it won't reopen next time: "
                                     "the library is in use by another program."));
             QCOMPARE(m_songs->library()->setting("operator.lastService"), secondId);
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
 
         // A non-busy write error also keeps the service open and reports the store error instead
@@ -2704,7 +2701,7 @@ private slots:
             QCOMPARE(changed.count(), 0);
             QVERIFY(m_songs->songs().isEmpty());
             QVERIFY(m_songs->selectedId().isEmpty());
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
 
         // Through ServicePane's resolve paste dialog: a busy library keeps the dialog open with
@@ -2742,7 +2739,7 @@ private slots:
             QCOMPARE(pasteLyrics->property("text").toString(), lyrics);
             QVERIFY(m_songs->songs().isEmpty());
             QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
 
         // Retry without retyping: saves the song and links it into the service.

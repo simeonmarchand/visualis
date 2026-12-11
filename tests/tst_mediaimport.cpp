@@ -12,7 +12,6 @@
 #include <QImage>
 #include <QSemaphore>
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -283,7 +282,7 @@ private slots:
         const int ticksBefore = ticks;
         QTRY_VERIFY_WITH_TIMEOUT(ticks - ticksBefore >= 10, 10'000);
         QVERIFY(m_media->assets().isEmpty());
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QVERIFY(finished.wait(5'000));
         tick.stop();
 
@@ -303,7 +302,7 @@ private slots:
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
             QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY2(m_media->report().contains("another program kept the library busy"), qPrintable(m_media->report()));
         QVERIFY(m_media->assets().isEmpty());
@@ -526,7 +525,7 @@ private slots:
             QVERIFY(m_songs->openLibrary(elsewhere.path()));
             QVERIFY(finished.count() == 1 || finished.wait(5'000));
         }
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QVERIFY2(filesUnder(media, "").isEmpty(), qPrintable(filesUnder(media, "").join('\n')));
     }
 

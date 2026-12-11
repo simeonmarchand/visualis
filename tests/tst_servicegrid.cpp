@@ -9,7 +9,6 @@
 #include <QElapsedTimer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
@@ -142,7 +141,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->collapsed(), QStringList{welcome});
             QVERIFY(m_services->report().isEmpty());
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
 
         m_engine.reset();   // quit

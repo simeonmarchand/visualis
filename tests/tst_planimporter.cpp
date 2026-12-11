@@ -14,7 +14,6 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -265,7 +264,7 @@ private slots:
         QVERIFY(importer.busy());
         // Released by a timer on this thread: if the save blocked, it couldn't run.
         QTimer::singleShot(500, this, [&] {
-            other.releaseWriteLock();
+            other.releaseLock();
             held = false;
         });
         QVERIFY(idle(importer));
@@ -296,7 +295,7 @@ private slots:
         QCOMPARE(imported.size(), 0);
         QVERIFY2(importer.status().contains("another program kept the library busy"), qPrintable(importer.status()));
 
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QVERIFY(ServiceStore(*songs.library()).list().isEmpty());
         importer.importPlan("1001", "5001");
         QVERIFY(idle(importer));
@@ -329,7 +328,7 @@ private slots:
         QVERIFY2(importer.status().contains("another library was opened"), qPrintable(importer.status()));
         QVERIFY(ServiceStore(*songs.library()).list().isEmpty());
 
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         auto reopened = Library::open(first);   // nor in the first, now that nothing has it open
         QVERIFY(reopened.library);
         QVERIFY(ServiceStore(*reopened.library).list().isEmpty());
@@ -375,7 +374,7 @@ private slots:
         QSignalSpy imported(&importer, &PlanImporter::imported);
         QTimer release;   // frees the lock after the deadline but before an uncapped retry
         release.setSingleShot(true);
-        connect(&release, &QTimer::timeout, this, [&] { other.releaseWriteLock(); });
+        connect(&release, &QTimer::timeout, this, [&] { other.releaseLock(); });
         connect(&importer, &PlanImporter::statusChanged, this, [&] {
             if (importer.status().contains("Waiting") && !release.isActive())
                 release.start(PlanImporter::kLockRetryMs + 150);

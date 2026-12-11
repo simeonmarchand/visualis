@@ -4,7 +4,6 @@
 #include "song/songtext.h"
 
 #include <QElapsedTimer>
-#include <QSqlQuery>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -168,7 +167,7 @@ private slots:
             QTest::keyClick(window, Qt::Key_Space);
             QCOMPARE(m_live->slideIndex(), 1);
             QVERIFY(!savedField(song, "lyricsText").contains("Typed"));
-            QVERIFY(program.releaseWriteLock());
+            QVERIFY(program.releaseLock());
         }
         QTRY_VERIFY(savedField(song, "lyricsText").contains("Typed"));
     }

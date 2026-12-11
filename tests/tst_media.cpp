@@ -443,7 +443,7 @@ private slots:
             QVERIFY(!removed.ok && removed.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         MediaAsset a = asset("Cross.png");
         QVERIFY(store.save(a).ok);   // the busy timeout is back for everything else

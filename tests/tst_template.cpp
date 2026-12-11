@@ -991,7 +991,7 @@ private slots:
             QCOMPARE(edited.revision, kept.revision);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         Template edited = kept;
         QVERIFY(store.save(edited).ok);

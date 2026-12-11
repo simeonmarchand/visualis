@@ -520,7 +520,7 @@ private slots:
             QVERIFY2(m_editor->error().contains("in use"), qPrintable(m_editor->error()));
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
             QCOMPARE(storedStyle().color, QStringLiteral("#ffffff"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
         QVERIFY(m_editor->error().isEmpty());
@@ -544,7 +544,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_editor->error().contains("in use"), qPrintable(m_editor->error()));
             QVERIFY(stored().region("title"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_VERIFY(!stored().region("title"));
         QVERIFY(stored().region("notes"));
@@ -564,7 +564,7 @@ private slots:
             OtherProgram program(folder);
             locked = program.holdWriteLock();
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
-            program.releaseWriteLock();
+            program.releaseLock();
         });
         QTRY_VERIFY(locked);
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
@@ -594,7 +594,7 @@ private slots:
             m_editor->setStyle(map("{'color': '#ffcc00'}"));
             m_editor->rename("Christmas");
             QCOMPARE(m_editor->name(), QStringLiteral("Christmas"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(stored().name, QStringLiteral("Christmas"));
         QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
@@ -633,7 +633,7 @@ private slots:
             QCOMPARE(m_editor->templateId(), ours);
             QVERIFY(!m_editor->error().isEmpty());
             QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
         QCOMPARE(m_templates->templates().size(), builtInTemplates().size() + 1);
@@ -1016,7 +1016,7 @@ private slots:
             QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
             QVERIFY2(editor->error().contains("in use"), qPrintable(editor->error()));
             QCOMPARE(styleOf(id).color, QStringLiteral("#ffffff"));
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
     }

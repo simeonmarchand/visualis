@@ -300,7 +300,7 @@ private slots:
         QVERIFY(!r.ok);
         QVERIFY(r.busy);
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QVERIFY(m_services->saveNewPlan(s).ok);
         // The connection's usual busy timeout is back for other saves.
         QSqlQuery timeout(m_library->database());
@@ -323,7 +323,7 @@ private slots:
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
         QVERIFY(s.id.isNull());
         QVERIFY(m_services->list().isEmpty());
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QVERIFY(m_services->save(s).ok);
         QCOMPARE(m_services->list().size(), 1);
         QSqlQuery timeout(m_library->database());
@@ -348,7 +348,7 @@ private slots:
             QVERIFY(r.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->remove(s.id).ok);
         QVERIFY(!m_services->load(s.id).has_value());
@@ -375,9 +375,7 @@ private slots:
             mode.finish();
 
             OtherProgram other(m_library->folder());
-            QSqlQuery reader(other.database());
-            QVERIFY(reader.exec("BEGIN"));
-            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+            QVERIFY(other.holdReadLock());
 
             QElapsedTimer took;
             took.start();
@@ -387,8 +385,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
             QVERIFY(m_services->load(s.id).has_value());
 
-            reader.finish();
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->remove(s.id).ok);
         QVERIFY(!m_services->load(s.id).has_value());
@@ -432,7 +429,7 @@ private slots:
             return std::optional(ServiceStore::Decision{next, link});
         });
         QVERIFY(busy.busy);
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QCOMPARE(m_songs->load(m_songId)->pcoSongId, QStringLiteral("p-77"));
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Imported"));
     }
@@ -492,7 +489,7 @@ private slots:
         QVERIFY(busy.busy);
         QVERIFY(!decided);
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Sunday"));
         QVERIFY(m_services->applyWithoutWaiting(s.id, rename).ok);
         QCOMPARE(m_services->load(s.id)->title, QStringLiteral("Evening"));

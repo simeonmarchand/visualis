@@ -335,7 +335,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(elapsed);
             QVERIFY(added.id.isEmpty());
 
-            QVERIFY(other.releaseWriteLock());
+            QVERIFY(other.releaseLock());
         }
         QCOMPARE(store.list(), before);
         QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));

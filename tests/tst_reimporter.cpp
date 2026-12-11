@@ -195,7 +195,7 @@ private slots:
         QVERIFY_DIDNT_WAIT_ON_LOCK(clock.elapsed());
         QVERIFY(importer.busy());
         QVERIFY(importer.status().contains("Waiting for the library"));
-        QTimer::singleShot(300, this, [&] { other.releaseWriteLock(); });
+        QTimer::singleShot(300, this, [&] { other.releaseLock(); });
         QVERIFY(idle(importer));
         QCOMPARE(reimported.size(), 1);
         QCOMPARE(byPco(*ServiceStore(*songs.library()).load(QUuid::fromString(id)), "9002")->title, QStringLiteral("Worship Set"));
@@ -220,7 +220,7 @@ private slots:
         QCOMPARE(reimported.size(), 0);
         QVERIFY2(importer.status().contains("kept the library busy"), qPrintable(importer.status()));
         QVERIFY(importer.reimportServiceId().isEmpty());
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         QCOMPARE(*ServiceStore(*songs.library()).load(QUuid::fromString(id)), before);
     }
 

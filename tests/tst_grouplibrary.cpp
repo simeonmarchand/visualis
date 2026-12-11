@@ -9,7 +9,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -140,7 +139,7 @@ private slots:
         QVERIFY(t.elapsed() < 1000);   // didn't wait on the lock
         QCOMPARE(m_groups->groups(), builtInGroups());
         QVERIFY(m_groups->report().contains("in use"));
-        QVERIFY(other.releaseWriteLock());
+        QVERIFY(other.releaseLock());
         // The reason belongs to the library it happened in.
         QSignalSpy reportChanged(m_groups, &GroupLibrary::reportChanged);
         QVERIFY(m_songs->openLibrary(m_folder));
