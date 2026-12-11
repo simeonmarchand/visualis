@@ -310,6 +310,70 @@ private slots:
         }
     }
 
+    // #280: one dialog can open over another (Update over the plan picker); the count, which keeps
+    // the keys off the output, stays up until the last one closes. The colour picker counts too.
+    void openDialogsCountsUntilTheLastOneCloses()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 800; height: 600\n"
+                          "    VDialog { objectName: 'under'; title: 'Under' }\n"
+                          "    VDialog { objectName: 'over'; title: 'Over' }\n"
+                          "    VColorDialog { objectName: 'colour' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/opendialogs.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *under = root->findChild<QObject *>("under");
+        auto *over = root->findChild<QObject *>("over");
+        auto *colour = root->findChild<QObject *>("colour");
+        QVERIFY(openDialogs && under && over && colour);
+        auto count = [&] { return openDialogs->property("count").toInt(); };
+
+        QCOMPARE(count(), 0);
+        QVERIFY(QMetaObject::invokeMethod(under, "open"));
+        QVERIFY(QMetaObject::invokeMethod(over, "open"));
+        QTRY_COMPARE(count(), 2);
+        QVERIFY(QMetaObject::invokeMethod(over, "close"));
+        QTRY_VERIFY(!over->property("visible").toBool());
+        QCOMPARE(count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(under, "close"));
+        QTRY_COMPARE(count(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(colour, "open"));
+        QTRY_COMPARE(count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(colour, "close"));
+        QTRY_COMPARE(count(), 0);
+    }
+
+    // #280: every dialog in the app is built on VDialog (or VColorDialog), so it takes the keys
+    // with nothing else to wire. A plain Dialog or ColorDialog wouldn't count.
+    void everyDialogIsBuiltOnTheBase()
+    {
+        const QRegularExpression plain(QStringLiteral(R"(^\s*(Dialog|ColorDialog)\s*\{)"),
+                                       QRegularExpression::MultilineOption);
+        QStringList offenders;
+        QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+        int files = 0;
+        while (it.hasNext()) {
+            const QString path = it.next();
+            ++files;
+            if (path.endsWith(QLatin1String("/VDialog.qml")) || path.endsWith(QLatin1String("/VColorDialog.qml")))
+                continue;
+            QFile file(path);
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
+            if (plain.match(QString::fromUtf8(file.readAll())).hasMatch())
+                offenders << QFileInfo(path).fileName();
+        }
+        QVERIFY(files > 20);   // found the sources
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {

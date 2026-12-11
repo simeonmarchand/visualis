@@ -33,6 +33,7 @@ qt_add_qml_module(visualis_ui
         qml/components/OpenDialogs.qml
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
+        qml/components/VColorDialog.qml
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml

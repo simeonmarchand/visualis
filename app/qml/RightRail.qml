@@ -18,7 +18,6 @@ Rectangle {
     property bool audienceAssigned: false
     property bool stageAssigned: false
 
-    readonly property bool dialogOpen: outputSettings.dialogOpen
     signal templatesRequested()
 
     component LayerClearPill: AbstractButton {

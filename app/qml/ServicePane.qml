@@ -16,9 +16,6 @@ ColumnLayout {
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
 
-    readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible || planPicker.visible || signInFirstDialog.visible
-                                       || newServiceMenu.visible   // else Esc there would also clear the screen
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -556,6 +553,9 @@ ColumnLayout {
     ServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
+        // Else Esc here would also clear the screen. Other menus don't take the keys yet (#283).
+        onVisibleChanged: OpenDialogs.track(newServiceMenu, visible)
+        Component.onDestruction: OpenDialogs.track(newServiceMenu, false)
         DarkMenuItem {
             objectName: "newServiceItem"
             text: "New service…"

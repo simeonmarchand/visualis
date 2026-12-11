@@ -17,17 +17,13 @@ Rectangle {
     required property SlideSession session
     property real aspect: 16 / 9
     // The first tab when no object is selected: what the document has beyond its slides.
-    // Its item must have applyPendingFields(): the inspector calls it with its own. A
-    // `dialogOpen` on it counts toward the inspector's.
+    // Its item must have applyPendingFields(): the inspector calls it with its own.
     property Component documentPanel
     property string documentTabTitle: "Document"
     property string documentTabObjectName: "documentInspectorTab"
     readonly property var _documentItem: documentLoader.item
     property bool objectSelected: false
 
-    // Dialog open state propagated to EditView/Main.
-    readonly property bool dialogOpen: slideTextPanel.dialogOpen || objectTextPanel.dialogOpen || boxStylePanel.dialogOpen
-                                       || (_documentItem?.dialogOpen ?? false)
 
     // Active tab inside each context.
     property string contextATab: "document"   // "document" | "slide"

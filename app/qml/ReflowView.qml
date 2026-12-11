@@ -19,7 +19,6 @@ SongSessionView {
     required property PassageEditor readingSession
     property bool showsReading: false
 
-    readonly property bool dialogOpen: false
 
     function commitPending() {
         applyPendingLyrics()

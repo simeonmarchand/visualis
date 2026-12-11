@@ -33,7 +33,7 @@ ColumnLayout {
         return o
     }
 
-    ColorDialog {
+    VColorDialog {
         id: colorDialog
         property var apply: function (c) {}
         onAccepted: apply(selectedColor.toString())

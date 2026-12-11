@@ -25,7 +25,6 @@ ColumnLayout {
     // change to this one.
     property string _shownItemId: ""
     // Main turns its shortcuts off while the paste dialog is open (SlideInspector passes it up).
-    readonly property bool dialogOpen: pasteDialog.visible
     readonly property bool _unsaved: referenceField.text.trim() !== panel.session.reference.trim()
     // On screen now: a save would change what the audience sees, so only Return saves it.
     readonly property bool _live: panel.session.itemId !== "" && LiveState.itemId === panel.session.itemId

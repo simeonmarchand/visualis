@@ -13,7 +13,6 @@ ColumnLayout {
     id: pane
     spacing: Theme.sm
 
-    readonly property bool dialogOpen: deleteDialog.visible || reportDialog.visible
     // Show mode: a click puts the file on the background layer at once (#164). In the other
     // modes it only selects.
     property bool clicksGoLive: false

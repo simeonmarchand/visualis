@@ -27,7 +27,7 @@ ApplicationWindow {
     property bool rightRailVisible: true
 
     // The mode is which view fills the center. One entry per mode, in toolbar, Cmd+N and
-    // stack order; each view keeps the contract `available`, `dialogOpen`, `commitPending()`.
+    // stack order; each view keeps the contract `available`, `commitPending()`.
     property string mode: "show"
     readonly property var modes: [
         { name: "show", label: "Show", icon: "show", view: showView },
@@ -155,8 +155,8 @@ ApplicationWindow {
     // or an editor window is in front even Esc belongs to it. Only Show drives the live output
     // (liveKeysEnabled): in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
-    readonly property bool dialogOpen: sidebar.dialogOpen || rightRail.dialogOpen
-                                       || modes.some(e => e.view.dialogOpen) || aboutDialog.visible
+    // Each dialog counts itself (VDialog, VColorDialog; #280), so a new one needs no wiring here.
+    readonly property bool dialogOpen: OpenDialogs.count > 0
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active

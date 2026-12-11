@@ -1,8 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Dialogs
-import QtQuick.Layouts
 import Visualis.Ui
 
 // Edit mode (#158, #177-#181): the slide editor (SlideEditorShell) on the song session, with
@@ -28,8 +25,6 @@ SongSessionView {
     signal showRequested()
     signal themeRequested()
 
-    readonly property bool dialogOpen: confirmDelete.visible || colorDialog.visible || shell.dialogOpen
-                                       || readingShell.dialogOpen
 
     // Main calls this on leaving what Edit shows: another mode or item, or quitting.
     function commitPending() {
@@ -41,74 +36,23 @@ SongSessionView {
         }
     }
 
-    ColorDialog {
+    VColorDialog {
         id: colorDialog
         property string groupId
         onAccepted: view.session.setGroupColor(groupId, selectedColor.toString())
     }
 
-    // Styled like MediaDeleteDialog.
-    Dialog {
+    ConfirmDialog {
         id: confirmDelete
         objectName: "confirmDelete"
         title: "Delete \"" + view.session.title + "\"?"
-        modal: true
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: parent ? Math.min(440, parent.width - 48) : 440
-        padding: 20
+        iconName: "trash"
+        iconColor: Theme.danger
+        message: "The song and its arrangements are removed from the library. What's on screen now stays."
+        acceptText: "Delete"
+        acceptIcon: "trash"
+        acceptVariant: "danger"
         onAccepted: view.session.deleteSong()
-
-        Overlay.modal: Rectangle { color: Theme.scrim }
-        background: Rectangle {
-            radius: Theme.radiusLg
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-        header: RowLayout {
-            spacing: Theme.sm + 2
-            VIcon {
-                Layout.leftMargin: 20
-                Layout.topMargin: Theme.lg
-                name: "trash"
-                size: 18
-                color: Theme.danger
-            }
-            Label {
-                Layout.fillWidth: true
-                Layout.rightMargin: 20
-                Layout.topMargin: Theme.lg
-                text: confirmDelete.title
-                font: Theme.fontTitle
-                color: Theme.textPrimary
-                elide: Text.ElideMiddle
-            }
-        }
-        contentItem: Label {
-            text: "The song and its arrangements are removed from the library. What's on screen now stays."
-            wrapMode: Text.WordWrap
-            font: Theme.fontBody
-            color: Theme.textSecondary
-        }
-        footer: RowLayout {
-            spacing: Theme.sm
-            VButton {
-                Layout.leftMargin: 20
-                Layout.bottomMargin: Theme.lg
-                text: "Cancel"
-                onClicked: confirmDelete.reject()
-            }
-            Item { Layout.fillWidth: true }
-            VButton {
-                Layout.rightMargin: 20
-                Layout.bottomMargin: Theme.lg
-                text: "Delete"
-                iconName: "trash"
-                variant: "danger"
-                onClicked: confirmDelete.accept()
-            }
-        }
     }
 
     // Quick escape back to Show when Edit mode is opened without a song selected.

@@ -3356,6 +3356,45 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #280: a dialog built on VDialog takes the keys from the output with nothing else to wire,
+    // so one added later can't forget to. This one is made here and referenced nowhere in Main.
+    void anyNewDialogTakesTheKeysFromTheOutput()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "VDialog { title: 'Added later' }\n",
+                          QUrl("qrc:/tst_operator/addedlater.qml"));
+        std::unique_ptr<QObject> dialog(component.beginCreate(m_engine->rootContext()));
+        QVERIFY2(dialog, qPrintable(component.errorString()));
+        dialog->setParent(window->contentItem());
+        dialog->setProperty("parent", QVariant::fromValue<QObject *>(window->contentItem()));
+        component.completeCreate();
+
+        QVERIFY(window->property("keysEnabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "open"));
+        QTRY_VERIFY(!window->property("keysEnabled").toBool());
+
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Right);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(!m_live->backgroundCleared());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "close"));
+        QTRY_VERIFY(window->property("keysEnabled").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        // Gone while open: the keys come back rather than staying blocked for good.
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "open"));
+        QTRY_VERIFY(!window->property("keysEnabled").toBool());
+        dialog.reset();
+        QTRY_VERIFY(window->property("keysEnabled").toBool());
+    }
+
     // #260: Settings… (⌘,) opens the Settings window, with a Planning Center and a Bibles tab;
     // Displays and General follow (#261).
     void settingsOpensWithPlanningCenterAndBiblesTabs()

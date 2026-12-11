@@ -24,6 +24,10 @@ Popup {
 
     property var then: null
 
+    // A modal choice like a dialog's, so it takes the keys from the output too (#145, #280).
+    onVisibleChanged: OpenDialogs.track(picker, visible)
+    Component.onDestruction: OpenDialogs.track(picker, false)
+
     // Opens with `current` highlighted; `then(id)` gets the choice.
     function pick(current, then) {
         picker.currentId = current
