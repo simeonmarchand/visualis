@@ -521,6 +521,43 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // Every sidebar menu holds the output keys while it's up (#283), like the Services + above:
+    // otherwise the Esc that closes it would also clear the screen.
+    void everySidebarMenuHoldsTheKeys_data()
+    {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("menuName");
+        QTest::newRow("service row") << "servicesTab" << "serviceMenu";
+        QTest::newRow("add to service") << "servicesTab" << "addMenu";
+        QTest::newRow("service item") << "servicesTab" << "itemMenu";
+        QTest::newRow("resolve placeholder") << "servicesTab" << "resolveMenu";
+        QTest::newRow("song row") << "songsTab" << "songRowMenu";
+        QTest::newRow("song import") << "songsTab" << "songImportMenu";
+        QTest::newRow("media tile") << "mediaTab" << "mediaTileMenu";
+        QTest::newRow("media import") << "mediaTab" << "mediaImportMenu";
+    }
+
+    void everySidebarMenuHoldsTheKeys()
+    {
+        QFETCH(QString, tab);
+        QFETCH(QString, menuName);
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>(menuName);
+        QVERIFY(menu);
+        click(window, tab);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
+            QTest::keyClick(window, key);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!m_live->backgroundCleared());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // The sidebar is hidden in Edit, but File > Import still asks and still holds the keys.
     // While another dialog is up, the File entry is off, so no second dialog opens over it.
     void fileImportWorksInEditAndWaitsForOtherDialogs()

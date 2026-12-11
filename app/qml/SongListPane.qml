@@ -231,7 +231,9 @@ ColumnLayout {
 
     Menu {
         id: importMenu
+        objectName: "songImportMenu"
         padding: Theme.xs
+        CountsAsOpen { open: importMenu.visible }
 
         background: Rectangle {
             implicitWidth: 240

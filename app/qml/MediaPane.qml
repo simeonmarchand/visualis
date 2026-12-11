@@ -273,7 +273,9 @@ ColumnLayout {
 
     Menu {
         id: importMenu
+        objectName: "mediaImportMenu"
         padding: Theme.xs
+        CountsAsOpen { open: importMenu.visible }
 
         background: Rectangle {
             implicitWidth: 200

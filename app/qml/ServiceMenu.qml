@@ -31,6 +31,10 @@ Menu {
 
     padding: Theme.xs
 
+    // While it's up, it holds the output keys: Esc closes it and doesn't also clear the screen
+    // (#283).
+    CountsAsOpen { open: menu.visible }
+
     background: Rectangle {
         implicitWidth: 210
         radius: Theme.radiusMd
