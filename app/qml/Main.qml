@@ -152,8 +152,8 @@ ApplicationWindow {
     // or an editor window is in front even Esc belongs to it. Only Show drives the live output
     // (liveKeysEnabled): in the other modes the keys edit.
     readonly property bool editingText: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
-    // VDialog, VColorDialog and VMenu count themselves in OpenDialogs (#280, #283), so a new
-    // dialog or menu needs no code here.
+    // VDialog, VColorDialog, VMenu and VComboBox count themselves in OpenDialogs (#280, #283,
+    // #449), so a new dialog, menu or combo box needs no code here.
     readonly property bool dialogOpen: OpenDialogs.count > 0
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.

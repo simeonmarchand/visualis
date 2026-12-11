@@ -515,68 +515,8 @@ private slots:
         QVERIFY2(menus.size() >= 9, "the search missed the known sidebar menus");
 
         for (QObject *menu : std::as_const(menus)) {
-            const QByteArray name = menu->objectName().toUtf8();
-            QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-            QTRY_VERIFY2(menu->property("opened").toBool(), name);
-            for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
-                QTest::keyClick(window, key);
-            QVERIFY2(m_live->slideIndex() == 0, name);
-            QVERIFY2(!m_live->backgroundCleared(), name);
-            QTest::keyClick(window, Qt::Key_Escape);
-            QTRY_VERIFY2(!menu->property("visible").toBool(), name);
-            QVERIFY2(!m_live->textCleared(), name);
-            // The output keys work again once the menu closes.
-            QTest::keyClick(window, Qt::Key_Space);
-            QVERIFY2(m_live->slideIndex() == 1, name);
-            QTest::keyClick(window, Qt::Key_Left);
-            QCOMPARE(m_live->slideIndex(), 0);
-        }
-    }
-
-    // The same for the combo boxes on screen in Show, such as the preview picker (#449): Esc on an
-    // open popup closes it and doesn't clear the screen. The test finds every visible combo box, so
-    // it also checks a new one.
-    void everyShowComboBoxHoldsTheKeys()
-    {
-        QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
-        click(window, "libraryArrangementsToggle");    // shows arrangementCombo
-        QTRY_VERIFY(item(window, "libraryArrangementBar")->isVisible());
-
-        QList<QQuickItem *> combos;
-        QStringList names;
-        const std::function<void(QQuickItem *)> collect = [&](QQuickItem *parent) {
-            for (QQuickItem *child : parent->childItems()) {
-                if (!child->isVisible())
-                    continue;
-                if (child->inherits("QQuickComboBox")) {
-                    combos.append(child);
-                    names.append(child->objectName());
-                }
-                collect(child);
-            }
-        };
-        collect(window->contentItem());
-        QVERIFY2(names.contains("previewModeToggle") && names.contains("arrangementCombo"),
-                 qPrintable(names.join(", ")));
-
-        for (QQuickItem *combo : std::as_const(combos)) {
-            const QByteArray name = combo->objectName().toUtf8();
-            auto *popup = combo->property("popup").value<QObject *>();
-            QVERIFY2(popup, name);
-            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
-            QTRY_VERIFY2(popup->property("opened").toBool(), name);
-            for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
-                QTest::keyClick(window, key);
-            QVERIFY2(m_live->slideIndex() == 0, name);
-            QVERIFY2(!m_live->backgroundCleared(), name);
-            QTest::keyClick(window, Qt::Key_Escape);
-            QTRY_VERIFY2(!popup->property("visible").toBool(), name);
-            QVERIFY2(!m_live->textCleared(), name);
-            // The output keys work again once the popup closes.
-            QTest::keyClick(window, Qt::Key_Space);
-            QVERIFY2(m_live->slideIndex() == 1, name);
-            QTest::keyClick(window, Qt::Key_Left);
-            QCOMPARE(m_live->slideIndex(), 0);
+            const QString failure = popupHoldsTheKeys(window, menu);
+            QVERIFY2(failure.isEmpty(), qPrintable(menu->objectName() + ": " + failure));
         }
     }
 

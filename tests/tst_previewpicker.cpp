@@ -233,6 +233,65 @@ private slots:
         QTRY_VERIFY(!stage->property("active").toBool());
     }
 
+    // While the popup of a combo box on screen in Show is open, such as this picker's, Main
+    // ignores the output keys, and the Esc that closes it doesn't clear the screen (#449). The
+    // test finds the combo boxes instead of listing them, so it also checks a new one.
+    void everyShowComboBoxHoldsTheKeys()
+    {
+        QQuickWindow *window = liveOperatorWindow();   // a 3-slide song live at slide 0
+        click(window, "libraryArrangementsToggle");    // shows arrangementCombo
+        QTRY_VERIFY(item(window, "libraryArrangementBar")->isVisible());
+
+        QList<QQuickItem *> combos;
+        forEachItem(window->contentItem(), [&](QQuickItem *i) {
+            if (i->isVisible() && i->inherits("QQuickComboBox"))
+                combos.append(i);
+        });
+        QVERIFY(combos.contains(item(window, "previewModeToggle")));
+        QVERIFY(combos.contains(item(window, "arrangementCombo")));
+
+        for (QQuickItem *combo : std::as_const(combos)) {
+            const QString failure = popupHoldsTheKeys(window, combo->property("popup").value<QObject *>());
+            QVERIFY2(failure.isEmpty(), qPrintable(combo->objectName() + ": " + failure));
+        }
+    }
+
+    // A combo box with focus keeps Esc and the arrows while its popup is open. A popup opened
+    // while its combo has no focus takes the focus, so Esc still closes it (#449).
+    void aComboBoxPopupGetsEscWithOrWithoutFocus()
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData(R"(
+            import QtQuick
+            import Visualis.Ui
+            Window {
+                width: 300; height: 300; visible: true
+                VComboBox { objectName: "combo"; width: 200; model: ["One", "Two", "Three"] }
+            })", QUrl());
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QQuickItem *combo = findItem(window->contentItem(), "combo");
+        auto *popup = combo->property("popup").value<QObject *>();
+
+        click(window, combo);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QVERIFY(combo->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(combo->property("highlightedIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+
+        combo->setFocus(false);
+        QVERIFY(!combo->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+    }
+
 private:
     // Picks `name` in the rail's picker with the mouse.
     void pick(QQuickWindow *window, const QString &name)
