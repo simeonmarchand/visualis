@@ -557,7 +557,7 @@ ColumnLayout {
             resetObjectName: "reset_outline.width"
             onResetRequested: panel.resetRequested("outline.width")
 
-            Slider {
+            VSlider {
                 Layout.fillWidth: true
                 from: 0
                 to: 0.01
@@ -634,7 +634,7 @@ ColumnLayout {
             resetObjectName: "reset_shadow.opacity"
             onResetRequested: panel.resetRequested("shadow.opacity")
 
-            Slider {
+            VSlider {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
@@ -658,7 +658,7 @@ ColumnLayout {
             resetObjectName: "reset_shadow.blur"
             onResetRequested: panel.resetRequested("shadow.blur")
 
-            Slider {
+            VSlider {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
@@ -682,7 +682,7 @@ ColumnLayout {
             resetObjectName: "reset_shadow.offset"
             onResetRequested: panel.resetRequested("shadow.offset")
 
-            Slider {
+            VSlider {
                 Layout.fillWidth: true
                 from: -0.02
                 to: 0.02

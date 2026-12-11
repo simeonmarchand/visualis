@@ -76,7 +76,7 @@ ColumnLayout {
         property int decimals: 1
         spacing: 6
         FieldLabel { label: row.label; paths: [row.path] }
-        Slider {
+        VSlider {
             Layout.fillWidth: true
             from: row.from
             to: row.to

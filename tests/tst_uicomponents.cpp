@@ -470,6 +470,90 @@ private slots:
         QCOMPARE(valueInput->property("color").value<QColor>(), muted);
     }
 
+    // #318: a slider draws with Theme tokens, not the Basic style's near-black handle and flat light bar.
+    void sliderDrawsWithThemeTokens()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    id: win\n"
+            "    width: 240; height: 100; visible: true\n"
+            "    property real movedTo: -1\n"
+            "    VSlider {\n"
+            "        objectName: 'slider'\n"
+            "        x: 20; y: 10; width: 200\n"
+            "        value: 0.25\n"
+            "        onMoved: win.movedTo = value\n"
+            "    }\n"
+            "    VSlider { objectName: 'off'; x: 20; y: 60; width: 200; enabled: false }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/slider.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *slider = window->findChild<QQuickItem *>("slider");
+        auto *off = window->findChild<QQuickItem *>("off");
+        QVERIFY(slider && off);
+        auto *track = slider->property("background").value<QQuickItem *>();
+        auto *handle = slider->property("handle").value<QQuickItem *>();
+        auto *fill = slider->findChild<QQuickItem *>("sliderFill");
+        QVERIFY(track && handle && fill);
+
+        // Elevated Slate: a recessed track, an accent fill up to the value, a light handle (never black).
+        QCOMPARE(track->property("color").value<QColor>(), QColor("#313640"));
+        auto *trackBorder = track->property("border").value<QObject *>();
+        QVERIFY(trackBorder);
+        QCOMPARE(trackBorder->property("color").value<QColor>(), QColor("#424857"));
+        QCOMPARE(fill->property("color").value<QColor>(), QColor("#4C8BF5"));
+        QVERIFY(qAbs(fill->width() - 0.25 * track->width()) < 1.0);
+        QCOMPARE(handle->property("color").value<QColor>(), QColor("#ECEFF4"));
+
+        QCOMPARE(slider->opacity(), 1.0);
+        QCOMPARE(off->opacity(), 0.6);
+
+        // Pressing on the track moves the value there, and the handle turns accent while held.
+        const QPoint at = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#4C8BF5"));
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_VERIFY(qAbs(root->property("movedTo").toDouble() - 0.75) < 0.05);
+        QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#ECEFF4"));
+    }
+
+    // #318: every slider in the app is a VSlider, so none falls back to the Basic style's look.
+    void everySliderIsAVSlider()
+    {
+        const QRegularExpression plain(QStringLiteral(R"(^\s*(\w+\.)?Slider\s*\{)"),
+                                       QRegularExpression::MultilineOption);
+        QStringList offenders;
+        QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+        int files = 0;
+        while (it.hasNext()) {
+            const QString path = it.next();
+            ++files;
+            const QString name = QFileInfo(path).fileName();
+            if (name == QLatin1String("VSlider.qml"))
+                continue;
+            QFile file(path);
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
+            if (plain.match(QString::fromUtf8(file.readAll())).hasMatch())
+                offenders << name;
+        }
+        QVERIFY(files > 20);   // found the sources
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // #265: the live slide has a 3px orange border and a glow, and the next slide has a 2px teal
     // border. Neither looks like the blue selection border.
     void slideTilesMarkLiveNextAndSelectedApart()
