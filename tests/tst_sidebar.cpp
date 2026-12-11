@@ -515,21 +515,8 @@ private slots:
         QVERIFY2(menus.size() >= 9, "the search missed the known sidebar menus");
 
         for (QObject *menu : std::as_const(menus)) {
-            const QByteArray name = menu->objectName().toUtf8();
-            QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-            QTRY_VERIFY2(menu->property("opened").toBool(), name);
-            for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})
-                QTest::keyClick(window, key);
-            QVERIFY2(m_live->slideIndex() == 0, name);
-            QVERIFY2(!m_live->backgroundCleared(), name);
-            QTest::keyClick(window, Qt::Key_Escape);
-            QTRY_VERIFY2(!menu->property("visible").toBool(), name);
-            QVERIFY2(!m_live->textCleared(), name);
-            // The output keys work again once the menu closes.
-            QTest::keyClick(window, Qt::Key_Space);
-            QVERIFY2(m_live->slideIndex() == 1, name);
-            QTest::keyClick(window, Qt::Key_Left);
-            QCOMPARE(m_live->slideIndex(), 0);
+            const QString failure = popupHoldsTheKeys(window, menu);
+            QVERIFY2(failure.isEmpty(), qPrintable(menu->objectName() + ": " + failure));
         }
     }
 
