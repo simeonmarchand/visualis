@@ -951,6 +951,40 @@ private slots:
         }
     }
 
+    // #303: the same rebuild while the drag is over the service's items also clears its drop line.
+    void aDragWhoseRowIsRebuiltOverTheServiceClearsItsDropLine()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *pane = item(window, "serviceItems")->parentItem();
+        QQuickItem *tab = item(window, "servicesTab");
+        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
+        for (const auto &[tabName, rowName] : {std::pair{"mediaTab", "mediaTile0"},
+                                               std::pair{"songsTab", "librarySong0"}}) {
+            click(window, item(window, tabName));
+            QPointer<QQuickItem> from = item(window, rowName);
+            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, start);
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, start + (over - start) * step / 10);
+            QTRY_VERIFY(shown(window, "serviceItems"));
+            QQuickItem *onto = item(window, "serviceItem1");
+            const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+            for (int step = 1; step <= 10; ++step)
+                QTest::mouseMove(window, over + (end - over) * step / 10);
+            QTRY_VERIFY2(pane->property("libraryDropAt").toInt() >= 0, rowName);   // the drop line shows
+
+            if (QString(tabName) == "mediaTab")
+                importImage("Sunrise");
+            else
+                makeSongs({"Song 5"});
+            QTRY_VERIFY(!from);   // the row was rebuilt
+            QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+            QTRY_COMPARE(pane->property("libraryDropAt").toInt(), -1);
+            QCOMPARE(m_services->items().size(), 5);
+        }
+    }
+
     // #263: with no service open there's no drop target, so the tab doesn't switch.
     void aDragOverTheServicesTabWithNoServiceOpenLeavesItShut()
     {
