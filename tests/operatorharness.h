@@ -154,7 +154,8 @@ protected:
     // Returns the failure message, or an empty string.
     [[nodiscard]] QString popupHoldsTheKeys(QQuickWindow *window, QObject *popup)
     {
-        QMetaObject::invokeMethod(popup, "open");
+        if (!QMetaObject::invokeMethod(popup, "open"))
+            return QStringLiteral("couldn't call open()");
         if (!QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }))
             return QStringLiteral("it didn't open");
         for (Qt::Key key : {Qt::Key_Space, Qt::Key_Right, Qt::Key_PageDown, Qt::Key_C, Qt::Key_B})

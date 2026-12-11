@@ -251,8 +251,10 @@ private slots:
         QVERIFY(combos.contains(item(window, "arrangementCombo")));
 
         for (QQuickItem *combo : std::as_const(combos)) {
+            const QString name = combo->objectName().isEmpty() ? combo->metaObject()->className()
+                                                               : combo->objectName();
             const QString failure = popupHoldsTheKeys(window, combo->property("popup").value<QObject *>());
-            QVERIFY2(failure.isEmpty(), qPrintable(combo->objectName() + ": " + failure));
+            QVERIFY2(failure.isEmpty(), qPrintable(name + ": " + failure));
         }
     }
 
