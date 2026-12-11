@@ -1864,7 +1864,7 @@ private:
 
     // The slide strip's row `index` once its list has placed it, else nullptr. Asking the list instead
     // of finding the tile by name skips a row still being built, which is visible before its bindings
-    // run (#312). Stops the test if the call fails, so a broken lookup can't pass as "no tile".
+    // run. Stops the test if the call fails, so a broken lookup can't pass as "no tile".
     static QQuickItem *slideRow(QQuickItem *strip, int index)
     {
         QQuickItem *list = findItem(strip, "editSlideList");
@@ -1874,7 +1874,8 @@ private:
         return row;
     }
 
-    // Slide `index`'s thumbnail tile is placed and visible. False when it's hidden or its row is gone.
+    // Slide `index`'s thumbnail tile, which today sits in row `index`, is placed and visible. False when
+    // it's hidden or not in that row.
     static bool slideTileShown(QQuickItem *strip, int index)
     {
         QQuickItem *row = slideRow(strip, index);
