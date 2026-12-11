@@ -235,7 +235,8 @@ ParsedReference parseReference(const QString &text)
         } else if (!book) {
             return fail(QStringLiteral("'%1' needs a book name").arg(part));
         }
-        if (!named && wholeFromOne)   // "Jude 1, 2": more verses follow, so the 1 was verse 1
+        // In "Jude 1, 2" and "Jude 1; Jude 3", more verses of the book follow, so the 1 is verse 1.
+        if (wholeFromOne && ranges.last().book == QLatin1String(book->code))
             ranges.last().startVerse = ranges.last().endVerse = 1;
 
         const QString code = QString::fromLatin1(book->code);

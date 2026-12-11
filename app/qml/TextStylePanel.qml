@@ -21,8 +21,6 @@ ColumnLayout {
     property bool hasCopiedStyle: false
     property int refHeight: 1080
 
-    readonly property bool dialogOpen: colorDialog.visible
-
     property bool outlineExpanded: false
     property bool shadowExpanded: false
 
@@ -57,7 +55,7 @@ ColumnLayout {
         return panel.mixed.includes(path)
     }
 
-    ColorDialog {
+    VColorDialog {
         id: colorDialog
         options: ColorDialog.ShowAlphaChannel
         property var apply: function (c) {}

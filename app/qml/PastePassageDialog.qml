@@ -9,15 +9,12 @@ import Visualis.Ui
 // Center notes, for a translation the app can't look up (Phase 4 spec, section 7). The
 // preview numbers each verse so the operator can check the parse; verse numbers that don't
 // match the reference block OK until the paste or the reference is fixed.
-Dialog {
+VDialog {
     id: dialog
     title: "Paste " + (reference !== "" ? reference : "passage") + (translation !== "" ? " (" + translation + ")" : "")
-    modal: true
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: parent ? Math.min(820, parent.width - 48) : 820
-    height: parent ? Math.min(620, parent.height - 48) : 620
-    padding: 20
+    iconName: "file-text"
+    preferredWidth: 820
+    implicitHeight: 620
     // Not on a click outside: the paste may be an edit of the reading's stored text.
     closePolicy: Popup.CloseOnEscape
 
@@ -48,83 +45,6 @@ Dialog {
         id: preview
         reference: dialog.reference
         text: passageArea.text
-    }
-
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
-    }
-
-    background: Rectangle {
-        radius: Theme.radiusLg
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: Theme.borderDefault
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                leftMargin: Theme.radiusLg
-                rightMargin: Theme.radiusLg
-                topMargin: 1
-            }
-            height: 1
-            color: Theme.innerHighlight
-        }
-    }
-
-    header: Item {
-        implicitHeight: headerRow.implicitHeight + Theme.lg * 2
-
-        RowLayout {
-            id: headerRow
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: parent.verticalCenter
-                leftMargin: 20
-                rightMargin: 16
-            }
-            spacing: Theme.sm + 2
-
-            VIcon {
-                name: "file-text"
-                size: 18
-                color: Theme.accent
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            Label {
-                text: dialog.title
-                font: Theme.fontTitle
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            VIconButton {
-                iconName: "x"
-                iconSize: 15
-                tooltipText: "Close"
-                shortcutText: "Esc"
-                Layout.alignment: Qt.AlignVCenter
-                onClicked: dialog.reject()
-            }
-        }
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                bottom: parent.bottom
-                leftMargin: 1
-                rightMargin: 1
-            }
-            height: 1
-            color: Theme.borderSubtle
-        }
     }
 
     contentItem: ColumnLayout {
@@ -345,48 +265,22 @@ Dialog {
         }
     }
 
-    footer: Item {
-        implicitHeight: footerRow.implicitHeight + Theme.lg * 2
-
-        Rectangle {
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                leftMargin: 1
-                rightMargin: 1
-            }
-            height: 1
-            color: Theme.borderSubtle
+    footer: VDialogFooter {
+        VButton {
+            text: "Cancel"
+            variant: "secondary"
+            onClicked: dialog.reject()
         }
 
-        RowLayout {
-            id: footerRow
-            anchors {
-                left: parent.left
-                right: parent.right
-                verticalCenter: parent.verticalCenter
-                leftMargin: 20
-                rightMargin: 20
-            }
-            spacing: Theme.sm
+        Item { Layout.fillWidth: true }
 
-            VButton {
-                text: "Cancel"
-                variant: "secondary"
-                onClicked: dialog.reject()
-            }
-
-            Item { Layout.fillWidth: true }
-
-            VButton {
-                objectName: "passageAccept"
-                text: "Use Passage"
-                iconName: "check"
-                variant: "primary"
-                enabled: preview.ok
-                onClicked: dialog.pasted(passageArea.text)
-            }
+        VButton {
+            objectName: "passageAccept"
+            text: "Use Passage"
+            iconName: "check"
+            variant: "primary"
+            enabled: preview.ok
+            onClicked: dialog.pasted(passageArea.text)
         }
     }
 }

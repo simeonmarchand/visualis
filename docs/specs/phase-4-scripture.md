@@ -122,7 +122,7 @@ Port `spikes/scripture/refparse.py` into `core/scripture/`. `findScriptureRefere
 ### Parsing rules (spike finding 8)
 
 - After a comma, a bare number is a verse ("John 3:16, 18"). After a semicolon, it's a chapter ("John 3:16; 4").
-- In a one-chapter book, "Jude 1" is the whole book and "Jude 3" is verse 3. A "1" followed by more verses of the book is verse 1: "Jude 1, 2", "Jude 1; 3-5" (#311).
+- In a one-chapter book, "Jude 1" is the whole book and "Jude 3" is verse 3. When other verses of the same book follow a "1", that "1" is verse 1: "Jude 1, 2", "Jude 1; 3-5" (#311), and "Jude 1; Jude 3" (#326).
 - For an ambiguous abbreviation, the parser asks instead of guessing, for example "'Ju' could be Judges or Jude".
 - A range can cross chapters ("John 3:16-4:2").
 - Overlapping ranges show as written (#307). For example, "John 3:16-18; 3:17-20" shows 16, 17, 18, then 17, 18, 19, 20, from the bundled Bibles and from pasted text alike. Only reference comparison merges overlapping ranges, so that reference still names the same verses as "John 3:16-20" (#297).

@@ -12,8 +12,6 @@ ColumnLayout {
     id: settings
     spacing: Theme.md
 
-    readonly property bool dialogOpen: backgroundPicker.visible
-
     signal templatesRequested()
 
     component SettingsCard: Rectangle {

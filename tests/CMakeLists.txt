@@ -32,6 +32,7 @@ visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui vi
 visualis_add_test(tst_outputs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_uistartup PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_include_directories(tst_uicomponents PRIVATE ${CMAKE_SOURCE_DIR}/app)
+target_compile_definitions(tst_uicomponents PRIVATE APP_QML_DIR="${CMAKE_SOURCE_DIR}/app/qml")
 target_include_directories(tst_outputs PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_library visualis_core)
 visualis_add_test(tst_songs visualis_core)

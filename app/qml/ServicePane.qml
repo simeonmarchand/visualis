@@ -16,9 +16,6 @@ ColumnLayout {
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
 
-    readonly property bool dialogOpen: nameDialog.visible || deleteDialog.visible || pasteDialog.visible || reimportDialog.visible
-                                       || backgroundPicker.visible || planPicker.visible || signInFirstDialog.visible
-                                       || newServiceMenu.visible   // else Esc there would also clear the screen
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
         const items = ServiceList.items
@@ -556,6 +553,9 @@ ColumnLayout {
     ServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
+        // Otherwise Esc here would also clear the screen. Other menus don't block the output
+        // keys yet (#283).
+        CountsAsOpen { open: newServiceMenu.visible }
         DarkMenuItem {
             objectName: "newServiceItem"
             text: "New service…"
@@ -879,15 +879,13 @@ ColumnLayout {
         }
     }
 
-    ConfirmDialog {
+    DeleteConfirm {
         id: deleteDialog
         objectName: "deleteServiceDialog"
         property string forServiceId: ""
         property string forServiceTitle: ""
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         message: "The songs stay in the library."
-        acceptText: "Delete"
-        acceptVariant: "danger"
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
     }
 

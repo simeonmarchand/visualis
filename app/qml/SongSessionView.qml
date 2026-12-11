@@ -11,7 +11,7 @@ Pane {
 
     required property SongEditor session
 
-    // The view contract (#154); each view adds `dialogOpen` and `commitPending()`.
+    // The view contract (#154). Each view adds `commitPending()`.
     property bool available: true
     property string emptyPrompt: "Pick a song in the sidebar"
     // Whether the view has its document; a view that also edits a reading (#206) says which.

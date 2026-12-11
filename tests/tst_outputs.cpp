@@ -506,6 +506,19 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
+    // #313: The stage draws a group with no color in groupNone, the same color the operator UI uses.
+    void stagePillUsesGroupNoneForAGroupWithNoColor()
+    {
+        QQuickWindow *stage = output("stage");
+        Song s = oneSlide("Uncolored");
+        s.groups[0].color.clear();
+        m_live->show(libraryItem(s), 0);
+        QTRY_COMPARE(text(stage, "stageText_group"), QStringLiteral("Verse"));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QCOMPARE(findItem(stage, "stagePill_group")->property("color").value<QColor>(),
+                 theme->property("groupNone").value<QColor>());
+    }
+
     void stageSaysNextIsBlankNotTheEnd()
     {
         // Verse, then the blank intro: the next slide is "" but the song isn't over.
