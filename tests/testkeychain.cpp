@@ -1,4 +1,4 @@
-#include "testkeychainguard.h"
+#include "testkeychain.h"
 
 #include "pco/credentialstore.h"
 

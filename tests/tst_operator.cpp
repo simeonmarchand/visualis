@@ -31,7 +31,7 @@
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
-#include "testkeychain.h"
+#include "testpco.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 

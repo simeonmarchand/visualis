@@ -1,6 +1,6 @@
 #include "operatorharness.h"
 #include "fakeplanningcenter.h"
-#include "testkeychain.h"
+#include "testpco.h"
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"

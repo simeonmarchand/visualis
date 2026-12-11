@@ -1,71 +1,22 @@
 #pragma once
 
-#include "pco/planningcenter.h"
+#include <QDateTime>
+#include <QString>
 
-#include <QScopeGuard>
-#include <QSemaphore>
-#include <QtTest>
+// Keeps tests off the login Keychain (#274). visualis_add_test links it into every test that
+// links visualis_ui. visualis_ui is the only code that reaches the Keychain. Before any test
+// code runs, testkeychain.cpp does the following:
+// - turns Keychain dialogs off for the process, so a call that would ask for a password fails at
+//   once instead of waiting on a dialog no one answers;
+// - makes a throwaway keychain file for this process, unlocked and never added to the user's
+//   keychain list, and points every CredentialStore at it. It's deleted at exit, so a cancelled
+//   run leaves nothing in the login Keychain;
+// - removes the throwaway keychains that killed processes left behind, with removeStaleTestKeychains.
 
-// A Planning Center store whose reads wait until the test calls release(), like a Keychain
-// read that a macOS access prompt delays (#284). Call release() before the PlanningCenter is
-// destroyed, because its Keychain thread waits for the read to finish.
-class GatedLoads : public CredentialStore
-{
-public:
-    using CredentialStore::CredentialStore;
-    std::optional<visualis::PcoCredentials> load(QString *error) const override
-    {
-        m_gate.acquire();
-        m_gate.release();
-        return CredentialStore::load(error);
-    }
-    void release()
-    {
-        if (m_gate.available() == 0)
-            m_gate.release();
-    }
+// Returns the throwaway keychain file that this process's CredentialStores use.
+QString testKeychainPath();
 
-private:
-    mutable QSemaphore m_gate;
-};
-
-// Holds the startup Keychain read of the next PlanningCenter that QML creates until release()
-// (#284). Create it before the engine creates the PlanningCenter, and destroy it before the
-// engine is destroyed. Its destructor releases the read, removes any sign-in saved with
-// saveSignIn(), and puts back the app's own store.
-class HeldSignInCheck
-{
-public:
-    HeldSignInCheck() { PlanningCenter::setQmlStore(m_store); }
-    ~HeldSignInCheck()
-    {
-        m_store->release();
-        CredentialStore(CredentialStore::kDefaultService).remove();
-        PlanningCenter::setQmlStore(nullptr);
-    }
-    Q_DISABLE_COPY_MOVE(HeldSignInCheck)
-
-    // Saves a sign-in for the held read to find. Returns false if the Keychain doesn't keep it.
-    [[nodiscard]] bool saveSignIn()
-    {
-        return CredentialStore(CredentialStore::kDefaultService).save({"an app id", "a secret"}).ok;
-    }
-    void release() { m_store->release(); }
-
-private:
-    std::shared_ptr<GatedLoads> m_store = std::make_shared<GatedLoads>(CredentialStore::kDefaultService);
-};
-
-// Signs `pco` out when the returned guard goes, for a test that signs in: later tests share the
-// Keychain entry and expect to be signed out. A sign-in that's slow to answer still saves once
-// it does, so wait it out (the transfer gives up after 15 s) before signing out. Not QTRY: it
-// gives up at once on a test that already failed.
-[[nodiscard]] inline auto signOutAtEnd(PlanningCenter *pco)
-{
-    return qScopeGuard([pco] {
-        const bool settled = QTest::qWaitFor([pco] { return !pco->busy(); }, 20000);
-        pco->signOut();   // even if not settled: it runs after a stuck save, on the same thread
-        QVERIFY(settled);
-        QVERIFY(QTest::qWaitFor([pco] { return !pco->signedIn() && !pco->busy(); }));
-    });
-}
+// Removes the throwaway keychain folders in `folder` that last changed before `cutoff`. At
+// startup, `folder` is the temp folder. A killed process, such as a cancelled CI job or
+// tst_recovery's crash child, never deletes its own folder. This leaves every other file alone.
+void removeStaleTestKeychains(const QString &folder, const QDateTime &cutoff);

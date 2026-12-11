@@ -9,7 +9,7 @@
 #include <QThread>
 #include <QtTest>
 
-#include "testkeychain.h"
+#include "testpco.h"
 #include "testsettings.h"
 
 using namespace visualis;
@@ -99,7 +99,7 @@ class PlanningCenterTest : public QObject
 private slots:
     void initTestCase()
     {
-        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
+        // On macOS the throwaway keychain (testkeychain.h) is always usable, so a failed
         // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");

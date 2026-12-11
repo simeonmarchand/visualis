@@ -96,7 +96,7 @@ class BibleKeysTest : public QObject
 private slots:
     void initTestCase()
     {
-        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
+        // On macOS the throwaway keychain (testkeychain.h) is always usable, so a failed
         // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");
