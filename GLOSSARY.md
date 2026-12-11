@@ -8,6 +8,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Region text**: a group's text for the template's regions other than its slides' own, as Qt StyledText: a scripture slide's reference and attribution, and its passage with markup. `Group::regionText` in `core/song/song.h`.
 
+**Group list**: the church's group names, each with the color new groups of that name get and the hot key that Shift plus it jumps to while a song is live (#429). Edited in Settings → Groups. A label matches the entry with its kind and number, else its kind with no number. A label with no entry keeps its first letter as its key. Existing songs keep their colors. `GroupList` in `core/song/grouplist.h`; `GroupLibrary` (`app/library/grouplibrary.h`) stores it in the library.
+
 **Reading**: a scripture item in a service: its reference as written in `body`, and its passage. `ServiceList::addScripture` adds one; `PassageEditor` (`app/scripture/passageeditor.h`) edits it in Edit and Reflow.
 
 **Item passage**: what a reading keeps besides its reference: its translations, layout, pasted text and the slide breaks the operator moved. `ServiceItem::passage`, read and written only through `core/scripture/itempassage.h`, which documents the keys.
