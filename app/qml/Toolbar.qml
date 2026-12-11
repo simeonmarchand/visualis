@@ -17,8 +17,6 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     property bool anyLive: false
-    property bool audienceAssigned: false
-    property bool stageAssigned: false
     property bool rightRailVisible: true
 
     signal modeRequested(string mode)
@@ -35,11 +33,12 @@ Rectangle {
         id: pill
         required property string role
         required property string title
-        required property bool assigned
         property string shortcutText: ""
         readonly property bool off: OutputController.turnedOff.includes(role)
-        readonly property bool toned: off || assigned
-        readonly property color tone: off ? Theme.warning : Theme.success
+        readonly property bool assigned: (OutputController.assignments[role] ?? "") !== ""
+        readonly property bool waiting: !off && !assigned
+        // The dot and label colour; a waiting pill keeps the plain surface around it.
+        readonly property color tone: off ? Theme.warning : (assigned ? Theme.success : Theme.textSecondary)
 
         objectName: role + "OutputToggle"
         text: off ? title + " Off" : title
@@ -63,13 +62,13 @@ Rectangle {
                     Layout.preferredWidth: 6
                     Layout.preferredHeight: 6
                     radius: Theme.radiusPill
-                    color: pill.toned ? pill.tone : Theme.textSecondary
+                    color: pill.tone
                 }
 
                 Text {
                     text: pill.text
                     font: Theme.fontCaption
-                    color: pill.toned ? pill.tone : (pill.hovered ? Theme.textPrimary : Theme.textSecondary)
+                    color: pill.waiting && pill.hovered ? Theme.textPrimary : pill.tone
                 }
             }
         }
@@ -77,18 +76,13 @@ Rectangle {
         background: Rectangle {
             radius: Theme.radiusPill
             color: {
-                if (pill.toned) {
-                    if (pill.down)
-                        return Qt.alpha(pill.tone, 0.30)
-                    return Qt.alpha(pill.tone, pill.hovered ? 0.25 : 0.18)
-                }
-                if (pill.down)
-                    return Theme.bgSurfacePressed
-                return pill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
+                if (pill.waiting)
+                    return pill.down ? Theme.bgSurfacePressed : (pill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface)
+                return Qt.alpha(pill.tone, pill.down ? 0.30 : (pill.hovered ? 0.25 : 0.18))
             }
             border.width: 1
-            border.color: pill.toned ? Qt.alpha(pill.tone, pill.hovered ? 0.55 : 0.35)
-                                     : (pill.hovered ? Theme.borderStrong : Theme.borderDefault)
+            border.color: pill.waiting ? (pill.hovered ? Theme.borderStrong : Theme.borderDefault)
+                                       : Qt.alpha(pill.tone, pill.hovered ? 0.55 : 0.35)
 
             Behavior on color {
                 ColorAnimation {
@@ -229,14 +223,12 @@ Rectangle {
             OutputToggle {
                 role: "audience"
                 title: "Audience"
-                assigned: toolbar.audienceAssigned
                 shortcutText: "\u21E7\u23181"
             }
 
             OutputToggle {
                 role: "stage"
                 title: "Stage"
-                assigned: toolbar.stageAssigned
                 shortcutText: "\u21E7\u23182"
             }
 

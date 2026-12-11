@@ -145,8 +145,6 @@ ApplicationWindow {
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool anyLive: textLive || backgroundLive
 
-    readonly property bool audienceAssigned: (OutputController.assignments["audience"] ?? "") !== ""
-    readonly property bool stageAssigned: (OutputController.assignments["stage"] ?? "") !== ""
 
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
@@ -340,8 +338,6 @@ ApplicationWindow {
             title: showView.title
             subtitle: showView.subtitle
             anyLive: root.anyLive
-            audienceAssigned: root.audienceAssigned
-            stageAssigned: root.stageAssigned
             rightRailVisible: root.rightRailVisible
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
@@ -423,8 +419,6 @@ ApplicationWindow {
                 backgroundLive: root.backgroundLive
                 backgroundRestorable: root.backgroundRestorable
                 anyLive: root.anyLive
-                audienceAssigned: root.audienceAssigned
-                stageAssigned: root.stageAssigned
                 onTemplatesRequested: root.setMode("theme")
             }
         }

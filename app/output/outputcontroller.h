@@ -65,7 +65,7 @@ public:
     Q_INVOKABLE void assign(const QString &role, const QString &displayRef);
     // The operator checked that identical displays carry the right outputs; don't ask again.
     Q_INVOKABLE void confirmIdenticalDisplays();
-    Q_INVOKABLE void setTurnedOff(const QString &role, bool off);
+    void setTurnedOff(const QString &role, bool off);
     Q_INVOKABLE void toggle(const QString &role);
 
     QVariantList displays();

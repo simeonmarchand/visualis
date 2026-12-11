@@ -15,8 +15,6 @@ Rectangle {
     property bool backgroundLive: false
     property bool backgroundRestorable: false
     property bool anyLive: false
-    property bool audienceAssigned: false
-    property bool stageAssigned: false
 
     signal templatesRequested()
 
@@ -110,14 +108,16 @@ Rectangle {
 
             VBadge {
                 objectName: "previewDisplayBadge"
-                // A stage template is on a display only if it's the one the stage output draws.
-                visible: PreviewLayout.shownId === "" ? rightRail.audienceAssigned
-                       : rightRail.stageAssigned && PreviewLayout.shownId === StageLayout.drawnId
+                // The output this preview stands for.
+                readonly property string role: PreviewLayout.shownId === "" ? "audience" : "stage"
                 // An output that's off (#422) shows black there, whatever the preview shows.
-                readonly property bool outputOff: OutputController.turnedOff.includes(PreviewLayout.shownId === "" ? "audience" : "stage")
+                readonly property bool outputOff: OutputController.turnedOff.includes(role)
+                // A stage template is on a display only if it's the one the stage output draws.
+                visible: (OutputController.assignments[role] ?? "") !== ""
+                         && (role === "audience" || PreviewLayout.shownId === StageLayout.drawnId)
                 text: outputOff ? "Off" : "Display"
                 tone: outputOff ? "warning"
-                    : PreviewLayout.shownId === "" ? "success" : "next"   // teal marks the stage display in use
+                    : role === "audience" ? "success" : "next"   // teal marks the stage display in use
                 showDot: true
             }
 

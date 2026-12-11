@@ -1,6 +1,7 @@
 #include "background/backgroundplayer.h"
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
+#include "output/outputcontroller.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -3279,19 +3280,22 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
-        const auto off = [&] { return outputs->property("turnedOff").toStringList(); };
+        const auto off = [&] {
+            const QStringList roles = outputs->property("turnedOff").toStringList();
+            return QSet<QString>(roles.cbegin(), roles.cend());
+        };
 
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
-        QTRY_COMPARE(off(), QStringList{"audience"});
+        QTRY_COMPARE(off(), QSet<QString>{"audience"});
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
-        QTRY_COMPARE(off(), (QStringList{"audience", "stage"}));
+        QTRY_COMPARE(off(), (QSet<QString>{"audience", "stage"}));
         QCOMPARE(m_live->slideIndex(), 0);
 
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(m_live->slideIndex(), 1);
 
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
-        QTRY_COMPARE(off(), QStringList{"stage"});
+        QTRY_COMPARE(off(), QSet<QString>{"stage"});
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_VERIFY(off().isEmpty());
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));   // not Cmd+1/Cmd+2
@@ -3337,7 +3341,32 @@ private slots:
         QCOMPARE(badge->property("tone").toString(), QStringLiteral("warning"));
     }
 
+    // #422: a role that isn't an output is ignored, and setting the state it already has
+    // changes nothing, so the outputs and pills aren't told to redraw.
+    void turningOffAnUnknownRoleChangesNothing()
+    {
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QSignalSpy changed(outputs, &OutputController::turnedOffChanged);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no output .*preview"));
+        outputs->toggle("preview");
+        QVERIFY(outputs->turnedOff().isEmpty());
+        QCOMPARE(changed.count(), 0);
+    }
+
+    void settingTheSameStateAgainSaysNothing()
+    {
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QSignalSpy changed(outputs, &OutputController::turnedOffChanged);
+        outputs->setTurnedOff("stage", false);
+        QCOMPARE(changed.count(), 0);
+        outputs->setTurnedOff("stage", true);
+        outputs->setTurnedOff("stage", true);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(outputs->turnedOff(), QStringList{"stage"});
+    }
+
     // #422: off lasts only for the session, so a relaunch after a crash brings every output back.
+    // Nothing is saved today, so this guards against someone adding persistence later.
     void outputsAreBackOnAfterARelaunch()
     {
         QQuickWindow *window = liveOperatorWindow();
