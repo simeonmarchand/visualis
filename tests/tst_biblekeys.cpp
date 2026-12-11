@@ -9,7 +9,6 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
-#include <QUuid>
 #include <QtTest>
 
 #include "testsettings.h"
@@ -90,15 +89,13 @@ class BibleKeysTest : public QObject
 {
     Q_OBJECT
 
-    QString m_prefix;
+    const QString m_prefix = QString::fromLatin1(CredentialStore::kBibleServicePrefix);
 
     std::unique_ptr<BibleKeys> keys() { return std::make_unique<BibleKeys>(BibleKeys::keychainStores(m_prefix)); }
 
 private slots:
     void initTestCase()
     {
-        m_prefix = "org.visualis.tests.bible." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".";
-
         // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
         // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
@@ -264,7 +261,7 @@ private slots:
     {
         QCOMPARE(QString::fromLatin1(CredentialStore::kDefaultService),
                  QStringLiteral("org.visualis.Visualis.planning-center"));
-        const QString service = m_prefix + "planning-center";
+        const QString service = QString::fromLatin1(CredentialStore::kDefaultService);
         const CredentialStore generic(service, "personal-access-token", "Visualis: Planning Center");
         QVERIFY(generic.save({"app-id", "secret"}).ok);
         const std::optional<visualis::PcoCredentials> loaded = CredentialStore(service).load();

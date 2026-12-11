@@ -22,7 +22,6 @@ class ShowViewTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 

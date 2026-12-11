@@ -4,7 +4,6 @@
 #include "live/livestate.h"
 #include "otherprogram.h"
 #include "song/songstore.h"
-#include "testkeychain.h"
 
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -42,8 +41,6 @@ class GroupLibraryTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         QVERIFY(m_dir.isValid());

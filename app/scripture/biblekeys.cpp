@@ -11,12 +11,6 @@ namespace {
 constexpr char kAccount[] = "api-key";
 constexpr int kTestTimeoutMs = 10000;
 
-QString &qmlPrefix()
-{
-    static QString prefix = QString::fromLatin1(CredentialStore::kBibleServicePrefix);
-    return prefix;
-}
-
 } // namespace
 
 BibleKeys::StoreFor BibleKeys::keychainStores(const QString &servicePrefix)
@@ -29,12 +23,7 @@ BibleKeys::StoreFor BibleKeys::keychainStores(const QString &servicePrefix)
 
 BibleKeys *BibleKeys::create(QQmlEngine *, QJSEngine *)
 {
-    return new BibleKeys(keychainStores(qmlPrefix()));
-}
-
-void BibleKeys::setQmlServicePrefix(const QString &prefix)
-{
-    qmlPrefix() = prefix;
+    return new BibleKeys(keychainStores(QString::fromLatin1(CredentialStore::kBibleServicePrefix)));
 }
 
 BibleKeys::BibleKeys(StoreFor stores, QObject *parent)

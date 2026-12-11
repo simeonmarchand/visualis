@@ -99,8 +99,6 @@ class PlanningCenterTest : public QObject
 private slots:
     void initTestCase()
     {
-        m_service = "org.visualis.tests." + QUuid::createUuid().toString(QUuid::WithoutBraces);
-
         // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
         // save fails the test rather than skipping it.
         if (!CredentialStore::isSupported())
@@ -314,7 +312,7 @@ private:
         return all;
     }
 
-    QString m_service;
+    const QString m_service = QString::fromLatin1(CredentialStore::kDefaultService);
 };
 
 QTEST_GUILESS_MAIN(PlanningCenterTest)

@@ -24,8 +24,6 @@ class ServicePreflightTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         QVERIFY(initHarness());

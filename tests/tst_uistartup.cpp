@@ -3,7 +3,8 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
-#include "testkeychain.h"
+#include "pco/credentialstore.h"
+#include "pco/planningcenter.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -14,8 +15,6 @@ class UiStartup : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { m_service = useTestKeychainEntry(); }
-
     void operatorWindowLoadsWithoutWarnings()
     {
         QQmlApplicationEngine engine;
@@ -32,10 +31,10 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
 
         // The operator window shows the sign-in state, so it creates the PlanningCenter
-        // singleton; that must use the test entry, not the real one (#73).
+        // singleton. It uses the app's own entry, which here is in the throwaway keychain (#274).
         auto *pco = engine.singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
         QVERIFY(pco);
-        QCOMPARE(pco->credentialService(), m_service);
+        QCOMPARE(pco->credentialService(), QString::fromLatin1(CredentialStore::kDefaultService));
     }
 
     // The offscreen platform has one display, which the operator window is on, so both
@@ -58,9 +57,6 @@ private slots:
         QVERIFY(outputs);
         QVERIFY(!outputs->property("keepingDisplaysAwake").toBool());
     }
-
-private:
-    QString m_service;
 };
 
 QTEST_MAIN(UiStartup)
