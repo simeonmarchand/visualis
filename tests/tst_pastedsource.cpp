@@ -1,3 +1,4 @@
+#include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 #include "scripture/pastedsource.h"
 
@@ -162,6 +163,62 @@ private slots:
         QCOMPARE(numbers(source.verses("NLT", ranges)), (QList<int>{16, 18}));
         // A verse the paste doesn't cover, as pairing's probes ask for, isn't there.
         QVERIFY(!source.verses("NLT", ref("John 3:17")).ok());
+    }
+
+    // Overlapping ranges show as written (#307). The second range shows the shared verses again,
+    // as the bundled Bibles do. A paste may have each verse once, or the shared verses twice, as
+    // Bible Gateway shows "John 3:16-18; 3:17-20". Each range is in Bible order, even when it
+    // includes verses that appeared earlier in the paste.
+    void overlappingRangesRepeatAsWritten_data()
+    {
+        QTest::addColumn<QString>("reference");
+        QTest::addColumn<QString>("pasted");
+        QTest::addColumn<QList<int>>("asWritten");
+        // A verse pasted again has other text, so the first copy is seen to win.
+        const auto verses = [](const QList<int> &numbers) {
+            QString text;
+            QList<int> pasted;
+            for (int n : numbers) {
+                const char *format = pasted.contains(n) ? "%1 Again %1.\n" : "%1 Pasted %1.\n";
+                text += QString::fromLatin1(format).arg(n);
+                pasted << n;
+            }
+            return text;
+        };
+        const QString forwards = QStringLiteral("John 3:16-18; 3:17-20");
+        const QList<int> forwardsAsWritten{16, 17, 18, 17, 18, 19, 20};
+        QTest::newRow("each verse once") << forwards << verses({16, 17, 18, 19, 20}) << forwardsAsWritten;
+        QTest::newRow("as written") << forwards << verses(forwardsAsWritten) << forwardsAsWritten;
+        const QList<int> backwardsAsWritten{17, 18, 19, 20, 16, 17, 18};
+        QTest::newRow("a later range goes back, as written")
+            << QStringLiteral("John 3:17-20; 3:16-18") << verses(backwardsAsWritten) << backwardsAsWritten;
+    }
+
+    void overlappingRangesRepeatAsWritten()
+    {
+        QFETCH(QString, reference);
+        QFETCH(QString, pasted);
+        QFETCH(QList<int>, asWritten);
+        TinyBible bible;
+        const ServiceItem item = reading(reference, "NLT", pasted);
+        PastedSource source(bible, item, "KJV");
+
+        const PassageResult all = source.verses("NLT", ref(reference));
+        QVERIFY2(all.ok(), qPrintable(all.error));
+        QCOMPARE(numbers(all), asWritten);
+        for (const Verse &v : all.passage.verses)
+            QCOMPARE(v.text, QStringLiteral("Pasted %1.").arg(v.verse));
+
+        const ScriptureExpansion e = expandScripture(item, source, {{"NLT", "NLT"}}, {}, RegionStyle{},
+                                                     BudgetTextMeasure(40, 4, 0.1));
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QList<int> listed;
+        for (const ReadingVerse &v : e.verses) {
+            listed << v.number.toInt();
+            QCOMPARE(v.text, QStringLiteral("Pasted %1.").arg(v.number));
+        }
+        QCOMPARE(listed, asWritten);
     }
 };
 

@@ -740,6 +740,51 @@ private slots:
         QCOMPARE(e.translations, (QStringList{"KJV", "BSB", QString()}));
     }
 
+    // Overlapping ranges show as written in every layout (#307). The second range shows the
+    // shared verses again. sameVerses joins the ranges only to compare references (#297).
+    void overlappingRangesRepeatAsWritten_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::newRow("single") << int(PassageLayout::Single);
+        QTest::newRow("side by side") << int(PassageLayout::SideBySide);
+        QTest::newRow("alternating") << int(PassageLayout::Alternating);
+    }
+
+    void overlappingRangesRepeatAsWritten()
+    {
+        QFETCH(int, layout);
+        RangedSource source;
+        for (int n = 16; n <= 20; ++n) {
+            source.bibles["KJV"] << V(n, QStringLiteral("K%1").arg(n));
+            source.bibles["WEB"] << V(n, QStringLiteral("W%1").arg(n));
+        }
+        const QList<QList<ScriptureTranslation>> shown = PassageLayout(layout) == PassageLayout::Single
+            ? QList<QList<ScriptureTranslation>>{only("KJV")}
+            : QList<QList<ScriptureTranslation>>{only("KJV"), only("WEB")};
+        const ScriptureExpansion e = expandScripture(item("John 3:16-18; 3:17-20"), source, shown,
+                                                     PassageLayout(layout), sideBySideOptions(), noShrinkStyle(),
+                                                     twoLines);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+
+        const QStringList asWritten{"16", "17", "18", "17", "18", "19", "20"};
+        QStringList listed;
+        for (const ReadingVerse &v : e.verses)
+            listed << v.number;
+        QCOMPARE(listed, asWritten);
+
+        // Each translation's verses, in the order its slides show them.
+        QHash<QString, QStringList> onSlides;
+        static const QRegularExpression verseText(QStringLiteral("\\b([KW])(\\d+)\\b"));
+        for (const Group &g : e.song->groups)
+            for (const QString &slide : g.slides)
+                for (const QRegularExpressionMatch &m : verseText.globalMatch(slide))
+                    onSlides[m.captured(1)] << m.captured(2);
+        QCOMPARE(onSlides.value("K"), asWritten);
+        if (PassageLayout(layout) != PassageLayout::Single)
+            QCOMPARE(onSlides.value("W"), asWritten);
+    }
+
 private:
     // A passage as StyledText with each verse's number before it: {{16, "For God"}, {17, ""}}.
     static QString numbered(const QList<std::pair<int, QString>> &verses)
