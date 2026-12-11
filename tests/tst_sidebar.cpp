@@ -12,36 +12,6 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Holds the next PlanningCenter's startup Keychain read until release(), with a saved sign-in
-// or none (#284). When it goes, it releases the read, removes the sign-in and puts the usual
-// store back. Make it before the engine creates the PlanningCenter, and let it go before the
-// engine does.
-class HeldSignInCheck
-{
-public:
-    HeldSignInCheck(const QString &service, bool signedIn)
-        : m_service(service)
-        , m_store(std::make_shared<GatedLoads>(service))
-    {
-        if (signedIn && !CredentialStore(service).save({"an app id", "a secret"}).ok)
-            qFatal("couldn't save the test sign-in");
-        PlanningCenter::setQmlStore(m_store);
-    }
-    ~HeldSignInCheck()
-    {
-        m_store->release();
-        CredentialStore(m_service).remove();
-        PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(m_service));
-    }
-    Q_DISABLE_COPY_MOVE(HeldSignInCheck)
-
-    void release() { m_store->release(); }
-
-private:
-    QString m_service;
-    std::shared_ptr<GatedLoads> m_store;
-};
-
 // The sidebar's source list (#157): the library (Songs, Media), every service with the live
 // one badged, and the open service's items with collapsible headers and one filter.
 class SidebarTest : public OperatorHarness
@@ -49,7 +19,7 @@ class SidebarTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { m_keychainService = useTestKeychainEntry(); }
+    void initTestCase() { useTestKeychainEntry(); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
@@ -620,11 +590,12 @@ private slots:
     // picker once the read finds the sign-in (#284). The check holds the keys like any dialog.
     void importWaitsForTheSignInCheck()
     {
-        HeldSignInCheck check(m_keychainService, true);
+        HeldSignInCheck check;
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        visualis::testing::FakePlanningCenter server;
-        server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        visualis::testing::FakePlanningCenter server;   // so the picker's requests stay local
         pco->setBaseUrl(server.url());
         QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
         QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
@@ -650,7 +621,7 @@ private slots:
     // The check finds no saved sign-in: the import goes on to say so (#284).
     void aCheckThatFindsNoSignInAsksToSignInFirst()
     {
-        HeldSignInCheck check(m_keychainService, false);
+        HeldSignInCheck check;
         QQuickWindow *window = activeOperatorWindow();
         QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
         QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
@@ -667,9 +638,11 @@ private slots:
     // Cancelling the check cancels the import: nothing opens once the read finishes.
     void cancellingTheCheckOpensNothingLater()
     {
-        HeldSignInCheck check(m_keychainService, true);
+        HeldSignInCheck check;
         QQuickWindow *window = activeOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
         QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
         QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
         QObject *picker = window->findChild<QObject *>("servicePlanPicker");
@@ -1283,8 +1256,6 @@ private:
             qFatal("operator window didn't activate");
         return window;
     }
-
-    QString m_keychainService;
 };
 
 QTEST_MAIN(SidebarTest)

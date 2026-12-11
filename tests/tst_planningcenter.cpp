@@ -221,9 +221,10 @@ private slots:
     {
         QVERIFY(CredentialStore(m_service).save({"app", "secret"}).ok);
         auto gated = std::make_shared<GatedLoads>(m_service);
-        const auto release = qScopeGuard([gated] { gated->release(); });
         PlanningCenter pco(gated);
-        QSignalSpy changed(&pco, &PlanningCenter::changed);
+        // After pco, so it runs first: pco waits for the held read as it goes.
+        const auto release = qScopeGuard([gated] { gated->release(); });
+        QSignalSpy loadingChanged(&pco, &PlanningCenter::loadingChanged);
         QVERIFY(pco.loading());
         QTest::qWait(50);
         QVERIFY(pco.loading());
@@ -232,7 +233,7 @@ private slots:
         gated->release();
         QTRY_VERIFY(!pco.loading());
         QVERIFY(pco.signedIn());
-        QVERIFY(!changed.isEmpty());
+        QCOMPARE(loadingChanged.size(), 1);
     }
 
     void signingOutRemovesTheToken()

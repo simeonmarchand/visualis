@@ -540,9 +540,10 @@ ColumnLayout {
     // doing nothing. Until the saved sign-in has been read, it says so and goes on once it has
     // (#284).
     function importFromPlanningCenter() {
-        if (PlanningCenter.loading)
+        if (PlanningCenter.loading) {
+            checkingSignInDialog.importWhenDone = true
             checkingSignInDialog.open()
-        else if (PlanningCenter.signedIn)
+        } else if (PlanningCenter.signedIn)
             planPicker.open()
         else
             signInFirstDialog.open()
@@ -884,7 +885,10 @@ ColumnLayout {
     VDialog {
         id: checkingSignInDialog
         objectName: "checkingSignInDialog"
+        // Cleared as soon as the dialog starts to hide, so Cancel holds even during a close transition.
+        property bool importWhenDone: false
         title: "Checking your Planning Center sign-in…"
+        onAboutToHide: importWhenDone = false
         contentItem: Label {
             text: "The import goes on when it's done. If macOS asks to use the Keychain, allow it."
             font: Theme.fontBody
@@ -900,13 +904,10 @@ ColumnLayout {
             Item { Layout.fillWidth: true }
         }
     }
-    // Cancelling the check closes the dialog, so the import doesn't go on.
     Connections {
         target: PlanningCenter
-        enabled: checkingSignInDialog.visible
-        function onChanged() {
-            if (PlanningCenter.loading)
-                return
+        enabled: checkingSignInDialog.importWhenDone
+        function onLoadingChanged() {
             checkingSignInDialog.close()
             pane.importFromPlanningCenter()
         }

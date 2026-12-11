@@ -8,12 +8,20 @@
 #include <QUuid>
 #include <QtTest>
 
+// The entry useTestKeychainEntry gave PlanningCenter in this process.
+inline QString &testPlanningCenterService()
+{
+    static QString service;
+    return service;
+}
+
 // Gives PlanningCenter and BibleKeys their own Keychain entries, separate from the app's, in
 // tests that load the UI (#73). The throwaway keychain (testkeychainguard.h) already keeps every
 // test off the login Keychain. Call this before loading any QML.
 inline QString useTestKeychainEntry()
 {
     const QString service = "org.visualis.tests.ui." + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    testPlanningCenterService() = service;
     PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(service));
     BibleKeys::setQmlServicePrefix(service + ".bible.");
     return service;
@@ -32,7 +40,7 @@ public:
         m_gate.release();
         return CredentialStore::load(error);
     }
-    void release() const
+    void release()
     {
         if (m_gate.available() == 0)
             m_gate.release();
@@ -40,6 +48,33 @@ public:
 
 private:
     mutable QSemaphore m_gate;
+};
+
+// Holds the startup Keychain read of the next PlanningCenter QML creates until release(), in a
+// test that called useTestKeychainEntry (#284). Make it before the engine creates the
+// PlanningCenter, and let it go before the engine does: when it goes, it releases the read,
+// removes any sign-in saved with saveSignIn(), and puts the usual store back.
+class HeldSignInCheck
+{
+public:
+    HeldSignInCheck() { PlanningCenter::setQmlStore(m_store); }
+    ~HeldSignInCheck()
+    {
+        m_store->release();
+        CredentialStore(testPlanningCenterService()).remove();
+        PlanningCenter::setQmlStore(std::make_shared<CredentialStore>(testPlanningCenterService()));
+    }
+    Q_DISABLE_COPY_MOVE(HeldSignInCheck)
+
+    // A sign-in for the held read to find. False if the Keychain wouldn't keep it.
+    [[nodiscard]] bool saveSignIn()
+    {
+        return CredentialStore(testPlanningCenterService()).save({"an app id", "a secret"}).ok;
+    }
+    void release() { m_store->release(); }
+
+private:
+    std::shared_ptr<GatedLoads> m_store = std::make_shared<GatedLoads>(testPlanningCenterService());
 };
 
 // Skips the test where there's no Keychain to keep a Planning Center sign-in in. On macOS the

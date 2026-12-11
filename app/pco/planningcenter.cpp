@@ -58,6 +58,7 @@ PlanningCenter::PlanningCenter(std::shared_ptr<const CredentialStore> store, QOb
             emit changed();
         else
             setStatus(l.error);
+        emit loadingChanged();
     });
 }
 
