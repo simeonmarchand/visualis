@@ -558,15 +558,21 @@ private slots:
     {
         m_editor->create("Ours");
         const QString folder = m_songs->library()->folder();
+        std::atomic<bool> tried = false;
         std::atomic<bool> locked = false;
         // Another program on its own thread: the GUI thread is blocked in the save meanwhile.
         std::thread other([&] {
             OtherProgram program(folder);
             locked = program.holdWriteLock();
+            tried = true;
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
             program.releaseLock();
         });
-        QTRY_VERIFY(locked);
+        QTRY_VERIFY(tried);
+        if (!locked) {
+            other.join();   // a std::thread left joinable at return would abort the whole test program
+            QFAIL("the other program couldn't take the write lock");
+        }
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         const QString id = m_editor->templateId();
         m_editor.reset();
