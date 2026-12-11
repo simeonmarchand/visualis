@@ -2,14 +2,16 @@ pragma Singleton
 
 import QtQuick
 
-// The dialogs open now, across the app. Main's keys stop driving the output while `count` is
-// above zero (#280). VDialog and VColorDialog count themselves; anything else that should take
-// the keys while it's up declares a CountsAsOpen rather than calling track() itself.
+// The dialogs open now, across the app. Main ignores its output keys, the shortcuts that control
+// the output, while `count` is above zero (#280). VDialog and VColorDialog count themselves.
+// Anything else that should block the output keys while it's open declares a CountsAsOpen
+// rather than calling track().
 QtObject {
     readonly property int count: _open.length
 
-    // A set rather than a counter, so a repeated call (a close, then the destruction) can't
-    // push the count below what's really open. Replaced, not changed in place, so `count` updates.
+    // It's a set rather than a counter, so a repeated call can't push `count` below the number of
+    // open dialogs. A close followed by the destruction is one such repeat. The code replaces the
+    // set rather than changing it in place, so `count` updates.
     property var _open: []
 
     function track(dialog: QtObject, open: bool) {

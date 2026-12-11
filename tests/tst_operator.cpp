@@ -3356,8 +3356,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #280: a dialog built on VDialog takes the keys from the output with nothing else to wire,
-    // so one added later can't forget to. This one is made here and referenced nowhere in Main.
+    // #280: a dialog built on VDialog blocks Main's output keys with no extra code, so a dialog
+    // added later can't leave that code out. The test creates this one, and Main never references it.
     void anyNewDialogTakesTheKeysFromTheOutput()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -3388,7 +3388,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
 
-        // Gone while open: the keys come back rather than staying blocked for good.
+        // Destroy the dialog while it's open. The output keys must work again rather than stay blocked.
         QVERIFY(QMetaObject::invokeMethod(dialog.get(), "open"));
         QTRY_VERIFY(!window->property("keysEnabled").toBool());
         dialog.reset();

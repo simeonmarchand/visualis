@@ -553,7 +553,8 @@ ColumnLayout {
     ServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
-        // Else Esc here would also clear the screen. Other menus don't take the keys yet (#283).
+        // Otherwise Esc here would also clear the screen. Other menus don't block the output
+        // keys yet (#283).
         CountsAsOpen { open: newServiceMenu.visible }
         DarkMenuItem {
             objectName: "newServiceItem"

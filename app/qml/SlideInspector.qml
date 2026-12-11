@@ -17,7 +17,7 @@ Rectangle {
     required property SlideSession session
     property real aspect: 16 / 9
     // The first tab when no object is selected: what the document has beyond its slides.
-    // Its item must have applyPendingFields(): the inspector calls it with its own.
+    // Its item must have applyPendingFields(). The inspector calls it along with its own.
     property Component documentPanel
     property string documentTabTitle: "Document"
     property string documentTabObjectName: "documentInspectorTab"

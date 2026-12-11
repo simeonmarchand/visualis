@@ -310,8 +310,8 @@ private slots:
         }
     }
 
-    // #280: one dialog can open over another (Update over the plan picker); the count, which keeps
-    // the keys off the output, stays up until the last one closes. The colour picker counts too.
+    // #280: one dialog can open over another, such as Update over the plan picker. The count, which
+    // blocks the output keys, stays above zero until the last dialog closes. The colour picker counts too.
     void openDialogsCountsUntilTheLastOneCloses()
     {
         QQmlApplicationEngine engine;
@@ -350,11 +350,11 @@ private slots:
         QTRY_COMPARE(count(), 0);
     }
 
-    // #280: a source scan, so a new dialog can't skip the count that keeps the keys off the output.
-    // Fails on a plain Dialog, ColorDialog or MessageDialog (also as an inline component) outside
-    // VDialog and VColorDialog, and on a `modal: true` popup without a CountsAsOpen. FileDialog
-    // and FolderDialog aren't checked: they weren't counted before #280 either (native sheets on
-    // macOS, which deactivate the window and so the keys).
+    // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
+    // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
+    // one declared as an inline component. It also fails on a `modal: true` popup without a CountsAsOpen.
+    // It doesn't check FileDialog and FolderDialog. They weren't counted before #280 either, because on
+    // macOS they're native sheets that deactivate the window, and that blocks the keys.
     void dialogsAndModalPopupsCountThemselves()
     {
         const QRegularExpression plain(

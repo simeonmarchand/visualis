@@ -5,19 +5,20 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The app's modal dialog: centred over the window on a scrim, with the elevated background and a
-// header of an optional icon, the title and a close button (no header when `title` is empty).
-// While it's open it counts in OpenDialogs, so the keys leave the output alone (#280). Put the
+// The app's modal dialog. It's centred over the window on a scrim and has the elevated background.
+// Its header has an optional icon, the title and a close button. It has no header when `title` is
+// empty. While it's open it counts in OpenDialogs, so Main ignores the output keys (#280). Put the
 // buttons in a VDialogFooter.
 Dialog {
     id: dialog
 
     property string iconName: ""
     property color iconColor: Theme.accent
-    // Narrower when the window is.
+    // Narrower when the window is narrow.
     property real preferredWidth: 440
-    // The height is the content's (or implicitHeight, if set), kept inside the window. Not a
-    // floor: how far a short window may squeeze the dialog before it overflows instead.
+    // The height is implicitHeight if set, else the content's height, and stays inside the window.
+    // This value isn't a minimum height. It sets how far a short window may shrink the dialog
+    // before the content overflows.
     property real squeezedHeight: 200
 
     modal: true
@@ -80,7 +81,8 @@ Dialog {
                 text: dialog.title
                 font: Theme.fontTitle
                 color: Theme.textPrimary
-                // The end stays: the ? of Delete "…"?, the translation of Paste … (BSB).
+                // Elision keeps the end visible, such as the ? in Delete "…"? or the translation
+                // in Paste … (BSB).
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter

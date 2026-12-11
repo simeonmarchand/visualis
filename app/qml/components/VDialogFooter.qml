@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A VDialog's footer: a rule above a row of buttons. Its children go in the row.
+// A VDialog's footer. It draws a rule above a row of buttons, and its children go in the row.
 Item {
     default property alias content: footerRow.data
 
