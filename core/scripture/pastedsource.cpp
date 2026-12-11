@@ -34,24 +34,23 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
         return m_bundled.verses(translation, ranges);
 
     const QString key = translation.toUpper();
+    const QString pastedWith = itempassage::pastedFor(m_reading.passage, translation);
     // Verse numbers alone can't tell John 3:16 from John 4:16, so text pasted for other verses
     // never shows (#210).
     if (!itempassage::pastedFits(m_reading.passage, translation, readingReference(m_reading)))
         return {Passage{translation, ranges, {}},
                 QStringLiteral("The pasted %1 text is for %2, not %3. Paste it again for this reading.")
-                    .arg(key, shownReference(itempassage::pastedFor(m_reading.passage, translation)),
-                         shownReference(readingReference(m_reading)))};
+                    .arg(key, shownReference(pastedWith), shownReference(readingReference(m_reading)))};
     auto parsed = m_parsed.constFind(key);
     if (parsed == m_parsed.cend()) {
-        // Read against the reference the text was pasted for. It names the reading's verses (above),
-        // but it may have overlapping ranges, so the paste may have a verse twice (#331).
-        const QString pastedWith = itempassage::pastedFor(m_reading.passage, translation);
+        // Read against the reference the text was pasted for, or the reading's for text from before
+        // #210. It names the reading's verses (above), but its ranges may overlap, so the paste may
+        // have a verse twice (#307, #331). Keep the first copy of each verse, in order within its
+        // book. Each range below then lists its verses once, in Bible order.
         const QList<VerseRange> expected =
             parseReference(pastedWith.isEmpty() ? readingReference(m_reading) : pastedWith).ranges;
         const PastedPassage read =
             parsePastedPassage(text, expected, countChapters(m_bundled, m_countIn, expected));
-        // A paste of overlapping ranges can have a verse twice (#307). Keep the first copy of each
-        // verse, in order within its book. Each range below then lists its verses once, in Bible order.
         QMap<std::tuple<QString, int, int>, Verse> firstCopies;
         for (const Verse &v : read.passage.verses)
             if (!firstCopies.contains({v.book, v.chapter, v.verse}))

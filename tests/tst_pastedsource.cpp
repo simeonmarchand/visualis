@@ -246,6 +246,23 @@ private slots:
         QCOMPARE(e.verses.size(), 5);
     }
 
+    // Text stored before #210 doesn't record what it was pasted for: it's read against the
+    // reading's reference.
+    void textFromBeforeItsReferenceWasRecordedIsReadAgainstTheReadings()
+    {
+        TinyBible bible;
+        ServiceItem item;
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = "John 3:16-17";
+        item.passage["pasted"] = QJsonObject{{"NLT", QJsonObject{{"text", kJohn316 + kJohn317}}}};
+        QVERIFY(itempassage::pastedFor(item.passage, "NLT").isEmpty());
+        PastedSource source(bible, item, "KJV");
+        const PassageResult r = source.verses("NLT", ref("John 3:16-17"));
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(numbers(r), (QList<int>{16, 17}));
+        QVERIFY(r.passage.verses[1].text.endsWith("might be saved."));
+    }
+
     // The other way: text pasted for "John 3:16-20" serves the overlapping ranges as written.
     void aPasteForOneRangeServesOverlappingRangesForTheSameVerses()
     {
