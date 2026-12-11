@@ -105,7 +105,10 @@ private slots:
 
     // #61: AVFoundation delivers nothing while every display sleeps (pausing stands in for
     // that). That's no failure, and video must be back within about 1 s of waking, not at
-    // the next backed-off restart.
+    // the next backed-off restart. "At once" is checked without a clock: the player is
+    // loading again by the time setDisplaysAsleep(false) returns. How long the decoder then
+    // takes to show a frame isn't ours to bound, and on a loaded Mac it took over 1.5 s
+    // (#332), so the frame wait only catches a player that never comes back.
     void sleepingDisplaysAreNotAFailureAndWakeResumesAtOnce()
     {
         VideoEngine engine;
@@ -131,9 +134,10 @@ private slots:
         QElapsedTimer sinceWake;
         sinceWake.start();
         engine.setDisplaysAsleep(false);
-        QTRY_VERIFY_WITH_TIMEOUT(*frames > before, 1500);
+        QCOMPARE(engine.status(), QStringLiteral("Loading"));   // restarted, not waiting on a timer
+        QTRY_VERIFY2_WITH_TIMEOUT(*frames > before, "no frame within 10 s of wake", 10000);
         qInfo() << "first frame" << sinceWake.elapsed() << "ms after wake";
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
         QCOMPARE(engine.restartCount(), 0);
         QVERIFY(engine.alert().isEmpty());
     }
