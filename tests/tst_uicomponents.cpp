@@ -29,11 +29,11 @@ struct QmlSource
     QString code;   // with strings and comments removed
 };
 
-// Every .qml file under app/qml, for the tests that scan the source. Strings and comments are removed, so
-// their braces and words can't match. Empty if any file can't be read.
+// Returns every .qml file under app/qml for the tests that scan the source. It strips strings and comments
+// so their braces and words can't match. It returns an empty list if any file can't be read.
 QList<QmlSource> appQmlSources()
 {
-    // Not a raw string: moc misreads the quotes in one.
+    // This is not a raw string because moc misreads the quotes in a raw string.
     static const QRegularExpression noise(QStringLiteral(
         "\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/"));
     QList<QmlSource> sources;
@@ -492,7 +492,7 @@ private slots:
         QCOMPARE(valueInput->property("color").value<QColor>(), muted);
     }
 
-    // #318: a slider draws with Theme tokens, not the Basic style's near-black handle and flat light bar.
+    // #318: a slider draws with Theme tokens instead of the Basic style's near-black handle and flat light bar.
     void sliderDrawsWithThemeTokens()
     {
         QQmlApplicationEngine engine;
@@ -529,7 +529,7 @@ private slots:
         auto *fill = slider->findChild<QQuickItem *>("sliderFill");
         QVERIFY(track && handle && fill);
 
-        // Elevated Slate: a recessed track, a quiet fill up to the value, a light handle (never black).
+        // Elevated Slate: a recessed track, a non-accent fill up to the value, and a light handle that is never black.
         QCOMPARE(track->property("color").value<QColor>(), QColor("#313640"));
         auto *trackBorder = track->property("border").value<QObject *>();
         QVERIFY(trackBorder);
@@ -541,7 +541,7 @@ private slots:
         QVERIFY(handleBorder);
         QCOMPARE(handleBorder->property("width").toReal(), 1.0);
 
-        // Pressing on the track moves the value there; the handle and fill turn accent while held.
+        // Pressing on the track moves the value to that point. The handle and fill turn accent until the press ends.
         const QPoint at = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_COMPARE(handle->property("color").value<QColor>(), QColor("#4C8BF5"));
@@ -556,9 +556,9 @@ private slots:
         QCOMPARE(handleBorder->property("color").value<QColor>(), QColor("#4C8BF5"));
     }
 
-    // #318: every slider in the app is a VSlider, so none falls back to the Basic style's look. It fails on a
-    // plain Slider or RangeSlider outside VSlider, including one declared as an inline component or with a
-    // module prefix.
+    // #318: every slider in the app is a VSlider, so no slider falls back to the Basic style's look. The test fails
+    // on a plain Slider or RangeSlider outside VSlider. That includes a Slider or RangeSlider declared as an inline
+    // component or written with a module prefix.
     void everySliderIsAVSlider()
     {
         const QRegularExpression plain(

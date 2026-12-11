@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// A slider on dark panels: a recessed pill track, a fill up to the value that turns accent on hover, and a
-// light handle with a focus ring.
+// A slider for dark panels. It has a recessed pill track, a fill up to the value that turns accent on hover,
+// and a light handle with a focus ring.
 Slider {
     id: slider
     hoverEnabled: true
