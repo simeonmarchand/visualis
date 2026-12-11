@@ -3663,9 +3663,10 @@ private:
     // writes and that saves interleave with an import are the exact ones.
     static constexpr qint64 kMaxStallMs = 1000;
     static constexpr qint64 kMaxSaveMs = 1000;
-    // Only catches an import that never ends; it doesn't time the import. Under asan on a loaded
-    // Mac a 2,000-song import ran past 60 s (#321). 240 s leaves time for setup under QtTest's
-    // 300 s per-function watchdog, which would kill the whole binary instead of failing the check.
+    // This check only catches an import that never finishes. It does not measure import time.
+    // Under AddressSanitizer on a loaded Mac, a 2,000-song import took more than 60 seconds (#321).
+    // The 240-second limit leaves time for setup within QtTest's 300-second per-function watchdog.
+    // If the watchdog fired first, it would kill the whole test binary instead of failing this check.
     static constexpr int kImportHangMs = 240'000;
     int m_folders = 0;
 };
