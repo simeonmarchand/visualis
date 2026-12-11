@@ -5,8 +5,25 @@
 #include <QScreen>
 #include <QWindow>
 
+#include <algorithm>
+
 #import <AppKit/AppKit.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
+
+namespace {
+
+// The displays macOS lists as connected, asleep or awake, including mirrors. Nothing if it fails.
+std::optional<QList<CGDirectDisplayID>> onlineDisplays()
+{
+    constexpr uint32_t maxDisplays = 32;
+    CGDirectDisplayID ids[maxDisplays];
+    uint32_t count = 0;
+    if (CGGetOnlineDisplayList(maxDisplays, ids, &count) != kCGErrorSuccess)
+        return std::nullopt;
+    return QList<CGDirectDisplayID>(ids, ids + count);
+}
+
+} // namespace
 
 bool DisplaySleepBlocker::setActive(bool active)
 {
@@ -31,14 +48,8 @@ DisplaySleepWatcher::DisplaySleepWatcher(QObject *parent)
     : QObject(parent)
 {
     // Asleep already if every online display is (the app started on a sleeping Mac).
-    constexpr uint32_t maxDisplays = 32;
-    CGDirectDisplayID ids[maxDisplays];
-    uint32_t count = 0;
-    if (CGGetOnlineDisplayList(maxDisplays, ids, &count) == kCGErrorSuccess && count > 0) {
-        m_asleep = true;
-        for (uint32_t i = 0; i < count; ++i)
-            m_asleep = m_asleep && CGDisplayIsAsleep(ids[i]);
-    }
+    if (const auto ids = onlineDisplays(); ids && !ids->isEmpty())
+        m_asleep = std::all_of(ids->cbegin(), ids->cend(), [](CGDirectDisplayID d) { return CGDisplayIsAsleep(d); });
 
     NSNotificationCenter *center = NSWorkspace.sharedWorkspace.notificationCenter;
     const auto observe = [&](NSNotificationName name, bool asleep) {
@@ -71,19 +82,19 @@ std::optional<QString> displayKey(const QScreen *screen)
 {
     // The online list, which Qt builds its screens from. The active list leaves out sleeping
     // displays, so a display asleep at launch got its name as its key (#294).
-    constexpr uint32_t maxDisplays = 32;
-    CGDirectDisplayID ids[maxDisplays];
-    uint32_t count = 0;
-    if (CGGetOnlineDisplayList(maxDisplays, ids, &count) != kCGErrorSuccess)
+    const auto ids = onlineDisplays();
+    if (!ids)
         return std::nullopt;
     QList<visualis::SystemDisplay> listed;
-    for (uint32_t i = 0; i < count; ++i) {
-        const CGRect b = CGDisplayBounds(ids[i]);
-        listed.append({QRectF(b.origin.x, b.origin.y, b.size.width, b.size.height).toRect(),
-                       CGDisplayMirrorsDisplay(ids[i]) != kCGNullDirectDisplay,
-                       CGDisplayVendorNumber(ids[i]), CGDisplayModelNumber(ids[i]), CGDisplaySerialNumber(ids[i])});
+    for (CGDirectDisplayID d : *ids) {
+        const CGRect b = CGDisplayBounds(d);
+        listed.append({.bounds = QRectF(b.origin.x, b.origin.y, b.size.width, b.size.height).toRect(),
+                       .mirrorsAnother = CGDisplayMirrorsDisplay(d) != kCGNullDirectDisplay,
+                       .vendor = CGDisplayVendorNumber(d),
+                       .model = CGDisplayModelNumber(d),
+                       .serial = CGDisplaySerialNumber(d)});
     }
-    return visualis::identityAt(listed, screen->geometry(), screen->name());
+    return visualis::displayKeyAt(listed, screen->geometry(), screen->name());
 }
 
 void raiseAboveMenuBar(QWindow *window)

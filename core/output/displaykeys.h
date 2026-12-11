@@ -13,8 +13,8 @@
 namespace visualis {
 
 // Each display's identity, as last read while the system still listed the display (#276).
-// When a display is unplugged, macOS drops it from its display list about a second before Qt
-// removes its screen. A choice saved in that gap would use the fallback, which is the name, and
+// In #276, macOS dropped an unplugged display from its active display list about a second
+// before Qt removed its screen. A choice saved in that gap would use the fallback, which is the name, and
 // would never match the display when it comes back. The output would then wait for it forever.
 class DisplayKeys
 {
@@ -60,19 +60,21 @@ private:
 // A display as the system lists it (CoreGraphics on macOS).
 struct SystemDisplay
 {
-    QRect bounds;           // global points, origin at the top-left of the main display, like QScreen
-    bool mirrorsAnother;    // a secondary in a mirror set
-    quint32 vendor, model, serial;   // from the monitor's EDID; all 0 when it reports none
+    QRect bounds;   // global points, origin at the top-left of the main display, like QScreen
+    bool mirrorsAnother = false;   // a secondary in a mirror set
+    quint32 vendor = 0;   // vendor, model, and serial are from the monitor's EDID; 0 when it has none
+    quint32 model = 0;
+    quint32 serial = 0;
 };
 
-// The identity of the screen at `geometry`, or nullopt if no listed display is there. A mirror
-// is never the screen: Qt makes a screen only for a mirror set's primary, and the mirrors share its bounds.
-// The identity is the monitor's EDID vendor:model:serial, so it survives replugs, restarts, and
-// other ports. Not the display UUID: a replugged virtual display got a new one depending on what
-// else was connected (#19). A display that reports no vendor or model (AirPlay, Sidecar) is
-// identified by `name`.
-inline std::optional<QString> identityAt(const QList<SystemDisplay> &listed, const QRect &geometry,
-                                         const QString &name)
+// The key of the screen at `geometry`, or nullopt if no listed display is there. A mirror is
+// never the screen: Qt makes a screen only for a mirror set's primary, and the mirrors share
+// its bounds. The key is the monitor's EDID vendor:model:serial, so it survives replugs,
+// restarts, and other ports. Not the display UUID: a replugged virtual display got a new one
+// depending on what else was connected (#19). A display that reports no vendor or model
+// (AirPlay, Sidecar) is keyed by `name`.
+inline std::optional<QString> displayKeyAt(const QList<SystemDisplay> &listed, const QRect &geometry,
+                                           const QString &name)
 {
     for (const SystemDisplay &d : listed) {
         if (d.mirrorsAnother || d.bounds != geometry)

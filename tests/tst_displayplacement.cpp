@@ -264,28 +264,30 @@ private slots:
         QCOMPARE(keys.key(&stage, "Fake Stage"), "30313:20529:4");
     }
 
-    void aScreenIsIdentifiedByTheDisplayAtItsBounds()
+    void aScreenIsKeyedByTheDisplayAtItsBounds()
     {
-        const QList<SystemDisplay> listed{{QRect(0, 0, 1440, 900), false, 1552, 41031, 7},
-                                          {QRect(1440, 0, 1920, 1080), false, 30313, 20529, 2}};
-        QCOMPARE(identityAt(listed, QRect(1440, 0, 1920, 1080), "Fake Stage"), "30313:20529:2");
-        QCOMPARE(identityAt(listed, QRect(3360, 0, 1920, 1080), "Fake Stage"), std::nullopt);
+        const QList<SystemDisplay> listed{
+            {.bounds = QRect(0, 0, 1440, 900), .vendor = 1552, .model = 41031, .serial = 7},
+            {.bounds = QRect(1440, 0, 1920, 1080), .vendor = 30313, .model = 20529, .serial = 2}};
+        QCOMPARE(displayKeyAt(listed, QRect(1440, 0, 1920, 1080), "Fake Stage"), "30313:20529:2");
+        QCOMPARE(displayKeyAt(listed, QRect(3360, 0, 1920, 1080), "Fake Stage"), std::nullopt);
     }
 
     // Displays in a mirror set share bounds. Qt makes a screen for the set's primary only, and
     // the system lists the mirror too (#294).
     void aMirrorIsNotTakenForTheScreenItMirrors()
     {
-        const QList<SystemDisplay> listed{{QRect(0, 0, 1920, 1080), true, 30313, 20529, 9},
-                                          {QRect(0, 0, 1920, 1080), false, 30313, 20529, 1}};
-        QCOMPARE(identityAt(listed, QRect(0, 0, 1920, 1080), "Fake Audience"), "30313:20529:1");
+        const QList<SystemDisplay> listed{
+            {.bounds = QRect(0, 0, 1920, 1080), .mirrorsAnother = true, .vendor = 30313, .model = 20529, .serial = 9},
+            {.bounds = QRect(0, 0, 1920, 1080), .vendor = 30313, .model = 20529, .serial = 1}};
+        QCOMPARE(displayKeyAt(listed, QRect(0, 0, 1920, 1080), "Fake Audience"), "30313:20529:1");
     }
 
     // AirPlay and Sidecar report no vendor or model.
-    void aDisplayWithoutEdidIsIdentifiedByName()
+    void aDisplayWithoutEdidIsKeyedByName()
     {
-        const QList<SystemDisplay> listed{{QRect(0, 0, 1920, 1080), false, 0, 0, 0}};
-        QCOMPARE(identityAt(listed, QRect(0, 0, 1920, 1080), "Sidecar Display"), "Sidecar Display");
+        const QList<SystemDisplay> listed{{.bounds = QRect(0, 0, 1920, 1080)}};
+        QCOMPARE(displayKeyAt(listed, QRect(0, 0, 1920, 1080), "Sidecar Display"), "Sidecar Display");
     }
 };
 
