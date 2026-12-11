@@ -253,7 +253,7 @@ ColumnLayout {
         resetObjectName: "reset_opacity"
         onResetRequested: panel.resetRequested("opacity")
 
-        Slider {
+        VSlider {
             objectName: "boxOpacitySlider"
             Layout.fillWidth: true
             from: 0
@@ -370,7 +370,7 @@ ColumnLayout {
             resetObjectName: "reset_fill.opacity"
             onResetRequested: panel.resetRequested("fill.opacity")
 
-            Slider {
+            VSlider {
                 objectName: "fillOpacitySlider"
                 Layout.fillWidth: true
                 from: 0
@@ -395,7 +395,7 @@ ColumnLayout {
             resetObjectName: "reset_fill.radius"
             onResetRequested: panel.resetRequested("fill.radius")
 
-            Slider {
+            VSlider {
                 objectName: "fillRadiusSlider"
                 Layout.fillWidth: true
                 from: 0
@@ -420,7 +420,7 @@ ColumnLayout {
             resetObjectName: "reset_fill.padding"
             onResetRequested: panel.resetRequested("fill.padding")
 
-            Slider {
+            VSlider {
                 objectName: "fillPaddingSlider"
                 Layout.fillWidth: true
                 from: 0

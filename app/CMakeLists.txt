@@ -28,6 +28,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VListRowBackground.qml
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
+        qml/components/VSlider.qml
         qml/components/VColorSwatch.qml
         qml/components/VComboBox.qml
         qml/components/OpenDialogs.qml
