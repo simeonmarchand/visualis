@@ -3,8 +3,11 @@
 #include "scripture/expansion.h"
 #include "scripture/itempassage.h"
 
-#include <algorithm>
+#include <QMap>
+
 #include <limits>
+#include <tuple>
+#include <utility>
 
 namespace visualis {
 
@@ -45,7 +48,14 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
             m_lengths = countChapters(m_bundled, m_countIn, *m_reference);
         }
         const PastedPassage read = parsePastedPassage(text, *m_reference, m_lengths);
+        // A paste of overlapping ranges can have a verse twice (#307): keep its first copy, in
+        // order within its book, so each range below comes out once and in Bible order.
+        QMap<std::tuple<QString, int, int>, Verse> firstCopies;
+        for (const Verse &v : read.passage.verses)
+            if (!firstCopies.contains({v.book, v.chapter, v.verse}))
+                firstCopies.insert({v.book, v.chapter, v.verse}, v);
         PassageResult result{read.passage, {}};
+        result.passage.verses = firstCopies.values();
         if (!read.ok()) {
             const QStringList why = read.mismatches.isEmpty() ? QStringList{QStringLiteral("it has no verses")}
                                                               : read.mismatches;
@@ -57,18 +67,12 @@ PassageResult PastedSource::verses(const QString &translation, const QList<Verse
     if (!parsed->ok())
         return {Passage{translation, ranges, {}}, parsed->error};
 
-    // Range by range, as the bundled Bibles give them (#307). A paste of overlapping ranges can
-    // have a verse twice; each range takes its first copy.
+    // Range by range, as the bundled Bibles give them, so a verse two ranges name comes twice.
     PassageResult out{Passage{translation, ranges, {}}, {}};
-    for (const VerseRange &r : ranges) {
-        const qsizetype rangeStart = out.passage.verses.size();
-        for (const Verse &v : parsed->passage.verses) {
-            const bool taken = std::any_of(out.passage.verses.cbegin() + rangeStart, out.passage.verses.cend(),
-                                           [&](const Verse &w) { return w.chapter == v.chapter && w.verse == v.verse; });
-            if (inRange(v, r) && !taken)
+    for (const VerseRange &r : ranges)
+        for (const Verse &v : parsed->passage.verses)
+            if (inRange(v, r))
                 out.passage.verses << v;
-        }
-    }
     if (out.passage.verses.isEmpty())
         out.error = QStringLiteral("The pasted %1 text doesn't have %2.").arg(key, formatReference(ranges));
     return out;

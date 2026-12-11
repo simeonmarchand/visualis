@@ -167,25 +167,33 @@ private slots:
 
     // #307: ranges that overlap show as written, the shared verses again in the second range,
     // as the bundled Bibles show them. A paste may have each verse once, or the shared verses
-    // twice, as Bible Gateway shows "John 3:16-18; 3:17-20".
+    // twice, as Bible Gateway shows "John 3:16-18; 3:17-20". Each range is in Bible order, even
+    // when it goes back to verses pasted earlier.
     void overlappingRangesRepeatAsWritten_data()
     {
+        QTest::addColumn<QString>("reference");
         QTest::addColumn<QString>("pasted");
+        QTest::addColumn<QList<int>>("asWritten");
         const auto verses = [](const QList<int> &numbers) {
             QString text;
             for (int n : numbers)
                 text += QStringLiteral("%1 Pasted %1.\n").arg(n);
             return text;
         };
-        QTest::newRow("each verse once") << verses({16, 17, 18, 19, 20});
-        QTest::newRow("as written") << verses({16, 17, 18, 17, 18, 19, 20});
+        const QString forwards = QStringLiteral("John 3:16-18; 3:17-20");
+        const QList<int> forwardsAsWritten{16, 17, 18, 17, 18, 19, 20};
+        QTest::newRow("each verse once") << forwards << verses({16, 17, 18, 19, 20}) << forwardsAsWritten;
+        QTest::newRow("as written") << forwards << verses(forwardsAsWritten) << forwardsAsWritten;
+        const QList<int> backwardsAsWritten{17, 18, 19, 20, 16, 17, 18};
+        QTest::newRow("a later range goes back, as written")
+            << QStringLiteral("John 3:17-20; 3:16-18") << verses(backwardsAsWritten) << backwardsAsWritten;
     }
 
     void overlappingRangesRepeatAsWritten()
     {
+        QFETCH(QString, reference);
         QFETCH(QString, pasted);
-        const QString reference = QStringLiteral("John 3:16-18; 3:17-20");
-        const QList<int> asWritten{16, 17, 18, 17, 18, 19, 20};
+        QFETCH(QList<int>, asWritten);
         TinyBible bible;
         const ServiceItem item = reading(reference, "NLT", pasted);
         PastedSource source(bible, item, "KJV");
