@@ -29,6 +29,7 @@
 #include <QtTest>
 
 #include "operatorharness.h"
+#include "contrast.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
 #include "testkeychain.h"
@@ -3106,6 +3107,31 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(!update->property("enabled").toBool());
+    }
+
+    // #329: a section header's title is real text, so it reaches WCAG AA, 4.5:1, on its row.
+    void aSectionHeaderTitleIsReadableOnItsRow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addText(service, "", ""));
+        QCOMPARE(m_services->selectedIndex(), 1);   // the header row is at rest, not selected
+
+        QQuickItem *title = nullptr;
+        QQuickItem *rowBg = nullptr;
+        for (QQuickItem *c : item(window, "serviceItem0")->childItems()) {
+            if (c->property("text").toString() == QStringLiteral("Welcome"))
+                title = c;
+            if (c->property("restColor").isValid())
+                rowBg = c;
+        }
+        QVERIFY(title && rowBg);
+        const QColor text = title->property("color").value<QColor>();
+        QTRY_COMPARE(rowBg->property("color").value<QColor>(), rowBg->property("restColor").value<QColor>());
+        const QColor background = rowBg->property("color").value<QColor>();
+        QVERIFY2(contrastRatio(text, background) >= 4.5, qPrintable(QString::number(contrastRatio(text, background))));
     }
 
     void importReportNamesSkippedFilesByReason()
