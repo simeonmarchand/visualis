@@ -535,7 +535,7 @@ private slots:
         QVERIFY(audienceLyrics);
         auto stageText = [&](const QString &source) {
             QString out;
-            QQuickItem *stageView = stage->contentItem()->childItems().last();
+            QQuickItem *stageView = findItem(stage->contentItem(), "stageDisplay");
             QMetaObject::invokeMethod(stageView, "textFor", Q_RETURN_ARG(QString, out), Q_ARG(QString, source));
             return out;
         };

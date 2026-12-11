@@ -70,13 +70,15 @@ ScrollView {
         }
 
         Repeater {
-            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" }]
+            model: [{ role: "audience", title: "Audience", onOffKey: "\u21E7\u23181" },
+                    { role: "stage", title: "Stage", onOffKey: "\u21E7\u23182" }]
 
             delegate: ColumnLayout {
                 id: roleBlock
                 required property var modelData
                 required property int index
                 readonly property bool isAssigned: (OutputController.assignments[roleBlock.modelData.role] ?? "") !== ""
+                readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
@@ -97,7 +99,7 @@ ScrollView {
                         Layout.preferredWidth: 6
                         Layout.preferredHeight: 6
                         radius: Theme.radiusPill
-                        color: roleBlock.isAssigned ? Theme.success : Theme.textTertiary
+                        color: roleBlock.isOff ? Theme.warning : (roleBlock.isAssigned ? Theme.success : Theme.textTertiary)
                         Layout.alignment: Qt.AlignVCenter
                     }
 
@@ -115,6 +117,25 @@ ScrollView {
                         color: Theme.textSecondary
                         elide: Text.ElideRight
                     }
+
+                    VButton {
+                        objectName: roleBlock.modelData.role + "OnOffButton"
+                        text: roleBlock.isOff ? "Turn On" : "Turn Off"
+                        variant: "secondary"
+                        compact: true
+                        focusPolicy: Qt.NoFocus
+                        onClicked: OutputController.toggle(roleBlock.modelData.role)
+                    }
+                }
+
+                Label {
+                    objectName: roleBlock.modelData.role + "OffNote"
+                    Layout.fillWidth: true
+                    visible: roleBlock.isOff
+                    text: "Off: its display shows black until it's turned back on (" + roleBlock.modelData.onOffKey + ")."
+                    font: Theme.fontCaption
+                    color: Theme.warning
+                    wrapMode: Text.WordWrap
                 }
 
                 VComboBox {

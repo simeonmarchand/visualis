@@ -154,6 +154,27 @@ void OutputController::confirmIdenticalDisplays()
     emit displaysChanged();
 }
 
+void OutputController::setTurnedOff(const QString &role, bool off)
+{
+    if (!kRoles.contains(role)) {
+        qCWarning(lcOutput).noquote() << "no output" << role << "to turn on or off";
+        return;
+    }
+    if (m_turnedOff.contains(role) == off)
+        return;
+    if (off)
+        m_turnedOff.append(role);
+    else
+        m_turnedOff.removeAll(role);
+    qCInfo(lcOutput).noquote() << role << (off ? "turned off" : "turned on");
+    emit turnedOffChanged();
+}
+
+void OutputController::toggle(const QString &role)
+{
+    setTurnedOff(role, !m_turnedOff.contains(role));
+}
+
 QStringList OutputController::identicalDisplays()
 {
     const QList<DisplayInfo> displays = currentDisplays();

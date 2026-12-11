@@ -32,7 +32,16 @@ Window {
     }
 
     StageDisplay {
+        objectName: "stageDisplay"
         anchors.fill: parent
         visible: root.role === "stage"
+    }
+
+    // When the output is off (#422), it cuts to black over everything, and the window stays on its display.
+    Rectangle {
+        objectName: "outputOff"
+        anchors.fill: parent
+        color: "black"
+        visible: OutputController.turnedOff.includes(root.role)
     }
 }

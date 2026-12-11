@@ -1,6 +1,7 @@
 #include "background/backgroundplayer.h"
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
+#include "output/outputcontroller.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -3219,13 +3220,13 @@ private slots:
     }
 
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
-    // #261: the toolbar's output status pill opens Settings → Displays, where the displays are.
-    void rightRailTogglesAndOutputPillOpensDisplaySettings()
+    // #261: the toolbar's displays button opens the Displays page in Settings.
+    void rightRailTogglesAndDisplaysButtonOpensDisplaySettings()
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *rail = item(window, "rightRail");
         QQuickItem *toggleBtn = item(window, "toggleRightRail");
-        QQuickItem *statusPill = item(window, "outputStatusPill");
+        QQuickItem *displaysButton = item(window, "outputDisplaySettings");
 
         QVERIFY(rail->isVisible());
         click(window, toggleBtn);
@@ -3242,10 +3243,143 @@ private slots:
 
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(!settings->isVisible());
-        click(window, statusPill);
+        click(window, displaysButton);
         QTRY_VERIFY(settings->isVisible());
         QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
         QCOMPARE(m_live->slideIndex(), 2);   // the output is left alone
+    }
+
+    // #422: one click turns an output off. Its window stays up and shows black, so the display
+    // never shows the desktop. A second click turns the output back on.
+    void theToolbarTurnsAnOutputOffAndOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        auto *audience = window->findChild<QQuickWindow *>("audienceOutput");
+        QQuickItem *cover = findItem(audience->contentItem(), "outputOff");
+        QVERIFY(cover);
+        QQuickItem *pill = item(window, "audienceOutputToggle");
+        QVERIFY(!cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
+
+        click(window, pill);
+        QTRY_COMPARE(outputs->property("turnedOff").toStringList(), QStringList{"audience"});
+        QVERIFY(cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience Off"));
+        QCOMPARE(m_live->slideIndex(), 0);   // the live state is left alone
+
+        click(window, pill);
+        QTRY_VERIFY(outputs->property("turnedOff").toStringList().isEmpty());
+        QVERIFY(!cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
+    }
+
+    // #422: Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on. The
+    // live keys still change slides while an output is off.
+    void keysTurnEachOutputOffAndOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        const auto off = [&] {
+            const QStringList roles = outputs->property("turnedOff").toStringList();
+            return QSet<QString>(roles.cbegin(), roles.cend());
+        };
+
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), QSet<QString>{"audience"});
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), (QSet<QString>{"audience", "stage"}));
+        QCOMPARE(m_live->slideIndex(), 0);
+
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(off(), QSet<QString>{"stage"});
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(off().isEmpty());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));   // not Cmd+1/Cmd+2
+    }
+
+    // #422: the Displays page in Settings says an output is off and can turn it back on.
+    void displaySettingsShowAnOutputIsOff()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QQuickItem *note = findItem(settings->contentItem(), "stageOffNote");
+        QQuickItem *button = findItem(settings->contentItem(), "stageOnOffButton");
+        QVERIFY(note && button);
+        QVERIFY(!note->isVisible());
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Turn Off"));
+
+        click(window, item(window, "stageOutputToggle"));
+        QTRY_VERIFY(note->isVisible());
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Turn On"));
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(outputs->property("turnedOff").toStringList().isEmpty());
+        QVERIFY(!note->isVisible());
+    }
+
+    // #422: the Live Output preview keeps showing what's live, so its badge, not the preview,
+    // tells the operator the audience display is off.
+    void thePreviewSaysTheAudienceIsOff()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *badge = item(window, "previewDisplayBadge");
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("Display"));
+
+        click(window, item(window, "stageOutputToggle"));
+        QTest::qWait(50);   // nothing to wait for: the stage doesn't change the audience preview
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("Display"));
+
+        click(window, item(window, "audienceOutputToggle"));
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Off"));
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("warning"));
+    }
+
+    // #422: setting a role that isn't an output does nothing. Setting an output to the state it
+    // already has changes nothing, so no change signal reaches the outputs and pills.
+    void turningOffAnUnknownRoleChangesNothing()
+    {
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QSignalSpy changed(outputs, &OutputController::turnedOffChanged);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no output .*preview"));
+        outputs->toggle("preview");
+        QVERIFY(outputs->turnedOff().isEmpty());
+        QCOMPARE(changed.count(), 0);
+    }
+
+    void settingTheSameStateAgainSaysNothing()
+    {
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QSignalSpy changed(outputs, &OutputController::turnedOffChanged);
+        outputs->setTurnedOff("stage", false);
+        QCOMPARE(changed.count(), 0);
+        outputs->setTurnedOff("stage", true);
+        outputs->setTurnedOff("stage", true);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(outputs->turnedOff(), QStringList{"stage"});
+    }
+
+    // #422: off lasts only for the session, so a relaunch after a crash turns every output back on.
+    // Nothing is saved today. This test fails if someone adds persistence later.
+    void outputsAreBackOnAfterARelaunch()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        click(window, item(window, "audienceOutputToggle"));
+        click(window, item(window, "stageOutputToggle"));
+        QTRY_COMPARE(outputs->property("turnedOff").toStringList().size(), 2);
+
+        m_engine.reset();
+        QVERIFY(initHarness());
+        loadOperatorWindow();
+        outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        QVERIFY(outputs->property("turnedOff").toStringList().isEmpty());
     }
 
     // #261: an output whose chosen display can't be used says so in the banners, which offer
@@ -3300,7 +3434,7 @@ private slots:
 
         const QPoint moved = centred() + QPoint(7, 9);
         settings->setPosition(moved);
-        click(window, item(window, "outputStatusPill"));
+        click(window, item(window, "outputDisplaySettings"));
         QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
         QCOMPARE(settings->position(), moved);
 

@@ -145,9 +145,6 @@ ApplicationWindow {
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool anyLive: textLive || backgroundLive
 
-    readonly property bool audienceAssigned: (OutputController.assignments["audience"] ?? "") !== ""
-    readonly property bool stageAssigned: (OutputController.assignments["stage"] ?? "") !== ""
-    readonly property int connectedOutputs: (audienceAssigned ? 1 : 0) + (stageAssigned ? 1 : 0)
 
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
@@ -246,6 +243,21 @@ ApplicationWindow {
         }
     }
 
+    // Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on (#422).
+    // ProPresenter uses Cmd+1 and Cmd+2 for this, but here those keys switch modes.
+    Shortcut {
+        sequence: "Ctrl+Shift+1"
+        context: Qt.ApplicationShortcut
+        enabled: root.keysWindowActive && !root.dialogOpen
+        onActivated: OutputController.toggle("audience")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+2"
+        context: Qt.ApplicationShortcut
+        enabled: root.keysWindowActive && !root.dialogOpen
+        onActivated: OutputController.toggle("stage")
+    }
+
     // Cmd+F: the toolbar search, from any mode (#160).
     Shortcut {
         sequence: "Ctrl+F"
@@ -326,8 +338,6 @@ ApplicationWindow {
             title: showView.title
             subtitle: showView.subtitle
             anyLive: root.anyLive
-            audienceAssigned: root.audienceAssigned
-            connectedOutputs: root.connectedOutputs
             rightRailVisible: root.rightRailVisible
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
@@ -409,8 +419,6 @@ ApplicationWindow {
                 backgroundLive: root.backgroundLive
                 backgroundRestorable: root.backgroundRestorable
                 anyLive: root.anyLive
-                audienceAssigned: root.audienceAssigned
-                stageAssigned: root.stageAssigned
                 onTemplatesRequested: root.setMode("theme")
             }
         }
