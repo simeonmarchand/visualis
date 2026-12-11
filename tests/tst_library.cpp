@@ -504,7 +504,7 @@ private slots:
         QCOMPARE(r.library->setting("church.name"), QStringLiteral("Changed"));
     }
 
-    // #324: a lock another program holds goes with it, even if a failed check skipped releaseLock().
+    // #324: The other program releases its lock when it is destroyed, even if a failed check skipped releaseLock().
     void otherProgramReleasesItsLockWhenItGoes_data()
     {
         QTest::addColumn<bool>("write");
@@ -518,7 +518,7 @@ private slots:
         QTemporaryDir tmp;
         auto r = Library::open(tmp.path());
         QCOMPARE(r.error, E::None);
-        // In rollback-journal mode a reader's shared lock blocks writes too, so both locks show.
+        // In rollback-journal mode, a reader's shared lock also blocks writes, so both locks appear.
         QSqlQuery mode(r.library->database());
         QVERIFY(mode.exec("PRAGMA journal_mode = DELETE") && mode.next());
         QCOMPARE(mode.value(0).toString().toLower(), QStringLiteral("delete"));
