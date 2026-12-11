@@ -1352,11 +1352,22 @@ private slots:
         QQuickItem *groupHeader0 = row0 ? findItem(row0, "slideGroupHeader_0") : nullptr;
         QVERIFY(groupHeader0 && groupHeader0->isVisible());
         QVERIFY(slideTileShown(strip, 0));
+        // A hidden tile alone would also pass if the click scrolled row 0 away, so ask the strip too.
+        const QString section0 = "0:" + session(main)->previewSlides().value(0).toMap()["groupId"].toString();
+        const auto section0Collapsed = [&] {
+            bool collapsed = false;
+            if (!QMetaObject::invokeMethod(strip, "isSectionCollapsed", Q_RETURN_ARG(bool, collapsed), Q_ARG(QString, section0)))
+                qFatal("the slide strip has no isSectionCollapsed");
+            return collapsed;
+        };
+        QVERIFY(!section0Collapsed());
         const QPoint headerPt = groupHeader0->mapToScene(QPointF(groupHeader0->width() / 2, groupHeader0->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
         QTRY_VERIFY(!slideTileShown(strip, 0));
+        QVERIFY(section0Collapsed());
         QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
         QTRY_VERIFY(slideTileShown(strip, 0));
+        QVERIFY(!section0Collapsed());
 
         // Clicking '+' adds a slide and selects it.
         SongEditor *windowEditor = session(main);
