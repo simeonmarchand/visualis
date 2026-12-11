@@ -62,6 +62,8 @@ public:
     // The services and songs that use the asset (MediaStore::usedBy), as the delete dialog
     // names them: services by title, then `the song “X”`.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
+    // One asset as `assets` gives it, whatever the search; {} when there's no such asset.
+    Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
 
     // Why an asset can't be deleted now (empty: it can), asked before every delete. The

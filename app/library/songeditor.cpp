@@ -206,9 +206,20 @@ void SongEditor::setTitle(const QString &title)
     emit fieldsReset();
 }
 
-void SongEditor::setCredits(const QString &ccliNumber, const QString &authors, const QString &copyright)
+void SongEditor::setCredits(const QVariantMap &fields)
 {
-    const Credits credits{ccliNumber.trimmed(), authors.trimmed(), copyright.trimmed()};
+    Credits credits = m_song.credits;
+    const auto take = [&fields](const char *name, QString &field) {
+        if (const auto it = fields.constFind(QLatin1String(name)); it != fields.constEnd())
+            field = it->toString().trimmed();
+    };
+    take("ccliNumber", credits.ccliNumber);
+    take("authors", credits.authors);
+    take("copyright", credits.copyright);
+    take("artist", credits.artist);
+    take("album", credits.album);
+    take("publisher", credits.publisher);
+    take("year", credits.year);
     if (!loaded() || credits == m_song.credits)
         return;
     m_song.credits = credits;
@@ -306,6 +317,20 @@ void SongEditor::setBackgroundId(const QString &id)
     if (!loaded() || asset == m_song.defaultBackground)
         return;
     m_song.defaultBackground = asset;
+    save();
+}
+
+QString SongEditor::artworkId() const
+{
+    return idText(m_song.artwork);
+}
+
+void SongEditor::setArtworkId(const QString &id)
+{
+    const QUuid asset = QUuid::fromString(id);
+    if (!loaded() || asset == m_song.artwork)
+        return;
+    m_song.artwork = asset;
     save();
 }
 

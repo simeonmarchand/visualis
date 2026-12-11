@@ -168,12 +168,47 @@ private slots:
     void titleAndCreditsSave()
     {
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
-        m_editor->setCredits("4768151", "Chris Tomlin, Louie Giglio, John Newton", "Public Domain");
+        m_editor->setCredits({{"ccliNumber", "4768151"}, {"authors", "Chris Tomlin, Louie Giglio, John Newton"},
+                              {"copyright", "Public Domain"}, {"artist", " Chris Tomlin "}, {"album", "See the Morning"},
+                              {"publisher", "worshiptogether.com songs"}, {"year", "2006"}});
         QCOMPARE(strings(m_songs->songs(), "title"), QStringList{"Amazing Grace (My Chains Are Gone)"});
         const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QCOMPARE(saved.credits.ccliNumber, QStringLiteral("4768151"));
+        QCOMPARE(saved.credits.artist, QStringLiteral("Chris Tomlin"));   // trimmed
+        QCOMPARE(saved.credits.album, QStringLiteral("See the Morning"));
+        QCOMPARE(saved.credits.publisher, QStringLiteral("worshiptogether.com songs"));
+        QCOMPARE(saved.credits.year, QStringLiteral("2006"));
+        QCOMPARE(m_editor->artist(), QStringLiteral("Chris Tomlin"));
+        QCOMPARE(m_editor->year(), QStringLiteral("2006"));
         m_editor->setTitle("   ");   // a title can't be emptied
         QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+    }
+
+    // #403: a field left out of the map keeps its value; one given as "" is cleared.
+    void setCreditsChangesOnlyTheFieldsGiven()
+    {
+        m_editor->setCredits({{"artist", "Chris Tomlin"}, {"year", "2006"}});
+        QSignalSpy reset(m_editor.get(), &SongEditor::fieldsReset);
+        m_editor->setCredits({{"year", ""}});
+        QCOMPARE(reset.count(), 1);
+        const Song saved = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(saved.credits.artist, QStringLiteral("Chris Tomlin"));
+        QCOMPARE(saved.credits.year, QString());
+        m_editor->setCredits({{"artist", "Chris Tomlin"}});   // no change, no reset
+        QCOMPARE(reset.count(), 1);
+    }
+
+    // #403: the artwork is a media asset id, saved at once; "" clears it.
+    void artworkIsSetAndCleared()
+    {
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_editor->setArtworkId(asset);
+        QCOMPARE(m_editor->artworkId(), asset);
+        QCOMPARE(m_songs->loadSong(songId)->artwork, QUuid::fromString(asset));
+        m_editor->setArtworkId("");
+        QCOMPARE(m_editor->artworkId(), QString());
+        QVERIFY(m_songs->loadSong(songId)->artwork.isNull());
     }
 
     void renamingAGroupUpdatesTheTextAndKeepsItsPlaces()
@@ -283,6 +318,10 @@ private slots:
         QTest::newRow("lyrics, before the typing pause") << QStringLiteral("reflow") << QStringLiteral("lyricsText");
         QTest::newRow("title, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songTitle");
         QTest::newRow("authors, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAuthors");
+        QTest::newRow("artist, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songArtist");   // #403
+        QTest::newRow("album, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAlbum");
+        QTest::newRow("publisher, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songPublisher");
+        QTest::newRow("year, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songYear");
     }
 
     void typingWhileAPickWaitsIsSavedFirst()
@@ -315,9 +354,13 @@ private slots:
         }
         QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
-        const QString kept = field == "lyricsText" ? lyricsText(saved)
-                           : field == "songTitle"  ? saved.title
-                                                   : saved.credits.authors;
+        const QString kept = field == "lyricsText"    ? lyricsText(saved)
+                           : field == "songTitle"     ? saved.title
+                           : field == "songArtist"    ? saved.credits.artist
+                           : field == "songAlbum"     ? saved.credits.album
+                           : field == "songPublisher" ? saved.credits.publisher
+                           : field == "songYear"      ? saved.credits.year
+                                                      : saved.credits.authors;
         QVERIFY2(kept.contains("Typed"), qPrintable(kept));
     }
 

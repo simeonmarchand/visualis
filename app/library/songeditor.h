@@ -32,6 +32,10 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString ccliNumber READ ccliNumber NOTIFY fieldsReset)
     Q_PROPERTY(QString authors READ authors NOTIFY fieldsReset)
     Q_PROPERTY(QString copyright READ copyright NOTIFY fieldsReset)
+    Q_PROPERTY(QString artist READ artist NOTIFY fieldsReset)
+    Q_PROPERTY(QString album READ album NOTIFY fieldsReset)
+    Q_PROPERTY(QString publisher READ publisher NOTIFY fieldsReset)
+    Q_PROPERTY(QString year READ year NOTIFY fieldsReset)
     // The lyrics as text. Signalled only when the text should be replaced (load, a group
     // renamed from the list), not after each typed edit, so the cursor stays put.
     Q_PROPERTY(QString lyrics READ lyrics NOTIFY lyricsReset)
@@ -52,6 +56,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
     // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
     Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
+    // The song's artwork (#403): a media asset id, "" for none.
+    Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
@@ -69,6 +75,10 @@ public:
     QString ccliNumber() const { return m_song.credits.ccliNumber; }
     QString authors() const { return m_song.credits.authors; }
     QString copyright() const { return m_song.credits.copyright; }
+    QString artist() const { return m_song.credits.artist; }
+    QString album() const { return m_song.credits.album; }
+    QString publisher() const { return m_song.credits.publisher; }
+    QString year() const { return m_song.credits.year; }
     QString lyrics() const;
     QVariantList groups() const;
     QVariantList arrangements() const;
@@ -81,6 +91,8 @@ public:
     void setTemplateId(const QString &id);
     QString backgroundId() const;
     void setBackgroundId(const QString &id);
+    QString artworkId() const;
+    void setArtworkId(const QString &id);
     QStringList selectedKeys() const override;
     QString activeSlideKey() const override;
     QVariantList regions() const override;
@@ -108,7 +120,9 @@ public:
     QString error() const { return m_error; }
 
     Q_INVOKABLE void setTitle(const QString &title);
-    Q_INVOKABLE void setCredits(const QString &ccliNumber, const QString &authors, const QString &copyright);
+    // Sets the credits named in `fields`, by property name (ccliNumber, authors, copyright,
+    // artist, album, publisher, year), trimmed; the ones left out keep their values.
+    Q_INVOKABLE void setCredits(const QVariantMap &fields);
     Q_INVOKABLE void applyLyrics(const QString &text);
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads
     // the text; "" if the song has no such slide (yet).

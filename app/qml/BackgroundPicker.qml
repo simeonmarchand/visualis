@@ -20,6 +20,9 @@ Popup {
 
     // Highlighted as the current choice.
     property string currentId: ""
+    property string title: "Choose Background"
+    // Lists only still images: a song's artwork (#403).
+    property bool imagesOnly: false
     signal chosen(string id)
 
     property var then: null
@@ -89,7 +92,7 @@ Popup {
                 }
 
                 Label {
-                    text: "Choose Background"
+                    text: picker.title
                     font: Theme.fontTitle
                     color: Theme.textPrimary
                     elide: Text.ElideRight
@@ -151,7 +154,7 @@ Popup {
                     clip: true
                     cellWidth: Math.max(120, Math.floor(width / 3))
                     cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 34
-                    model: MediaLibrary.assets
+                    model: picker.imagesOnly ? MediaLibrary.assets.filter(a => a.kind === "image") : MediaLibrary.assets
 
                     delegate: Item {
                         id: tile
@@ -311,7 +314,9 @@ Popup {
                             color: Theme.textSecondary
                             text: MediaLibrary.search !== ""
                                   ? "No media matches."
-                                  : "No media yet. Import images or videos in the media pane."
+                                  : picker.imagesOnly
+                                    ? "No images yet. Import images in the media pane."
+                                    : "No media yet. Import images or videos in the media pane."
                         }
                     }
                 }

@@ -22,9 +22,21 @@ ColumnLayout {
     signal deleteSongRequested()
     signal themeRequested()
 
+    // The artwork's asset as MediaLibrary.assets gives it, {} for none or one that's gone.
+    // Reads `assets` so it's looked up again when the library changes.
+    readonly property var artwork: {
+        void MediaLibrary.assets
+        return MediaLibrary.asset(panel.session.artworkId)
+    }
+
+    function typedCredits() {
+        return { ccliNumber: ccli.text, authors: authors.text, copyright: copyright.text, artist: artist.text,
+                 album: album.text, publisher: publisher.text, year: year.text }
+    }
+
     // Reads every field typed in but not yet applied, before a save, a rename or leaving.
     function applyPendingFields() {
-        const t = titleField.text, c = ccli.text, a = authors.text, r = copyright.text
+        const t = titleField.text, credits = panel.typedCredits()
         const groups = []
         for (let i = 0; i < groupList.count; ++i) {
             const row = groupList.itemAtIndex(i) as GroupRow
@@ -38,11 +50,11 @@ ColumnLayout {
         if (arrangement)
             panel.session.renameArrangement(arrangement.id, arrangement.name)
         panel.session.setTitle(t)
-        panel.session.setCredits(c, a, r)
+        panel.session.setCredits(credits)
     }
 
     function applyCredits() {
-        panel.session.setCredits(ccli.text, authors.text, copyright.text)
+        panel.session.setCredits(panel.typedCredits())
     }
 
     component GroupRow: RowLayout {
@@ -155,6 +167,45 @@ ColumnLayout {
         onEditingFinished: panel.applyCredits()
     }
 
+    TextField {
+        id: artist
+        objectName: "songArtist"
+        Layout.fillWidth: true
+        placeholderText: "Artist"
+        text: panel.session.artist
+        onEditingFinished: panel.applyCredits()
+    }
+
+    TextField {
+        id: album
+        objectName: "songAlbum"
+        Layout.fillWidth: true
+        placeholderText: "Album"
+        text: panel.session.album
+        onEditingFinished: panel.applyCredits()
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.xs + 2
+        TextField {
+            id: publisher
+            objectName: "songPublisher"
+            Layout.fillWidth: true
+            placeholderText: "Publisher"
+            text: panel.session.publisher
+            onEditingFinished: panel.applyCredits()
+        }
+        TextField {
+            id: year
+            objectName: "songYear"
+            Layout.preferredWidth: 72
+            placeholderText: "Year"
+            text: panel.session.year
+            onEditingFinished: panel.applyCredits()
+        }
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.xs + 2
@@ -172,6 +223,40 @@ ColumnLayout {
             text: panel.session.copyright
             onEditingFinished: panel.applyCredits()
         }
+    }
+
+    VInspectorRow {
+        Layout.fillWidth: true
+        label: "Artwork"
+        labelWidth: 74
+        showReset: false
+
+        Image {
+            objectName: "songArtworkThumbnail"
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
+            visible: source.toString() !== ""
+            source: panel.artwork.thumbnail ?? ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+        }
+
+        VButton {
+            objectName: "songArtwork"
+            Layout.fillWidth: true
+            text: panel.session.artworkId === "" ? "Choose artwork…"
+                : panel.artwork.id === undefined ? "Artwork missing: choose…" : "Change artwork…"
+            iconName: "image"
+            compact: true
+            onClicked: artworkPicker.pick(panel.session.artworkId, id => panel.session.artworkId = id)
+        }
+    }
+
+    BackgroundPicker {
+        id: artworkPicker
+        objectName: "songArtworkPicker"
+        title: "Choose Artwork"
+        imagesOnly: true
     }
 
     // Collapsible Groups & Arrangements section (expanded by default).

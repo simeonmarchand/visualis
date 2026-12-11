@@ -546,6 +546,18 @@ QVariantList MediaLibrary::assets() const
     return out;
 }
 
+QVariantMap MediaLibrary::asset(const QString &id) const
+{
+    const QUuid wanted = QUuid::fromString(id);
+    if (wanted.isNull())
+        return {};
+    for (const MediaAsset &a : m_assets) {
+        if (a.id == wanted)
+            return assetMap(a);
+    }
+    return {};
+}
+
 QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
 {
     const QString thumb = m_store ? m_store->thumbnailPath(a) : QString();
