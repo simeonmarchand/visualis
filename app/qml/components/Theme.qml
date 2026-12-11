@@ -84,7 +84,7 @@ QtObject {
     readonly property color success: "#30D158"
     readonly property color successMuted: Qt.rgba(0.19, 0.82, 0.35, 0.18)
 
-    // Group-tag colors for #266. They match defaultGroupColor() in core/song/lyricspaste.cpp.
+    // Group-tag colors for #266. They match builtInGroups() in core/song/grouplist.cpp.
     // Pre-Chorus also covers Refrain, Tag and Vamp. Misc covers Intro, Outro, Ending and the
     // instrumental kinds.
     readonly property color groupVerse: "#4A90E2"

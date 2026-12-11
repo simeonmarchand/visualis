@@ -1,7 +1,8 @@
 #include "lyricspaste.h"
+
+#include "grouplist.h"
 #include "labels.h"
 
-#include <QHash>
 #include <QRegularExpression>
 
 namespace visualis {
@@ -132,17 +133,7 @@ QString escapeEditorLine(const QString &line)
 
 QString defaultGroupColor(const QString &label)
 {
-    // Group-tag colors from the Elevated Slate spec, for #266. They match Theme.group* in the UI.
-    static const QString verse = "#4A90E2", chorus = "#E05263", bridge = "#9B51E0", preChorusTag = "#27AE60",
-                         misc = "#E2A03F";
-    static const QHash<QString, QString> colors = {
-        {"verse", verse},        {"chorus", chorus},     {"postchorus", chorus},     {"bridge", bridge},
-        {"prechorus", preChorusTag}, {"refrain", preChorusTag}, {"tag", preChorusTag}, {"vamp", preChorusTag},
-        {"intro", misc},         {"outro", misc},        {"ending", misc},           {"interlude", misc},
-        {"instrumental", misc},  {"turnaround", misc},   {"breakdown", misc},
-    };
-    const SectionLabel l = parseLabel(label);
-    return l.known ? colors.value(l.kind) : QString();
+    return groupColor(builtInGroups(), label);
 }
 
 PastedLyrics parsePastedLyrics(const QString &text, const PasteOptions &options)
