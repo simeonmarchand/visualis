@@ -2,7 +2,6 @@
 
 #include <QProcess>
 #include <QTemporaryDir>
-#include <QUuid>
 #include <QtTest>
 
 #include "testkeychain.h"
@@ -84,8 +83,9 @@ private slots:
 
     void storesKeepEntriesInTheThrowawayKeychain()
     {
-        const QString service = "org.visualis.tests.guard." + QUuid::createUuid().toString(QUuid::WithoutBraces);
-        const CredentialStore store(service, "guard", "Visualis test");
+        // The app's own entry, which the other tests now use (#305).
+        const QString service = QString::fromLatin1(CredentialStore::kDefaultService);
+        const CredentialStore store(service);
 
         const CredentialStore::Result saved = store.saveSecret("first");
         QVERIFY2(saved.ok, qPrintable(saved.error));

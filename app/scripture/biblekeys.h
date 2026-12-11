@@ -33,8 +33,8 @@ class BibleKeys : public QObject
 public:
     // The Keychain entry for a provider's key.
     using StoreFor = std::function<std::shared_ptr<const CredentialStore>(const QString &provider)>;
-    // Keychain entries named `servicePrefix` + provider id.
-    static StoreFor keychainStores(const QString &servicePrefix);
+    // The app's Keychain entries: kBibleServicePrefix + provider id.
+    static StoreFor keychainStores();
 
     explicit BibleKeys(StoreFor stores, QObject *parent = nullptr);
     ~BibleKeys() override;

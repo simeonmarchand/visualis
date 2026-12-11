@@ -12,9 +12,17 @@
 //   keychain list, and points every CredentialStore at it. It's deleted at exit, so a cancelled
 //   run leaves nothing in the login Keychain;
 // - removes the throwaway keychains that killed processes left behind, with removeStaleTestKeychains.
+// Off macOS there's no throwaway store yet, so it stops the process if CredentialStore reaches a
+// real one there.
 
 // Returns the throwaway keychain file that this process's CredentialStores use.
 QString testKeychainPath();
+
+// Stops the process unless its stores use the throwaway keychain. Tests write and remove the
+// app's own entries, such as the Planning Center sign-in, so code that does must call this
+// first. It's defined only in testkeychain.cpp, so a test that doesn't link the guard fails to
+// link instead of changing the login Keychain.
+void requireTestKeychain();
 
 // Removes the throwaway keychain folders in `folder` that last changed before `cutoff`. At
 // startup, `folder` is the temp folder. A killed process, such as a cancelled CI job or

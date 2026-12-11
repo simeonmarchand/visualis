@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pco/planningcenter.h"
+#include "testkeychain.h"
 
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -36,7 +37,11 @@ private:
 class HeldSignInCheck
 {
 public:
-    HeldSignInCheck() { PlanningCenter::setQmlStore(m_store); }
+    HeldSignInCheck()
+    {
+        requireTestKeychain();
+        PlanningCenter::setQmlStore(m_store);
+    }
     ~HeldSignInCheck()
     {
         m_store->release();
@@ -62,6 +67,7 @@ private:
 // gives up at once on a test that already failed.
 [[nodiscard]] inline auto signOutAtEnd(PlanningCenter *pco)
 {
+    requireTestKeychain();
     return qScopeGuard([pco] {
         const bool settled = QTest::qWaitFor([pco] { return !pco->busy(); }, 20000);
         pco->signOut();   // even if not settled: it runs after a stuck save, on the same thread
