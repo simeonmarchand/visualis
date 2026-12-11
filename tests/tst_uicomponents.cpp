@@ -283,21 +283,30 @@ private slots:
                           "Item {\n"
                           "    NameDialog { objectName: 'nameDialog' }\n"
                           "    PasteSongDialog { objectName: 'pasteDialog' }\n"
+                          "    PastePassageDialog { objectName: 'passageDialog' }\n"
                           "}\n",
                           QUrl("qrc:/tst_uicomponents/dialogfields.qml"));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
 
+        // A TextField or ComboBox paints its `background`; the passage box is a Rectangle.
         auto fill = [](QObject *control) {
             auto *background = control ? control->property("background").value<QObject *>() : nullptr;
-            return background ? background->property("color").value<QColor>() : QColor();
+            return (background ? background : control)->property("color").value<QColor>();
         };
-        for (const auto &[dialogName, fieldName] : {std::pair{"nameDialog", "nameField"}, {"pasteDialog", "pasteTitle"}}) {
+        auto *theme = engine.singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QVERIFY(theme);
+        const QColor recessed = theme->property("bgPanel").value<QColor>();
+        for (const auto &[dialogName, fieldName] : {std::pair{"nameDialog", "nameField"},
+                                                    {"pasteDialog", "pasteTitle"},
+                                                    {"passageDialog", "passageField"}}) {
             auto *dialog = root->findChild<QObject *>(dialogName);
             QVERIFY(dialog);
-            const QColor dialogFill = fill(dialog), fieldFill = fill(dialog->findChild<QObject *>(fieldName));
-            QVERIFY2(fieldFill.isValid() && relativeLuminance(fieldFill) < relativeLuminance(dialogFill),
-                     qPrintable(QStringLiteral("%1: %2 on %3").arg(fieldName, fieldFill.name(), dialogFill.name())));
+            auto *field = dialog->findChild<QObject *>(fieldName);
+            QVERIFY2(field, fieldName);
+            // The step below the dialog, not just "darker": a bgWindow field would be too dark.
+            QCOMPARE(fill(field), recessed);
+            QVERIFY(relativeLuminance(fill(field)) < relativeLuminance(fill(dialog)));
         }
     }
 

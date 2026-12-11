@@ -31,7 +31,8 @@ QtObject {
     readonly property color textSecondary: "#A6B0C3"
     readonly property color textTertiary: "#6C7689"
     readonly property color textOnAccent: "#FFFFFF"
-    // Dark text for fills where it contrasts more than white, such as live, next and warning.
+    // Dark text for the bright state fills (live, next, warning, danger, accent), where it
+    // contrasts more than white. Use textOn(fill) to pick between the two.
     readonly property color textOnBright: "#181A1F"
 
     // Returns the text color for a solid `fill`: textOnAccent or textOnBright, whichever has the

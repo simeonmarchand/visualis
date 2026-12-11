@@ -195,10 +195,11 @@ Dialog {
                 }
 
                 Rectangle {
+                    objectName: "passageField"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: Theme.radiusSm
-                    color: Theme.bgSurface
+                    color: Theme.bgPanel
                     border.width: passageArea.activeFocus ? 1.5 : 1
                     border.color: passageArea.activeFocus
                                   ? Theme.accent
