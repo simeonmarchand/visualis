@@ -14,8 +14,9 @@ namespace visualis {
 
 // Each display's identity, as last read while the system still listed the display (#276).
 // In #276, macOS dropped an unplugged display from its active display list about a second
-// before Qt removed its screen. A choice saved in that gap would use the fallback, which is the name, and
-// would never match the display when it comes back. The output would then wait for it forever.
+// before Qt removed its screen. A choice saved in that gap would use the fallback key, which is
+// the name, and would never match the display when it comes back. The output would then wait
+// for it forever.
 class DisplayKeys
 {
 public:
@@ -57,7 +58,7 @@ private:
     QHash<const QObject *, QString> m_keys;
 };
 
-// A display as the system lists it (CoreGraphics on macOS).
+// A display as the system lists it. On macOS the list comes from CoreGraphics.
 struct SystemDisplay
 {
     QRect bounds;   // global points, origin at the top-left of the main display, like QScreen
@@ -67,12 +68,12 @@ struct SystemDisplay
     quint32 serial = 0;
 };
 
-// The key of the screen at `geometry`, or nullopt if no listed display is there. A mirror is
-// never the screen: Qt makes a screen only for a mirror set's primary, and the mirrors share
-// its bounds. The key is the monitor's EDID vendor:model:serial, so it survives replugs,
-// restarts, and other ports. Not the display UUID: a replugged virtual display got a new one
-// depending on what else was connected (#19). A display that reports no vendor or model
-// (AirPlay, Sidecar) is keyed by `name`.
+// Returns the key of the screen at `geometry`, or nullopt if no listed display is there. A mirror
+// is never the screen, because Qt makes a screen only for a mirror set's primary and the mirrors
+// share its bounds. The key is the monitor's EDID vendor:model:serial, so it stays the same after
+// replugs, restarts, and moves to another port. The key is not the display UUID, because a
+// replugged virtual display got a new UUID depending on what else was connected (#19). A display
+// that reports no vendor or model, such as AirPlay or Sidecar, uses `name` as its key.
 inline std::optional<QString> displayKeyAt(const QList<SystemDisplay> &listed, const QRect &geometry,
                                            const QString &name)
 {

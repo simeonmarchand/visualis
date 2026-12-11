@@ -12,7 +12,8 @@
 
 namespace {
 
-// The displays macOS lists as connected, asleep or awake, including mirrors. Nothing if it fails.
+// Returns the displays macOS lists as connected, asleep or awake, including mirrors. Returns
+// nothing if the call fails.
 std::optional<QList<CGDirectDisplayID>> onlineDisplays()
 {
     constexpr uint32_t maxDisplays = 32;
@@ -80,7 +81,7 @@ void DisplaySleepWatcher::setAsleep(bool asleep)
 
 std::optional<QString> displayKey(const QScreen *screen)
 {
-    // The online list, which Qt builds its screens from. The active list leaves out sleeping
+    // Uses the online list, which Qt builds its screens from. The active list leaves out sleeping
     // displays, so a display asleep at launch got its name as its key (#294).
     const auto ids = onlineDisplays();
     if (!ids)
