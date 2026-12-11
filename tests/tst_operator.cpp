@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
@@ -3552,7 +3553,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "Groups", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3589,6 +3590,46 @@ private slots:
         for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice"})
             QVERIFY2(findItem(displays, name), name);
         QVERIFY(findItem(general, "backgroundFillMode"));
+    }
+
+    // #429: Settings → Groups edits the church's group list: name, color and hot key per group.
+    void settingsGroupsEditsTheGroupList()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+
+        QQuickItem *name = findItem(pane, "groupPresetName0");
+        QQuickItem *key = findItem(pane, "groupPresetKey0");
+        QVERIFY(name && key);
+        QCOMPARE(name->property("text").toString(), "Verse");
+        QCOMPARE(key->property("text").toString(), "V");
+        name->setProperty("text", "Strophe");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(groups->groups().first().name, "Strophe");
+        key = findItem(pane, "groupPresetKey0");
+        key->setProperty("text", "s");
+        QVERIFY(QMetaObject::invokeMethod(key, "editingFinished"));
+        QCOMPARE(groups->groups().first().hotKey, "S");
+
+        // A refused edit puts the field back and says why.
+        name = findItem(pane, "groupPresetName0");
+        name->setProperty("text", "Chorus");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Strophe");
+        QVERIFY(findItem(pane, "groupListReport")->property("text").toString().contains("Chorus"));
+
+        const int before = int(groups->groups().size());
+        click(settings, findItem(pane, "addGroupPreset"));
+        QCOMPARE(groups->groups().size(), before + 1);
+        QTRY_VERIFY(findItem(pane, "groupPresetRemove" + QString::number(before)));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetRemove" + QString::number(before)), "clicked"));
+        QCOMPARE(groups->groups().size(), before);
+        settings->close();
     }
 
     // #261: the identical-displays banner offers Settings → Displays, where they're fixed. No
