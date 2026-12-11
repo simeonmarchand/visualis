@@ -1,9 +1,10 @@
-#include "testkeychainguard.h"
+#include "testkeychain.h"
 
 #include "pco/credentialstore.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 namespace {
@@ -76,6 +77,21 @@ void guardKeychain()
 
 Q_COREAPP_STARTUP_FUNCTION(guardKeychain)
 
+#else
+
+namespace {
+
+// A new backend needs its own throwaway store here before tests may use it.
+void refuseRealKeychain()
+{
+    if (CredentialStore::isSupported())
+        qFatal("test Keychain: this system's store has no throwaway copy for tests yet");
+}
+
+} // namespace
+
+Q_COREAPP_STARTUP_FUNCTION(refuseRealKeychain)
+
 #endif
 
 QString testKeychainPath()
@@ -84,6 +100,14 @@ QString testKeychainPath()
     return keychainDir().filePath("tests.keychain");
 #else
     return {};
+#endif
+}
+
+void requireTestKeychain()
+{
+#ifdef Q_OS_MACOS
+    if (!QFile::exists(testKeychainPath()))
+        qFatal("test Keychain: no throwaway keychain at %s", qPrintable(testKeychainPath()));
 #endif
 }
 

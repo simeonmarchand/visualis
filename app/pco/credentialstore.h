@@ -20,8 +20,7 @@ public:
     // A Bible provider's entry is this plus the provider, e.g. "org.visualis.Visualis.bible.esv".
     static constexpr char kBibleServicePrefix[] = "org.visualis.Visualis.bible.";
 
-    // `service` names the Keychain entry; tests use their own so they never touch the real one.
-    // This one holds Planning Center credentials.
+    // `service` names the Keychain entry. This one holds Planning Center credentials.
     explicit CredentialStore(QString service);
     // Any secret: `label` is what Keychain Access shows.
     CredentialStore(QString service, QString account, QString label);
