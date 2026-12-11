@@ -31,6 +31,9 @@ class PlanningCenter : public QObject
     // What the last action did, for the operator.
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    // The Keychain read at startup hasn't finished, so signedIn isn't known yet (#284). A
+    // macOS access prompt can delay the read for as long as the prompt stays open.
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
     // Tests pass their own store, so nothing touches the real entry. No default constructor:
@@ -41,6 +44,7 @@ public:
     QString organization() const { return m_organization; }
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
+    bool loading() const { return m_loading; }
 
     // Checks the token with Planning Center first and saves it only if it's accepted.
     Q_INVOKABLE void signIn(const QString &appId, const QString &secret);
@@ -65,6 +69,8 @@ public:
 
 signals:
     void changed();
+    // Comes after changed(), so signedIn is already known.
+    void loadingChanged();
     void signInFinished(bool ok);
 
 private:
@@ -83,6 +89,7 @@ private:
     QString m_organization;
     QString m_status;
     bool m_busy = false;
+    bool m_loading = true;
     // One thread, so Keychain calls run in the order made (sign in, then sign out). Last, so
     // it's destroyed first and waits for a running call before the rest goes.
     QThreadPool m_keychain;

@@ -3768,6 +3768,53 @@ private slots:
         QTRY_VERIFY(!appId->hasActiveFocus());
     }
 
+    // Until the saved sign-in has been read, Settings says it's checking. It doesn't offer a
+    // signed-in operator the sign-in form (#284). After the read, Settings shows the account.
+    void settingsSaysItsCheckingTheSignIn()
+    {
+        HeldSignInCheck check;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
+        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        QVERIFY(check.saveSignIn());
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *checking = item(settings, "pcoChecking");
+        QQuickItem *appId = item(settings, "pcoAppId");
+        QQuickItem *signOut = item(settings, "pcoSignOut");
+        QTRY_VERIFY(checking->isVisible());
+        QVERIFY(!appId->isVisible());
+        QVERIFY(!item(settings, "pcoSignIn")->isVisible());
+        QVERIFY(!signOut->isVisible());
+
+        check.release();
+        QTRY_VERIFY(signOut->isVisible());
+        QVERIFY(!checking->isVisible());
+        QVERIFY(!appId->isVisible());
+        settings->close();
+    }
+
+    // When the check finds no sign-in, Settings shows the form with the App ID field ready for
+    // typing, the same as opening Settings while signed out.
+    void settingsShowsTheSignInFormOnceTheCheckFindsNone()
+    {
+        HeldSignInCheck check;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *checking = item(settings, "pcoChecking");
+        QQuickItem *appId = item(settings, "pcoAppId");
+        QTRY_VERIFY(checking->isVisible());
+        QVERIFY(!appId->isVisible());
+
+        check.release();
+        QTRY_VERIFY(appId->hasActiveFocus());
+        QVERIFY(!checking->isVisible());
+        settings->close();
+    }
+
     // #267 review: what hides on signing in or out gives up the keys. Before, Secret kept focus
     // after signing in with Return, so typing went into a field no one could see; Sign out kept
     // it after signing out, so Space signed out again.
