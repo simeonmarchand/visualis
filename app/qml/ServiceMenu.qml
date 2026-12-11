@@ -8,7 +8,7 @@ import Visualis.Ui
 // (#157). Target ids come only from `onAboutToShow`; while the menu is up, `serviceChanged`
 // refreshes the captured item's row by id so `canRelink` and checkmarks stay current, and the
 // menu closes if the open service or selected item changes.
-Menu {
+VMenu {
     id: menu
 
     property bool forItem: false
@@ -28,16 +28,6 @@ Menu {
     // disabled and shows why.
     readonly property string addToServiceText: serviceId !== "" ? "Add to service"
                                                                 : "Add to service (open a service first)"
-
-    padding: Theme.xs
-
-    background: Rectangle {
-        implicitWidth: 210
-        radius: Theme.radiusMd
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: Theme.borderDefault
-    }
 
     delegate: MenuItem {
         id: menuItem
