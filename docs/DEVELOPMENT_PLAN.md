@@ -139,7 +139,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 
 ### 3.4 Explicitly out of scope for now
 
-- Writing ProPresenter file formats (`.pro`, libraries, playlists) or using its network API. Reading `.pro` files and library folders of them is in scope: it is the primary migration path (7.4).
+- Writing ProPresenter file formats, such as `.pro` files, libraries, and playlists, or using the ProPresenter network API. Reading `.pro` files and library folders of `.pro` files is in scope, because reading them is the primary migration path (7.4).
 - Live video input, camera switching, or acting as a video switcher.
 - Audio playback beyond a video background's own audio track. Audio plays from Playback or Ableton.
 - Cloud sync, multi-user editing, and linking several computers that run the app (ProPresenter's Network Link).
