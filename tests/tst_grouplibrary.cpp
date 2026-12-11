@@ -141,6 +141,11 @@ private slots:
         QCOMPARE(m_groups->groups(), builtInGroups());
         QVERIFY(m_groups->report().contains("in use"));
         QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        // The reason belongs to the library it happened in.
+        QSignalSpy reportChanged(m_groups, &GroupLibrary::reportChanged);
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QVERIFY(m_groups->report().isEmpty());
+        QCOMPARE(reportChanged.count(), 1);
     }
 
     void anUnreadableStoredListFallsBackToTheBuiltInOne()

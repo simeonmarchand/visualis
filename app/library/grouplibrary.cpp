@@ -46,6 +46,7 @@ void GroupLibrary::reload()
     beginResetModel();
     setGroups(json.isEmpty() ? builtInGroups() : groupListFromJson(json, &warnings));
     endResetModel();
+    setReport({});
     for (const QString &w : std::as_const(warnings))
         qCWarning(lcGroups).noquote() << w;
     emit groupsChanged();
@@ -85,12 +86,17 @@ QString GroupLibrary::hotKeyFor(const QString &label) const
     return m_groups.hotKey(label);
 }
 
-bool GroupLibrary::refuse(const QString &why)
+void GroupLibrary::setReport(const QString &why)
 {
     if (m_report != why) {
         m_report = why;
         emit reportChanged();
     }
+}
+
+bool GroupLibrary::refuse(const QString &why)
+{
+    setReport(why);
     return false;
 }
 
@@ -105,10 +111,7 @@ bool GroupLibrary::write(const GroupList &next)
                                                 "program. Try again.")
                                : QStringLiteral("Couldn't save the group list: %1").arg(w.error));
     }
-    if (!m_report.isEmpty()) {
-        m_report.clear();
-        emit reportChanged();
-    }
+    setReport({});
     return true;
 }
 

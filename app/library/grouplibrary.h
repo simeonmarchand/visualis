@@ -73,6 +73,7 @@ signals:
 
 private:
     void reload();
+    void setReport(const QString &why);
     bool refuse(const QString &why);
     // Saves `next` to the library and clears the report on success. The caller then shows the
     // list with setGroups, between the model's begin and end calls.
