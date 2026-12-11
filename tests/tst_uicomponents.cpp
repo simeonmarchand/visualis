@@ -352,8 +352,8 @@ private slots:
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
     // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
-    // one declared as an inline component or with a module prefix. It also fails when a file has more
-    // `modal: true` popups than CountsAsOpen trackers.
+    // one declared as an inline component or with a module prefix. It also fails on a popup whose `modal`
+    // isn't `false` (a binding counts as modal) unless a CountsAsOpen is one of its direct children.
     // It doesn't check FileDialog and FolderDialog. They weren't counted before #280 either, because on
     // macOS they're native sheets that deactivate the window, and that blocks the keys.
     void dialogsAndModalPopupsCountThemselves()
@@ -361,13 +361,36 @@ private slots:
         const QRegularExpression plain(
             QStringLiteral(R"(^\s*(component\s+\w+\s*:\s*)?(\w+\.)?(Dialog|ColorDialog|MessageDialog)\s*\{)"),
             QRegularExpression::MultilineOption);
-        const QRegularExpression modal(QStringLiteral(R"(\bmodal:\s*true\b)"));
+        // Not `Overlay.modal:`, which styles the scrim.
+        const QRegularExpression modal(QStringLiteral(R"((?<![\w.])modal\s*:(?!\s*false\b))"));
         const QRegularExpression tracker(QStringLiteral(R"(\bCountsAsOpen\s*\{)"));
-        const auto matches = [](const QRegularExpression &re, const QString &source) {
-            int n = 0;
-            for (auto it = re.globalMatch(source); it.hasNext(); it.next())
-                ++n;
-            return n;
+        // Strings and comments go first, so their braces and words can't count.
+        // Not a raw string: moc misreads the quotes in one.
+        const QRegularExpression noise(QStringLiteral(
+            "\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/"));
+        // Whether the object around `pos` has a CountsAsOpen among its direct children.
+        const auto tracked = [&tracker](const QString &s, qsizetype pos) {
+            qsizetype open = pos;
+            for (int depth = 0; --open >= 0;) {
+                if (s[open] == u'}') {
+                    ++depth;
+                } else if (s[open] == u'{') {
+                    if (depth == 0)
+                        break;
+                    --depth;
+                }
+            }
+            for (qsizetype i = open + 1, depth = 0; i < s.size() && depth >= 0; ++i) {
+                if (s[i] == u'{')
+                    ++depth;
+                else if (s[i] == u'}')
+                    --depth;
+                else if (depth == 0 && s[i] == u'C'
+                         && tracker.match(s, i, QRegularExpression::NormalMatch,
+                                          QRegularExpression::AnchorAtOffsetMatchOption).hasMatch())
+                    return true;
+            }
+            return false;
         };
         QStringList offenders;
         QDirIterator it(QStringLiteral(APP_QML_DIR), {QStringLiteral("*.qml")}, QDir::Files,
@@ -378,13 +401,15 @@ private slots:
             ++files;
             QFile file(path);
             QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
-            const QString source = QString::fromUtf8(file.readAll());
+            const QString source = QString::fromUtf8(file.readAll()).replace(noise, QString());
             const QString name = QFileInfo(path).fileName();
             const bool base = name == QLatin1String("VDialog.qml") || name == QLatin1String("VColorDialog.qml");
             if (!base && plain.match(source).hasMatch())
                 offenders << name + QStringLiteral(" (plain dialog)");
-            if (matches(modal, source) > matches(tracker, source))
-                offenders << name + QStringLiteral(" (modal, not counted)");
+            for (auto m = modal.globalMatch(source); m.hasNext();) {
+                if (!tracked(source, m.next().capturedStart()))
+                    offenders << name + QStringLiteral(" (modal, not counted)");
+            }
         }
         QVERIFY(files > 20);   // found the sources
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
