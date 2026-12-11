@@ -44,10 +44,11 @@ private slots:
         putCursorAt(window, at);
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), tile);
         QTRY_VERIFY(tileInView(window, tile));
-        QQuickItem *picked = findItem(preview(window), QStringLiteral("previewTile%1").arg(tile));
+        QQuickItem *picked = tileAt(window, tile);
+        QVERIFY(picked);
         QTRY_VERIFY(picked->property("isSelected").toBool());
         for (int i = 0; i < labels(window).size(); ++i) {
-            const QQuickItem *other = findItem(preview(window), QStringLiteral("previewTile%1").arg(i));
+            const QQuickItem *other = tileAt(window, i);
             if (i != tile && other)   // a tile scrolled out of view may not exist
                 QVERIFY(!other->property("isSelected").toBool());
         }
@@ -138,11 +139,23 @@ private:
         return item(window, "reflowView")->property("session").value<SongEditor *>();
     }
 
+    // Returns the preview's tile at `index` once the view has placed it, else nullptr. This asks the
+    // view for the tile instead of finding it by name. The view builds tiles below the visible area
+    // a few at a time, and a tile still being built already sits in the view's content at y 0, so a
+    // lookup by name would treat it as visible (#312).
+    static QQuickItem *tileAt(QQuickWindow *window, int index)
+    {
+        QQuickItem *tile = nullptr;
+        if (!QMetaObject::invokeMethod(preview(window), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, tile), Q_ARG(int, index)))
+            qFatal("the preview has no itemAtIndex");
+        return tile;
+    }
+
     // Tile `index` exists and lies wholly within the preview's visible area.
     static bool tileInView(QQuickWindow *window, int index)
     {
         QQuickItem *view = preview(window);
-        const QQuickItem *tile = findItem(view, QStringLiteral("previewTile%1").arg(index));
+        const QQuickItem *tile = tileAt(window, index);
         const qreal top = view->property("contentY").toReal();
         return tile && tile->isVisible() && tile->y() >= top && tile->y() + tile->height() <= top + view->height();
     }
