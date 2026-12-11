@@ -1,5 +1,6 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
+#include "output/outputcontroller.h"
 #include "output/stagelayout.h"
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
@@ -717,6 +718,34 @@ private slots:
         snapshot(w, "still-background");
     }
 
+    // #422: turning an output off cuts it to black on the next frame, with no fade, and leaves
+    // its window up. Turning it back on shows the background again. Neither touches the live
+    // state or where the outputs are placed.
+    void turningAnOutputOffCutsToBlackAndBack()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(libraryItem(sample()), 1);
+        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        const QString slide = shownLyrics(w);
+        const QVariantMap assignments = outputs()->assignments();
+        QSignalSpy placement(outputs(), &OutputController::placementChanged);
+        QSignalSpy live(m_live, &LiveState::changed);
+
+        outputs()->setTurnedOff("audience", true);
+        QVERIFY(isMostly(w->grabWindow(), Qt::black));
+        QVERIFY(w->isVisible());
+        snapshot(w, "output-off");
+
+        outputs()->setTurnedOff("audience", false);
+        QVERIFY(isMostly(w->grabWindow(), Qt::red));
+        QVERIFY(w->isVisible());
+        QCOMPARE(shownLyrics(w), slide);
+        QCOMPARE(live.count(), 0);
+        QCOMPARE(placement.count(), 0);
+        QCOMPARE(outputs()->assignments(), assignments);
+    }
+
     void switchingStillsShowsTheNewOne()
     {
         QQuickWindow *w = output("audience");
@@ -953,6 +982,11 @@ private slots:
     }
 
 private:
+    OutputController *outputs() const
+    {
+        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
     BackgroundPlayer *player() const
     {
         return m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
