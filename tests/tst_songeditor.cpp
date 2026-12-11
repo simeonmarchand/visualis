@@ -1346,15 +1346,28 @@ private slots:
             QVERIFY2(rStage.width() >= 380, qPrintable(QString::number(rStage.width())));
         }
 
-        // Collapsing and re-expanding a group header hides and restores its thumbnail in place.
-        QQuickItem *groupHeader0 = findItem(strip, "slideGroupHeader_0");
-        QQuickItem *tile0 = findItem(strip, "previewTile0");
-        QVERIFY(groupHeader0 && tile0 && tile0->isVisible());
+        // Collapsing and re-expanding a group header hides and restores its thumbnail. Each check looks
+        // the tile up again, because a held pointer would dangle if collapsing rebuilt the strip's rows (#317).
+        QQuickItem *row0 = slideRow(strip, 0);
+        QQuickItem *groupHeader0 = row0 ? findItem(row0, "slideGroupHeader_0") : nullptr;
+        QVERIFY(groupHeader0 && groupHeader0->isVisible());
+        QVERIFY(slideTileShown(strip, 0));
+        // A hidden tile alone would also pass if the click scrolled row 0 away, so ask the strip too.
+        const QString section0 = "0:" + session(main)->previewSlides().value(0).toMap()["groupId"].toString();
+        const auto section0Collapsed = [&] {
+            bool collapsed = false;
+            if (!QMetaObject::invokeMethod(strip, "isSectionCollapsed", Q_RETURN_ARG(bool, collapsed), Q_ARG(QString, section0)))
+                qFatal("the slide strip has no isSectionCollapsed");
+            return collapsed;
+        };
+        QVERIFY(!section0Collapsed());
         const QPoint headerPt = groupHeader0->mapToScene(QPointF(groupHeader0->width() / 2, groupHeader0->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
-        QTRY_VERIFY(!tile0->isVisible());
+        QTRY_VERIFY(!slideTileShown(strip, 0));
+        QVERIFY(section0Collapsed());
         QTest::mouseClick(main, Qt::LeftButton, {}, headerPt);
-        QTRY_VERIFY(tile0->isVisible());
+        QTRY_VERIFY(slideTileShown(strip, 0));
+        QVERIFY(!section0Collapsed());
 
         // Clicking '+' adds a slide and selects it.
         SongEditor *windowEditor = session(main);
@@ -1858,6 +1871,28 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    // Returns the slide strip's row `index` once its list has placed it, else nullptr. It asks the list
+    // instead of finding the tile by name, so it skips a row that is still being built. A name search
+    // would find that row, which is visible before its bindings run. Fails the test if the call fails,
+    // so a broken lookup can't pass as "no tile".
+    static QQuickItem *slideRow(QQuickItem *strip, int index)
+    {
+        QQuickItem *list = findItem(strip, "editSlideList");
+        QQuickItem *row = nullptr;
+        if (!list || !QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index)))
+            qFatal("the slide strip has no editSlideList with itemAtIndex");
+        return row;
+    }
+
+    // True when slide `index`'s thumbnail tile, which today sits in row `index`, is placed and visible.
+    // False when the tile is hidden or not in that row.
+    static bool slideTileShown(QQuickItem *strip, int index)
+    {
+        QQuickItem *row = slideRow(strip, index);
+        QQuickItem *tile = row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+        return tile && tile->isVisible();
     }
 
     Template saveTemplate(const char *name)
