@@ -1,6 +1,7 @@
 set_source_files_properties(
     qml/components/Theme.qml
     qml/components/Icons.qml
+    qml/components/OpenDialogs.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -29,6 +30,9 @@ qt_add_qml_module(visualis_ui
         qml/components/VStepper.qml
         qml/components/VColorSwatch.qml
         qml/components/VComboBox.qml
+        qml/components/OpenDialogs.qml
+        qml/components/VDialog.qml
+        qml/components/VDialogFooter.qml
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
