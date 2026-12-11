@@ -3602,6 +3602,11 @@ private slots:
         QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
         QVERIFY(pane);
         QTRY_VERIFY(pane->isVisible());
+        // Until the window is exposed its content is laid out at implicit sizes, taller than the
+        // window, and a click on Add Group would land outside it.
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
 
         QQuickItem *name = findItem(pane, "groupPresetName0");
         QQuickItem *key = findItem(pane, "groupPresetKey0");
