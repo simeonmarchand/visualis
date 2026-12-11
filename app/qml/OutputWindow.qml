@@ -35,4 +35,12 @@ Window {
         anchors.fill: parent
         visible: root.role === "stage"
     }
+
+    // Turned off (#422): black over everything, cut, while the window keeps its display.
+    Rectangle {
+        objectName: "outputOff"
+        anchors.fill: parent
+        color: "black"
+        visible: OutputController.turnedOff.includes(root.role)
+    }
 }

@@ -147,7 +147,6 @@ ApplicationWindow {
 
     readonly property bool audienceAssigned: (OutputController.assignments["audience"] ?? "") !== ""
     readonly property bool stageAssigned: (OutputController.assignments["stage"] ?? "") !== ""
-    readonly property int connectedOutputs: (audienceAssigned ? 1 : 0) + (stageAssigned ? 1 : 0)
 
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
@@ -327,7 +326,7 @@ ApplicationWindow {
             subtitle: showView.subtitle
             anyLive: root.anyLive
             audienceAssigned: root.audienceAssigned
-            connectedOutputs: root.connectedOutputs
+            stageAssigned: root.stageAssigned
             rightRailVisible: root.rightRailVisible
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")

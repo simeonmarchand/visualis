@@ -3219,13 +3219,13 @@ private slots:
     }
 
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
-    // #261: the toolbar's output status pill opens Settings → Displays, where the displays are.
-    void rightRailTogglesAndOutputPillOpensDisplaySettings()
+    // #261: the toolbar's displays button opens Settings → Displays, where the displays are.
+    void rightRailTogglesAndDisplaysButtonOpensDisplaySettings()
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *rail = item(window, "rightRail");
         QQuickItem *toggleBtn = item(window, "toggleRightRail");
-        QQuickItem *statusPill = item(window, "outputStatusPill");
+        QQuickItem *displaysButton = item(window, "outputDisplaySettings");
 
         QVERIFY(rail->isVisible());
         click(window, toggleBtn);
@@ -3242,10 +3242,34 @@ private slots:
 
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(!settings->isVisible());
-        click(window, statusPill);
+        click(window, displaysButton);
         QTRY_VERIFY(settings->isVisible());
         QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
         QCOMPARE(m_live->slideIndex(), 2);   // the output is left alone
+    }
+
+    // #422: one click turns an output off. Its window stays up and shows black, so the display
+    // never shows the desktop; a second click turns it back on.
+    void theToolbarTurnsAnOutputOffAndOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
+        auto *audience = window->findChild<QQuickWindow *>("audienceOutput");
+        QQuickItem *cover = findItem(audience->contentItem(), "outputOff");
+        QQuickItem *pill = item(window, "audienceOutputToggle");
+        QVERIFY(!cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
+
+        click(window, pill);
+        QTRY_COMPARE(outputs->property("turnedOff").toStringList(), QStringList{"audience"});
+        QVERIFY(cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience Off"));
+        QCOMPARE(m_live->slideIndex(), 0);   // the live state is left alone
+
+        click(window, pill);
+        QTRY_VERIFY(outputs->property("turnedOff").toStringList().isEmpty());
+        QVERIFY(!cover->isVisible());
+        QCOMPARE(pill->property("text").toString(), QStringLiteral("Audience"));
     }
 
     // #261: an output whose chosen display can't be used says so in the banners, which offer
@@ -3300,7 +3324,7 @@ private slots:
 
         const QPoint moved = centred() + QPoint(7, 9);
         settings->setPosition(moved);
-        click(window, item(window, "outputStatusPill"));
+        click(window, item(window, "outputDisplaySettings"));
         QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
         QCOMPARE(settings->position(), moved);
 

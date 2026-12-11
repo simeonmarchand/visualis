@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The operator window's toolbar (spec §6.1): the mode buttons, the title of what the center
-// shows, the outputs pill, Clear All and the right rail toggle.
+// shows, the output on/off pills, Clear All and the right rail toggle.
 Rectangle {
     id: toolbar
     Layout.fillWidth: true
@@ -18,7 +18,7 @@ Rectangle {
     property string subtitle: ""
     property bool anyLive: false
     property bool audienceAssigned: false
-    property int connectedOutputs: 0
+    property bool stageAssigned: false
     property bool rightRailVisible: true
 
     signal modeRequested(string mode)
@@ -28,6 +28,83 @@ Rectangle {
     signal searchLeft()
     signal songEditRequested(string songId)
     signal showRequested()
+
+    // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. Green
+    // while it's on a display, amber and "Off" while turned off, plain while it's waiting for one.
+    component OutputToggle: AbstractButton {
+        id: pill
+        required property string role
+        required property string title
+        required property bool assigned
+        property string shortcutText: ""
+        readonly property bool off: OutputController.turnedOff.includes(role)
+        readonly property bool toned: off || assigned
+        readonly property color tone: off ? Theme.warning : Theme.success
+
+        objectName: role + "OutputToggle"
+        text: off ? title + " Off" : title
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        implicitWidth: pillRow.implicitWidth + Theme.sm * 2
+        implicitHeight: 24
+        padding: 0
+        onClicked: OutputController.toggle(role)
+
+        contentItem: Item {
+            implicitWidth: pillRow.implicitWidth
+            implicitHeight: pillRow.implicitHeight
+
+            RowLayout {
+                id: pillRow
+                anchors.centerIn: parent
+                spacing: Theme.xs + 1
+
+                Rectangle {
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: Theme.radiusPill
+                    color: pill.toned ? pill.tone : Theme.textSecondary
+                }
+
+                Text {
+                    text: pill.text
+                    font: Theme.fontCaption
+                    color: pill.toned ? pill.tone : (pill.hovered ? Theme.textPrimary : Theme.textSecondary)
+                }
+            }
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusPill
+            color: {
+                if (pill.toned) {
+                    if (pill.down)
+                        return Qt.alpha(pill.tone, 0.30)
+                    return Qt.alpha(pill.tone, pill.hovered ? 0.25 : 0.18)
+                }
+                if (pill.down)
+                    return Theme.bgSurfacePressed
+                return pill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
+            }
+            border.width: 1
+            border.color: pill.toned ? Qt.alpha(pill.tone, pill.hovered ? 0.55 : 0.35)
+                                     : (pill.hovered ? Theme.borderStrong : Theme.borderDefault)
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easingType
+                }
+            }
+        }
+
+        VTooltip {
+            visible: pill.hovered
+            text: pill.off ? pill.title + " is off, showing black. Click to turn it on."
+                           : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
+            shortcutText: pill.shortcutText
+        }
+    }
 
     // Cmd+F: into the search field, its text selected so typing replaces the last search.
     function focusSearch() {
@@ -149,77 +226,27 @@ Rectangle {
                 Keys.onUpPressed: searchPanel.move(-1)
             }
 
-            AbstractButton {
-                id: outputStatusPill
-                objectName: "outputStatusPill"
-                readonly property bool outputsActive: toolbar.connectedOutputs > 0
+            OutputToggle {
+                role: "audience"
+                title: "Audience"
+                assigned: toolbar.audienceAssigned
+                shortcutText: "\u21E7\u23181"
+            }
+
+            OutputToggle {
+                role: "stage"
+                title: "Stage"
+                assigned: toolbar.stageAssigned
+                shortcutText: "\u21E7\u23182"
+            }
+
+            VIconButton {
+                objectName: "outputDisplaySettings"
+                iconName: "monitor"
+                compact: true
                 focusPolicy: Qt.NoFocus
-                hoverEnabled: true
-                implicitWidth: statusPillRow.implicitWidth + Theme.sm * 2
-                implicitHeight: 24
-                padding: 0
+                tooltipText: "Settings \u2192 Displays"
                 onClicked: toolbar.outputsRequested()
-
-                contentItem: Item {
-                    implicitWidth: statusPillRow.implicitWidth
-                    implicitHeight: statusPillRow.implicitHeight
-
-                    RowLayout {
-                        id: statusPillRow
-                        anchors.centerIn: parent
-                        spacing: Theme.xs + 1
-
-                        Rectangle {
-                            Layout.preferredWidth: 6
-                            Layout.preferredHeight: 6
-                            radius: Theme.radiusPill
-                            color: outputStatusPill.outputsActive ? Theme.success : Theme.textSecondary
-                        }
-
-                        Text {
-                            text: toolbar.connectedOutputs === 2 ? "2 Outputs On"
-                                : (toolbar.connectedOutputs === 1 ? (toolbar.audienceAssigned ? "Audience On" : "Stage On")
-                                : "Outputs Off")
-                            font: Theme.fontCaption
-                            color: outputStatusPill.outputsActive ? Theme.success
-                                 : (outputStatusPill.hovered ? Theme.textPrimary : Theme.textSecondary)
-                        }
-                    }
-                }
-
-                background: Rectangle {
-                    radius: Theme.radiusPill
-                    color: {
-                        if (outputStatusPill.outputsActive) {
-                            if (outputStatusPill.down)
-                                return Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.30)
-                            return outputStatusPill.hovered
-                                ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.25)
-                                : Theme.successMuted
-                        }
-                        if (outputStatusPill.down)
-                            return Theme.bgSurfacePressed
-                        return outputStatusPill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-                    }
-                    border.width: 1
-                    border.color: outputStatusPill.outputsActive
-                        ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, outputStatusPill.hovered ? 0.55 : 0.35)
-                        : (outputStatusPill.hovered ? Theme.borderStrong : Theme.borderDefault)
-
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: Theme.durationFast
-                            easing.type: Theme.easingType
-                        }
-                    }
-                }
-
-                VTooltip {
-                    visible: outputStatusPill.hovered
-                    text: toolbar.connectedOutputs > 0
-                        ? "External outputs active — click for Settings → Displays"
-                        : "No external outputs assigned — click for Settings → Displays"
-                }
             }
 
             VIconButton {
