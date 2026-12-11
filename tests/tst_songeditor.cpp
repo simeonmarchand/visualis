@@ -224,6 +224,28 @@ private slots:
                  QStringLiteral("#123456"));
     }
 
+    // #403: the Song tab's artwork button picks from images only and saves the choice.
+    void artworkIsPickedFromImagesInTheSongTab()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        SongEditor *windowEditor = session(main);
+        QQuickItem *button = findItem(editView, "songArtwork");
+        auto *picker = main->findChild<QObject *>("songArtworkPicker");
+        QVERIFY(windowEditor && button && picker);
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Choose artwork…"));
+        QVERIFY(picker->property("imagesOnly").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, asset)));
+        QCOMPARE(windowEditor->artworkId(), asset);
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(windowEditor->songId()))->artwork, QUuid::fromString(asset));
+        // No such asset in the media library: the button says so.
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Artwork missing: choose…"));
+    }
+
     // #99: the song's and a group's default backgrounds save at once; "" clears them.
     void backgroundsAreSetOnTheSongAndItsGroups()
     {
