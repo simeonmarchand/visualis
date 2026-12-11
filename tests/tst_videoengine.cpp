@@ -104,11 +104,11 @@ private slots:
     }
 
     // #61: AVFoundation delivers nothing while every display sleeps (pausing stands in for
-    // that). That's no failure, and waking must restart the player at once, not at the next
-    // backed-off restart. "At once" is checked without a clock: the player is loading
-    // again by the time setDisplaysAsleep(false) returns. How long the decoder then
-    // takes to show a frame isn't ours to bound, and on a loaded Mac it took over 1.5 s
-    // (#332), so the frame wait only catches a player that never comes back.
+    // that). That is not a failure. Waking must restart the player at once, not at the
+    // next backed-off restart. The test checks "at once" without a clock. The player must
+    // be loading again when setDisplaysAsleep(false) returns. The test does not bound how
+    // long the decoder then takes to show a frame, because on a loaded Mac that took over
+    // 1.5 s (#332). The frame wait only fails when no frame ever comes.
     void sleepingDisplaysAreNotAFailureAndWakeResumesAtOnce()
     {
         VideoEngine engine;
