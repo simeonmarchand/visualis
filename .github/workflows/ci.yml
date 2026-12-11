@@ -24,8 +24,8 @@ jobs:
   # the queue. The job waits while the Mac is asleep or logged out, the runner is stopped, or
   # the runner is busy with another job (it runs one at a time, including pushes to main). A job
   # that waits over 24 hours fails with no code cause: re-run it once the Mac is back.
-  # Any pushed branch can run here: a pull request, or a branch whose own copy of this file
-  # adds a trigger. That includes agent-written code nobody has reviewed yet, and it runs
+  # Any pushed branch can run here: a pull request, or an issue branch whose own copy of this
+  # file drops the `if` below. That includes agent-written code nobody has reviewed yet, and it runs
   # unsandboxed as Simeon's user, with access to his files, Keychain and credentials.
   # Setup (once): download the macOS arm64 runner into ~/actions-runner, then
   #   ./config.sh --url https://github.com/simeonmarchand/visualis --unattended \

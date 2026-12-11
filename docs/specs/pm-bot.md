@@ -46,7 +46,7 @@ On this repo, plain `gh pr view` and `gh issue view` fail with the Projects (cla
 
 The PM is a local Claude Code session paced with `/loop`. A tick runs about every 10 minutes while a worker or a gate is running, and about every 30 minutes when nothing is. When a gate the PM started in a herdr tab ends, the PM runs a tick right away. Each tick:
 
-1. **Sync.** Read `gh issue list --state open`, each worker's state from the ledger, and the CI checks on each issue branch in review and each `main` commit a worker landed.
+1. **Sync.** Read `gh issue list --state open`, each worker's state from the ledger, the CI checks on each issue branch in review, and every CI run on `main` (`gh run list --branch main`), whoever pushed the commit.
 2. **Handle landed issues.** For each ledger issue whose worker wrote `LANDED <sha>`:
    - confirm `Closes #n` closed the issue, and close it if not;
    - remove its worktree with `git worktree remove`, never with `--force`, and delete its local branch. The worker deletes the remote branch after landing. If `git worktree remove` refuses, the PM leaves the worktree and its branch. It says so in its next decision question or in the ledger for Simeon to see;
@@ -59,8 +59,8 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 
    **Waiting on Simeon.** Whenever the PM asks Simeon about an issue, for any reason in section 7, it marks the issue as the PM's. It posts `PM: took` if it hasn't yet and records the issue in the ledger as waiting. If a worker is running on the issue, the PM closes that worker, which frees its slot. Nothing starts on a waiting issue until Simeon answers.
 4. **Find unblocked issues.** An issue is unblocked when it has no `needs-church`, `needs-hardware` or `needs-decision` label, every issue in its "Depends on #x" line is closed, and its body doesn't say the work waits for something that hasn't happened yet. When the PM can't tell whether that has happened, it asks Simeon.
-5. **Check the PM's own issues in review** against section 5, and the CI on each landed `main` commit. A running worker gets its fix round or the landing slot by `SendMessage` right away. The PM queues an issue with no running worker for step 6.
-6. **Assign work.** While fewer than 2 workers are running, start the next piece of work. A fix for a red `main` (section 5) comes before everything else. Then, in this order:
+5. **Check the PM's own issues in review** against section 5, and the CI on `main`. A running worker gets its fix round or the landing slot by `SendMessage` right away. The PM queues an issue with no running worker for step 6.
+6. **Assign work.** A fix or revert for a red `main` (section 5) starts right away, ahead of everything else, even when 2 workers are running. Otherwise, while fewer than 2 workers are running, start the next piece of work, in this order:
    1. continuing an issue the PM owns that already has a worktree: a queued fix round from step 5, a handoff at the context limit, or a decision answered with a go-ahead;
    2. an issue the PM owns that has no worktree yet and whose decision was answered with a go-ahead, such as an answered `needs-decision` issue or an answered architecture pass. It goes through all of "Starting a worker", including the conflict check. If the question it was waiting on was the architecture pass, it skips running the pass again. It still waits on any other unanswered pass in its milestone ("Starting a worker", step 2);
    3. the next unblocked issue, in milestone and number order, that isn't already taken and passes the conflict check (section 4). For now, the PM skips an issue that fails the check and tries the next one.
@@ -72,7 +72,7 @@ The PM is a local Claude Code session paced with `/loop`. A tick runs about ever
 
 **The PM records ownership on GitHub.** When the PM takes an issue, it comments `PM: took #<n> on <branch>` on the issue. Work without that comment belongs to someone else, such as Simeon's own sessions or agy. The PM doesn't run gates, fix rounds or notifications for that work, but the conflict check counts it as work in progress. Simeon hands such work to the PM by asking for it. The PM then posts the same comment.
 
-**A slot is a running worker.** At most 2 workers run at once. A worker holds its slot from the moment it starts until it's done (section 3), including while it waits on gates, review rounds and the landing slot. An issue in review with no running worker holds no slot, but it still counts in the conflict check until it lands.
+**A slot is a running worker.** At most 2 workers run at once, plus a red-`main` fix or revert worker, which never waits for a slot. A worker holds its slot from the moment it starts until it's done (section 3), including while it waits on gates, review rounds and the landing slot. An issue in review with no running worker holds no slot, but it still counts in the conflict check until it lands.
 
 **In review.** An issue is in review once its worker has written `BRANCH PUSHED <sha>` in its done-file (section 3). A pushed remote branch alone doesn't mean the issue is in review. A worker near its context limit pushes before it hands off, long before review.
 
@@ -106,7 +106,7 @@ Each task file gives the worker:
 - the issue number and link, and the branch it owns;
 - the `/improve` plan, if there is one;
 - what to do, from CLAUDE.md's Workflow: read the issue, write a plan to the git-ignored `plans/<n>-<slug>.md` before any code, build test-first, commit in Conventional Commits style, and run the local checks. The local checks are the debug tests repeated three times, asan for import code, and qmllint. The worker doesn't run thermo, unslop or review. The PM runs those, as the next section describes;
-- the done-file the worker writes when it reaches a stopping point, and what goes in it: `CODE DONE`, `THERMO APPLIED <sha>`, `BRANCH PUSHED <sha>`, `FIXES PUSHED <sha>`, `CONFLICT RESOLVED <sha>`, `LANDED <sha>`, `HANDOFF <file>` or `DECISION NEEDED: <question>`, with the local check results;
+- the done-file the worker writes when it reaches a stopping point, and what goes in it: `CODE DONE`, `THERMO APPLIED <sha>`, `BRANCH PUSHED <sha>`, `FIXES PUSHED <sha>`, `CONFLICT RESOLVED <sha>`, `SLOT RELEASED <reason> <sha>`, `LANDED <sha>`, `HANDOFF <file>` or `DECISION NEEDED: <question>`, with the local check results;
 - the landing steps (CLAUDE.md step 9), which the worker starts only when the PM gives it the landing slot;
 - for a fix round, the review report, thermo report or CI log to work from;
 - any conflict notes from the PM (section 4);
@@ -119,13 +119,13 @@ Each task file gives the worker:
 
 The PM runs the gates, so each reviewer has no context from the implementation. It runs the existing scripts through `herdr-run.sh`. The gates run on the branch diff, `origin/main...<branch>`. For each issue:
 
-1. The worker finishes the code and the local checks, writes a draft landing message to `pm/<n>/`, and writes `CODE DONE`. The landing message is the body of the merge commit that lands the issue: a summary, how it was tested, what's left for later, and `Closes #<n>`.
+1. The worker finishes the code and the local checks, writes a draft landing message to `pm/<n>/`, and writes `CODE DONE`. The landing message is the message of the merge commit that lands the issue: the subject line `Merge #<n>: <issue title>`, a blank line, then a summary, how it was tested, what's left for later, and `Closes #<n>`.
 2. The PM runs `thermo.sh`. The worker applies the valid findings, says why it skipped any, and writes `THERMO APPLIED <sha>`. If the report says `THERMO FAILED`, the PM notes it in the ledger and carries on, as `handoff-orchestrator.md` says.
 3. The PM runs `unslop.sh` on the draft landing message, on any docs the worker wrote, and on the code comments the branch adds. For the comments, it collects the added comment lines from the diff into one file in `pm/<n>/`, never a whole source file. The worker applies the result.
 4. The worker pushes its branch as a backup, opens no PR, and writes `BRANCH PUSHED <sha>`. The issue is now in review.
 5. The PM runs `review.sh`. If there are findings, the worker fixes the valid ones, pushes them together, says why it skipped any, and writes `FIXES PUSHED <sha>`. The PM runs another round after any non-trivial fix.
-6. **Landing, one issue at a time.** When the issue is ready to land (section 5) and `main` isn't red, the PM gives its worker the landing slot. Only one issue holds it at a time. The worker brings its branch up to date with `main` and lands it, as CLAUDE.md step 9 says.
-7. If bringing the branch up to date needed a non-trivial conflict resolution, the worker writes `CONFLICT RESOLVED <sha>` and gives up the landing slot. The PM runs one more review round, and once it's clean the issue queues for the slot again.
+6. **Landing, one issue at a time.** When the issue is ready to land (section 5) and CI on the head of `origin/main` has no failed job, the PM gives its worker the landing slot. Only one issue holds it at a time. The PM writes a `landing-slot` file in the issue's folder when it gives the slot, and deletes it when the slot comes back. The worker brings its branch up to date with `main` and lands it, as CLAUDE.md step 9 says.
+7. Any code change the worker makes while landing gets one more review round. For a non-trivial conflict resolution, the worker writes `CONFLICT RESOLVED <sha>`. For anything else that makes it give up the slot, it writes `SLOT RELEASED <reason> <sha>`: a fix for local checks or a Linux or Windows job that failed after the merge, or the PM telling it `main` went red. Either way it gives up the landing slot. If the release came with a code change, the PM runs one more review round; once the issue is clean, it queues for the slot again.
 8. When the landing push succeeds, the worker deletes its remote branch and writes `LANDED <merge sha>`. The PM frees the landing slot and handles the landing in its next tick (section 2, step 2).
 
 If `review.sh` or `unslop.sh` reports `FAILED`, or `herdr-run.sh` times out, the PM runs the gate again next tick. After two failures in a row, it asks Simeon (section 7).
@@ -184,13 +184,14 @@ When an issue isn't ready, the PM acts:
 | The latest round has findings not yet fixed or skipped | Fix round (section 3). |
 | A Linux or Windows job failed on the pushed head | Fix round with the failing log. |
 | Linux or Windows still running or queued | Wait. |
+| No CI run on the pushed head | The branch was cut before issue branches had CI. Fix round: the worker merges `main`, which brings in the trigger, and pushes. |
 | The branch no longer merges cleanly with `main` | Nothing yet. The worker merges `main` and resolves the conflict when it gets the landing slot. |
 | Landing message out of date | Fix round that updates it in `pm/<n>/`. |
 | Four review rounds and the review still isn't clean | Ask Simeon (section 7) right away, with round 4's findings. No fix round until Simeon answers. |
 
 ### A red `main`
 
-CI builds, tests and lints every push to `main`: macOS on the self-hosted runner, Linux and Windows. Each landed commit gets its own run. After each landing, the PM watches the checks on that merge commit:
+CI builds, tests and lints every push to `main`: macOS on the self-hosted runner, Linux and Windows. Each commit gets its own run. The PM watches every run on `main`, whoever pushed the commit:
 
 | State | What the PM does |
 |---|---|
@@ -199,10 +200,10 @@ CI builds, tests and lints every push to `main`: macOS on the self-hosted runner
 | A known flaky failure that also happens on earlier `main` commits and has its own issue | Re-run the job once. |
 | Any other failed job | `main` is red. Follow the steps below. |
 
-**A red `main` is top priority.** Let `<n>` be the issue whose landing turned it red.
-1. **Landings stop.** Until `main` is green, the PM gives the landing slot only to the fix or the revert. A worker that holds the slot stops before its landing push and queues again.
-2. **Fix forward.** The PM starts a fix-forward worker ahead of everything else (section 2, step 6), with the failing log. It works on a new branch `<n>-fix-main` from `origin/main` ("Starting a worker", step 3), skipping the conflict check and the architecture pass. The fix skips thermo and unslop. The worker runs the local checks, the PM runs one review round, and the worker lands the fix with the landing slot.
-3. **Revert if one fix attempt fails.** A fix attempt fails when its local checks or review don't pass, or when `main` is still red after it lands. The PM has the worker revert the landing as CLAUDE.md says, which needs only the local checks. The PM then reopens issue `<n>` with a comment linking the failed run.
+**A red `main` is top priority.** Let `<n>` be the issue of the first red commit on `git log --first-parent origin/main`, whoever pushed it.
+1. **Landings stop.** Until `main` is green, the PM gives the landing slot only to the fix or the revert. If a worker holds the slot, the PM messages it right away. It stops before its landing push, writes `SLOT RELEASED main-red <sha>`, and queues again.
+2. **Fix forward.** The PM starts a fix-forward worker right away, even when 2 workers are running (section 2, step 6), with the failing log. It works on a new branch `<n>-fix-main` from `origin/main` ("Starting a worker", step 3), skipping the conflict check and the architecture pass. The fix skips thermo and unslop. The worker runs the local checks, the PM runs one review round, and the worker lands the fix with the landing slot.
+3. **Revert if one fix attempt fails.** A fix attempt fails when its local checks or review don't pass, or when `main` is still red after it lands. The PM has the worker revert the landing as CLAUDE.md says, which needs only the local checks, and delete the remote `<n>-fix-main` branch. The PM then reopens issue `<n>` with a comment that links the failed run and says the redo starts with `git revert <revert sha>`.
 4. When `main` is green, the PM removes the `<n>-fix-main` worktree and branch as in section 2, step 2, and landing resumes.
 
 ## 6. State
@@ -213,7 +214,7 @@ CI builds, tests and lints every push to `main`: macOS on the self-hosted runner
 
 **The PM records notifications on GitHub**, so none repeat even if the ledger is lost. With each push notification, the PM comments `PM: landed notified at <sha>` or `PM: decision asked: <question>` on the issue. Before notifying, it looks for its own comment.
 
-**If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's issues in review with no running worker get a fix round in step 6 if they aren't ready.
+**If the ledger is lost,** the PM rebuilds it from its `PM: took` and `PM: released` comments, `git worktree list` and the issue folders. An issue with a `PM: decision asked:` comment and no reply from Simeon after it is waiting on Simeon. The PM's issues in review with no running worker get a fix round in step 6 if they aren't ready. Whether `main` is red, and which `main` commits still wait on CI, come from `gh run list --branch main --json headSha,status,conclusion`. The slot holder is the issue whose folder has a `landing-slot` file. If that's unclear, the PM asks the running workers by `SendMessage` before giving the slot to anyone.
 
 **The PM's own context.** When its context grows long, the PM writes a resume note into the ledger, starts a new PM session in a herdr tab with the PM prompt and `/loop`, and ends. The new session continues from the ledger. The PM doesn't notify Simeon of the restart.
 
