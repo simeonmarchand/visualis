@@ -67,7 +67,7 @@ Item {
             Rectangle {
                 objectName: "stagePill_" + region.regionId
                 visible: region.onPill && label.text !== ""
-                color: root.groupColor !== "" ? root.groupColor : "#555"
+                color: Theme.groupFill(root.groupColor)
                 radius: root.height * 0.01
                 height: parent.height
                 width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
