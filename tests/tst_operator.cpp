@@ -3109,8 +3109,9 @@ private slots:
         QVERIFY(!update->property("enabled").toBool());
     }
 
-    // #329: a section header's title is real text, so it reaches WCAG AA, 4.5:1, on its row. Its
-    // collapse chevron is the only sign the header folds, so it reaches 3:1, WCAG's bar for controls.
+    // #329: A section header's title is text, so it needs 4.5:1 contrast against its row, the WCAG AA
+    // minimum for text. Its collapse chevron is the only sign that the header folds, so it needs 3:1,
+    // the WCAG minimum for controls.
     void aSectionHeaderIsReadableOnItsRow()
     {
         QQuickWindow *window = loadOperatorWindow();
