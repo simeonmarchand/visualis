@@ -290,8 +290,8 @@ ColumnLayout {
                 font.letterSpacing: row.isHeader ? Theme.letterSpacingSection : 0
                 font.strikeout: row.modelData.pcoRemoved
                 font.capitalization: row.isHeader ? Font.AllUppercase : Font.MixedCase
-                color: row.isHeader ? Theme.textSecondary
-                     : (row.modelData.pcoRemoved ? Theme.textTertiary
+                color: row.modelData.pcoRemoved ? Theme.textTertiary
+                     : (row.isHeader ? Theme.textSecondary
                      : (row.isSelected || row.isLive || rowHover.hovered ? Theme.textPrimary
                      : (row.modelData.hasSlides ? Theme.textPrimary : Theme.textSecondary)))
             }
