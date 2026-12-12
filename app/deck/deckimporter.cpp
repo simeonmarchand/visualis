@@ -54,12 +54,13 @@ QStringList DeckImporter::nameFilters() const
     QStringList patterns;
     for (const QString &extension : deckExtensions())
         patterns << QStringLiteral("*.") + extension;
+    patterns << QStringLiteral("*.pdf");
     return {tr("Presentations (%1)").arg(patterns.join(' '))};
 }
 
 bool DeckImporter::canImport(const QUrl &file) const
 {
-    return file.isLocalFile() && isDeckFile(file.toLocalFile());
+    return file.isLocalFile() && (isDeckFile(file.toLocalFile()) || isPdfFile(file.toLocalFile()));
 }
 
 bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at)
@@ -74,6 +75,10 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
     const QString path = file.toLocalFile();
     m_job = Job{serviceId, *where, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
     emit busyChanged();
+    if (isPdfFile(path)) {
+        convert({});   // drawn with no converter
+        return true;
+    }
     if (m_converters) {
         convert(*m_converters);
         return true;
