@@ -40,13 +40,17 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.clearAll();
         return true;
     }
+    if (name == "black")
+        return live.goToBlack();
+    if (name == "logo")
+        return live.goToLogo();
     return false;
 }
 
 QStringList commandNames()
 {
     return {"next_slide", "prev_slide", "goto_slide", "goto_group", "goto_item",
-            "clear_text", "clear_background", "show_background", "clear_all"};
+            "clear_text", "clear_background", "show_background", "clear_all", "black", "logo"};
 }
 
 } // namespace visualis

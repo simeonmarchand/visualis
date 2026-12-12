@@ -217,6 +217,11 @@ Rectangle {
                                 }
                             }
                         }
+
+                        LiveCover {
+                            objectName: "previewCover"
+                            anchors.fill: parent
+                        }
                     }
 
                     Loader {
@@ -260,7 +265,8 @@ Rectangle {
                     objectName: "clearAllButton"
                     labelText: "Clear All"
                     shortcutHint: "Esc"
-                    layerActive: rightRail.anyLive
+                    // Clear All removes a cover too (#360).
+                    layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
                     onClicked: Commands.run("clear_all")
                 }
 
@@ -282,6 +288,36 @@ Rectangle {
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
+                    }
+                }
+
+                // Covers the audience output (#360). The next slide or a second press uncovers it.
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.xs + 2
+
+                    LayerClearPill {
+                        objectName: "blackButton"
+                        labelText: "Black"
+                        shortcutHint: "."
+                        layerActive: LiveState.cover === LiveState.Black
+                        onClicked: Commands.run("black")
+                    }
+
+                    LayerClearPill {
+                        id: logoPill
+                        objectName: "logoButton"
+                        readonly property bool hasLogo: LiveState.logoId !== ""
+                        labelText: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
+                        shortcutHint: "F12"
+                        layerActive: LiveState.cover === LiveState.Logo
+                        onClicked: Commands.run("logo")
+
+                        // Says where to set a logo, or why the logo didn't show.
+                        VTooltip {
+                            visible: logoPill.hovered && text !== ""
+                            text: !logoPill.hasLogo ? "Set a logo in Settings \u2192 General" : LiveState.logoAlert
+                        }
                     }
                 }
             }

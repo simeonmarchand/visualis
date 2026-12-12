@@ -288,6 +288,189 @@ private slots:
         QVERIFY(live.textCleared());   // only the background layer
     }
 
+    // #360. Go to black covers the audience output. A second press or the next slide undoes it.
+    void goToBlackTogglesAndTheNextSlideUndoesIt()
+    {
+        LiveState live;
+        live.show(libraryItem(arranged()), 0);
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+        QSignalSpy changed(&live, &LiveState::changed);
+        QVERIFY(live.goToBlack());
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(live.goToBlack());   // a second press
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        live.goToBlack();
+        QVERIFY(live.next());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+        QCOMPARE(live.slideIndex(), 1);
+    }
+
+    void everySlideTakeUncovers()
+    {
+        const Song song = arranged();
+        LiveState live;
+        live.setService(QUuid::createUuid(), {liveItem(songItem(song), song, templateSet({}))});
+        const QList<std::pair<const char *, std::function<bool()>>> takes{
+            {"previous", [&] { return live.previous(); }},
+            {"the current slide again", [&] { return live.goToSlide(live.slideIndex()); }},
+            {"a group", [&] { return live.goToGroupWithHotKey("c"); }},
+            {"a service item", [&] { return live.goToItem(0, 3); }},
+            {"a library song", [&] { return live.show(libraryItem(sample()), 0); }},
+            {"a restore", [&] { return live.restore(libraryItem(sample()), 1, false); }},
+        };
+        live.goToItem(0, 2);
+        for (const auto &[what, take] : takes) {
+            live.goToBlack();
+            QVERIFY2(take(), what);
+            QVERIFY2(live.cover() == LiveState::Cover::None, what);
+        }
+    }
+
+    // Clear All is the panic key. Nothing shows after it, with or without a cover.
+    void clearAllUncoversButTheOtherClearsDont()
+    {
+        LiveState live;
+        live.show(libraryItem(arranged()), 0);
+        live.goToBlack();
+        live.clearText();
+        live.clearBackground();
+        live.showBackground();
+        live.pickBackground(QUuid::createUuid().toString());
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        live.clearAll();
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+        QVERIFY(live.textCleared() && live.backgroundCleared());
+    }
+
+    // An edit to the live song re-renders it in place. That isn't a slide take.
+    void anUpdateKeepsTheCover()
+    {
+        LiveState live;
+        Song s = arranged();
+        s.id = QUuid::createUuid();
+        live.show(libraryItem(s), 1);
+        live.goToBlack();
+        s.groups[0].slides[1] = "edited";
+        QVERIFY(live.update(libraryItem(s)));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
+    void goToLogoShowsTheChurchLogo()
+    {
+        LiveState live;
+        live.show(libraryItem(arranged()), 0);
+        QVERIFY(!live.goToLogo());   // no logo set: nothing to show
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        const QUuid logo = QUuid::createUuid();
+        live.setLogo(logo);
+        QCOMPARE(live.logoId(), logo.toString(QUuid::WithoutBraces));
+        QVERIFY(live.goToLogo());
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
+        QVERIFY(live.goToBlack());   // black from the logo, and back
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QVERIFY(live.goToLogo());
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
+        QVERIFY(live.goToLogo());    // a second press
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        live.goToLogo();
+        QVERIFY(live.next());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+    }
+
+    // The operator pressed Logo to take the slide off screen. When the logo's file is gone, the
+    // cover still goes up and shows black, and the alert says why, before any press too. A second
+    // press takes it down as usual.
+    void aMissingLogoCoversWithBlackAndSaysSo()
+    {
+        LiveState live;
+        bool missing = true;
+        live.setMediaCheck([&missing](const QUuid &) {
+            MediaCheck c;
+            c.status = missing ? MediaStatus::Missing : MediaStatus::Ok;
+            c.message = missing ? "Logo.png is missing" : "";
+            c.path = missing ? "" : "/media/ab/abcdef.png";
+            return c;
+        });
+        live.show(libraryItem(arranged()), 0);
+        live.setLogo(QUuid::createUuid());
+        QCOMPARE(live.logoAlert(), QStringLiteral("Logo.png is missing"));   // warned before the press
+        QVERIFY(live.goToLogo());
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
+        QVERIFY(live.logoSource().isEmpty());   // so the cover shows black
+        QVERIFY(live.goToLogo());   // a second press
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        // The file is back: the media library's snapshot changed.
+        missing = false;
+        QSignalSpy changed(&live, &LiveState::changed);
+        live.recheckLogo();
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(live.logoAlert().isEmpty());
+        QCOMPARE(live.logoSource(), QUrl::fromLocalFile("/media/ab/abcdef.png"));
+        live.recheckLogo();
+        QCOMPARE(changed.count(), 1);   // nothing new
+    }
+
+    // The outputs can load the logo before the first press, so going to it is a cut.
+    void theLogosFileIsKnownBeforeThePress()
+    {
+        LiveState live;
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Ok;
+            c.path = "/media/ab/abcdef.png";
+            return c;
+        });
+        live.setLogo(QUuid::createUuid());
+        QCOMPARE(live.logoSource(), QUrl::fromLocalFile("/media/ab/abcdef.png"));
+        live.setLogo({});
+        QVERIFY(live.logoSource().isEmpty());
+    }
+
+    // #360: a restore after a crash puts the cover back, so the hidden slide never flashes up.
+    void restorePutsTheCoverBack()
+    {
+        LiveState live;
+        QVERIFY(live.restore(libraryItem(arranged()), 2, false, {}, {}, std::nullopt, {}, LiveState::Cover::Black));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QCOMPARE(live.slideIndex(), 2);
+
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Missing;
+            c.message = "Logo.png is missing";
+            return c;
+        });
+        live.setLogo(QUuid::createUuid());
+        QVERIFY(live.restore(libraryItem(arranged()), 1, false, {}, {}, std::nullopt, {}, LiveState::Cover::Logo));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);   // drawn black: its file is missing
+        QVERIFY(live.logoSource().isEmpty());
+        QVERIFY(!live.logoAlert().isEmpty());
+
+        // With no logo any more, black: a Logo cover with nothing to press would be stuck.
+        live.setLogo({});
+        QVERIFY(live.restore(libraryItem(arranged()), 1, false, {}, {}, std::nullopt, {}, LiveState::Cover::Logo));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
+    // Removing the logo while it's up never shows the slide underneath.
+    void removingTheLogoWhileItsUpGoesToBlack()
+    {
+        LiveState live;
+        live.show(libraryItem(arranged()), 0);
+        live.setLogo(QUuid::createUuid());
+        live.goToLogo();
+        QSignalSpy changed(&live, &LiveState::changed);
+        live.setLogo({});
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QVERIFY(live.logoId().isEmpty());
+        QCOMPARE(changed.count(), 1);
+    }
+
     void commandsRunByName()
     {
         LiveState live;
@@ -307,6 +490,12 @@ private slots:
         QVERIFY(!live.backgroundCleared());
         QVERIFY(runCommand(live, "clear_all"));
         QVERIFY(live.textCleared() && live.backgroundCleared());
+        QVERIFY(runCommand(live, "black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QVERIFY(!runCommand(live, "logo"));   // no logo set
+        live.setLogo(QUuid::createUuid());
+        QVERIFY(runCommand(live, "logo"));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
     }
 
     void badCommandsAreRefused()
@@ -318,7 +507,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 9);
+        QCOMPARE(commandNames().size(), 11);
     }
 
     void songIdNamesTheLiveSong()
