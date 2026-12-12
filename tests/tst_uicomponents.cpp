@@ -53,8 +53,8 @@ QList<QmlSource> appQmlSources()
     return sources;
 }
 
-// A shown window with the VDialog `dialog`, with a Cancel button named `cancel`, over a MouseArea
-// that counts its clicks in `clicks`.
+// A shown window with the VDialog `dialog`, which has a Cancel button named `cancel`. The dialog
+// sits over a MouseArea that counts its clicks in `clicks`.
 struct DialogOverClicks
 {
     std::unique_ptr<QObject> root;
@@ -64,8 +64,8 @@ struct DialogOverClicks
     int clicks() const { return window->property("clicks").toInt(); }
 };
 
-// Loads a DialogOverClicks into `out` and opens its dialog. Returns false, with a warning, if it
-// doesn't load, show or open.
+// Loads a DialogOverClicks into `out` and opens its dialog. Returns false and logs a warning if
+// the window doesn't load, show or open.
 bool openDialogOverClicks(QQmlApplicationEngine &engine, DialogOverClicks &out)
 {
     QQmlComponent component(&engine);
@@ -499,9 +499,10 @@ private slots:
         QCOMPARE(rejected.count(), 0);
     }
 
-    // #464: the dialog closes on the first click of a double-click on its Cancel or close button,
-    // or on its scrim. The second click lands where the dialog was, such as on a slide tile that
-    // goes live. It must do nothing. The output keys work again as soon as the dialog closes.
+    // #464: the dialog closes on the first click of a double-click on its Cancel button, its close
+    // button or its scrim. The second click lands where the dialog was, for example on a slide
+    // tile, which would go live. The second click must have no effect. The output keys work again
+    // as soon as the dialog closes.
     void aDoubleClickThatClosesADialogDoesNothingUnderIt_data()
     {
         QTest::addColumn<QString>("on");
@@ -513,7 +514,7 @@ private slots:
     void aDoubleClickThatClosesADialogDoesNothingUnderIt()
     {
         QFETCH(QString, on);
-        // Long enough that a loaded runner can't let the interval pass before the second click.
+        // Long enough that the interval can't pass before the second click, even on a loaded runner.
         const auto restore = useDoubleClickInterval(60000);
         QQmlApplicationEngine engine;
         DialogOverClicks d;
@@ -533,8 +534,8 @@ private slots:
         QCOMPARE(d.clicks(), 0);
     }
 
-    // Only the second click of a double-click is swallowed. The first click after a close by key
-    // or from code, or away from the closing click, lands.
+    // The guard blocks only the second click of a double-click. The first click lands normally
+    // after a close by key or from code, or when it is away from the closing click.
     void aClickThatIsNotASecondClickLandsAfterADialogCloses_data()
     {
         QTest::addColumn<QString>("closeBy");
@@ -550,7 +551,7 @@ private slots:
         QQmlApplicationEngine engine;
         DialogOverClicks d;
         QVERIFY(openDialogOverClicks(engine, d));
-        // Under the dialog, but off its buttons.
+        // A point under the dialog that is off its buttons.
         auto *title = d.root->findChild<QQuickItem *>("dialogTitle");
         QVERIFY(title);
         const QPoint next = centreOf(*title);
@@ -569,7 +570,8 @@ private slots:
         QCOMPARE(d.clicks(), 1);
     }
 
-    // On the spot of the closing click, a click lands again once the double-click interval has passed.
+    // At the position of the closing click, a click lands again once the double-click interval
+    // has passed.
     void aClickOnTheClosingSpotLandsAfterTheInterval()
     {
         const auto restore = useDoubleClickInterval(100);
@@ -582,11 +584,12 @@ private slots:
 
         QTest::mouseClick(d.window, Qt::LeftButton, {}, at);
         QTRY_VERIFY(!d.dialog->property("visible").toBool());
-        // Repeats the click until the interval has passed. Clicks within the interval do nothing.
+        // Repeats the click until the interval has passed. Clicks within the interval have no effect.
         QTRY_VERIFY((QTest::mouseClick(d.window, Qt::LeftButton, {}, at), d.clicks() > 0));
     }
 
-    // A dialog opened again within the interval takes clicks at once, such as on its close button.
+    // A dialog opened again within the interval receives clicks immediately, for example on its
+    // close button.
     void aDialogReopenedRightAwayTakesClicks()
     {
         const auto restore = useDoubleClickInterval(60000);
@@ -605,9 +608,9 @@ private slots:
         QTRY_VERIFY(!d.dialog->property("visible").toBool());
     }
 
-    // #280 puts one dialog over another, such as Update over the plan picker. Both are centred, so
-    // a double-click on the top one's close button would land its second click on the close button
-    // of the one under it.
+    // #280 puts one dialog over another, for example Update over the plan picker. Both dialogs are
+    // centred. A double-click on the top dialog's close button would land its second click on the
+    // close button of the dialog underneath.
     void aClickRightAfterADialogClosesLeavesTheDialogUnderItOpen()
     {
         const auto restore = useDoubleClickInterval(60000);

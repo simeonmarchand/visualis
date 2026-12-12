@@ -35,7 +35,7 @@ inline QQuickItem *placedItem(QQuickItem *view, int index)
     return found;
 }
 
-// The centre of `item` in its window.
+// Returns the centre of `item` in its window's coordinates.
 inline QPoint centreOf(const QQuickItem &item)
 {
     return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();

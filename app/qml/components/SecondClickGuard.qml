@@ -2,18 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Templates as T
 
-// Swallows the second click of a double-click that closes its popup (#464). The popup closes at
-// once, so the second click of a double-click on a button that closes it, or on its scrim, lands
-// on whatever was under it, such as a slide tile that goes live. Declare one inside the popup with
-// `popup: <popup>`.
+// Blocks the second click of a double-click that closes its popup (#464). The popup closes on
+// the first click. Without the guard, the second click of a double-click on a closing button or on
+// the scrim lands on whatever was under the popup, such as a slide tile, and that tile goes live.
+// Declare one inside the popup with `popup: <popup>`.
 //
-// While the popup is open, the guard notes each press without taking it. When the popup closes,
-// it takes a press that Qt would count as the second click of a double-click with the last one:
-// within the double-click distance and interval. A close by key or from code with no recent press
-// swallows nothing. The guard takes no keys.
+// While the popup is open, the guard records each press and lets it through. After the popup
+// closes, the guard blocks a press that falls within the double-click distance and interval of
+// the last press, which Qt would count as the second click of a double-click. A close by key or
+// from code with no recent press blocks nothing. The guard ignores keys.
 //
-// The root is a QtObject, like CountsAsOpen: an Item declared in a popup would join its content,
-// and a popup with one content item takes that item's size.
+// The root is a QtObject, like CountsAsOpen. An Item declared in a popup would become part of
+// the popup's content, and a popup with one content item takes that item's size.
 QtObject {
     id: guard
 
@@ -23,8 +23,9 @@ QtObject {
     property double _pressedTime: 0   // ms since the epoch
 
     readonly property Item _layer: Item {
-        // In the window's content item, over the overlay rather than in it: the overlay takes
-        // every click while it has a child, and its other children don't see a press on the scrim.
+        // This sits in the window's content item, above the overlay rather than inside it. The
+        // overlay accepts every click while it has a child, and its other children never see a
+        // press on the scrim.
         parent: guard.popup.Overlay.overlay ? guard.popup.Overlay.overlay.parent : null
         anchors.fill: parent
         z: 1e9   // over the overlay, so also over any popup still open under this one
@@ -62,8 +63,8 @@ QtObject {
             }
         }
 
-        // The reopened popup takes clicks at once, and a press from its last time open can't
-        // arm the guard when it next closes.
+        // A reopened popup receives clicks immediately. A press from the previous time it was
+        // open can't make the guard block a click when the popup next closes.
         function onAboutToShow() {
             swallowing.stop()
             guard._pressedTime = 0

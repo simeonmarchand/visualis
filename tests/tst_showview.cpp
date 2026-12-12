@@ -87,7 +87,7 @@ private slots:
     }
 
     // #464: a double-click on a dialog's close button over Show's grid. The first click closes the
-    // dialog, and the second lands on the slide tile under the button. It must not go live.
+    // dialog, and the second lands on the slide tile under the button. The tile must not go live.
     void aDoubleClickThatClosesADialogDoesNotGoLive()
     {
         const auto restore = useDoubleClickInterval(60000);   // a loaded runner can't let it pass
@@ -106,7 +106,8 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(m_live->itemIndex(), -1);
 
-        // A tile was under the button: a click there goes live once the dialog closes some other way.
+        // Checks that a tile was under the button. A click at that position makes the tile go
+        // live once the dialog closes some other way.
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
