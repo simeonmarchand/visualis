@@ -119,9 +119,11 @@ GroupList groupListFromJson(const QString &json, QStringList *warnings)
             warn(QStringLiteral("Skipped a group with no name."));
             continue;
         }
-        GroupPreset p{name, storedColor(o.value("color").toString()).value_or(QString()), normalizedHotKey(o.value("hotKey").toString())};
-        if (p.color.isEmpty() && !o.value("color").toString().isEmpty())
-            warn(QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, o.value("color").toString()));
+        const QString color = o.value("color").toString();
+        const std::optional<QString> stored = storedColor(color);
+        GroupPreset p{name, stored.value_or(QString()), normalizedHotKey(o.value("hotKey").toString())};
+        if (!stored)
+            warn(QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, color));
         if (p.hotKey.isEmpty() && !o.value("hotKey").toString().isEmpty())
             warn(QStringLiteral("Group \"%1\": dropped the hot key \"%2\".").arg(name, o.value("hotKey").toString()));
         list << p;

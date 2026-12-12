@@ -655,16 +655,15 @@ private slots:
     }
 
     // A library from before header colors (#412) gains the color column, and its headers have no color.
-    // Header colors are the latest migration, so "before" means every migration except the last.
-    void aLibraryFromBeforeHeaderColorsGainsThem()
+    void aVersion11LibraryGainsHeaderColors()
     {
-        const QString folder = m_dir.filePath("before-header-colors");
+        const QString folder = m_dir.filePath("v11");
         QUuid id;
         {
-            auto before = Library::open(folder, std::vector<Migration>(Library::migrations().begin(), Library::migrations().end() - 1));
-            QVERIFY2(before.library, qPrintable(before.message));
-            QCOMPARE(before.library->schemaVersion(), Library::latestVersion() - 1);
-            QSqlQuery q(before.library->database());
+            auto v11 = Library::open(folder, std::vector<Migration>(Library::migrations().begin(), Library::migrations().begin() + 11));
+            QVERIFY2(v11.library, qPrintable(v11.message));
+            QCOMPARE(v11.library->schemaVersion(), 11);
+            QSqlQuery q(v11.library->database());
             id = QUuid::createUuid();
             QVERIFY(q.exec(QStringLiteral("INSERT INTO service (id, title, created_at, updated_at) VALUES ('%1', 'Before', '', '')")
                                .arg(id.toString(QUuid::WithoutBraces))));
