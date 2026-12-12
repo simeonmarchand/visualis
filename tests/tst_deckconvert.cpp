@@ -1,5 +1,6 @@
 #include "deck/deckconvert.h"
 #include "fakesoffice.h"
+#include "syntheticdeck.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -66,6 +67,11 @@ private slots:
         m_log = m_dir.filePath("soffice.log");
         qputenv(fakesoffice::kLog, QFile::encodeName(m_log));
         fake("convert");
+    }
+
+    void cleanup()
+    {
+        qunsetenv(fakesoffice::kPptx);
     }
 
     void cleanupTestCase()
@@ -290,6 +296,64 @@ private slots:
         canceller.join();
         QCOMPARE(pdf.failure, DeckFailure::Cancelled);
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
+    }
+
+    // #484: the operator learns before the service which fonts LibreOffice had to replace.
+    void theFontsADeckUsesThatArentInstalledAreReported()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Arial", "Open Sans Semibold", "No Such Font"})));
+        const PdfOptions options{.fontCacheFolder = m_dir.filePath("cache"),
+                                 .installedFonts = {{"Arial", "Regular", 400, false}, {"Open Sans", "SemiBold", 600, false}}};
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, options);
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        // The synthetic theme's fonts aren't installed either, but no slide names them.
+        QCOMPARE(pdf.missingFonts, QStringList{"No Such Font"});
+        QVERIFY2(pdf.fontCheckError.isEmpty(), qPrintable(pdf.fontCheckError));
+#ifdef Q_OS_MACOS
+        // LibreOffice draws "Open Sans Semibold" with the face the check found.
+        QFile config(logged().constLast().section('=', 1));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QCOMPARE(config.readAll(), libreOfficeFontsConfig(self(), m_dir.filePath("cache"), checkFonts({"Open Sans Semibold"}, options.installedFonts).rules));
+#endif
+    }
+
+    // Spike P4, Finding 6: LibreOffice turns an old .ppt into .pptx, whose fonts can be read.
+    void anOldPptsFontsAreReadFromThePptxLibreOfficeMakes()
+    {
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const QString pptx = m_dir.filePath("converted.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::oneSlide({"League Gothic"})));
+        qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.missingFonts, QStringList{"League Gothic"});
+        // The PDF is still made from the .ppt itself, as the spike did.
+        QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
+    }
+
+    // The slides matter more than the warning: a font check that fails says so and the import goes on.
+    void aDeckWhoseFontsCantBeReadIsStillConverted()
+    {
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});   // init's deck isn't a real zip
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(QFile::exists(pdf.pdf));
+        QVERIFY(pdf.missingFonts.isEmpty());
+        QVERIFY(!pdf.fontCheckError.isEmpty());
+    }
+
+    void aConverterThatHangsMakingThePptxIsStoppedAfterTheTimeout()
+    {
+        fake("hang");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        QElapsedTimer t;
+        t.start();
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 500});
+        QCOMPARE(pdf.failure, DeckFailure::TimedOut);
+        // One timeout, not one for the .pptx and another for the PDF.
+        QVERIFY2(t.elapsed() < 1500, QByteArray::number(t.elapsed()));
+        QVERIFY2(logged().contains("pptx"), qPrintable(logged().join(' ')));
     }
 };
 

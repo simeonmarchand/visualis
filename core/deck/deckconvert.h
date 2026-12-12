@@ -48,20 +48,27 @@ QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFo
 struct PdfOptions {
     int timeoutMs = kDeckConversionTimeoutMs;
     QString fontCacheFolder;   // for libreOfficeFontsConfig; used on macOS only
+    QList<FontFace> installedFonts;   // for checkFonts (installedfonts.h)
 };
 
 struct PdfConversion {
     QString pdf;   // absolute, inside the work folder; empty unless ok()
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
+    // Once ok(): the fonts the deck uses that aren't installed, which LibreOffice replaced
+    // (#484). When the fonts couldn't be read, fontCheckError says why.
+    QStringList missingFonts;
+    QString fontCheckError;
     bool ok() const { return failure == DeckFailure::None; }
 };
 
 // Converts `deck` to PDF with LibreOffice's `soffice`. Everything it writes goes in
 // `workFolder`, which must exist and be empty. It writes a copy of the deck, so it writes
 // nothing beside the original. It writes a LibreOffice profile of its own, so it never collides
-// with an open LibreOffice. It also writes the fonts config and the PDF. Blocks for seconds, so
-// call it off the GUI thread. Setting `cancel` stops LibreOffice.
+// with an open LibreOffice. It also writes the fonts config and the PDF. Before the PDF, it
+// checks the deck's fonts against `options.installedFonts` (checkFonts). A deck that isn't
+// .pptx goes through LibreOffice to .pptx first, so its fonts can be read. Blocks for seconds,
+// so call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
                            const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
 

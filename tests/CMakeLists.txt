@@ -53,7 +53,7 @@ target_include_directories(tst_layouttextmeasure PRIVATE ${CMAKE_SOURCE_DIR}/app
 visualis_add_test(tst_translations visualis_core)
 visualis_add_test(tst_propresenter visualis_core)
 visualis_add_test(tst_converterfinder visualis_core)
-visualis_add_test(tst_deckconvert visualis_core)
+visualis_add_test(tst_deckconvert visualis_core Qt6::CorePrivate)
 visualis_add_test(tst_deckfonts visualis_core Qt6::CorePrivate)
 visualis_add_test(tst_process visualis_core)
 visualis_add_test(tst_songjson visualis_core)
