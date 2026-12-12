@@ -472,8 +472,8 @@ ColumnLayout {
             variant: "secondary"
             compact: true
             focusPolicy: Qt.NoFocus
-            enabled: ServiceList.openId !== "" && SongLibrary.selectedId !== ""
-            onClicked: ServiceList.addSong(SongLibrary.selectedId)
+            enabled: ServiceList.openId !== ""
+            onClicked: songPicker.open()
         }
         VButton {
             id: resolveButton
@@ -644,6 +644,7 @@ ColumnLayout {
         }
     }
 
+    SongPicker { id: songPicker }
     ReimportDialog { id: reimportDialog }
     PlanPickerDialog {
         id: planPicker

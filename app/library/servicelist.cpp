@@ -362,8 +362,10 @@ bool ServiceList::addSong(const QString &songId, int at)
     if (!m_open)
         return false;
     const std::optional<Song> song = m_songs ? m_songs->loadSong(QUuid::fromString(songId)) : std::nullopt;
-    if (!song)
+    if (!song) {
+        setReport(tr("Nothing was added: that song is no longer in the library."));
         return false;
+    }
     ServiceItem item;
     item.kind = ServiceItem::Kind::Song;
     item.title = song->title;
