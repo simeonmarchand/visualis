@@ -1,0 +1,100 @@
+#pragma once
+
+#include <QBuffer>
+#include <QByteArray>
+#include <QFile>
+#include <QMap>
+#include <QString>
+#include <QtCore/private/qzipwriter_p.h>
+
+// Builds small .pptx files for tests (#484): only the parts a test names, so each test shows
+// what the reader follows. Never church content.
+// Hidden from moc, which loses track of the namespace in the raw strings below.
+#ifndef Q_MOC_RUN
+namespace syntheticdeck {
+
+constexpr char kA[] = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+// A slide, layout or master part whose text runs use `fonts`: `<a:latin typeface=…>` by
+// default, or the element named before a colon ("ea:MS Gothic", "cs:Arial").
+inline QByteArray part(const char *root, const QStringList &fonts)
+{
+    QString runs;
+    for (const QString &font : fonts) {
+        const qsizetype colon = font.indexOf(':');
+        const QString element = colon > 0 && colon <= 3 ? font.left(colon) : QStringLiteral("latin");
+        const QString face = colon > 0 && colon <= 3 ? font.mid(colon + 1) : font;
+        runs += QStringLiteral("<a:r><a:rPr><a:%1 typeface=\"%2\"/></a:rPr><a:t>x</a:t></a:r>").arg(element, face.toHtmlEscaped());
+    }
+    return QStringLiteral(R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:%1 xmlns:a="%2" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p>%3</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:%1>
+)")
+        .arg(QLatin1String(root), QLatin1String(kA), runs)
+        .toUtf8();
+}
+
+inline QByteArray slide(const QStringList &fonts) { return part("sld", fonts); }
+inline QByteArray layout(const QStringList &fonts) { return part("sldLayout", fonts); }
+inline QByteArray master(const QStringList &fonts) { return part("sldMaster", fonts); }
+
+inline QByteArray theme(const QString &major, const QString &minor)
+{
+    return QStringLiteral(R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="%1" name="Office"><a:themeElements><a:fontScheme name="Office">
+<a:majorFont><a:latin typeface="%2"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="Yu Gothic Light"/></a:majorFont>
+<a:minorFont><a:latin typeface="%3"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="Yu Gothic"/></a:minorFont>
+</a:fontScheme></a:themeElements></a:theme>
+)")
+        .arg(QLatin1String(kA), major.toHtmlEscaped(), minor.toHtmlEscaped())
+        .toUtf8();
+}
+
+// A part's relationships: each target with its type's last word ("slideLayout", "slideMaster", "theme").
+inline QByteArray rels(const QList<QPair<QString, QString>> &typeAndTarget)
+{
+    QString list;
+    int id = 1;
+    for (const auto &[type, target] : typeAndTarget)
+        list += QStringLiteral(R"(<Relationship Id="rId%1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/%2" Target="%3"/>)")
+                    .arg(id++)
+                    .arg(type, target);
+    return QStringLiteral(R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">%1</Relationships>
+)")
+        .arg(list)
+        .toUtf8();
+}
+
+inline bool write(const QString &path, const QMap<QString, QByteArray> &parts)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    QZipWriter zip(&file);
+    zip.setCompressionPolicy(QZipWriter::AlwaysCompress);
+    for (auto it = parts.cbegin(); it != parts.cend(); ++it)
+        zip.addFile(it.key(), it.value());
+    zip.close();
+    return zip.status() == QZipWriter::NoError;
+}
+
+// One slide on one layout on one master with one theme: the usual shape of a deck.
+inline QMap<QString, QByteArray> oneSlide(const QStringList &slideFonts, const QStringList &layoutFonts = {},
+                                          const QStringList &masterFonts = {},
+                                          const QString &major = QStringLiteral("Major Theme Font"),
+                                          const QString &minor = QStringLiteral("Minor Theme Font"))
+{
+    return {
+        {"ppt/slides/slide1.xml", slide(slideFonts)},
+        {"ppt/slides/_rels/slide1.xml.rels", rels({{"slideLayout", "../slideLayouts/slideLayout1.xml"}})},
+        {"ppt/slideLayouts/slideLayout1.xml", layout(layoutFonts)},
+        {"ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels({{"slideMaster", "../slideMasters/slideMaster1.xml"}})},
+        {"ppt/slideMasters/slideMaster1.xml", master(masterFonts)},
+        {"ppt/slideMasters/_rels/slideMaster1.xml.rels",
+         rels({{"slideLayout", "../slideLayouts/slideLayout1.xml"}, {"theme", "../theme/theme1.xml"}})},
+        {"ppt/theme/theme1.xml", theme(major, minor)},
+    };
+}
+
+} // namespace syntheticdeck
+#endif
