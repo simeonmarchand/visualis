@@ -27,6 +27,9 @@ Menu {
     delegate: VMenuItem {}
 
     CountsAsOpen { open: menu.visible }
+    // The menu closes on the first click of a double-click on an item, so the second click would
+    // land on whatever is under it, such as a slide tile (#490). A submenu is a VMenu with its own guard.
+    SecondClickGuard { popup: menu }
 
     background: Rectangle {
         implicitWidth: menu.minimumWidth
