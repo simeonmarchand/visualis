@@ -29,9 +29,10 @@
 #include <QtTest>
 
 #include "operatorharness.h"
+#include "contrast.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
-#include "testkeychain.h"
+#include "testpco.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -54,8 +55,6 @@ class OperatorTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init() { QVERIFY(initHarness()); }
 
     void cleanup() { m_engine.reset(); }
@@ -1613,7 +1612,7 @@ private slots:
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->addMedia(service, asset, "Countdown", 0));
@@ -1621,7 +1620,7 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->addMedia(service, asset, "Countdown", 0));
         QCOMPARE(titles(m_services->items()), (QStringList{"Countdown", "Welcome"}));
@@ -1660,14 +1659,14 @@ private slots:
         const QString welcomeId = itemId(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->removeItem(service, welcomeId));
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeItem(service, welcomeId));
         QCOMPARE(titles(m_services->items()), QStringList{"Offering"});
@@ -1727,7 +1726,7 @@ private slots:
         m_services->select(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->leaveBlank(service, secondPlaceholder));
@@ -1735,7 +1734,7 @@ private slots:
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(item(1)["kind"].toString(), QStringLiteral("placeholder"));
             QCOMPARE(m_services->selectedIndex(), 0);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->leaveBlank(service, secondPlaceholder));
         QCOMPARE(item(1)["kind"].toString(), QStringLiteral("text"));
@@ -2086,7 +2085,7 @@ private slots:
         m_services->select(0);
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->moveItem(0, 1));
@@ -2094,7 +2093,7 @@ private slots:
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(titles(m_services->items()), (QStringList{"Welcome", "Offering"}));
             QCOMPARE(m_services->selectedIndex(), 0);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->moveItem(0, 1));
         QCOMPARE(titles(m_services->items()), (QStringList{"Offering", "Welcome"}));
@@ -2136,14 +2135,14 @@ private slots:
         QVERIFY(m_services->addHeader(service, "Welcome"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(!m_services->renameService(service, "Easter"));
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
             QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday"));
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->renameService(service, "Easter"));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
@@ -2156,7 +2155,7 @@ private slots:
         const QString firstId = m_services->openId();
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QSignalSpy changed(m_services, &ServiceList::servicesChanged);
             QElapsedTimer t;
             t.start();
@@ -2166,7 +2165,7 @@ private slots:
             QCOMPARE(changed.count(), 0);
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(m_services->openId(), firstId);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->createService("Easter"));
         QCOMPARE(m_services->services().size(), 2);
@@ -2181,7 +2180,7 @@ private slots:
         QVERIFY(m_services->addHeader(service, "Welcome"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QSignalSpy changed(m_services, &ServiceList::servicesChanged);
             QElapsedTimer t;
             t.start();
@@ -2192,7 +2191,7 @@ private slots:
             QCOMPARE(m_services->openId(), service);
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeService(service));
         QVERIFY(m_services->openId().isEmpty());
@@ -2213,9 +2212,7 @@ private slots:
             mode.finish();
 
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QSqlQuery reader(other.database());
-            QVERIFY(reader.exec("BEGIN"));
-            QVERIFY(reader.exec("SELECT id FROM service") && reader.next());
+            QVERIFY(other.holdReadLock());
 
             QSignalSpy changed(m_services, &ServiceList::servicesChanged);
             QElapsedTimer t;
@@ -2229,8 +2226,7 @@ private slots:
             QCOMPARE(m_services->services().size(), 1);
             QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
 
-            reader.finish();
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
         QVERIFY(m_services->removeService(service));
         QVERIFY(m_services->openId().isEmpty());
@@ -2362,7 +2358,7 @@ private slots:
 
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QSignalSpy changed(m_services, &ServiceList::servicesChanged);
             QElapsedTimer t;
             t.start();
@@ -2384,7 +2380,7 @@ private slots:
             QSqlQuery itemsCount(m_songs->library()->database());
             QVERIFY(itemsCount.exec("SELECT COUNT(*) FROM service_item") && itemsCount.next());
             QCOMPARE(itemsCount.value(0).toInt(), 0);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
 
         m_services->importServices(QUrl::fromLocalFile(folder.path()));
@@ -2478,7 +2474,7 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Second"));
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't save setting operator\\.lastService"));
             QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QElapsedTimer t;
@@ -2491,7 +2487,7 @@ private slots:
                      QStringLiteral("Opened \"First\", but it won't reopen next time: "
                                     "the library is in use by another program."));
             QCOMPARE(m_songs->library()->setting("operator.lastService"), secondId);
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
 
         // A non-busy write error also keeps the service open and reports the store error instead
@@ -2693,7 +2689,7 @@ private slots:
         const QString lyrics = QStringLiteral("Verse 1\nPasted lyrics that must survive\n");
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QSignalSpy changed(m_songs, &SongLibrary::songsChanged);
             QElapsedTimer t;
             t.start();
@@ -2704,7 +2700,7 @@ private slots:
             QCOMPARE(changed.count(), 0);
             QVERIFY(m_songs->songs().isEmpty());
             QVERIFY(m_songs->selectedId().isEmpty());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
 
         // Through ServicePane's resolve paste dialog: a busy library keeps the dialog open with
@@ -2730,7 +2726,7 @@ private slots:
 
         {
             OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             QVERIFY(QMetaObject::invokeMethod(pasteDialog, "accept"));
@@ -2742,7 +2738,7 @@ private slots:
             QCOMPARE(pasteLyrics->property("text").toString(), lyrics);
             QVERIFY(m_songs->songs().isEmpty());
             QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
 
         // Retry without retyping: saves the song and links it into the service.
@@ -3109,6 +3105,55 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(!update->property("enabled").toBool());
+    }
+
+    // #329: A section header's title is text, so it needs 4.5:1 contrast against its row, the WCAG AA
+    // minimum for text. Its collapse chevron is the only sign that the header folds, so it needs 3:1,
+    // the WCAG minimum for controls.
+    void aSectionHeaderIsReadableOnItsRow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addText(service, "", ""));
+        QCOMPARE(m_services->selectedIndex(), 1);   // the header row is at rest, not selected
+
+        QQuickItem *rowBg = item(window, "itemRowBackground0");
+        QTRY_COMPARE(rowBg->property("color").value<QColor>(), rowBg->property("restColor").value<QColor>());
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor panel = theme->property("bgPanel").value<QColor>();
+        const QColor title = item(window, "itemTitle0")->property("color").value<QColor>();
+        const QColor chevron = item(window, "itemCollapseIcon0")->property("color").value<QColor>();
+        // The title and chevron keep their colors when the row is hovered; only the fill changes.
+        for (const QColor &fill : {rowBg->property("color").value<QColor>(), theme->property("bgSurfaceHover").value<QColor>()}) {
+            const QColor background = over(fill, panel);
+            QVERIFY2(contrastRatio(title, background) >= 4.5,
+                     qPrintable(fill.name() + ": " + QString::number(contrastRatio(title, background))));
+            QVERIFY2(contrastRatio(chevron, background) >= 3,
+                     qPrintable(fill.name() + ": " + QString::number(contrastRatio(chevron, background))));
+        }
+    }
+
+    // A header removed in Planning Center fades like any other removed item.
+    void aSectionHeaderRemovedInPlanningCenterLooksLikeOtherRemovedItems()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString id = m_services->openId();
+        QVERIFY(m_services->addHeader(id, "Welcome"));
+        QVERIFY(m_services->addText(id, "", ""));
+        ServiceStore store(*m_songs->library());
+        Service s = *store.load(QUuid::fromString(id));
+        s.items[0].pcoRemoved = true;
+        s.items[1].pcoRemoved = true;
+        QVERIFY(store.save(s).ok);
+        QVERIFY(m_services->openAdded(id));
+        QVERIFY(item(0)["pcoRemoved"].toBool());
+
+        QTRY_VERIFY(item(window, "itemTitle0")->property("font").value<QFont>().strikeOut());
+        QCOMPARE(item(window, "itemTitle0")->property("color").value<QColor>(),
+                 item(window, "itemTitle1")->property("color").value<QColor>());
     }
 
     void importReportNamesSkippedFilesByReason()
@@ -3778,7 +3823,8 @@ private slots:
         HeldSignInCheck check;
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         QVERIFY(check.saveSignIn());
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
@@ -3825,7 +3871,8 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());

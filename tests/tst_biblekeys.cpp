@@ -9,9 +9,9 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
-#include <QUuid>
 #include <QtTest>
 
+#include "testkeychain.h"
 #include "testsettings.h"
 
 #include <mutex>
@@ -90,17 +90,14 @@ class BibleKeysTest : public QObject
 {
     Q_OBJECT
 
-    QString m_prefix;
-
-    std::unique_ptr<BibleKeys> keys() { return std::make_unique<BibleKeys>(BibleKeys::keychainStores(m_prefix)); }
+    std::unique_ptr<BibleKeys> keys() { return std::make_unique<BibleKeys>(BibleKeys::keychainStores()); }
 
 private slots:
     void initTestCase()
     {
-        m_prefix = "org.visualis.tests.bible." + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".";
-
-        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
-        // save fails the test rather than skipping it.
+        requireTestKeychain();   // cleanup() removes the app's own entries
+        // On macOS the throwaway keychain is always usable, so a failed save fails the test
+        // rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");
     }
@@ -108,15 +105,14 @@ private slots:
     void cleanup()
     {
         for (const QString &id : {"esv", "nlt", "api-bible"})
-            BibleKeys::keychainStores(m_prefix)(id)->remove();
+            BibleKeys::keychainStores()(id)->remove();
         QSettings().clear();
     }
 
     void eachProviderHasItsOwnKeychainEntry()
     {
-        QCOMPARE(BibleKeys::keychainStores(QString::fromLatin1(CredentialStore::kBibleServicePrefix))("esv")->service(),
-                 QStringLiteral("org.visualis.Visualis.bible.esv"));
-        auto stores = BibleKeys::keychainStores(m_prefix);
+        QCOMPARE(BibleKeys::keychainStores()("esv")->service(), QStringLiteral("org.visualis.Visualis.bible.esv"));
+        auto stores = BibleKeys::keychainStores();
         QVERIFY(stores("esv")->saveSecret("one").ok);
         QVERIFY(stores("nlt")->saveSecret("two").ok);
         QCOMPARE(*stores("esv")->loadSecret(), QByteArray("one"));
@@ -144,7 +140,7 @@ private slots:
             QCOMPARE(done.first().value(1).toBool(), true);
             QVERIFY(provider(*k, "esv").value("hasKey").toBool());
         }
-        QCOMPARE(*BibleKeys::keychainStores(m_prefix)("esv")->loadSecret(), kKey.toUtf8());   // trimmed
+        QCOMPARE(*BibleKeys::keychainStores()("esv")->loadSecret(), kKey.toUtf8());   // trimmed
         auto k = keys();
         k->refresh();
         QTRY_VERIFY(provider(*k, "esv").value("hasKey").toBool());
@@ -159,18 +155,18 @@ private slots:
         QCOMPARE(done.size(), 1);
         QCOMPARE(done.first().value(1).toBool(), false);
         QVERIFY(!provider(*k, "esv").value("status").toString().isEmpty());
-        QVERIFY(!BibleKeys::keychainStores(m_prefix)("esv")->loadSecret());
+        QVERIFY(!BibleKeys::keychainStores()("esv")->loadSecret());
     }
 
     void removingAKeyForgetsIt()
     {
-        QVERIFY(BibleKeys::keychainStores(m_prefix)("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
         auto k = keys();
         k->refresh();
         QTRY_VERIFY(provider(*k, "nlt").value("hasKey").toBool());
         k->removeKey("nlt");
         QTRY_VERIFY(!provider(*k, "nlt").value("hasKey").toBool());
-        QVERIFY(!BibleKeys::keychainStores(m_prefix)("nlt")->loadSecret());
+        QVERIFY(!BibleKeys::keychainStores()("nlt")->loadSecret());
     }
 
     void testingSendsTheKeyTheWayEachProviderWantsIt_data()
@@ -186,7 +182,7 @@ private slots:
     {
         QFETCH(QString, id);
         QFETCH(QByteArray, where);
-        QVERIFY(BibleKeys::keychainStores(m_prefix)(id)->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()(id)->saveSecret(kKey.toUtf8()).ok);
         FakeProvider server;
         auto k = keys();
         k->setBaseUrl(id, server.url());
@@ -201,7 +197,7 @@ private slots:
 
     void aRejectedKeyIsReportedWithoutShowingIt()
     {
-        QVERIFY(BibleKeys::keychainStores(m_prefix)("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
         FakeProvider server;
         server.status = 401;
         auto k = keys();
@@ -217,7 +213,7 @@ private slots:
 
     void anUnreachableProviderIsReportedWithoutShowingTheKey()
     {
-        QVERIFY(BibleKeys::keychainStores(m_prefix)("nlt")->saveSecret(kKey.toUtf8()).ok);
+        QVERIFY(BibleKeys::keychainStores()("nlt")->saveSecret(kKey.toUtf8()).ok);
         QTcpServer closed;
         closed.listen(QHostAddress::LocalHost);
         const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(closed.serverPort()));
@@ -264,7 +260,7 @@ private slots:
     {
         QCOMPARE(QString::fromLatin1(CredentialStore::kDefaultService),
                  QStringLiteral("org.visualis.Visualis.planning-center"));
-        const QString service = m_prefix + "planning-center";
+        const QString service = QString::fromLatin1(CredentialStore::kDefaultService);
         const CredentialStore generic(service, "personal-access-token", "Visualis: Planning Center");
         QVERIFY(generic.save({"app-id", "secret"}).ok);
         const std::optional<visualis::PcoCredentials> loaded = CredentialStore(service).load();
@@ -324,7 +320,7 @@ private slots:
 
     void theKeychainIsOnlyUsedOffTheGuiThread()
     {
-        auto store = std::make_shared<RecordingStore>(m_prefix + "esv", "api-key", "Visualis test");
+        auto store = std::make_shared<RecordingStore>(QString::fromLatin1(CredentialStore::kBibleServicePrefix) + "esv", "api-key", "Visualis test");
         FakeProvider server;
         BibleKeys k([store](const QString &) { return store; });
         k.setBaseUrl("esv", server.url());

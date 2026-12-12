@@ -11,30 +11,20 @@ namespace {
 constexpr char kAccount[] = "api-key";
 constexpr int kTestTimeoutMs = 10000;
 
-QString &qmlPrefix()
-{
-    static QString prefix = QString::fromLatin1(CredentialStore::kBibleServicePrefix);
-    return prefix;
-}
-
 } // namespace
 
-BibleKeys::StoreFor BibleKeys::keychainStores(const QString &servicePrefix)
+BibleKeys::StoreFor BibleKeys::keychainStores()
 {
-    return [servicePrefix](const QString &provider) {
-        return std::make_shared<const CredentialStore>(servicePrefix + provider, QString::fromLatin1(kAccount),
+    return [](const QString &provider) {
+        return std::make_shared<const CredentialStore>(QString::fromLatin1(CredentialStore::kBibleServicePrefix) + provider,
+                                                       QString::fromLatin1(kAccount),
                                                        QStringLiteral("Visualis: %1 API key").arg(provider));
     };
 }
 
 BibleKeys *BibleKeys::create(QQmlEngine *, QJSEngine *)
 {
-    return new BibleKeys(keychainStores(qmlPrefix()));
-}
-
-void BibleKeys::setQmlServicePrefix(const QString &prefix)
-{
-    qmlPrefix() = prefix;
+    return new BibleKeys(keychainStores());
 }
 
 BibleKeys::BibleKeys(StoreFor stores, QObject *parent)

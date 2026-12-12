@@ -25,8 +25,6 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
-#include "testkeychain.h"
-
 #include <memory>
 #include <mutex>
 
@@ -118,11 +116,6 @@ class OutputsTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase()
-    {
-        useTestKeychainEntry();
-    }
-
     void init()
     {
         m_engine = std::make_unique<QQmlApplicationEngine>();

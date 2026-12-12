@@ -9,13 +9,11 @@
 #include <QElapsedTimer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
 #include "otherprogram.h"
-#include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -28,8 +26,6 @@ class ServiceGridTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         QVERIFY(m_dir.isValid());
@@ -135,14 +131,14 @@ private slots:
         const QString welcome = itemId(0);
         {
             OtherProgram other(libraryFolder());
-            QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+            QVERIFY(other.holdWriteLock());
             QElapsedTimer t;
             t.start();
             m_services->setCollapsed(welcome, true);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
             QCOMPARE(m_services->collapsed(), QStringList{welcome});
             QVERIFY(m_services->report().isEmpty());
-            QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+            QVERIFY(other.releaseLock());
         }
 
         m_engine.reset();   // quit

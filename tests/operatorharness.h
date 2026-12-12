@@ -12,8 +12,6 @@
 
 #include <functional>
 
-#include "testkeychain.h"
-
 // Shared setup for the tests that load the operator window: a new library per test, the
 // engine, the singletons, and helpers to open the window and find its items. A test class
 // derives from it and calls QVERIFY(initHarness()) from init() and m_engine.reset() from cleanup().

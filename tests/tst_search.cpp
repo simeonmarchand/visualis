@@ -26,7 +26,6 @@
 #include <memory>
 
 #include "otherprogram.h"
-#include "testkeychain.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -60,8 +59,6 @@ class SearchTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         QVERIFY(m_dir.isValid());

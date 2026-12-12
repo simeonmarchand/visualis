@@ -4,12 +4,10 @@
 #include "live/livestate.h"
 #include "otherprogram.h"
 #include "song/songstore.h"
-#include "testkeychain.h"
 
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -42,8 +40,6 @@ class GroupLibraryTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         QVERIFY(m_dir.isValid());
@@ -133,14 +129,14 @@ private slots:
     void anEditTheLibraryCantTakeIsUndoneAndSaysSo()
     {
         OtherProgram other(m_folder);
-        QVERIFY(QSqlQuery(other.database()).exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         QElapsedTimer t;
         t.start();
         QVERIFY(!m_groups->setName(0, "Strophe"));
         QVERIFY(t.elapsed() < 1000);   // didn't wait on the lock
         QCOMPARE(m_groups->groups(), builtInGroups());
         QVERIFY(m_groups->report().contains("in use"));
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         // The reason belongs to the library it happened in.
         QSignalSpy reportChanged(m_groups, &GroupLibrary::reportChanged);
         QVERIFY(m_songs->openLibrary(m_folder));

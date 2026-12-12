@@ -5,7 +5,6 @@
 #include "service/servicestore.h"
 
 #include <QSignalSpy>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -83,7 +82,6 @@ private:
     }
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
@@ -274,13 +272,12 @@ private slots:
         editor.setActive(true);
 
         OtherProgram blocker(m_songs->library()->folder());
-        QSqlQuery lock(blocker.database());
-        QVERIFY(lock.exec(QStringLiteral("BEGIN IMMEDIATE")));
+        QVERIFY(blocker.holdWriteLock());
         const QString created = editor.createArrangement(QStringLiteral("Blocked"));
         QVERIFY(created.isEmpty());
         QVERIFY(editor.error().contains(QStringLiteral("another program")));
         QCOMPARE(editor.arrangements().size(), 1);
-        QVERIFY(lock.exec(QStringLiteral("ROLLBACK")));
+        QVERIFY(blocker.releaseLock());
     }
 
     // #293: a chip for a group with no color (Blank) is grey, and an Intro chip keeps the ochre Misc color.

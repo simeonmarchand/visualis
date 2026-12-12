@@ -5,7 +5,7 @@
 #include <QUuid>
 #include <QtTest>
 
-#include "testkeychainguard.h"
+#include "testkeychain.h"
 
 #ifdef Q_OS_MACOS
 #include <Security/Security.h>
@@ -14,7 +14,7 @@
 namespace {
 
 // These helpers don't use CredentialStore, so the checks show where entries went. They use the
-// deprecated SecKeychain calls, as testkeychainguard.cpp does.
+// deprecated SecKeychain calls, as testkeychain.cpp does.
 #ifdef Q_OS_MACOS
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -84,6 +84,8 @@ private slots:
 
     void storesKeepEntriesInTheThrowawayKeychain()
     {
+        // Unlike the other tests, this one stays off the app's entry names: it's the test that
+        // runs when the guard is broken, and then its writes would land in the login Keychain.
         const QString service = "org.visualis.tests.guard." + QUuid::createUuid().toString(QUuid::WithoutBraces);
         const CredentialStore store(service, "guard", "Visualis test");
 
@@ -163,4 +165,4 @@ private slots:
 };
 
 QTEST_GUILESS_MAIN(TestKeychainTest)
-#include "tst_testkeychainguard.moc"
+#include "tst_testkeychain.moc"

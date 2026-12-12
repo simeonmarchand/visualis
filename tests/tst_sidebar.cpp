@@ -1,5 +1,6 @@
 #include "operatorharness.h"
 #include "fakeplanningcenter.h"
+#include "testpco.h"
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
@@ -19,7 +20,6 @@ class SidebarTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
@@ -554,7 +554,8 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
@@ -594,7 +595,8 @@ private slots:
         HeldSignInCheck check;
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         QVERIFY(check.saveSignIn());
         visualis::testing::FakePlanningCenter server;   // so the picker's requests stay local
         pco->setBaseUrl(server.url());
@@ -629,7 +631,8 @@ private slots:
         QQuickWindow *window = activeOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
         auto *importer = m_engine->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         QVERIFY(check.saveSignIn());
         importer->setPlanningCenter(pco);   // as main.cpp does
         importer->setSongLibrary(m_songs);
@@ -676,7 +679,8 @@ private slots:
         HeldSignInCheck check;
         QQuickWindow *window = activeOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         QVERIFY(check.saveSignIn());
         QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
         QObject *prompt = window->findChild<QObject *>("signInFirstDialog");

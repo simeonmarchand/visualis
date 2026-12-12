@@ -310,10 +310,8 @@ private slots:
         QVERIFY(store.save(api).ok);
         const QList<BibleTranslation> before = store.list();
         {
-            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other-program");
-            other.setDatabaseName(m_library->databasePath());
-            QVERIFY(other.open());
-            QVERIFY(QSqlQuery(other).exec("BEGIN IMMEDIATE"));
+            OtherProgram other(m_library->folder());
+            QVERIFY(other.holdWriteLock());
 
             QElapsedTimer t;
             t.start();
@@ -337,10 +335,8 @@ private slots:
             QVERIFY_DIDNT_WAIT_ON_LOCK(elapsed);
             QVERIFY(added.id.isEmpty());
 
-            QVERIFY(QSqlQuery(other).exec("ROLLBACK"));
-            other.close();
+            QVERIFY(other.releaseLock());
         }
-        QSqlDatabase::removeDatabase("other-program");
         QCOMPARE(store.list(), before);
         QCOMPARE(store.defaultTranslation(), QStringLiteral("KJV"));
         QCOMPARE(store.fallbackTranslation(), QStringLiteral("BSB"));

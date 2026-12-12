@@ -219,6 +219,7 @@ ColumnLayout {
             // Inset macOS-style rounded row backdrop.
             VListRowBackground {
                 id: rowBg
+                objectName: "itemRowBackground" + row.itemIndex
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm
@@ -258,10 +259,11 @@ ColumnLayout {
                 z: 1   // over the row's MouseArea, so a click reaches it
 
                 VIcon {
+                    objectName: "itemCollapseIcon" + row.itemIndex
                     anchors.centerIn: parent
                     name: row.isCollapsed ? "chevron-right" : "chevron-down"
                     size: 13
-                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textTertiary
+                    color: collapseHover.hovered ? Theme.textPrimary : Theme.textSecondary
                 }
                 HoverHandler { id: collapseHover }
                 TapHandler {
@@ -271,6 +273,7 @@ ColumnLayout {
 
             // Direct child of serviceItem<itemIndex> (expected by tst_operator's removed-item check).
             Label {
+                objectName: "itemTitle" + row.itemIndex
                 anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
                 anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
                 anchors.right: warning.visible ? warning.left : rowBg.right
@@ -287,8 +290,8 @@ ColumnLayout {
                 font.letterSpacing: row.isHeader ? Theme.letterSpacingSection : 0
                 font.strikeout: row.modelData.pcoRemoved
                 font.capitalization: row.isHeader ? Font.AllUppercase : Font.MixedCase
-                color: row.isHeader ? Theme.textTertiary
-                     : (row.modelData.pcoRemoved ? Theme.textTertiary
+                color: row.modelData.pcoRemoved ? Theme.textTertiary
+                     : (row.isHeader ? Theme.textSecondary
                      : (row.isSelected || row.isLive || rowHover.hovered ? Theme.textPrimary
                      : (row.modelData.hasSlides ? Theme.textPrimary : Theme.textSecondary)))
             }

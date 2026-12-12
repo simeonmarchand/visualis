@@ -187,8 +187,7 @@ private slots:
         const QString id = readyReimport(songs, server, importer);
 
         OtherProgram other(folder);   // stands in for another program
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         QSignalSpy reimported(&importer, &PlanImporter::reimported);
         QElapsedTimer clock;
         clock.start();
@@ -196,7 +195,7 @@ private slots:
         QVERIFY_DIDNT_WAIT_ON_LOCK(clock.elapsed());
         QVERIFY(importer.busy());
         QVERIFY(importer.status().contains("Waiting for the library"));
-        QTimer::singleShot(300, this, [&] { QSqlQuery(other.database()).exec("ROLLBACK"); });
+        QTimer::singleShot(300, this, [&] { other.releaseLock(); });
         QVERIFY(idle(importer));
         QCOMPARE(reimported.size(), 1);
         QCOMPARE(byPco(*ServiceStore(*songs.library()).load(QUuid::fromString(id)), "9002")->title, QStringLiteral("Worship Set"));
@@ -213,8 +212,7 @@ private slots:
         const Service before = *ServiceStore(*songs.library()).load(QUuid::fromString(id));
 
         OtherProgram other(folder);
-        QSqlQuery lock(other.database());
-        QVERIFY(lock.exec("BEGIN IMMEDIATE"));
+        QVERIFY(other.holdWriteLock());
         importer.setLockWaitLimit(600);
         QSignalSpy reimported(&importer, &PlanImporter::reimported);
         QVERIFY(importer.applyReimport());
@@ -222,7 +220,7 @@ private slots:
         QCOMPARE(reimported.size(), 0);
         QVERIFY2(importer.status().contains("kept the library busy"), qPrintable(importer.status()));
         QVERIFY(importer.reimportServiceId().isEmpty());
-        QVERIFY(QSqlQuery(other.database()).exec("ROLLBACK"));
+        QVERIFY(other.releaseLock());
         QCOMPARE(*ServiceStore(*songs.library()).load(QUuid::fromString(id)), before);
     }
 
