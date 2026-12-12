@@ -1,16 +1,48 @@
 #include "deck/converterfinder.h"
+#include "deck/process.h"
 
-#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 
 namespace visualis {
 
-ConverterProbe ConverterProbe::system(std::shared_ptr<const std::atomic_bool> cancel)
+namespace {
+
+// A cold start of soffice can take seconds.
+constexpr int kVersionTimeoutMs = 15000;
+
+QString findSoffice(const ConverterProbe &probe)
+{
+    for (const QString &path : libreOfficeLocations()) {
+        if (probe.isExecutableFile(path))
+            return path;
+    }
+    for (const QString name : {QStringLiteral("soffice"), QStringLiteral("libreoffice")}) {
+        if (const QString path = probe.findOnPath(name); !path.isEmpty())
+            return path;
+    }
+    return {};
+}
+
+} // namespace
+
+QString Converter::name() const
+{
+    switch (kind) {
+    case Kind::LibreOffice:
+        return QStringLiteral("LibreOffice");
+    case Kind::PowerPoint:
+        return QStringLiteral("PowerPoint");
+    case Kind::None:
+        break;
+    }
+    return {};
+}
+
+ConverterProbe ConverterProbe::system()
 {
     ConverterProbe p;
     p.isExecutableFile = [](const QString &path) {
@@ -19,8 +51,8 @@ ConverterProbe ConverterProbe::system(std::shared_ptr<const std::atomic_bool> ca
     };
     p.isDirectory = [](const QString &path) { return QFileInfo(path).isDir(); };
     p.findOnPath = [](const QString &name) { return QStandardPaths::findExecutable(name); };
-    p.run = [cancel](const QString &program, const QStringList &args) {
-        return runForOutput(program, args, kConverterVersionTimeoutMs, cancel.get());
+    p.run = [](const QString &program, const QStringList &args, const std::atomic_bool &cancel) {
+        return runForOutput(program, args, kVersionTimeoutMs, &cancel);
     };
     p.bundleVersion = [](const QString &bundle) {
 #ifdef Q_OS_MACOS
@@ -67,22 +99,11 @@ QString parseLibreOfficeVersion(const QByteArray &output)
     return version.match(QString::fromUtf8(output)).captured(1);
 }
 
-Converters findConverters(const ConverterProbe &probe)
+Converters findConverters(const ConverterProbe &probe, const std::atomic_bool &cancel)
 {
     Converters found;
-    QString soffice;
-    for (const QString &path : libreOfficeLocations()) {
-        if (probe.isExecutableFile(path)) {
-            soffice = path;
-            break;
-        }
-    }
-    for (const QString name : {QStringLiteral("soffice"), QStringLiteral("libreoffice")}) {
-        if (soffice.isEmpty())
-            soffice = probe.findOnPath(name);
-    }
-    if (!soffice.isEmpty()) {
-        const std::optional<QByteArray> output = probe.run(soffice, {QStringLiteral("--version")});
+    if (const QString soffice = findSoffice(probe); !soffice.isEmpty()) {
+        const std::optional<QByteArray> output = probe.run(soffice, {QStringLiteral("--version")}, cancel);
         found.libreOffice = {Converter::Kind::LibreOffice, soffice, output ? parseLibreOfficeVersion(*output) : QString()};
     }
     for (const QString &bundle : powerPointLocations()) {
@@ -92,29 +113,6 @@ Converters findConverters(const ConverterProbe &probe)
         }
     }
     return found;
-}
-
-std::optional<QByteArray> runForOutput(const QString &program, const QStringList &args, int timeoutMs,
-                                       const std::atomic_bool *cancel)
-{
-    QProcess process;
-    process.setStandardInputFile(QProcess::nullDevice());
-    process.start(program, args);
-    // Short waits, so a cancel is seen within one of them.
-    constexpr int kStepMs = 50;
-    const QDeadlineTimer deadline(timeoutMs);
-    while (!process.waitForFinished(kStepMs)) {
-        if (process.state() == QProcess::NotRunning)   // it never started
-            return std::nullopt;
-        if (deadline.hasExpired() || (cancel && cancel->load())) {
-            process.kill();
-            process.waitForFinished(1000);
-            return std::nullopt;
-        }
-    }
-    if (process.exitStatus() != QProcess::NormalExit)
-        return std::nullopt;
-    return process.readAllStandardOutput();
 }
 
 } // namespace visualis

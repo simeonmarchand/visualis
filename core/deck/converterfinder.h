@@ -6,7 +6,6 @@
 
 #include <atomic>
 #include <functional>
-#include <memory>
 #include <optional>
 
 namespace visualis {
@@ -20,6 +19,8 @@ struct Converter {
     QString version;   // empty when it couldn't be read
 
     bool found() const { return kind != Kind::None; }
+    // "LibreOffice" or "PowerPoint", for messages; empty for none.
+    QString name() const;
 };
 
 // The converters installed. Both are reported, so conversion can still fall back to LibreOffice
@@ -33,23 +34,24 @@ struct Converters {
     Converter preferred() const { return powerPoint.found() ? powerPoint : libreOffice; }
 };
 
-// Every call the search makes to the system, so tests can fake an install.
+// Every call the search makes to the system, so tests can fake an install. A default one is a
+// system with nothing installed.
 struct ConverterProbe {
-    std::function<bool(const QString &path)> isExecutableFile;
-    std::function<bool(const QString &path)> isDirectory;
+    std::function<bool(const QString &path)> isExecutableFile = [](const QString &) { return false; };
+    std::function<bool(const QString &path)> isDirectory = [](const QString &) { return false; };
     // The program's path on PATH, or empty.
-    std::function<QString(const QString &name)> findOnPath;
-    // The program's standard output, or nothing when it didn't finish.
-    std::function<std::optional<QByteArray>(const QString &program, const QStringList &args)> run;
+    std::function<QString(const QString &name)> findOnPath = [](const QString &) { return QString(); };
+    // The program's standard output, or nothing when it didn't finish. Gives up once `cancel`
+    // turns true.
+    std::function<std::optional<QByteArray>(const QString &program, const QStringList &args,
+                                            const std::atomic_bool &cancel)>
+        run = [](const QString &, const QStringList &, const std::atomic_bool &) { return std::optional<QByteArray>(); };
     // An app bundle's CFBundleShortVersionString, or empty.
-    std::function<QString(const QString &bundle)> bundleVersion;
+    std::function<QString(const QString &bundle)> bundleVersion = [](const QString &) { return QString(); };
 
-    // The real system. Setting `cancel` makes a run in progress give up at once.
-    static ConverterProbe system(std::shared_ptr<const std::atomic_bool> cancel = {});
+    // The real system.
+    static ConverterProbe system();
 };
-
-// How long the search waits for `soffice --version`. A cold start took 4 s on the dev Mac.
-inline constexpr int kConverterVersionTimeoutMs = 15000;
 
 // Where LibreOffice's soffice is installed on this platform, in the order searched. PATH comes
 // after these.
@@ -62,12 +64,7 @@ QStringList powerPointLocations();
 QString parseLibreOfficeVersion(const QByteArray &output);
 
 // Looks for both converters. Runs soffice to read its version, so it may take seconds: call it
-// off the GUI thread.
-Converters findConverters(const ConverterProbe &probe);
-
-// Runs `program` and returns its standard output once it exits. Returns nothing when it can't
-// start, crashes, runs past `timeoutMs`, or `cancel` turns true; then it is killed.
-std::optional<QByteArray> runForOutput(const QString &program, const QStringList &args, int timeoutMs,
-                                       const std::atomic_bool *cancel = nullptr);
+// off the GUI thread. Setting `cancel` makes it finish at once, without a version.
+Converters findConverters(const ConverterProbe &probe, const std::atomic_bool &cancel);
 
 } // namespace visualis

@@ -1,10 +1,14 @@
 #include "deck/convertercheck.h"
 #include "operatorharness.h"
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QtTest>
+
+#include <chrono>
+#include <thread>
 
 using namespace visualis;
 
@@ -17,27 +21,13 @@ ConverterProbe libreOfficeInstalled(QSemaphore *release = nullptr, std::atomic_i
     const QString soffice = libreOfficeLocations().constFirst();
     ConverterProbe p;
     p.isExecutableFile = [soffice](const QString &path) { return path == soffice; };
-    p.isDirectory = [](const QString &) { return false; };
-    p.findOnPath = [](const QString &) { return QString(); };
-    p.run = [release, runs](const QString &, const QStringList &) -> std::optional<QByteArray> {
+    p.run = [release, runs](const QString &, const QStringList &, const std::atomic_bool &) -> std::optional<QByteArray> {
         if (runs)
             ++*runs;
         if (release)
             release->acquire();
         return QByteArray("LibreOffice 24.8.2.1 ef4f3e7\n");
     };
-    p.bundleVersion = [](const QString &) { return QString(); };
-    return p;
-}
-
-ConverterProbe nothingInstalled()
-{
-    ConverterProbe p;
-    p.isExecutableFile = [](const QString &) { return false; };
-    p.isDirectory = [](const QString &) { return false; };
-    p.findOnPath = [](const QString &) { return QString(); };
-    p.run = [](const QString &, const QStringList &) { return std::optional<QByteArray>(); };
-    p.bundleVersion = [](const QString &) { return QString(); };
     return p;
 }
 
@@ -58,7 +48,7 @@ private slots:
     // The entry point: File > Import PowerPoint… With no converter, it says what to install.
     void importPowerPointWithNothingInstalledPromptsToInstallLibreOffice()
     {
-        ConverterCheck::setQmlProbe(nothingInstalled());
+        ConverterCheck::setQmlProbe(ConverterProbe{});   // nothing installed
         QVERIFY(initHarness());
         QQuickWindow *window = loadOperatorWindow();
         QObject *action = window->findChild<QObject *>("importPowerPointAction");
@@ -79,21 +69,18 @@ private slots:
     {
         QSemaphore release;
         ConverterCheck check(libreOfficeInstalled(&release));
-        QVERIFY(!check.searching());
-        QVERIFY(!check.found());
+        QCOMPARE(check.status(), ConverterCheck::NotSearched);
 
         QSignalSpy changed(&check, &ConverterCheck::changed);
         QElapsedTimer t;
         t.start();
         check.search();
         QVERIFY(t.elapsed() < 1000);
-        QVERIFY(check.searching());
-        QVERIFY(!check.found());
+        QCOMPARE(check.status(), ConverterCheck::Searching);
         QCOMPARE(changed.count(), 1);
 
         release.release();
-        QTRY_VERIFY(!check.searching());
-        QVERIFY(check.found());
+        QTRY_COMPARE(check.status(), ConverterCheck::Found);
         QCOMPARE(check.name(), QStringLiteral("LibreOffice"));
         QCOMPARE(check.version(), QStringLiteral("24.8.2.1"));
         QCOMPARE(check.path(), libreOfficeLocations().constFirst());
@@ -109,8 +96,37 @@ private slots:
         check.search();
         check.search();
         release.release(2);
-        QTRY_VERIFY(!check.searching());
+        QTRY_COMPARE(check.status(), ConverterCheck::Found);
         QCOMPARE(runs.load(), 1);
+    }
+
+    void nothingInstalledIsMissing()
+    {
+        ConverterCheck check{ConverterProbe{}};
+        check.search();
+        QTRY_COMPARE(check.status(), ConverterCheck::Missing);
+        QVERIFY(check.name().isEmpty());
+    }
+
+    // Quitting during a search cancels soffice instead of waiting out its timeout.
+    void destroyingItMidSearchCancelsTheConverter()
+    {
+        std::atomic_bool running = false;
+        ConverterProbe p;
+        p.isExecutableFile = [](const QString &path) { return path == libreOfficeLocations().constFirst(); };
+        p.run = [&running](const QString &, const QStringList &, const std::atomic_bool &cancel) -> std::optional<QByteArray> {
+            running = true;
+            for (QDeadlineTimer deadline(60000); !cancel && !deadline.hasExpired();)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            return std::nullopt;
+        };
+        auto check = std::make_unique<ConverterCheck>(p);
+        check->search();
+        QTRY_VERIFY(running.load());
+        QElapsedTimer t;
+        t.start();
+        check.reset();
+        QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 };
 

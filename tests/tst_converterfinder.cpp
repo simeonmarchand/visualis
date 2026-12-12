@@ -1,14 +1,9 @@
-#include "childprocess.h"
 #include "deck/converterfinder.h"
 
-#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QtTest>
-
-#include <cstdio>
-#include <thread>
 
 using namespace visualis;
 
@@ -29,7 +24,7 @@ struct FakeSystem {
         p.isExecutableFile = [this](const QString &path) { return executables.contains(path); };
         p.isDirectory = [this](const QString &path) { return directories.contains(path); };
         p.findOnPath = [this](const QString &name) { return onPath.value(name); };
-        p.run = [this](const QString &program, const QStringList &args) -> std::optional<QByteArray> {
+        p.run = [this](const QString &program, const QStringList &args, const std::atomic_bool &) -> std::optional<QByteArray> {
             ran << program + ' ' + args.join(' ');
             if (!versionOutput.contains(program))
                 return std::nullopt;
@@ -37,6 +32,12 @@ struct FakeSystem {
         };
         p.bundleVersion = [this](const QString &bundle) { return bundleVersions.value(bundle); };
         return p;
+    }
+
+    Converters find()
+    {
+        const std::atomic_bool notCancelled = false;
+        return findConverters(probe(), notCancelled);
     }
 };
 
@@ -56,10 +57,11 @@ private slots:
         system.executables << soffice;
         system.versionOutput[soffice] = "LibreOffice 24.8.2.1 ef4f3e7b0d5d0a6b0e0f\n";
 
-        const Converter found = findConverters(system.probe()).preferred();
+        const Converter found = system.find().preferred();
         QCOMPARE(found.kind, Converter::Kind::LibreOffice);
         QCOMPARE(found.path, soffice);
         QCOMPARE(found.version, QStringLiteral("24.8.2.1"));
+        QCOMPARE(found.name(), QStringLiteral("LibreOffice"));
         QCOMPARE(system.ran, QStringList{soffice + " --version"});
     }
 
@@ -70,7 +72,7 @@ private slots:
         FakeSystem system;
         system.executables << soffice << "/somewhere/bin/soffice";
         system.onPath["soffice"] = "/somewhere/bin/soffice";
-        QCOMPARE(findConverters(system.probe()).libreOffice.path, soffice);
+        QCOMPARE(system.find().libreOffice.path, soffice);
     }
 
     void libreOfficeOnlyOnPathIsFound_data()
@@ -87,7 +89,7 @@ private slots:
         system.onPath[name] = "/somewhere/bin/" + name;
         system.versionOutput["/somewhere/bin/" + name] = "LibreOffice 7.6.4.1 e19e193f88cd6c\n";
 
-        const Converter found = findConverters(system.probe()).preferred();
+        const Converter found = system.find().preferred();
         QCOMPARE(found.kind, Converter::Kind::LibreOffice);
         QCOMPARE(found.path, "/somewhere/bin/" + name);
         QCOMPARE(found.version, QStringLiteral("7.6.4.1"));
@@ -107,10 +109,11 @@ private slots:
         system.executables << soffice;
         system.versionOutput[soffice] = "LibreOffice 24.8.2.1 ef4f3e7\n";
 
-        const Converters found = findConverters(system.probe());
+        const Converters found = system.find();
         QCOMPARE(found.preferred().kind, Converter::Kind::PowerPoint);
         QCOMPARE(found.preferred().path, bundle);
         QCOMPARE(found.preferred().version, QStringLiteral("16.89"));
+        QCOMPARE(found.preferred().name(), QStringLiteral("PowerPoint"));
         QCOMPARE(found.libreOffice.path, soffice);
     }
 
@@ -134,7 +137,7 @@ private slots:
         if (runs)
             system.versionOutput[soffice] = output;
 
-        const Converter found = findConverters(system.probe()).preferred();
+        const Converter found = system.find().preferred();
         QCOMPARE(found.kind, Converter::Kind::LibreOffice);
         QCOMPARE(found.path, soffice);
         QVERIFY(found.version.isEmpty());
@@ -145,10 +148,11 @@ private slots:
     {
         FakeSystem system;
         system.directories << libreOfficeLocations().constFirst();   // a folder, not a program
-        const Converters found = findConverters(system.probe());
+        const Converters found = system.find();
         QVERIFY(!found.preferred().found());
         QVERIFY(!found.libreOffice.found());
         QVERIFY(!found.powerPoint.found());
+        QVERIFY(found.preferred().name().isEmpty());
         QVERIFY(system.ran.isEmpty());
     }
 
@@ -173,43 +177,6 @@ private slots:
         QFETCH(QByteArray, output);
         QFETCH(QString, version);
         QCOMPARE(parseLibreOfficeVersion(output), version);
-    }
-
-    void runForOutputReturnsWhatTheProgramPrinted()
-    {
-        const auto output = runForOutput(QCoreApplication::applicationFilePath(), {"--fake-soffice", "print"}, 10000);
-        QVERIFY(output);
-        QCOMPARE(parseLibreOfficeVersion(*output), QStringLiteral("7.6.4.1"));
-    }
-
-    void runForOutputReturnsNothingForAMissingProgram()
-    {
-        QVERIFY(!runForOutput("/nonexistent/soffice", {"--version"}, 10000));
-    }
-
-    // A converter that hangs is killed, so the search always finishes.
-    void runForOutputGivesUpOnAProgramThatHangs()
-    {
-        QElapsedTimer t;
-        t.start();
-        QVERIFY(!runForOutput(QCoreApplication::applicationFilePath(), {"--fake-soffice", "hang"}, 500));
-        QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
-    }
-
-    // Quitting mid-search mustn't wait out the timeout.
-    void runForOutputStopsWhenCancelled()
-    {
-        std::atomic_bool cancel = false;
-        std::thread canceller([&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(300));
-            cancel = true;
-        });
-        QElapsedTimer t;
-        t.start();
-        const auto output = runForOutput(QCoreApplication::applicationFilePath(), {"--fake-soffice", "hang"}, 60000, &cancel);
-        canceller.join();
-        QVERIFY(!output);
-        QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
     // The real system calls, on a synthetic install in a temporary folder.
@@ -255,16 +222,5 @@ private slots:
     }
 };
 
-// In the child: a fake soffice that prints its version, or one that never finishes.
-static int fakeSoffice(char **argv)
-{
-    if (qstrcmp(argv[2], "print") == 0) {
-        std::fputs("LibreOffice 7.6.4.1 e19e193f88cd\n", stdout);
-        return 0;
-    }
-    for (;;)
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-}
-
-CHILDPROCESS_TEST_MAIN(ConverterFinderTest, QTEST_QAPP_SETUP(QCoreApplication), "--fake-soffice", 1, fakeSoffice)
+QTEST_GUILESS_MAIN(ConverterFinderTest)
 #include "tst_converterfinder.moc"

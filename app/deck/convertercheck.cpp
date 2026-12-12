@@ -2,16 +2,16 @@
 
 using namespace visualis;
 
-ConverterCheck::ConverterCheck(std::optional<ConverterProbe> probe, QObject *parent)
+ConverterCheck::ConverterCheck(ConverterProbe probe, QObject *parent)
     : QObject(parent)
-    , m_probe(probe ? *probe : ConverterProbe::system(m_cancel))
+    , m_probe(std::move(probe))
 {
     m_pool.setMaxThreadCount(1);
 }
 
 ConverterCheck::~ConverterCheck()
 {
-    *m_cancel = true;
+    m_cancel = true;   // so the pool's wait below doesn't sit out a slow soffice
 }
 
 namespace {
@@ -24,7 +24,7 @@ std::optional<ConverterProbe> &qmlProbe()
 
 ConverterCheck *ConverterCheck::create(QQmlEngine *, QJSEngine *)
 {
-    return new ConverterCheck(qmlProbe());
+    return new ConverterCheck(qmlProbe().value_or(ConverterProbe::system()));
 }
 
 void ConverterCheck::setQmlProbe(std::optional<ConverterProbe> probe)
@@ -32,31 +32,18 @@ void ConverterCheck::setQmlProbe(std::optional<ConverterProbe> probe)
     qmlProbe() = std::move(probe);
 }
 
-QString ConverterCheck::name() const
-{
-    switch (m_found.kind) {
-    case Converter::Kind::LibreOffice:
-        return QStringLiteral("LibreOffice");
-    case Converter::Kind::PowerPoint:
-        return QStringLiteral("PowerPoint");
-    case Converter::Kind::None:
-        break;
-    }
-    return {};
-}
-
 void ConverterCheck::search()
 {
-    if (m_searching)
+    if (m_status == Searching)
         return;
-    m_searching = true;
+    m_status = Searching;
     emit changed();
-    m_pool.start([this, probe = m_probe] {
-        const Converter found = findConverters(probe).preferred();
+    m_pool.start([this] {
+        const Converter found = findConverters(m_probe, m_cancel).preferred();
         // Queued to this object, on its thread. The pool is destroyed first, so this is still alive.
         QMetaObject::invokeMethod(this, [this, found] {
             m_found = found;
-            m_searching = false;
+            m_status = found.found() ? Found : Missing;
             emit changed();
         }, Qt::QueuedConnection);
     });

@@ -8,7 +8,6 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <atomic>
-#include <memory>
 #include <optional>
 
 class QJSEngine;
@@ -22,9 +21,7 @@ class ConverterCheck : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(bool searching READ searching NOTIFY changed)
-    // Whether the last search found a converter. False before the first one ends.
-    Q_PROPERTY(bool found READ found NOTIFY changed)
+    Q_PROPERTY(Status status READ status NOTIFY changed)
     // "LibreOffice" or "PowerPoint"; empty when none was found.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     // Empty when it couldn't be read.
@@ -32,17 +29,22 @@ class ConverterCheck : public QObject
     Q_PROPERTY(QString path READ path NOTIFY changed)
 
 public:
-    // Searches with a test's probe, or the real system when given none. No default constructor: QML
-    // would prefer it to create() below.
-    explicit ConverterCheck(std::optional<visualis::ConverterProbe> probe, QObject *parent = nullptr);
+    enum Status {
+        NotSearched,
+        Searching,
+        Missing,   // the last search found no converter
+        Found,
+    };
+    Q_ENUM(Status)
+
+    explicit ConverterCheck(visualis::ConverterProbe probe, QObject *parent = nullptr);
     ~ConverterCheck() override;
     static ConverterCheck *create(QQmlEngine *, QJSEngine *);
     // The probe the QML singleton searches with, for tests; nothing for the real system.
     static void setQmlProbe(std::optional<visualis::ConverterProbe> probe);
 
-    bool searching() const { return m_searching; }
-    bool found() const { return m_found.found(); }
-    QString name() const;
+    Status status() const { return m_status; }
+    QString name() const { return m_found.name(); }
     QString version() const { return m_found.version; }
     QString path() const { return m_found.path; }
 
@@ -54,10 +56,10 @@ signals:
     void changed();
 
 private:
-    std::shared_ptr<std::atomic_bool> m_cancel = std::make_shared<std::atomic_bool>(false);
+    std::atomic_bool m_cancel = false;
     visualis::ConverterProbe m_probe;
     visualis::Converter m_found;
-    bool m_searching = false;
+    Status m_status = NotSearched;
     // Last, so it's destroyed first: its destructor waits for the search, which still uses this.
     QThreadPool m_pool;
 };

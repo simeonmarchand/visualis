@@ -8,7 +8,7 @@ import Visualis.Ui
 VDialog {
     id: dialog
 
-    readonly property bool missing: !ConverterCheck.searching && !ConverterCheck.found
+    readonly property bool missing: ConverterCheck.status === ConverterCheck.Missing
 
     title: missing ? "Install LibreOffice to import PowerPoint" : "Import PowerPoint"
     onAboutToShow: ConverterCheck.search()   // again each time, so a converter installed since is found
@@ -18,9 +18,9 @@ VDialog {
 
         Label {
             objectName: "converterSearching"
-            visible: ConverterCheck.searching
+            visible: ConverterCheck.status === ConverterCheck.Searching
             Layout.fillWidth: true
-            text: "Looking for LibreOffice…"
+            text: "Looking for a converter…"
             font: Theme.fontBody
             color: Theme.textSecondary
         }
@@ -36,7 +36,7 @@ VDialog {
         }
         Label {
             objectName: "converterFound"
-            visible: !ConverterCheck.searching && ConverterCheck.found
+            visible: ConverterCheck.status === ConverterCheck.Found
             Layout.fillWidth: true
             text: "Visualis will convert decks with " + ConverterCheck.name
                   + (ConverterCheck.version !== "" ? " " + ConverterCheck.version : "")
@@ -46,7 +46,7 @@ VDialog {
             wrapMode: Text.WordWrap
         }
         Label {
-            visible: !ConverterCheck.searching && ConverterCheck.found
+            visible: ConverterCheck.status === ConverterCheck.Found
             Layout.fillWidth: true
             text: ConverterCheck.path
             font: Theme.fontCaption
