@@ -15,6 +15,8 @@ class QQuickWindow;
 // blocks the double-click, move and release events that follow that press. It compares the events'
 // own timestamps, as Qt does, not the current time. So a busy GUI thread between the first click
 // and the close, such as a grid rebuilt before the close, can't let the second click through.
+// The guard installs the filter on the window only while the popup is open or armed, so an idle
+// guard filters no events.
 class SecondClickFilter : public QObject
 {
     Q_OBJECT
@@ -39,11 +41,13 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void watch(QQuickWindow *window);
+    void setWindow(QQuickWindow *window);
+    void updateWatching();
     bool isSecondClick(const QMouseEvent &press) const;
 
     QPointer<QQuickItem> m_item;
     QPointer<QQuickWindow> m_window;
+    bool m_watching = false;   // the filter is installed on m_window
     bool m_open = false;
     bool m_pressed = false;   // a left press was recorded while open
     QPointF m_pressAt;        // in the window
