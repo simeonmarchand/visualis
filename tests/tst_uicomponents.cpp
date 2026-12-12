@@ -1066,18 +1066,19 @@ private slots:
         const auto stroke = [&] { return border->property("color").value<QColor>(); };
         const QColor panel("#272B33"), surface("#313640"), accent("#4C8BF5");
 
-        // Unchecked: a panel-colored box with an outline that reads at 3:1 (WCAG non-text) on panel and surface.
+        // An unchecked box is panel-colored. Its outline has 3:1 contrast on panel and surface, the WCAG non-text
+        // minimum.
         QCOMPARE(fill(), panel);
         QCOMPARE(stroke(), QColor("#A6B0C3"));
         QCOMPARE(border->property("width").toReal(), 1.0);
         QVERIFY(!check->isVisible());
         for (const QColor &behind : {panel, surface})
             QVERIFY2(contrastRatio(stroke(), behind) >= 3.0, qPrintable(behind.name()));
-        // Without a label the box has no gap after it.
+        // Without a label, the box has no gap after it.
         QCOMPARE(box->implicitWidth(), indicator->width() + box->property("leftPadding").toReal()
                                            + box->property("rightPadding").toReal());
 
-        // A click checks it: an accent box with a white check, both at 3:1 or more.
+        // A click checks the box. The checked box has an accent fill and a white check, both at 3:1 contrast or more.
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*box));
         QTRY_VERIFY(box->property("checked").toBool());
         QCOMPARE(root->property("toggles").toInt(), 1);
@@ -1090,8 +1091,8 @@ private slots:
         QVERIFY(contrastRatio(fill(), panel) >= 3.0);
         QCOMPARE(border->property("width").toReal(), 1.0);   // a click shows no focus ring
 
-        // Keyboard focus rings the box: accent on an unchecked box, textPrimary on a checked one, where an accent
-        // ring would vanish into the fill.
+        // Keyboard focus draws a ring around the box. The ring is accent on an unchecked box and textPrimary on a
+        // checked box, because an accent ring wouldn't show against the accent fill.
         box->setFocus(false);
         box->forceActiveFocus(Qt::TabFocusReason);
         QTRY_COMPARE(border->property("width").toReal(), 2.0);
@@ -1101,7 +1102,7 @@ private slots:
         QCOMPARE(root->property("toggles").toInt(), 2);
         QCOMPARE(stroke(), accent);
 
-        // A label is textPrimary; a disabled box is muted like the other controls (#265).
+        // A label is textPrimary. A disabled box is muted like the other controls (#265).
         auto *labelled = window->findChild<QQuickItem *>("labelled");
         auto *disabled = window->findChild<QQuickItem *>("disabled");
         QVERIFY(labelled && disabled);
@@ -1113,7 +1114,7 @@ private slots:
         QCOMPARE(disabled->opacity(), 0.6);
         QCOMPARE(labelled->opacity(), 1.0);
 
-        // Right to left, the box sits at the right end with the label before it.
+        // In a right-to-left layout, the box sits at the right end with the label before it.
         auto *mirrored = window->findChild<QQuickItem *>("mirrored");
         QVERIFY(mirrored);
         auto *mirroredBox = mirrored->property("indicator").value<QQuickItem *>();
@@ -1122,13 +1123,14 @@ private slots:
         QCOMPARE(mirroredBox->x() + mirroredBox->width() + mirrored->property("rightPadding").toReal(),
                  mirrored->width());
         QCOMPARE(mirroredLabel->property("leftPadding").toReal(), 0.0);
-        QCOMPARE(mirroredLabel->property("rightPadding").toReal(), mirroredBox->width() + mirrored->property("spacing").toReal());
+        QCOMPARE(mirroredLabel->property("rightPadding").toReal(),
+                 mirroredBox->width() + mirrored->property("spacing").toReal());
     }
 
-    // #318, #451: sliders, check boxes and spin boxes are drawn by their themed wrappers, so none falls back to
-    // the Basic style's near-black or white look. The test fails on a plain control outside its wrapper,
-    // including one declared as an inline component or written with a module prefix. VStepper isn't built on
-    // SpinBox; its row names it so the failure says what to use instead.
+    // #318, #451: themed wrappers draw sliders, check boxes and spin boxes, so none uses the Basic style's
+    // near-black or white look. The test fails on a plain control outside its wrapper, including one declared
+    // as an inline component or written with a module prefix. VStepper isn't built on SpinBox, so the SpinBox
+    // row names VStepper and the failure message says to use it.
     void everyControlUsesItsThemedWrapper_data()
     {
         QTest::addColumn<QString>("control");
