@@ -5,6 +5,8 @@
 
 #include <zlib.h>
 
+#include <limits>
+
 namespace visualis {
 
 namespace {
@@ -42,8 +44,8 @@ void ZipReader::readDirectory()
     const QByteArray tail = readAt(m_file.size() - tailSize, tailSize);
     char signature[4];
     qToLittleEndian(zf::end::kSignature, signature);
-    const qsizetype end = tail.lastIndexOf(QByteArrayView(signature, 4));
-    if (end < 0 || tail.size() - end < zf::end::kSize)
+    const qsizetype end = tail.lastIndexOf(QByteArrayView(signature, 4), tail.size() - zf::end::kSize);
+    if (end < 0)
         return;
     const char *record = tail.constData() + end;
     const qint64 size = u32(record, zf::end::kDirectorySize);
@@ -88,12 +90,23 @@ QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atom
     const QByteArray raw = readAt(data, entry->compressed);
     if (raw.size() != entry->compressed)
         return {};   // the file ends first
-    return entry->method == zf::kStored ? raw : inflateCapped(raw, maxBytes, cancel);
+    if (entry->method == zf::kStored) {
+        m_bytesRead += raw.size();
+        return raw;
+    }
+    qint64 inflated = 0;
+    QByteArray bytes = inflateCapped(raw, maxBytes, cancel, &inflated);
+    m_bytesRead += inflated;
+    return bytes;
 }
 
-QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel)
+QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel, qint64 *inflated)
 {
+    if (inflated)
+        *inflated = 0;
     z_stream stream{};
+    if (deflated.size() > std::numeric_limits<uInt>::max())   // zlib takes its input size as a uInt
+        return {};
     if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)   // raw deflate, with no zlib header
         return {};
     const auto end = qScopeGuard([&] { inflateEnd(&stream); });
@@ -112,6 +125,8 @@ QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::at
         stream.avail_out = uInt(out.size() - used);
         status = inflate(&stream, Z_NO_FLUSH);
         out.resize(out.size() - stream.avail_out);
+        if (inflated)
+            *inflated = out.size();
         if (status != Z_OK && status != Z_STREAM_END)
             return {};   // damaged, or it ends early (Z_BUF_ERROR)
         if (out.size() > maxBytes)

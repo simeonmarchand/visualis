@@ -94,6 +94,8 @@ inline qsizetype headerOf(const QByteArray &zip, const QByteArray &part, bool lo
     const int nameLengthAt = local ? zf::local::kNameLength : zf::central::kNameLength;
     const int nameAt = local ? zf::local::kSize : zf::central::kSize;
     for (qsizetype at = zip.indexOf(QByteArrayView(signature, 4)); at >= 0; at = zip.indexOf(QByteArrayView(signature, 4), at + 1)) {
+        if (at + nameAt > zip.size())
+            continue;
         if (zip.mid(at + nameAt, qFromLittleEndian<quint16>(zip.constData() + at + nameLengthAt)) == part)
             return at;
     }

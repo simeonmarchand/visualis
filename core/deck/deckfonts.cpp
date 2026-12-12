@@ -32,18 +32,29 @@ constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 class Package
 {
 public:
-    Package(const QString &path, const std::atomic_bool *cancel)
+    Package(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
         : m_zip(path)
         , m_cancel(cancel)
+        , m_maxBytesRead(maxBytesRead)
     {
     }
 
     bool isReadable() const { return !m_zip.names().isEmpty(); }
     bool isCancelled() const { return m_cancel && m_cancel->load(); }
+    bool isOverBudget() const { return m_overBudget; }
     QStringList parts() const { return m_zip.names(); }
 
-    // Returns empty when the part is missing, damaged or over kMaxPartBytes, or after a cancel.
-    QByteArray read(const QString &part) { return m_zip.read(part, kMaxPartBytes, m_cancel); }
+    // Returns empty when the part is missing, damaged or over kMaxPartBytes, after a cancel, or
+    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to
+    // kMaxPartBytes.
+    QByteArray read(const QString &part)
+    {
+        if (m_zip.bytesRead() >= m_maxBytesRead) {
+            m_overBudget = true;
+            return {};
+        }
+        return m_zip.read(part, kMaxPartBytes, m_cancel);
+    }
 
     // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
     // "theme". Returns empty when there is none.
@@ -71,6 +82,8 @@ public:
 private:
     ZipReader m_zip;
     const std::atomic_bool *m_cancel;
+    qint64 m_maxBytesRead;
+    bool m_overBudget = false;
 };
 
 // `<a:latin>`, `<a:ea>` and `<a:cs>` name a run's Latin, East Asian and complex-script fonts.
@@ -126,9 +139,9 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
 
 } // namespace
 
-DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel)
+DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
 {
-    Package package(pptx, cancel);
+    Package package(pptx, cancel, maxBytesRead);
     if (!package.isReadable())
         return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
 
@@ -162,6 +175,8 @@ DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel)
     }
     if (package.isCancelled())   // a part read after the cancel came back empty
         return {{}, QStringLiteral("Cancelled.")};
+    if (package.isOverBudget())
+        return {{}, QStringLiteral("The deck is too large to check its fonts.")};
     return {fonts.values(), QString()};
 }
 

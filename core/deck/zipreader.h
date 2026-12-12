@@ -38,6 +38,7 @@ namespace end {   // the end-of-central-directory record, last in the file
 constexpr quint32 kSignature = 0x06054b50;
 constexpr int kDirectorySize = 12;
 constexpr int kDirectoryOffset = 16;
+constexpr int kCommentLength = 20;
 constexpr int kSize = 22;   // then a comment of up to 0xffff bytes
 } // namespace end
 constexpr quint16 kStored = 0;
@@ -61,6 +62,10 @@ public:
     // more than `maxBytes` compressed or inflated, or once `cancel` turns true.
     QByteArray read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
 
+    // The bytes read so far, as stored or inflated, counting those of entries that read empty
+    // because they passed `maxBytes` or were damaged.
+    qint64 bytesRead() const { return m_bytesRead; }
+
 private:
     struct Entry {
         quint16 method = zipformat::kStored;
@@ -73,10 +78,13 @@ private:
 
     QFile m_file;
     QMap<QString, Entry> m_entries;
+    qint64 m_bytesRead = 0;
 };
 
 // Inflates a raw deflate stream, one without a zlib header. Returns empty when the stream is
 // damaged or ends early, when the result would pass `maxBytes`, or once `cancel` turns true.
-QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
+// Sets `inflated` to the bytes it inflated, even when it then returns empty.
+QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel = nullptr,
+                         qint64 *inflated = nullptr);
 
 } // namespace visualis

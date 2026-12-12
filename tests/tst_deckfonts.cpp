@@ -5,7 +5,6 @@
 #include <QtEndian>
 #include <QtTest>
 
-
 using namespace visualis;
 
 // Tests reading the fonts a deck uses (#484).
@@ -151,6 +150,17 @@ private slots:
         const DeckFontsRead read = readDeckFonts(deck(syntheticdeck::oneSlide({"Arial"})), &cancel);
         QVERIFY(read.fonts.isEmpty());
         QCOMPARE(read.error, QString("Cancelled."));
+    }
+
+    // A deck whose parts add up to more than the budget is reported, not read for an hour (#488
+    // review): many entries can point at one part that inflates to the 16 MB cap.
+    void aDeckOverTheReadBudgetIsReported()
+    {
+        const QString path = deck(syntheticdeck::oneSlide({"Arial"}));
+        QCOMPARE(readDeckFonts(path, nullptr, 100000).fonts, QStringList{"Arial"});
+        const DeckFontsRead read = readDeckFonts(path, nullptr, 1);
+        QVERIFY(read.fonts.isEmpty());
+        QCOMPARE(read.error, QString("The deck is too large to check its fonts."));
     }
 
     void aFileThatIsntAZipIsReported()

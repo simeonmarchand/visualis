@@ -114,6 +114,33 @@ private slots:
         QVERIFY(reader.read("a.xml", 100).isEmpty());
     }
 
+    // It counts what it inflates, even for an entry it then rejects, so a caller can limit its total work.
+    void bytesReadCountsWhatWasInflated()
+    {
+        ZipReader reader(zip({{"a.xml", QByteArray(10000, 'a')}, {"b.xml", QByteArray(300, 'b')}}));
+        QCOMPARE(reader.bytesRead(), 0);
+        QVERIFY(reader.read("a.xml", 9999).isEmpty());
+        QCOMPARE(reader.bytesRead(), 10000);   // up to one byte past the cap
+        QCOMPARE(reader.read("b.xml", 1000).size(), 300);
+        QCOMPARE(reader.bytesRead(), 10300);
+        QVERIFY(reader.read("c.xml", 1000).isEmpty());
+        QCOMPARE(reader.bytesRead(), 10300);
+    }
+
+    // The end record's signature can appear in the zip's comment; only a match with room for the
+    // whole record counts.
+    void aCommentEndingInTheEndSignatureStillReads()
+    {
+        const QString path = zip({{"a.xml", "<a/>"}});
+        QByteArray bytes = contents(path);
+        char signature[4];
+        qToLittleEndian(zf::end::kSignature, signature);
+        set16(bytes, bytes.size() - zf::end::kSize + zf::end::kCommentLength, 4);
+        bytes.append(signature, 4);
+        overwrite(path, bytes);
+        QCOMPARE(ZipReader(path).read("a.xml", 1000), QByteArray("<a/>"));
+    }
+
     void aStoredEntryOverTheCapReadsEmpty()
     {
         ZipReader reader(zip({{"a.xml", QByteArray(10000, 'a')}}, false));
