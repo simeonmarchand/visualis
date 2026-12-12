@@ -34,4 +34,6 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Output off**: an output that the operator turned off (#422). Its window stays on its display and shows black, so the display never shows the desktop. The setting applies per output and lasts for the session only. `OutputController::turnedOff` stores it, and the live state does not. Go to black (#360) is different because it is a live-state command.
 
+**Cover**: black or the church logo over every layer of the audience output (#360, go to black and go to logo). It's live state (`LiveState::cover`): the layers keep changing under it, and a second press or any slide taken live removes it. The church logo is an image asset kept in a library setting (`ChurchLogo`). The stage display ignores the cover.
+
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
