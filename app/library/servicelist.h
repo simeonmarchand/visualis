@@ -313,13 +313,14 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
-    // applyToOpenItem for a reading of the open service `serviceId`: refused for any other kind.
-    // `edit` returns a refusal, as applyToOpenItem's does.
+    // applyToOpenItem for an item of `kind` in the open service `serviceId`; any other kind is
+    // refused with `wrongKind` as the report. `edit` returns a refusal, as applyToOpenItem's does.
+    bool applyToKind(const QString &serviceId, const QString &itemId, visualis::ServiceItem::Kind kind,
+                     const QString &wrongKind, const std::function<QString(visualis::ServiceItem &)> &edit,
+                     const QString &busy);
+    // applyToKind for a reading.
     bool applyToReading(const QString &serviceId, const QString &itemId,
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
-    // applyToReading for a header.
-    bool applyToHeader(const QString &serviceId, const QString &itemId,
-                       const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does

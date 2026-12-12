@@ -1,5 +1,6 @@
 #include "library/servicelist.h"
 
+#include "library/hexcolor.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediapreflight.h"
@@ -466,20 +467,24 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     return insert(item, at);
 }
 
-bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId,
-                                 const std::function<QString(ServiceItem &)> &edit, const QString &busy)
+bool ServiceList::applyToKind(const QString &serviceId, const QString &itemId, ServiceItem::Kind kind,
+                              const QString &wrongKind, const std::function<QString(ServiceItem &)> &edit,
+                              const QString &busy)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
     return applyToOpenItem(
         itemUuid,
-        [&](Service &s, qsizetype i) {
-            if (s.items[i].kind != ServiceItem::Kind::Scripture)
-                return tr("Nothing was changed: that item isn't a reading.");
-            return edit(s.items[i]);
-        },
+        [&](Service &s, qsizetype i) { return s.items[i].kind != kind ? wrongKind : edit(s.items[i]); },
         busy);
+}
+
+bool ServiceList::applyToReading(const QString &serviceId, const QString &itemId,
+                                 const std::function<QString(ServiceItem &)> &edit, const QString &busy)
+{
+    return applyToKind(serviceId, itemId, ServiceItem::Kind::Scripture,
+                       tr("Nothing was changed: that item isn't a reading."), edit, busy);
 }
 
 bool ServiceList::setReadingReference(const QString &serviceId, const QString &itemId, const QString &reference)
@@ -1068,33 +1073,17 @@ bool ServiceList::removeItem(const QString &serviceId, const QString &itemId)
         tr("The item wasn't removed: the library is in use by another program. Try again."));
 }
 
-bool ServiceList::applyToHeader(const QString &serviceId, const QString &itemId,
-                                const std::function<QString(ServiceItem &)> &edit, const QString &busy)
-{
-    const QUuid itemUuid = requireItem(serviceId, itemId);
-    if (itemUuid.isNull())
-        return false;
-    return applyToOpenItem(
-        itemUuid,
-        [&](Service &s, qsizetype i) {
-            if (s.items[i].kind != ServiceItem::Kind::Header)
-                return tr("Nothing was changed: that item isn't a header.");
-            return edit(s.items[i]);
-        },
-        busy);
-}
-
 bool ServiceList::setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color)
 {
-    const QString chosen = normalizedHeaderColor(color);
-    if (chosen.isEmpty() && !color.isEmpty()) {
+    const std::optional<QString> chosen = storedColor(color);
+    if (!chosen) {
         setReport(tr("The header color wasn't changed: \"%1\" isn't a color.").arg(color));
         return false;
     }
-    return applyToHeader(
-        serviceId, itemId,
+    return applyToKind(
+        serviceId, itemId, ServiceItem::Kind::Header, tr("Nothing was changed: that item isn't a header."),
         [&](ServiceItem &item) {
-            item.color = chosen;
+            item.color = *chosen;
             return QString();
         },
         tr("The header color wasn't changed: the library is in use by another program. Try again."));
@@ -1105,8 +1094,8 @@ bool ServiceList::renameHeader(const QString &serviceId, const QString &itemId, 
     const QString trimmed = title.trimmed();
     if (trimmed.isEmpty())
         return false;
-    return applyToHeader(
-        serviceId, itemId,
+    return applyToKind(
+        serviceId, itemId, ServiceItem::Kind::Header, tr("Nothing was changed: that item isn't a header."),
         [&](ServiceItem &item) {
             item.title = trimmed;
             return QString();

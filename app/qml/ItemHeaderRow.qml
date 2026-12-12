@@ -31,6 +31,8 @@ Item {
     readonly property bool isHeader: item.kind === "header"
     readonly property bool isReading: item.kind === "scripture"
     readonly property string fill: isHeader ? (item.color ?? "") : ""
+    readonly property bool filled: fill !== ""
+    readonly property color textOnFill: filled ? Theme.textOn(fill) : Theme.textSecondary
 
     implicitHeight: headerCol.implicitHeight
     height: implicitHeight
@@ -49,8 +51,8 @@ Item {
             Rectangle {
                 objectName: "gridHeaderFill" + header.itemIndex
                 anchors.fill: parent
-                visible: header.fill !== ""
-                color: header.fill !== "" ? header.fill : "transparent"
+                visible: header.filled
+                color: header.fill || "transparent"   // "" isn't a color
                 radius: Theme.radiusSm
             }
 
@@ -78,8 +80,7 @@ Item {
                     Layout.leftMargin: header.slideCount > 0 ? 0 : 24 + Theme.sm
                     text: header.item.title ?? ""
                     font: header.isHeader ? Theme.fontSection : Theme.fontBodyMedium
-                    color: header.fill !== "" ? Theme.textOn(header.fill)
-                                              : (header.isHeader ? Theme.textSecondary : Theme.textPrimary)
+                    color: header.isHeader ? header.textOnFill : Theme.textPrimary
                     elide: Text.ElideRight
                 }
 
@@ -134,7 +135,7 @@ Item {
                     iconName: "settings"
                     tooltipText: "Header settings"
                     focusPolicy: Qt.NoFocus
-                    restIconColor: header.fill !== "" ? Theme.textOn(header.fill) : Theme.textSecondary
+                    restIconColor: header.textOnFill
                     onClicked: header.settingsRequested(header.itemId, settingsButton)
                 }
             }

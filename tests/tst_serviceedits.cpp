@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QImage>
+#include <QJSValue>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
@@ -355,7 +356,7 @@ private slots:
     }
 
     // A header's gear in Show opens its settings (#412): a color, Rename and Remove reach
-    // ServiceList. Only a header has the gear.
+    // ServiceList for the header it opened for. Only a header has the gear.
     void theHeadersGearOpensItsSettings()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -385,6 +386,14 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRemove"), "triggered"));
         QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
+
+        // It acts on the service it opened for, so it closes when another service opens.
+        QVERIFY(m_services->addHeader(sunday, "Offering"));
+        click(window, "gridHeaderSettings1");
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("serviceId").toString(), sunday);
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
     // A header's title stays readable on every color in its menu: 4.5:1 or more.
@@ -395,8 +404,12 @@ private slots:
         QVERIFY(m_services->addHeader(sunday, "Worship"));
         QQuickWindow *window = activeOperatorWindow();
         click(window, "gridHeaderSettings0");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QVariantList palette = theme->property("headerColors").value<QJSValue>().toVariant().toList();
+        QVERIFY(!palette.isEmpty());
         int colors = 0;
-        for (const QString &name : {"Gray", "Blue", "Red", "Green", "Purple", "Orange"}) {
+        for (const QVariant &entry : palette) {
+            const QString name = entry.toMap().value("name").toString();
             QObject *choice = window->findChild<QObject *>("headerColor" + name);
             QVERIFY2(choice, qPrintable(name));
             QVERIFY(QMetaObject::invokeMethod(choice, "triggered"));
@@ -408,7 +421,7 @@ private slots:
                      qPrintable(QStringLiteral("%1: %2").arg(name).arg(contrastRatio(text, fill))));
             ++colors;
         }
-        QCOMPARE(colors, 6);
+        QCOMPARE(colors, palette.size());
     }
 
 private:
