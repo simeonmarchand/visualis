@@ -73,15 +73,16 @@ ProgramRun runProgram(const QString &program, const QStringList &args, const Pro
             return run;
         }
     }
+    const bool crashed = process.exitStatus() != QProcess::NormalExit;
+    // A program that crashed or failed may have left what it started still running.
+    if (crashed || process.exitCode() != 0)
+        killGroup(pid);
     if (process.bytesAvailable() > kMaxProgramOutput) {
         run.outcome = Outcome::OutputTooLong;
         return run;
     }
-    run.outcome = process.exitStatus() == QProcess::NormalExit ? Outcome::Finished : Outcome::Crashed;
+    run.outcome = crashed ? Outcome::Crashed : Outcome::Finished;
     run.exitCode = process.exitCode();
-    // A program that crashed or failed may have left what it started still running.
-    if (run.outcome == Outcome::Crashed || run.exitCode != 0)
-        killGroup(pid);
     run.output = process.readAllStandardOutput();
     return run;
 }
