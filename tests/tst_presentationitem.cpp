@@ -96,7 +96,7 @@ class PresentationItemTest : public OperatorHarness
         return importer;
     }
 
-    // A synthetic PDF of `pages` pages, each one color.
+    // A synthetic PDF of `pages` pages, each a single color.
     QString writePdf(const QString &name, int pages)
     {
         const QString pdf = m_decks.filePath(name);
@@ -127,7 +127,7 @@ class PresentationItemTest : public OperatorHarness
         return QUrl::fromLocalFile(path);
     }
 
-    // A PDF exported from a presentation program, which imports with no converter (#344).
+    // A PDF exported from a presentation program. It imports with no converter (#344).
     QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     // Slides as real PNGs in one solid color each, as DeckImport leaves them.
@@ -298,7 +298,7 @@ private slots:
 
     // Opening another library while a deck converts drops the deck, because its service is in the
     // other library.
-    // A deck, and a PDF, which needs no converter (#344).
+    // A deck and a PDF. The PDF needs no converter (#344).
     void anotherLibraryDropsTheDeck_data()
     {
         QTest::addColumn<bool>("isPdf");
@@ -322,7 +322,7 @@ private slots:
         QCOMPARE(m_services->services().size(), 0);
     }
 
-    // A PDF imports with no converter installed, and without waiting for the search for one.
+    // A PDF imports with no converter installed and doesn't wait for the converter search.
     void aPdfIsAddedAsAPresentationItemWithNoConverter()
     {
 #ifndef Q_OS_MACOS

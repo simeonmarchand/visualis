@@ -57,8 +57,8 @@ void writeFixturePdf(const QString &path, int blank = 1)
     }
 }
 
-// A 4:3 page that draws only a small black square in its middle, with no background of its own,
-// as a PDF printed from a word processor often is.
+// A 4:3 page with only a small black square in its middle and no background of its own, as in
+// many PDFs printed from a word processor.
 void writePdfWithNoBackground(const QString &path)
 {
     QPdfWriter pdf(path);
@@ -69,8 +69,8 @@ void writePdfWithNoBackground(const QString &path)
     painter.fillRect(QRect(340, 250, 40, 40), Qt::black);
 }
 
-// A 200 by 100 point page, red on the left and blue on the right, that its /Rotate turns a
-// quarter clockwise: upright it's red on top and blue below. QPdfWriter can't write /Rotate.
+// A 200 by 100 point page, red on the left and blue on the right, whose /Rotate of 90 turns it a
+// quarter turn clockwise. Upright, it's red on top and blue below. QPdfWriter can't write /Rotate.
 void writeRotatedPdf(const QString &path)
 {
     const QByteArray content = "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 100 0 100 100 re f";
@@ -165,7 +165,7 @@ class DeckImportTest : public QObject
     }
 
     // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
-    // m_pdf given directly (#344). Both reach the same page drawing.
+    // m_pdf given directly (#344). Both rows run the same page drawing code.
     static void addSourceRows()
     {
         QTest::addColumn<bool>("pdf");
@@ -281,8 +281,8 @@ private slots:
         QVERIFY(near(image.pixel(160, 2), Qt::green));   // full height: no bars above or below
     }
 
-    // CoreGraphics draws only what the page paints, so the page itself is filled white first, as
-    // PDF viewers do. The bars outside it stay black.
+    // CoreGraphics draws only the page's content, so the import fills the page white first, as
+    // PDF viewers do. The bars outside the page stay black.
     void aPageWithNoBackgroundIsDrawnOnWhite()
     {
 #ifndef Q_OS_MACOS
@@ -295,7 +295,7 @@ private slots:
         QVERIFY(near(image.pixel(10, 90), Qt::black));    // a bar
     }
 
-    // A page's /Rotate turns it upright, so a portrait page stored on its side isn't drawn sideways.
+    // The import applies a page's /Rotate, so a portrait page stored sideways is drawn upright.
     void aRotatedPageIsDrawnUpright()
     {
 #ifndef Q_OS_MACOS
@@ -304,7 +304,8 @@ private slots:
         writeRotatedPdf(m_pdf);
         const PdfPages pages(m_pdf);
         QVERIFY2(pages.error().isEmpty(), qPrintable(pages.error()));
-        // Upright, the page is 100 by 200 points: 90 by 180 pixels in the middle of the output.
+        // Upright, the page is 100 by 200 points, which fills 90 by 180 pixels in the middle of
+        // the output.
         const QImage image = pages.render(0, kOutput);
         QVERIFY(near(image.pixel(160, 45), Qt::red));
         QVERIFY(near(image.pixel(160, 135), Qt::blue));
@@ -455,10 +456,10 @@ private slots:
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
     }
 
-    // --- a PDF, drawn with no converter (#344) ---
+    // --- a PDF, with no converter (#344) ---
 
     // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
-    // soffice fails, so a result shows LibreOffice never ran.
+    // soffice fails, so any successful result means LibreOffice never ran.
     void aPdfBecomesSlidesWithoutLibreOffice()
     {
 #ifndef Q_OS_MACOS
@@ -475,7 +476,7 @@ private slots:
         QCOMPARE(result.fonts.missing, QStringList());
     }
 
-    // A PDF file that's damaged, missing or locked is reported, and nothing is written.
+    // The import reports a PDF that's damaged, missing or locked, and writes nothing.
     void aDamagedPdfFileIsReported_data()
     {
         QTest::addColumn<QString>("kind");
@@ -609,8 +610,8 @@ private slots:
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
-    // A PDF needs no converter, so its import goes straight to drawing slides. Its fonts aren't
-    // checked: a PDF carries its own.
+    // A PDF needs no converter, so its import goes straight to drawing slides. No font check runs,
+    // because a PDF embeds its own fonts.
     void aPdfImportsWithNoConverterInstalled()
     {
 #ifndef Q_OS_MACOS

@@ -104,7 +104,7 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
-    // A PDF is drawn with no converter (#344).
+    // A PDF needs no converter (#344).
     void pdfFilesAreRecognisedByExtension()
     {
         QVERIFY(isPdfFile("Sermon.pdf"));

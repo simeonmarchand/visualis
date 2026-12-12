@@ -49,7 +49,7 @@ DeckResult renderSlides(const PdfPages &pages, const DeckRequest &request, const
     return {slides, DeckFailure::None, QString()};
 }
 
-// Draws and writes every page of the PDF at `pdf`, unless it has none or more than the cap.
+// Draws and writes every page of the PDF at `pdf`, unless it has no pages or more than the cap.
 DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const std::atomic_bool &cancel,
                          const std::function<void(int done, int total)> &onPage)
 {

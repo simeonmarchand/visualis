@@ -34,10 +34,10 @@ inline constexpr int kDeckConversionTimeoutMs = 300 * 1000;
 bool isDeckFile(const QString &fileName);
 // Those extensions, in lower case and without the dot.
 const QStringList &deckExtensions();
-// Whether the file's extension is .pdf. A PDF exported from PowerPoint, Keynote or Google
-// Slides is drawn as it is, with no converter (#344).
+// Whether the file's extension is .pdf. The importer draws a PDF from PowerPoint, Keynote or Google
+// Slides as it is, with no converter (#344).
 bool isPdfFile(const QString &fileName);
-// The files a presentation item is made from: decks and PDFs. Extensions in lower case,
+// The files a presentation item is made from: decks and PDFs. Extensions are lower case,
 // without the dot.
 const QStringList &presentationExtensions();
 bool isPresentationFile(const QString &fileName);

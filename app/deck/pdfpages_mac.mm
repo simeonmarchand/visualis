@@ -58,7 +58,7 @@ QImage PdfPages::render(int index, QSize size) const
         CGPDFPageRef page = CGPDFDocumentGetPage(m_document->pdf, size_t(index) + 1);
         const CGRect box = CGPDFPageGetBoxRect(page, kCGPDFCropBox);
         if (box.size.width > 0 && box.size.height > 0) {
-            // /Rotate turns the page clockwise, in quarter turns, to stand it upright.
+            // /Rotate gives the clockwise rotation, in quarter turns, that makes the page upright.
             const int rotation = (CGPDFPageGetRotationAngle(page) % 360 + 360) % 360;
             const bool sideways = rotation == 90 || rotation == 270;
             const CGFloat width = sideways ? box.size.height : box.size.width;
@@ -69,7 +69,8 @@ QImage PdfPages::render(int index, QSize size) const
             CGContextRotateCTM(context, -rotation * M_PI / 180);
             CGContextTranslateCTM(context, -CGRectGetMidX(box), -CGRectGetMidY(box));
             CGContextClipToRect(context, box);
-            // CoreGraphics draws only what the page paints. Viewers show it on white paper.
+            // CoreGraphics draws only the page's content, with no background. PDF viewers show a
+            // page on white.
             CGContextSetRGBFillColor(context, 1, 1, 1, 1);
             CGContextFillRect(context, box);
             CGContextSetInterpolationQuality(context, kCGInterpolationHigh);

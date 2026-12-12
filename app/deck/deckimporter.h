@@ -24,8 +24,8 @@ class SongLibrary;
 // Turns a deck into a presentation item (#345). The deck can be dropped on a service or
 // chosen from the service's + menu. The importer finds LibreOffice and converts the deck off
 // the GUI thread with DeckImport. It then passes the slides to ServiceList::addPresentation,
-// which publishes them and saves the item in one step. A PDF takes the same path without a
-// converter: DeckImport draws its pages (#344). When the library is busy, the importer
+// which publishes them and saves the item in one step. The importer handles a PDF the same way,
+// with no converter. DeckImport draws its pages (#344). When the library is busy, the importer
 // retries for a limited time and doesn't block. It imports one deck at a time. When a deck
 // isn't added, the service's report line says so.
 class DeckImporter : public QObject

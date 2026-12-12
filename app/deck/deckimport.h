@@ -45,8 +45,8 @@ struct DeckResult {
 
 // Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, after
 // checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
-// `outputSize`, and writeToPartial writes each image to media/.partial/. A PDF skips
-// LibreOffice and the font check, and its pages are drawn as they are (#344). Calls
+// `outputSize`, and writeToPartial writes each image to media/.partial/. For a PDF, DeckImport
+// skips LibreOffice and the font check and draws the pages as they are (#344). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
 // is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
 // call it off the GUI thread.
@@ -87,7 +87,7 @@ public:
     ~DeckImport() override;
 
     // Converts `deck` with the LibreOffice in `converters`, drawing slides at `outputSize`. A PDF
-    // needs no converter: its status goes straight to Rendering, and its fonts aren't checked.
+    // needs no converter, so its status goes straight to Rendering and no font check runs.
     // Does nothing while a conversion is running.
     void start(const QString &deck, const visualis::Converters &converters, const QString &mediaFolder,
                QSize outputSize);
