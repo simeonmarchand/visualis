@@ -496,6 +496,8 @@ QStringList MediaLibrary::usedBy(const QString &id) const
     QStringList out = used.services;
     for (const QString &song : used.songs)
         out << tr("the song \u201c%1\u201d").arg(song);
+    if (used.churchLogo)
+        out << tr("the church logo");
     return out;
 }
 

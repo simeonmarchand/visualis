@@ -322,6 +322,34 @@ private slots:
         QVERIFY(r.snapshot->service.isNull() && r.snapshot->item.isNull());
     }
 
+    // #360: a crash while black or on the logo comes back covered.
+    void roundTripsTheCover()
+    {
+        LiveSnapshot s;
+        s.song = sample();
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        for (LiveState::Cover cover : {LiveState::Cover::None, LiveState::Cover::Black, LiveState::Cover::Logo}) {
+            s.cover = cover;
+            const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+            QVERIFY2(r.snapshot, qPrintable(r.error));
+            QCOMPARE(r.snapshot->cover, cover);
+            QVERIFY(r.snapshot->warnings.isEmpty());
+        }
+    }
+
+    // A cover it can't read comes back black: what it hid stays hidden.
+    void anUnreadableCoverComesBackBlack()
+    {
+        LiveSnapshot s;
+        s.song = sample();
+        QJsonObject o = QJsonDocument::fromJson(snapshotToJson(s)).object();
+        o["cover"] = "sparkles";
+        const SnapshotResult r = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->cover, LiveState::Cover::Black);
+        QCOMPARE(r.snapshot->warnings.size(), 1);
+    }
+
     void keepsTheServiceAndItem()
     {
         LiveSnapshot s;

@@ -127,6 +127,8 @@ visualis_add_test(tst_songeditor Qt6::Quick visualis_ui visualis_uiplugin visual
 target_include_directories(tst_songeditor PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_grouplibrary Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_grouplibrary PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_churchlogo Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_churchlogo PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_templateeditor Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_templateeditor PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_pcoauth visualis_core)

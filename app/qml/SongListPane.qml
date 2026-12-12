@@ -52,20 +52,12 @@ ColumnLayout {
         model: SongLibrary.songs
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: ItemDelegate {
+        delegate: SongRow {
             id: row
-            required property var modelData
-            required property int index
-            objectName: "librarySong" + index
-            readonly property bool isSelected: modelData.id === SongLibrary.selectedId
-
+            objectName: "librarySong" + row.index
             width: list.width
-            height: 31
-            padding: 0
-            hoverEnabled: true
-            highlighted: isSelected
-            // Doesn't take focus, so keys keep reaching the operator controls (#24).
-            focusPolicy: Qt.NoFocus
+            selected: row.modelData.id === SongLibrary.selectedId
+            pressedLook: dragged.down
 
             // A click picks the song. A drag adds it to the service on drop (#263) and doesn't
             // pick it.
@@ -92,42 +84,6 @@ ColumnLayout {
                     pane.forceActiveFocus()
                     rowMenu.songId = row.modelData.id
                     rowMenu.popup()
-                }
-            }
-
-            contentItem: RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.md + 4
-                anchors.rightMargin: Theme.md + 4
-                spacing: Theme.sm
-
-                VIcon {
-                    name: "music"
-                    size: 14
-                    color: row.isSelected ? Theme.accent : (row.hovered ? Theme.textSecondary : Theme.textTertiary)
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: row.modelData.title
-                    font: row.isSelected ? Theme.fontBodyMedium : Theme.fontBody
-                    color: row.isSelected || row.hovered ? Theme.textPrimary : Theme.textSecondary
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            background: Item {
-                VListRowBackground {
-                    anchors.fill: parent
-                    anchors.leftMargin: Theme.sm
-                    anchors.rightMargin: Theme.sm
-                    anchors.topMargin: 1
-                    anchors.bottomMargin: 1
-                    selected: row.isSelected
-                    down: dragged.down
-                    hovered: row.hovered
                 }
             }
         }
