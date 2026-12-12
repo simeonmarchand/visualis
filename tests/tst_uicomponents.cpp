@@ -506,6 +506,22 @@ private slots:
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
+    // #457: every combo box is a VComboBox, whose popup counts in OpenDialogs, so a new one can't
+    // leave the app-wide keys on while it's open. PlanPickerDialog's is inside a VDialog, which counts.
+    void comboBoxesCountThemselves()
+    {
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?ComboBox\s*\{)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            const bool exempt = name == QLatin1String("VComboBox.qml") || name == QLatin1String("PlanPickerDialog.qml");
+            if (!exempt && plain.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {
