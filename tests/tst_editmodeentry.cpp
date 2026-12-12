@@ -415,7 +415,7 @@ private:
         // Looked up after the wait: the sidebar rebuilds its rows whenever they
         // change, so a row found before it could be deleted by now (#268).
         QQuickItem *list = item(window, "serviceItems");
-        QQuickItem *row = placedItem(list, QStringLiteral("serviceItem%1").arg(index));
+        QQuickItem *row = waitForPlacedNamed(list, QStringLiteral("serviceItem%1").arg(index));
         if (!row)
             return false;
         // Into view, however tall the list is (a menu bar drawn in the window takes some).

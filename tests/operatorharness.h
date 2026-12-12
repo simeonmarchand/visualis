@@ -3,6 +3,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "quickitems.h"
 
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -98,49 +99,49 @@ protected:
         qFatal("no item %s", qPrintable(name));
     }
 
-    // Show mode's slide grid's tile `index` once the grid has placed it; nullptr after 2 seconds.
+    // Show mode's slide grid's tile `index` (its delegate) once the grid has placed it; nullptr
+    // after 2 seconds.
     static QQuickItem *tile(QQuickWindow *window, int index)
     {
-        return placedItem(item(window, "slideGrid"), QStringLiteral("slideTile%1").arg(index));
-    }
-
-    // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view.
-    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
-    {
-        QQuickItem *grid = item(window, "serviceGrid");
-        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        const QString name = QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide);
-        if (QQuickItem *found = placedItem(grid, name))
-            return found;
-        qFatal("no placed %s", qPrintable(name));
-    }
-
-    static QQuickItem *findItem(QQuickItem *item, const QString &name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
+        QQuickItem *grid = item(window, "slideGrid");
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *found = placedItem(grid, index))
                 return found;
+            QTest::qWait(20);
         }
         return nullptr;
     }
 
-    // The delegate `view` (a ListView or GridView) shows for row `index` once the view has placed
-    // it, else nullptr. Ask the view rather than search by name for anything whose position
-    // matters: the view builds rows past the visible area a step at a time, and a row still being
-    // built already has its name but sits at y 0 (#328). Fails the test if the view can't be asked.
-    static QQuickItem *placedItem(QQuickItem *view, int index)
+    // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view,
+    // in the row the grid shows for it now, else nullptr. Doesn't wait. It asks the grid which row
+    // that is: the grid reuses rows, and a reused row can still carry the tile's name.
+    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide)
     {
-        QQuickItem *found = nullptr;
-        if (!QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index)))
-            qFatal("%s has no itemAtIndex", qPrintable(view->objectName()));
-        return found;
+        QQuickItem *grid = item(window, "serviceGrid");
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
+        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
+    }
+
+    // As shownServiceTile, waiting up to 2 seconds for it. Aborts the run if it doesn't show.
+    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
+    {
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide))
+                return found;
+            QTest::qWait(20);
+        }
+        qFatal("no service tile %d_%d", itemIndex, slide);
     }
 
     // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to
-    // 2 seconds for it, then returns nullptr.
-    static QQuickItem *placedItem(QQuickItem *view, const QString &name)
+    // 2 seconds for it, then returns nullptr. Scans every placed row, so use placedItem instead
+    // when you know the row; this is for names that don't give it (serviceItem<N> numbers service
+    // items, and headers and collapsed groups make that differ from the list row).
+    static QQuickItem *waitForPlacedNamed(QQuickItem *view, const QString &name)
     {
         for (int waited = 0; waited < 2000; waited += 20) {
             const int count = view->property("count").toInt();

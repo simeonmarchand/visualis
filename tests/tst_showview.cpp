@@ -175,14 +175,14 @@ private slots:
         QCOMPARE(m_live->itemIdString(), live);
         QTRY_COMPARE(tileText(window, 0, 1), text);
 
-        click(window, shownTile(window, 0, 0));
+        click(window, serviceTile(window, 0, 0));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->currentText(), tileText(window, 0, 0));
 
-        click(window, shownTile(window, 1, 0));
+        click(window, serviceTile(window, 1, 0));
         reopen();
         QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
-        click(window, shownTile(window, 0, 0));
+        click(window, serviceTile(window, 0, 0));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
         QCOMPARE(m_live->currentText(), QStringLiteral("Uno"));
     }
@@ -207,7 +207,7 @@ private slots:
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->currentText(), text);
         QTRY_COMPARE(tileText(window, 0, 1), text);
-        click(window, shownTile(window, 0, 2));
+        click(window, serviceTile(window, 0, 2));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->slideIndex(), 2);
         QCOMPARE(itemField(1, "title"), QStringLiteral("Closing"));   // added after the selected item
@@ -952,21 +952,9 @@ private:
         return m_services->items().value(index).toMap().value(field).toString();
     }
 
-    // The tile in the row the list shows now: a recycled row can still carry the same name.
-    static QQuickItem *shownTile(QQuickWindow *window, int itemIndex, int slide)
-    {
-        QQuickItem *grid = item(window, "serviceGrid");
-        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        QQuickItem *rowItem = placedItem(grid, row);
-        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
-    }
-
     static QString tileText(QQuickWindow *window, int itemIndex, int slide)
     {
-        QQuickItem *tile = shownTile(window, itemIndex, slide);
+        QQuickItem *tile = shownServiceTile(window, itemIndex, slide);
         return tile ? tile->property("slideData").toMap().value("text").toString() : QString();
     }
 
