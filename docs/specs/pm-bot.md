@@ -105,7 +105,7 @@ The scripts named here live in `~/.config/visualis/orchestrator/`, outside the r
 Each task file gives the worker:
 - the issue number and link, and the branch it owns;
 - the `/improve` plan, if there is one;
-- what to do, from the Workflow section of CLAUDE.md: read the issue, write a plan to the git-ignored `plans/<n>-<slug>.md` before writing any code, build test-first, commit in Conventional Commits style, and run the local checks. The local checks are three runs of the `debug-tests` preset's tests, an asan run for import code, and qmllint. The worker does not run thermo, unslop, or review. The PM runs those, as the next section describes;
+- what to do, from CLAUDE.md's Workflow: read the issue, write a plan to the git-ignored `plans/<n>-<slug>.md` before any code, build test-first, commit in Conventional Commits style, and run the local checks. The local checks are the `debug-tests` preset's tests repeated three times, asan for import code, and qmllint. The worker doesn't run thermo, unslop or review. The PM runs those, as the next section describes;
 - the done-file the worker writes when it reaches a stopping point, and what goes in it: `CODE DONE`, `THERMO APPLIED <sha>`, `BRANCH PUSHED <sha>`, `FIXES PUSHED <sha>`, `CONFLICT RESOLVED <sha>`, `SLOT RELEASED <reason> <sha>`, `LANDED <sha>`, `HANDOFF <file>` or `DECISION NEEDED: <question>`, with the local check results;
 - the landing steps (CLAUDE.md step 9), which the worker starts only when the PM gives it the landing slot;
 - for a fix round, the review report, thermo report or CI log to work from;
