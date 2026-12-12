@@ -281,6 +281,18 @@ const std::vector<Migration> &Library::migrations()
               "ALTER TABLE song ADD COLUMN artwork TEXT NOT NULL DEFAULT ''"}},
         // A header's color (#412) is "#RRGGBB", or empty for none.
         {12, {"ALTER TABLE service_item ADD COLUMN color TEXT NOT NULL DEFAULT ''"}},
+        // Presentations (plan 5.2, 5.7, #345): a deck as rendered slides. Each slide is a PNG in
+        // media/ under its hash; the sweep (#114) keeps every hash listed here. A service item
+        // refers to a presentation by ref_id, as it does to a song.
+        {13, {"CREATE TABLE presentation ("
+              " id TEXT PRIMARY KEY, title TEXT NOT NULL, source_path TEXT NOT NULL DEFAULT '',"
+              " created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+              "CREATE TABLE presentation_slide ("
+              " presentation_id TEXT NOT NULL REFERENCES presentation(id) ON DELETE CASCADE,"
+              " position INTEGER NOT NULL, content_hash TEXT NOT NULL, file TEXT NOT NULL,"
+              " width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0,"
+              " PRIMARY KEY (presentation_id, position)) WITHOUT ROWID",
+              "CREATE INDEX presentation_slide_file ON presentation_slide(file)"}},
     };
     return all;
 }
