@@ -32,6 +32,8 @@ inline constexpr int kDeckConversionTimeoutMs = 300 * 1000;
 // Whether the file's extension is one LibreOffice is given to convert: PowerPoint, Keynote, and
 // OpenDocument presentations.
 bool isDeckFile(const QString &fileName);
+// Those extensions, lower case, without the dot.
+const QStringList &deckExtensions();
 
 // The font folders headless LibreOffice on macOS draws with: the Mac's font folders and
 // LibreOffice's own. libreOfficeFontsConfig points LibreOffice at them. The missing-fonts

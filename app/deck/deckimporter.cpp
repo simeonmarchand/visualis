@@ -4,6 +4,8 @@
 #include "library/library.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "media/mediafiles.h"
+#include "presentation/presentation.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -31,7 +33,7 @@ DeckImporter::DeckImporter(ServiceList *services, SongLibrary *songs, QObject *p
 DeckImporter::~DeckImporter()
 {
     m_cancel = true;   // so the pool's wait doesn't sit out a slow soffice --version
-    if (m_job && m_job->saving)
+    if (m_job && m_job->stage == Job::Stage::Saving)
         drop();
 }
 
@@ -45,6 +47,14 @@ void DeckImporter::setRetry(int intervalMs, int limitMs)
 {
     m_retry.setInterval(intervalMs);
     m_retryLimitMs = limitMs;
+}
+
+QStringList DeckImporter::nameFilters() const
+{
+    QStringList patterns;
+    for (const QString &extension : deckExtensions())
+        patterns << QStringLiteral("*.") + extension;
+    return {tr("Presentations (%1)").arg(patterns.join(' '))};
 }
 
 bool DeckImporter::canImport(const QUrl &file) const
@@ -78,29 +88,36 @@ void DeckImporter::convert(const Converters &converters)
 {
     if (!m_job)
         return;
-    if (m_job->mediaFolder.isEmpty()) {   // the library changed during the search
-        finish();
+    if (m_job->abandoned) {
+        drop();
         return;
     }
+    m_job->stage = Job::Stage::Converting;
     m_deck.start(m_job->deck, converters, m_job->mediaFolder, m_outputSize);
 }
 
 void DeckImporter::deckStatusChanged()
 {
-    if (!m_job)
+    if (!m_job || m_job->stage != Job::Stage::Converting)
         return;
     switch (m_deck.status()) {
     case DeckImport::Finished:
-        if (m_job->mediaFolder.isEmpty())
+        if (m_job->abandoned) {
             drop();
-        else
-            save();
+            return;
+        }
+        m_job->stage = Job::Stage::Saving;
+        save();
         return;
     case DeckImport::Failed:
-    case DeckImport::Cancelled:
-        // What went wrong is the deck's `error`, shown by #348.
-        qCWarning(lcDeckImporter).noquote() << "deck not converted:" << m_job->deck << m_deck.error();
-        finish();
+        if (m_job->abandoned)
+            drop();
+        else
+            giveUp(m_deck.error());
+        return;
+    case DeckImport::Cancelled:   // by a library change, or by the operator (#348)
+        qCInfo(lcDeckImporter).noquote() << "deck not converted: cancelled" << m_job->deck;
+        drop();
         return;
     default:
         return;
@@ -111,23 +128,27 @@ void DeckImporter::save()
 {
     if (!m_job || !m_services)
         return;
-    m_job->saving = true;
-    const ServiceStore::Result r =
-        m_services->addPresentation(m_job->serviceId, m_job->title, m_job->deck, m_deck.slides(), m_job->at);
+    Presentation presentation;
+    presentation.title = m_job->title;
+    presentation.sourcePath = m_job->deck;
+    QStringList partials;
+    for (const DeckSlide &s : m_deck.slides()) {
+        presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+        partials << s.partial;
+    }
+    const ServiceStore::Result r = m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->at);
     if (r.ok) {
-        finish();
+        drop();   // nothing left to remove: every copy was published
         return;
     }
-    if (!r.busy) {   // ServiceList reported it
-        drop();
+    if (!r.busy) {
+        giveUp(r.error.isEmpty() ? tr("it couldn't be saved in the library.") : r.error);
         return;
     }
     if (!m_job->saveDeadline)
         m_job->saveDeadline = QDeadlineTimer(m_retryLimitMs);
     if (m_job->saveDeadline->hasExpired()) {
-        m_services->reportPresentationNotAdded(
-            m_job->title, tr("the library stayed in use by another program. Add the deck again."));
-        drop();
+        giveUp(tr("the library stayed in use by another program. Add the deck again."));
         return;
     }
     m_retry.start();
@@ -137,27 +158,35 @@ void DeckImporter::libraryChanged()
 {
     if (!m_job)
         return;
-    // Its service and media folder are the other library's. A conversion running stops and
-    // removes what it wrote; slides in hand are removed now.
+    // Its service and media folder are the other library's: nothing of it is added there.
     qCInfo(lcDeckImporter).noquote() << "deck dropped: the library changed" << m_job->deck;
-    m_job->mediaFolder.clear();
-    if (m_job->saving) {
+    m_job->abandoned = true;
+    switch (m_job->stage) {
+    case Job::Stage::FindingConverter:
+        m_cancel = true;   // convert() then drops it
+        return;
+    case Job::Stage::Converting:
+        m_deck.cancel();   // it removes what it wrote, then deckStatusChanged drops the job
+        return;
+    case Job::Stage::Saving:
         drop();
         return;
     }
-    m_cancel = true;
-    m_deck.cancel();
+}
+
+void DeckImporter::giveUp(const QString &why)
+{
+    if (m_services)
+        m_services->reportPresentationNotAdded(m_job->title, why);
+    drop();
 }
 
 void DeckImporter::drop()
 {
-    for (const DeckSlide &s : m_deck.slides())
-        QFile::remove(s.partial);   // one already published isn't there any more
-    finish();
-}
-
-void DeckImporter::finish()
-{
+    if (m_job && m_job->stage == Job::Stage::Saving) {
+        for (const DeckSlide &s : m_deck.slides())
+            QFile::remove(s.partial);   // one already published isn't there any more
+    }
     m_retry.stop();
     m_job.reset();
     emit busyChanged();

@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSize>
+#include <QStringList>
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
@@ -24,6 +25,7 @@ class SongLibrary;
 // (#345). It finds LibreOffice, converts the deck off the GUI thread (DeckImport), then hands
 // the slides to ServiceList::addPresentation, which publishes them and saves the item in one
 // step. A busy library is tried again for a while rather than waited on. One deck at a time.
+// A deck that isn't added is reported in the service's report line.
 class DeckImporter : public QObject
 {
     Q_OBJECT
@@ -34,6 +36,8 @@ class DeckImporter : public QObject
     Q_PROPERTY(DeckImport *deck READ deck CONSTANT)
     // From importDeck until the item is added or the deck is given up.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    // For a file dialog: the decks it converts.
+    Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
 
 public:
     DeckImporter(ServiceList *services, SongLibrary *songs, QObject *parent = nullptr);
@@ -48,6 +52,7 @@ public:
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
+    QStringList nameFilters() const;
 
     // Tests: converters to use instead of searching, the slides' size, and how often and how
     // long to try a busy library again.
@@ -60,22 +65,25 @@ signals:
 
 private:
     struct Job {
+        enum class Stage { FindingConverter, Converting, Saving };
         QString serviceId;
         int at = -1;
         QString deck;
         QString title;
         QString mediaFolder;
+        Stage stage = Stage::FindingConverter;
+        bool abandoned = false;   // the library changed: nothing is added or reported
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
-        bool saving = false;
     };
 
     void convert(const visualis::Converters &converters);
     void deckStatusChanged();
     void save();
     void libraryChanged();
+    // Tells the operator the deck wasn't added and why, then drops it.
+    void giveUp(const QString &why);
     // Removes the slides' partial copies still in hand, and ends the job.
     void drop();
-    void finish();
 
     QPointer<ServiceList> m_services;
     QPointer<SongLibrary> m_songs;

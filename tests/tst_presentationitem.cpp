@@ -9,6 +9,7 @@
 
 #include <QBuffer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QMimeData>
 #include <QPageSize>
@@ -39,6 +40,20 @@ class PresentationItemTest : public OperatorHarness
             slides << DeckSlide{c.hash, c.path, QSize(1920, 1080)};
         }
         return slides;
+    }
+
+    // Adds `slides` as ServiceList::addPresentation takes them, as DeckImporter does.
+    ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
+                                         const QList<DeckSlide> &slides, int at)
+    {
+        Presentation p;
+        p.title = title;
+        QStringList partials;
+        for (const DeckSlide &s : slides) {
+            p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+            partials << s.partial;
+        }
+        return m_services->addPresentation(serviceId, p, partials, at);
     }
 
     QString published(const DeckSlide &s) const
@@ -87,11 +102,11 @@ class PresentationItemTest : public OperatorHarness
     }
 
     // Slides as real PNGs, one solid color each, as DeckImport leaves them.
-    QList<DeckSlide> pngSlides(const QList<QColor> &colors)
+    QList<DeckSlide> pngSlides(const QList<QColor> &colors, QSize size = {320, 180})
     {
         QList<DeckSlide> slides;
         for (const QColor &color : colors) {
-            QImage image(320, 180, QImage::Format_RGB32);
+            QImage image(size, QImage::Format_RGB32);
             image.fill(color);
             QByteArray png;
             QBuffer buffer(&png);
@@ -152,7 +167,7 @@ private slots:
     {
         QVERIFY(m_services->createService("Sunday"));
         const QList<DeckSlide> slides = pngSlides({Qt::red, Qt::blue});
-        QVERIFY(m_services->addPresentation(m_services->openId(), "Sermon", {}, slides, -1).ok);
+        QVERIFY(addPresentation(m_services->openId(), "Sermon", slides, -1).ok);
         QQuickWindow *w = audienceOutput();
         QVERIFY(m_services->goLive(0));
         QTRY_COMPARE(shownImage(w), QUrl::fromLocalFile(published(slides[0])));
@@ -297,6 +312,48 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
     }
 
+    // A cut to a slide whose image takes a while to decode keeps the slide before it up until
+    // the new one is ready: the output never shows an empty frame between them.
+    void aCutWaitsForTheNextSlidesImage()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QList<DeckSlide> slides = pngSlides({Qt::red});
+        slides << pngSlides({Qt::blue}, {6000, 4000});   // slow to decode
+        QVERIFY(addPresentation(m_services->openId(), "Sermon", slides, -1).ok);
+        QQuickWindow *w = audienceOutput();
+        QVERIFY(m_services->goLive(0));
+        const QUrl first = QUrl::fromLocalFile(published(slides[0]));
+        const QUrl second = QUrl::fromLocalFile(published(slides[1]));
+        QTRY_COMPARE(shownImage(w), first);
+        QVERIFY(m_live->next());
+        QElapsedTimer waited;
+        waited.start();
+        QUrl shown = first;
+        while (shown != second && waited.elapsed() < 10'000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
+            shown = shownImage(w);
+            QVERIFY2(shown == first || shown == second, qPrintable(shown.toString()));
+        }
+        QCOMPARE(shown, second);
+    }
+
+    // A deck that can't be converted is reported, and nothing is added.
+    void aFailedConversionIsReported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QUrl file = deck(1);
+        qputenv(fakesoffice::kMode, "fail");
+        const bool started = importer->importDeck(m_services->openId(), file, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QCOMPARE(importer->deck()->status(), DeckImport::Failed);
+        QCOMPARE(m_services->items().size(), 0);
+        QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't added: "),
+                 qPrintable(m_services->report()));
+    }
+
     void onlyDecksCanBeImported()
     {
         DeckImporter *importer = this->importer();
@@ -315,7 +372,7 @@ private slots:
         const QList<DeckSlide> slides = convertedSlides({"slide one", "slide two"});
 
         const ServiceStore::Result r =
-            m_services->addPresentation(m_services->openId(), "Sermon", "/decks/Sermon.pptx", slides, -1);
+            addPresentation(m_services->openId(), "Sermon", slides, -1);
         QVERIFY2(r.ok, qPrintable(r.error));
         QCOMPARE(m_services->items().size(), 1);
         QCOMPARE(m_services->items()[0].toMap().value("kind").toString(), QStringLiteral("presentation"));
@@ -356,14 +413,14 @@ private slots:
         {
             OtherProgram other(libraryFolder());
             QVERIFY(other.holdWriteLock());
-            const ServiceStore::Result r = m_services->addPresentation(m_services->openId(), "Sermon", {}, slides, -1);
+            const ServiceStore::Result r = addPresentation(m_services->openId(), "Sermon", slides, -1);
             QVERIFY(!r.ok);
             QVERIFY(r.busy);
             QVERIFY(QFile::exists(slides[0].partial));
             QVERIFY(!QFile::exists(published(slides[0])));
             QCOMPARE(m_services->items().size(), 0);
         }
-        QVERIFY(m_services->addPresentation(m_services->openId(), "Sermon", {}, slides, -1).ok);
+        QVERIFY(addPresentation(m_services->openId(), "Sermon", slides, -1).ok);
         QCOMPARE(m_services->items().size(), 1);
         QVERIFY(QFile::exists(published(slides[0])));
     }
@@ -377,7 +434,7 @@ private slots:
         QVERIFY(m_services->addHeader(sunday, "Welcome"));
         QVERIFY(m_services->createService("Wednesday"));
         const QList<DeckSlide> slides = convertedSlides({"slide one"});
-        QVERIFY(m_services->addPresentation(sunday, "Sermon", {}, slides, 0).ok);
+        QVERIFY(addPresentation(sunday, "Sermon", slides, 0).ok);
         QCOMPARE(m_services->items().size(), 0);   // Wednesday's
         QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_services->items().size(), 2);

@@ -424,12 +424,13 @@ ColumnLayout {
             onDropped: drop => {
                 const source = drop.source as LibraryDrag
                 const at = pane.itemIndexAt(rowAt(drop.y))
-                if (source)
-                    source.addAt(at)
-                else
-                    DeckImporter.importDeck(ServiceList.openId, deckIn(drop.urls), at)
                 pane.libraryDropAt = -1
-                drop.accept()
+                if (source) {
+                    source.addAt(at)
+                    drop.accept()
+                } else if (DeckImporter.importDeck(ServiceList.openId, deckIn(drop.urls), at)) {
+                    drop.accept()
+                }
             }
         }
 
@@ -725,7 +726,7 @@ ColumnLayout {
         objectName: "deckDialog"
         property string serviceId
         title: "Choose a presentation"
-        nameFilters: ["Presentations (*.pptx *.pptm *.ppsx *.ppt *.pps *.key *.odp)"]
+        nameFilters: DeckImporter.nameFilters
         onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
     }
 
