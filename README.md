@@ -24,6 +24,14 @@ ctest --preset debug-tests
 
 To install a self-contained build in `/Applications`, double-click `install-mac.command` in Finder, or run `./scripts/package-mac.sh --install`.
 
+A build signed ad hoc gets a new signature every time, so after each install the Keychain asks for your password again before Visualis can read its Planning Center token. To stop that, make a local signing certificate once; `package-mac.sh` then signs with it:
+
+1. In Keychain Access, choose Keychain Access > Certificate Assistant > Create a Certificate.
+2. Name it `Visualis Local`, set Identity Type to Self-Signed Root and Certificate Type to Code Signing, and create it.
+3. Open the new certificate in the login keychain, expand Trust, and set Code Signing to Always Trust.
+
+The next install may ask once to let `codesign` use the certificate's key, and once more for Visualis to read the token; choose Always Allow both times. To sign with a different identity, set `VISUALIS_SIGN_IDENTITY` to its name or SHA-1, or to `-` to sign ad hoc. `./scripts/package-mac.sh --print-identity` shows which one it will use.
+
 ## Layout
 
 - `app/`: the application and its QML UI.
