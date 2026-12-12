@@ -14,8 +14,6 @@ ColumnLayout {
     // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
 
-    // "Add to service" added a song after the open service's selection.
-    signal addedToService()
     // The operator clicked a song, even the one already selected.
     signal songPicked()
 
@@ -246,10 +244,7 @@ ColumnLayout {
             objectName: "addSongToServiceMenu"
             text: rowMenu.addToServiceText
             enabled: rowMenu.serviceId !== ""
-            onTriggered: {
-                if (ServiceList.addSong(rowMenu.songId, -1))
-                    pane.addedToService()
-            }
+            onTriggered: ServiceList.addSong(rowMenu.songId, -1)
         }
     }
 

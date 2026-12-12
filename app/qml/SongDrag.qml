@@ -10,8 +10,8 @@ LibraryDrag {
     property string songId: ""
     property string songTitle: ""
 
-    function addAt(at: int): bool {
-        return ServiceList.addSong(root.songId, at)
+    function addAt(at: int) {
+        ServiceList.addSong(root.songId, at)
     }
 
     RowLayout {

@@ -19,10 +19,8 @@ Item {
     signal pressed()
     signal clicked(var mouse)   // a press that didn't become a drag
 
-    // Adds the dragged item to the open service before row `at`. Returns true if it was added.
-    function addAt(at: int): bool {
-        return false
-    }
+    // Adds the dragged item to the open service before row `at`.
+    function addAt(at: int) {}
 
     MouseArea {
         id: area
