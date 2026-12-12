@@ -31,6 +31,7 @@ struct ServiceItem {
     // Scripture: its translations, layout, pasted text and moved slide breaks (#206). Read and
     // written only through scripture/itempassage.h, which documents the keys.
     QJsonObject passage;
+    QString color;              // headers: "#RRGGBB" from the header palette, or empty for none (#412)
 
     bool operator==(const ServiceItem &) const = default;
 };
@@ -59,5 +60,9 @@ struct Service {
 // Kind names as stored and exported: "header", "song", "scripture", ...
 QString kindName(ServiceItem::Kind kind);
 std::optional<ServiceItem::Kind> kindFromName(const QString &name);
+
+// A header color as stored (#412): `color` as "#RRGGBB" if it's "#rrggbb" in either case,
+// otherwise empty.
+QString normalizedHeaderColor(const QString &color);
 
 } // namespace visualis

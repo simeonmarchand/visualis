@@ -279,6 +279,8 @@ const std::vector<Migration> &Library::migrations()
               "ALTER TABLE song ADD COLUMN publisher TEXT NOT NULL DEFAULT ''",
               "ALTER TABLE song ADD COLUMN year TEXT NOT NULL DEFAULT ''",
               "ALTER TABLE song ADD COLUMN artwork TEXT NOT NULL DEFAULT ''"}},
+        // A header's color (#412): "#RRGGBB", or empty for none.
+        {12, {"ALTER TABLE service_item ADD COLUMN color TEXT NOT NULL DEFAULT ''"}},
     };
     return all;
 }

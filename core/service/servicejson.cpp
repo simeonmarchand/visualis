@@ -21,7 +21,7 @@ QJsonObject serviceItemToJson(const ServiceItem &it)
         {"arrangement", idText(it.arrangement)}, {"customSequence", QJsonArray::fromStringList(it.customSequence)},
         {"body", it.body}, {"servicePosition", it.servicePosition}, {"pcoItemId", it.pcoItemId},
         {"overrides", it.overrides}, {"importSnapshot", it.importSnapshot}, {"pcoRemoved", it.pcoRemoved},
-        {"passage", it.passage},
+        {"passage", it.passage}, {"color", it.color},
     };
 }
 
@@ -45,6 +45,10 @@ ServiceItem serviceItemFromJson(const QJsonObject &i, QStringList *warnings)
     it.importSnapshot = i.value("importSnapshot").toObject();
     it.pcoRemoved = i.value("pcoRemoved").toBool();
     it.passage = i.value("passage").toObject();
+    const QString color = i.value("color").toString();
+    it.color = normalizedHeaderColor(color);
+    if (it.color.isEmpty() && !color.isEmpty() && warnings)
+        *warnings << QStringLiteral("\"%1\": dropped the color \"%2\".").arg(it.title, color);
     for (const QString &w : itempassage::trimToLimits(it.passage)) {   // a file or journal from elsewhere
         if (warnings)
             *warnings << QStringLiteral("\"%1\": %2").arg(it.title, w);

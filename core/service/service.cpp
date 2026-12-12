@@ -1,5 +1,7 @@
 #include "service/service.h"
 
+#include <QRegularExpression>
+
 #include <array>
 #include <utility>
 
@@ -29,6 +31,12 @@ std::optional<ServiceItem::Kind> kindFromName(const QString &name)
             return k;
     }
     return std::nullopt;
+}
+
+QString normalizedHeaderColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+    return hex.match(color).hasMatch() ? color.toUpper() : QString();
 }
 
 } // namespace visualis
