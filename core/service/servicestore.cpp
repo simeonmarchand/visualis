@@ -24,6 +24,15 @@ QDateTime fromTimestamp(const QVariant &v) { return QDateTime::fromString(v.toSt
 QString json(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 QString json(const QStringList &l) { return QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(l)).toJson(QJsonDocument::Compact)); }
 QJsonObject objectFrom(const QVariant &v) { return QJsonDocument::fromJson(v.toString().toUtf8()).object(); }
+
+// The fields every ServiceSummary is read from, in the order summaryFrom reads them.
+constexpr QLatin1StringView kSummaryColumns("id, title, date, pco_plan_id, default_background");
+
+ServiceSummary summaryFrom(const QSqlQuery &q)
+{
+    return ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate),
+                          !q.value(3).toString().isEmpty(), uuid(q.value(4))};
+}
 QStringList listFrom(const QVariant &v)
 {
     QStringList out;
@@ -312,9 +321,9 @@ QList<ServiceSummary> ServiceStore::list() const
 {
     QList<ServiceSummary> out;
     QSqlQuery q(m_library.database());
-    q.exec("SELECT id, title, date FROM service ORDER BY date DESC, title COLLATE NOCASE");
+    q.exec(QStringLiteral("SELECT %1 FROM service ORDER BY date DESC, title COLLATE NOCASE").arg(kSummaryColumns));
     while (q.next())
-        out << ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)};
+        out << summaryFrom(q);
     return out;
 }
 
@@ -323,11 +332,11 @@ std::optional<ServiceSummary> ServiceStore::findByPcoPlan(const QString &pcoPlan
     if (pcoPlanId.isEmpty())
         return std::nullopt;
     QSqlQuery q(m_library.database());
-    q.prepare("SELECT id, title, date FROM service WHERE pco_plan_id = ? ORDER BY created_at LIMIT 1");
+    q.prepare(QStringLiteral("SELECT %1 FROM service WHERE pco_plan_id = ? ORDER BY created_at LIMIT 1").arg(kSummaryColumns));
     q.addBindValue(pcoPlanId);
     if (!q.exec() || !q.next())
         return std::nullopt;
-    return ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)};
+    return summaryFrom(q);
 }
 
 } // namespace visualis

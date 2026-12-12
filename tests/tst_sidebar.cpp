@@ -5,6 +5,7 @@
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
+#include "service/servicestore.h"
 
 #include <QImage>
 
@@ -398,12 +399,16 @@ private slots:
         QVERIFY(!serviceRow(window, third)->property("isOpen").toBool());
     }
 
-    // The service menu moved onto the rows: it acts on the row's service. The C++ edits only
-    // the open service (#130), so on another row the edits are off and Open opens it.
+    // The service menu now opens from each row and acts on that row's service, whether or
+    // not it is open (#466). Only Open changes which service the pane shows.
     void aServiceRowsMenuActsOnThatService()
     {
         QVERIFY(m_services->createService("Easter"));
         const QString easter = m_services->openId();
+        ServiceStore store(*m_songs->library());
+        Service imported = *store.load(QUuid::fromString(easter));
+        imported.pcoPlanId = QStringLiteral("5001");   // so it can be updated from Planning Center
+        QVERIFY(store.save(imported).ok);
         QVERIFY(m_services->createService("Christmas"));
         const QString christmas = m_services->openId();
         QQuickWindow *window = activeOperatorWindow();
@@ -416,25 +421,50 @@ private slots:
         rightClick(window, serviceRow(window, easter));
         QTRY_VERIFY(menu->property("visible").toBool());
         QCOMPARE(menu->property("serviceId").toString(), easter);
-        QVERIFY(!rename->property("enabled").toBool());
-        QVERIFY(open->property("enabled").toBool());
+        for (const char *name : {"openService", "renameService", "reimportService", "checkMedia", "serviceBackground",
+                                 "deleteService"}) {
+            QObject *entry = window->findChild<QObject *>(name);
+            QVERIFY2(entry && entry->property("enabled").toBool(), name);
+        }
         QVERIFY(m_services->addHeader(christmas, "Welcome"));   // the open service changes
         QTest::qWait(50);
         QVERIFY(menu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(open, "triggered"));
-        QCOMPARE(m_services->openId(), easter);
-        QTRY_VERIFY(!menu->property("visible").toBool());
-
-        rightClick(window, serviceRow(window, easter));
-        QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(rename->property("enabled").toBool());
-        QVERIFY(!open->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(rename, "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Easter Sunday");
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
-        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter Sunday"));
         QTRY_COMPARE(serviceRow(window, easter)->property("text").toString(), QStringLiteral("Easter Sunday"));
+        QCOMPARE(m_services->openId(), christmas);
+
+        // What a row's action reports shows on the Services page, under the rows.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("checkMedia"), "triggered"));
+        QQuickItem *report = item(window, "servicesReport");
+        QTRY_COMPARE(report->property("text").toString(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
+        QVERIFY(report->isVisible());
+        QCOMPARE(m_services->openId(), christmas);
+        // The open service's row too: its banner is in the hidden service pane.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, christmas));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("checkMedia"), "triggered"));
+        QTRY_COMPARE(report->property("text").toString(),
+                     QStringLiteral("Checked the media in \"Christmas\": nothing is missing or damaged."));
+
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(open, "triggered"));
+        QCOMPARE(m_services->openId(), easter);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!open->property("enabled").toBool());
+        QVERIFY(rename->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
 
         // Opened directly (as tst_operator's #130 tests do), the menu is the open service's.
         QTRY_VERIFY(!menu->property("visible").toBool());

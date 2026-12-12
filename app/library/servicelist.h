@@ -21,6 +21,7 @@
 class BibleLibrary;
 class MediaLibrary;
 class MediaPreflight;
+class ServiceMediaCheck;
 class QJSEngine;
 class QQmlEngine;
 class QTimer;
@@ -94,11 +95,14 @@ public:
 
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
-    // Service-level edits take the service id they were opened for; if another service is
-    // open now, nothing changes and `report` says so.
+    // Service-level edits act on the service they name, whether or not it is open (#466).
+    // A sidebar row's menu edits its own service without opening it. The edits never wait on
+    // another program's lock. If another program holds the lock, or the service no longer
+    // exists, nothing changes and `report` gives the reason.
     Q_INVOKABLE bool renameService(const QString &serviceId, const QString &title);
-    // Deletes the open service. What's live keeps showing; if it was this service, Next stops
-    // at the end of the live item.
+    // The live output keeps showing. If the live item came from this service, Next stops at
+    // the end of that item. Deleting the open service closes it. Deleting any other service
+    // leaves the open one unchanged.
     Q_INVOKABLE bool removeService(const QString &serviceId);
 
     // New items go after the selected one (at the end when nothing is selected) and are
@@ -169,8 +173,9 @@ public:
     // waits on another program's lock: if one holds it, nothing changes and `report` says so.
     Q_INVOKABLE bool setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId);
     // The item's background in this service (#99), "" for none of its own (songs and text
-    // only); and the service's default. Neither waits on another program's lock, as
-    // setItemTemplate. What's live changes on the next slide, not at once.
+    // only), and the default of the service it names, whether or not it is open (#466).
+    // Neither waits on another program's lock, the same as setItemTemplate. The live output
+    // changes on the next slide, not immediately.
     Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &assetId);
     // The arrangement a song item plays in this service (#189); "" uses the song's default.
@@ -188,7 +193,8 @@ public:
     // These take the service and the item by id, as the picker saw them: the choice may land
     // after another service was opened or the item went, and then nothing changes and
     // `report` says so. The service's default has its own two, and never stands in for an
-    // item that isn't there.
+    // item that isn't there. Like setServiceBackground, they change the service they name,
+    // whether or not it is open (#466).
     Q_INVOKABLE bool relinkItem(const QString &serviceId, const QString &itemId, const QString &assetId);
     Q_INVOKABLE bool removeMissingMedia(const QString &serviceId, const QString &itemId);
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
@@ -196,7 +202,9 @@ public:
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
     // selected if it was, and its section unfolds so it shows.
     Q_INVOKABLE bool moveItem(int from, int to);
-    // Verifies the open service's media again (#100), as opening it does.
+    // Verifies the open service's media again, the same check that opening it runs (#100).
+    // For any other service, verifies its media without opening it (#466). Either way,
+    // `report` lists what the check found.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
@@ -228,6 +236,11 @@ public:
     // A service another part of the app saved to the library (a Planning Center import,
     // #54): lists it and opens it, as creating one does.
     bool openAdded(const QString &id);
+    // Called when a Planning Center re-import is saved into service `id`. If that service is
+    // open, or `openAfter` is set, this reloads and opens it as openAdded does. Otherwise it
+    // only re-lists the service (#466). If LiveState is running that service, LiveState
+    // loads its stored items.
+    void serviceReimported(const QString &id, bool openAfter);
     // Deliberate re-link of an already-linked Song item (or Placeholder), moving the Planning
     // Center id to the chosen song in the same transaction. Not offered by Resolve.
     bool relinkSong(const QString &serviceId, const QString &itemId, const QString &songId);
@@ -278,6 +291,9 @@ private:
                       bool allowRelink, bool keptInLibrary);
     // Whether `serviceId` is the open service; says so in `report` when not.
     bool isOpen(const QString &serviceId);
+    bool isOpenService(const QUuid &id) const;
+    // No service is open any more. Clears its view, slides and preflight.
+    void closeOpenService();
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
@@ -292,11 +308,13 @@ private:
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
-    // Applies `edit` to the open service as stored, without waiting on another program's
-    // lock (`busy` is the report then). `edit` returns false to save nothing.
-    bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
+    // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
+    // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
+    // returns false to save nothing. If the service is open, its view refreshes. If LiveState
+    // is running the service, LiveState picks up the change.
+    bool applyTo(const QUuid &id, const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
-    bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
+    bool applyTo(const QUuid &id, const visualis::ServiceStore::Decide &decide, const QString &busy);
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
@@ -308,14 +326,21 @@ private:
     // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
     // again) and drops the kept reading's expansion warnings.
     void letGoOfKeptReading();
+    // Keeps nothing. The live item's stored copy shows from the next rebuild on.
+    void dropKeptLive();
     // Puts the stored copy of the live service's item `itemId`, rendered again, in place of
     // the copy kept as it was on screen.
     void takeInStoredCopy(const QUuid &itemId);
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
+    // Returns the service LiveState runs. That is the service the live item came from, or
+    // else the service LiveState was given. Requires m_live.
+    QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
+    // The open service's Check media won't report: takes down its "Checking…" line.
+    void dropReportedCheck();
     void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;
@@ -355,6 +380,9 @@ private:
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
+    ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
+    QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
+    QString m_reportedLine;   // its "Checking…" line as set, though the service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_libraryShown = false;

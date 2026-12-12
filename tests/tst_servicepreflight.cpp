@@ -64,6 +64,84 @@ private slots:
         QVERIFY(QFile::remove(pathOf(ids[0])));
         QVERIFY(m_services->runPreflight(service));
         QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+        // The report line says so too: the banner is hidden on the Services page (#466).
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+    }
+
+    // A service opened before Check media on the open one ended: the check's "Checking…"
+    // line goes at once, and the new service's own check, when it ends, leaves alone what
+    // the line says by then (#466).
+    void openingAnotherServiceDuringCheckMediaDropsItsReport()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addMedia(christmas, ids[1], "Cross", -1));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
+        QVERIFY(m_services->renameService(easter, "Easter Morning"));   // the line still names it as it was
+        QVERIFY(m_services->openService(christmas));
+        QVERIFY(m_services->preflightChecking());   // Christmas's own check, held at the gate
+        QCOMPARE(m_services->report(), QString());
+
+        QVERIFY(!m_services->renameService(QUuid::createUuid().toString(QUuid::WithoutBraces), "Advent"));
+        const QString since = m_services->report();
+        QVERIFY(!since.isEmpty());
+        gate->release(10);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->report(), since);
+    }
+
+    // The open service's Check media and a closed row's: the later request has the report
+    // line, whichever check ends last (#466).
+    void theLaterCheckMediaHasTheReportLine()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addMedia(christmas, ids[1], "Cross", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        // One gate per service's file, so the older request's check can be made to end last.
+        auto easterGate = std::make_shared<QSemaphore>();
+        auto christmasGate = std::make_shared<QSemaphore>();
+        const QString easterFile = pathOf(ids[0]);
+        m_services->setMediaDecode([easterGate, christmasGate, easterFile](const QString &path, MediaAsset::Kind) {
+            (path == easterFile ? easterGate : christmasGate)->tryAcquire(1, 5000);
+            return QString();
+        });
+        const QString easterChecked = QStringLiteral("Checked the media in \"Easter Sunday\": nothing is missing or damaged.");
+        const QString christmasChecked = QStringLiteral("Checked the media in \"Christmas\": nothing is missing or damaged.");
+
+        QVERIFY(m_services->runPreflight(christmas));   // the open one
+        QVERIFY(m_services->runPreflight(easter));
+        easterGate->release(1);
+        QTRY_COMPARE(m_services->report(), easterChecked);
+        christmasGate->release(1);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->report(), easterChecked);
+
+        QVERIFY(m_services->runPreflight(easter));
+        QVERIFY(m_services->runPreflight(christmas));
+        christmasGate->release(1);
+        QTRY_COMPARE(m_services->report(), christmasChecked);
+        easterGate->release(1);   // the dropped check's file
+        QTest::qWait(100);
+        QCOMPARE(m_services->report(), christmasChecked);
     }
 
     // Deleting an asset the service uses, from the media pane, marks its item at once.
@@ -289,7 +367,9 @@ private slots:
         QCOMPARE(item(0).value("backgroundId").toString(), QString());
     }
 
-    // The service the picker was opened in isn't the one open when the choice lands.
+    // The picker was opened in one service, and a different service is open when the choice
+    // arrives. The item repair is refused. The default background still changes on the
+    // service the picker was opened in (#466).
     void aRepairChosenInAnotherServiceIsRefused()
     {
         const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
@@ -310,14 +390,13 @@ private slots:
         QVERIFY(christmas != easter);
         QTRY_VERIFY(!m_services->preflightChecking());
 
-        QVERIFY(!m_services->runPreflight(easter));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->preflightChecking());
-
-        QVERIFY(!m_services->relinkServiceBackground(easter, ids[1]));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->removeServiceBackground(easter));
+        QVERIFY(m_services->relinkServiceBackground(easter, ids[1]));
+        ServiceStore store(*m_songs->library());
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(ids[1]));
+        QVERIFY(m_services->removeServiceBackground(easter));
+        QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
         QVERIFY(!m_services->relinkItem(easter, cross, ids[1]));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QVERIFY(!m_services->removeMissingMedia(easter, cross));
         QVERIFY(!m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
@@ -330,6 +409,36 @@ private slots:
         QVERIFY(m_services->relinkItem(easter, cross, ids[1]));
         QVERIFY(m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(item(1).value("backgroundId").toString(), ids[1]);
+    }
+
+    // Check media on a service that isn't open writes its result to the report and leaves
+    // the open service's check and badges unchanged (#466).
+    void checkingAServiceThatIsntOpenReportsWhatItFound()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(easter, ids[1], "Cross", -1));
+        QVERIFY(m_services->createService("Advent"));
+        const QString advent = m_services->openId();
+        QVERIFY(m_services->addMedia(advent, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addMedia(christmas, ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(m_services->runPreflight(easter));
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+        QVERIFY(m_services->runPreflight(advent));
+        QTRY_COMPARE(m_services->report(), QStringLiteral("Checked the media in \"Advent\": nothing is missing or damaged."));
+
+        QCOMPARE(m_services->openId(), christmas);
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
     }
 
     // #130 review: a preflight update while itemMenu is up refreshes the menu's snapshot
@@ -716,6 +825,30 @@ private slots:
         QVERIFY(!m_services->preflightChecking());
         QCOMPARE(m_services->preflightSummary(), QString());
         gate->release(1);
+    }
+
+    // Deleting a service from its row while Check media is checking it cancels the check (#466).
+    void deletingAServiceBeingCheckedDropsItsCheck()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
+        QVERIFY(m_services->removeService(easter));
+        QCOMPARE(m_services->report(), QString());
+        gate->release(1);
+        QTest::qWait(100);
+        QCOMPARE(m_services->report(), QString());
     }
 
 private:
