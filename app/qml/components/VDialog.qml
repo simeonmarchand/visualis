@@ -30,6 +30,58 @@ Dialog {
 
     CountsAsOpen { open: dialog.visible }
 
+    // #464: the dialog closes at once, so the second click of a double-click on a button that
+    // closes it, or on the scrim, lands on whatever was under it, such as a slide tile that goes
+    // live. The guard notes each press while the dialog is open, without taking it. When the
+    // dialog closes, it takes a press that Qt would count as the second click of a double-click
+    // with the last one: within the double-click distance and interval. It takes no keys, and the
+    // dialog leaves OpenDialogs as it closes, so the output keys work at once.
+    readonly property Item _clickGuard: Item {
+        id: guard
+
+        property point pressedAt
+        property double pressedTime: 0   // ms since the epoch
+
+        // In the window's content item, over the overlay rather than in it: the overlay takes
+        // every click while it has a child, and its other children don't see a press on the scrim.
+        parent: dialog.parent ? dialog.parent.parent : null
+        anchors.fill: parent
+        z: 1e9   // over the overlay, so also over any dialog still open under this one
+
+        PointHandler {
+            enabled: dialog.visible
+            onActiveChanged: {
+                if (active) {
+                    guard.pressedAt = point.position
+                    guard.pressedTime = Date.now()
+                }
+            }
+        }
+
+        MouseArea {
+            readonly property real reach: Application.styleHints.mouseDoubleClickDistance
+            visible: swallowing.running
+            x: guard.pressedAt.x - reach
+            y: guard.pressedAt.y - reach
+            width: 2 * reach
+            height: 2 * reach
+        }
+
+        Timer { id: swallowing }
+    }
+
+    onClosed: {
+        const left = guard.pressedTime + Application.styleHints.mouseDoubleClickInterval - Date.now()
+        if (left > 0) {
+            swallowing.interval = left
+            swallowing.restart()
+        }
+    }
+    onAboutToShow: {
+        swallowing.stop()
+        guard.pressedTime = 0
+    }
+
     Overlay.modal: Rectangle {
         color: Theme.scrim
     }
@@ -78,6 +130,7 @@ Dialog {
             }
 
             Label {
+                objectName: "dialogTitle"
                 text: dialog.title
                 font: Theme.fontTitle
                 color: Theme.textPrimary
@@ -89,6 +142,7 @@ Dialog {
             }
 
             VIconButton {
+                objectName: "dialogClose"
                 iconName: "x"
                 iconSize: 15
                 tooltipText: "Close"

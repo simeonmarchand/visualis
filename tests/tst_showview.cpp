@@ -7,8 +7,10 @@
 #include "otherprogram.h"
 
 #include <QImage>
+#include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStyleHints>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -84,6 +86,38 @@ private slots:
         click(window, serviceTile(window, 4, 1));   // past the Offering header
         QCOMPARE(m_live->itemIndex(), 4);
         QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #464: a double-click on a dialog's close button over Show's grid. The first click closes the
+    // dialog, and the second lands on the slide tile under the button. It must not go live.
+    void aDoubleClickThatClosesADialogDoesNotGoLive()
+    {
+        QStyleHints *hints = QGuiApplication::styleHints();
+        const int was = hints->mouseDoubleClickInterval();
+        const auto restore = qScopeGuard([hints, was] { hints->setMouseDoubleClickInterval(was); });
+        hints->setMouseDoubleClickInterval(60000);   // a loaded runner can't let it pass
+        QQuickWindow *window = serviceOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(dialog);
+        dialog->setProperty("title", "Rename");   // the header, with its close button, shows only with a title
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *close = dialog->findChild<QQuickItem *>("dialogClose");
+        QVERIFY(close);
+        const QPoint at = close->mapToScene(QPointF(close->width() / 2, close->height() / 2)).toPoint();
+        QCOMPARE(m_live->itemIndex(), -1);   // nothing live yet
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_live->itemIndex(), -1);
+
+        // A tile was under the button: a click there goes live once the dialog closes some other way.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(m_live->itemIndex() >= 0);
     }
 
     // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
