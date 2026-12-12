@@ -8,7 +8,7 @@ A free, open-source desktop presentation app for church services: Planning Cente
 
 ### On `main` today
 
-- **Songs.** Import ProPresenter 7 songs, paste lyrics with section labels, or export and import songs as JSON. Edit groups, arrangements and slides, and set church-wide group names, colors and hot keys.
+- **Songs.** Import ProPresenter 7 songs, paste lyrics with section labels, or import songs exported as Visualis JSON. Edit groups, arrangements and slides, and set church-wide group names, colors and hot keys.
 - **Services and Planning Center.** Build a service by hand, or sign in to Planning Center with a Personal Access Token and import a plan. Imported songs match songs in the library automatically, and unmatched songs show as placeholders. Re-importing a plan keeps your local edits. Each service shows its item count and total media length.
 - **Running a service.** Show mode lays out the whole service as slide tiles. Move through it with the arrow keys, the space bar and group hot keys. You can also go to black or to your logo. Edit mode edits slides, Reflow mode edits lyrics, and Theme mode edits templates. One search box finds songs, lyrics, media and Bible verses. It finds verses by reference or by words.
 - **Outputs.** Visualis shows borderless audience and stage outputs on the displays you choose. One click turns each output on or off. The outputs come back when you unplug and replug a display. They keep the displays from sleeping. After a crash, Visualis reopens on the same slide.
@@ -30,17 +30,19 @@ Everything above has automated tests on a development Mac. Nobody has run any of
 
 ### In progress and next
 
-- **[Phase 3: Templates and backgrounds](https://github.com/simeonmarchand/visualis/milestone/4).** Finish the slide editor, stage layouts, video playback controls and an on-screen copyright line.
+- **[Phase 3: Templates and backgrounds](https://github.com/simeonmarchand/visualis/milestone/4).** Finish the slide and template editors, Show mode, stage layouts, video playback controls and an on-screen copyright line.
 - **[Phase 4: Scripture](https://github.com/simeonmarchand/visualis/milestone/5).** Add ESV, NLT and API.Bible translations. Each church supplies its own keys, and Visualis caches the text before the service.
 - **[Phase 5: PowerPoint import](https://github.com/simeonmarchand/visualis/milestone/6).** Add decks and PDFs to a service as presentation items. Show speaker notes on the stage display. Re-import a deck when it changes.
 - **[Phase 6: MIDI automation and lower thirds](https://github.com/simeonmarchand/visualis/milestone/9).** Let Ableton and Playback cue slides over MIDI. Add lower thirds and a livestream output.
-- **[Phase 7: Hardening and shadow services](https://github.com/simeonmarchand/visualis/milestone/8).** Add backup and restore, logging, a signed build, and a fuller pre-service check that covers displays, MIDI and the plan. Then run Visualis beside ProPresenter for several Sundays before it runs services on its own.
+- **[Phase 7: Hardening and shadow services](https://github.com/simeonmarchand/visualis/milestone/8).** Add backup and restore, library export, logging, a signed build, and a fuller pre-service check that covers displays, MIDI and the plan. Then run Visualis beside ProPresenter for several Sundays before it runs services on its own.
 
 The [Later (after v1)](https://github.com/simeonmarchand/visualis/milestone/10) milestone holds the work planned after Phase 7. Section 4 of [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) has the full roadmap.
 
 ## Build
 
 Requires macOS, Qt 6.8 or newer, CMake 3.21+, and Ninja (`brew install qt cmake ninja`).
+
+Run `scripts/fetch-bibles.sh` once first, or the app builds without the bundled Bibles.
 
 ```sh
 cmake --preset debug
