@@ -446,6 +446,13 @@ private slots:
                      QStringLiteral("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
         QVERIFY(report->isVisible());
         QCOMPARE(m_services->openId(), christmas);
+        // The open service's row too: its banner is in the hidden service pane.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, christmas));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("checkMedia"), "triggered"));
+        QTRY_COMPARE(report->property("text").toString(),
+                     QStringLiteral("Checked the media in \"Christmas\": nothing is missing or damaged."));
 
         QTRY_VERIFY(!menu->property("visible").toBool());
         rightClick(window, serviceRow(window, easter));

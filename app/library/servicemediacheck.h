@@ -33,6 +33,11 @@ public:
     // "Checking…" line. A null `id` stops the check of any service.
     void cancel(const QUuid &id = {});
 
+    // The report's lines for a check of the service titled `title`, also for the open service:
+    // while it runs, and once it found `found` (preflightSummary, "" when nothing's wrong).
+    static QString checkingLine(const QString &title);
+    static QString resultLine(const QString &title, const QString &found);
+
 signals:
     // Emits "Checking…" when a check starts, then the result.
     void reported(const QString &line);

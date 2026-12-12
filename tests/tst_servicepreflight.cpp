@@ -64,6 +64,35 @@ private slots:
         QVERIFY(QFile::remove(pathOf(ids[0])));
         QVERIFY(m_services->runPreflight(service));
         QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+        // The report line says so too: the banner is hidden on the Services page (#466).
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+    }
+
+    // A service opened before Check media on the open one ended: the check's "Checking…"
+    // line goes, and nothing is said about a service no longer in view (#466).
+    void openingAnotherServiceDuringCheckMediaDropsItsReport()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
+        QVERIFY(m_services->openService(christmas));
+        gate->release(1);
+        QTRY_COMPARE(m_services->report(), QString());
+        QTest::qWait(100);
+        QCOMPARE(m_services->report(), QString());
     }
 
     // Deleting an asset the service uses, from the media pane, marks its item at once.

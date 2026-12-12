@@ -103,6 +103,12 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 emit serviceChanged();
             m_summary = preflightSummary();
             emit preflightChanged();
+            if (!m_reportedCheck.isNull() && !m_preflight->checking()) {
+                // Another service opened, or this one closed, before the check ended: nothing to say.
+                setReport(isOpenService(m_reportedCheck) ? ServiceMediaCheck::resultLine(m_open->title, m_summary)
+                                                         : QString());
+                m_reportedCheck = QUuid();
+            }
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
         connect(m_otherCheck, &ServiceMediaCheck::reported, this, &ServiceList::setReport);
@@ -1527,6 +1533,12 @@ bool ServiceList::runPreflight(const QString &serviceId)
 {
     const QUuid id = QUuid::fromString(serviceId);
     if (isOpenService(id)) {
+        // Its banner is hidden on the Services page, where the row's menu is, so the report
+        // line says what was found too.
+        if (m_preflight) {
+            m_reportedCheck = id;
+            setReport(ServiceMediaCheck::checkingLine(m_open->title));
+        }
         startPreflight();
         return true;
     }
@@ -1570,6 +1582,7 @@ QString ServiceList::preflightSummary() const
 void ServiceList::setReport(const QString &report)
 {
     m_report = report;
-    qCInfo(lcServices).noquote() << report;
+    if (!report.isEmpty())
+        qCInfo(lcServices).noquote() << report;
     emit reportChanged();
 }

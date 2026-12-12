@@ -203,8 +203,8 @@ public:
     // selected if it was, and its section unfolds so it shows.
     Q_INVOKABLE bool moveItem(int from, int to);
     // Verifies the open service's media again, the same check that opening it runs (#100).
-    // For any other service, verifies its media without opening it (#466), and `report`
-    // lists what the check found.
+    // For any other service, verifies its media without opening it (#466). Either way,
+    // `report` lists what the check found.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
@@ -379,6 +379,7 @@ private:
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
+    QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_libraryShown = false;

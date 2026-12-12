@@ -24,7 +24,7 @@ void ServiceMediaCheck::check(const Service &service, const QList<LiveItem> &ite
     m_title = service.title;
     m_items = items;
     m_defaultBackground = service.defaultBackground;
-    emit reported(tr("Checking the media in \"%1\"…").arg(m_title));
+    emit reported(checkingLine(m_title));
     m_preflight->verify(preflightAssets(m_items, m_defaultBackground));
 }
 
@@ -42,7 +42,16 @@ void ServiceMediaCheck::finish()
     if (!m_checking || m_preflight->checking())
         return;
     m_checking = false;
-    const QString found = preflightSummary(m_items, m_defaultBackground, m_preflight->checks());
-    emit reported(found.isEmpty() ? tr("Checked the media in \"%1\": nothing is missing or damaged.").arg(m_title)
-                                  : tr("Checked the media in \"%1\": %2").arg(m_title, found));
+    emit reported(resultLine(m_title, preflightSummary(m_items, m_defaultBackground, m_preflight->checks())));
+}
+
+QString ServiceMediaCheck::checkingLine(const QString &title)
+{
+    return tr("Checking the media in \"%1\"…").arg(title);
+}
+
+QString ServiceMediaCheck::resultLine(const QString &title, const QString &found)
+{
+    return found.isEmpty() ? tr("Checked the media in \"%1\": nothing is missing or damaged.").arg(title)
+                           : tr("Checked the media in \"%1\": %2").arg(title, found);
 }
