@@ -71,6 +71,24 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
+    // On macOS a colour picker is a panel the operator can leave open (#442). Changing mode cancels
+    // the picker, so it doesn't keep blocking the output keys in Show.
+    void changingModeCancelsAColorPicker()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(makeAvailable(window, {"themeView"}));
+        QVERIFY(setMode(window, "theme"));
+        auto *dialog = window->findChild<QObject *>("regionColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+
+        QVERIFY(setMode(window, "show"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // Esc while typing only leaves the field; with no field focused it clears everything.
     void escWhileTypingLeavesTheFieldWithoutClearing()
     {
