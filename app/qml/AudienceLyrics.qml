@@ -5,8 +5,9 @@ import Visualis.Ui
 
 // The text layer of a slide, drawn from its content (#93): every text region of the template
 // in its frame and style, with the item's and the slide's overrides already applied. A
-// region's text is plain unless the content marks it styled (scripture's markup, #205).
-// Two layers take turns, each keeping its own slide's text and style. With a "fade"
+// region's text is plain unless the content marks it as styled, as scripture's markup does
+// (#205). A presentation slide's image (#345) is drawn under the text. Two layers take turns,
+// and each keeps its own slide's text, style and image. With a "fade"
 // transition the new slide fades in on one while the old one fades out on the other; with
 // "cut" the swap is instant, with no animation frames. Clearing the text uses the live
 // slide's transition (#96).
@@ -26,6 +27,9 @@ Item {
     // there's no slide.
     readonly property string text: root.incomingText()
     property bool showingA: true
+    // The other layer holds the next slide and shows it only after its image loads. A cut then
+    // never shows an empty frame between two presentation slides.
+    property bool revealPending: false
 
     readonly property bool cleared: root.showsLive && LiveState.textCleared
 
@@ -35,6 +39,9 @@ Item {
     }
     function incomingText(): string {
         return root.cleared ? "" : root.mainRegion().text
+    }
+    function incomingImage(): url {
+        return root.cleared ? "" : root.content.image
     }
     // {id, text, style, styled} for each region but main that has text, by id; none when cleared.
     function otherRegions(): var {
@@ -52,8 +59,8 @@ Item {
         return a.length === b.length && a.every((r, i) => r.id === b[i].id && r.text === b[i].text
                                                 && r.styled === b[i].styled && r.style == b[i].style)
     }
-    function textKey(main: string, others: var): string {
-        return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled])])
+    function textKey(main: string, others: var, image: url): string {
+        return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled]), image.toString()])
     }
 
     // Brings the layers up to date with `content`. Reads everything from `content` itself,
@@ -62,9 +69,11 @@ Item {
         const region = root.mainRegion()
         const text = root.incomingText()
         const others = root.otherRegions()
-        const key = root.textKey(text, others)
+        const image = root.incomingImage()
+        const key = root.textKey(text, others, image)
         const shown = root.showingA ? layerA : layerB
         if (key === shown.textKey) {
+            root.revealPending = false   // back to the slide on screen before the next one loaded
             shown.textStyle = region.style   // a template edit: restyle in place
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
@@ -75,7 +84,19 @@ Item {
         // A Next mid-fade lands on the slide still fading out: it goes at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.show(text, region, others, key)
+        incoming.show(text, region, others, key, image)
+        root.revealPending = true
+        root.reveal()
+    }
+
+    // Swaps in the incoming layer after its image loads or fails to load. A layer with no image
+    // swaps in at once.
+    function reveal() {
+        const incoming = root.showingA ? layerB : layerA
+        if (!root.revealPending || !incoming.ready)
+            return
+        root.revealPending = false
+        const shown = root.showingA ? layerA : layerB
         root.showingA = !root.showingA
         const transition = root.content.transition
         if (root.showsLive && transition.kind === "fade" && transition.ms > 0) {
@@ -94,7 +115,8 @@ Item {
     // Shown at once: a window opening (or reopening) shows what's live without a fade.
     Component.onCompleted: {
         const others = otherRegions()
-        layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others))
+        layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
+                    incomingImage())
     }
 
     ParallelAnimation {
@@ -198,17 +220,35 @@ Item {
         property bool styled
         property var others: []
         property string textKey
+        property url image
         property real lyricOpacity
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
+        readonly property bool ready: slideImage.status !== Image.Loading
         anchors.fill: parent
         visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
 
-        function show(main: string, region: contentRegion, regions: var, key: string) {
+        onReadyChanged: root.reveal()
+
+        function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
             textLayer.text = main
             textLayer.textStyle = region.style
             textLayer.styled = region.styled
             textLayer.others = regions
             textLayer.textKey = key
+            textLayer.image = image
+        }
+
+        // Decoded off the GUI thread at its drawn size, so a grid of tiles doesn't stall the GUI
+        // or hold full-size images.
+        Image {
+            id: slideImage
+            objectName: textLayer.lyricName + "Image"
+            anchors.fill: parent
+            source: textLayer.image
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            sourceSize: Qt.size(textLayer.width, textLayer.height)
+            opacity: textLayer.lyricOpacity
         }
 
         RegionText {

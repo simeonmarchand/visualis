@@ -7,7 +7,10 @@
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "media/mediafiles.h"
 #include "pco/songlink.h"
+#include "presentation/presentationsong.h"
+#include "presentation/presentationstore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
 #include "scripture/reference.h"
@@ -465,6 +468,35 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     item.kind = ServiceItem::Kind::Scripture;
     visualis::setReadingReference(item, read);
     return insert(item, at);
+}
+
+ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Presentation presentation,
+                                                  const QStringList &partials, const Placement &where)
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library)
+        return {false, tr("No library is open.")};
+    const QUuid service = QUuid::fromString(serviceId);
+    if (service.isNull() || partials.size() != presentation.slides.size())
+        return {false, tr("That isn't a service and slides Visualis can add.")};
+    presentation.id = QUuid::createUuid();   // the item refers to it before it's written
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Presentation;
+    item.title = presentation.title;
+    item.ref = presentation.id;
+    const QString mediaFolder = library->mediaPath();
+    return insertInto(service, item, where, [&]() -> QString {
+        for (qsizetype n = 0; n < partials.size(); ++n) {
+            if (const Publish p = publishPartial(partials[n], mediaFolder, presentation.slides[n].file); !p.ok())
+                return tr("slide %1 couldn't be stored in the library: %2").arg(n + 1).arg(p.error);
+        }
+        return PresentationStore(*library).write(presentation);
+    }, /*selectIt=*/false);
+}
+
+void ServiceList::reportPresentationNotAdded(const QString &title, const QString &why)
+{
+    setReport(tr("The presentation \"%1\" wasn't added: %2").arg(title, why));
 }
 
 bool ServiceList::applyToKind(const QString &serviceId, const QString &itemId, ServiceItem::Kind kind,
@@ -977,8 +1009,17 @@ bool ServiceList::applyTo(const QUuid &id, const std::function<bool(Service &)> 
 
 bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, const QString &busy)
 {
+    const ServiceStore::Result r = applyToStored(id, decide);
+    // When a decision declines without a message, keep the current report on screen.
+    if (!r.ok && (r.busy || !r.error.isEmpty()))
+        setReport(r.busy ? busy : r.error);
+    return r.ok;
+}
+
+ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceStore::Decide &decide)
+{
     if (!m_store)
-        return false;
+        return {false, tr("No library is open.")};
     Service saved;
     std::optional<ServiceItem> keptBefore;   // the kept live item as stored before this edit
     const ServiceStore::Result r = m_store->applyWithoutWaiting(
@@ -989,12 +1030,8 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
             return decide(current);
         },
         &saved);
-    if (!r.ok) {
-        // A decision that declines with no message has nothing to say; keep the report on screen.
-        if (r.busy || !r.error.isEmpty())
-            setReport(r.busy ? busy : r.error);
-        return false;
-    }
+    if (!r.ok)
+        return r;
     // An edit that changes or removes the kept live item takes in the item as stored, as an
     // edit of any live item does; what another program changed before doesn't count.
     if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
@@ -1004,7 +1041,7 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
         // current screen.
         if (m_live && runningServiceId() == id)
             syncLiveService(keptLive(false), false);
-        return true;
+        return r;
     }
     // Another program may have changed the list, so the selection tracks its item by id.
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
@@ -1017,34 +1054,56 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
         }
     }
     refresh(/*contentChanged=*/false);
-    return true;
+    return r;
 }
 
 bool ServiceList::insert(ServiceItem item, int at)
 {
-    if (!m_open || at < -1 || at > m_open->items.size())
+    if (!m_open)
         return false;
+    const std::optional<Placement> where = placementFor(braceless(m_open->id), at);
+    if (!where)
+        return false;
+    const ServiceStore::Result r = insertInto(m_open->id, std::move(item), *where, {}, /*selectIt=*/true);
+    if (!r.ok && (r.busy || !r.error.isEmpty()))
+        setReport(r.busy ? tr("Nothing was added: the library is in use by another program. Try again.") : r.error);
+    return r.ok;
+}
+
+std::optional<ServiceList::Placement> ServiceList::placementFor(const QString &serviceId, int at) const
+{
+    if (!m_open || braceless(m_open->id) != serviceId)
+        return Placement{};
+    if (at < -1 || at > m_open->items.size())
+        return std::nullopt;
     if (at < 0)
         at = m_selected >= 0 ? m_selected + 1 : int(m_open->items.size());
-    // After the item it follows here, found by id: another program may have changed the list.
-    const bool append = at == m_open->items.size();
-    const QUuid after = at > 0 ? m_open->items[at - 1].id : QUuid();
+    if (at == m_open->items.size())
+        return Placement{};   // the end, below anything added meanwhile
+    return Placement{false, at > 0 ? m_open->items[at - 1].id : QUuid()};
+}
+
+ServiceStore::Result ServiceList::insertInto(const QUuid &service, ServiceItem item, const Placement &where,
+                                             const ServiceStore::AlsoWrite &also, bool selectIt)
+{
     item.id = QUuid::createUuid();
-    const bool added = applyTo(
-        m_open->id,
-        [&](Service &s) {
-            const qsizetype i = append ? s.items.size() : insertionIndex(s.items, after, /*afterAnchor=*/true, at);
-            s.items.insert(i, item);
-            return true;
-        },
-        tr("Nothing was added: the library is in use by another program. Try again."));
-    if (!added)
-        return false;
-    if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
-        unfoldSectionOf(int(n));
-        select(int(n));
+    const ServiceStore::Result r = applyToStored(service, [&](const Service &current) {
+        Service s = current;
+        // By id: the list may have changed since `where` was worked out.
+        const qsizetype i = where.atEnd        ? s.items.size()
+                            : where.after.isNull() ? 0
+                                                   : insertionIndex(s.items, where.after, /*afterAnchor=*/true, s.items.size());
+        s.items.insert(i, item);
+        return std::optional(ServiceStore::Decision{s, also});
+    });
+    if (r.ok && isOpenService(service)) {
+        if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
+            unfoldSectionOf(int(n));   // so it shows, selected or not (#304)
+            if (selectIt)
+                select(int(n));
+        }
     }
-    return true;
+    return r;
 }
 
 void ServiceList::unfoldSectionOf(int index)
@@ -1287,6 +1346,24 @@ void ServiceList::refresh(bool contentChanged)
         syncLiveService(keep, contentChanged);
 }
 
+std::optional<Song> ServiceList::songFor(const ServiceItem &item) const
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library)
+        return std::nullopt;
+    switch (item.kind) {
+    case ServiceItem::Kind::Song:
+        return m_songs->loadSong(item.ref);
+    case ServiceItem::Kind::Presentation:
+        // The item is expanded here, so the journal saves this song and recovery renders it again.
+        if (const std::optional<Presentation> deck = PresentationStore(*library).load(item.ref))
+            return presentationSong(item, *deck, library->mediaPath());
+        return std::nullopt;
+    default:
+        return std::nullopt;
+    }
+}
+
 QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
 {
     QList<LiveItem> built;
@@ -1297,8 +1374,7 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
             built << expandReading(item, templates).live;
             continue;
         }
-        const bool isSong = item.kind == ServiceItem::Kind::Song;
-        built << liveItem(item, isSong && m_songs ? m_songs->loadSong(item.ref) : std::nullopt, templates);
+        built << liveItem(item, songFor(item), templates);
     }
     return built;
 }

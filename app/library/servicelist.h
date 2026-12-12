@@ -3,6 +3,7 @@
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "media/mediaresolve.h"
+#include "presentation/presentation.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
 #include "service/servicestore.h"
@@ -124,6 +125,31 @@ public:
     // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    // Where a new item goes in a service: after the item `after` (null: at the top), or at the
+    // end. It names that item by id, so it still holds when the list changes before the item
+    // goes in, as it can while a deck converts (#345). If that item is gone, the end.
+    struct Placement {
+        bool atEnd = true;
+        QUuid after;
+    };
+    // The placement for index `at` in the open service `serviceId`: after the item above it, the
+    // top for 0, or the end for the list's length. -1 means after the selection, or the end when
+    // nothing is selected. A service that isn't open gets its end.
+    // None for an `at` outside the list.
+    std::optional<Placement> placementFor(const QString &serviceId, int at) const;
+    // Adds a presentation item (#345) for a converted deck, titled as the presentation, to service
+    // `serviceId` where `where` says. Unlike the other adds, it leaves the selection alone: the
+    // deck arrives seconds after the operator dropped it, and Return must still take live what they
+    // selected since. A folded section it lands in unfolds. `partials` are the slides' copies in
+    // media/.partial/, in order. Everything runs in one transaction under the library's write lock.
+    // Each copy is published to its slide's file, and the presentation, its slides and the item are
+    // saved. This function reports nothing. When the library is busy, it sets `busy` and publishes
+    // nothing, so the caller can retry with the same copies. The caller reports a failure with
+    // reportPresentationNotAdded. A failure may leave published slides with no row, and the next
+    // sweep removes them (#114).
+    visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
+                                                   const QStringList &partials, const Placement &where);
+    void reportPresentationNotAdded(const QString &title, const QString &why);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
     // The title is trimmed and must not be empty. Each setter saves at once and never waits on
@@ -297,6 +323,10 @@ private:
     // item lands in a folded section, the section unfolds so the item shows (#304). Returns false
     // for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
+    // Like insert(), but for any service, at `where`, and without reporting. `also` holds writes
+    // to make in the same transaction. `selectIt`: select the new item, as insert() does.
+    visualis::ServiceStore::Result insertInto(const QUuid &service, visualis::ServiceItem item, const Placement &where,
+                                              const visualis::ServiceStore::AlsoWrite &also, bool selectIt);
     // Unfolds the section that holds item `index`, so an item just added or moved there shows.
     void unfoldSectionOf(int index);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
@@ -323,6 +353,9 @@ private:
     // Calls applyToKind for a reading.
     bool applyToReading(const QString &serviceId, const QString &itemId,
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
+    // Reads from the library what a song or presentation item shows. Returns none for other kinds
+    // of item, or when the song or presentation is gone. Readings expand through expandReading.
+    std::optional<visualis::Song> songFor(const visualis::ServiceItem &item) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
@@ -332,6 +365,8 @@ private:
     bool applyTo(const QUuid &id, const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
     bool applyTo(const QUuid &id, const visualis::ServiceStore::Decide &decide, const QString &busy);
+    // Like applyTo, but without reporting. The caller gets the store's result.
+    visualis::ServiceStore::Result applyToStored(const QUuid &id, const visualis::ServiceStore::Decide &decide);
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept

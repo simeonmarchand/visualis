@@ -108,6 +108,31 @@ void readRegionText(const QJsonValue &v, Group &group, QStringList &warnings)
     }
 }
 
+// A presentation song's slide images (#345), as the absolute paths presentationSong made.
+// The reader reports any other value and leaves the images out.
+void readSlideImages(const QJsonValue &v, Group &group, QStringList &warnings)
+{
+    if (v.isUndefined() || v.isNull())
+        return;
+    const QString name = group.label.isEmpty() ? QStringLiteral("a group without a label")
+                                               : QStringLiteral("group \"%1\"").arg(group.label);
+    QStringList images;
+    const QJsonArray a = v.toArray();
+    for (const QJsonValue &image : a) {
+        const QString path = image.toString();
+        if (!image.isString() || path.size() > songlimits::kImagePath || (!path.isEmpty() && !QDir::isAbsolutePath(path))) {
+            warnings << QStringLiteral("%1: its slide images aren't file paths, so they were ignored").arg(name);
+            return;
+        }
+        images << path;
+    }
+    if (!v.isArray() || images.size() > group.slides.size()) {
+        warnings << QStringLiteral("%1: its slide images don't match its slides, so they were ignored").arg(name);
+        return;
+    }
+    group.slideImages = images;
+}
+
 } // namespace
 
 QByteArray songToJson(const Song &s)
@@ -134,6 +159,8 @@ QByteArray songToJson(const Song &s)
                 regions[it.key()] = it.value();
             group["regionText"] = regions;
         }
+        if (!g.slideImages.isEmpty())
+            group["slideImages"] = QJsonArray::fromStringList(g.slideImages);
         groups.append(group);
     }
     QJsonArray arrangements;
@@ -227,6 +254,7 @@ SongJsonResult songFromJson(const QByteArray &json)
         readSlideOverrides(g.value("slideOverrides"), group, r.warnings);
         group.defaultBackground = QUuid::fromString(g.value("defaultBackground").toString());
         readRegionText(g.value("regionText"), group, r.warnings);
+        readSlideImages(g.value("slideImages"), group, r.warnings);
         s.groups << group;
     }
 

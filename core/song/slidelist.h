@@ -18,6 +18,7 @@ struct SongSlide {
     int indexInGroup = 0;   // 0-based
     int groupSlideCount = 1;
     QHash<QString, QString> regionText;   // its group's (Group::regionText)
+    QString image;                        // a presentation slide's (Group::slideImages)
 
     bool isBlank() const { return text.trimmed().isEmpty(); }
     bool operator==(const SongSlide &) const = default;

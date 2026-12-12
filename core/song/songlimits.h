@@ -22,6 +22,7 @@ constexpr int kSlides = 10'000;           // in all groups together
 constexpr int kArrangements = 100;
 constexpr int kSteps = 1'000;             // per arrangement, or a played sequence
 constexpr int kCharactersPerSlide = 10'000;   // also per region text (Group::regionText)
+constexpr int kImagePath = 4096;          // a slide image's path (Group::slideImages): Linux's PATH_MAX, above macOS's 1024
 constexpr int kRegionTexts = 32;          // per group: as many regions as a template may have
 constexpr int kPlayedSlides = 10'000;     // one arrangement expanded (songSlides)
 // Slide overrides as compact JSON (#95). One with every property set is under 1 KB.

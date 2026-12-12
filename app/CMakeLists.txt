@@ -127,6 +127,7 @@ qt_add_qml_module(visualis_ui
         pco/planimporter.h pco/planimporter.cpp
         deck/convertercheck.h deck/convertercheck.cpp
         deck/deckimport.h deck/deckimport.cpp
+        deck/deckimporter.h deck/deckimporter.cpp
         deck/installedfonts.h
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp

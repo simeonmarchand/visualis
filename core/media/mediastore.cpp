@@ -152,15 +152,17 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
 bool MediaStore::isReferenced(const QString &file) const
 {
     QSqlQuery q(m_library.database());
-    q.prepare("SELECT 1 FROM media_asset WHERE file = ? LIMIT 1");
-    q.addBindValue(file);
+    // A presentation's slide (#345) can share a file with an asset that has the same bytes.
+    q.prepare("SELECT 1 FROM media_asset WHERE file = :file"
+              " UNION ALL SELECT 1 FROM presentation_slide WHERE file = :file LIMIT 1");
+    q.bindValue(":file", file);
     return q.exec() && q.next();
 }
 
 std::optional<QSet<QString>> MediaStore::contentHashes() const
 {
     QSqlQuery q(m_library.database());
-    if (!q.exec("SELECT content_hash FROM media_asset"))
+    if (!q.exec("SELECT content_hash FROM media_asset UNION SELECT content_hash FROM presentation_slide"))
         return std::nullopt;
     QSet<QString> out;
     while (q.next())
