@@ -47,6 +47,13 @@ take_lock lock_fd "$out/.lock" "another package-mac.sh run is going in this chec
 rm -rf "$out/$name" || fail "can't remove the old $out/$name"
 mkdir -p "$out/$name"
 
+dest=/Applications/Visualis.app
+# Replacing a running app's files under it can crash it mid-service. A moved bundle's process keeps
+# its original path in its arguments, so this still matches after the rename aside below.
+app_running() { pgrep -qf "^$dest/"; }
+# Checked now so an open app stops the run before minutes of building, and again before the swap.
+(( install )) && app_running && fail "Visualis is running from $dest; quit it and run again"
+
 # Colors ctest's Passed and Failed lines when writing to a terminal.
 color_results() {
     local line green=$'\e[32m' red=$'\e[31m' reset=$'\e[0m'
@@ -270,19 +277,21 @@ fi
 
 # Before the zip, so a refused install doesn't leave a kit that looks finished.
 if (( install )); then
-    dest=/Applications/Visualis.app
     staged=/Applications/.Visualis.app.new
     old=/Applications/.Visualis.app.old
     # Every checkout installs to the same place, so this lock is per user, not per checkout. A fixed
     # path, because $TMPDIR differs between a Finder double-click, SSH and agents' shells.
     take_lock install_fd "/tmp/visualis-install-$UID.lock" "another checkout is installing Visualis; wait for it to finish"
-    # Replacing a running app's files under it can crash it mid-service.
-    pgrep -qf "^$dest/" && fail "Visualis is running from $dest; quit it and run again"
+    # An earlier run that stopped between the two renames left the only copy at $old.
+    if [[ ! -e $dest && -e $old ]]; then
+        mv "$old" "$dest" || fail "the previous app is at $old; move it back to $dest"
+    fi
     # Staged and checked first, then swapped in by renames, which don't touch the bundles' contents:
     # a failure at any step leaves the installed app as it was.
     rm -rf "$staged" "$old" || fail "can't remove a leftover $staged or $old"
     { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged"; } \
         || { rm -rf "$staged"; fail "couldn't copy or verify the new app; $dest is unchanged"; }
+    app_running && { rm -rf "$staged"; fail "Visualis is running from $dest; quit it and run again"; }
     if [[ -e $dest ]]; then
         mv "$dest" "$old" || { rm -rf "$staged"; fail "can't move the installed $dest aside; it is unchanged"; }
     fi
@@ -292,7 +301,11 @@ if (( install )); then
         fi
         fail "couldn't install $dest; the previous app is back"
     fi
-    rm -rf "$old" || echo "package-mac: couldn't remove $old; delete it by hand" >&2
+    if app_running; then
+        echo "package-mac: Visualis was opened during the install; quit it, then delete $old" >&2
+    else
+        rm -rf "$old" || echo "package-mac: couldn't remove $old; delete it by hand" >&2
+    fi
     echo "== installed $dest"
 fi
 
