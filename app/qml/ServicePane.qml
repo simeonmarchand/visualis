@@ -130,6 +130,20 @@ ColumnLayout {
         }
     }
 
+    // How many items the service has and how long its media runs (#409).
+    Label {
+        objectName: "serviceTotals"
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.topMargin: Theme.xs
+        visible: text !== ""
+        text: ServiceList.totals
+        elide: Text.ElideRight
+        font: Theme.fontCaption
+        color: Theme.textSecondary
+    }
+
     // The preflight (#100): what's missing or damaged, before the service.
     Rectangle {
         id: preflightCard
@@ -261,7 +275,7 @@ ColumnLayout {
                 objectName: "itemTitle" + row.itemIndex
                 anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
                 anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
-                anchors.right: warning.visible ? warning.left : rowBg.right
+                anchors.right: duration.visible ? duration.left : (warning.visible ? warning.left : rowBg.right)
                 anchors.rightMargin: Theme.sm
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -279,6 +293,19 @@ ColumnLayout {
                      : (row.isHeader ? Theme.textSecondary
                      : (row.isSelected || row.isLive || rowHover.hovered ? Theme.textPrimary
                      : (row.modelData.hasSlides ? Theme.textPrimary : Theme.textSecondary)))
+            }
+
+            // A media item's video length (#409).
+            Label {
+                id: duration
+                objectName: "itemDuration" + row.itemIndex
+                visible: text !== ""
+                anchors.right: warning.visible ? warning.left : rowBg.right
+                anchors.rightMargin: warning.visible ? Theme.xs + 2 : Theme.sm
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.modelData.duration
+                font: Theme.fontMonoCaption
+                color: row.isSelected || row.isLive ? Theme.textSecondary : Theme.textTertiary
             }
 
             // It shows, but not as asked (#93): a missing template, a bad override. Red when

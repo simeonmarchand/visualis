@@ -1228,6 +1228,35 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
+    // The library's song count (#409): all of them, or how many the filter shows of them.
+    void theSongCountFollowsTheLibraryAndTheFilter()
+    {
+        QCOMPARE(m_songs->countText(), QStringLiteral("0 songs"));
+        makeSongs({"Song 1"});
+        QCOMPARE(m_songs->countText(), QStringLiteral("1 song"));
+        makeSongs({"Song 2", "Song 3"});
+        QCOMPARE(m_songs->countText(), QStringLiteral("3 songs"));
+        m_songs->setSearch("2");
+        QCOMPARE(m_songs->countText(), QStringLiteral("1 of 3 songs"));
+        m_songs->setSearch("hymn");
+        QCOMPARE(m_songs->countText(), QStringLiteral("0 of 3 songs"));
+    }
+
+    // The service's totals show over its items, and the song count over the songs (#409).
+    void theTotalsShowOverTheServiceAndTheSongs()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *totals = item(window, "serviceTotals");
+        QTRY_VERIFY(shown(window, "serviceTotals"));
+        QCOMPARE(totals->property("text").toString(), QStringLiteral("4 items"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", ""));
+        QCOMPARE(totals->property("text").toString(), QStringLiteral("5 items"));
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "songCount"));
+        QCOMPARE(item(window, "songCount")->property("text").toString(), QStringLiteral("4 songs"));
+    }
+
     // The service's keys work regardless of what the column shows (#263). With the Songs tab
     // showing, Option+Down still moves the selected item and Return still takes it live.
     void theServiceKeysWorkWhileTheSongsTabShows()
