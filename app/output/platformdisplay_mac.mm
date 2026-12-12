@@ -101,7 +101,7 @@ std::optional<QString> displayKey(const QScreen *screen)
 
 void raiseAboveMenuBar(QWindow *window)
 {
-    // Only a cocoa window's id is an NSView; the tests' offscreen windows have none.
+    // Only a cocoa window's id is an NSView. The tests' offscreen windows have no NSView.
     if (QGuiApplication::platformName() != QLatin1String("cocoa"))
         return;
     NSView *view = reinterpret_cast<NSView *>(window->winId());

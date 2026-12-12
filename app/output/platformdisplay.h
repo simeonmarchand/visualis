@@ -66,6 +66,6 @@ private:
 
 // Puts a borderless output window above the menu bar, Dock, and notification banners on
 // its display. Qt's WindowStaysOnTopHint only reaches the floating level, which the menu
-// bar (level 24) still covers. No-op off macOS, and on a non-cocoa platform such as the
-// tests' offscreen one.
+// bar (level 24) still covers. It does nothing off macOS or on a non-cocoa platform, such as
+// the tests' offscreen one.
 void raiseAboveMenuBar(QWindow *window);

@@ -19,7 +19,7 @@ QScreen *screenNamed(const QString &name)
     qFatal("no screen %s", qPrintable(name));
 }
 
-// Saves `role`'s display choice, as the Displays page would have in an earlier session.
+// Saves `role`'s display choice, as the Displays page would have done in an earlier session.
 void saveChoice(const QString &role, const QString &screen)
 {
     QSettings settings;
@@ -27,7 +27,7 @@ void saveChoice(const QString &role, const QString &screen)
     settings.setValue("outputs/" + role + "-position", screenNamed(screen)->geometry().topLeft());
 }
 
-// An OutputController with the operator window on display A and both output windows, without QML.
+// Builds an OutputController with the operator window on display A and both output windows, without QML.
 struct Outputs
 {
     QQuickWindow operatorWindow;
@@ -43,7 +43,7 @@ struct Outputs
         controller.addOutput("stage", &stage);
     }
 
-    // The ref the Displays page offers for the display named `name`.
+    // Returns the ref the Displays page offers for the display named `name`.
     QString ref(const QString &name)
     {
         for (const QVariant &d : controller.displays()) {
@@ -56,8 +56,9 @@ struct Outputs
 
 } // namespace
 
-// Runs on the offscreen platform with three displays side by side (fixtures/displays/three-displays.json):
-// A, where the operator window opens, then B and C. Each output can go on a display of its own.
+// Runs on the offscreen platform with three displays side by side, defined in
+// fixtures/displays/three-displays.json. The displays are A, where the operator window opens,
+// then B and C. Each output can go on a display of its own.
 class OutputDisplaysTest : public OperatorHarness
 {
     Q_OBJECT
@@ -85,8 +86,9 @@ private slots:
         QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
     }
 
-    // #456: the audience's chosen display is the operator's, so it's on a stand-in display. It's
-    // on a display, but the Displays page's picker has nothing to show as chosen.
+    // The audience's chosen display is the operator's, so the audience output is on a stand-in
+    // display. It counts as on a display, but the Displays page's picker shows no display as
+    // chosen. See #456.
     void anOutputOnAStandInDisplayIsPlacedButNotAssigned()
     {
         saveChoice("audience", "Fake A");
@@ -97,7 +99,7 @@ private slots:
         QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
     }
 
-    // The audience's display was unplugged before launch, so it waits for it.
+    // The audience's display was unplugged before launch, so the audience output waits for it.
     void anOutputWaitingForItsDisplayIsNotPlaced()
     {
         QSettings settings;
@@ -109,15 +111,15 @@ private slots:
         QVERIFY(!outputs.audience.isVisible());
     }
 
-    // An unplugged display's output hides at once, without waiting for the displays to settle,
-    // and stops counting as on a display then too, not 2 s later. The Displays page's picker
-    // stops showing the unplugged display as chosen at the same time.
+    // An unplugged display's output hides at once, without waiting for the displays to settle.
+    // It also stops counting as on a display at once, not 2 s later. The Displays page's picker
+    // stops showing the unplugged display as chosen at the same moment.
     void anUnpluggedDisplaysOutputIsNotPlacedAtOnce()
     {
         Outputs outputs;
         QVERIFY(outputs.audience.isVisible());
         QSignalSpy changed(&outputs.controller, &OutputController::placementChanged);
-        // Says it's gone without removing it: the offscreen platform can't unplug a display.
+        // Reports the display as gone without removing it, because the offscreen platform can't unplug a display.
         emit qGuiApp->screenRemoved(screenNamed("Fake B"));
         QCOMPARE(changed.count(), 1);
         QVERIFY(!outputs.audience.isVisible());
@@ -127,9 +129,10 @@ private slots:
                  QStringLiteral("Waiting: display not connected"));
     }
 
-    // #456: the audience is on a stand-in display, so its pill reads as on, not waiting, and the
-    // Live Output preview's badge says it's on a display. Turned off, its tooltip says the display
-    // shows black: it's up on a display people can see.
+    // The audience output is on a stand-in display, so its pill reads as on, not waiting. The
+    // Live Output preview's badge says the output is on a display. When the output is turned off,
+    // its tooltip says the display shows black, because the output is still up on a display
+    // people can see. See #456.
     void theToolbarPillShowsAnOutputOnAStandInDisplayAsOn()
     {
         saveChoice("audience", "Fake A");
@@ -146,8 +149,9 @@ private slots:
                      qPrintable(tip->property("text").toString()));
     }
 
-    // #456: on the Displays page, an output on a stand-in display that's off shows black, while
-    // its picker still offers to choose a display, since the operator screen can't be chosen.
+    // On the Displays page, an output that is off and on a stand-in display shows black. Its
+    // picker still offers to choose a display, because the operator screen can't be chosen.
+    // See #456.
     void theDisplaysPageShowsAnOutputOnAStandInDisplayAsOn()
     {
         saveChoice("audience", "Fake A");
