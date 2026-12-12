@@ -1,9 +1,12 @@
 #!/bin/zsh
-# Double-click in Finder to build Visualis and install it to /Applications. It skips the tests, which
-# main already passed; run ./scripts/package-mac.sh without --skip-tests for a package to hand out.
+# Double-click in Finder to build Visualis and install it to /Applications. The tests are skipped
+# only for a clean checkout of origin/main, which they passed before it landed; anything else runs
+# them. For a package to hand out, run ./scripts/package-mac.sh, which always runs them.
 # Finder opens .command files in Terminal; the window stays open at the end so you can read the result.
 cd "${0:A:h}"
-./scripts/package-mac.sh --install --skip-tests
+skip=()
+git diff --quiet HEAD && [[ $(git rev-parse HEAD) == $(git rev-parse origin/main 2> /dev/null) ]] && skip=(--skip-tests)
+./scripts/package-mac.sh --install $skip
 result=$?
 echo
 if (( result == 0 )); then

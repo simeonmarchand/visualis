@@ -15,6 +15,8 @@ ctest --preset debug
 open build/debug/app/Visualis.app
 ```
 
+To install a self-contained build in `/Applications`, double-click `install-mac.command` in Finder, or run `./scripts/package-mac.sh --install`.
+
 ## Layout
 
 - `app/`: the application and its QML UI.

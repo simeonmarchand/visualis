@@ -7,8 +7,8 @@
 # --skip-tests is for quick installs on this Mac only; a package for anyone else should run them.
 #
 # Homebrew's Qt is arm64-only and needs macOS 14.4+, so the result runs only on an Apple Silicon
-# Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's Phase 7), so
-# the first launch has to go through right-click > Open.
+# Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's #356), so on
+# another Mac the first launch has to go through System Settings > Privacy & Security > Open Anyway.
 set -euo pipefail
 cd "${0:A:h}/.."
 root=$PWD
@@ -29,15 +29,20 @@ version=$(sed -nE 's/^project\(visualis VERSION ([0-9.]+).*/\1/p' CMakeLists.txt
 rev=$(git rev-parse --short HEAD)
 name="Visualis-$version-$rev-macos-arm64"
 out=build/package
-# Two runs at once share build/release and build/package and break each other's bundle, so a second
-# run refuses to start. The lock is held until this script exits.
-zmodload zsh/system
-mkdir -p "$out" && touch "$out/.lock"
-zsystem flock -t 0 -f lock_fd "$out/.lock" 2> /dev/null \
-    || { echo "package-mac: another package-mac.sh run is going; wait for it to finish" >&2; exit 1; }
-rm -rf "$out/$name" && mkdir -p "$out/$name"
-
 fail() { echo "package-mac: $*" >&2; exit 1; }
+
+# Takes the lock file $2 into the variable named $1 until this script exits, or fails with $3. The
+# file is created first, so a flock failure can only mean another run holds it.
+zmodload zsh/system
+take_lock() {
+    mkdir -p "${2:h}" && touch "$2" || fail "can't create the lock file $2"
+    zsystem flock -t 0 -f $1 "$2" 2> /dev/null || fail "$3"
+}
+
+# Two runs at once share build/release and build/package and break each other's bundle, so a second
+# run in this checkout refuses to start.
+take_lock lock_fd "$out/.lock" "another package-mac.sh run is going in this checkout; wait for it to finish"
+rm -rf "$out/$name" && mkdir -p "$out/$name"
 
 # Colors ctest's Passed and Failed lines when writing to a terminal.
 color_results() {
@@ -45,7 +50,7 @@ color_results() {
     [[ -t 1 ]] || { cat; return; }
     while IFS= read -r line; do
         case $line in
-            *' Passed '*) print -r -- "$green$line$reset" ;;
+            *' Passed '*|*', 0 tests failed '*) print -r -- "$green$line$reset" ;;
             *'***'*|*' Failed'*|*'tests failed'*) print -r -- "$red$line$reset" ;;
             *) print -r -- "$line" ;;
         esac
@@ -217,6 +222,7 @@ cmake --preset release > /dev/null
 cmake --build --preset release
 if (( skip_tests )); then
     echo "== tests skipped (--skip-tests)"
+    rm -f "$out/ctest.log"
 else
     echo "== tests"
     # Each test's line prints as it finishes, so a long run doesn't look hung. Tests must already
@@ -262,11 +268,16 @@ fi
 # Before the zip, so a refused install doesn't leave a kit that looks finished.
 if (( install )); then
     dest=/Applications/Visualis.app
+    staged=/Applications/.Visualis.app.new
+    # Every checkout installs to the same place, so this lock is per user, not per checkout.
+    take_lock install_fd "${TMPDIR:-/tmp}/visualis-install.lock" "another checkout is installing Visualis; wait for it to finish"
     # Replacing a running app's files under it can crash it mid-service.
     pgrep -qf "^$dest/" && fail "Visualis is running from $dest; quit it and run again"
-    rm -rf "$dest"
-    ditto "$out/$name/Visualis.app" "$dest"
-    codesign --verify --deep --strict "$dest"
+    # Staged and checked first, so a failed copy leaves the installed app as it was.
+    rm -rf "$staged"
+    ditto "$out/$name/Visualis.app" "$staged"
+    codesign --verify --deep --strict "$staged"
+    rm -rf "$dest" && mv "$staged" "$dest"
     echo "== installed $dest"
 fi
 
