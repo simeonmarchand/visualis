@@ -45,8 +45,8 @@ public:
     QStringList parts() const { return m_zip.names(); }
 
     // Returns empty when the part is missing, damaged or over kMaxPartBytes, after a cancel, or
-    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to
-    // kMaxPartBytes.
+    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to twice
+    // kMaxPartBytes: what it reads from the file plus what that inflates to.
     QByteArray read(const QString &part)
     {
         if (m_zip.bytesRead() >= m_maxBytesRead) {
