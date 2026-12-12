@@ -275,6 +275,16 @@ QVariantMap OutputController::assignments() const
     return map;
 }
 
+QVariantMap OutputController::placedOn() const
+{
+    QVariantMap map;
+    for (const QString &role : kRoles) {
+        const OutputPlacement p = m_placements.value(role);
+        map[role] = p.isPlaced() ? refOf(p.display) : QString();
+    }
+    return map;
+}
+
 void OutputController::onDisplaysChanged(const char *what, QScreen *screen, const QString &key)
 {
     qCInfo(lcOutput).noquote() << "display" << what << describe(screen) << "key" << key;
@@ -289,6 +299,7 @@ void OutputController::onScreenRemoved(QScreen *screen)
         QQuickWindow *window = it.value();
         if (window && window->isVisible() && window->screen() == screen) {
             window->hide();
+            m_placements[it.key()] = {OutputPlacement::Status::DisplayMissing, {}};
             setStatus(it.key(), QStringLiteral("Waiting: display not connected"), kNotConnected);
         }
     }

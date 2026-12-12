@@ -2,6 +2,7 @@
 
 #include "output/displaykeys.h"
 
+#include <QGuiApplication>
 #include <QScreen>
 #include <QWindow>
 
@@ -100,6 +101,9 @@ std::optional<QString> displayKey(const QScreen *screen)
 
 void raiseAboveMenuBar(QWindow *window)
 {
+    // Only a cocoa window's id is an NSView; the tests' offscreen windows have none.
+    if (QGuiApplication::platformName() != QLatin1String("cocoa"))
+        return;
     NSView *view = reinterpret_cast<NSView *>(window->winId());
     view.window.level = NSStatusWindowLevel;
     // Stay on this display in every Space, and don't follow the operator into Mission Control.
