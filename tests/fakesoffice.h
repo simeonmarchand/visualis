@@ -33,14 +33,17 @@ namespace fakesoffice {
 //   crash      dies by a signal
 //   spawn-crash  starts a copy of itself that hangs, writes its process id to kPidFile, and dies
 //              by a signal
-//   convert    writes <--outdir>/<input's base name>.pdf, a copy of kPdf or a stub without it
+//   convert    writes <--outdir>/<input's base name>.<--convert-to format>: for pdf, a copy of
+//              kPdf or a stub without it; for pptx, a copy of kPptx or a stub without it
 //   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
 //              as the Linux soffice script starts soffice.bin
 //   hang       never exits
+//   hang-pptx  hangs when asked for a .pptx, and converts as `convert` does otherwise
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
 constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
+constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
 
 inline QString self()
@@ -52,13 +55,15 @@ inline bool convert(const QStringList &args)
 {
     const QString input = args.value(args.size() - 1);
     const QString outdir = args.value(args.indexOf("--outdir") + 1);
-    const QString pdf = outdir + '/' + QFileInfo(input).completeBaseName() + ".pdf";
+    const QString format = args.value(args.indexOf("--convert-to") + 1).section(':', 0, 0);
+    const QString output = outdir + '/' + QFileInfo(input).completeBaseName() + '.' + format;
     if (!QDir().mkpath(outdir))
         return false;
-    if (qEnvironmentVariableIsSet(kPdf))
-        return QFile::copy(qEnvironmentVariable(kPdf), pdf);
-    QFile file(pdf);
-    return file.open(QIODevice::WriteOnly) && file.write("%PDF-1.4 fake\n") > 0;
+    const char *source = format == "pptx" ? kPptx : kPdf;
+    if (qEnvironmentVariableIsSet(source))
+        return QFile::copy(qEnvironmentVariable(source), output);
+    QFile file(output);
+    return file.open(QIODevice::WriteOnly) && file.write(format == "pptx" ? "PK fake pptx\n" : "%PDF-1.4 fake\n") > 0;
 }
 
 inline bool spawnHangingCopy()
@@ -121,7 +126,7 @@ inline int run(int argc, char **argv)
 #endif
         std::abort();
     }
-    if (mode == "convert")
+    if (mode == "convert" || (mode == "hang-pptx" && !args.contains("pptx")))
         return convert(args) ? 0 : 2;
     if (mode == "spawn" && !spawnHangingCopy())
         return 2;

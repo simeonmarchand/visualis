@@ -1,4 +1,5 @@
 #include "deck/deckimport.h"
+#include "deck/installedfonts.h"
 #include "deck/pdfpages.h"
 #include "media/mediafiles.h"
 
@@ -71,7 +72,10 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (pages.count() > kMaxDeckSlides)
         return {{}, DeckFailure::TooManyPages,
                 QStringLiteral("The deck has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
-    return renderSlides(pages, request, cancel, onPage);
+    DeckResult result = renderSlides(pages, request, cancel, onPage);
+    if (result.ok())
+        result.fonts = pdf.fonts;
+    return result;
 }
 
 } // namespace visualis
@@ -93,6 +97,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
         return;
     m_cancel = false;
     m_slides.clear();
+    m_fonts = {};
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -110,7 +115,9 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                         {.timeoutMs = m_timeoutMs,
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig")}};
-    m_pool.start([this, request = std::move(request)] {
+    m_pool.start([this, request = std::move(request)]() mutable {
+        if (fontsAreChecked(request.deck))
+            request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);
         const auto onPage = [this](int done, int total) {
             QMetaObject::invokeMethod(this, [this, done, total] {
                 if (m_status == Converting)
@@ -139,6 +146,7 @@ void DeckImport::finish(DeckResult result)
         return;
     }
     m_slides = std::move(result.slides);
+    m_fonts = std::move(result.fonts);
     setStatus(Finished);
 }
 

@@ -19,6 +19,7 @@ qt_add_library(visualis_core STATIC
     import/propresenter.h import/propresenter.cpp
     deck/converterfinder.h deck/converterfinder.cpp
     deck/deckconvert.h deck/deckconvert.cpp
+    deck/deckfonts.h deck/deckfonts.cpp
     deck/process.h deck/process.cpp
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
@@ -68,3 +69,5 @@ qt_add_library(visualis_core STATIC
 )
 target_include_directories(visualis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(visualis_core PUBLIC Qt6::Core Qt6::Sql)
+# CorePrivate provides QZipReader, which deck/deckfonts.cpp uses to read .pptx files.
+target_link_libraries(visualis_core PRIVATE Qt6::CorePrivate)

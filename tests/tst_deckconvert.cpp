@@ -1,6 +1,8 @@
 #include "deck/deckconvert.h"
 #include "fakesoffice.h"
+#include "syntheticdeck.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -68,6 +70,11 @@ private slots:
         fake("convert");
     }
 
+    void cleanup()
+    {
+        qunsetenv(fakesoffice::kPptx);
+    }
+
     void cleanupTestCase()
     {
         qunsetenv(fakesoffice::kMode);
@@ -97,6 +104,15 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
+    // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
+    void onlyPowerPointDecksHaveTheirFontsChecked()
+    {
+        for (const QString &deck : {"a.pptx", "a.PPTM", "a.ppsx", "a.ppt", "a.pps"})
+            QVERIFY2(fontsAreChecked(deck), qPrintable(deck));
+        for (const QString &deck : {"a.key", "a.odp", "a.pdf"})
+            QVERIFY2(!fontsAreChecked(deck), qPrintable(deck));
+    }
+
     // Spike P4, Findings 1 and 2. Headless LibreOffice on macOS finds only its own fonts unless
     // fontconfig says where the Mac's fonts are. A missing font should fall back to a plain sans.
     void theFontsConfigListsTheMacsFontFoldersAndLibreOfficesOwn()
@@ -105,10 +121,48 @@ private slots:
             libreOfficeFontsConfig("/Applications/LibreOffice.app/Contents/MacOS/soffice", "/Users/a&b/Caches/fontconfig"));
         QVERIFY(config.contains("<dir>/System/Library/Fonts</dir>"));
         QVERIFY(config.contains("<dir>/Library/Fonts</dir>"));
-        QVERIFY(config.contains("<dir>~/Library/Fonts</dir>"));
+        QVERIFY(config.contains("<dir>" + QDir::homePath() + "/Library/Fonts</dir>"));
         QVERIFY(config.contains("<dir>/Applications/LibreOffice.app/Contents/Resources/fonts</dir>"));
         QVERIFY(config.contains("<string>Helvetica Neue</string>"));
         QVERIFY(config.contains("<cachedir>/Users/a&amp;b/Caches/fontconfig</cachedir>"));
+    }
+
+    // The installed-fonts scan reads the same folders, so the missing-fonts warning checks
+    // against the fonts LibreOffice uses (#484).
+    void theFontsConfigListsTheFontFolders()
+    {
+        const QString soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice";
+        const QStringList folders = libreOfficeFontFolders(soffice);
+        QCOMPARE(folders, (QStringList{"/System/Library/Fonts", "/Library/Fonts", QDir::homePath() + "/Library/Fonts",
+                                       "/Applications/LibreOffice.app/Contents/Resources/fonts"}));
+        const QString config = QString::fromUtf8(libreOfficeFontsConfig(soffice, "/cache"));
+        for (const QString &folder : folders)
+            QVERIFY2(config.contains("<dir>" + folder + "</dir>"), qPrintable(folder));
+    }
+
+    // Spike P4, Finding 5, matching fonts-with-deck-fonts.conf from the spike. LibreOffice asks
+    // fontconfig for "Open Sans Semibold", and the rule maps that to Open Sans's SemiBold face.
+    // Fontconfig ranks the style name above weight and slant. So LibreOffice gets the face the
+    // check found, even where CoreText's weight is wrong, as when it puts Open Sans ExtraBold at black.
+    void theFontsConfigMapsAFamilyAndStyleNameToItsFace()
+    {
+        const QString config = QString::fromUtf8(libreOfficeFontsConfig(
+            "/Applications/LibreOffice.app/Contents/MacOS/soffice", "/cache",
+            {{"Open Sans Semibold", {"Open Sans", "SemiBold", 600, false}},
+             {"Bodoni & Co Bold Italic", {"Bodoni & Co", "Bold Italic", 700, true}}}));
+        QVERIFY2(config.contains(R"(<match target="pattern"><test name="family"><string>Open Sans Semibold</string></test>)"
+                                 R"(<edit name="family" mode="assign" binding="strong"><string>Open Sans</string></edit>)"
+                                 R"(<edit name="style" mode="assign" binding="strong"><string>SemiBold</string></edit>)"
+                                 R"(<edit name="weight" mode="assign" binding="strong"><const>semibold</const></edit></match>)"),
+                 qPrintable(config));
+        QVERIFY2(config.contains(R"(<test name="family"><string>Bodoni &amp; Co Bold Italic</string></test>)"
+                                 R"(<edit name="family" mode="assign" binding="strong"><string>Bodoni &amp; Co</string></edit>)"
+                                 R"(<edit name="style" mode="assign" binding="strong"><string>Bold Italic</string></edit>)"
+                                 R"(<edit name="weight" mode="assign" binding="strong"><const>bold</const></edit>)"
+                                 R"(<edit name="slant" mode="assign" binding="strong"><const>italic</const></edit></match>)"),
+                 qPrintable(config));
+        // Before the fallback, which only applies when nothing else matched.
+        QVERIFY(config.indexOf("Open Sans Semibold") < config.indexOf("Helvetica Neue"));
     }
 
     // Homebrew puts a link to soffice on PATH, which the converter search may find (#342).
@@ -256,6 +310,113 @@ private slots:
         canceller.join();
         QCOMPARE(pdf.failure, DeckFailure::Cancelled);
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
+    }
+
+    // #484: the operator learns which fonts LibreOffice replaced before the service.
+    void theFontsADeckUsesThatArentInstalledAreReported()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Arial", "Open Sans Semibold", "No Such Font"})));
+        const PdfOptions options{.fontCacheFolder = m_dir.filePath("cache"),
+                                 .installedFonts = {{"Arial", "Regular", 400, false}, {"Open Sans", "SemiBold", 600, false}}};
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, options);
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        // The synthetic theme's fonts aren't installed either, but no slide names them.
+        QCOMPARE(pdf.fonts.missing, QStringList{"No Such Font"});
+        QVERIFY2(pdf.fonts.error.isEmpty(), qPrintable(pdf.fonts.error));
+#ifdef Q_OS_MACOS
+        // LibreOffice draws "Open Sans Semibold" with the face the check found.
+        QFile config(logged().constLast().section('=', 1));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QCOMPARE(config.readAll(), libreOfficeFontsConfig(self(), m_dir.filePath("cache"), checkFonts({"Open Sans Semibold"}, options.installedFonts).rules));
+#endif
+    }
+
+    // Spike P4, Finding 6: LibreOffice converts an old .ppt to .pptx, whose fonts the check can read.
+    void anOldPptsFontsAreReadFromThePptxLibreOfficeMakes()
+    {
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const QString pptx = m_dir.filePath("converted.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::oneSlide({"League Gothic"})));
+        qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.fonts.missing, QStringList{"League Gothic"});
+        // LibreOffice still makes the PDF from the .ppt itself, as in the spike.
+        QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
+    }
+
+    // The slides matter more than the warning. A failed font check reports the failure and the
+    // import continues.
+    void aDeckWhoseFontsCantBeReadIsStillConverted()
+    {
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});   // init's deck isn't a real zip
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(QFile::exists(pdf.pdf));
+        QVERIFY(pdf.fonts.missing.isEmpty());
+        QVERIFY(!pdf.fonts.error.isEmpty());
+    }
+
+    // The two runs share one timeout, so a failing deck never takes twice the timeout.
+    void bothRunsOfAnOldPptShareOneTimeout()
+    {
+        fake("hang");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        QElapsedTimer t;
+        t.start();
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 2000});
+        QCOMPARE(pdf.failure, DeckFailure::TimedOut);
+        // With a separate timeout per run, this would take 4 seconds.
+        QVERIFY2(t.elapsed() < 3500, QByteArray::number(t.elapsed()));
+        // The operator is told the whole conversion's limit, not what was left of it for the PDF.
+        QVERIFY2(pdf.error.contains("took more than 2 seconds"), qPrintable(pdf.error));
+    }
+
+    // The font check only warns. If LibreOffice hangs on the .pptx, the import still produces the slides.
+    void aHangMakingThePptxIsAFontCheckErrorAndThePdfIsStillMade()
+    {
+        fake("hang-pptx");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 8000});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(QFile::exists(pdf.pdf));
+        QVERIFY2(pdf.fonts.error.contains("took more than 4 seconds"), qPrintable(pdf.fonts.error));
+    }
+
+    void cancellingWhileMakingThePptxStopsTheConversion()
+    {
+        fake("hang");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        std::atomic_bool cancel = false;
+        std::atomic_bool started = false;
+        // Cancels once the fake has started the .pptx run, however long a loaded machine takes
+        // to start it.
+        std::thread canceller([&] {
+            for (QDeadlineTimer deadline(60000); !deadline.hasExpired() && !logged().contains("pptx");)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            started = logged().contains("pptx");
+            cancel = true;
+        });
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {}, &cancel);
+        canceller.join();
+        QVERIFY(started);
+        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+    }
+
+    // #484 covers PowerPoint decks. A Keynote deck converts without a font check, and the result
+    // says the check was skipped.
+    void aKeynoteDecksFontsArentChecked()
+    {
+        const QString key = m_dir.filePath("source/Sermon.key");
+        writeFile(key, "Keynote");
+        const PdfConversion pdf = convertToPdf(self(), key, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(!QDir(m_work + "/pptx").exists());
+        QVERIFY(pdf.fonts.missing.isEmpty());
+        QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis checks the fonts of PowerPoint decks only."));
     }
 };
 
