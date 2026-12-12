@@ -1,21 +1,22 @@
 #!/bin/zsh
-# package-mac.sh [--with-spike] [--install] [--skip-tests] [--print-identity]: build a
-# self-contained Visualis.app that runs on a Mac without Homebrew or Qt, and zip it into
-# build/package/. With --with-spike, also package the P1 output spike, the test clips and
-# church-p1-run.sh for the hardware checks in #1 (see docs/church-visit-checklist.md). With
-# --install, also replace /Applications/Visualis.app with it; a build made on this Mac isn't
-# quarantined, so it opens without Gatekeeper prompts.
+# package-mac.sh [--with-spike] [--install] [--skip-tests] [--print-identity] builds a
+# self-contained Visualis.app that runs on a Mac without Homebrew or Qt, and zips it into
+# build/package/. With --with-spike, it also packages the P1 output spike, the test clips and
+# church-p1-run.sh for the hardware checks in #1. docs/church-visit-checklist.md describes those
+# checks. With --install, it also replaces /Applications/Visualis.app with the new app. A build
+# made on this Mac isn't quarantined, so it opens without Gatekeeper prompts.
 # --skip-tests is for quick installs on this Mac only; a package for anyone else should run them.
-# --print-identity prints which identity would sign the app, and exits.
+# With --print-identity, it prints which identity would sign the app and exits.
 #
-# Signing: with $VISUALIS_SIGN_IDENTITY if set (`-` means ad hoc), else with the "Visualis Local"
-# certificate if this Mac has one (README.md says how to make it), else ad hoc. An ad-hoc signature
-# changes with every build, so the Keychain asks for the password again after each install; a
-# certificate's doesn't, so one "Always Allow" lasts.
+# The script signs with $VISUALIS_SIGN_IDENTITY if it is set, where `-` means ad hoc. Otherwise it
+# signs with the "Visualis Local" certificate if this Mac has one. README.md says how to make that
+# certificate. If neither exists, it signs ad hoc. An ad-hoc signature changes with every build, so
+# the Keychain asks for the password again after each install. A certificate's signature stays the
+# same, so one "Always Allow" covers every later install.
 #
 # Homebrew's Qt is arm64-only and needs macOS 14.4+, so the result runs only on an Apple Silicon
-# Mac on Sonoma 14.4 or later. It isn't Developer ID signed (that's #356), so on another Mac the
-# first launch has to go through System Settings > Privacy & Security > Open Anyway.
+# Mac on Sonoma 14.4 or later. It isn't signed with a Developer ID, and #356 tracks that. On another
+# Mac, the first launch has to go through System Settings > Privacy & Security > Open Anyway.
 set -euo pipefail
 cd "${0:A:h}/.."
 root=$PWD
@@ -34,9 +35,10 @@ for arg in "$@"; do
     esac
 done
 
-# Sets sign_identity to what codesign --sign gets, and sign_label to how to name it. A "Visualis
-# Local" found in the Keychain is passed by its SHA-1, so two certificates with that name aren't
-# ambiguous to codesign; the first listed wins.
+# Sets sign_identity to the value passed to codesign --sign, and sign_label to a readable name for
+# it. The script passes a "Visualis Local" certificate from the Keychain by its SHA-1, so two
+# certificates with that name don't make the identity ambiguous to codesign. The first one listed
+# is used.
 pick_sign_identity() {
     local listing hash all
     if [[ ${VISUALIS_SIGN_IDENTITY:-} == - ]]; then
@@ -50,7 +52,8 @@ pick_sign_identity() {
         && [[ -n $hash ]]; then
         sign_identity=$hash sign_label="Visualis Local ($hash)"
     else
-        # -v leaves out a certificate that isn't trusted, which is the step most likely missed.
+        # -v leaves out a certificate that isn't trusted. Trusting the certificate is the step most
+        # often missed.
         all=$(security find-identity -p codesigning 2> /dev/null) || all=
         if [[ $all == *'"Visualis Local"'* ]]; then
             echo "package-mac: \"Visualis Local\" isn't valid for code signing; in Keychain Access set its Trust > Code Signing to Always Trust (README.md); signing ad hoc" >&2
@@ -264,7 +267,8 @@ deploy() {
     codesign --force --deep --sign "$sign_identity" "$bundle" \
         || fail "codesign couldn't sign $bundle with $sign_label; if the Keychain asked for its key, allow it, or set VISUALIS_SIGN_IDENTITY=- to sign ad hoc"
     codesign --verify --deep --strict "$bundle"
-    # What the Keychain matches on: a certificate here stays the same across builds, a cdhash doesn't.
+    # The Keychain matches on this value. With a certificate it stays the same across builds, and
+    # with a cdhash it doesn't.
     codesign -d -r- "$bundle" 2>&1 | sed -nE "s/^(# )?designated => /${bundle:t} designated requirement: /p"
     check_self_contained "$bundle"
 }
