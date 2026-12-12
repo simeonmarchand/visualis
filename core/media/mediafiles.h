@@ -2,6 +2,7 @@
 
 #include "media/mediaasset.h"
 
+#include <QByteArrayView>
 #include <QSet>
 #include <QString>
 #include <atomic>
@@ -19,6 +20,12 @@ namespace visualis {
 // Visualis can show. Probing confirms it.
 std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName);
 
+// Why reading `path` could block past any cancel, in words for the operator, or empty when it
+// can't (#115). Opening a FIFO, or anything else that isn't a regular file, blocks until
+// something writes to it. Reading a file that's in iCloud and not downloaded waits on the
+// network. A missing file returns empty: opening it fails at once.
+QString readWouldBlock(const QString &path);
+
 struct PartialCopy {
     QString hash;        // SHA-256 of what was copied, lower-case hex
     QString extension;   // the source's, lower case, or empty
@@ -34,6 +41,12 @@ struct PartialCopy {
 // are refused before anything is copied. Safe to call from any thread.
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes,
                           const std::atomic_bool *stop = nullptr);
+
+// Writes `bytes` into media/.partial/ with `extension`, which is lower case with no dot.
+// Visualis made the bytes itself, such as a deck's slide image (#343). Like copyToPartial, it
+// creates a new file, syncs it to disk, and removes it if writing fails. Safe to call from any
+// thread.
+PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension);
 
 struct FileHash {
     QString hash;        // SHA-256, lower-case hex; empty unless ok()
