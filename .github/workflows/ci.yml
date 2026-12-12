@@ -123,7 +123,7 @@ jobs:
           cache: true
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl-dev libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl-dev libxkbcommon-dev zlib1g-dev
 
       - name: Configure
         run: cmake --preset ci
@@ -157,6 +157,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-multimedia
             mingw-w64-ucrt-x86_64-qt6-shadertools
+            mingw-w64-ucrt-x86_64-zlib
 
       - name: Configure
         run: cmake --preset ci

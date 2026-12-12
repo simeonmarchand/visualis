@@ -48,7 +48,7 @@ Output and video choices carried over from P1:
 
 - C++ and QML, compile times, and packaging and signing by hand (plan 5.1).
 - **The shared decoder uses the `QRhi` API, which is in `Qt6::GuiPrivate`.** Qt promises less stability for it than for public API, so expect small fixes on Qt upgrades. Keep that code in one place.
-- **Reading `.pptx` files uses `QZipReader`, which is in `Qt6::CorePrivate`.** The code is in `core/deck/deckfonts.cpp` from #484, and the tests build decks with `QZipWriter`. Qt has no public zip API, and the alternative is a new library. Like `QRhi`, this code may need small fixes on Qt upgrades. Keep `QZipReader` in that one file.
+- **Reading `.pptx` files uses zlib, not Qt.** `core/deck/deckfonts.cpp` reads the zip's directory itself and inflates each part with zlib under a size cap (#488). `QZipReader`, from `Qt6::CorePrivate`, inflates a part in full whatever size it states, and it can't say where a part's bytes are. zlib comes from `find_package(ZLIB)`: the macOS SDK's `libz`, which Homebrew's QtCore also links, so there is one copy. Its API is stable and public, and its licence allows shipping it. Only the tests use `Qt6::CorePrivate`, to build decks with `QZipWriter`.
 - **The shared decoder's own GPU context is Metal-only for now.** On Windows and Linux the spike falls back to borrowing an output window's context, which dies with that window on hot-plug. Before shipping there, give it its own D3D or Vulkan context, or use one decoder per output.
 - **The macOS window level needs native code** (`spikes/output/src/macwindow.mm`). Each platform will need its own way to keep outputs above system UI.
 - **Requirements for the real app** that came out of P1:
