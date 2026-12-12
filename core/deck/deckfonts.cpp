@@ -68,6 +68,17 @@ private:
     QMap<QString, qint64> m_sizes;
 };
 
+// `<a:latin>`, `<a:ea>` and `<a:cs>` name a run's Latin, East Asian and complex-script fonts.
+bool isTypefaceElement(QStringView name)
+{
+    return name == QLatin1String("latin") || name == QLatin1String("ea") || name == QLatin1String("cs");
+}
+
+QString typeface(const QXmlStreamReader &xml)
+{
+    return xml.attributes().value(QLatin1String("typeface")).trimmed().toString();
+}
+
 // The typefaces a slide, layout or master names, in `<a:latin|ea|cs typeface=…>`.
 QStringList typefaces(const QByteArray &part)
 {
@@ -76,9 +87,8 @@ QStringList typefaces(const QByteArray &part)
     while (!xml.atEnd()) {
         if (xml.readNext() != QXmlStreamReader::StartElement || xml.namespaceUri() != kDrawingMl)
             continue;
-        const QStringView name = xml.name();
-        if (name == QLatin1String("latin") || name == QLatin1String("ea") || name == QLatin1String("cs"))
-            faces << xml.attributes().value(QLatin1String("typeface")).trimmed().toString();
+        if (isTypefaceElement(xml.name()))
+            faces << typeface(xml);
     }
     return faces;
 }
@@ -100,9 +110,9 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
             prefix = token == QXmlStreamReader::StartElement
                          ? (name == QLatin1String("majorFont") ? QStringLiteral("+mj-") : QStringLiteral("+mn-"))
                          : QString();
-        } else if (token == QXmlStreamReader::StartElement && !prefix.isEmpty()
-                   && (name == QLatin1String("latin") || name == QLatin1String("ea") || name == QLatin1String("cs"))) {
-            fonts.insert(prefix + (name == QLatin1String("latin") ? QStringLiteral("lt") : name.toString()), xml.attributes().value(QLatin1String("typeface")).trimmed().toString());
+        } else if (token == QXmlStreamReader::StartElement && !prefix.isEmpty() && isTypefaceElement(name)) {
+            const QString script = name == QLatin1String("latin") ? QStringLiteral("lt") : name.toString();
+            fonts.insert(prefix + script, typeface(xml));
         }
     }
     return fonts;
@@ -160,44 +170,45 @@ QString key(QStringView name)
     return key;
 }
 
-// The face a family name alone means: upright, and the weight nearest regular.
-std::optional<FontFace> regularFace(const QList<const FontFace *> &family)
+// The face a family name alone means: upright, and the weight nearest regular. `family` isn't empty.
+FontFace regularFace(const QList<const FontFace *> &family)
 {
-    const FontFace *best = nullptr;
     const auto distance = [](const FontFace *face) { return std::abs(face->weight - 400) + (face->italic ? 1000 : 0); };
-    for (const FontFace *face : family) {
-        if (!best || distance(face) < distance(best))
-            best = face;
-    }
-    return best ? std::optional(*best) : std::nullopt;
+    return **std::min_element(family.cbegin(), family.cend(),
+                              [&](const FontFace *a, const FontFace *b) { return distance(a) < distance(b); });
 }
 
 // A style name read as a weight and slant ("semibolditalic", after key()): {weight, italic}, or
 // nothing when a word in it isn't a weight or a slant.
 std::optional<std::pair<int, bool>> weightAndSlant(QStringView style)
 {
+    struct Word {
+        QLatin1StringView text;
+        int weight = 0;   // 0 for a slant word
+        bool italic = false;
+    };
     // Longer words first, so "semibold" isn't read as "semi" and "bold".
-    static const QList<std::pair<QLatin1StringView, int>> kWords{
+    static const QList<Word> kWords{
         {QLatin1StringView("extralight"), 200}, {QLatin1StringView("ultralight"), 200}, {QLatin1StringView("semibold"), 600},
         {QLatin1StringView("demibold"), 600},   {QLatin1StringView("extrabold"), 800},  {QLatin1StringView("ultrabold"), 800},
-        {QLatin1StringView("hairline"), 100},   {QLatin1StringView("regular"), 400},    {QLatin1StringView("oblique"), 0},
-        {QLatin1StringView("italic"), 0},       {QLatin1StringView("normal"), 400},     {QLatin1StringView("medium"), 500},
-        {QLatin1StringView("light"), 300},      {QLatin1StringView("heavy"), 800},      {QLatin1StringView("black"), 900},
-        {QLatin1StringView("roman"), 400},      {QLatin1StringView("thin"), 100},       {QLatin1StringView("bold"), 700},
+        {QLatin1StringView("hairline"), 100},   {QLatin1StringView("regular"), 400},    {QLatin1StringView("normal"), 400},
+        {QLatin1StringView("medium"), 500},     {QLatin1StringView("light"), 300},      {QLatin1StringView("heavy"), 800},
+        {QLatin1StringView("black"), 900},      {QLatin1StringView("roman"), 400},      {QLatin1StringView("thin"), 100},
+        {QLatin1StringView("bold"), 700},       {QLatin1StringView("oblique"), 0, true}, {QLatin1StringView("italic"), 0, true},
     };
     int weight = 0;   // none named yet
     bool italic = false;
     while (!style.isEmpty()) {
-        const auto word = std::find_if(kWords.cbegin(), kWords.cend(), [&](const auto &w) { return style.startsWith(w.first); });
+        const auto word = std::find_if(kWords.cbegin(), kWords.cend(), [&](const Word &w) { return style.startsWith(w.text); });
         if (word == kWords.cend())
             return std::nullopt;
-        if (word->second == 0)
+        if (word->italic)
             italic = true;
         else if (weight == 0)
-            weight = word->second;
+            weight = word->weight;
         else
             return std::nullopt;   // two weights
-        style = style.sliced(word->first.size());
+        style = style.sliced(word->text.size());
     }
     return std::pair(weight == 0 ? 400 : weight, italic);
 }
