@@ -7,10 +7,8 @@
 #include "otherprogram.h"
 
 #include <QImage>
-#include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
-#include <QStyleHints>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -92,10 +90,7 @@ private slots:
     // dialog, and the second lands on the slide tile under the button. It must not go live.
     void aDoubleClickThatClosesADialogDoesNotGoLive()
     {
-        QStyleHints *hints = QGuiApplication::styleHints();
-        const int was = hints->mouseDoubleClickInterval();
-        const auto restore = qScopeGuard([hints, was] { hints->setMouseDoubleClickInterval(was); });
-        hints->setMouseDoubleClickInterval(60000);   // a loaded runner can't let it pass
+        const auto restore = useDoubleClickInterval(60000);   // a loaded runner can't let it pass
         QQuickWindow *window = serviceOperatorWindow();
         QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
         QVERIFY(dialog);
@@ -104,7 +99,7 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *close = dialog->findChild<QQuickItem *>("dialogClose");
         QVERIFY(close);
-        const QPoint at = close->mapToScene(QPointF(close->width() / 2, close->height() / 2)).toPoint();
+        const QPoint at = centreOf(*close);
         QCOMPARE(m_live->itemIndex(), -1);   // nothing live yet
 
         QTest::mouseDClick(window, Qt::LeftButton, {}, at);

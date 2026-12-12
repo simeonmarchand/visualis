@@ -1,7 +1,11 @@
 #pragma once
 
+#include <QGuiApplication>
+#include <QPoint>
 #include <QQuickItem>
+#include <QScopeGuard>
 #include <QString>
+#include <QStyleHints>
 #include <QtGlobal>
 
 // Lookups in a Qt Quick item tree, for OperatorHarness and the tests that don't use it.
@@ -29,4 +33,19 @@ inline QQuickItem *placedItem(QQuickItem *view, int index)
     if (!QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index)))
         qFatal("%s has no itemAtIndex", qPrintable(view->objectName()));
     return found;
+}
+
+// The centre of `item` in its window.
+inline QPoint centreOf(const QQuickItem &item)
+{
+    return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
+}
+
+// Sets the double-click interval until the returned guard goes out of scope.
+[[nodiscard]] inline auto useDoubleClickInterval(int ms)
+{
+    QStyleHints *hints = QGuiApplication::styleHints();
+    const int was = hints->mouseDoubleClickInterval();
+    hints->setMouseDoubleClickInterval(ms);
+    return qScopeGuard([hints, was] { hints->setMouseDoubleClickInterval(was); });
 }
