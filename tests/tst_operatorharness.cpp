@@ -20,7 +20,7 @@ public:
 
 } // namespace
 
-// The harness's own helpers, where they rely on how Qt Quick builds views.
+// OperatorHarness's own helpers, where they rely on how Qt Quick builds views.
 class OperatorHarnessTest : public OperatorHarness
 {
     Q_OBJECT
@@ -29,9 +29,9 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // #328: the list builds rows below the fold a step at a time, and a row still being built
-    // already has its name, at y 0. Held incubation stops one there; placedItem doesn't return it
-    // until it's built and in its place.
+    // #328: the list builds rows past the visible area a step at a time, and a row still being
+    // built already has its name, at y 0. With incubation held, the test stops one there.
+    // placedItem doesn't return it until it's built and in its place.
     void aRowStillBeingBuiltIsNotPlaced()
     {
         HeldIncubation held;
@@ -43,7 +43,8 @@ private slots:
         QQuickItem *list = item(window, "serviceItems");
         QTRY_VERIFY(held.incubatingObjectCount() > 0);   // the rows past the fold
 
-        // Not row 0: it really sits at y 0, so catching it would show nothing.
+        // Not row 0. Row 0 really sits at y 0, so the test couldn't tell a half-built row from a
+        // placed one.
         const QString prefix = QStringLiteral("serviceItem");
         int index = -1;
         for (int step = 0; step < 10000 && index < 0 && held.incubatingObjectCount() > 0; ++step) {

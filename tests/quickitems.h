@@ -19,9 +19,9 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
-// The delegate `view` (a ListView or GridView) shows for row `index` once the view has placed
-// it, else nullptr. Ask the view rather than search by name for anything whose position
-// matters: the view builds rows past the visible area a step at a time, and a row still being
+// The delegate that `view`, a ListView or GridView, shows for row `index` once the view has
+// placed it, else nullptr. Ask the view rather than search by name for anything whose position
+// matters. The view builds rows past the visible area a step at a time, and a row still being
 // built already has its name but sits at y 0 (#328). Aborts the run if the view can't be asked.
 inline QQuickItem *placedItem(QQuickItem *view, int index)
 {

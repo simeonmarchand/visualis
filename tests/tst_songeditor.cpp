@@ -1999,7 +1999,7 @@ private:
     }
 
     // In the visual tree: a view's delegates have no QObject parent to find them by.
-    // The slide strip's row `index` once its list has placed it, else nullptr (see placedItem).
+    // The slide strip's row `index` once its list has placed it, else nullptr. See placedItem.
     static QQuickItem *slideRow(QQuickItem *strip, int index)
     {
         QQuickItem *list = findItem(strip, "editSlideList");

@@ -99,8 +99,8 @@ protected:
         qFatal("no item %s", qPrintable(name));
     }
 
-    // Show mode's slide grid's tile `index` (its delegate) once the grid has placed it; nullptr
-    // after 2 seconds.
+    // Show mode's slide grid's tile `index`, which is its delegate, once the grid has placed it.
+    // Returns nullptr after 2 seconds.
     static QQuickItem *tile(QQuickWindow *window, int index)
     {
         QQuickItem *grid = item(window, "slideGrid");
@@ -114,7 +114,7 @@ protected:
 
     // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view,
     // in the row the grid shows for it now, else nullptr. Doesn't wait. It asks the grid which row
-    // that is: the grid reuses rows, and a reused row can still carry the tile's name.
+    // that is, because the grid reuses rows and a reused row can still have the tile's name.
     static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide)
     {
         QQuickItem *grid = item(window, "serviceGrid");
@@ -126,7 +126,7 @@ protected:
         return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
     }
 
-    // As shownServiceTile, waiting up to 2 seconds for it. Aborts the run if it doesn't show.
+    // Like shownServiceTile, but waits up to 2 seconds for it. Aborts the run if it doesn't show.
     static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
     {
         for (int waited = 0; waited < 2000; waited += 20) {
@@ -139,8 +139,8 @@ protected:
 
     // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to
     // 2 seconds for it, then returns nullptr. Scans every placed row, so use placedItem instead
-    // when you know the row; this is for names that don't give it (serviceItem<N> numbers service
-    // items, and headers and collapsed groups make that differ from the list row).
+    // when you know the row. This is for names that don't give the row. serviceItem<N> numbers
+    // service items, and headers and collapsed groups make that number differ from the list row.
     static QQuickItem *waitForPlacedNamed(QQuickItem *view, const QString &name)
     {
         for (int waited = 0; waited < 2000; waited += 20) {
