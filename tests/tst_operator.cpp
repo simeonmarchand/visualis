@@ -3848,6 +3848,29 @@ private slots:
         QCOMPARE(m_services->items(), items);
     }
 
+    // #442: on macOS a colour picker is a panel the operator can leave open. Going back to the
+    // operator window cancels it, so it doesn't keep blocking the output keys.
+    void goingBackToTheOperatorWindowCancelsAColorPicker()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // Close Window (⌘W) closes Settings, never the operator window: that would quit mid-service.
     void closeWindowOnlyClosesSettings()
     {

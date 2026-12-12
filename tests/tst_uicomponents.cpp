@@ -381,6 +381,46 @@ private slots:
         QTRY_COMPARE(count(), 0);
     }
 
+    // #442: on macOS a colour picker is the modeless native panel, so it can be left open behind
+    // the main window. Cancelling the pickers closes them as Cancel would: nothing is applied, and
+    // other dialogs stay open.
+    void cancellingColorPickersRejectsOnlyThem()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 800; height: 600\n"
+                          "    VDialog { objectName: 'dialog'; title: 'Dialog' }\n"
+                          "    VColorDialog { objectName: 'open' }\n"
+                          "    VColorDialog { objectName: 'closed' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/cancelcolorpickers.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *dialog = root->findChild<QObject *>("dialog");
+        auto *open = root->findChild<QObject *>("open");
+        auto *closed = root->findChild<QObject *>("closed");
+        QVERIFY(openDialogs && dialog && open && closed);
+        QSignalSpy accepted(open, SIGNAL(accepted()));
+        QSignalSpy rejected(open, SIGNAL(rejected()));
+        QSignalSpy closedRejected(closed, SIGNAL(rejected()));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QVERIFY(QMetaObject::invokeMethod(open, "open"));
+        QTRY_COMPARE(openDialogs->property("count").toInt(), 2);
+
+        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelColorPickers"));
+        QTRY_VERIFY(!open->property("visible").toBool());
+        QCOMPARE(rejected.count(), 1);
+        QCOMPARE(accepted.count(), 0);
+        QCOMPARE(closedRejected.count(), 0);
+        QVERIFY(dialog->property("visible").toBool());
+        QCOMPARE(openDialogs->property("count").toInt(), 1);
+    }
+
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
     // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
     // one declared as an inline component or with a module prefix. It also fails on a popup that declares

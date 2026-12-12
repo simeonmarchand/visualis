@@ -35,6 +35,7 @@ ColumnLayout {
 
     VColorDialog {
         id: colorDialog
+        objectName: "regionColorDialog"
         property var apply: function (c) {}
         onAccepted: apply(selectedColor.toString())
     }

@@ -14,6 +14,17 @@ QtObject {
     // set rather than changing it in place, so `count` updates.
     property var _open: []
 
+    // On macOS a colour picker is the native colour panel, which doesn't block the main window.
+    // The operator can click back into it with the panel still open, and the open panel would
+    // keep blocking the output keys (#442). Main cancels the pickers when the operator goes back to
+    // a window the keys drive, or changes mode. A picker applies its colour only on OK, so
+    // cancelling loses nothing.
+    signal colorPickersCancelled()
+
+    function cancelColorPickers() {
+        colorPickersCancelled()
+    }
+
     function track(dialog: QtObject, open: bool) {
         const has = _open.includes(dialog)
         if (open && !has)
