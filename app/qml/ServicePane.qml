@@ -299,7 +299,7 @@ ColumnLayout {
             Row {
                 id: trailing
                 anchors.right: rowBg.right
-                anchors.rightMargin: Theme.xs + 2
+                anchors.rightMargin: trailing.width > 0 ? Theme.xs + 2 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.xs + 2
                 z: 1   // over the row's MouseArea, so a click on the warning reaches it
@@ -312,7 +312,7 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                     text: row.modelData.duration
                     font: Theme.fontMonoCaption
-                    color: row.isSelected || row.isLive ? Theme.textSecondary : Theme.textTertiary
+                    color: Theme.textSecondary
                 }
 
                 // The item shows, but not as configured (#93), for example with a missing template or
