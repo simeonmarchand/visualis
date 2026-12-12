@@ -565,8 +565,8 @@ private slots:
         QVERIFY(!items[2].toMap().value("hasSlides").toBool());   // a header
     }
 
-    // When what's live moves on to another item, the selection follows it, so the grid shows the
-    // slides on screen (ServiceList::followLive).
+    // When the live item changes to another item, the selection changes to that item, so the grid
+    // shows the slides on screen. ServiceList::followLive does this.
     void theSelectionFollowsTheLiveItem()
     {
         const QStringList songs = makeSongs({"Song 1", "Song 2"});
@@ -610,10 +610,11 @@ private slots:
         QCOMPARE(m_services->selectedSongId(), songs[0]);
     }
 
-    // Return takes the selected item live, and Next past its end moves the grid with it. Stepping
-    // through the service is tst_livestate's (nextStartsTheServiceAndCrossesItemsSkippingThoseWithoutSlides,
-    // previousGoesToThePreviousItemsLastSlide); the selection following the live item is
-    // theSelectionFollowsTheLiveItem.
+    // Return takes the selected item live. Pressing Next after the item's last slide moves the grid
+    // to the next item. tst_livestate tests stepping through the service in
+    // nextStartsTheServiceAndCrossesItemsSkippingThoseWithoutSlides and
+    // previousGoesToThePreviousItemsLastSlide. theSelectionFollowsTheLiveItem tests the selection
+    // following the live item.
     void returnTakesTheSelectedItemLiveAndTheGridFollows()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1878,7 +1879,7 @@ private slots:
         const QUuid serviceUuid = QUuid::fromString(service);
         const QUuid placeholderUuid = QUuid::fromString(placeholderId);
 
-        // 1. Another program turns the placeholder into populated text (as when Resolve is open).
+        // 1. Another program turns the placeholder into populated text, as can happen while Resolve is open.
         {
             Service onDisk = *other.load(serviceUuid);
             onDisk.items[0].kind = ServiceItem::Kind::Text;
@@ -1937,8 +1938,8 @@ private slots:
         }
     }
 
-    // #130 round 4: linkSong and linkPastedSong (Resolve's suggestions, "Use library song", and
-    // "New song from pasted lyrics…") only resolve an unresolved placeholder. If another program links the item to
+    // #130 round 4. Resolve's suggestions, "Use library song", and "New song from pasted lyrics…" call
+    // linkSong or linkPastedSong, which only resolve an unresolved placeholder. If another program links the item to
     // a song (with an arrangement and the Planning Center id) while Resolve or the paste
     // dialog stays open, confirming refuses with a report, the other program's link,
     // arrangement and Planning Center id survive, and for the paste case the newly saved
@@ -1993,7 +1994,7 @@ private slots:
         };
         externallyLink(serviceUuid, 0, QStringLiteral("p1"));
 
-        // 1. Choosing the wrong suggestion refuses; the other program's link, arrangement, and PCO id survive.
+        // 1. Choosing the wrong suggestion refuses, and the other program's link, arrangement, and PCO id survive.
         {
             QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QVERIFY(!m_services->linkSong(service, placeholderId, wrongId.toString(QUuid::WithoutBraces)));
@@ -2011,7 +2012,8 @@ private slots:
             QVERIFY(otherSongs.load(wrongId)->pcoSongId.isEmpty());
         }
 
-        // 2. "Use library song" (as when Resolve is open) also refuses and preserves the external link.
+        // 2. "Use library song" (linkSong with the library's selected song) also refuses, and the other
+        // program's link survives.
         {
             QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QVERIFY(!m_services->linkSong(service, placeholderId, libraryId.toString(QUuid::WithoutBraces)));
@@ -2028,9 +2030,9 @@ private slots:
             QVERIFY(otherSongs.load(libraryId)->pcoSongId.isEmpty());
         }
 
-        // 3. Another program links a fresh placeholder while the paste dialog is open. The pasted
-        // song is saved first (the dialog does that), then linking it refuses to overwrite the
-        // service, keeps the pasted song in the library, and reports what was kept.
+        // 3. Another program links a fresh placeholder while the paste dialog is open. The dialog saves the
+        // pasted song first. Linking the pasted song then refuses to overwrite the service, keeps the
+        // pasted song in the library, and reports that it kept the song.
         const QString pasteService = openImportedService({"Unmatched Song"});
         const QUuid pasteServiceUuid = QUuid::fromString(pasteService);
         const QString pastePlaceholderId = itemId(0);
@@ -2085,7 +2087,7 @@ private slots:
         QCOMPARE(kept->title, QStringLiteral("Kept Across Switch"));
     }
 
-    // Resolve's "Use library song" reaches linkSong with the library's selected song.
+    // Resolve's "Use library song" calls linkSong with the song selected in the library.
     void resolveUseLibrarySongLinksTheSelectedSong()
     {
         QVERIFY(m_songs->createFromPaste("Grace Alone", kLyrics));
