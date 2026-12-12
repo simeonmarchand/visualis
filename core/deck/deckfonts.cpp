@@ -258,6 +258,8 @@ DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel)
                 fonts.insert(face.toLower(), face);
         }
     }
+    if (package.isCancelled())   // a part read after the cancel came back empty
+        return {{}, QStringLiteral("Cancelled.")};
     return {fonts.values(), QString()};
 }
 

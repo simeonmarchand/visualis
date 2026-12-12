@@ -160,6 +160,14 @@ private slots:
         QCOMPARE(readDeckFonts(path).fonts, QStringList{"Arial"});
     }
 
+    void aCancelledReadReturnsNoFonts()
+    {
+        const std::atomic_bool cancel = true;
+        const DeckFontsRead read = readDeckFonts(deck(syntheticdeck::oneSlide({"Arial"})), &cancel);
+        QVERIFY(read.fonts.isEmpty());
+        QCOMPARE(read.error, QString("Cancelled."));
+    }
+
     void aFileThatIsntAZipIsReported()
     {
         const QString path = m_dir.filePath("not-a-deck.pptx");

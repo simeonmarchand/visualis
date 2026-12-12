@@ -190,10 +190,10 @@ DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QSt
     if (!fontsAreChecked(copy))
         return {{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")};
     if (kOfficeOpenXml.contains(QFileInfo(copy).suffix()))
-        return readDeckFonts(copy);
+        return readDeckFonts(copy, cancel);
     const Converted pptx = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
     *cancelled = pptx.failure == DeckFailure::Cancelled;
-    return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file) : DeckFontsRead{{}, pptx.error};
+    return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file, cancel) : DeckFontsRead{{}, pptx.error};
 }
 
 } // namespace
