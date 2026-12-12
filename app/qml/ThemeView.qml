@@ -608,9 +608,9 @@ Item {
                             columns: regionProperties.availableWidth >= 440 ? 4 : 2
                             columnSpacing: 6
                             Label { text: "Sides"; color: Theme.textPrimary }
-                            PercentField { objectName: "safeAreaX"; to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaX; onFractionEdited: f => editor.setSafeArea(f, editor.safeAreaY) }
+                            PercentField { objectName: "safeAreaX"; to: editor.maxSafeArea * 100; fraction: editor.safeAreaX; onFractionEdited: f => editor.setSafeArea(f, editor.safeAreaY) }
                             Label { text: "Top, bottom"; color: Theme.textPrimary }
-                            PercentField { objectName: "safeAreaY"; to: Math.round(editor.maxSafeArea * 1000); fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
+                            PercentField { objectName: "safeAreaY"; to: editor.maxSafeArea * 100; fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
                         }
 
                         Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }

@@ -242,7 +242,7 @@ Rectangle {
                                 mixed: inspector.session.slideEnabledMixed
                                 showReset: false
 
-                                CheckBox {
+                                VCheckBox {
                                     objectName: "slideEnabledCheck"
                                     checked: inspector.session.slideEnabled
                                     onClicked: inspector.session.setSlideEnabled(checked)

@@ -180,7 +180,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
-                CheckBox {
+                VCheckBox {
                     objectName: "passageTranslation_" + translationRow.modelData.abbrev
                     text: translationRow.modelData.abbrev
                     checked: translationRow.modelData.chosen
@@ -254,7 +254,7 @@ ColumnLayout {
             { value: "side_by_side", text: "Side by side" },
             { value: "alternating", text: "Alternating" }
         ]
-        delegate: RadioButton {
+        delegate: VRadioButton {
             id: layoutChoice
             required property var modelData
             objectName: "passageLayout_" + modelData.value

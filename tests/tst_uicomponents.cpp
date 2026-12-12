@@ -1022,20 +1022,195 @@ private slots:
         QCOMPARE(handleBorder->property("color").value<QColor>(), QColor("#4C8BF5"));
     }
 
-    // #318: every slider in the app is a VSlider, so no slider falls back to the Basic style's look. The test fails
-    // on a plain Slider or RangeSlider outside VSlider. That includes a Slider or RangeSlider declared as an inline
-    // component or written with a module prefix.
-    void everySliderIsAVSlider()
+    // #451: a check box draws with Theme tokens instead of the Basic style's near-black or white box.
+    void checkBoxDrawsWithThemeTokens()
     {
-        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?(?:Range)?Slider\s*\{)"));
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    id: win\n"
+            "    width: 240; height: 120; visible: true\n"
+            "    property int toggles: 0\n"
+            "    VCheckBox {\n"
+            "        objectName: 'box'\n"
+            "        x: 10; y: 10\n"
+            "        focusPolicy: Qt.StrongFocus\n"   // macOS defaults to TabFocus; Linux and Windows click-focus
+            "        onToggled: win.toggles++\n"
+            "    }\n"
+            "    VCheckBox { objectName: 'labelled'; x: 10; y: 40; text: 'Shadow' }\n"
+            "    VCheckBox { objectName: 'disabled'; x: 10; y: 70; text: 'KJV'; enabled: false }\n"
+            "    VCheckBox { objectName: 'mirrored'; x: 120; y: 10; text: 'Shadow'; LayoutMirroring.enabled: true }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/checkbox.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *box = window->findChild<QQuickItem *>("box");
+        QVERIFY(box);
+        auto *indicator = box->property("indicator").value<QQuickItem *>();
+        auto *check = box->findChild<QQuickItem *>("checkBoxCheck");
+        QVERIFY(indicator && check);
+        auto *border = indicator->property("border").value<QObject *>();
+        QVERIFY(border);
+        const auto fill = [&] { return indicator->property("color").value<QColor>(); };
+        const auto stroke = [&] { return border->property("color").value<QColor>(); };
+        const QColor panel("#272B33"), surface("#313640"), accent("#4C8BF5");
+
+        // An unchecked box is panel-colored. Its outline has 3:1 contrast on panel and surface, the WCAG non-text
+        // minimum.
+        QCOMPARE(fill(), panel);
+        QCOMPARE(stroke(), QColor("#A6B0C3"));
+        QCOMPARE(border->property("width").toReal(), 1.0);
+        QVERIFY(!check->isVisible());
+        for (const QColor &behind : {panel, surface})
+            QVERIFY2(contrastRatio(stroke(), behind) >= 3.0, qPrintable(behind.name()));
+        // Without a label, the box has no gap after it.
+        QCOMPARE(box->implicitWidth(), indicator->width() + box->property("leftPadding").toReal()
+                                           + box->property("rightPadding").toReal());
+
+        // A click checks the box. The checked box has an accent fill and a white check, both at 3:1 contrast or more.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*box));
+        QTRY_VERIFY(box->property("checked").toBool());
+        QCOMPARE(root->property("toggles").toInt(), 1);
+        QCOMPARE(fill(), accent);
+        QCOMPARE(stroke(), accent);
+        QVERIFY(check->isVisible());
+        const QColor glyph = check->property("color").value<QColor>();
+        QCOMPARE(glyph, QColor("#FFFFFF"));
+        QVERIFY(contrastRatio(glyph, fill()) >= 3.0);
+        QVERIFY(contrastRatio(fill(), panel) >= 3.0);
+        QCOMPARE(border->property("width").toReal(), 1.0);   // a click shows no focus ring
+
+        // Keyboard focus draws a ring around the box. The ring is accent on an unchecked box and textPrimary on a
+        // checked box, because an accent ring wouldn't show against the accent fill.
+        box->setFocus(false);
+        box->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(border->property("width").toReal(), 2.0);
+        QCOMPARE(stroke(), QColor("#ECEFF4"));
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!box->property("checked").toBool());
+        QCOMPARE(root->property("toggles").toInt(), 2);
+        QCOMPARE(stroke(), accent);
+
+        // A label is textPrimary. A disabled box is muted like the other controls (#265).
+        auto *labelled = window->findChild<QQuickItem *>("labelled");
+        auto *disabled = window->findChild<QQuickItem *>("disabled");
+        QVERIFY(labelled && disabled);
+        auto *label = labelled->property("contentItem").value<QQuickItem *>();
+        auto *disabledLabel = disabled->property("contentItem").value<QQuickItem *>();
+        QVERIFY(label && disabledLabel);
+        QCOMPARE(label->property("color").value<QColor>(), QColor("#ECEFF4"));
+        QCOMPARE(disabledLabel->property("color").value<QColor>(), QColor("#6C7689"));
+        QCOMPARE(disabled->opacity(), 0.6);
+        QCOMPARE(labelled->opacity(), 1.0);
+
+        // In a right-to-left layout, the box sits at the right end with the label before it.
+        auto *mirrored = window->findChild<QQuickItem *>("mirrored");
+        QVERIFY(mirrored);
+        auto *mirroredBox = mirrored->property("indicator").value<QQuickItem *>();
+        auto *mirroredLabel = mirrored->property("contentItem").value<QQuickItem *>();
+        QVERIFY(mirroredBox && mirroredLabel);
+        QCOMPARE(mirroredBox->x() + mirroredBox->width() + mirrored->property("rightPadding").toReal(),
+                 mirrored->width());
+        QCOMPARE(mirroredLabel->property("leftPadding").toReal(), 0.0);
+        QCOMPARE(mirroredLabel->property("rightPadding").toReal(),
+                 mirroredBox->width() + mirrored->property("spacing").toReal());
+    }
+
+    // #451: a radio button has VCheckBox's look in a circle, with a white dot when checked.
+    void radioButtonDrawsWithThemeTokens()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    width: 240; height: 80; visible: true\n"
+            "    VRadioButton { objectName: 'first'; x: 10; y: 10; text: 'Single'; checked: true }\n"
+            "    VRadioButton { objectName: 'second'; x: 10; y: 40; text: 'Side by side' }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/radiobutton.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *first = window->findChild<QQuickItem *>("first");
+        auto *second = window->findChild<QQuickItem *>("second");
+        QVERIFY(first && second);
+        auto *circle = second->property("indicator").value<QQuickItem *>();
+        auto *dot = second->findChild<QQuickItem *>("radioButtonDot");
+        auto *label = second->property("contentItem").value<QQuickItem *>();
+        QVERIFY(circle && dot && label);
+        auto *border = circle->property("border").value<QObject *>();
+        QVERIFY(border);
+        const QColor panel("#272B33"), surface("#313640"), accent("#4C8BF5");
+
+        // Unchecked: a round panel-colored circle with an outline at 3:1 on panel and surface, and no dot.
+        QCOMPARE(circle->property("radius").toReal(), circle->width() / 2);
+        QCOMPARE(circle->property("color").value<QColor>(), panel);
+        const QColor outline = border->property("color").value<QColor>();
+        QCOMPARE(outline, QColor("#A6B0C3"));
+        for (const QColor &behind : {panel, surface})
+            QVERIFY2(contrastRatio(outline, behind) >= 3.0, qPrintable(behind.name()));
+        QVERIFY(!dot->isVisible());
+        QCOMPARE(label->property("color").value<QColor>(), QColor("#ECEFF4"));
+
+        // A click checks it and unchecks the other: an accent circle with a white dot at 3:1 or more.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*second));
+        QTRY_VERIFY(second->property("checked").toBool());
+        QVERIFY(!first->property("checked").toBool());
+        QCOMPARE(circle->property("color").value<QColor>(), accent);
+        QVERIFY(dot->isVisible());
+        const QColor dotColor = dot->property("color").value<QColor>();
+        QCOMPARE(dotColor, QColor("#FFFFFF"));
+        QVERIFY(contrastRatio(dotColor, accent) >= 3.0);
+    }
+
+    // #318, #451: themed wrappers draw sliders, check boxes, radio buttons and spin boxes, so none uses the Basic
+    // style's near-black or white look. The test fails on a plain control outside its wrapper, including one
+    // declared as an inline component or written with a module prefix. VStepper isn't built on SpinBox, so the
+    // SpinBox row names VStepper and the failure message says to use it.
+    void everyControlUsesItsThemedWrapper_data()
+    {
+        QTest::addColumn<QString>("control");
+        QTest::addColumn<QString>("wrapper");
+        QTest::newRow("slider") << QStringLiteral("(?:Range)?Slider") << QStringLiteral("VSlider");
+        QTest::newRow("check box") << QStringLiteral("CheckBox") << QStringLiteral("VCheckBox");
+        QTest::newRow("radio button") << QStringLiteral("RadioButton") << QStringLiteral("VRadioButton");
+        QTest::newRow("spin box") << QStringLiteral("SpinBox") << QStringLiteral("VStepper");
+    }
+
+    void everyControlUsesItsThemedWrapper()
+    {
+        QFETCH(QString, control);
+        QFETCH(QString, wrapper);
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?%1\s*\{)").arg(control));
+        QVERIFY(plain.isValid());
         const QList<QmlSource> sources = appQmlSources();
         QVERIFY(sources.size() > 20);   // found the sources
         QStringList offenders;
         for (const auto &[name, source] : sources) {
-            if (name != QLatin1String("VSlider.qml") && plain.match(source).hasMatch())
+            if (name != wrapper + QLatin1String(".qml") && plain.match(source).hasMatch())
                 offenders << name;
         }
-        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ") + QStringLiteral(": use ") + wrapper));
     }
 
     // A VMenu widens to show its longest label in full, up to maximumWidth, and stays at
