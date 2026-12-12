@@ -15,10 +15,11 @@ class LiveState;
 //   goto_group (arg: a hot key letter; see LiveState::goToGroupWithHotKey),
 //   goto_item (arg: the 0-based item index in the live service, or [item, slide] to land
 //              on a slide other than the first, as a slide tile click does),
-//   clear_text, clear_background, show_background, clear_all
+//   clear_text, clear_background, show_background, clear_all,
+//   black, logo (#360: each toggles; LiveState::goToBlack, goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
-// (the last slide's next_slide).
+// (the last slide's next_slide, or logo with no logo set).
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();

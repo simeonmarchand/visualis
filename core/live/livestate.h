@@ -5,6 +5,7 @@
 #include "song/grouplist.h"
 
 #include <QObject>
+#include <QUrl>
 
 #include <optional>
 
@@ -57,6 +58,13 @@ class LiveState : public QObject
     Q_PROPERTY(visualis::Content content READ content NOTIFY changed)
     // Why what's live is an older copy, empty when it isn't (see update()); for the operator.
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
+    // What covers the audience output (#360): "" for nothing, "black", or "logo".
+    Q_PROPERTY(QString cover READ cover NOTIFY changed)
+    // The church logo's asset id without braces (setLogo), empty for none; the file the logo
+    // cover shows; and why the logo didn't show when it was asked for, for the operator.
+    Q_PROPERTY(QString logoId READ logoId NOTIFY changed)
+    Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
+    Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
 
 public:
     explicit LiveState(QObject *parent = nullptr);
@@ -143,6 +151,17 @@ public:
     // Brings a cleared background back (plan 5.8 show_background).
     Q_INVOKABLE void showBackground();
 
+    // Covers the audience output with black (#360, plan 5.8 `black`) over every layer, which
+    // carry on changing underneath. A second press, or any slide taken live, uncovers it.
+    Q_INVOKABLE bool goToBlack();
+    // Covers it with the church logo (plan 5.8 `logo`), undone the same way. Returns false,
+    // changing nothing, when no logo is set. A logo whose file fails the media check goes to
+    // black instead, since the operator wanted the slide off screen, and logoAlert() says why.
+    Q_INVOKABLE bool goToLogo();
+    // The church logo, a library setting the app passes in. A change while the logo is up
+    // shows the new one; removing it then goes to black, never back to the slide.
+    void setLogo(const QUuid &asset);
+
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
     // unless the layer is empty and the service has a default (setService). Setting the asset
@@ -209,6 +228,10 @@ public:
     int nextSlideIndex() const;
     QString nextItemIdString() const;
     QString heldBack() const { return m_heldBack; }
+    QString cover() const;
+    QString logoId() const { return braceless(m_logo); }
+    QUrl logoSource() const { return m_logoSource; }
+    QString logoAlert() const { return m_logoAlert; }
 
 signals:
     void changed();
@@ -246,6 +269,9 @@ private:
     // Applies `layer` if its asset passes the check; otherwise leaves the layer and sets the
     // alert. Doesn't emit changed().
     bool applyBackground(const BackgroundLayer &layer);
+    // Covers with the logo if its file passes the check, else with black and the alert set.
+    // Doesn't emit changed().
+    void coverWithLogo();
     static QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
 
     LiveItem m_live;   // its id is the service item's, null for a library song
@@ -262,6 +288,11 @@ private:
     QUuid m_serviceId;
     QUuid m_liveService;   // the service m_live came from; null for a library song
     QList<LiveItem> m_items;
+    enum class Cover { None, Black, Logo };
+    Cover m_cover = Cover::None;
+    QUuid m_logo;
+    QUrl m_logoSource;
+    QString m_logoAlert;
 };
 
 } // namespace visualis
