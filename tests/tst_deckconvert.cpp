@@ -131,7 +131,9 @@ private slots:
     }
 
     // Spike P4, Finding 5, as fonts-with-deck-fonts.conf there does: LibreOffice asks fontconfig
-    // for "Open Sans Semibold", and the rule turns that into Open Sans at semibold weight.
+    // for "Open Sans Semibold", and the rule turns that into Open Sans's SemiBold face. Fontconfig
+    // weighs the style name above weight and slant, so the face is the one the check found even
+    // where CoreText's weight is off (it puts Open Sans ExtraBold at black).
     void theFontsConfigMapsAFamilyAndStyleNameToItsFace()
     {
         const QString config = QString::fromUtf8(libreOfficeFontsConfig(
@@ -140,10 +142,12 @@ private slots:
              {"Bodoni & Co Bold Italic", {"Bodoni & Co", "Bold Italic", 700, true}}}));
         QVERIFY2(config.contains(R"(<match target="pattern"><test name="family"><string>Open Sans Semibold</string></test>)"
                                  R"(<edit name="family" mode="assign" binding="strong"><string>Open Sans</string></edit>)"
+                                 R"(<edit name="style" mode="assign" binding="strong"><string>SemiBold</string></edit>)"
                                  R"(<edit name="weight" mode="assign" binding="strong"><const>semibold</const></edit></match>)"),
                  qPrintable(config));
         QVERIFY2(config.contains(R"(<test name="family"><string>Bodoni &amp; Co Bold Italic</string></test>)"
                                  R"(<edit name="family" mode="assign" binding="strong"><string>Bodoni &amp; Co</string></edit>)"
+                                 R"(<edit name="style" mode="assign" binding="strong"><string>Bold Italic</string></edit>)"
                                  R"(<edit name="weight" mode="assign" binding="strong"><const>bold</const></edit>)"
                                  R"(<edit name="slant" mode="assign" binding="strong"><const>italic</const></edit></match>)"),
                  qPrintable(config));

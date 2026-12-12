@@ -57,6 +57,7 @@ QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFo
         body += QStringLiteral(R"(  <match target="pattern"><test name="family"><string>%1</string></test>)")
                     .arg(rule.name.toHtmlEscaped())
                 + assign(QStringLiteral("family"), QStringLiteral("<string>%1</string>").arg(rule.face.family.toHtmlEscaped()))
+                + assign(QStringLiteral("style"), QStringLiteral("<string>%1</string>").arg(rule.face.style.toHtmlEscaped()))
                 + assign(QStringLiteral("weight"), QStringLiteral("<const>%1</const>").arg(fontconfigWeight(rule.face.weight)))
                 + (rule.face.italic ? assign(QStringLiteral("slant"), QStringLiteral("<const>italic</const>")) : QString())
                 + QStringLiteral("</match>\n");

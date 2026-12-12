@@ -1,8 +1,10 @@
 #include "deck/deckimport.h"
+#include "deck/installedfonts.h"
 #include "deck/pdfpages.h"
 #include "deck/process.h"
 #include "fakesoffice.h"
 #include "media/mediafiles.h"
+#include "syntheticdeck.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -104,6 +106,45 @@ private slots:
     void cleanupTestCase()
     {
         qunsetenv(fakesoffice::kMode);
+    }
+
+    // --- installedFontFaces ---
+
+    // The faces come from the font files themselves, so a font LibreOffice can't see isn't
+    // counted as installed (#484).
+    void theFacesInAFontFolderAreRead()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("the folders are read on macOS only");
+#else
+        const QString folder = m_dir.filePath("fonts/nested");
+        QVERIFY(QDir().mkpath(folder));
+        QVERIFY(QFile::copy("/System/Library/Fonts/Helvetica.ttc", folder + "/Helvetica.ttc"));
+        QFile notAFont(m_dir.filePath("fonts/readme.txt"));
+        QVERIFY(notAFont.open(QIODevice::WriteOnly));
+        notAFont.write("not a font");
+        notAFont.close();
+
+        const QList<FontFace> faces = installedFontFaces({m_dir.filePath("fonts"), m_dir.filePath("no-such-folder")});
+        QVERIFY2(faces.contains(FontFace{"Helvetica", "Regular", 400, false}), qPrintable(QString::number(faces.size())));
+        QVERIFY(faces.contains(FontFace{"Helvetica", "Bold", 700, false}));
+        QVERIFY(faces.contains(FontFace{"Helvetica", "Oblique", 400, true}));
+        QVERIFY(faces.contains(FontFace{"Helvetica", "Light", 300, false}));
+        for (const FontFace &face : faces)
+            QCOMPARE(face.family, QString("Helvetica"));
+#endif
+    }
+
+    // Cancelling an import doesn't wait for the scan of every font on the Mac.
+    void aCancelledScanStopsEarly()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("the folders are read on macOS only");
+#else
+        const std::atomic_bool cancel = true;
+        QVERIFY(installedFontFaces({"/System/Library/Fonts"}, &cancel).isEmpty());
+        QVERIFY(!installedFontFaces({"/System/Library/Fonts"}).isEmpty());
+#endif
     }
 
     // --- PdfPages ---
@@ -265,6 +306,49 @@ private slots:
 
     // Whoever keeps the slides publishes them and saves their rows in one step (#345), as media
     // imports do (mediafiles.h). So the import stops at partial copies.
+    // #484: the missing-fonts list reaches the import's result, for the error UI (#348).
+    void aConvertedDeckListsItsFontsThatArentInstalled()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica", "No Such Font"})));
+        DeckRequest r = request();
+        r.pdf.installedFonts = {{"Helvetica", "Regular", 400, false}};
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.missingFonts, QStringList{"No Such Font"});
+        QVERIFY2(result.fontCheckError.isEmpty(), qPrintable(result.fontCheckError));
+    }
+
+    // The import checks against the fonts on this Mac: Helvetica comes with every Mac.
+    void anImportExposesTheMissingFonts()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica Bold", "No Such Font"})));
+        DeckImport import;
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 30000);
+        QCOMPARE(import.missingFonts(), QStringList{"No Such Font"});
+        QCOMPARE(import.property("missingFonts").toStringList(), QStringList{"No Such Font"});
+        QCOMPARE(import.fontCheckError(), QString());
+
+        // The next import starts with no list, and a deck whose fonts can't be read says so.
+        QFile junk(m_deck);
+        QVERIFY(junk.open(QIODevice::WriteOnly));
+        junk.write("PK synthetic deck");
+        junk.close();
+        QSignalSpy status(&import, &DeckImport::statusChanged);
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QVERIFY(import.missingFonts().isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 30000);
+        QVERIFY(import.missingFonts().isEmpty());
+        QVERIFY(!import.property("fontCheckError").toString().isEmpty());
+    }
+
     void anImportLeavesItsSlidesAsPartialCopies()
     {
 #ifndef Q_OS_MACOS
