@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 // A fraction of the output, shown and typed as a percentage in tenths of a percent.
