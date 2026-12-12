@@ -12,11 +12,11 @@ Date: 2026-11-24. Issue #96. This checks that the text and background fades drop
 - Each run is 20 text fades, alternating Next and Previous, and then 10 background fades, alternating clear and show, 250 ms apart.
 
 ```sh
-cmake --preset release && cmake --build --preset release --target tst_outputs
-VISUALIS_FRAME_BENCH=1 QT_QPA_PLATFORM=cocoa build/release/tests/tst_outputs fadesDropNoFrames
+cmake --preset release-tests && cmake --build --preset release-tests --target tst_outputs
+VISUALIS_FRAME_BENCH=1 QT_QPA_PLATFORM=cocoa build/release-tests/tests/tst_outputs fadesDropNoFrames
 # over video:
 VISUALIS_BENCH_VIDEO=spikes/output/media/1080p30-h264.mp4 VISUALIS_FRAME_BENCH=1 QT_QPA_PLATFORM=cocoa \
-    build/release/tests/tst_outputs fadesDropNoFrames
+    build/release-tests/tests/tst_outputs fadesDropNoFrames
 ```
 
 The method is the one the P1 benchmarks use in `spikes/output/src/framestats.cpp`. It records `frameSwapped` timestamps and counts an interval over 1.5 refresh periods as late. Only intervals inside a fade count. The first interval of each fade is skipped because it includes the command's latency after an idle window.

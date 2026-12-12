@@ -11,8 +11,15 @@ Requires macOS, Qt 6.8 or newer, CMake 3.21+, and Ninja (`brew install qt cmake 
 ```sh
 cmake --preset debug
 cmake --build --preset debug
-ctest --preset debug
 open build/debug/app/Visualis.app
+```
+
+The tests build only from the test presets:
+
+```sh
+cmake --preset debug-tests
+cmake --build --preset debug-tests
+ctest --preset debug-tests
 ```
 
 ## Layout

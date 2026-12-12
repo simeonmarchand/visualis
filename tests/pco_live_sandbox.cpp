@@ -3,7 +3,7 @@
 // call the real API. Run by hand with a token in the environment:
 //
 //   set -a; . ~/.config/visualis/pco.env; set +a
-//   ./build/debug/tests/pco_live_sandbox
+//   ./build/debug-tests/tests/pco_live_sandbox
 #include "pco/pcoclient.h"
 
 #include <QCoreApplication>

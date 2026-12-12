@@ -91,6 +91,7 @@ jobs:
       - name: Fetch Bibles
         run: scripts/fetch-bibles.sh
 
+      # The ci preset turns VISUALIS_BUILD_TESTS on, so every job here also compiles the tests.
       - name: Configure
         run: cmake --preset ci
 
