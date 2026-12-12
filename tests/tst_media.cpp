@@ -246,6 +246,19 @@ private slots:
         QVERIFY2(r.error.contains("not a regular file"), qPrintable(r.error));
         QVERIFY(filesUnder(media.path()).isEmpty());
     }
+
+    // Shared by every reader of outside files, such as a deck's conversion (#343). A file in
+    // iCloud that isn't downloaded can't be made in a test: macOS sets that flag itself.
+    void readWouldBlockNamesWhatCantBeReadWithoutBlocking()
+    {
+        QTemporaryDir in;
+        const QString fifo = in.filePath("pipe.pptx");
+        QCOMPARE(::mkfifo(QFile::encodeName(fifo).constData(), 0600), 0);
+        QCOMPARE(readWouldBlock(fifo), QStringLiteral("not a regular file"));
+        QCOMPARE(readWouldBlock(in.path()), QStringLiteral("not a regular file"));
+        QCOMPARE(readWouldBlock(writeFile(in.filePath("deck.pptx"), "deck")), QString());
+        QCOMPARE(readWouldBlock(in.filePath("missing.pptx")), QString());
+    }
 #endif
 
     // #97 review (M6): a partial copy that's still being written may be another Visualis's;

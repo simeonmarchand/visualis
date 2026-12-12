@@ -363,6 +363,9 @@ private slots:
         if (!soffice.found())
             QSKIP("LibreOffice isn't installed");
         qunsetenv(fakesoffice::kMode);
+        // Two runs fit inside Qt Test's 300 s watchdog, so a slow LibreOffice fails this test
+        // instead of aborting the whole binary.
+        constexpr int kRealRunTimeoutMs = 120 * 1000;
         const int count = qEnvironmentVariableIsSet("VISUALIS_DECK_SLIDES") ? qEnvironmentVariableIntValue("VISUALIS_DECK_SLIDES") : 3;
 
         // LibreOffice turns an OpenDocument deck into .pptx, so the timed import reads a .pptx.
@@ -381,12 +384,12 @@ private slots:
         file.close();
         const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
                                                             "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
-                                             {.timeoutMs = kDeckConversionTimeoutMs});
+                                             {.timeoutMs = kRealRunTimeoutMs});
         QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
         const QString pptx = m_dir.filePath("synthetic.pptx");
         QVERIFY(QFile::exists(pptx));
 
-        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
+        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.timeoutMs = kRealRunTimeoutMs, .fontCacheFolder = m_dir.filePath("fontconfig")}};
         QElapsedTimer t;
         t.start();
         qint64 pdfMs = 0;

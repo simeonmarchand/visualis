@@ -3,6 +3,7 @@
 
 #include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -127,18 +128,47 @@ private slots:
         });
         const ProgramRun run = runFake("spawn", options);
         canceller.join();
+        verifyGrandchildStopped(pidFile);
         QCOMPARE(run.outcome, ProgramRun::Outcome::Cancelled);
+#endif
+    }
 
+    // A soffice script that dies by a signal mustn't leave soffice.bin converting.
+    void aCrashAlsoStopsWhatTheProgramStarted()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("on Windows only the direct child is stopped (process.h)");
+#else
+        QTemporaryDir dir;
+        const QString pidFile = dir.filePath("grandchild.pid");
+        ProgramOptions options;
+        options.environment.insert(fakesoffice::kPidFile, pidFile);
+        options.timeoutMs = 60000;
+        const ProgramRun run = runFake("spawn-crash", options);
+        verifyGrandchildStopped(pidFile);
+        QCOMPARE(run.outcome, ProgramRun::Outcome::Crashed);
+#endif
+    }
+
+private:
+#ifndef Q_OS_WIN
+    // The grandchild whose process id the fake wrote to `pidFile` stops. It's killed anyway when
+    // the check fails, so a failing run leaves no fake soffice behind.
+    static void verifyGrandchildStopped(const QString &pidFile)
+    {
         QFile file(pidFile);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const pid_t grandchild = file.readAll().trimmed().toInt();
         QVERIFY(grandchild > 0);
         const auto alive = [grandchild] { return ::kill(grandchild, 0) == 0; };
+        auto killLeftover = qScopeGuard([&] {
+            if (alive())
+                ::kill(grandchild, SIGKILL);
+        });
         QTRY_VERIFY_WITH_TIMEOUT(!alive(), 10000);
-        if (alive())
-            ::kill(grandchild, SIGKILL);
-#endif
+        killLeftover.dismiss();
     }
+#endif
 };
 
 FAKESOFFICE_TEST_MAIN(ProcessTest, QTEST_QAPP_SETUP(QCoreApplication))

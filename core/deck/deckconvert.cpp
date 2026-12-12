@@ -1,5 +1,6 @@
 #include "deck/deckconvert.h"
 #include "deck/process.h"
+#include "media/mediafiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -67,10 +68,12 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::NotADeck, QStringLiteral("\"%1\" isn't a presentation. Visualis converts "
                                                              "PowerPoint, Keynote, and OpenDocument decks.").arg(name));
 
-    // Checked before opening, because opening a FIFO blocks until something writes to it (#115).
-    if (const QFileInfo info(deck); !info.isFile())
-        return failed(DeckFailure::Unreadable, info.exists() ? QStringLiteral("\"%1\" isn't a file.").arg(name)
-                                                             : QStringLiteral("\"%1\" couldn't be found.").arg(name));
+    // Checked before opening: a FIFO, or a file in iCloud that isn't downloaded, would block the
+    // copy past any cancel (#115).
+    if (const QString blocks = readWouldBlock(deck); !blocks.isEmpty())
+        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2.").arg(name, blocks));
+    if (!QFileInfo::exists(deck))
+        return failed(DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be found.").arg(name));
     const QDir work(workFolder);
     const QString copy = work.filePath(QStringLiteral("deck.") + QFileInfo(deck).suffix().toLower());
     if (QFile source(deck); !source.copy(copy))

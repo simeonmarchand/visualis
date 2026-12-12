@@ -12,13 +12,21 @@ namespace visualis {
 
 namespace {
 
-void killAll(QProcess &process)
+// Kills what the program started, such as soffice.bin under the Linux soffice script. A group
+// id can't be reused while any member of the group is alive, so this reaches only them.
+void killGroup(qint64 pid)
 {
 #ifdef Q_OS_UNIX
-    // The child is still unreaped here, so its group id can't have been reused.
-    if (const qint64 pid = process.processId(); pid > 0)
+    if (pid > 0)
         ::kill(-pid_t(pid), SIGKILL);
+#else
+    Q_UNUSED(pid)
 #endif
+}
+
+void killAll(QProcess &process)
+{
+    killGroup(process.processId());
     process.kill();
     process.waitForFinished(1000);
 }
@@ -48,6 +56,7 @@ ProgramRun runProgram(const QString &program, const QStringList &args, const Pro
         run.outcome = timedOut ? Outcome::TimedOut : Outcome::FailedToStart;
         return run;
     }
+    const qint64 pid = process.processId();
     // Wait in short steps, so a cancel takes effect within one step.
     constexpr int kStepMs = 50;
     while (!process.waitForFinished(kStepMs)) {
@@ -70,6 +79,9 @@ ProgramRun runProgram(const QString &program, const QStringList &args, const Pro
     }
     run.outcome = process.exitStatus() == QProcess::NormalExit ? Outcome::Finished : Outcome::Crashed;
     run.exitCode = process.exitCode();
+    // A program that crashed or failed may have left what it started still running.
+    if (run.outcome == Outcome::Crashed || run.exitCode != 0)
+        killGroup(pid);
     run.output = process.readAllStandardOutput();
     return run;
 }

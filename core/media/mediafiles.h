@@ -20,6 +20,12 @@ namespace visualis {
 // Visualis can show. Probing confirms it.
 std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName);
 
+// Why reading `path` could block past any cancel, in words for the operator, or empty when it
+// can't (#115). Opening a FIFO, or anything else that isn't a regular file, blocks until
+// something writes to it. Reading a file that's in iCloud and not downloaded waits on the
+// network. A missing file returns empty: opening it fails at once.
+QString readWouldBlock(const QString &path);
+
 struct PartialCopy {
     QString hash;        // SHA-256 of what was copied, lower-case hex
     QString extension;   // the source's, lower case, or empty

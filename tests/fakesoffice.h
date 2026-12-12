@@ -31,6 +31,8 @@ namespace fakesoffice {
 //   fail       prints an error to standard error and exits with 1
 //   no-output  prints an error and exits with 0 without writing a PDF, as LibreOffice does
 //   crash      dies by a signal
+//   spawn-crash  starts a copy of itself that hangs, writes its process id to kPidFile, and dies
+//              by a signal
 //   convert    writes <--outdir>/<input's base name>.pdf, a copy of kPdf or a stub without it
 //   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
 //              as the Linux soffice script starts soffice.bin
@@ -111,7 +113,9 @@ inline int run(int argc, char **argv)
         std::fputs("Error: source file could not be loaded\n", stdout);
         return 0;
     }
-    if (mode == "crash") {
+    if (mode == "spawn-crash" && !spawnHangingCopy())
+        return 2;
+    if (mode == "crash" || mode == "spawn-crash") {
 #ifdef Q_OS_UNIX
         std::raise(SIGKILL);   // not abort(), which makes macOS write a crash report
 #endif
