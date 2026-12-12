@@ -1068,6 +1068,52 @@ bool ServiceList::removeItem(const QString &serviceId, const QString &itemId)
         tr("The item wasn't removed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::applyToHeader(const QString &serviceId, const QString &itemId,
+                                const std::function<QString(ServiceItem &)> &edit, const QString &busy)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind != ServiceItem::Kind::Header)
+                return tr("Nothing was changed: that item isn't a header.");
+            return edit(s.items[i]);
+        },
+        busy);
+}
+
+bool ServiceList::setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color)
+{
+    const QString chosen = normalizedHeaderColor(color);
+    if (chosen.isEmpty() && !color.isEmpty()) {
+        setReport(tr("The header color wasn't changed: \"%1\" isn't a color.").arg(color));
+        return false;
+    }
+    return applyToHeader(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            item.color = chosen;
+            return QString();
+        },
+        tr("The header color wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::renameHeader(const QString &serviceId, const QString &itemId, const QString &title)
+{
+    const QString trimmed = title.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    return applyToHeader(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            item.title = trimmed;
+            return QString();
+        },
+        tr("The header wasn't renamed: the library is in use by another program. Try again."));
+}
+
 bool ServiceList::moveItem(int from, int to)
 {
     if (!m_open)
@@ -1474,7 +1520,8 @@ QVariantList ServiceList::items() const
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
                                 {"canHaveBackground", canHaveBackground(it)},
-                                {"duration", length > 0 ? durationText(length) : QString()}});
+                                {"duration", length > 0 ? durationText(length) : QString()},
+                                {"color", it.color}});
     }
     return list;
 }

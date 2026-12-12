@@ -125,6 +125,11 @@ public:
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
+    // A header's color (#412): "#rrggbb", or empty for none; and its title, trimmed and not
+    // empty. Each saves at once and never waits on another program's lock, as setItemTemplate;
+    // each is refused, with the reason in `report`, for an item that isn't a header.
+    Q_INVOKABLE bool setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color);
+    Q_INVOKABLE bool renameHeader(const QString &serviceId, const QString &itemId, const QString &title);
     // A reading's passage (#206). Each saves at once and never waits on another program's
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
@@ -312,6 +317,9 @@ private:
     // `edit` returns a refusal, as applyToOpenItem's does.
     bool applyToReading(const QString &serviceId, const QString &itemId,
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
+    // applyToReading for a header.
+    bool applyToHeader(const QString &serviceId, const QString &itemId,
+                       const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does

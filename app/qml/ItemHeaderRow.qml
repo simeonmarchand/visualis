@@ -5,7 +5,7 @@ import Visualis.Ui
 
 // One service item's header in Show mode's whole-service grid (#156): collapse, title, slide
 // count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song or a
-// reading (#206).
+// reading (#206). A header has a color and a settings menu (#412).
 Item {
     id: header
 
@@ -22,6 +22,7 @@ Item {
     signal readingEditRequested(string itemId)
     signal arrangementsToggled(string itemId)
     signal focusRestored()
+    signal settingsRequested(string itemId, Item button)
 
     readonly property string itemId: item.id ?? ""
     readonly property string songId: item.songId ?? ""
@@ -29,6 +30,7 @@ Item {
     readonly property bool hasCustomSequence: !!(item.hasCustomSequence)
     readonly property bool isHeader: item.kind === "header"
     readonly property bool isReading: item.kind === "scripture"
+    readonly property string fill: isHeader ? (item.color ?? "") : ""
 
     implicitHeight: headerCol.implicitHeight
     height: implicitHeight
@@ -43,6 +45,14 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 36
+
+            Rectangle {
+                objectName: "gridHeaderFill" + header.itemIndex
+                anchors.fill: parent
+                visible: header.fill !== ""
+                color: header.fill !== "" ? header.fill : "transparent"
+                radius: Theme.radiusSm
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -63,11 +73,13 @@ Item {
                 }
 
                 Text {
+                    objectName: "gridHeaderTitle" + header.itemIndex
                     Layout.fillWidth: true
                     Layout.leftMargin: header.slideCount > 0 ? 0 : 24 + Theme.sm
                     text: header.item.title ?? ""
                     font: header.isHeader ? Theme.fontSection : Theme.fontBodyMedium
-                    color: header.isHeader ? Theme.textSecondary : Theme.textPrimary
+                    color: header.fill !== "" ? Theme.textOn(header.fill)
+                                              : (header.isHeader ? Theme.textSecondary : Theme.textPrimary)
                     elide: Text.ElideRight
                 }
 
@@ -110,6 +122,20 @@ Item {
                         else
                             header.editRequested(header.songId)
                     }
+                }
+
+                VIconButton {
+                    id: settingsButton
+                    objectName: "gridHeaderSettings" + header.itemIndex
+                    visible: header.isHeader
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    iconSize: 14
+                    iconName: "settings"
+                    tooltipText: "Header settings"
+                    focusPolicy: Qt.NoFocus
+                    restIconColor: header.fill !== "" ? Theme.textOn(header.fill) : Theme.textSecondary
+                    onClicked: header.settingsRequested(header.itemId, settingsButton)
                 }
             }
 

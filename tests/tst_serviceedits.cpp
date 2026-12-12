@@ -8,6 +8,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include "contrast.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 
@@ -272,7 +273,156 @@ private slots:
         QCOMPARE(m_services->totals(), QStringLiteral("1 item"));
     }
 
+    // A header's color (#412) is saved with the service and shown in its row. Only a header
+    // has one, and only a color is taken; a refusal says why and changes nothing.
+    void aHeadersColorIsSavedAndShown()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        QVERIFY(m_services->addText(sunday, "Welcome", ""));
+        const QString header = itemId(0), text = itemId(1);
+        ServiceStore store(*m_songs->library());
+        const auto storedColor = [&] { return store.load(QUuid::fromString(sunday))->items[0].color; };
+
+        QVERIFY(m_services->setHeaderColor(sunday, header, "#4a90e2"));
+        QCOMPARE(storedColor(), QStringLiteral("#4A90E2"));
+        QCOMPARE(m_services->items().value(0).toMap().value("color").toString(), QStringLiteral("#4A90E2"));
+
+        QVERIFY(!m_services->setHeaderColor(sunday, header, "blue"));
+        QVERIFY2(m_services->report().contains("isn't a color"), qPrintable(m_services->report()));
+        QVERIFY(!m_services->setHeaderColor(sunday, text, "#E05263"));
+        QVERIFY2(m_services->report().contains("isn't a header"), qPrintable(m_services->report()));
+        QCOMPARE(storedColor(), QStringLiteral("#4A90E2"));
+        QCOMPARE(store.load(QUuid::fromString(sunday))->items[1].color, QString());
+
+        QVERIFY(m_services->setHeaderColor(sunday, header, ""));
+        QCOMPARE(storedColor(), QString());
+        QCOMPARE(m_services->items().value(0).toMap().value("color").toString(), QString());
+    }
+
+    // The header's settings menu renames it (#412). The title is trimmed; an empty one or an
+    // item that isn't a header is refused.
+    void aHeaderIsRenamed()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        QVERIFY(m_services->addText(sunday, "Welcome", ""));
+        ServiceStore store(*m_songs->library());
+
+        QVERIFY(m_services->renameHeader(sunday, itemId(0), "  Praise  "));
+        QCOMPARE(store.load(QUuid::fromString(sunday))->items[0].title, QStringLiteral("Praise"));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Praise", "Welcome"}));
+
+        QVERIFY(!m_services->renameHeader(sunday, itemId(0), "   "));
+        QVERIFY(!m_services->renameHeader(sunday, itemId(1), "Hello"));
+        QVERIFY2(m_services->report().contains("isn't a header"), qPrintable(m_services->report()));
+        QCOMPARE(titles(m_services->items()), (QStringList{"Praise", "Welcome"}));
+    }
+
+    // A header's color and title change at once or not at all: with another program holding
+    // the library, they say so and leave the header as it was.
+    void changingAHeaderWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        const QString header = itemId(0);
+        QVERIFY(m_services->setHeaderColor(sunday, header, "#27AE60"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(other.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->setHeaderColor(sunday, header, "#9B51E0"));
+            QVERIFY2(m_services->report().contains("color wasn't changed")
+                         && m_services->report().contains("in use by another program"),
+                     qPrintable(m_services->report()));
+            QVERIFY(!m_services->renameHeader(sunday, header, "Praise"));
+            QVERIFY2(m_services->report().contains("wasn't renamed")
+                         && m_services->report().contains("in use by another program"),
+                     qPrintable(m_services->report()));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QVERIFY(other.releaseLock());
+        }
+        const ServiceItem stored = ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday))->items[0];
+        QCOMPARE(stored.color, QStringLiteral("#27AE60"));
+        QCOMPARE(stored.title, QStringLiteral("Worship"));
+        QCOMPARE(m_services->items().value(0).toMap().value("color").toString(), QStringLiteral("#27AE60"));
+        QCOMPARE(titles(m_services->items()), QStringList{"Worship"});
+    }
+
+    // A header's gear in Show opens its settings (#412): a color, Rename and Remove reach
+    // ServiceList. Only a header has the gear.
+    void theHeadersGearOpensItsSettings()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        QVERIFY(m_services->addText(sunday, "Welcome", "Hello"));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(item(window, "gridHeaderSettings0")->isVisible());
+        QVERIFY(!item(window, "gridHeaderSettings1")->isVisible());
+        ServiceStore store(*m_songs->library());
+        const auto stored = [&] { return store.load(QUuid::fromString(sunday))->items[0]; };
+        auto *menu = window->findChild<QObject *>("headerMenu");
+        QVERIFY(menu);
+
+        click(window, "gridHeaderSettings0");
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerColorBlue"), "triggered"));
+        QCOMPARE(stored().color, QStringLiteral("#4A90E2"));
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRename"), "triggered"));
+        auto *dialog = window->findChild<QObject *>("headerNameDialog");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->findChild<QObject *>("nameField")->property("text").toString(), QStringLiteral("Worship"));
+        dialog->findChild<QObject *>("nameField")->setProperty("text", "Praise");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(stored().title, QStringLiteral("Praise"));
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRemove"), "triggered"));
+        QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
+    }
+
+    // A header's title stays readable on every color in its menu: 4.5:1 or more.
+    void aHeadersTitleIsReadableOnEachColor()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, "gridHeaderSettings0");
+        int colors = 0;
+        for (const QString &name : {"Gray", "Blue", "Red", "Green", "Purple", "Orange"}) {
+            QObject *choice = window->findChild<QObject *>("headerColor" + name);
+            QVERIFY2(choice, qPrintable(name));
+            QVERIFY(QMetaObject::invokeMethod(choice, "triggered"));
+            const QColor fill = choice->property("swatch").value<QColor>();
+            QTRY_COMPARE(item(window, "gridHeaderFill0")->property("color").value<QColor>(), fill);
+            QVERIFY(item(window, "gridHeaderFill0")->isVisible());
+            const QColor text = item(window, "gridHeaderTitle0")->property("color").value<QColor>();
+            QVERIFY2(contrastRatio(text, fill) >= 4.5,
+                     qPrintable(QStringLiteral("%1: %2").arg(name).arg(contrastRatio(text, fill))));
+            ++colors;
+        }
+        QCOMPARE(colors, 6);
+    }
+
 private:
+    QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
+
+    QQuickWindow *activeOperatorWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        return window;
+    }
+
     // Each item's `duration`, in order.
     QStringList durations() const
     {

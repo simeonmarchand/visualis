@@ -118,6 +118,153 @@ ListView {
             ServiceList.goLive(itemIndex, slide)
     }
 
+    // A header's settings (#412): its color from the group palette, Rename and Remove. The
+    // text on each color reaches 4.5:1 with Theme.textOn.
+    readonly property var headerPalette: [
+        { name: "Gray", color: Theme.groupNone },
+        { name: "Blue", color: Theme.groupVerse },
+        { name: "Red", color: Theme.groupChorus },
+        { name: "Green", color: Theme.groupPreChorus },
+        { name: "Purple", color: Theme.groupBridge },
+        { name: "Orange", color: Theme.groupMisc }
+    ]
+
+    component HeaderMenuItem: MenuItem {
+        id: menuItem
+        // A color item: its swatch, and whether it's the header's color. Not `checkable`, which
+        // would break the `checked` binding at the first click.
+        property bool inColorList: false
+        property bool hasSwatch: false
+        property color swatch: "transparent"
+        property bool chosen: false
+        implicitWidth: 200
+        implicitHeight: 28
+        leftPadding: Theme.sm + 2
+        rightPadding: Theme.sm + 2
+        topPadding: 0
+        bottomPadding: 0
+        font: Theme.fontBody
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
+
+        arrow: VIcon {
+            x: menuItem.width - width - Theme.sm
+            y: (menuItem.height - height) / 2
+            visible: menuItem.subMenu !== null
+            name: "chevron-right"
+            size: 13
+            color: menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary
+        }
+
+        indicator: VIcon {
+            x: Theme.sm
+            y: (menuItem.height - height) / 2
+            visible: menuItem.chosen
+            name: "check"
+            size: 13
+            color: Theme.accent
+        }
+
+        contentItem: Row {
+            leftPadding: menuItem.inColorList ? 18 : 0
+            spacing: Theme.sm
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: menuItem.hasSwatch
+                width: 14
+                height: 14
+                radius: 3
+                color: menuItem.swatch
+                border.width: 1
+                border.color: Theme.borderDefault
+            }
+            Text {
+                height: menuItem.availableHeight
+                text: menuItem.text
+                font: menuItem.font
+                color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
+        }
+    }
+
+    VMenu {
+        id: headerMenu
+        objectName: "headerMenu"
+        minimumWidth: 200
+        // The header it opened for, read once: the service may change while it's up.
+        property string itemId: ""
+        property string itemTitle: ""
+        property string itemColor: ""
+        delegate: HeaderMenuItem {}
+
+        function openFor(id: string, button: Item) {
+            const item = ServiceList.items[list.indexOfItem(id)]
+            if (!item)
+                return
+            itemId = id
+            itemTitle = item.title
+            itemColor = item.color ?? ""
+            popup(button, 0, button.height)
+        }
+
+        VMenu {
+            id: colorMenu
+            objectName: "headerColorMenu"
+            title: "Color"
+            minimumWidth: 160
+
+            HeaderMenuItem {
+                objectName: "headerColorNone"
+                text: "None"
+                inColorList: true
+                chosen: headerMenu.itemColor === ""
+                onTriggered: ServiceList.setHeaderColor(ServiceList.openId, headerMenu.itemId, "")
+            }
+            Instantiator {
+                model: list.headerPalette
+                delegate: HeaderMenuItem {
+                    required property var modelData
+                    objectName: "headerColor" + modelData.name
+                    text: modelData.name
+                    inColorList: true
+                    hasSwatch: true
+                    swatch: modelData.color
+                    // Compared as text: the stored color is upper case.
+                    chosen: headerMenu.itemColor.toUpperCase() === modelData.color.toString().toUpperCase()
+                    onTriggered: ServiceList.setHeaderColor(ServiceList.openId, headerMenu.itemId,
+                                                            modelData.color.toString())
+                }
+                onObjectAdded: (index, object) => colorMenu.insertItem(index + 1, object)
+                onObjectRemoved: (index, object) => colorMenu.removeItem(object)
+            }
+        }
+        HeaderMenuItem {
+            objectName: "headerRename"
+            text: "Rename…"
+            onTriggered: headerNameDialog.open()
+        }
+        HeaderMenuItem {
+            objectName: "headerRemove"
+            text: "Remove from service"
+            onTriggered: ServiceList.removeItem(ServiceList.openId, headerMenu.itemId)
+        }
+    }
+
+    NameDialog {
+        id: headerNameDialog
+        objectName: "headerNameDialog"
+        title: "Rename header"
+        placeholder: "Header, e.g. Worship"
+        initialName: headerMenu.itemTitle
+        onChosen: name => ServiceList.renameHeader(ServiceList.openId, headerMenu.itemId, name)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList
@@ -142,6 +289,7 @@ ListView {
                 onFocusRestored: list.forceActiveFocus()
                 onEditRequested: songId => list.editRequested(songId)
                 onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+                onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
             }
         }
 
