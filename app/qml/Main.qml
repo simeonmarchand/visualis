@@ -157,13 +157,12 @@ ApplicationWindow {
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
-    // On macOS a colour picker is a panel the operator can leave open behind this window, where
-    // it would block the keys (#442). Going back to a window the keys drive cancels it. So does
-    // changing mode, for a panel that never took the focus from this window.
-    onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
-    onModeChanged: OpenDialogs.cancelColorPickers()
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
+    // A colour picker left open would block the keys (#442). Changing mode cancels it too, for a
+    // panel that never took the focus from this window.
+    onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
+    onModeChanged: OpenDialogs.cancelColorPickers()
 
     Shortcut {
         sequences: ["Right", "Down", "Space", "PgDown"]   // clickers send Page Down / Page Up
