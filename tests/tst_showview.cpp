@@ -86,6 +86,35 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #464: a double-click on a dialog's close button over Show's grid. The first click closes the
+    // dialog, and the second lands on the slide tile under the button. The tile must not go live.
+    void aDoubleClickThatClosesADialogDoesNotGoLive()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(dialog);
+        dialog->setProperty("title", "Rename");   // the header, with its close button, shows only with a title
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *close = dialog->findChild<QQuickItem *>("dialogClose");
+        QVERIFY(close);
+        const QPoint at = centreOf(*close);
+        QCOMPARE(m_live->itemIndex(), -1);   // nothing live yet
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_live->itemIndex(), -1);
+
+        // Checks that a tile was under the button. A click at that position makes the tile go
+        // live once the dialog closes some other way.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(m_live->itemIndex() >= 0);
+    }
+
     // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
     // Reopened, the grid shows the new item, and its tile takes exactly that item live (#176).
     void anItemChangedOutsideGoesLiveAsShown()

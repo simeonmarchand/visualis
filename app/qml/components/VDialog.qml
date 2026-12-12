@@ -7,8 +7,9 @@ import Visualis.Ui
 
 // The app's modal dialog. It's centred over the window on a scrim and has the elevated background.
 // Its header has an optional icon, the title and a close button. It has no header when `title` is
-// empty. While it's open it counts in OpenDialogs, so Main ignores the output keys (#280). Put the
-// buttons in a VDialogFooter.
+// empty. While it's open it counts in OpenDialogs, so Main ignores the output keys (#280). A
+// double-click that closes it has no effect on what's underneath (#464). Put the buttons in a
+// VDialogFooter.
 Dialog {
     id: dialog
 
@@ -29,6 +30,7 @@ Dialog {
     padding: 20
 
     CountsAsOpen { open: dialog.visible }
+    SecondClickGuard { popup: dialog }
 
     Overlay.modal: Rectangle {
         color: Theme.scrim
@@ -78,6 +80,7 @@ Dialog {
             }
 
             Label {
+                objectName: "dialogTitle"
                 text: dialog.title
                 font: Theme.fontTitle
                 color: Theme.textPrimary
@@ -89,6 +92,7 @@ Dialog {
             }
 
             VIconButton {
+                objectName: "dialogClose"
                 iconName: "x"
                 iconSize: 15
                 tooltipText: "Close"
