@@ -21,10 +21,8 @@ Rectangle {
     readonly property string title: showsService ? ServiceList.openTitle
         : (slideGrid.title !== "" ? slideGrid.title : "Visualis")
     readonly property string subtitle: {
-        if (showsService) {
-            const items = ServiceList.items.length
-            return items === 1 ? "1 item" : items + " items"
-        }
+        if (showsService)
+            return ServiceList.totals   // as the sidebar counts them: headers aren't items (#409)
         const parts = []
         if (slideGrid.title !== "")
             parts.push("Library")

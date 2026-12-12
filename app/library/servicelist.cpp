@@ -14,6 +14,7 @@
 #include "scripture/translationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
+#include "service/servicetotals.h"
 #include "song/songmatch.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -121,9 +122,18 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_open)
                 startPreflight();
         });
-        connect(media, &MediaLibrary::snapshotChanged, this, [this] {
+        m_media = media->snapshot();
+        connect(media, &MediaLibrary::snapshotChanged, this, [this, media] {
+            const MediaSnapshot before = std::exchange(m_media, media->snapshot());
             if (!m_open)
                 return;
+            // During an import the media library reports a change every 100 ms, so the rows
+            // rebuild only when a length changed.
+            const auto lengthChanged = [&](const ServiceItem &it) {
+                return runningTime(it, before) != runningTime(it, m_media);
+            };
+            if (std::ranges::any_of(m_open->items, lengthChanged))
+                emit serviceChanged();
             const bool pending = m_recheck->isActive();
             m_recheck->start();
             if (!pending)
@@ -1450,6 +1460,7 @@ QVariantList ServiceList::items() const
         const ServiceItem &it = m_open->items[i];
         const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
+        const qint64 length = runningTime(it, m_media).value_or(0);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
                                 {"arrangementId", it.kind == ServiceItem::Kind::Song ? braceless(it.arrangement) : QString()},
@@ -1462,9 +1473,15 @@ QVariantList ServiceList::items() const
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
-                                {"canHaveBackground", canHaveBackground(it)}});
+                                {"canHaveBackground", canHaveBackground(it)},
+                                {"duration", length > 0 ? durationText(length) : QString()}});
     }
     return list;
+}
+
+QString ServiceList::totals() const
+{
+    return m_open ? serviceTotals(m_open->items, m_media) : QString();
 }
 
 QString ServiceList::selectedTitle() const

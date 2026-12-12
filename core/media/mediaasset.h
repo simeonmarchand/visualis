@@ -26,5 +26,8 @@ struct MediaAsset {
 };
 
 QString kindName(MediaAsset::Kind kind);
+// A length rounded to the nearest second, as m:ss, or as h:mm:ss from one hour up: "5:05",
+// "1:02:03".
+QString durationText(qint64 ms);
 
 } // namespace visualis
