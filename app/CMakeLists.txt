@@ -33,6 +33,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VComboBox.qml
         qml/components/OpenDialogs.qml
         qml/components/CountsAsOpen.qml
+        qml/components/SecondClickGuard.qml
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
