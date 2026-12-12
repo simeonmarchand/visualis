@@ -301,6 +301,45 @@ private slots:
         QCOMPARE(addSong->property("text").toString(), why);
     }
 
+    // #341: "Add song" picks the song itself. It used to add the library's selected song, which
+    // isn't on screen while the service is: with none it did nothing, else it added that one.
+    void theAddSongButtonPicksASongAndAddsItAfterTheSelection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QObject *picker = window->findChild<QObject *>("songPicker");
+        QVERIFY(picker);
+        QQuickItem *button = item(window, "addSongToService");
+        m_songs->select(QString());
+        m_services->select(0);
+        QTRY_VERIFY(button->isEnabled());
+
+        click(window, button);
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTRY_VERIFY(item(window, "songPickerSearch")->hasActiveFocus());
+        for (const char c : QByteArrayLiteral("song 3"))
+            QTest::keyClick(window, c);
+        QTRY_VERIFY(shown(window, "songPickerRow0") && !shown(window, "songPickerRow1"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(titles().value(1), QStringLiteral("Song 3"));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_songs->search(), QString());   // the sidebar's filter didn't change
+
+        // It opens with an empty search, and a click on a row adds that song.
+        click(window, button);
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QCOMPARE(item(window, "songPickerSearch")->property("text").toString(), QString());
+        QTRY_VERIFY(shown(window, "songPickerRow3"));
+        QCOMPARE(item(window, "songPickerRow3")->property("modelData").toMap()["title"].toString(),
+                 QStringLiteral("Song 4"));
+        click(window, item(window, "songPickerRow3"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(titles().value(2), QStringLiteral("Song 4"));
+
+        QVERIFY(m_services->removeService(m_services->openId()));
+        QTRY_VERIFY(!button->isEnabled());
+    }
+
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
     // the open row follows ServiceList.openId however the service was opened.
     void clickingAServiceRowOpensItAndTheOpenRowFollows()
