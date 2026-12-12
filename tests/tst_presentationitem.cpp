@@ -46,8 +46,23 @@ class PresentationItemTest : public OperatorHarness
     }
 
     // Passes `slides` to ServiceList::addPresentation, as DeckImporter does.
+    // Where the deck goes, worked out when it's dropped at `at` (-1: after the selection).
+    ServiceList::Placement placement(const QString &serviceId, int at)
+    {
+        const std::optional<ServiceList::Placement> p = m_services->placementFor(serviceId, at);
+        if (!p)
+            qFatal("no placement for %d", at);
+        return *p;
+    }
+
     ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
                                          const QList<DeckSlide> &slides, int at)
+    {
+        return addPresentation(serviceId, title, slides, placement(serviceId, at));
+    }
+
+    ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
+                                         const QList<DeckSlide> &slides, const ServiceList::Placement &where)
     {
         Presentation p;
         p.title = title;
@@ -56,7 +71,7 @@ class PresentationItemTest : public OperatorHarness
             p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
             partials << s.partial;
         }
-        return m_services->addPresentation(serviceId, p, partials, at);
+        return m_services->addPresentation(serviceId, p, partials, where);
     }
 
     QString published(const DeckSlide &s) const
@@ -202,6 +217,7 @@ private slots:
         QCOMPARE(importer->deck()->status(), DeckImport::Finished);
         QCOMPARE(m_services->items().size(), 1);
         QCOMPARE(m_services->items()[0].toMap().value("title").toString(), QStringLiteral("Sermon"));
+        m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QVERIFY(QFile::exists(QUrl(m_services->selectedSlides()[2].toMap().value("content").value<Content>().imageUrl()).toLocalFile()));
         QCOMPARE(partials(), QStringList());
@@ -230,6 +246,7 @@ private slots:
         other.reset();
         QTRY_VERIFY(!importer->busy());
         QCOMPARE(m_services->items().size(), 1);
+        m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 2);
     }
 
@@ -369,13 +386,57 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         QVERIFY(m_services->addHeader(m_services->openId(), "Welcome"));
         QVERIFY(m_services->addHeader(m_services->openId(), "Leftover"));
-        const int droppedAt = int(m_services->items().size());
+        const ServiceList::Placement atTheEnd = placement(m_services->openId(), int(m_services->items().size()));
         const QString leftover = m_services->items()[1].toMap().value("id").toString();
         QVERIFY(m_services->removeItem(m_services->openId(), leftover));
-        const ServiceStore::Result r = addPresentation(m_services->openId(), "Sermon", convertedSlides({"one"}), droppedAt);
+        const ServiceStore::Result r = addPresentation(m_services->openId(), "Sermon", convertedSlides({"one"}), atTheEnd);
         QVERIFY2(r.ok, qPrintable(r.error));
         QCOMPARE(m_services->items().size(), 2);
         QCOMPARE(m_services->items()[1].toMap().value("kind").toString(), QStringLiteral("presentation"));
+    }
+
+    // A deck goes after the item it was dropped below, even when items above it were removed
+    // while it converted. A drop at the top stays at the top.
+    void aDropKeepsItsPlaceWhenTheListChanges()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        for (const char *title : {"Welcome", "Song A", "Song B", "Announcements"})
+            QVERIFY(m_services->addHeader(sunday, title));
+        const ServiceList::Placement belowSongB = placement(sunday, 3);
+        const ServiceList::Placement atTheTop = placement(sunday, 0);
+        QVERIFY(m_services->removeItem(sunday, m_services->items()[0].toMap().value("id").toString()));
+        QVERIFY(addPresentation(sunday, "Sermon", convertedSlides({"one"}), belowSongB).ok);
+        QStringList titles;
+        for (const QVariant &item : m_services->items())
+            titles << item.toMap().value("title").toString();
+        QCOMPARE(titles, (QStringList{"Song A", "Song B", "Sermon", "Announcements"}));
+        QVERIFY(addPresentation(sunday, "Notices", convertedSlides({"two"}), atTheTop).ok);
+        QCOMPARE(m_services->items()[0].toMap().value("title").toString(), QStringLiteral("Notices"));
+
+        // The item it followed was removed too: it goes at the end.
+        const ServiceList::Placement belowSongA = placement(sunday, 2);   // Notices, Song A | Song B
+        QVERIFY(m_services->removeItem(sunday, m_services->items()[1].toMap().value("id").toString()));
+        QVERIFY(addPresentation(sunday, "Offering", convertedSlides({"three"}), belowSongA).ok);
+        QCOMPARE(m_services->items().last().toMap().value("title").toString(), QStringLiteral("Offering"));
+    }
+
+    // From the + menu, "after the selection" means the item selected when the deck was chosen,
+    // and the deck arriving later doesn't take the selection: Return still takes live what the
+    // operator selected.
+    void aDeckArrivingLaterLeavesTheSelectionAlone()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        for (const char *title : {"Song A", "Song B", "Closing"})
+            QVERIFY(m_services->addHeader(sunday, title));
+        m_services->select(0);
+        const ServiceList::Placement afterSongA = placement(sunday, -1);
+        m_services->select(2);
+        QVERIFY(addPresentation(sunday, "Sermon", convertedSlides({"one"}), afterSongA).ok);
+        QCOMPARE(m_services->items()[1].toMap().value("title").toString(), QStringLiteral("Sermon"));
+        QCOMPARE(m_services->selectedIndex(), 3);
+        QCOMPARE(m_services->selectedTitle(), QStringLiteral("Closing"));
     }
 
     // A save that fails after some slides were published rolls back: no item, no presentation,
@@ -388,7 +449,8 @@ private slots:
         p.title = "Sermon";
         p.slides = {PresentationSlide{slides[0].contentHash, mediaFileFor(slides[0].contentHash, "png"), {}},
                     PresentationSlide{"not-a-hash", "no/such/place.png", {}}};
-        const ServiceStore::Result r = m_services->addPresentation(m_services->openId(), p, {slides[0].partial, slides[1].partial}, -1);
+        const ServiceStore::Result r = m_services->addPresentation(m_services->openId(), p, {slides[0].partial, slides[1].partial},
+                                                                   ServiceList::Placement{});
         QVERIFY(!r.ok);
         QVERIFY(!r.busy);
         QVERIFY(!r.error.isEmpty());
@@ -396,7 +458,8 @@ private slots:
         QSqlQuery q(m_songs->library()->database());
         QVERIFY(q.exec("SELECT count(*) FROM presentation") && q.next());
         QCOMPARE(q.value(0).toInt(), 0);
-        QVERIFY(QFile::exists(published(slides[0])));   // published, then rolled back: the sweep's
+        // Published, then rolled back: the file stays for the next sweep to remove.
+        QVERIFY(QFile::exists(published(slides[0])));
         QVERIFY(!MediaStore(*m_songs->library()).contentHashes()->contains(slides[0].contentHash));
     }
 
@@ -455,7 +518,8 @@ private slots:
         }
 
         // When selected, the item shows one tile per slide, each with its image.
-        QCOMPARE(m_services->selectedIndex(), 0);
+        QCOMPARE(m_services->selectedIndex(), -1);   // it doesn't take the selection
+        m_services->select(0);
         const QVariantList tiles = m_services->selectedSlides();
         QCOMPARE(tiles.size(), 2);
         QCOMPARE(imageOf(tiles[0]), published(slides[0]));
@@ -505,9 +569,10 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
         QVERIFY(m_services->addHeader(sunday, "Welcome"));
+        const ServiceList::Placement afterWelcome = placement(sunday, -1);   // Welcome is selected
         QVERIFY(m_services->createService("Wednesday"));
         const QList<DeckSlide> slides = convertedSlides({"slide one"});
-        QVERIFY(addPresentation(sunday, "Sermon", slides, 0).ok);
+        QVERIFY(addPresentation(sunday, "Sermon", slides, afterWelcome).ok);
         QCOMPARE(m_services->items().size(), 0);   // Wednesday's
         QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_services->items().size(), 2);

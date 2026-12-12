@@ -2,6 +2,7 @@
 
 #include "deck/converterfinder.h"
 #include "deck/deckimport.h"
+#include "library/servicelist.h"
 
 #include <QDeadlineTimer>
 #include <QObject>
@@ -18,7 +19,6 @@
 
 class QJSEngine;
 class QQmlEngine;
-class ServiceList;
 class SongLibrary;
 
 // Turns a deck into a presentation item (#345). The deck can be dropped on a service or
@@ -48,8 +48,9 @@ public:
     // Whether `file` is a local deck the importer converts, for drop targets.
     Q_INVOKABLE bool canImport(const QUrl &file) const;
     // Converts `file` and adds it to service `serviceId` at position `at`, named for the file.
-    // An `at` of -1 means after the selection. Refuses the file while another deck is in
-    // progress, or when the file isn't a deck.
+    // An `at` of -1 means after the item selected now. The place is kept by the item it
+    // follows, so changes to the list while the deck converts don't move it. Refuses the file
+    // while another deck is in progress, or when the file isn't a deck.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
 
     DeckImport *deck() { return &m_deck; }
@@ -69,7 +70,7 @@ private:
     struct Job {
         enum class Stage { FindingConverter, Converting, Saving };
         QString serviceId;
-        int at = -1;
+        ServiceList::Placement where;
         QString deck;
         QString title;
         QString mediaFolder;

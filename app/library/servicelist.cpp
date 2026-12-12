@@ -471,7 +471,7 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
 }
 
 ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Presentation presentation,
-                                                  const QStringList &partials, int at)
+                                                  const QStringList &partials, const Placement &where)
 {
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
@@ -479,22 +479,19 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Pres
     const QUuid service = QUuid::fromString(serviceId);
     if (service.isNull() || partials.size() != presentation.slides.size())
         return {false, tr("That isn't a service and slides Visualis can add.")};
-    // `at` was chosen when the deck was dropped; the list may have got shorter since.
-    if (isOpenService(service))
-        at = std::min(at, int(m_open->items.size()));
     presentation.id = QUuid::createUuid();   // the item refers to it before it's written
     ServiceItem item;
     item.kind = ServiceItem::Kind::Presentation;
     item.title = presentation.title;
     item.ref = presentation.id;
     const QString mediaFolder = library->mediaPath();
-    return insertInto(service, item, at, [&]() -> QString {
+    return insertInto(service, item, where, [&]() -> QString {
         for (qsizetype n = 0; n < partials.size(); ++n) {
             if (const Publish p = publishPartial(partials[n], mediaFolder, presentation.slides[n].file); !p.ok())
                 return tr("slide %1 couldn't be stored in the library: %2").arg(n + 1).arg(p.error);
         }
         return PresentationStore(*library).write(presentation);
-    });
+    }, /*selectIt=*/false);
 }
 
 void ServiceList::reportPresentationNotAdded(const QString &title, const QString &why)
@@ -1064,31 +1061,42 @@ bool ServiceList::insert(ServiceItem item, int at)
 {
     if (!m_open)
         return false;
-    const ServiceStore::Result r = insertInto(m_open->id, std::move(item), at);
+    const std::optional<Placement> where = placementFor(braceless(m_open->id), at);
+    if (!where)
+        return false;
+    const ServiceStore::Result r = insertInto(m_open->id, std::move(item), *where, {}, /*selectIt=*/true);
     if (!r.ok && (r.busy || !r.error.isEmpty()))
         setReport(r.busy ? tr("Nothing was added: the library is in use by another program. Try again.") : r.error);
     return r.ok;
 }
 
-ServiceStore::Result ServiceList::insertInto(const QUuid &service, ServiceItem item, int at,
-                                             const ServiceStore::AlsoWrite &also)
+std::optional<ServiceList::Placement> ServiceList::placementFor(const QString &serviceId, int at) const
 {
-    const bool open = isOpenService(service);
-    if (open && (at < -1 || at > m_open->items.size()))
-        return {false, {}};
-    if (open && at < 0)
+    if (!m_open || braceless(m_open->id) != serviceId)
+        return Placement{};
+    if (at < -1 || at > m_open->items.size())
+        return std::nullopt;
+    if (at < 0)
         at = m_selected >= 0 ? m_selected + 1 : int(m_open->items.size());
-    // After the item it follows here, found by id: another program may have changed the list.
-    const bool append = !open || at == m_open->items.size();
-    const QUuid after = !append && at > 0 ? m_open->items[at - 1].id : QUuid();
+    if (at == m_open->items.size())
+        return Placement{};
+    return Placement{false, at > 0 ? m_open->items[at - 1].id : QUuid()};
+}
+
+ServiceStore::Result ServiceList::insertInto(const QUuid &service, ServiceItem item, const Placement &where,
+                                             const ServiceStore::AlsoWrite &also, bool selectIt)
+{
     item.id = QUuid::createUuid();
     const ServiceStore::Result r = applyToStored(service, [&](const Service &current) {
         Service s = current;
-        const qsizetype i = append ? s.items.size() : insertionIndex(s.items, after, /*afterAnchor=*/true, at);
+        // By id: the list may have changed since `where` was worked out.
+        const qsizetype i = where.atEnd        ? s.items.size()
+                            : where.after.isNull() ? 0
+                                                   : insertionIndex(s.items, where.after, /*afterAnchor=*/true, s.items.size());
         s.items.insert(i, item);
         return std::optional(ServiceStore::Decision{s, also});
     });
-    if (r.ok && open) {
+    if (r.ok && selectIt && isOpenService(service)) {
         if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
             unfoldSectionOf(int(n));
             select(int(n));

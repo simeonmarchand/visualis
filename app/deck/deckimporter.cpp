@@ -67,8 +67,12 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (m_job || !m_services || !library || !canImport(file))
         return false;
+    // Worked out now, against the list the operator dropped it on.
+    const std::optional<ServiceList::Placement> where = m_services->placementFor(serviceId, at);
+    if (!where)
+        return false;
     const QString path = file.toLocalFile();
-    m_job = Job{serviceId, at, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
+    m_job = Job{serviceId, *where, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
     emit busyChanged();
     if (m_converters) {
         convert(*m_converters);
@@ -137,7 +141,7 @@ void DeckImporter::save()
         presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
         partials << s.partial;
     }
-    const ServiceStore::Result r = m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->at);
+    const ServiceStore::Result r = m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->where);
     if (r.ok) {
         drop();   // nothing left to remove: every copy was published
         return;

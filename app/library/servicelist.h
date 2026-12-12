@@ -125,17 +125,29 @@ public:
     // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    // Where a new item goes in a service: after the item `after` (null: at the top), or at the
+    // end. It names that item by id, so it still holds when the list changes before the item
+    // goes in, as it can while a deck converts (#345). If that item is gone, the end.
+    struct Placement {
+        bool atEnd = true;
+        QUuid after;
+    };
+    // The placement for index `at` in the open service `serviceId`: -1 means after the
+    // selection, or the end when nothing is selected. A service that isn't open gets its end.
+    // None for an `at` outside the list.
+    std::optional<Placement> placementFor(const QString &serviceId, int at) const;
     // Adds a presentation item (#345) for a converted deck, titled as the presentation, to
-    // service `serviceId` at position `at`. An `at` of -1 means after the selection. If another
-    // service is open now, the item goes at the end of `serviceId`. `partials` are the slides'
-    // copies in media/.partial/, in order. Everything runs in one transaction under the
+    // service `serviceId` where `where` says. Unlike the other adds, it leaves the selection
+    // alone: the deck arrives seconds after the operator dropped it, and Return must still take
+    // live what they selected since. `partials` are the slides' copies in media/.partial/, in
+    // order. Everything runs in one transaction under the
     // library's write lock. Each copy is published to its slide's file, and the presentation,
     // its slides and the item are saved. This function reports nothing. When the library is
     // busy, it sets `busy` and publishes nothing, so the caller can retry with the same copies.
     // The caller reports a failure with reportPresentationNotAdded. A failure may leave
     // published slides with no row, and the next sweep removes them (#114).
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
-                                                   const QStringList &partials, int at);
+                                                   const QStringList &partials, const Placement &where);
     void reportPresentationNotAdded(const QString &title, const QString &why);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
@@ -310,10 +322,10 @@ private:
     // item lands in a folded section, the section unfolds so the item shows (#304). Returns false
     // for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
-    // Like insert(), but for any service and without reporting. In a service that isn't open,
-    // the item goes at the end. `also` holds writes to make in the same transaction.
-    visualis::ServiceStore::Result insertInto(const QUuid &service, visualis::ServiceItem item, int at,
-                                              const visualis::ServiceStore::AlsoWrite &also = {});
+    // Like insert(), but for any service, at `where`, and without reporting. `also` holds writes
+    // to make in the same transaction. `selectIt`: select the new item, as insert() does.
+    visualis::ServiceStore::Result insertInto(const QUuid &service, visualis::ServiceItem item, const Placement &where,
+                                              const visualis::ServiceStore::AlsoWrite &also, bool selectIt);
     // Unfolds the section that holds item `index`, so an item just added or moved there shows.
     void unfoldSectionOf(int index);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
