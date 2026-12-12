@@ -114,8 +114,10 @@ signals:
     // A new service is in the library.
     void imported(const QString &serviceId, const QString &title);
     void reimportChanged();
-    // A re-import was saved into this service.
-    void reimported(const QString &serviceId);
+    // A re-import was saved into this service. `openAfter` is true when the re-import came
+    // from importing the service's plan again, so the operator expects to see the service.
+    // A row's "Update" leaves the view unchanged.
+    void reimported(const QString &serviceId, bool openAfter);
 
 private:
     PcoClient *client();
@@ -138,7 +140,10 @@ private:
     // What to add to the status about songs: groups a song lacks, links that couldn't be saved.
     static QString linkNotes(const visualis::SongLinkReport &links, const QStringList &missing);
     void whileBusy(QDeadlineTimer deadline, const std::function<bool()> &attempt, const std::function<void()> &gaveUp);
-    void offerReimport(const QUuid &serviceId, const visualis::PlanImport &fresh, int library);
+    // Like reimport(), plus the `reimported` flag that says whether to open the service once
+    // the re-import is applied.
+    void startReimport(const QUuid &serviceId, bool openAfter);
+    void offerReimport(const QUuid &serviceId, const visualis::PlanImport &fresh, int library, bool openAfter);
     // One attempt at applying; false if another program had the library locked.
     bool tryApply(int request);
     // The library songs linkSongs() updated, to write in the service's transaction. A song
@@ -164,6 +169,7 @@ private:
         QSet<QString> addBack;
         visualis::ReimportProposal shown;   // what the operator is looking at, and approves with Apply
         QString notice;
+        bool openAfter = false;   // whether the service opens once applied, as `reimported` says
     };
     std::optional<PendingReimport> m_reimport;
     // What applying `pending` would do now, from the service as saved; nothing if it's gone.

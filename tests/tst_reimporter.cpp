@@ -55,7 +55,7 @@ private slots:
         importer.setSongLibrary(&songs);
         importer.setClient(client(server.url()));
         connect(&importer, &PlanImporter::imported, &services, [&](const QString &id) { services.openAdded(id); });
-        connect(&importer, &PlanImporter::reimported, &services, [&](const QString &id) { services.openAdded(id); });
+        connect(&importer, &PlanImporter::reimported, &services, &ServiceList::serviceReimported);
         QSignalSpy imported(&importer, &PlanImporter::imported);
         importer.importPlan("1001", "5001");
         QVERIFY(idle(importer));
@@ -92,6 +92,7 @@ private slots:
         QVERIFY(importer.applyReimport());
         QVERIFY(idle(importer));
         QCOMPARE(reimported.size(), 1);
+        QCOMPARE(reimported[0][1].toBool(), false);   // a row's Update: the view stays as it is
         QVERIFY(importer.reimportServiceId().isEmpty());
         const Service s = *store.load(QUuid::fromString(id));
         QVERIFY(!byPco(s, "9001"));                                         // stays deleted
@@ -119,6 +120,50 @@ private slots:
         QVERIFY(idle(importer));
         QCOMPARE(changeKinds(importer), QStringList());
         QCOMPARE(importer.reimportSummary(), QStringLiteral("Up to date with Planning Center."));
+    }
+
+    // Importing a plan that is already a service updates that service and opens it, as a new
+    // import does (#466). A row's "Update from Planning Center…" on a service that isn't open
+    // keeps the open service in view.
+    void reimportingFromThePlanPickerOpensTheService()
+    {
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
+        ServiceList services(&songs, nullptr);
+        FakePlanningCenter server;
+        serve(server);
+        PlanImporter importer;
+        importer.setSongLibrary(&songs);
+        importer.setClient(client(server.url()));
+        connect(&importer, &PlanImporter::imported, &services, [&](const QString &id) { services.openAdded(id); });
+        connect(&importer, &PlanImporter::reimported, &services, &ServiceList::serviceReimported);
+        QSignalSpy imported(&importer, &PlanImporter::imported);
+        importer.importPlan("1001", "5001");
+        QVERIFY(idle(importer));
+        const QString id = imported[0][0].toString();
+        ServiceStore store(*songs.library());
+        QVERIFY(services.createService("Christmas"));
+        const QString christmas = services.openId();
+
+        // Planning Center retitles Worship to `title`, then the re-import that `start` begins
+        // is applied.
+        const auto applyChanged = [&](const QString &title, const std::function<void()> &start) {
+            server.clear(kItems);
+            server.onBody(kItems, fixtureWith("items_page1.json", [&](QJsonArray &items) { retitle(items, "9002", title); }));
+            server.on(kItems, {"items_page2.json"});
+            start();
+            QVERIFY(idle(importer));
+            QCOMPARE(importer.reimportServiceId(), id);
+            QVERIFY(importer.applyReimport());
+            QVERIFY(idle(importer));
+        };
+        applyChanged("Worship Set", [&] { importer.reimport(id); });
+        QCOMPARE(byPco(*store.load(QUuid::fromString(id)), "9002")->title, QStringLiteral("Worship Set"));
+        QCOMPARE(services.openId(), christmas);
+
+        applyChanged("Worship", [&] { importer.importPlan("1001", "5001"); });
+        QCOMPARE(imported.size(), 1);   // the same service, not a new one
+        QCOMPARE(services.openId(), id);
     }
 
     void aDeletedItemChangedInPlanningCenterCanBeAddedBack()

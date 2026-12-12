@@ -16,6 +16,8 @@ qt_add_library(visualis_core STATIC
     import/protobuf.h import/protobuf.cpp
     import/rtf.h import/rtf.cpp
     import/propresenter.h import/propresenter.cpp
+    deck/converterfinder.h deck/converterfinder.cpp
+    deck/process.h deck/process.cpp
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
     template/template.h template/template.cpp

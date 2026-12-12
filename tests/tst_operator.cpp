@@ -519,7 +519,6 @@ private slots:
         const QString sunday = m_services->services()[1].toMap().value("id").toString();
         QVERIFY(m_services->openService(sunday));
         QCOMPARE(m_services->openTitle(), QStringLiteral("Sunday AM"));
-        QVERIFY(!m_services->removeService(christmas));   // not the open service
         QVERIFY(m_services->removeService(sunday));
         QCOMPARE(titles(m_services->services()), QStringList{"Christmas Eve 2026"});
         QVERIFY(m_services->openId().isEmpty());
@@ -934,8 +933,9 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
-    // #130: service-level mutators require the open service's id; a non-open id is refused
-    // with a report and changes neither service.
+    // Adding items requires the open service's id (#130). The service list refuses any
+    // other id, writes a report, and changes neither service. Service-level edits act on
+    // any service (#466, tst_serviceedits).
     void serviceMutatorsRefuseANonOpenService()
     {
         const QString asset = importImage("Sunrise");
@@ -946,19 +946,11 @@ private slots:
         QVERIFY(christmas != easter);
         QTRY_VERIFY(!m_services->preflightChecking());
 
-        QVERIFY(!m_services->renameService(easter, "Wrong Name"));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->removeService(easter));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QVERIFY(!m_services->addHeader(easter, "Welcome"));
         QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QVERIFY(!m_services->addText(easter, "Notes", "Body"));
         QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QVERIFY(!m_services->addMedia(easter, asset, "Sunrise", -1));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->setServiceBackground(easter, asset));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->runPreflight(easter));
         QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
 
         ServiceStore store(*m_songs->library());
@@ -1163,10 +1155,10 @@ private slots:
         QVERIFY(!findById(placeholderBId).isEmpty());
     }
 
-    // #130: the "Default background…" picker captures the service it was opened for; if
-    // another service opens while it's up, choosing an asset or "None" is refused and
-    // changes neither service.
-    void defaultBackgroundChosenAfterAnotherServiceOpenedIsRefused()
+    // The "Default background…" picker captures the service it was opened for (#130, #466).
+    // If another service opens while the picker is up, choosing an asset or "None" still sets
+    // the captured service's default background and leaves the newly open service unchanged.
+    void defaultBackgroundChosenAfterAnotherServiceOpenedSetsItsOwn()
     {
         const QString first = importImage("First");
         const QString second = importImage("Second");
@@ -1192,27 +1184,25 @@ private slots:
             QTRY_VERIFY(picker->property("visible").toBool());
         };
 
-        // Choosing a new asset after another service opened is refused.
+        // Choosing a new asset after another service opened sets Easter's default background.
         openDefaultPicker();
         QVERIFY(m_services->openService(christmas));
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QCOMPARE(m_services->serviceBackgroundId(), second);
         ServiceStore store(*m_songs->library());
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(third));
         QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
 
-        // Choosing "None" after another service opened is also refused.
+        // So does choosing "None".
         QVERIFY(m_services->openService(easter));
         openDefaultPicker();
         QVERIFY(m_services->openService(christmas));
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QCOMPARE(m_services->serviceBackgroundId(), second);
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(first));
+        QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
         QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
 
-        // Happy path: with the same service still open, picking an asset and "None" both work.
+        // While the same service stays open, picking an asset or "None" shows immediately.
         QVERIFY(m_services->openService(easter));
         openDefaultPicker();
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
@@ -1227,8 +1217,9 @@ private slots:
     }
 
     // #130: service, add, and media tile menus close when another service opens, and neither
-    // stale menu triggers nor already-open dialogs can touch the newly opened service.
-    void serviceMenusAndDialogsRefuseAfterAnotherServiceOpens()
+    // stale menu triggers nor already-open dialogs can change the newly opened service. The
+    // service menu's own actions still act on the service the menu was opened for (#466).
+    void serviceMenusAndDialogsKeepToTheirServiceAfterAnotherOpens()
     {
         const QString cross = importImage("Cross");
         QVERIFY(m_services->createService("Easter Sunday"));
@@ -1255,40 +1246,28 @@ private slots:
 
         ServiceStore store(*m_songs->library());
 
-        // serviceMenu closes when Christmas opens, and a stale Check media is refused.
+        // serviceMenu closes when Christmas opens. A stale Check media trigger still checks Easter.
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(m_services->openService(christmas));
         QTRY_VERIFY(!serviceMenu->property("visible").toBool());
         QTRY_VERIFY(!m_services->preflightChecking());
         QVERIFY(QMetaObject::invokeMethod(checkMediaAction, "triggered"));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
+        QTRY_VERIFY2(m_services->report().contains("Checked the media in \"Easter Sunday\""),
+                     qPrintable(m_services->report()));
 
-        // Rename dialog opened for Easter, accepted after Christmas opens -> refused.
+        // A Rename dialog opened for Easter and accepted after Christmas opens renames Easter.
         QVERIFY(m_services->openService(easter));
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(renameAction, "triggered"));
         QTRY_VERIFY(nameDialog->property("visible").toBool());
         QVERIFY(m_services->openService(christmas));
-        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Wrong Name");
+        nameDialog->findChild<QObject *>("nameField")->setProperty("text", "Easter Morning");
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Sunday"));
+        QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Morning"));
         QCOMPARE(store.load(QUuid::fromString(christmas))->title, QStringLiteral("Christmas"));
-
-        // Delete dialog opened for Easter keeps Easter's title and refuses after Christmas opens.
-        QVERIFY(m_services->openService(easter));
-        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
-        QTRY_VERIFY(serviceMenu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
-        QTRY_VERIFY(deleteDialog->property("visible").toBool());
-        QVERIFY(m_services->openService(christmas));
-        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Easter Sunday\"?"));
-        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
-        QVERIFY(store.load(QUuid::fromString(christmas)).has_value());
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas"));
 
         // addMenu closes when Christmas opens, and stale blank / add-header dialog are refused.
         QVERIFY(m_services->openService(easter));
@@ -1326,6 +1305,20 @@ private slots:
         QVERIFY(store.load(QUuid::fromString(christmas))->items.isEmpty());
         QVERIFY(store.load(QUuid::fromString(easter))->items.isEmpty());
 
+        // A Delete dialog opened for Easter keeps showing Easter's title and deletes Easter
+        // after Christmas opens.
+        QVERIFY(m_services->openService(easter));
+        QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
+        QTRY_VERIFY(serviceMenu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(deleteAction, "triggered"));
+        QTRY_VERIFY(deleteDialog->property("visible").toBool());
+        QVERIFY(m_services->openService(christmas));
+        QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Easter Morning\"?"));
+        QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
+        QVERIFY(!store.load(QUuid::fromString(easter)).has_value());
+        QVERIFY(store.load(QUuid::fromString(christmas)).has_value());
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas"));
+
         // Happy path: opening each menu before triggering edits the open service (Christmas).
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
@@ -1352,7 +1345,7 @@ private slots:
         QCOMPARE(deleteDialog->property("title").toString(), QStringLiteral("Delete \"Christmas Eve\"?"));
         QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
         QVERIFY(!store.load(QUuid::fromString(christmas)).has_value());
-        QVERIFY(store.load(QUuid::fromString(easter)).has_value());
+        QVERIFY(m_services->openId().isEmpty());
     }
 
     // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones,
