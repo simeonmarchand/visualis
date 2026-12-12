@@ -121,6 +121,8 @@ qt_add_qml_module(visualis_ui
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
         deck/convertercheck.h deck/convertercheck.cpp
+        deck/deckimport.h deck/deckimport.cpp
+        deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
@@ -168,6 +170,7 @@ target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Mu
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(visualis_ui PRIVATE
+        deck/pdfpages_mac.mm
         media/mediaprobe_mac.mm
         output/platformdisplay_mac.mm
         pco/credentialstore_mac.cpp
@@ -175,6 +178,7 @@ if(APPLE)
     target_link_libraries(visualis_ui PRIVATE
         "-framework AVFoundation"
         "-framework AppKit"
+        "-framework CoreGraphics"
         "-framework CoreMedia"
         "-framework IOKit"
         "-framework Security"
@@ -184,6 +188,7 @@ if(APPLE)
     set_source_files_properties(media/mediaprobe_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 else()
     target_sources(visualis_ui PRIVATE
+        deck/pdfpages_other.cpp
         media/mediaprobe_other.cpp
         output/platformdisplay_other.cpp
         pco/credentialstore_other.cpp

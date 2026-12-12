@@ -114,6 +114,30 @@ private slots:
         QCOMPARE(readAll(c.path), bytes);
     }
 
+    // For files Visualis makes itself, such as a deck's slide images (#343).
+    void writeHashesBytesIntoANewPartialFile()
+    {
+        QTemporaryDir media;
+        const QByteArray bytes("synthetic slide image");
+        const PartialCopy c = writeToPartial(bytes, media.path(), "png");
+        QVERIFY2(c.ok(), qPrintable(c.error));
+        QCOMPARE(c.hash, sha256(bytes));
+        QCOMPARE(c.extension, QStringLiteral("png"));
+        QVERIFY(c.path.startsWith(media.filePath(".partial/")));
+        QVERIFY(c.path.endsWith(".png"));
+        QCOMPARE(readAll(c.path), bytes);
+    }
+
+    void writeFailsWhenThePartialFolderIsALinkElsewhere()
+    {
+        QTemporaryDir media, elsewhere;
+        QVERIFY(QFile::link(elsewhere.path(), media.filePath(".partial")));
+        const PartialCopy c = writeToPartial("bytes", media.path(), "png");
+        QVERIFY(!c.ok());
+        QVERIFY(c.path.isEmpty() || !QFile::exists(c.path));
+        QVERIFY(QDir(elsewhere.path()).isEmpty());
+    }
+
     void publishingMovesTheCopyUnderItsHash()
     {
         QTemporaryDir in, media;
@@ -231,6 +255,19 @@ private slots:
         const PartialCopy r = copyToPartial(fifo, media.path(), medialimits::kVideoBytes);
         QVERIFY2(r.error.contains("not a regular file"), qPrintable(r.error));
         QVERIFY(filesUnder(media.path()).isEmpty());
+    }
+
+    // Shared by every reader of outside files, such as a deck's conversion (#343). A file in
+    // iCloud that isn't downloaded can't be made in a test: macOS sets that flag itself.
+    void readWouldBlockNamesWhatCantBeReadWithoutBlocking()
+    {
+        QTemporaryDir in;
+        const QString fifo = in.filePath("pipe.pptx");
+        QCOMPARE(::mkfifo(QFile::encodeName(fifo).constData(), 0600), 0);
+        QCOMPARE(readWouldBlock(fifo), QStringLiteral("not a regular file"));
+        QCOMPARE(readWouldBlock(in.path()), QStringLiteral("not a regular file"));
+        QCOMPARE(readWouldBlock(writeFile(in.filePath("deck.pptx"), "deck")), QString());
+        QCOMPARE(readWouldBlock(in.filePath("missing.pptx")), QString());
     }
 #endif
 

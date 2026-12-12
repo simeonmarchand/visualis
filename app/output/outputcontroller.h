@@ -34,8 +34,14 @@ class OutputController : public QObject
     // Displays an output can go on: every connected display except the operator screen,
     // as {ref, label}. A ref names one connected display, even among identical ones.
     Q_PROPERTY(QVariantList displays READ displays NOTIFY displaysChanged)
-    // Role -> ref of the display the output is on, or "" when it isn't on one.
+    // Maps each role to the ref of the display the operator chose for its output, while the
+    // output is on that display. Otherwise the ref is "". The Displays page's picker shows this.
+    // An output on a stand-in display (#456) has "", because its chosen display is the operator
+    // screen, which `displays` leaves out.
     Q_PROPERTY(QVariantMap assignments READ assignments NOTIFY placementChanged)
+    // Roles whose output is on a display, either its chosen display or a stand-in. Code that
+    // reports whether an output is showing reads this.
+    Q_PROPERTY(QStringList onDisplay READ onDisplay NOTIFY placementChanged)
     // Role -> a line for the operator, e.g. "On W156F1" or "Waiting: display not connected".
     Q_PROPERTY(QVariantMap status READ status NOTIFY placementChanged)
     Q_PROPERTY(bool settling READ settling NOTIFY settlingChanged)
@@ -70,6 +76,7 @@ public:
 
     QVariantList displays();
     QVariantMap assignments() const;
+    QStringList onDisplay() const;
     QVariantMap status() const { return m_status; }
     bool settling() const { return m_settle.isSettling(); }
     bool keepingDisplaysAwake() const { return m_sleepBlocker.isActive(); }

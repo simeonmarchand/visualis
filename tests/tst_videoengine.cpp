@@ -1,7 +1,9 @@
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QMediaPlayer>
 #include <QPointer>
@@ -12,10 +14,48 @@
 #include <QtTest>
 
 #include <atomic>
+#include <cstdio>
 
 #ifdef Q_OS_MACOS
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #endif
+
+// #459 is the issue for this. Under load, the wake test once hit Qt Test's function timeout.
+// Every wait in that test is bounded, so something blocked the GUI thread. On macOS, Qt Test
+// prints no stack, and nobody found the cause. On any fatal error, including that timeout,
+// this handler samples the process. It writes the sample to the log and to a file that the
+// next run doesn't overwrite.
+static std::atomic<QtMessageHandler> qtTestMessageHandler = nullptr;
+
+static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+#ifdef Q_OS_MACOS
+    if (type == QtFatalMsg) {
+        // First, so ctest's cut of a long log still keeps which function failed.
+        const char *function = QTest::currentTestFunction();
+        std::fprintf(stderr, "Fatal error in %s: %s; sampling the process...\n",
+                     function ? function : "(no test function)", qPrintable(message));
+        const qint64 pid = QCoreApplication::applicationPid();
+        const QString file = QDir::temp().filePath(QStringLiteral("tst_videoengine-fatal-%1.txt").arg(pid));
+        QProcess sample;
+        sample.setProcessChannelMode(QProcess::ForwardedChannels);
+        sample.start(QStringLiteral("/usr/bin/sample"),
+                     {QString::number(pid), QStringLiteral("5"), QStringLiteral("-file"), file});
+        // Bounded, so a stuck sample can't stop the fatal error from ending the test.
+        const bool finished = sample.waitForFinished(60000);
+        if (!finished)
+            sample.kill();
+        QFile output(file);
+        if (finished && sample.exitCode() == 0 && output.open(QIODevice::ReadOnly))
+            std::fprintf(stderr, "%s\nThe sample above is also in %s\n", output.readAll().constData(),
+                         qPrintable(file));
+        else
+            std::fprintf(stderr, "sample failed; attach with `lldb -p %lld` and run `bt all`\n", pid);
+    }
+#endif
+    if (QtMessageHandler forward = qtTestMessageHandler.load())
+        forward(type, context, message);
+}
 
 // Plays a real clip through the engine. The clip is synthetic (ffmpeg's test pattern),
 // generated here so no media lives in the repo; without ffmpeg these tests skip.
@@ -26,6 +66,9 @@ class VideoEngineTest : public QObject
 private slots:
     void initTestCase()
     {
+        // Install this handler here, not in main. qExec installs Qt Test's handler, and this
+        // handler forwards to it.
+        qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
         // AVFoundation delivers no frames while every display is asleep, which made these
         // tests fail on an unattended Mac. Wake the displays as a key press would, and keep
         // them awake until the tests finish.
@@ -192,6 +235,11 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MACOS
     qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
+    // Every wait in this file is bounded at about 35 s per test function. A test function
+    // still running after 120 s is blocked (#459), so this test fails at 120 s instead of at
+    // Qt Test's default of 300 s. A run that takes 120 to 300 s used to pass and now fails.
+    if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
+        qputenv("QTEST_FUNCTION_TIMEOUT", "120000");
     QGuiApplication app(argc, argv);
     VideoEngineTest test;
     return QTest::qExec(&test, argc, argv);
