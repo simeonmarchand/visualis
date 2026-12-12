@@ -3529,17 +3529,14 @@ private slots:
     // Nothing is saved today. This test fails if someone adds persistence later.
     void outputsAreBackOnAfterARelaunch()
     {
-        QQuickWindow *window = liveOperatorWindow();
-        auto *outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
-        click(window, item(window, "audienceOutputToggle"));
-        click(window, item(window, "stageOutputToggle"));
-        QTRY_COMPARE(outputs->property("turnedOff").toStringList().size(), 2);
-
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        outputs->setTurnedOff("audience", true);
+        outputs->setTurnedOff("stage", true);
+        QCOMPARE(outputs->turnedOff().size(), 2);
         m_engine.reset();
         QVERIFY(initHarness());
-        loadOperatorWindow();
-        outputs = m_engine->singletonInstance<QObject *>("Visualis.Ui", "OutputController");
-        QVERIFY(outputs->property("turnedOff").toStringList().isEmpty());
+        outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        QVERIFY(outputs->turnedOff().isEmpty());
     }
 
     // #261: an output whose chosen display can't be used says so in the banners, which offer
