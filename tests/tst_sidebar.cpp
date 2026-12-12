@@ -1,13 +1,14 @@
 #include "operatorharness.h"
+#include "contrast.h"
 #include "fakeplanningcenter.h"
 #include "otherprogram.h"
 #include "testpco.h"
-#include "contrast.h"
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 
+#include <QElapsedTimer>
 #include <QImage>
 
 #include <QtQml/qqmlextensionplugin.h>
@@ -532,8 +533,8 @@ private slots:
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
-    // #413: a service from Planning Center has its own icon in the list, which stands out from
-    // the row by 3:1 or more (WCAG 1.4.11) both at rest and when the service is open.
+    // #413: a service from Planning Center has its own icon in the list. Row icons keep 3:1
+    // contrast (WCAG 1.4.11) against the fill the row draws, at rest and when it's open.
     void aServiceFromPlanningCenterIsMarked()
     {
         QVERIFY(m_services->createService("Christmas"));
@@ -551,16 +552,34 @@ private slots:
         QCOMPARE(icon(christmas)->property("name").toString(), QStringLiteral("list"));
 
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
-        const auto color = [theme](const char *token) { return theme->property(token).value<QColor>(); };
-        const QColor panel = color("bgPanel");
-        const QColor rest = icon(easter)->property("color").value<QColor>();
-        QVERIFY2(contrastRatio(rest, panel) >= 3.0, qPrintable(QString::number(contrastRatio(rest, panel))));
+        const QColor panel = theme->property("bgPanel").value<QColor>();
+        // The row's fill as drawn over the panel, once it has held still for longer than its
+        // color animation lasts.
+        const int settle = theme->property("durationFast").toInt() + 50;
+        const auto rowFill = [&](const QString &id) {
+            auto *fill = serviceRow(window, id)->property("background").value<QQuickItem *>();
+            QColor last;
+            QElapsedTimer still;
+            still.start();
+            if (!QTest::qWaitFor([&] {
+                    const QColor now = fill->property("color").value<QColor>();
+                    if (now != last) {
+                        last = now;
+                        still.restart();
+                    }
+                    return still.elapsed() > settle;
+                }))
+                qFatal("the row's fill didn't settle");
+            return over(last, panel);
+        };
+        const auto iconContrast = [&](const QString &id) {
+            return contrastRatio(icon(id)->property("color").value<QColor>(), rowFill(id));
+        };
+        QVERIFY2(iconContrast(easter) >= 3.0, qPrintable(QString::number(iconContrast(easter))));
 
         click(window, serviceRow(window, easter));
         QTRY_VERIFY(serviceRow(window, easter)->property("isOpen").toBool());
-        const QColor open = icon(easter)->property("color").value<QColor>();
-        const QColor openRow = over(color("accentMuted"), panel);
-        QVERIFY2(contrastRatio(open, openRow) >= 3.0, qPrintable(QString::number(contrastRatio(open, openRow))));
+        QVERIFY2(iconContrast(easter) >= 3.0, qPrintable(QString::number(iconContrast(easter))));
     }
 
     // Signed out, importing says to sign in first and offers Settings at the Planning Center

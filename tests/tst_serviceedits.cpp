@@ -90,35 +90,6 @@ private slots:
         QVERIFY(stored.defaultBackground.isNull());
     }
 
-    // A service row says whether the service came from a Planning Center plan (#413), so the
-    // list can mark it. A re-import keeps the mark.
-    void aServiceRowSaysWhetherItCameFromPlanningCenter()
-    {
-        QVERIFY(m_services->createService("Christmas"));
-        const QString christmas = m_services->openId();
-        ServiceStore store(*m_songs->library());
-        Service planned;
-        planned.title = QStringLiteral("Easter Sunday");
-        planned.pcoPlanId = QStringLiteral("70001");
-        QVERIFY(store.save(planned).ok);
-        const QString easter = planned.id.toString(QUuid::WithoutBraces);
-        m_services->serviceReimported(easter, false);
-
-        const auto imported = [this](const QString &id) {
-            for (const QVariant &s : m_services->services())
-                if (s.toMap().value("id").toString() == id)
-                    return s.toMap().value("imported");
-            return QVariant();
-        };
-        QCOMPARE(imported(easter), QVariant(true));
-        QCOMPARE(imported(christmas), QVariant(false));
-
-        planned.title = QStringLiteral("Easter (updated)");
-        QVERIFY(store.save(planned).ok);
-        m_services->serviceReimported(easter, false);
-        QCOMPARE(imported(easter), QVariant(true));
-    }
-
     // Another program deleted the service while its row's menu was up. The edit reports the
     // missing service and changes nothing.
     void serviceEditsOfAServiceThatsGoneChangeNothing()

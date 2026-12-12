@@ -127,9 +127,9 @@ Rectangle {
                 objectName: "serviceRow" + index
                 width: ListView.view.width
                 text: modelData.title
-                // Planning Center's services show the import's icon, as ProPresenter marks its
-                // linked playlists (#413), since a re-import can update them.
+                // Services from Planning Center get their own icon, since a re-import can update them (#413).
                 iconName: modelData.imported ? "cloud-download" : "list"
+                Accessible.description: modelData.imported ? "From Planning Center" : ""
                 current: isOpen
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)
