@@ -7,7 +7,7 @@ import Visualis.Ui
 
 // Picks a library song for the service's "Add song" button (#341). The song goes after the
 // selected item, or at the end if no item is selected. The picker has its own search because
-// the sidebar's filter also filters the service's items. Return or a click adds the
+// the sidebar's filter also filters the service's items. Return, a double-click or Add adds the
 // highlighted song and closes the picker.
 VDialog {
     id: picker
@@ -52,6 +52,15 @@ VDialog {
         list.currentIndex = -1   // a new search starts at the first song
         picker.refresh()
         searchField.forceActiveFocus()
+    }
+
+    // Nothing to add to once the service closes (another library, or deleted elsewhere).
+    Connections {
+        target: ServiceList
+        function onServiceChanged() {
+            if (ServiceList.openId === "")
+                picker.close()
+        }
     }
 
     Connections {
@@ -99,7 +108,10 @@ VDialog {
                     objectName: "songPickerRow" + row.index
                     width: list.width
                     selected: ListView.isCurrentItem
-                    onClicked: picker.add(row.index)
+                    // A click only highlights. If it added, the picker would close at once and a
+                    // double-click's second click would land on what's under it, such as a slide.
+                    onClicked: list.currentIndex = row.index
+                    onDoubleClicked: picker.add(row.index)
                 }
 
                 Label {
@@ -124,6 +136,25 @@ VDialog {
             wrapMode: Text.WordWrap
             font: Theme.fontCaption
             color: Theme.textSecondary
+        }
+    }
+
+    footer: VDialogFooter {
+        VButton {
+            text: "Cancel"
+            variant: "secondary"
+            onClicked: picker.close()
+        }
+
+        Item { Layout.fillWidth: true }
+
+        VButton {
+            objectName: "songPickerAdd"
+            text: "Add"
+            iconName: "plus"
+            variant: "primary"
+            enabled: list.currentIndex >= 0
+            onClicked: picker.add(list.currentIndex)
         }
     }
 }

@@ -327,7 +327,7 @@ private slots:
         QCOMPARE(m_songs->search(), QString());   // the sidebar's filter didn't change
 
         // The picker opens with an empty search. The highlight stays on the same song when the
-        // library changes. A click on a row adds that row's song.
+        // library changes. A click on a row only highlights it, and a double-click adds its song.
         click(window, button);
         QTRY_VERIFY(picker->property("visible").toBool());
         QCOMPARE(item(window, "songPickerSearch")->property("text").toString(), QString());
@@ -340,12 +340,31 @@ private slots:
         QTRY_VERIFY(shown(window, "songPickerRow4"));
         QCOMPARE(item(window, "songPickerRow4")->property("modelData").toMap()["title"].toString(),
                  QStringLiteral("Song 4"));
-        click(window, item(window, "songPickerRow4"));
+        QQuickItem *song4 = item(window, "songPickerRow4");
+        click(window, song4);
+        QCOMPARE(list->property("currentIndex").toInt(), 4);
+        QVERIFY(picker->property("visible").toBool());
+        QCOMPARE(m_services->items().size(), 6);
+        const QPoint centre = song4->mapToScene(QPointF(song4->width() / 2, song4->height() / 2)).toPoint();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, centre);
         QTRY_VERIFY(!picker->property("visible").toBool());
         QCOMPARE(titles().value(2), QStringLiteral("Song 4"));
+        QCOMPARE(m_services->items().size(), 7);   // the double-click added it once
 
+        // Add adds the highlighted song.
+        click(window, button);
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 0);   // A New Song
+        click(window, item(window, "songPickerAdd"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(titles().value(3), QStringLiteral("A New Song"));
+
+        // The picker closes with the service: there's nothing left to add to.
+        click(window, button);
+        QTRY_VERIFY(picker->property("visible").toBool());
         QVERIFY(m_services->removeService(m_services->openId()));
-        QTRY_VERIFY(!button->isEnabled());
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QVERIFY(!button->isEnabled());
     }
 
     // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
