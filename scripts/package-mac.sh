@@ -28,6 +28,8 @@ done
 version=$(sed -nE 's/^project\(visualis VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 rev=$(git rev-parse --short HEAD)
 name="Visualis-$version-$rev-macos-arm64"
+# So an untested zip can't be mistaken for one to hand out.
+(( skip_tests )) && name+=-untested
 out=build/package
 fail() { echo "package-mac: $*" >&2; exit 1; }
 
@@ -42,7 +44,8 @@ take_lock() {
 # Two runs at once share build/release and build/package and break each other's bundle, so a second
 # run in this checkout refuses to start.
 take_lock lock_fd "$out/.lock" "another package-mac.sh run is going in this checkout; wait for it to finish"
-rm -rf "$out/$name" && mkdir -p "$out/$name"
+rm -rf "$out/$name" || fail "can't remove the old $out/$name"
+mkdir -p "$out/$name"
 
 # Colors ctest's Passed and Failed lines when writing to a terminal.
 color_results() {
@@ -269,15 +272,27 @@ fi
 if (( install )); then
     dest=/Applications/Visualis.app
     staged=/Applications/.Visualis.app.new
-    # Every checkout installs to the same place, so this lock is per user, not per checkout.
-    take_lock install_fd "${TMPDIR:-/tmp}/visualis-install.lock" "another checkout is installing Visualis; wait for it to finish"
+    old=/Applications/.Visualis.app.old
+    # Every checkout installs to the same place, so this lock is per user, not per checkout. A fixed
+    # path, because $TMPDIR differs between a Finder double-click, SSH and agents' shells.
+    take_lock install_fd "/tmp/visualis-install-$UID.lock" "another checkout is installing Visualis; wait for it to finish"
     # Replacing a running app's files under it can crash it mid-service.
     pgrep -qf "^$dest/" && fail "Visualis is running from $dest; quit it and run again"
-    # Staged and checked first, so a failed copy leaves the installed app as it was.
-    rm -rf "$staged"
-    ditto "$out/$name/Visualis.app" "$staged"
-    codesign --verify --deep --strict "$staged"
-    rm -rf "$dest" && mv "$staged" "$dest"
+    # Staged and checked first, then swapped in by renames, which don't touch the bundles' contents:
+    # a failure at any step leaves the installed app as it was.
+    rm -rf "$staged" "$old" || fail "can't remove a leftover $staged or $old"
+    { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged"; } \
+        || { rm -rf "$staged"; fail "couldn't copy or verify the new app; $dest is unchanged"; }
+    if [[ -e $dest ]]; then
+        mv "$dest" "$old" || { rm -rf "$staged"; fail "can't move the installed $dest aside; it is unchanged"; }
+    fi
+    if ! mv "$staged" "$dest"; then
+        if [[ -e $old ]]; then
+            mv "$old" "$dest" || fail "couldn't install $dest or put the previous app back; it's at $old"
+        fi
+        fail "couldn't install $dest; the previous app is back"
+    fi
+    rm -rf "$old" || echo "package-mac: couldn't remove $old; delete it by hand" >&2
     echo "== installed $dest"
 fi
 
