@@ -90,6 +90,16 @@ private slots:
         QVERIFY(!mediaKindFor("no extension"));
     }
 
+    // A video's length as the media pane and the service list show it (#409).
+    void durationReadsAsMinutesAndSeconds()
+    {
+        QCOMPARE(durationText(0), QStringLiteral("0:00"));
+        QCOMPARE(durationText(65'000), QStringLiteral("1:05"));
+        QCOMPARE(durationText(59'600), QStringLiteral("1:00"));   // to the nearest second
+        QCOMPARE(durationText(12 * 60'000 + 30'000), QStringLiteral("12:30"));
+        QCOMPARE(durationText(3'600'000 + 2 * 60'000 + 3'000), QStringLiteral("1:02:03"));
+    }
+
     void copyHashesIntoAPartialFileThatKeepsItsExtension()
     {
         QTemporaryDir in, media;

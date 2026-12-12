@@ -131,13 +131,6 @@ MediaImportFile readOne(const QString &path, const QString &mediaFolder, const s
     return out;
 }
 
-QString duration(qint64 ms)
-{
-    const qint64 s = (ms + 500) / 1000;
-    return s >= 3600 ? QStringLiteral("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'))
-                     : QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
-}
-
 QString details(const MediaAsset &a)
 {
     QStringList parts;
@@ -145,7 +138,7 @@ QString details(const MediaAsset &a)
         parts << QStringLiteral("%1 × %2").arg(a.width).arg(a.height);
     if (a.kind == MediaAsset::Kind::Video) {
         if (a.durationMs > 0)
-            parts << duration(a.durationMs);
+            parts << durationText(a.durationMs);
         if (a.frameRate > 0)
             parts << QStringLiteral("%1 fps").arg(QString::number(a.frameRate, 'g', 4));
         if (!a.codec.isEmpty())
