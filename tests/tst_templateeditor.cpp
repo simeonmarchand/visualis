@@ -1001,14 +1001,8 @@ private slots:
         QVERIFY(combos.contains(themeItem(window, "transitionKind")));
 
         for (QQuickItem *combo : combos) {
-            const QByteArray name = combo->objectName().toUtf8();
-            auto *popup = combo->property("popup").value<QObject *>();
-            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
-            QTRY_VERIFY2(popup->property("opened").toBool(), name);
-            QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-            QVERIFY2(window->property("mode").toString() == QStringLiteral("theme"), name);
-            QTest::keyClick(window, Qt::Key_Escape);
-            QTRY_VERIFY2(!popup->property("visible").toBool(), name);
+            const QString failure = popupHoldsModeKeys(window, combo->property("popup").value<QObject *>(), "theme");
+            QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
         }
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);   // works again once they close
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));

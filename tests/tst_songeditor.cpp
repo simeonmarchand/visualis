@@ -760,26 +760,40 @@ private slots:
     }
 
     // While an Edit combo box's popup is open, Main's app-wide keys wait: Cmd+1 doesn't leave
-    // Edit, and Esc closes the popup (#457).
+    // Edit, and Esc closes the popup (#457). It checks the Song tab, then a slide's inspector.
     void everyEditComboBoxHoldsTheAppKeys()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
         QQuickItem *editView = view(main, "editView");
         QVERIFY(editView);
-        const QList<QQuickItem *> combos = visibleComboBoxes(editView);
-        QVERIFY(combos.contains(findItem(editView, "songTemplate")));
-        QVERIFY(combos.contains(findItem(editView, "arrangementChoice")));
+        const auto check = [main](const QList<QQuickItem *> &combos) {
+            for (QQuickItem *combo : combos) {
+                const QString failure = popupHoldsModeKeys(main, combo->property("popup").value<QObject *>(), "edit");
+                QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
+            }
+        };
+        const QList<QQuickItem *> songTab = visibleComboBoxes(editView);
+        QVERIFY(songTab.contains(findItem(editView, "songTemplate")));
+        QVERIFY(songTab.contains(findItem(editView, "arrangementChoice")));
+        check(songTab);
+        if (QTest::currentTestFailed())
+            return;
 
-        for (QQuickItem *combo : combos) {
-            const QByteArray name = combo->objectName().toUtf8();
-            auto *popup = combo->property("popup").value<QObject *>();
-            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
-            QTRY_VERIFY2(popup->property("opened").toBool(), name);
-            QTest::keyClick(main, Qt::Key_1, Qt::ControlModifier);
-            QVERIFY2(main->property("mode").toString() == QStringLiteral("edit"), name);
-            QTest::keyClick(main, Qt::Key_Escape);
-            QTRY_VERIFY2(!popup->property("visible").toBool(), name);
-        }
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = slideTile(strip, 1)));
+        QTest::mouseClick(main, Qt::LeftButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
+        QQuickItem *slideTab = findItem(editView, "slideStyle");
+        QVERIFY(slideTab);
+        QTRY_VERIFY(slideTab->isVisible());
+        const QList<QQuickItem *> slideCombos = visibleComboBoxes(slideTab);
+        QVERIFY(slideCombos.contains(findItem(slideTab, "transitionKind")));
+        QVERIFY(slideCombos.contains(findItem(slideTab, "fontFamily")));
+        check(slideCombos);
+        if (QTest::currentTestFailed())
+            return;
+
         QTest::keyClick(main, Qt::Key_1, Qt::ControlModifier);   // works again once they close
         QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
     }

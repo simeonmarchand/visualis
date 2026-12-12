@@ -239,19 +239,13 @@ private slots:
         click(window, "libraryArrangementsToggle");    // shows arrangementCombo
         QTRY_VERIFY(item(window, "libraryArrangementBar")->isVisible());
 
-        QList<QQuickItem *> combos;
-        forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            if (i->isVisible() && i->inherits("QQuickComboBox"))
-                combos.append(i);
-        });
+        const QList<QQuickItem *> combos = visibleComboBoxes(window->contentItem());
         QVERIFY(combos.contains(item(window, "previewModeToggle")));
         QVERIFY(combos.contains(item(window, "arrangementCombo")));
 
         for (QQuickItem *combo : std::as_const(combos)) {
-            const QString name = combo->objectName().isEmpty() ? combo->metaObject()->className()
-                                                               : combo->objectName();
             const QString failure = popupHoldsTheKeys(window, combo->property("popup").value<QObject *>());
-            QVERIFY2(failure.isEmpty(), qPrintable(name + ": " + failure));
+            QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
         }
     }
 
