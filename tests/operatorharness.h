@@ -260,9 +260,10 @@ protected:
         }
     }
 
-    // Drags `from` over the Services tab, waits for the open service to show, and drops at
-    // `end`, in scene coordinates.
-    static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
+    // Drags `from` over the Services tab, waits for the open service to show, and carries on to
+    // `end`, in scene coordinates, leaving the button down. Returns whether the tab sprang open;
+    // check it only after the release, so a failure leaves no button down.
+    [[nodiscard]] static bool carryViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
     {
         QQuickItem *tab = item(window, "servicesTab");
         const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
@@ -276,6 +277,14 @@ protected:
         });
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, over + (end - over) * step / 10);
+        return sprangOpen;
+    }
+
+    // Drags `from` over the Services tab, waits for the open service to show, and drops at
+    // `end`, in scene coordinates.
+    static void dragViaServicesTab(QQuickWindow *window, QQuickItem *from, QPoint end)
+    {
+        const bool sprangOpen = carryViaServicesTab(window, from, end);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
         QVERIFY2(sprangOpen, "the Services tab didn't spring open");
     }
