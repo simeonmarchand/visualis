@@ -1,5 +1,6 @@
 #include "service/servicejson.h"
 
+#include "library/hexcolor.h"
 #include "scripture/itempassage.h"
 
 #include <QJsonArray>
@@ -46,8 +47,9 @@ ServiceItem serviceItemFromJson(const QJsonObject &i, QStringList *warnings)
     it.pcoRemoved = i.value("pcoRemoved").toBool();
     it.passage = i.value("passage").toObject();
     const QString color = i.value("color").toString();
-    it.color = normalizedHeaderColor(color);
-    if (it.color.isEmpty() && !color.isEmpty() && warnings)
+    const std::optional<QString> stored = storedColor(color);
+    it.color = stored.value_or(QString());
+    if (!stored && warnings)
         *warnings << QStringLiteral("\"%1\": dropped the color \"%2\".").arg(it.title, color);
     for (const QString &w : itempassage::trimToLimits(it.passage)) {   // a file or journal from elsewhere
         if (warnings)

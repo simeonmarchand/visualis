@@ -61,8 +61,4 @@ struct Service {
 QString kindName(ServiceItem::Kind kind);
 std::optional<ServiceItem::Kind> kindFromName(const QString &name);
 
-// A header color as stored (#412): `color` as "#RRGGBB" if it's "#rrggbb" in either case,
-// otherwise empty.
-QString normalizedHeaderColor(const QString &color);
-
 } // namespace visualis
