@@ -1,26 +1,73 @@
 #!/bin/zsh
-# package-mac.sh [--with-spike]: build a self-contained Visualis.app that runs on a Mac without
-# Homebrew or Qt, and zip it into build/package/. With --with-spike, also package the P1 output
-# spike, the test clips and church-p1-run.sh for the hardware checks in #1 (see
-# docs/church-visit-checklist.md).
+# package-mac.sh [--with-spike] [--install] [--skip-tests]: build a self-contained Visualis.app
+# that runs on a Mac without Homebrew or Qt, and zip it into build/package/. With --with-spike, also
+# package the P1 output spike, the test clips and church-p1-run.sh for the hardware checks in #1
+# (see docs/church-visit-checklist.md). With --install, also replace /Applications/Visualis.app
+# with it; a build made on this Mac isn't quarantined, so it opens without Gatekeeper prompts.
+# --skip-tests is for quick installs on this Mac only; a package for anyone else should run them.
 #
 # Homebrew's Qt is arm64-only and needs macOS 14.4+, so the result runs only on an Apple Silicon
-# Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's Phase 7), so
-# the first launch has to go through right-click > Open.
+# Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's #356), so on
+# another Mac the first launch has to go through System Settings > Privacy & Security > Open Anyway.
 set -euo pipefail
 cd "${0:A:h}/.."
 root=$PWD
 qtbin=/opt/homebrew/opt/qt/bin
 with_spike=0
-[[ ${1:-} == --with-spike ]] && with_spike=1
+install=0
+skip_tests=0
+for arg in "$@"; do
+    case $arg in
+        --with-spike) with_spike=1 ;;
+        --install) install=1 ;;
+        --skip-tests) skip_tests=1 ;;
+        *) echo "usage: package-mac.sh [--with-spike] [--install] [--skip-tests]" >&2; exit 2 ;;
+    esac
+done
 
 version=$(sed -nE 's/^project\(visualis VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 rev=$(git rev-parse --short HEAD)
 name="Visualis-$version-$rev-macos-arm64"
+# So an untested zip can't be mistaken for one to hand out.
+(( skip_tests )) && name+=-untested
 out=build/package
-rm -rf "$out/$name" && mkdir -p "$out/$name"
-
 fail() { echo "package-mac: $*" >&2; exit 1; }
+
+# Takes the lock file $2 into the variable named $1 until this script exits, or fails with $3. The
+# file is created first, so a flock failure can only mean another run holds it.
+zmodload zsh/system
+take_lock() {
+    mkdir -p "${2:h}" && touch "$2" || fail "can't create the lock file $2"
+    zsystem flock -t 0 -f $1 "$2" 2> /dev/null || fail "$3"
+}
+
+# Two runs at once share the build folders and build/package and break each other's bundle, so a
+# second run in this checkout refuses to start.
+take_lock lock_fd "$out/.lock" "another package-mac.sh run is going in this checkout; wait for it to finish"
+rm -rf "$out/$name" || fail "can't remove the old $out/$name"
+mkdir -p "$out/$name"
+
+dest=/Applications/Visualis.app
+old=/Applications/.Visualis.app.old
+# Replacing a running app's files under it can crash it mid-service. A moved bundle's process keeps
+# its original path in its arguments, so this still matches after the rename aside below; $old
+# covers a copy that a past run kept because it was opened during the install.
+app_running() { pgrep -qf "^($dest|$old)/"; }
+# Checked now so an open app stops the run before minutes of building, and again before the swap.
+(( install )) && app_running && fail "Visualis is running from $dest; quit it and run again"
+
+# Colors ctest's Passed and Failed lines when writing to a terminal.
+color_results() {
+    local line green=$'\e[32m' red=$'\e[31m' reset=$'\e[0m'
+    [[ -t 1 ]] || { cat; return; }
+    while IFS= read -r line; do
+        case $line in
+            *' Passed '*|*', 0 tests failed '*) print -r -- "$green$line$reset" ;;
+            *'***'*|*' Failed'*|*'tests failed'*) print -r -- "$red$line$reset" ;;
+            *) print -r -- "$line" ;;
+        esac
+    done
+}
 
 # The checks below must fail closed. zsh's errexit doesn't see a failure inside `for x in $(...)`,
 # so every listing is captured by an assignment first, which does stop the script when it fails.
@@ -183,12 +230,24 @@ deploy() {
 echo "== Visualis $version ($rev)"
 # The bundled Bibles: CMake builds bibles.sqlite into the bundle only when the downloads are there.
 scripts/fetch-bibles.sh > /dev/null
-cmake --preset release-tests > /dev/null
-cmake --build --preset release-tests
-ctest --preset release-tests --output-on-failure > "$out/ctest.log" 2>&1 \
-    || { tail -30 "$out/ctest.log" >&2; fail "tests failed; not packaging a red tree"; }
-tail -1 "$out/ctest.log"
-cp -R build/release-tests/app/Visualis.app "$out/$name/"
+if (( skip_tests )); then
+    # The release preset leaves the tests out of the build, so a quick install doesn't compile them.
+    preset=release
+    cmake --preset $preset > /dev/null
+    cmake --build --preset $preset
+    echo "== tests skipped (--skip-tests)"
+    rm -f "$out/ctest.log"
+else
+    preset=release-tests
+    cmake --preset $preset > /dev/null
+    cmake --build --preset $preset
+    echo "== tests"
+    # Each test's line prints as it finishes, so a long run doesn't look hung. Tests must already
+    # pass under -j8 (CLAUDE.md), which cuts the run from about 6 minutes to a fraction of that.
+    ctest --preset $preset -j8 2>&1 | tee "$out/ctest.log" | color_results \
+        || fail "tests failed; not packaging a red tree (full log: $out/ctest.log)"
+fi
+cp -R build/$preset/app/Visualis.app "$out/$name/"
 [[ -s $out/$name/Visualis.app/Contents/Resources/bibles.sqlite ]] || fail "the bundle has no bibles.sqlite"
 deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
 smoke=$out/smoke && rm -rf "$smoke" && mkdir -p "$smoke/app"
@@ -223,6 +282,43 @@ if (( with_spike )); then
     echo "the spike launched from the bundle with no QML or plugin errors"
 fi
 
-cp docs/church-visit-checklist.md "$out/$name/"
-(cd "$out" && rm -f "$name.zip" && ditto -c -k --keepParent "$name" "$name.zip")
+# Before the zip, so a refused install doesn't leave a kit that looks finished.
+if (( install )); then
+    staged=/Applications/.Visualis.app.new
+    # Every checkout installs to the same place, so this lock is per user, not per checkout. A fixed
+    # path, because $TMPDIR differs between a Finder double-click, SSH and agents' shells.
+    take_lock install_fd "/tmp/visualis-install-$UID.lock" "another checkout is installing Visualis; wait for it to finish"
+    # An earlier run that stopped between the two renames left the only copy at $old.
+    if [[ ! -e $dest && -e $old ]]; then
+        mv "$old" "$dest" || fail "the previous app is at $old; move it back to $dest"
+    fi
+    # Staged and checked first, then swapped in by renames, which don't touch the bundles' contents:
+    # a failure at any step leaves the installed app as it was.
+    rm -rf "$staged" "$old" || fail "can't remove a leftover $staged or $old"
+    { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged"; } \
+        || { rm -rf "$staged"; fail "couldn't copy or verify the new app; $dest is unchanged"; }
+    app_running && { rm -rf "$staged"; fail "Visualis is running from $dest; quit it and run again"; }
+    moved_aside=0
+    if [[ -e $dest ]]; then
+        moved_aside=1
+        mv "$dest" "$old" || { rm -rf "$staged"; fail "can't move the installed $dest aside; it is unchanged"; }
+    fi
+    if ! mv "$staged" "$dest"; then
+        (( moved_aside )) || fail "couldn't install $dest; nothing was installed"
+        mv "$old" "$dest" || fail "couldn't install $dest or put the previous app back; it's at $old"
+        fail "couldn't install $dest; the previous app is back"
+    fi
+    if app_running; then
+        echo "package-mac: Visualis was opened during the install; quit it, then delete $old" >&2
+    else
+        rm -rf "$old" || echo "package-mac: couldn't remove $old; delete it by hand" >&2
+    fi
+    echo "== installed $dest"
+fi
+
+installed_note=
+(( install )) && installed_note="; $dest is installed"
+{ cp docs/church-visit-checklist.md "$out/$name/" \
+    && (cd "$out" && rm -f "$name.zip" && ditto -c -k --keepParent "$name" "$name.zip"); } \
+    || fail "couldn't write the zip$installed_note"
 echo "== $root/$out/$name.zip ($(du -h "$out/$name.zip" | cut -f1))"

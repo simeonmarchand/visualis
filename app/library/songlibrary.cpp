@@ -152,11 +152,16 @@ void SongLibrary::setSearch(const QString &search)
 
 QVariantList SongLibrary::songs() const
 {
+    return songsMatching(m_search);
+}
+
+QVariantList SongLibrary::songsMatching(const QString &query) const
+{
     QVariantList list;
     if (!m_store)
         return list;
     for (const SongSummary &s : m_store->list()) {
-        if (matches(s.title, m_search))
+        if (matches(s.title, query))
             list.append(QVariantMap{{"id", s.id.toString(QUuid::WithoutBraces)}, {"title", s.title}});
     }
     return list;

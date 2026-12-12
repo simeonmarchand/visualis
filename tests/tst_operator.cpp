@@ -102,6 +102,24 @@ private slots:
         QCOMPARE(m_songs->songs().size(), 3);
     }
 
+    // The service's song picker has its own search, so the sidebar's filter stays as the
+    // operator left it (#341). The sidebar's filter also filters the service's items.
+    void songsMatchingSearchesWithoutTheSharedSearch()
+    {
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
+        QVERIFY(m_songs->createFromPaste("Grace Alone", kLyrics));
+        QVERIFY(m_songs->createFromPaste("Holy Spirit", kLyrics));
+        m_songs->setSearch("holy");
+        QSignalSpy changed(m_songs, &SongLibrary::songsChanged);
+        QCOMPARE(titles(m_songs->songsMatching("GRACE")), (QStringList{"Amazing Grace", "Grace Alone"}));
+        QCOMPARE(titles(m_songs->songsMatching("grace amaz")), QStringList{"Amazing Grace"});
+        QCOMPARE(m_songs->songsMatching("").size(), 3);
+        QVERIFY(m_songs->songsMatching("nothing like it").isEmpty());
+        QCOMPARE(m_songs->search(), QStringLiteral("holy"));
+        QCOMPARE(titles(m_songs->songs()), QStringList{"Holy Spirit"});
+        QCOMPARE(changed.count(), 0);
+    }
+
     void importsVisualisSongExports()
     {
         QVERIFY(m_songs->importSongs(QUrl::fromLocalFile(FIXTURES_DIR "/songs")));
@@ -523,6 +541,9 @@ private slots:
         QVERIFY(m_services->addText(service, "", ""));
         QVERIFY(!m_services->addHeader(service, " "));
         QVERIFY(!m_services->addSong("not-a-song"));
+        // Gives the reason for the song picker, whose song may be deleted while the picker is
+        // open (#341).
+        QCOMPARE(m_services->report(), QStringLiteral("Nothing was added: that song is no longer in the library."));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Welcome", "Blank", "Holy Spirit"}));
 
         QVERIFY(m_services->moveItem(3, 0));

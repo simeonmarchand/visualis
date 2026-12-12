@@ -65,6 +65,9 @@ public:
     Q_INVOKABLE bool openLibrary(const QString &folder);
 
     Q_INVOKABLE void select(const QString &id);
+    // Returns {id, title} for the songs matching `query`, in the same form `songs` uses for
+    // `search`. It doesn't change `search` (#341).
+    Q_INVOKABLE QVariantList songsMatching(const QString &query) const;
     // Takes slide `index` of the selected song live.
     Q_INVOKABLE bool goLive(int index);
 
