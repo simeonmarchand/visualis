@@ -19,6 +19,7 @@
 #include "song/songlimits.h"
 
 #include <QFont>
+#include <algorithm>
 #include <QQmlApplicationEngine>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -580,6 +581,13 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
         QVERIFY(m_live->previous());
         QCOMPARE(m_services->selectedIndex(), 0);
+
+        // Stepping within the live item leaves the operator's selection alone.
+        QVERIFY(m_services->goLive(0, 0));
+        m_services->select(1);
+        QVERIFY(m_live->next());
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_services->selectedIndex(), 1);
     }
 
     void selectingAnItemShowsItsSlidesInTheGrid()
@@ -602,13 +610,11 @@ private slots:
         QCOMPARE(m_services->selectedSongId(), songs[0]);
     }
 
-    // The issue's "done when": a hand-built service of 4 songs, run start to finish from the
-    // keyboard. Each song has 3 slides; a header sits between the second and third.
     // Return takes the selected item live, and Next past its end moves the grid with it. Stepping
     // through the service is tst_livestate's (nextStartsTheServiceAndCrossesItemsSkippingThoseWithoutSlides,
-    // previousGoesToThePreviousItemsLastSlide, stopsAtTheEnds); the selection following the live
-    // item is theSelectionFollowsTheLiveItem.
-    void aServiceOfFourSongsRunsFromTheKeyboard()
+    // previousGoesToThePreviousItemsLastSlide); the selection following the live item is
+    // theSelectionFollowsTheLiveItem.
+    void returnTakesTheSelectedItemLiveAndTheGridFollows()
     {
         QQuickWindow *window = serviceOperatorWindow();
         QTest::keyClick(window, Qt::Key_Return);   // the selected item: the first song
@@ -1872,7 +1878,7 @@ private slots:
         const QUuid serviceUuid = QUuid::fromString(service);
         const QUuid placeholderUuid = QUuid::fromString(placeholderId);
 
-        // 1. Another program turns the placeholder into populated text while Resolve is open.
+        // 1. Another program turns the placeholder into populated text (as when Resolve is open).
         {
             Service onDisk = *other.load(serviceUuid);
             onDisk.items[0].kind = ServiceItem::Kind::Text;
@@ -1967,8 +1973,9 @@ private slots:
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("placeholder"));
         const QVariantList suggestions = item(0)["suggestions"].toList();
         QCOMPARE(suggestions.size(), 2);
-
-
+        QVERIFY(std::any_of(suggestions.cbegin(), suggestions.cend(), [&](const QVariant &s) {
+            return s.toMap()["id"].toString() == wrongId.toString(QUuid::WithoutBraces);
+        }));
 
         // Another program links the placeholder to the right song with its arrangement and PCO id.
         ServiceStore otherServices(*m_songs->library());
@@ -1986,7 +1993,7 @@ private slots:
         };
         externallyLink(serviceUuid, 0, QStringLiteral("p1"));
 
-        // Choosing the wrong suggestion refuses; the other program's link, arrangement, and PCO id survive.
+        // 1. Choosing the wrong suggestion refuses; the other program's link, arrangement, and PCO id survive.
         {
             QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QVERIFY(!m_services->linkSong(service, placeholderId, wrongId.toString(QUuid::WithoutBraces)));
@@ -2004,7 +2011,7 @@ private slots:
             QVERIFY(otherSongs.load(wrongId)->pcoSongId.isEmpty());
         }
 
-        // 2. "Use library song" while Resolve is open also refuses and preserves the external link.
+        // 2. "Use library song" (as when Resolve is open) also refuses and preserves the external link.
         {
             QSignalSpy reported(m_services, &ServiceList::reportChanged);
             QVERIFY(!m_services->linkSong(service, placeholderId, libraryId.toString(QUuid::WithoutBraces)));
@@ -2090,6 +2097,7 @@ private slots:
         m_services->select(0);
         QVERIFY(QMetaObject::invokeMethod(resolveMenu, "open"));
         QTRY_VERIFY(resolveMenu->property("visible").toBool());
+        QVERIFY(useLibrary->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(useLibrary, "triggered"));
         QCOMPARE(item(0)["kind"].toString(), QStringLiteral("song"));
         QCOMPARE(item(0)["title"].toString(), QStringLiteral("Grace Alone"));
@@ -3529,12 +3537,14 @@ private slots:
     // Nothing is saved today. This test fails if someone adds persistence later.
     void outputsAreBackOnAfterARelaunch()
     {
+        loadOperatorWindow();   // so state saved from QML would count too
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
         outputs->setTurnedOff("audience", true);
         outputs->setTurnedOff("stage", true);
         QCOMPARE(outputs->turnedOff().size(), 2);
         m_engine.reset();
         QVERIFY(initHarness());
+        loadOperatorWindow();
         outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
         QVERIFY(outputs->turnedOff().isEmpty());
     }
