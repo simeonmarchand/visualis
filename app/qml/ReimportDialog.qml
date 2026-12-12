@@ -70,44 +70,13 @@ VDialog {
         spacing: Theme.md
 
         // The service changed while this was open: a new diff to look at before applying.
-        Rectangle {
+        VCallout {
+            objectName: "reimportNotice"
             Layout.fillWidth: true
-            visible: dialog.ready && PlanImporter.reimportNotice !== ""
-            radius: Theme.radiusMd
-            color: Theme.warningMuted
-            border.width: 1
-            border.color: Theme.warningBorder
-            implicitHeight: noticeRow.implicitHeight + Theme.md * 2
-
-            RowLayout {
-                id: noticeRow
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: Theme.md
-                    rightMargin: Theme.md
-                }
-                spacing: Theme.sm
-
-                VIcon {
-                    name: "alert-triangle"
-                    size: 16
-                    color: Theme.warning
-                    Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: 1
-                }
-
-                Label {
-                    objectName: "reimportNotice"
-                    Layout.fillWidth: true
-                    visible: dialog.ready && PlanImporter.reimportNotice !== ""
-                    wrapMode: Text.Wrap
-                    font: Theme.fontBodyMedium
-                    color: Theme.textPrimary
-                    text: PlanImporter.reimportNotice
-                }
-            }
+            visible: dialog.ready && text !== ""
+            icon: "alert-triangle"
+            text: PlanImporter.reimportNotice
+            font: Theme.fontBodyMedium
         }
 
         Label {

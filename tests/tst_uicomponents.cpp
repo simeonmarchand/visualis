@@ -603,6 +603,21 @@ private slots:
         QVERIFY(buttonStart.x() + button->width() <= callout->width());
     }
 
+    // #320: the tinted, bordered callout shape lives in VCallout; a screen that draws its own
+    // drifts from the others.
+    void calloutsUseVCallout()
+    {
+        const QRegularExpression border(QStringLiteral(R"(Theme\.(?:warning|danger|live)Border)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VCallout.qml") && name != QLatin1String("Theme.qml") && border.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ") + QStringLiteral(": use VCallout")));
+    }
+
     // #265: a text field inside a dialog is a step darker than the dialog, so it's clear where to type.
     void dialogFieldsAreRecessed()
     {

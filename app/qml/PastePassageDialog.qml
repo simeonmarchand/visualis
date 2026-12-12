@@ -52,49 +52,13 @@ VDialog {
 
         // Verse numbers that don't match the reference: shown, never guessed at. Also why the
         // last OK wasn't saved.
-        Rectangle {
-            objectName: "passageMismatchBanner"
+        VCallout {
+            objectName: "passageMismatches"
             Layout.fillWidth: true
-            visible: dialog.problem !== "" || preview.mismatches.length > 0
-            radius: Theme.radiusMd
-            color: Theme.warningMuted
-            border.width: 1
-            border.color: Theme.warningBorder
-            Layout.preferredHeight: Math.min(mismatchRow.implicitHeight + Theme.md * 2, 110)
             Layout.maximumHeight: 110
-
-            ScrollView {
-                id: mismatchScroll
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical: VScrollBar {}
-
-                RowLayout {
-                    id: mismatchRow
-                    width: mismatchScroll.availableWidth
-                    spacing: Theme.sm
-
-                    VIcon {
-                        name: "alert-triangle"
-                        size: 16
-                        color: Theme.warning
-                        Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 1
-                    }
-
-                    Label {
-                        objectName: "passageMismatches"
-                        Layout.fillWidth: true
-                        text: (dialog.problem !== "" ? [dialog.problem] : []).concat(preview.mismatches).join("\n")
-                        font: Theme.fontBody
-                        wrapMode: Text.WordWrap
-                        color: Theme.warning
-                    }
-                }
-            }
+            visible: text !== ""
+            icon: "alert-triangle"
+            text: (dialog.problem !== "" ? [dialog.problem] : []).concat(preview.mismatches).join("\n")
         }
 
         RowLayout {

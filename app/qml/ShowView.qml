@@ -1,7 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode: the whole open service (#156), or the library song the operator picked.
@@ -47,41 +45,20 @@ Rectangle {
         return service ? "Live: " + service.title : ""
     }
 
-    Rectangle {
+    VCallout {
         id: liveElsewhere
         objectName: "liveElsewhere"
-        readonly property string text: view.liveElsewhereText
         visible: view.showsService && text !== ""
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: Theme.md
-        implicitHeight: liveRow.implicitHeight + Theme.sm
-        radius: Theme.radiusSm
-        color: Theme.liveMuted
-        border.width: 1
-        border.color: Theme.liveBorder
-
-        RowLayout {
-            id: liveRow
-            anchors.fill: parent
-            anchors.leftMargin: Theme.sm + 2
-            anchors.rightMargin: Theme.sm
-            spacing: Theme.sm
-
-            VIcon {
-                name: "monitor"
-                size: 14
-                color: Theme.live
-            }
-            Label {
-                Layout.fillWidth: true
-                text: liveElsewhere.text
-                font: Theme.fontBodyMedium
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-            }
-        }
+        compact: true
+        tone: "live"
+        icon: "monitor"
+        text: view.liveElsewhereText
+        font: Theme.fontBodyMedium
+        elide: Text.ElideRight
     }
 
     ServiceGridView {

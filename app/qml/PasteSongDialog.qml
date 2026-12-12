@@ -45,49 +45,13 @@ VDialog {
     contentItem: ColumnLayout {
         spacing: Theme.md
 
-        Rectangle {
+        VCallout {
+            objectName: "pasteProblem"
             Layout.fillWidth: true
-            visible: dialog.problem !== ""
-            radius: Theme.radiusMd
-            color: Theme.warningMuted
-            border.width: 1
-            border.color: Theme.warningBorder
-            Layout.preferredHeight: Math.min(problemRow.implicitHeight + Theme.md * 2, 110)
             Layout.maximumHeight: 110
-
-            ScrollView {
-                id: problemScroll
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical: VScrollBar {}
-
-                RowLayout {
-                    id: problemRow
-                    width: problemScroll.availableWidth
-                    spacing: Theme.sm
-
-                    VIcon {
-                        name: "alert-triangle"
-                        size: 16
-                        color: Theme.warning
-                        Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 1
-                    }
-
-                    Label {
-                        objectName: "pasteProblem"
-                        Layout.fillWidth: true
-                        visible: text !== ""
-                        text: dialog.problem
-                        font: Theme.fontBody
-                        wrapMode: Text.WordWrap
-                        color: Theme.warning
-                    }
-                }
-            }
+            visible: text !== ""
+            icon: "alert-triangle"
+            text: dialog.problem
         }
 
         ColumnLayout {
