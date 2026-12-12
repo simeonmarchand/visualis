@@ -5,7 +5,6 @@
 #include <QtEndian>
 #include <QtTest>
 
-#include <functional>
 
 using namespace visualis;
 
@@ -29,22 +28,15 @@ class DeckFontsTest : public QObject
     // and its central header, as a damaged or crafted deck would.
     static void stateSize(const QString &path, const QByteArray &part, quint32 size)
     {
+        namespace zf = zipformat;
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadWrite));
         QByteArray zip = file.readAll();
-        const auto patch = [&](const QByteArray &signature, int nameLengthAt, int nameAt, int sizeAt) {
-            int patched = 0;
-            for (qsizetype at = zip.indexOf(signature); at >= 0; at = zip.indexOf(signature, at + 1)) {
-                const quint16 nameLength = qFromLittleEndian<quint16>(zip.constData() + at + nameLengthAt);
-                if (zip.mid(at + nameAt, nameLength) == part) {
-                    qToLittleEndian(size, zip.data() + at + sizeAt);
-                    ++patched;
-                }
-            }
-            return patched;
-        };
-        QCOMPARE(patch(QByteArray("PK\x03\x04", 4), 26, 30, 22), 1);
-        QCOMPARE(patch(QByteArray("PK\x01\x02", 4), 28, 46, 24), 1);
+        const qsizetype local = syntheticdeck::headerOf(zip, part, true);
+        const qsizetype central = syntheticdeck::headerOf(zip, part, false);
+        QVERIFY(local >= 0 && central >= 0);
+        qToLittleEndian(size, zip.data() + local + zf::local::kUncompressedSize);
+        qToLittleEndian(size, zip.data() + central + zf::central::kUncompressedSize);
         QVERIFY(file.seek(0));
         QCOMPARE(file.write(zip), zip.size());
     }
@@ -140,15 +132,6 @@ private slots:
         QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{"Arial"});
     }
 
-    void aDeckWithStoredPartsIsRead()
-    {
-        const QString path = m_dir.filePath("stored.pptx");
-        QVERIFY(syntheticdeck::write(path, syntheticdeck::oneSlide({"Arial"}, {"+mj-lt"}), false));
-        const DeckFontsRead read = readDeckFonts(path);
-        QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
-        QCOMPARE(read.fonts, (QStringList{"Arial", "Major Theme Font"}));
-    }
-
     // A part whose headers say it's small is still skipped once it inflates past the cap (#488).
     void aPartThatUnderstatesItsSizeIsSkipped()
     {
@@ -168,38 +151,6 @@ private slots:
         const DeckFontsRead read = readDeckFonts(deck(syntheticdeck::oneSlide({"Arial"})), &cancel);
         QVERIFY(read.fonts.isEmpty());
         QCOMPARE(read.error, QString("Cancelled."));
-    }
-
-    // A damaged deck reads as no fonts, never as a crash or a read past the file (#488).
-    void aDamagedDeckReadsNoFonts()
-    {
-        const auto at = [](const QByteArray &zip, const char *signature) { return zip.lastIndexOf(QByteArray(signature, 4)); };
-        const auto set32 = [](QByteArray &zip, qsizetype offset, quint32 value) { qToLittleEndian(value, zip.data() + offset); };
-        const QList<std::pair<const char *, std::function<void(QByteArray &)>>> damages{
-            {"cut in half", [](QByteArray &zip) { zip.truncate(zip.size() / 2); }},
-            {"directory past the end", [&](QByteArray &zip) { set32(zip, at(zip, "PK\x05\x06") + 16, 0xfffffff0); }},
-            {"directory longer than the file", [&](QByteArray &zip) { set32(zip, at(zip, "PK\x05\x06") + 12, 0x00ffffff); }},
-            {"name past the directory", [&](QByteArray &zip) { qToLittleEndian<quint16>(0xffff, zip.data() + at(zip, "PK\x01\x02") + 28); }},
-            {"parts past the end", [&](QByteArray &zip) {
-                 for (qsizetype entry = zip.indexOf("PK\x01\x02"); entry >= 0; entry = zip.indexOf("PK\x01\x02", entry + 1))
-                     set32(zip, entry + 42, 0x7ffffff0);
-             }},
-            {"deflate streams cut short", [&](QByteArray &zip) {
-                 for (qsizetype entry = zip.indexOf("PK\x01\x02"); entry >= 0; entry = zip.indexOf("PK\x01\x02", entry + 1))
-                     set32(zip, entry + 20, 4);
-             }},
-        };
-        for (const auto &[name, damage] : damages) {
-            const QString path = deck({{"ppt/slides/slide1.xml", syntheticdeck::slide({"Arial"})}});
-            QFile file(path);
-            QVERIFY(file.open(QIODevice::ReadWrite));
-            QByteArray zip = file.readAll();
-            damage(zip);
-            QVERIFY(file.resize(0));
-            file.write(zip);
-            file.close();
-            QVERIFY2(readDeckFonts(path).fonts.isEmpty(), name);
-        }
     }
 
     void aFileThatIsntAZipIsReported()

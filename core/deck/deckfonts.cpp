@@ -1,14 +1,11 @@
 #include "deck/deckfonts.h"
 
+#include "deck/zipreader.h"
+
 #include <QDir>
-#include <QFile>
 #include <QHash>
 #include <QRegularExpression>
-#include <QScopeGuard>
 #include <QXmlStreamReader>
-#include <QtEndian>
-
-#include <zlib.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -31,45 +28,22 @@ const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org
 // so a damaged or crafted deck can't make the import allocate more (#488).
 constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 
-constexpr qint64 kChunkBytes = 64 * 1024;
-
-quint16 u16(const char *at) { return qFromLittleEndian<quint16>(at); }
-quint32 u32(const char *at) { return qFromLittleEndian<quint32>(at); }
-
-// A .pptx is a zip. QZipReader can't say where a part's bytes are, and it inflates a part in full
-// whatever size it states, so this reads the zip's directory itself (APPNOTE.TXT 4.3) and
-// inflates with zlib.
+// Reads a deck's parts and follows their relationships.
 class Package
 {
 public:
     Package(const QString &path, const std::atomic_bool *cancel)
-        : m_file(path)
+        : m_zip(path)
         , m_cancel(cancel)
     {
-        if (m_file.open(QIODevice::ReadOnly))
-            readDirectory();
     }
 
-    bool isReadable() const { return !m_entries.isEmpty(); }
+    bool isReadable() const { return !m_zip.names().isEmpty(); }
     bool isCancelled() const { return m_cancel && m_cancel->load(); }
-    QStringList parts() const { return m_entries.keys(); }
+    QStringList parts() const { return m_zip.names(); }
 
-    // Returns the part's bytes, or empty when it's missing, damaged, encrypted, over
-    // kMaxPartBytes, or the read was cancelled.
-    QByteArray read(const QString &part)
-    {
-        const auto entry = m_entries.constFind(part);
-        if (entry == m_entries.cend() || isCancelled())
-            return {};
-        const QByteArray local = readAt(entry->localHeader, 30);
-        if (local.size() < 30 || u32(local.constData()) != 0x04034b50)
-            return {};
-        if (!m_file.seek(entry->localHeader + 30 + u16(local.constData() + 26) + u16(local.constData() + 28)))
-            return {};
-        if (entry->method == 0)
-            return entry->compressed > kMaxPartBytes ? QByteArray() : m_file.read(entry->compressed);
-        return inflate(entry->compressed);
-    }
+    // Returns empty when the part is missing, damaged or over kMaxPartBytes, or after a cancel.
+    QByteArray read(const QString &part) { return m_zip.read(part, kMaxPartBytes, m_cancel); }
 
     // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
     // "theme". Returns empty when there is none.
@@ -95,82 +69,8 @@ public:
     }
 
 private:
-    struct Entry {
-        quint16 method = 0;   // 0 stored, 8 deflated
-        qint64 compressed = 0;
-        qint64 localHeader = 0;
-    };
-
-    QByteArray readAt(qint64 offset, qint64 size)
-    {
-        return m_file.seek(offset) ? m_file.read(size) : QByteArray();
-    }
-
-    // Reads the central directory, which the end-of-central-directory record at the end of the
-    // file points to. It skips entries this reader can't read: encrypted ones, ones compressed
-    // other than by deflate, and Zip64 ones, which no slide's XML needs.
-    void readDirectory()
-    {
-        const qint64 tailSize = qMin<qint64>(m_file.size(), 22 + 0xffff);   // the record and the longest comment
-        const QByteArray tail = readAt(m_file.size() - tailSize, tailSize);
-        const qsizetype end = tail.lastIndexOf(QByteArrayView("PK\x05\x06", 4));
-        if (end < 0 || tail.size() - end < 22)
-            return;
-        const qint64 size = u32(tail.constData() + end + 12);
-        const QByteArray directory = size <= kMaxPartBytes ? readAt(u32(tail.constData() + end + 16), size) : QByteArray();
-        if (directory.size() != size)
-            return;   // it doesn't fit in the file
-        for (qsizetype at = 0; directory.size() - at >= 46 && u32(directory.constData() + at) == 0x02014b50;) {
-            const char *header = directory.constData() + at;
-            const qsizetype next = at + 46 + u16(header + 28) + u16(header + 30) + u16(header + 32);
-            if (next > directory.size())
-                break;
-            const bool encrypted = u16(header + 8) & 1;
-            const Entry entry{u16(header + 10), u32(header + 20), u32(header + 42)};
-            const bool zip64 = entry.compressed == 0xffffffff || entry.localHeader == 0xffffffff;
-            if (!encrypted && !zip64 && (entry.method == 0 || entry.method == 8))
-                m_entries.insert(QString::fromUtf8(header + 46, u16(header + 28)), entry);
-            at = next;
-        }
-    }
-
-    // Inflates the deflate stream at the file's position, which is at most `compressed` bytes.
-    // Stops once the result passes kMaxPartBytes, whatever size the zip states.
-    QByteArray inflate(qint64 compressed)
-    {
-        z_stream stream{};
-        if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)   // raw deflate, with no zlib header
-            return {};
-        const auto end = qScopeGuard([&] { inflateEnd(&stream); });
-        QByteArray in;
-        QByteArray chunk(kChunkBytes, Qt::Uninitialized);
-        QByteArray out;
-        for (int status = Z_OK; status != Z_STREAM_END;) {
-            if (isCancelled())
-                return {};
-            if (stream.avail_in == 0) {
-                in = m_file.read(qMin(compressed, kChunkBytes));
-                if (in.isEmpty())
-                    return {};   // the stream ends early
-                compressed -= in.size();
-                stream.next_in = reinterpret_cast<Bytef *>(in.data());
-                stream.avail_in = uInt(in.size());
-            }
-            stream.next_out = reinterpret_cast<Bytef *>(chunk.data());
-            stream.avail_out = uInt(chunk.size());
-            status = ::inflate(&stream, Z_NO_FLUSH);
-            if (status != Z_OK && status != Z_STREAM_END)
-                return {};
-            out.append(chunk.constData(), chunk.size() - stream.avail_out);
-            if (out.size() > kMaxPartBytes)
-                return {};
-        }
-        return out;
-    }
-
-    QFile m_file;
+    ZipReader m_zip;
     const std::atomic_bool *m_cancel;
-    QMap<QString, Entry> m_entries;
 };
 
 // `<a:latin>`, `<a:ea>` and `<a:cs>` name a run's Latin, East Asian and complex-script fonts.

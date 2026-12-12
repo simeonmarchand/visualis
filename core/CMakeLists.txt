@@ -21,6 +21,7 @@ qt_add_library(visualis_core STATIC
     deck/deckconvert.h deck/deckconvert.cpp
     deck/deckfonts.h deck/deckfonts.cpp
     deck/process.h deck/process.cpp
+    deck/zipreader.h deck/zipreader.cpp
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
     template/template.h template/template.cpp
@@ -69,6 +70,6 @@ qt_add_library(visualis_core STATIC
 )
 target_include_directories(visualis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(visualis_core PUBLIC Qt6::Core Qt6::Sql)
-# deck/deckfonts.cpp inflates .pptx parts with zlib, under a cap (#488).
+# deck/zipreader.cpp inflates .pptx parts with zlib, under a cap (#488).
 find_package(ZLIB REQUIRED)
 target_link_libraries(visualis_core PRIVATE ZLIB::ZLIB)

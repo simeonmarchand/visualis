@@ -1,0 +1,218 @@
+#include "deck/zipreader.h"
+#include "syntheticdeck.h"
+
+#include <QTemporaryDir>
+#include <QtEndian>
+#include <QtTest>
+
+#include <functional>
+
+using namespace visualis;
+namespace zf = visualis::zipformat;
+
+namespace {
+
+void set16(QByteArray &zip, qsizetype at, quint16 value) { qToLittleEndian(value, zip.data() + at); }
+void set32(QByteArray &zip, qsizetype at, quint32 value) { qToLittleEndian(value, zip.data() + at); }
+
+// Builds a raw deflate stream by hand, with the fixed Huffman codes (RFC 1951, 3.2.6): `text` as
+// literals, then `matches` copies of 258 bytes from one byte back, then the end of the block.
+// `text` must be ASCII, whose literal codes are all 8 bits.
+QByteArray deflateByHand(const QByteArray &text, int matches)
+{
+    QByteArray out;
+    quint32 bits = 0;
+    int count = 0;
+    const auto put = [&](quint32 value, int length) {   // deflate packs bits from the low end of each byte
+        bits |= value << count;
+        count += length;
+        for (; count >= 8; count -= 8, bits >>= 8)
+            out += char(bits & 0xff);
+    };
+    const auto code = [&](quint32 huffman, int length) {   // Huffman codes go most significant bit first
+        for (int bit = length - 1; bit >= 0; --bit)
+            put((huffman >> bit) & 1, 1);
+    };
+    put(1, 1);   // the last block
+    put(1, 2);   // fixed codes
+    for (const char c : text)
+        code(0x30 + quint8(c), 8);
+    for (int i = 0; i < matches; ++i) {
+        code(0xc5, 8);   // length 258
+        code(0, 5);      // distance 1
+    }
+    code(0, 7);   // end of block
+    if (count > 0)
+        put(0, 8 - count);
+    return out;
+}
+
+} // namespace
+
+Q_DECLARE_METATYPE(std::function<void(QByteArray &)>)
+
+// Tests reading zip entries without trusting the sizes the zip states (#488).
+class ZipReaderTest : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    int m_zips = 0;
+
+    QString zip(const QMap<QString, QByteArray> &entries, bool compress = true)
+    {
+        const QString path = m_dir.filePath(QString("zip%1.zip").arg(++m_zips));
+        if (!syntheticdeck::write(path, entries, compress))
+            qFatal("couldn't write the synthetic zip");
+        return path;
+    }
+
+    static QByteArray contents(const QString &path)
+    {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    static void overwrite(const QString &path, const QByteArray &bytes)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write(bytes), bytes.size());
+    }
+
+private slots:
+    void anEntryReadsBackItsBytes_data()
+    {
+        QTest::addColumn<bool>("compress");
+        QTest::newRow("deflated") << true;
+        QTest::newRow("stored") << false;
+    }
+
+    void anEntryReadsBackItsBytes()
+    {
+        QFETCH(bool, compress);
+        const QByteArray text = QByteArray("<p:sld>").repeated(1000);
+        ZipReader reader(zip({{"ppt/slides/slide1.xml", text}, {"[Content_Types].xml", "<Types/>"}}, compress));
+        QCOMPARE(reader.names(), (QStringList{"[Content_Types].xml", "ppt/slides/slide1.xml"}));
+        QCOMPARE(reader.read("ppt/slides/slide1.xml", text.size()), text);
+        QCOMPARE(reader.read("[Content_Types].xml", 1000), QByteArray("<Types/>"));
+        QVERIFY(reader.read("ppt/slides/slide2.xml", 1000).isEmpty());
+    }
+
+    // The cap holds to the byte, whatever size the headers state.
+    void anEntryOverTheCapReadsEmptyWhateverSizeItStates()
+    {
+        const QByteArray text(10000, 'a');
+        const QString path = zip({{"a.xml", text}});
+        QByteArray bytes = contents(path);
+        set32(bytes, syntheticdeck::headerOf(bytes, "a.xml", true) + zf::local::kUncompressedSize, 100);
+        set32(bytes, syntheticdeck::headerOf(bytes, "a.xml", false) + zf::central::kUncompressedSize, 100);
+        overwrite(path, bytes);
+        ZipReader reader(path);
+        QCOMPARE(reader.read("a.xml", 10000), text);
+        QVERIFY(reader.read("a.xml", 9999).isEmpty());
+        QVERIFY(reader.read("a.xml", 100).isEmpty());
+    }
+
+    void aStoredEntryOverTheCapReadsEmpty()
+    {
+        ZipReader reader(zip({{"a.xml", QByteArray(10000, 'a')}}, false));
+        QVERIFY(reader.read("a.xml", 9999).isEmpty());
+    }
+
+    // This stream's output passes 64 KB inside its last match, and that match's codes end in the
+    // stream's last byte. zlib then has all the input and still owes output, which a loop that
+    // refills input whenever zlib has none would take for a stream that ends early (#488 review).
+    void aStreamWhoseInputRunsOutBeforeItsOutputIsRead()
+    {
+        // The alignment needs 246 matches mod 8 and 2068-2326 bytes of text.
+        const QByteArray text = QByteArray("<p:sld/>").leftJustified(2200, ' ');
+        const QByteArray deflated = deflateByHand(text, 246);
+        const QByteArray expected = text + QByteArray(246 * 258, ' ');
+        QCOMPARE(inflateCapped(deflated, expected.size()), expected);
+
+        // The same stream as a zip entry: store a placeholder, then put the stream in its place.
+        const QByteArray placeholder(deflated.size(), 'x');
+        const QString path = zip({{"a.xml", placeholder}}, false);
+        QByteArray bytes = contents(path);
+        bytes.replace(bytes.indexOf(placeholder), deflated.size(), deflated);
+        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", true) + zf::local::kMethod, zf::kDeflated);
+        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", false) + zf::central::kMethod, zf::kDeflated);
+        overwrite(path, bytes);
+        QCOMPARE(ZipReader(path).read("a.xml", expected.size()), expected);
+    }
+
+    void aStreamCutShortReadsEmpty()
+    {
+        const QByteArray deflated = deflateByHand("hello", 10);
+        QCOMPARE(inflateCapped(deflated, 10000).size(), 5 + 10 * 258);
+        QVERIFY(inflateCapped(deflated.chopped(1), 10000).isEmpty());
+        QVERIFY(inflateCapped(QByteArray(), 10000).isEmpty());
+        QVERIFY(inflateCapped("not deflate at all", 10000).isEmpty());
+    }
+
+    void aCancelledReadIsEmpty()
+    {
+        ZipReader reader(zip({{"a.xml", "<a/>"}}));
+        const std::atomic_bool cancel = true;
+        QVERIFY(reader.read("a.xml", 1000, &cancel).isEmpty());
+        QVERIFY(inflateCapped(deflateByHand("hello", 1), 1000, &cancel).isEmpty());
+    }
+
+    // A damaged zip reads as no entries, or as entries that read empty; never as a crash or a
+    // read past the file. The asan preset checks the second.
+    void aDamagedZipFailsSoft_data()
+    {
+        using Damage = std::function<void(QByteArray &)>;
+        QTest::addColumn<Damage>("damage");
+        QTest::addColumn<bool>("listed");   // whether the entry is still listed
+
+        const auto end = [](const QByteArray &zip) {
+            char signature[4];
+            qToLittleEndian(zf::end::kSignature, signature);
+            return zip.lastIndexOf(QByteArrayView(signature, 4));
+        };
+        const auto central = [](const QByteArray &zip) { return syntheticdeck::headerOf(zip, "a.xml", false); };
+        QTest::newRow("cut in half") << Damage([](QByteArray &zip) { zip.truncate(zip.size() / 2); }) << false;
+        QTest::newRow("directory past the end")
+            << Damage([=](QByteArray &zip) { set32(zip, end(zip) + zf::end::kDirectoryOffset, 0xfffffff0); }) << false;
+        QTest::newRow("directory longer than the file")
+            << Damage([=](QByteArray &zip) { set32(zip, end(zip) + zf::end::kDirectorySize, 0x00ffffff); }) << false;
+        QTest::newRow("name past the directory")
+            << Damage([=](QByteArray &zip) { set16(zip, central(zip) + zf::central::kNameLength, 0xffff); }) << false;
+        QTest::newRow("encrypted")
+            << Damage([=](QByteArray &zip) { set16(zip, central(zip) + zf::central::kFlags, zf::kEncrypted); }) << false;
+        QTest::newRow("compressed some other way")
+            << Damage([=](QByteArray &zip) { set16(zip, central(zip) + zf::central::kMethod, 12); }) << false;
+        QTest::newRow("Zip64")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kCompressedSize, 0xffffffff); }) << false;
+        QTest::newRow("entry past the end")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kLocalHeaderOffset, 0x7ffffff0); }) << true;
+        QTest::newRow("entry not at a local header")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kLocalHeaderOffset, 1); }) << true;
+        QTest::newRow("stream cut short")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kCompressedSize, 4); }) << true;
+        QTest::newRow("entry longer than the file")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kCompressedSize, 0x00ffffff); }) << true;
+    }
+
+    void aDamagedZipFailsSoft()
+    {
+        using Damage = std::function<void(QByteArray &)>;
+        QFETCH(Damage, damage);
+        QFETCH(bool, listed);
+        const QByteArray text = QByteArray("<p:sld/>").repeated(100);
+        const QString path = zip({{"a.xml", text}});
+        QCOMPARE(ZipReader(path).read("a.xml", 1000000), text);   // so the damage is what fails it
+
+        QByteArray bytes = contents(path);
+        damage(bytes);
+        overwrite(path, bytes);
+        ZipReader reader(path);
+        QCOMPARE(reader.names(), listed ? QStringList{"a.xml"} : QStringList());
+        QVERIFY(reader.read("a.xml", 1000000).isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(ZipReaderTest)
+#include "tst_zipreader.moc"

@@ -1,0 +1,82 @@
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QFile>
+#include <QMap>
+#include <QString>
+#include <QStringList>
+
+#include <atomic>
+
+namespace visualis {
+
+// Where fields sit in each zip record (APPNOTE.TXT 4.3), in bytes from its signature. All are
+// little-endian.
+namespace zipformat {
+namespace local {   // a local file header, just before an entry's data
+constexpr quint32 kSignature = 0x04034b50;
+constexpr int kMethod = 8;
+constexpr int kUncompressedSize = 22;
+constexpr int kNameLength = 26;
+constexpr int kExtraLength = 28;
+constexpr int kSize = 30;   // then the name and the extra field
+} // namespace local
+namespace central {   // an entry in the central directory
+constexpr quint32 kSignature = 0x02014b50;
+constexpr int kFlags = 8;
+constexpr int kMethod = 10;
+constexpr int kCompressedSize = 20;
+constexpr int kUncompressedSize = 24;
+constexpr int kNameLength = 28;
+constexpr int kExtraLength = 30;
+constexpr int kCommentLength = 32;
+constexpr int kLocalHeaderOffset = 42;
+constexpr int kSize = 46;   // then the name, the extra field and the comment
+} // namespace central
+namespace end {   // the end-of-central-directory record, last in the file
+constexpr quint32 kSignature = 0x06054b50;
+constexpr int kDirectorySize = 12;
+constexpr int kDirectoryOffset = 16;
+constexpr int kSize = 22;   // then a comment of up to 0xffff bytes
+} // namespace end
+constexpr quint16 kStored = 0;
+constexpr quint16 kDeflated = 8;
+constexpr quint16 kEncrypted = 1;   // a bit in central::kFlags
+} // namespace zipformat
+
+// Reads entries from a zip file without trusting the sizes it states (#488). QZipReader inflates
+// an entry in full whatever size it states, and it can't say where an entry's bytes are.
+class ZipReader
+{
+public:
+    // Reads the central directory. Skips entries it can't read: encrypted ones, ones compressed
+    // other than by deflate, and Zip64 ones.
+    explicit ZipReader(const QString &path);
+
+    // The entries it can read. Empty when the file is missing or isn't a zip.
+    QStringList names() const { return m_entries.keys(); }
+
+    // Returns the entry's bytes. Returns empty when the entry is missing or damaged, when it holds
+    // more than `maxBytes` compressed or inflated, or once `cancel` turns true.
+    QByteArray read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
+
+private:
+    struct Entry {
+        quint16 method = zipformat::kStored;
+        qint64 compressed = 0;
+        qint64 localHeader = 0;
+    };
+
+    QByteArray readAt(qint64 offset, qint64 size);
+    void readDirectory();
+
+    QFile m_file;
+    QMap<QString, Entry> m_entries;
+};
+
+// Inflates a raw deflate stream (no zlib header). Returns empty when the stream is damaged or ends
+// early, when the result would pass `maxBytes`, or once `cancel` turns true.
+QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
+
+} // namespace visualis
