@@ -126,7 +126,7 @@ ColumnLayout {
         ResetButton { path: "frame." + frameField.key }
     }
 
-    ComboBox {
+    VComboBox {
         Layout.fillWidth: true
         visible: controls.regions.length > 1
         model: controls.regions
@@ -139,7 +139,7 @@ ColumnLayout {
     Label { text: "Text"; color: Theme.textPrimary; font.bold: true }
     RowLayout {
         FieldLabel { label: "Font"; paths: ["fontFamily"] }
-        ComboBox {
+        VComboBox {
             objectName: "fontFamily"
             Layout.fillWidth: true
             model: Qt.fontFamilies()
@@ -151,7 +151,7 @@ ColumnLayout {
     }
     RowLayout {
         FieldLabel { label: "Weight"; paths: ["weight"] }
-        ComboBox {
+        VComboBox {
             Layout.fillWidth: true
             textRole: "text"
             valueRole: "value"
