@@ -135,7 +135,7 @@ ColumnLayout {
     }
 
     // Multi-region picker (shown only when the template defines > 1 region).
-    ComboBox {
+    VComboBox {
         Layout.fillWidth: true
         visible: panel.regions.length > 1
         model: panel.regions
@@ -155,7 +155,7 @@ ColumnLayout {
         resetObjectName: "reset_fontFamily"
         onResetRequested: panel.resetRequested("fontFamily")
 
-        ComboBox {
+        VComboBox {
             objectName: "fontFamily"
             Layout.fillWidth: true
             model: Qt.fontFamilies()
@@ -175,7 +175,7 @@ ColumnLayout {
         resetObjectName: "reset_weight"
         onResetRequested: panel.resetRequested("weight")
 
-        ComboBox {
+        VComboBox {
             objectName: "fontWeight"
             Layout.fillWidth: true
             textRole: "text"
@@ -369,7 +369,7 @@ ColumnLayout {
         resetObjectName: "reset_capitalization"
         onResetRequested: panel.resetRequested("capitalization")
 
-        ComboBox {
+        VComboBox {
             objectName: "capitalizationChoice"
             Layout.fillWidth: true
             textRole: "text"
@@ -422,7 +422,7 @@ ColumnLayout {
         resetObjectName: "reset_minSize"
         onResetRequested: panel.resetRequested("minSize")
 
-        ComboBox {
+        VComboBox {
             id: scalingChoice
             objectName: "textScalingChoice"
             Layout.fillWidth: true

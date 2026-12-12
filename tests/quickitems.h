@@ -19,6 +19,17 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
+// The combo boxes on screen under `root`, found rather than listed so a new one is included.
+inline QList<QQuickItem *> visibleComboBoxes(QQuickItem *root)
+{
+    QList<QQuickItem *> found;
+    if (root->isVisible() && root->inherits("QQuickComboBox"))
+        found.append(root);
+    for (QQuickItem *child : root->childItems())
+        found += visibleComboBoxes(child);
+    return found;
+}
+
 // The delegate that `view`, a ListView or GridView, shows for row `index` once the view has
 // placed it, else nullptr. Ask the view rather than search by name for anything whose position
 // matters. The view builds rows past the visible area a step at a time, and a row still being

@@ -759,6 +759,31 @@ private slots:
         QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("Lyrics"));
     }
 
+    // While an Edit combo box's popup is open, Main's app-wide keys wait: Cmd+1 doesn't leave
+    // Edit, and Esc closes the popup (#457).
+    void everyEditComboBoxHoldsTheAppKeys()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        QVERIFY(editView);
+        const QList<QQuickItem *> combos = visibleComboBoxes(editView);
+        QVERIFY(combos.contains(findItem(editView, "songTemplate")));
+        QVERIFY(combos.contains(findItem(editView, "arrangementChoice")));
+
+        for (QQuickItem *combo : combos) {
+            const QByteArray name = combo->objectName().toUtf8();
+            auto *popup = combo->property("popup").value<QObject *>();
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY2(popup->property("opened").toBool(), name);
+            QTest::keyClick(main, Qt::Key_1, Qt::ControlModifier);
+            QVERIFY2(main->property("mode").toString() == QStringLiteral("edit"), name);
+            QTest::keyClick(main, Qt::Key_Escape);
+            QTRY_VERIFY2(!popup->property("visible").toBool(), name);
+        }
+        QTest::keyClick(main, Qt::Key_1, Qt::ControlModifier);   // works again once they close
+        QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
+    }
+
     // #95 acceptance: changing the template updates every slide except what a slide overrides.
     void aSlideStyleSticksThroughATemplateChange()
     {

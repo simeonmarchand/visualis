@@ -26,16 +26,15 @@ RowLayout {
         font.italic: controls.mixed
         Layout.preferredWidth: 90
     }
-    ComboBox {
+    VComboBox {
         id: kind
         objectName: "transitionKind"
         model: [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}]
         textRole: "text"
         valueRole: "value"
-        // Both shrink, so the row fits a narrow panel (Theme mode at 1150-1280 px).
-        Layout.fillWidth: true
-        Layout.minimumWidth: 90
-        Layout.maximumWidth: implicitWidth
+        // Fits "Fade" and the chevron whichever is chosen, so the row doesn't shift when the
+        // choice changes (VComboBox's implicitWidth follows the current text).
+        Layout.preferredWidth: 80
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
     }
@@ -43,6 +42,7 @@ RowLayout {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue === "fade"
+        // Shrinks, so the row fits a narrow panel (Theme mode at 1150-1280 px).
         Layout.fillWidth: true
         Layout.minimumWidth: 110
         Layout.maximumWidth: implicitWidth
