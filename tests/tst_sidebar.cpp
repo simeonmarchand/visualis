@@ -12,6 +12,8 @@
 
 #include <QtQml/qqmlextensionplugin.h>
 
+#include <functional>
+
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
@@ -650,6 +652,77 @@ private slots:
         QVERIFY(!action->property("enabled").toBool());
         QVERIFY(!rowEntry->property("enabled").toBool());
         QVERIFY(!menuEntry->property("enabled").toBool());
+    }
+
+    // The Import… buttons on the Songs and Media tabs open their menu of import sources (#281).
+    void eachImportButtonOpensItsSources()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        const struct {
+            const char *tab, *button, *menu;
+            QStringList sources;
+        } panes[] = {
+            {"songsTab", "songImportButton", "songImportMenu",
+             {"ProPresenter songs (folder of .pro files)…", "Visualis song exports (folder)…"}},
+            {"mediaTab", "mediaImportButton", "mediaImportMenu", {"Images and videos…", "Folder…"}},
+        };
+        for (const auto &pane : panes) {
+            click(window, pane.tab);
+            QObject *menu = window->findChild<QObject *>(pane.menu);
+            QVERIFY(menu);
+            click(window, pane.button);
+            QTRY_VERIFY2(menu->property("opened").toBool(), pane.menu);
+            QStringList sources;
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                if (entry)
+                    sources << entry->property("text").toString();
+            }
+            QCOMPARE(sources, pane.sources);
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+    }
+
+    // Every sidebar menu shows its labels in full. The menus used to cut off
+    // "Import from Planning Center…" and other labels (#281).
+    void noSidebarMenuLabelIsCutOff()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_services->select(0);
+        QStringList cutOff;
+        int labels = 0;
+        // Opens `menu` and checks its labels, then checks its submenus, which open only from `menu`.
+        std::function<void(QObject *)> check = [&](QObject *menu) {
+            QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+            QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(menu->objectName()));
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                for (QQuickItem *text : entry ? entry->findChildren<QQuickItem *>() : QList<QQuickItem *>()) {
+                    if (!text->inherits("QQuickText"))
+                        continue;
+                    ++labels;
+                    if (text->property("truncated").toBool())
+                        cutOff << menu->objectName() + ": " + text->property("text").toString();
+                }
+            }
+            for (QObject *submenu : menu->findChildren<QObject *>(Qt::FindDirectChildrenOnly)) {
+                if (submenu->inherits("QQuickMenu"))
+                    check(submenu);
+            }
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        };
+        for (QObject *menu : item(window, "sidebar")->findChildren<QObject *>()) {
+            if (menu->inherits("QQuickMenu") && !menu->parent()->inherits("QQuickMenu"))
+                check(menu);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        QVERIFY2(cutOff.isEmpty(), qPrintable(cutOff.join("; ")));
+        QVERIFY2(labels >= 30, "the search missed the known menu labels");
     }
 
     // While any sidebar menu is open, Main ignores the output keys. Esc closes the menu and doesn't
