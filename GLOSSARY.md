@@ -4,7 +4,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **LiveSlide**: a slide as it will show: its place in the song plus the layers it carries, each optional. A slide changes only the layers it carries: one with no content leaves the text up, one with no background leaves the background alone. Built by `liveItem()` and `liveSong()` (`core/live/liveitem.h`) for the outputs, the previews, and recovery alike.
 
-**Content layer**: a slide's text layer: the template's regions with the item's and the slide's overrides applied, and the transition it changes with. `Content` in `core/live/liveitem.h`.
+**Content layer**: a slide's text layer: the template's regions with the item's and the slide's overrides applied, a presentation slide's image under them, and the transition it changes with. `Content` in `core/live/liveitem.h`.
 
 **Region text**: a group's text for the template's regions other than its slides' own, as Qt StyledText: a scripture slide's reference and attribution, and its passage with markup. `Group::regionText` in `core/song/song.h`.
 
@@ -27,6 +27,10 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 **Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
 
 **Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
+
+**Presentation**: a deck as rendered slides (#345): one PNG per slide in `media/` under its hash, kept in the library's `presentation` and `presentation_slide` tables. It can't be edited; the pastor edits the deck and it's imported again. `Presentation` in `core/presentation/presentation.h`.
+
+**Presentation item**: a service item showing a presentation (`ServiceItem::Kind::Presentation`, `ref` = the presentation). Like a reading, it expands into a Song before `liveItem` runs (`presentationSong`): one blank slide per image, so it steps like a song and each slide's image goes up on the content layer. `DeckImporter` (`app/deck/deckimporter.h`) converts a deck and adds one.
 
 **Media item**: a service item showing a media asset (`ServiceItem::Kind::Media`, `ref` = the asset). It goes live as one slide that carries the asset as its background and no content, so the text on screen stays.
 
