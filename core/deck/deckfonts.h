@@ -4,6 +4,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <atomic>
 #include <optional>
 
 namespace visualis {
@@ -17,8 +18,8 @@ struct DeckFontsRead {
 // slide and of the layout, master and theme that slide uses. "+mj-lt", "+mn-ea" and similar
 // names refer to the theme's major and minor fonts, which come from the theme of that slide's
 // master. It skips layouts and masters that no slide uses, and it skips notes, charts and
-// SmartArt.
-DeckFontsRead readDeckFonts(const QString &pptx);
+// SmartArt. Setting `cancel` stops the read.
+DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel = nullptr);
 
 // One installed face: a family and one of its styles, as the font file names them.
 struct FontFace {

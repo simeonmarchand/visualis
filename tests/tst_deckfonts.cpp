@@ -2,6 +2,7 @@
 #include "syntheticdeck.h"
 
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
 
 using namespace visualis;
@@ -21,6 +22,30 @@ class DeckFontsTest : public QObject
         return path;
     }
     int m_decks = 0;
+
+    // Rewrites the uncompressed size that the zip at `path` states for `part`, in both its local
+    // and its central header, as a damaged or crafted deck would.
+    static void stateSize(const QString &path, const QByteArray &part, quint32 size)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QByteArray zip = file.readAll();
+        const auto patch = [&](const QByteArray &signature, int nameLengthAt, int nameAt, int sizeAt) {
+            int patched = 0;
+            for (qsizetype at = zip.indexOf(signature); at >= 0; at = zip.indexOf(signature, at + 1)) {
+                const quint16 nameLength = qFromLittleEndian<quint16>(zip.constData() + at + nameLengthAt);
+                if (zip.mid(at + nameAt, nameLength) == part) {
+                    qToLittleEndian(size, zip.data() + at + sizeAt);
+                    ++patched;
+                }
+            }
+            return patched;
+        };
+        QCOMPARE(patch(QByteArray("PK\x03\x04", 4), 26, 30, 22), 1);
+        QCOMPARE(patch(QByteArray("PK\x01\x02", 4), 28, 46, 24), 1);
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(zip), zip.size());
+    }
 
     // Faces a Mac might have installed.
     const QList<FontFace> m_installed{
@@ -111,6 +136,19 @@ private slots:
         parts.insert("ppt/slides/slide2.xml", big);
         parts.insert("ppt/slides/_rels/slide2.xml.rels", parts.value("ppt/slides/_rels/slide1.xml.rels"));
         QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{"Arial"});
+    }
+
+    // A part whose headers say it's small is still skipped once it inflates past the cap (#488).
+    void aPartThatUnderstatesItsSizeIsSkipped()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial"});
+        QByteArray big = syntheticdeck::slide({"Too Big Font"});
+        big.append(QByteArray(17 * 1024 * 1024, ' '));
+        parts.insert("ppt/slides/slide2.xml", big);
+        parts.insert("ppt/slides/_rels/slide2.xml.rels", parts.value("ppt/slides/_rels/slide1.xml.rels"));
+        const QString path = deck(parts);
+        stateSize(path, "ppt/slides/slide2.xml", 100);
+        QCOMPARE(readDeckFonts(path).fonts, QStringList{"Arial"});
     }
 
     void aFileThatIsntAZipIsReported()
