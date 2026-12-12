@@ -138,6 +138,15 @@ private slots:
         QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{"Arial"});
     }
 
+    void aDeckWithStoredPartsIsRead()
+    {
+        const QString path = m_dir.filePath("stored.pptx");
+        QVERIFY(syntheticdeck::write(path, syntheticdeck::oneSlide({"Arial"}, {"+mj-lt"}), false));
+        const DeckFontsRead read = readDeckFonts(path);
+        QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
+        QCOMPARE(read.fonts, (QStringList{"Arial", "Major Theme Font"}));
+    }
+
     // A part whose headers say it's small is still skipped once it inflates past the cap (#488).
     void aPartThatUnderstatesItsSizeIsSkipped()
     {

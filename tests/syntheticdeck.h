@@ -67,13 +67,14 @@ inline QByteArray rels(const QList<QPair<QString, QString>> &typeAndTarget)
         .toUtf8();
 }
 
-inline bool write(const QString &path, const QMap<QString, QByteArray> &parts)
+// Deflates each part, or stores it uncompressed when `compress` is false.
+inline bool write(const QString &path, const QMap<QString, QByteArray> &parts, bool compress = true)
 {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     QZipWriter zip(&file);
-    zip.setCompressionPolicy(QZipWriter::AlwaysCompress);
+    zip.setCompressionPolicy(compress ? QZipWriter::AlwaysCompress : QZipWriter::NeverCompress);
     for (auto it = parts.cbegin(); it != parts.cend(); ++it)
         zip.addFile(it.key(), it.value());
     zip.close();
