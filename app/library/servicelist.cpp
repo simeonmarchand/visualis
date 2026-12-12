@@ -127,7 +127,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             const MediaSnapshot before = std::exchange(m_media, media->snapshot());
             if (!m_open)
                 return;
-            // An import says so every 100 ms, so the rows rebuild only when a length changed.
+            // During an import the media library reports a change every 100 ms, so the rows
+            // rebuild only when a length changed.
             const auto lengthChanged = [&](const ServiceItem &it) {
                 return runningTime(it, before) != runningTime(it, m_media);
             };

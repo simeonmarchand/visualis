@@ -32,8 +32,8 @@ ServiceItem media(const QUuid &asset, const QString &title)
     return it;
 }
 
-// An asset in `snapshot` as the media library would have it: a video of `durationMs` (0: the
-// probe couldn't tell), or an image with -1.
+// An asset in `snapshot` as the media library would have it: a video of `durationMs`, or an
+// image when `durationMs` is -1. A `durationMs` of 0 means the probe couldn't time the video.
 QUuid addAsset(MediaSnapshot &snapshot, qint64 durationMs)
 {
     MediaAsset asset;
@@ -740,8 +740,8 @@ private slots:
         QVERIFY(!r.error.isEmpty());
     }
 
-    // The service's totals (#409): every item but headers counts; nothing plays for a time
-    // without media.
+    // The service's totals (#409): every item except headers counts, and an item without media
+    // adds no time.
     void totalsCountEveryItemButHeaders()
     {
         const MediaSnapshot none;
@@ -755,7 +755,7 @@ private slots:
             QCOMPARE(runningTime(it, none), std::optional<qint64>(0));
     }
 
-    // The media time adds up the media items' videos; an image has no time.
+    // The media time is the sum of the media items' video lengths. An image adds no time.
     void totalsAddUpTheLengthsOfTheMediaItemsVideos()
     {
         MediaSnapshot library;
@@ -767,7 +767,7 @@ private slots:
         QCOMPARE(serviceTotals(items, library), QStringLiteral("4 items · 3:05 of media"));
         QCOMPARE(runningTime(items[2], library), std::optional<qint64>(65'000));
         QCOMPARE(runningTime(items[3], library), std::optional<qint64>(0));
-        // A background doesn't run for a time of its own: it loops under the song.
+        // A background adds no time of its own because it loops under the song.
         ServiceItem song = item(Kind::Song, "Amazing Grace");
         song.ref = intro;
         QCOMPARE(runningTime(song, library), std::optional<qint64>(0));

@@ -40,8 +40,8 @@ class SongLibrary : public QObject
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY songsChanged)
     // {id, title} for songs matching the search, by title.
     Q_PROPERTY(QVariantList songs READ songs NOTIFY songsChanged)
-    // How many songs there are, as the songs pane heads its list (#409): "139 songs", or
-    // "12 of 139 songs" while the search hides some. "" with no library open.
+    // The song count that heads the songs pane's list (#409): "139 songs", or "12 of 139 songs"
+    // while the search hides some. It is "" when no library is open.
     Q_PROPERTY(QString countText READ countText NOTIFY songsChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)

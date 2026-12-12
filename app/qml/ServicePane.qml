@@ -295,7 +295,7 @@ ColumnLayout {
                      : (row.modelData.hasSlides ? Theme.textPrimary : Theme.textSecondary)))
             }
 
-            // The row's markers at its right end; a hidden one takes no room.
+            // The markers at the right end of the row. A hidden marker takes no space.
             Row {
                 id: trailing
                 anchors.right: rowBg.right
@@ -315,8 +315,9 @@ ColumnLayout {
                     color: row.isSelected || row.isLive ? Theme.textSecondary : Theme.textTertiary
                 }
 
-                // It shows, but not as asked (#93): a missing template, a bad override. Red when
-                // the preflight found its media missing or damaged (#100); click it to fix that.
+                // The item shows, but not as configured (#93), for example with a missing template or
+                // a bad override. The marker is red when the preflight found the item's media missing
+                // or damaged (#100). Click it to fix that.
                 Rectangle {
                     id: warning
                     objectName: "itemWarning" + row.itemIndex

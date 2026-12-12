@@ -237,8 +237,8 @@ private slots:
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Announcements"}));
     }
 
-    // The totals (#409) follow the service's items and the media library: a deleted video's
-    // length is no longer known. A media library change that leaves every length as it was
+    // The totals (#409) follow the service's items and the media library. A deleted video's
+    // length is no longer known. A media library change that leaves every length the same
     // doesn't rebuild the list.
     void totalsFollowTheServiceAndTheMediaLibrary()
     {

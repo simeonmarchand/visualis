@@ -1228,7 +1228,7 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
-    // The library's song count (#409): all of them, or how many the filter shows of them.
+    // The library's song count (#409): all songs, or how many of them the filter shows.
     void theSongCountFollowsTheLibraryAndTheFilter()
     {
         QCOMPARE(m_songs->countText(), QStringLiteral("0 songs"));
@@ -1242,7 +1242,7 @@ private slots:
         QCOMPARE(m_songs->countText(), QStringLiteral("0 of 3 songs"));
     }
 
-    // The service's totals show over its items, and the song count over the songs (#409).
+    // The service's totals appear above its items, and the song count above the songs (#409).
     void theTotalsShowOverTheServiceAndTheSongs()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -1251,7 +1251,7 @@ private slots:
         QCOMPARE(totals->property("text").toString(), QStringLiteral("4 items"));
         QVERIFY(m_services->addText(m_services->openId(), "Welcome", ""));
         QCOMPARE(totals->property("text").toString(), QStringLiteral("5 items"));
-        // The toolbar names the service with the same count.
+        // The toolbar shows the service's name with the same count.
         QCOMPARE(item(window, "toolbarSubtitle")->property("text").toString(), QStringLiteral("5 items"));
 
         click(window, item(window, "songsTab"));

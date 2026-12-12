@@ -60,9 +60,10 @@ class ServiceList : public QObject
     // `songPlaceholder`: an imported song not linked to the library yet; `suggestions`:
     // [{id, title}] of library songs it may be (#55); `pcoRemoved`: taken out of the plan in
     // Planning Center (#56). `songId`: a song item's library song, for Edit…; "" for others.
-    // `duration`: a media item's video length, "5:05" (#409); "" when it has none or it isn't known.
+    // `duration` is a media item's video length, such as "5:05" (#409). It is "" when the item
+    // has no video or the length isn't known.
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
-    // The open service's item count and media time (servicetotals.h), "" when none is open.
+    // The open service's item count and media time (servicetotals.h), or "" when no service is open.
     Q_PROPERTY(QString totals READ totals NOTIFY serviceChanged)
     Q_PROPERTY(int selectedIndex READ selectedIndex NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)

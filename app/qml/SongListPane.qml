@@ -42,7 +42,7 @@ ColumnLayout {
         }
     }
 
-    // How many songs the library has, and how many the filter shows (#409).
+    // How many songs the library has, and how many of them the filter shows (#409).
     Label {
         objectName: "songCount"
         Layout.fillWidth: true
