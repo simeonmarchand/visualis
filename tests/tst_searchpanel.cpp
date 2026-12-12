@@ -171,6 +171,28 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // #304: added after a folded header, a song or media goes into its section, which unfolds
+    // so the new item shows.
+    void anAddAfterAFoldedHeaderUnfoldsItsSection()
+    {
+        makeSongs({"Amazing Grace"});
+        importImage("Grace");
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Worship"));
+        const QString worship = m_services->items().value(0).toMap().value("id").toString();
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "grace");
+
+        for (const char *result : {"searchSong0", "searchMedia0"}) {
+            m_services->setCollapsed(worship, true);
+            m_services->select(0);
+            click(window, action(window, result, "searchAdd"));
+            QCOMPARE(m_services->selectedIndex(), 1);
+            QVERIFY2(m_services->collapsed().isEmpty(), result);
+        }
+        QCOMPARE(m_services->items().size(), 3);
+    }
+
     // Show switches to Show mode and takes a song live from its first slide, as a click on
     // its first tile would.
     void showTakesASongLiveInShowMode()

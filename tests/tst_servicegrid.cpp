@@ -174,6 +174,34 @@ private slots:
         QCOMPARE(m_services->collapsed(), unfolds ? QStringList() : QStringList{worship});
     }
 
+    // A header starts a section of its own and always shows, so the folded one stays folded.
+    void aHeaderAddedAfterAFoldedHeaderLeavesItFolded()
+    {
+        const QString worship = makeFoldedService();
+        m_services->select(1);
+
+        QVERIFY(m_services->addHeader(m_services->openId(), "Prayer"));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+    }
+
+    // An add that fails changes nothing, so a folded section stays folded.
+    void aFailedAddLeavesItsSectionFolded()
+    {
+        const QString worship = makeFoldedService();
+        m_services->select(3);
+        QVERIFY(!m_services->addSong(QUuid::createUuid().toString(QUuid::WithoutBraces)));   // no such song
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+
+        OtherProgram other(libraryFolder());
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_services->addText(m_services->openId(), "Notices", "Welcome, everyone"));
+        QVERIFY(!m_services->report().isEmpty());   // it says it's busy
+        QCOMPARE(m_services->items().size(), 5);
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+        QVERIFY(other.releaseLock());
+    }
+
     // Collapsing is never saved: it works while another program holds the library, and the
     // next session starts with everything open.
     void collapsingIsNeverSaved()

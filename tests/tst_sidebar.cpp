@@ -1,5 +1,6 @@
 #include "operatorharness.h"
 #include "fakeplanningcenter.h"
+#include "otherprogram.h"
 #include "testpco.h"
 
 #include "library/medialibrary.h"
@@ -720,6 +721,53 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
     }
 
+    // #304: "Add song" and the add menu put the new item after the selection. After a folded
+    // header that's inside its section, which unfolds so the item shows. A new header shows
+    // anyway, so the section stays folded.
+    void addingAfterAFoldedHeaderUnfoldsItsSection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QObject *addMenu = window->findChild<QObject *>("addMenu");
+        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(addMenu && nameDialog);
+        const auto addFromMenu = [&](const char *action, const QString &name) {
+            QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
+            QTRY_VERIFY(addMenu->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(action), "triggered"));
+            if (!name.isEmpty()) {
+                QTRY_VERIFY(nameDialog->property("visible").toBool());
+                nameDialog->findChild<QObject *>("nameField")->setProperty("text", name);
+                QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+            }
+            QVERIFY(QMetaObject::invokeMethod(addMenu, "close"));
+            QTRY_VERIFY(!addMenu->property("visible").toBool());
+        };
+
+        foldAndSelectTheFirstHeader();
+        click(window, item(window, "addSongToService"));
+        QCOMPARE(m_services->items().size(), 6);
+        QCOMPARE(m_services->selectedIndex(), 3);
+        QVERIFY(m_services->collapsed().isEmpty());
+        QTRY_VERIFY(shown(window, "serviceItem3"));
+
+        foldAndSelectTheFirstHeader();
+        addFromMenu("addText", "Notices");
+        QCOMPARE(titles().value(3), QStringLiteral("Notices"));
+        QVERIFY(m_services->collapsed().isEmpty());
+
+        foldAndSelectTheFirstHeader();
+        addFromMenu("addBlank", QString());
+        QCOMPARE(titles().value(3), QStringLiteral("Blank"));
+        QVERIFY(m_services->collapsed().isEmpty());
+
+        foldAndSelectTheFirstHeader();
+        const QString offering = m_services->items()[2].toMap()["id"].toString();
+        addFromMenu("addHeader", "Prayer");
+        QCOMPARE(titles().value(3), QStringLiteral("Prayer"));
+        QCOMPARE(m_services->collapsed(), QStringList{offering});
+        QTRY_VERIFY(shown(window, "serviceItem3"));
+    }
+
     // Rows and items differ once a section folds: a drag moves the item it started on to
     // where the row it ended on is.
     void draggingPastAFoldedSectionMovesTheRightItem()
@@ -855,6 +903,19 @@ private slots:
         releaseOnTab("songsTab", "librarySong1");
         QTRY_COMPARE(m_services->items().size(), 10);
         QVERIFY(m_services->collapsed().isEmpty());
+
+        // #304: an add that fails, here because another program holds the library, adds
+        // nothing, so the section stays folded.
+        foldAndSelectTheFirstHeader();
+        m_services->select(m_services->selectedIndex() + 1);   // an item inside the section
+        const QStringList folded = m_services->collapsed();
+        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+        QVERIFY(other.holdWriteLock());
+        releaseOnTab("songsTab", "librarySong1");
+        QTRY_VERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->items().size(), 10);
+        QCOMPARE(m_services->collapsed(), folded);
+        QVERIFY(other.releaseLock());
     }
 
     // #263: in a library long enough to scroll, an upward drag from the top of the list still
