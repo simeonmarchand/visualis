@@ -11,17 +11,9 @@ RadioButton {
     padding: Theme.xs
     opacity: enabled ? 1.0 : Theme.disabledOpacity
 
-    indicator: Rectangle {
-        implicitWidth: 16
-        implicitHeight: 16
-        x: radio.mirrored ? radio.width - width - radio.rightPadding : radio.leftPadding
-        y: radio.topPadding + (radio.availableHeight - height) / 2
+    indicator: VToggleIndicator {
+        control: radio
         radius: width / 2
-        color: radio.checked ? Theme.accent : Theme.bgPanel
-        border.width: radio.visualFocus ? 2 : 1
-        border.color: radio.visualFocus ? (radio.checked ? Theme.textPrimary : Theme.accent)
-                    : (radio.checked ? Theme.accent
-                       : (radio.hovered || radio.pressed ? Theme.textPrimary : Theme.textSecondary))
 
         Rectangle {
             objectName: "radioButtonDot"

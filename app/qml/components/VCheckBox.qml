@@ -12,18 +12,10 @@ CheckBox {
     padding: Theme.xs
     opacity: enabled ? 1.0 : Theme.disabledOpacity
 
-    indicator: Rectangle {
+    indicator: VToggleIndicator {
         objectName: "checkBoxIndicator"
-        implicitWidth: 16
-        implicitHeight: 16
-        x: box.mirrored ? box.width - width - box.rightPadding : box.leftPadding
-        y: box.topPadding + (box.availableHeight - height) / 2
+        control: box
         radius: Theme.radiusSm
-        color: box.checked ? Theme.accent : Theme.bgPanel
-        border.width: box.visualFocus ? 2 : 1
-        border.color: box.visualFocus ? (box.checked ? Theme.textPrimary : Theme.accent)
-                    : (box.checked ? Theme.accent
-                       : (box.hovered || box.pressed ? Theme.textPrimary : Theme.textSecondary))
 
         VIcon {
             objectName: "checkBoxCheck"
