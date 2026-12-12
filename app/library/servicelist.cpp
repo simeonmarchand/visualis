@@ -1010,7 +1010,7 @@ bool ServiceList::applyTo(const QUuid &id, const std::function<bool(Service &)> 
 bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, const QString &busy)
 {
     const ServiceStore::Result r = applyToStored(id, decide);
-    // A decision that declines with no message has nothing to say; keep the report on screen.
+    // When a decision declines without a message, keep the current report on screen.
     if (!r.ok && (r.busy || !r.error.isEmpty()))
         setReport(r.busy ? busy : r.error);
     return r.ok;
@@ -1343,7 +1343,7 @@ std::optional<Song> ServiceList::songFor(const ServiceItem &item) const
     case ServiceItem::Kind::Song:
         return m_songs->loadSong(item.ref);
     case ServiceItem::Kind::Presentation:
-        // Expanded here, so the song is what the journal saves and recovery renders again.
+        // The item is expanded here, so the journal saves this song and recovery renders it again.
         if (const std::optional<Presentation> deck = PresentationStore(*library).load(item.ref))
             return presentationSong(item, *deck, library->mediaPath());
         return std::nullopt;

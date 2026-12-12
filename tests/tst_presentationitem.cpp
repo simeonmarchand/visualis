@@ -20,8 +20,9 @@
 
 using namespace visualis;
 
-// A deck converted to slide images becomes a presentation item in the service (#345): the slides
-// are published into media/ and saved with the item in one step, then show and step like a song.
+// A deck converted to slide images becomes a presentation item in the service (#345). One
+// step publishes the slides into media/ and saves them with the item. The item then shows
+// and steps like a song.
 class PresentationItemTest : public OperatorHarness
 {
     Q_OBJECT
@@ -29,7 +30,7 @@ class PresentationItemTest : public OperatorHarness
     QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
     QString mediaFolder() const { return m_songs->library()->mediaPath(); }
 
-    // Slide images as DeckImport leaves them: partial copies in media/.partial/.
+    // Slide images as DeckImport leaves them, as partial copies in media/.partial/.
     QList<DeckSlide> convertedSlides(const QStringList &names)
     {
         QList<DeckSlide> slides;
@@ -42,7 +43,7 @@ class PresentationItemTest : public OperatorHarness
         return slides;
     }
 
-    // Adds `slides` as ServiceList::addPresentation takes them, as DeckImporter does.
+    // Passes `slides` to ServiceList::addPresentation, as DeckImporter does.
     ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
                                          const QList<DeckSlide> &slides, int at)
     {
@@ -66,7 +67,8 @@ class PresentationItemTest : public OperatorHarness
         return slideMap.toMap().value("content").value<Content>().image;
     }
 
-    // The importer, converting with the fake soffice (this binary) into small slides.
+    // The importer, set to convert into small slides with the fake soffice, which is this test
+    // binary.
     DeckImporter *importer()
     {
         auto *importer = m_engine->singletonInstance<DeckImporter *>("Visualis.Ui", "DeckImporter");
@@ -77,7 +79,7 @@ class PresentationItemTest : public OperatorHarness
         return importer;
     }
 
-    // A synthetic deck: the fake soffice turns it into the PDF of `pages` white pages.
+    // A synthetic deck that the fake soffice turns into a PDF of `pages` white pages.
     QUrl deck(int pages)
     {
         const QString pdf = m_decks.filePath(QStringLiteral("deck%1.pdf").arg(pages));
@@ -93,7 +95,8 @@ class PresentationItemTest : public OperatorHarness
         }
         painter.end();
         qputenv(fakesoffice::kPdf, QFile::encodeName(pdf));
-        // OpenDocument, so the import skips the missing-fonts scan (#484), which takes seconds.
+        // An OpenDocument file, so the import skips the missing-fonts scan (#484), which takes
+        // seconds.
         const QString path = m_decks.filePath("Sermon.odp");
         QFile f(path);
         if (!f.open(QIODevice::WriteOnly) || f.write("synthetic deck") < 0)
@@ -101,7 +104,7 @@ class PresentationItemTest : public OperatorHarness
         return QUrl::fromLocalFile(path);
     }
 
-    // Slides as real PNGs, one solid color each, as DeckImport leaves them.
+    // Slides as real PNGs in one solid color each, as DeckImport leaves them.
     QList<DeckSlide> pngSlides(const QList<QColor> &colors, QSize size = {320, 180})
     {
         QList<DeckSlide> slides;
@@ -134,7 +137,7 @@ class PresentationItemTest : public OperatorHarness
         return w;
     }
 
-    // The slide image the output's content layer shows, once it's loaded and up.
+    // The slide image the output's content layer shows, after the image has loaded and is on screen.
     static QUrl shownImage(QQuickWindow *w)
     {
         auto *layer = w->findChild<QObject *>("audienceLyrics");
@@ -161,8 +164,8 @@ private slots:
         m_engine.reset();
     }
 
-    // The output draws each presentation slide's image on the content layer, and a cut to the
-    // next slide shows it once it has loaded, never an empty frame between them.
+    // The output draws each presentation slide's image on the content layer. A cut to the next
+    // slide shows it after its image loads, with no empty frame between the two slides.
     void theOutputShowsTheLiveSlidesImage()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -176,13 +179,13 @@ private slots:
         const QImage frame = w->grabWindow();
         QCOMPARE(QColor(frame.pixel(frame.width() / 2, frame.height() / 2)), QColor(Qt::blue));
 
-        // Clearing the text clears the slide: it's the content layer.
+        // Clearing the text clears the slide, because the slide is on the content layer.
         m_live->clearText();
         QTRY_COMPARE(shownImage(w), QUrl());
     }
 
-    // A deck dropped on the service (or chosen from its + menu) is converted off the GUI
-    // thread and comes in as one presentation item, named for the file.
+    // A deck dropped on the service, or chosen from its + menu, is converted off the GUI
+    // thread and becomes one presentation item named for the file.
     void aDeckIsConvertedAndAddedAsAPresentationItem()
     {
 #ifndef Q_OS_MACOS
@@ -200,12 +203,13 @@ private slots:
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QVERIFY(QFile::exists(QUrl(m_services->selectedSlides()[2].toMap().value("content").value<Content>().imageUrl()).toLocalFile()));
         QCOMPARE(partials(), QStringList());
-        // What #348 shows: the import's progress and the fonts it couldn't check or find.
+        // The import's progress and the fonts it couldn't check or find, which the #348 UI shows.
         QCOMPARE(importer->property("deck").value<DeckImport *>(), importer->deck());
         QVERIFY(!importer->deck()->fontCheckError().isEmpty());
     }
 
-    // The slides wait for a busy library rather than block on it, and go in once it frees.
+    // The importer retries a busy library instead of blocking on it, and adds the slides once the
+    // library is free.
     void aBusyLibraryIsTriedAgain()
     {
 #ifndef Q_OS_MACOS
@@ -227,7 +231,8 @@ private slots:
         QCOMPARE(m_services->selectedSlides().size(), 2);
     }
 
-    // A library that stays busy past the limit: nothing is added, and the slides' copies go.
+    // If the library stays busy past the retry limit, the importer adds nothing and deletes the
+    // slides' copies.
     void aLibraryBusyPastTheLimitDropsTheSlides()
     {
 #ifndef Q_OS_MACOS
@@ -245,7 +250,8 @@ private slots:
         QVERIFY(m_services->report().contains("in use"));
     }
 
-    // Opening another library while a deck converts drops it: its service is in the other one.
+    // Opening another library while a deck converts drops the deck, because its service is in the
+    // other library.
     void anotherLibraryDropsTheDeck()
     {
 #ifndef Q_OS_MACOS
@@ -261,7 +267,7 @@ private slots:
         QCOMPARE(m_services->services().size(), 0);
     }
 
-    // Smoke test: a deck dropped on the service list reaches DeckImporter::importDeck.
+    // Smoke test that a deck dropped on the service list reaches DeckImporter::importDeck.
     void aDeckDroppedOnTheServiceIsImported()
     {
 #ifndef Q_OS_MACOS
@@ -284,8 +290,8 @@ private slots:
         QCOMPARE(m_services->items()[0].toMap().value("kind").toString(), QStringLiteral("presentation"));
     }
 
-    // Smoke test: the + menu's Presentation… opens a file dialog, and the deck chosen there
-    // reaches DeckImporter::importDeck.
+    // Smoke test that the + menu's Presentation… item opens a file dialog, and that the deck
+    // chosen there reaches DeckImporter::importDeck.
     void presentationInTheAddMenuImportsTheChosenDeck()
     {
 #ifndef Q_OS_MACOS
@@ -304,16 +310,16 @@ private slots:
         QObject *dialog = window->findChild<QObject *>("deckDialog");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("visible").toBool());
-        // accept() takes the selection from the dialog's own file list, so the test picks the
-        // file and sends the signal a pick sends.
+        // accept() reads the selection from the dialog's own file list, so the test selects the
+        // file and emits the signal a real selection emits.
         QMetaObject::invokeMethod(dialog, "close");
         dialog->setProperty("selectedFile", file);
         QMetaObject::invokeMethod(dialog, "accepted");
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
     }
 
-    // A cut to a slide whose image takes a while to decode keeps the slide before it up until
-    // the new one is ready: the output never shows an empty frame between them.
+    // On a cut to a slide whose image decodes slowly, the previous slide stays on screen until
+    // the new one is ready. The output never shows an empty frame between them.
     void aCutWaitsForTheNextSlidesImage()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -337,7 +343,7 @@ private slots:
         QCOMPARE(shown, second);
     }
 
-    // A deck that can't be converted is reported, and nothing is added.
+    // The importer reports a deck it can't convert and adds nothing.
     void aFailedConversionIsReported()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -382,20 +388,21 @@ private slots:
             QVERIFY(QFile::exists(published(s)));
         }
 
-        // Selected, it shows one tile per slide, each with its image.
+        // When selected, the item shows one tile per slide, each with its image.
         QCOMPARE(m_services->selectedIndex(), 0);
         const QVariantList tiles = m_services->selectedSlides();
         QCOMPARE(tiles.size(), 2);
         QCOMPARE(imageOf(tiles[0]), published(slides[0]));
         QCOMPARE(imageOf(tiles[1]), published(slides[1]));
 
-        // It steps like a song, each slide's image on the content layer.
+        // It steps like a song, with each slide's image on the content layer.
         QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->content().image, published(slides[0]));
         QVERIFY(m_live->next());
         QCOMPARE(m_live->content().image, published(slides[1]));
 
-        // The next library change sweeps files no row uses; the slides' have rows.
+        // The next library change sweeps files no row uses. The slides' files have rows, so they
+        // stay.
         QVERIFY(m_songs->openLibrary(libraryFolder()));
         QVERIFY(m_services->openService(m_services->services()[0].toMap().value("id").toString()));
         m_services->select(0);
@@ -404,8 +411,8 @@ private slots:
             QVERIFY(QFile::exists(published(s)));
     }
 
-    // With another program holding the library, nothing is published or saved, so the caller
-    // can try again with the same partial copies.
+    // While another program holds the library, addPresentation publishes and saves nothing, so
+    // the caller can retry with the same partial copies.
     void aBusyLibraryPublishesNothing()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -425,8 +432,8 @@ private slots:
         QVERIFY(QFile::exists(published(slides[0])));
     }
 
-    // A deck finished converting after the operator opened another service still goes into
-    // the one it was dropped on, at its end.
+    // A deck that finishes converting after the operator opens another service still goes into
+    // the service it was dropped on, at the end.
     void aDeckGoesIntoItsServiceEvenWhenAnotherIsOpen()
     {
         QVERIFY(m_services->createService("Sunday"));

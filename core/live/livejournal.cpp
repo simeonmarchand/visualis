@@ -115,7 +115,7 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
                  .arg(templatelimits::kRegions));
     }
     if (o.contains("image")) {
-        // A presentation slide's (#345), as liveItem made it: an absolute path.
+        // A presentation slide's image (#345), stored as the absolute path liveItem made.
         const QString image = o.value("image").toString();
         if (image.size() <= songlimits::kImagePath && QDir::isAbsolutePath(image))
             content.image = image;

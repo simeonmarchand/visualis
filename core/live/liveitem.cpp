@@ -210,8 +210,8 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     switch (item.kind) {
     case ServiceItem::Kind::Scripture:
     case ServiceItem::Kind::Presentation:
-        // The song ServiceList's expansion made from the passage, or presentationSong from the
-        // deck (#345), or recovery's copy of either.
+        // The song that ServiceList's expansion made from the passage, the song presentationSong
+        // made from the deck (#345), or recovery's copy of either one.
         if (!song)
             return live;
         live.error = songLimitError(*song);

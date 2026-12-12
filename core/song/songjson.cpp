@@ -108,8 +108,8 @@ void readRegionText(const QJsonValue &v, Group &group, QStringList &warnings)
     }
 }
 
-// A presentation song's slide images (#345), as presentationSong made them: absolute paths.
-// Anything else is reported and the images are left out.
+// A presentation song's slide images (#345), as the absolute paths presentationSong made.
+// The reader reports any other value and leaves the images out.
 void readSlideImages(const QJsonValue &v, Group &group, QStringList &warnings)
 {
     if (v.isUndefined() || v.isNull())

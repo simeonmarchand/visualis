@@ -402,8 +402,8 @@ ColumnLayout {
             }
         }
 
-        // Takes a song or media dragged from the library, and a deck dragged in from Finder
-        // (#345), which is converted and comes in as a presentation item where it's dropped.
+        // Accepts a song or media item dragged from the library, and a deck dragged in from
+        // Finder (#345). The deck is converted and becomes a presentation item at the drop position.
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
@@ -709,7 +709,7 @@ ColumnLayout {
             enabled: addMenu.serviceId !== ""
             onTriggered: ServiceList.addText(addMenu.serviceId, "Blank", "")
         }
-        // A deck, converted to slides (#345).
+        // A deck, which the importer converts to slides (#345).
         VMenuItem {
             objectName: "addPresentation"
             text: "Presentation…"

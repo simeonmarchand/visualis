@@ -152,7 +152,7 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
 bool MediaStore::isReferenced(const QString &file) const
 {
     QSqlQuery q(m_library.database());
-    // A presentation's slide (#345) can share a file with an asset of the same bytes.
+    // A presentation's slide (#345) can share a file with an asset that has the same bytes.
     q.prepare("SELECT 1 FROM media_asset WHERE file = :file"
               " UNION ALL SELECT 1 FROM presentation_slide WHERE file = :file LIMIT 1");
     q.bindValue(":file", file);

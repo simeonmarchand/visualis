@@ -78,7 +78,8 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
     m_cancel = false;
     m_pool.start([this] {
         const Converters found = findConverters(ConverterProbe::system(), m_cancel);
-        // Qt queues this call to this object's thread. The pool is destroyed first, so this object still exists.
+        // Qt queues this call to this object's thread. The destructor destroys the pool first, so
+        // this object still exists when the call runs.
         QMetaObject::invokeMethod(this, [this, found] { convert(found); }, Qt::QueuedConnection);
     });
     return true;
@@ -158,7 +159,8 @@ void DeckImporter::libraryChanged()
 {
     if (!m_job)
         return;
-    // Its service and media folder are the other library's: nothing of it is added there.
+    // Its service and media folder belong to the other library, so the importer adds none of it
+    // there.
     qCInfo(lcDeckImporter).noquote() << "deck dropped: the library changed" << m_job->deck;
     m_job->abandoned = true;
     switch (m_job->stage) {

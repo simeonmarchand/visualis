@@ -538,8 +538,8 @@ private slots:
         // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
-    // A presentation item (#345) shows its deck's slides: each an image on the content layer,
-    // with no text and no background, so the background layer stays as it is.
+    // A presentation item (#345) shows its deck's slides. Each slide is an image on the content
+    // layer with no text and no background, so the background layer doesn't change.
     void aPresentationItemShowsOneImagePerSlide()
     {
         QTemporaryDir media;
@@ -572,11 +572,11 @@ private slots:
         QCOMPARE(blank.slides.size(), 2);
         QCOMPARE(blank.slides[0].content->image, QString());
 
-        // With its presentation gone from the library, there's nothing to show.
+        // Once its presentation is gone from the library, the item shows nothing.
         QVERIFY(liveItem(item, std::nullopt, templateSet({})).slides.isEmpty());
     }
 
-    // Lyrics never carry an image, so a song slide's content has none.
+    // Lyrics never have an image, so a song slide's content has none.
     void aSongSlideHasNoImage()
     {
         const LiveItem live = liveSong(sample(), {}, templateSet({}));

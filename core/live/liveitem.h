@@ -25,8 +25,8 @@ namespace visualis {
 //    group per slide, rendered as a song item is;
 //  - a media item is one slide titled as the item, carrying its asset as the background and
 //    no text (#99); one with no asset yet (from Planning Center) has no slides;
-//  - a presentation item is the song presentationSong made from its deck (#345): one slide
-//    per rendered image, with the image in its content and no text;
+//  - a presentation item is the song that presentationSong made from its deck (#345), with
+//    one slide per rendered image, the image in the slide's content, and no text;
 //  - headers, placeholders, and kinds that can't show yet have no slides, and Next and
 //    Previous skip them;
 //  - a song over the size limits (songlimits.h) has no slides either, and `error` says why.
@@ -57,7 +57,8 @@ struct Content {
 
 public:
     QHash<QString, ContentRegion> regions;
-    // A presentation slide's (#345): an absolute path in the media folder; empty for none.
+    // A presentation slide's image (#345), as an absolute path in the media folder. Empty when
+    // there is none.
     QString image;
     Transition transition;
 

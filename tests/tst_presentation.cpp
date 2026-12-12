@@ -29,7 +29,7 @@ PresentationSlide slide(const QByteArray &bytes)
     return {hash, mediaFileFor(hash, QStringLiteral("png")), QSize(1920, 1080)};
 }
 
-// Saves `p` in a transaction of its own, as the publish step does inside the service's.
+// Saves `p` in its own transaction, as the publish step does inside the service's transaction.
 QString saveAlone(Library &library, Presentation &p)
 {
     Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
@@ -67,7 +67,7 @@ private slots:
         QCOMPARE(loaded->slides, p.slides);
         QVERIFY(!PresentationStore(*library).load(QUuid::createUuid()));
 
-        // Saving again replaces the slides: a re-import with one slide fewer.
+        // Saving again replaces the slides. This simulates a re-import with one slide fewer.
         p.title = QStringLiteral("Sermon, part 2");
         p.slides.removeLast();
         QCOMPARE(saveAlone(*library, p), QString());
@@ -86,7 +86,7 @@ private slots:
         p.slides = {bad};
         QVERIFY(!saveAlone(*library, p).isEmpty());
 
-        // One written by hand (or by a later version gone wrong) loads with no file to open.
+        // A row written by hand, or by a buggy later version, loads with no file to open.
         p.slides = {slide("one")};
         QCOMPARE(saveAlone(*library, p), QString());
         QSqlQuery q(library->database());
@@ -98,7 +98,7 @@ private slots:
     }
 
     // The sweep after a crash (#114) removes files no row uses. A slide's PNG has a row in
-    // presentation_slide, not media_asset, and must survive it.
+    // presentation_slide, not media_asset, and must survive the sweep.
     void theMediaSweepKeepsSlideFiles()
     {
         QTemporaryDir lib;
@@ -125,8 +125,8 @@ private slots:
         QVERIFY(MediaStore(*library).isReferenced(p.slides[0].file));
     }
 
-    // An image imported into the media library with the same bytes as a slide shares its
-    // file. Deleting the asset must leave the file for the slide.
+    // An image imported into the media library with the same bytes as a slide shares the
+    // slide's file. Deleting the asset must leave the file for the slide.
     void deletingAMediaAssetKeepsAFileASlideUses()
     {
         QTemporaryDir lib;
@@ -149,9 +149,9 @@ private slots:
         QVERIFY(QFile::exists(path));
     }
 
-    // Only a presentation's own song shows an image. A song file that names one, in its slide
-    // images or as an override, can't put a local file on the audience screen: the images
-    // aren't stored with the song, and an override key isn't an image.
+    // Only a presentation's own song shows an image. A song file can name an image in its slide
+    // images or as an override, but that can't put a local file on the audience screen.
+    // SongStore doesn't store the images with the song, and an override key isn't an image.
     void aSongFileCantCarryASlideImageIntoTheLibrary()
     {
         QTemporaryDir lib;

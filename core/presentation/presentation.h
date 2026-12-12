@@ -8,7 +8,7 @@
 
 namespace visualis {
 
-// One rendered slide of a deck (#345): a PNG in the media folder under its SHA-256.
+// One rendered slide of a deck (#345), stored as a PNG in the media folder and named by its SHA-256.
 struct PresentationSlide {
     QString contentHash;
     QString file;   // relative to media/: mediaFileFor(contentHash, "png")
@@ -17,7 +17,7 @@ struct PresentationSlide {
 };
 
 // A deck as rendered slides (plan 5.2, 5.7). A service item of kind Presentation refers to it
-// by id. The slides can't be edited: the pastor edits the deck and it's imported again.
+// by id. The slides can't be edited. To change them, the pastor edits the deck and imports it again.
 struct Presentation {
     QUuid id;                  // null until first saved
     QString title;

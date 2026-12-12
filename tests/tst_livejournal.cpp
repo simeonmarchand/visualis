@@ -484,8 +484,8 @@ private slots:
         QVERIFY(!live.hasSlide());
     }
 
-    // A presentation slide (#345) left up under a media item comes back with its image. Its
-    // regions hold the template's, all blank.
+    // A presentation slide (#345) left on screen under a media item comes back with its image.
+    // Its regions are the template's regions, all blank.
     void heldContentKeepsAPresentationSlidesImage()
     {
         Content held;
@@ -501,7 +501,7 @@ private slots:
         QVERIFY(r.snapshot->warnings.isEmpty());
         QCOMPARE(r.snapshot->heldContent->image, held.image);
 
-        // The live presentation itself comes back with its images: they're in its song.
+        // The live presentation itself comes back with its images, because they're in its song.
         ServiceItem deck{QUuid::createUuid(), ServiceItem::Kind::Presentation, "Sermon", QUuid::createUuid(),
                          {}, {}, {}, {}, {}, {}, {}};
         Song song;
@@ -519,7 +519,7 @@ private slots:
         QCOMPARE(liveItem(*back.snapshot->serviceItem, back.snapshot->song, templateSet({})), shown);
         QCOMPARE(shown.slides[1].content->image, QStringLiteral("/Library/media/cd/2.png"));
 
-        // Lyrics carry no image, and their journal has no key for one.
+        // Lyrics have no image, and their journal entry has no key for one.
         held.image.clear();
         s.heldContent = held;
         QVERIFY(!snapshotToJson(s).contains("\"image\""));

@@ -54,10 +54,11 @@ public:
     UsedBy usedBy(const QUuid &id) const;
     // Deletes the asset's row, then its file and thumbnail if no other row uses them.
     Result remove(const QUuid &id);
-    // Whether any row stores this file (relative to media/): an asset's or a presentation slide's.
+    // Whether any asset row or presentation slide row stores this file. The path is relative to
+    // media/.
     bool isReferenced(const QString &file) const;
-    // Every asset's and presentation slide's content hash, or nothing if the database couldn't
-    // be read: a sweep given a partial set would delete files that are in use (#114, #345).
+    // Returns every asset's and presentation slide's content hash, or nothing if the database
+    // couldn't be read. A sweep given a partial set would delete files that are in use (#114, #345).
     std::optional<QSet<QString>> contentHashes() const;
 
     // The thumbnail's absolute path inside the media folder, or empty when the hash isn't

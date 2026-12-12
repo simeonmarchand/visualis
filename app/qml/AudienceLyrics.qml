@@ -5,9 +5,9 @@ import Visualis.Ui
 
 // The text layer of a slide, drawn from its content (#93): every text region of the template
 // in its frame and style, with the item's and the slide's overrides already applied. A
-// region's text is plain unless the content marks it styled (scripture's markup, #205). A
-// presentation slide's image (#345) is drawn under the text. Two layers take turns, each
-// keeping its own slide's text, style and image. With a "fade"
+// region's text is plain unless the content marks it as styled, as scripture's markup does
+// (#205). A presentation slide's image (#345) is drawn under the text. Two layers take turns,
+// and each keeps its own slide's text, style and image. With a "fade"
 // transition the new slide fades in on one while the old one fades out on the other; with
 // "cut" the swap is instant, with no animation frames. Clearing the text uses the live
 // slide's transition (#96).
@@ -27,8 +27,8 @@ Item {
     // there's no slide.
     readonly property string text: root.incomingText()
     property bool showingA: true
-    // The other layer holds the next slide, shown once its image has loaded, so a cut never
-    // shows an empty frame between two presentation slides.
+    // The other layer holds the next slide and shows it only after its image loads. A cut then
+    // never shows an empty frame between two presentation slides.
     property bool revealPending: false
 
     readonly property bool cleared: root.showsLive && LiveState.textCleared
@@ -89,7 +89,8 @@ Item {
         root.reveal()
     }
 
-    // Swaps in the incoming layer once its image, if it has one, has loaded (or failed to).
+    // Swaps in the incoming layer after its image loads or fails to load. A layer with no image
+    // swaps in at once.
     function reveal() {
         const incoming = root.showingA ? layerB : layerA
         if (!root.revealPending || !incoming.ready)
@@ -237,7 +238,8 @@ Item {
             textLayer.image = image
         }
 
-        // Decoded off the GUI thread at the size it's drawn, so a grid of tiles stays light.
+        // Decoded off the GUI thread at its drawn size, so a grid of tiles doesn't stall the GUI
+        // or hold full-size images.
         Image {
             id: slideImage
             objectName: textLayer.lyricName + "Image"
