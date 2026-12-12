@@ -1,0 +1,391 @@
+#include "deck/deckimport.h"
+#include "deck/pdfpages.h"
+#include "deck/process.h"
+#include "media/mediafiles.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QPageSize>
+#include <QPainter>
+#include <QPdfWriter>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <chrono>
+#include <thread>
+
+using namespace visualis;
+
+namespace {
+
+// The test binary stands in for soffice when this variable names what it should do.
+constexpr char kFakeMode[] = "VISUALIS_FAKE_SOFFICE";
+// For the "pdf" mode: the PDF the fake hands back as the converted deck.
+constexpr char kFakePdf[] = "VISUALIS_FAKE_PDF";
+
+const QSize kOutput(320, 180);
+
+// A synthetic deck's PDF: a 16:9 page red on top and blue below, a 4:3 page all green, then
+// `blank` white 16:9 pages.
+void writeFixturePdf(const QString &path, int blank = 1)
+{
+    QPdfWriter pdf(path);
+    pdf.setResolution(72);
+    pdf.setPageMargins({});
+    pdf.setPageSize(QPageSize(QSizeF(960, 540), QPageSize::Point));
+    QPainter painter(&pdf);
+    painter.fillRect(QRect(0, 0, 960, 270), Qt::red);
+    painter.fillRect(QRect(0, 270, 960, 270), Qt::blue);
+    pdf.setPageSize(QPageSize(QSizeF(720, 540), QPageSize::Point));
+    pdf.newPage();
+    painter.fillRect(QRect(0, 0, 720, 540), Qt::green);
+    pdf.setPageSize(QPageSize(QSizeF(960, 540), QPageSize::Point));
+    for (int i = 0; i < blank; ++i) {
+        pdf.newPage();
+        painter.fillRect(QRect(0, 0, 960, 540), Qt::white);
+    }
+}
+
+bool near(QRgb actual, QColor expected)
+{
+    return std::abs(qRed(actual) - expected.red()) < 16 && std::abs(qGreen(actual) - expected.green()) < 16
+        && std::abs(qBlue(actual) - expected.blue()) < 16;
+}
+
+QStringList partials(const QString &mediaFolder)
+{
+    return QDir(mediaFolder + "/.partial").entryList(QDir::Files);
+}
+
+QString self()
+{
+    return QCoreApplication::applicationFilePath();
+}
+
+} // namespace
+
+// Tests turning a deck into stored slide images (#343): drawing PDF pages, the pipeline from
+// deck to PNGs in the media folder, and DeckImport, which runs it off the GUI thread.
+class DeckImportTest : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    QString m_deck;
+    QString m_pdf;
+    QString m_media;
+
+    DeckRequest request() const
+    {
+        return {m_deck, self(), m_media, kOutput, {}};
+    }
+
+    static Converters libreOffice(const QString &soffice)
+    {
+        Converters c;
+        c.libreOffice = {Converter::Kind::LibreOffice, soffice, "7.6"};
+        return c;
+    }
+
+private slots:
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        QDir(m_dir.path()).removeRecursively();
+        QDir().mkpath(m_dir.path());
+        m_deck = m_dir.filePath("Sermon.pptx");
+        QFile deck(m_deck);
+        QVERIFY(deck.open(QIODevice::WriteOnly));
+        deck.write("PK synthetic deck");
+        deck.close();
+        m_pdf = m_dir.filePath("fixture.pdf");
+        writeFixturePdf(m_pdf);
+        m_media = m_dir.filePath("media");
+        qputenv(kFakeMode, "pdf");
+        qputenv(kFakePdf, QFile::encodeName(m_pdf));
+    }
+
+    void cleanupTestCase()
+    {
+        qunsetenv(kFakeMode);
+    }
+
+    // --- PdfPages ---
+
+    void pdfPagesAreCountedAndDrawnTheRightWayUp()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        const PdfPages pages(m_pdf);
+        QVERIFY2(pages.error().isEmpty(), qPrintable(pages.error()));
+        QCOMPARE(pages.count(), 3);
+        const QImage first = pages.render(0, kOutput);
+        QCOMPARE(first.size(), kOutput);
+        QVERIFY(!first.hasAlphaChannel() || first.pixelColor(0, 0).alpha() == 255);
+        QVERIFY(near(first.pixel(160, 45), Qt::red));
+        QVERIFY(near(first.pixel(160, 135), Qt::blue));
+    }
+
+    // A 4:3 slide on a 16:9 output keeps its shape, with black bars at the sides.
+    void aPageOfAnotherShapeIsLetterboxedOnBlack()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        const QImage image = PdfPages(m_pdf).render(1, kOutput);
+        QVERIFY(near(image.pixel(160, 90), Qt::green));
+        QVERIFY(near(image.pixel(10, 90), Qt::black));
+        QVERIFY(near(image.pixel(310, 90), Qt::black));
+        QVERIFY(near(image.pixel(160, 2), Qt::green));   // full height: no bars above or below
+    }
+
+    void aPageOutOfRangeIsANullImage()
+    {
+        const PdfPages pages(m_pdf);
+        QVERIFY(pages.render(-1, kOutput).isNull());
+        QVERIFY(pages.render(3, kOutput).isNull());
+    }
+
+    void aFileThatIsntAPdfIsReported()
+    {
+        const PdfPages pages(m_deck);
+        QVERIFY(!pages.error().isEmpty());
+        QCOMPARE(pages.count(), 0);
+    }
+
+    // --- convertDeck ---
+
+    void aDeckBecomesOnePngPerSlideInTheMediaFolder()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QList<std::pair<int, int>> progress;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel, [&](int done, int total) { progress << std::pair{done, total}; });
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        QCOMPARE(progress, (QList<std::pair<int, int>>{{0, 3}, {1, 3}, {2, 3}, {3, 3}}));
+        for (const DeckSlide &slide : result.slides) {
+            QVERIFY2(slide.partial.startsWith(m_media + "/.partial/") && slide.partial.endsWith(".png"), qPrintable(slide.partial));
+            QFile file(slide.partial);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QByteArray bytes = file.readAll();
+            QCOMPARE(slide.contentHash, QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+            QImage image;
+            QVERIFY(image.loadFromData(bytes, "PNG"));
+            QCOMPARE(image.size(), kOutput);
+            QCOMPARE(slide.size, kOutput);
+        }
+        QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
+    }
+
+    void aFailedConversionWritesNothing()
+    {
+        qputenv(kFakeMode, "fail");
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QCOMPARE(result.failure, DeckFailure::ConverterFailed);
+        QVERIFY(result.slides.isEmpty());
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    void aPdfThatCantBeReadIsReported()
+    {
+        qputenv(kFakePdf, QFile::encodeName(m_deck));   // not a PDF
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QCOMPARE(result.failure, DeckFailure::RenderFailed);
+        QVERIFY(!result.error.isEmpty());
+    }
+
+    void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are counted on macOS only (pdfpages.h)");
+#endif
+        writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QCOMPARE(result.failure, DeckFailure::TooManyPages);
+        QVERIFY2(result.error.contains(QString::number(kMaxDeckSlides + 1)), qPrintable(result.error));
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    void cancellingWhileDrawingRemovesTheSlidesWritten()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel, [&](int done, int) {
+            if (done == 1)
+                cancel = true;
+        });
+        QCOMPARE(result.failure, DeckFailure::Cancelled);
+        QVERIFY(result.slides.isEmpty());
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    // --- DeckImport ---
+
+    void anImportPublishesItsSlidesIntoTheMediaFolder()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        DeckImport import;
+        QList<DeckImport::Status> statuses;
+        connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
+        QSignalSpy progress(&import, &DeckImport::progressChanged);
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Converting && import.status() != DeckImport::Rendering, 30000);
+        QCOMPARE(import.status(), DeckImport::Finished);
+        QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Converting, DeckImport::Rendering, DeckImport::Finished}));
+        QCOMPARE(import.slideCount(), 3);
+        QCOMPARE(import.slidesDone(), 3);
+        QVERIFY(progress.size() >= 4);
+
+        const QList<DeckSlide> slides = import.slides();
+        QCOMPARE(slides.size(), 3);
+        for (const DeckSlide &slide : slides) {
+            QVERIFY(slide.partial.isEmpty());
+            QCOMPARE(slide.file, mediaFileFor(slide.contentHash, "png"));
+            QVERIFY(QFileInfo(QDir(m_media).filePath(slide.file)).isFile());
+        }
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    // The operator window and outputs never wait on LibreOffice.
+    void startReturnsAtOnceAndCancelStopsAHungConverter()
+    {
+        qputenv(kFakeMode, "hang");
+        DeckImport import;
+        QElapsedTimer t;
+        t.start();
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QVERIFY2(t.elapsed() < 1000, QByteArray::number(t.elapsed()));
+        QCOMPARE(import.status(), DeckImport::Converting);
+        import.cancel();
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Cancelled, 10000);
+        QCOMPARE(import.failure(), DeckFailure::Cancelled);
+        QVERIFY(import.slides().isEmpty());
+    }
+
+    void aHungConverterFailsAfterTheTimeout()
+    {
+        qputenv(kFakeMode, "hang");
+        DeckImport import;
+        import.setTimeout(500);
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 10000);
+        QCOMPARE(import.failure(), DeckFailure::TimedOut);
+        QVERIFY(!import.error().isEmpty());
+    }
+
+    // Quitting mid-conversion mustn't wait out the converter.
+    void destroyingAnImportStopsItsConverter()
+    {
+        qputenv(kFakeMode, "hang");
+        auto *import = new DeckImport;
+        import->start(m_deck, libreOffice(self()), m_media, kOutput);
+        QElapsedTimer t;
+        t.start();
+        delete import;
+        QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
+    }
+
+    void withoutLibreOfficeTheImportFailsAndSaysWhatToInstall()
+    {
+        DeckImport import;
+        import.start(m_deck, {}, m_media, kOutput);
+        QCOMPARE(import.status(), DeckImport::Failed);
+        QCOMPARE(import.failure(), DeckFailure::NoConverter);
+        QVERIFY2(import.error().contains("LibreOffice"), qPrintable(import.error()));
+
+        // PowerPoint for Mac isn't driven yet (#485), so it alone isn't enough.
+        Converters powerPointOnly;
+        powerPointOnly.powerPoint = {Converter::Kind::PowerPoint, "/Applications/Microsoft PowerPoint.app", "16.80"};
+        import.start(m_deck, powerPointOnly, m_media, kOutput);
+        QCOMPARE(import.failure(), DeckFailure::NoConverter);
+        QVERIFY2(import.error().contains("Install LibreOffice"), qPrintable(import.error()));
+    }
+
+    // With LibreOffice installed, a synthetic deck goes through the real converter. Set
+    // VISUALIS_DECK_SLIDES=40 to time the plan's 40-slide target
+    // (docs/benchmarks/2026-12-12-deck-conversion.md).
+    void aRealLibreOfficeConvertsASyntheticDeck()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        const std::atomic_bool cancel = false;
+        const Converter soffice = findConverters(ConverterProbe::system(), cancel).libreOffice;
+        if (!soffice.found())
+            QSKIP("LibreOffice isn't installed");
+        qunsetenv(kFakeMode);
+        const int count = qEnvironmentVariableIsSet("VISUALIS_DECK_SLIDES") ? qEnvironmentVariableIntValue("VISUALIS_DECK_SLIDES") : 3;
+
+        // An OpenDocument deck turned into .pptx by LibreOffice, so the timed import reads a .pptx.
+        QString pages;
+        for (int i = 1; i <= count; ++i)
+            pages += QString(R"(<draw:page draw:name="p%1" draw:master-page-name="Default"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="28cm" svg:height="6cm"><draw:text-box><text:p>Slide %1</text:p><text:p>Synthetic body text for slide %1</text:p></draw:text-box></draw:frame></draw:page>)").arg(i);
+        const QString fodp = m_dir.filePath("synthetic.fodp");
+        QFile file(fodp);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QString(R"(<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+<office:automatic-styles><style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="33.867cm" fo:page-height="19.05cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles>
+<office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1"/></office:master-styles>
+<office:body><office:presentation>%1</office:presentation></office:body></office:document>
+)").arg(pages).toUtf8());
+        file.close();
+        const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
+                                                            "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
+                                             {.timeoutMs = kDeckConversionTimeoutMs});
+        QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
+        const QString pptx = m_dir.filePath("synthetic.pptx");
+        QVERIFY(QFile::exists(pptx));
+
+        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
+        QElapsedTimer t;
+        t.start();
+        qint64 pdfMs = 0;
+        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
+            if (done == 0)
+                pdfMs = t.elapsed();
+        });
+        const qint64 totalMs = t.elapsed();
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), count);
+        qInfo("%d slides: to PDF %lld ms, drawn and stored %lld ms, total %lld ms (LibreOffice %s)", count, pdfMs,
+              totalMs - pdfMs, totalMs, qPrintable(soffice.version));
+    }
+};
+
+// Child process mode: a fake soffice that hands back $VISUALIS_FAKE_PDF as the converted deck,
+// fails, or hangs.
+static int fakeSoffice(int argc, char **argv)
+{
+    const QByteArray mode = qgetenv(kFakeMode);
+    if (mode == "pdf") {
+        QString outdir;
+        for (int i = 1; i + 1 < argc; ++i) {
+            if (qstrcmp(argv[i], "--outdir") == 0)
+                outdir = QString::fromLocal8Bit(argv[i + 1]);
+        }
+        const QString input = QString::fromLocal8Bit(argv[argc - 1]);
+        return QDir().mkpath(outdir) && QFile::copy(qEnvironmentVariable(kFakePdf), outdir + '/' + QFileInfo(input).completeBaseName() + ".pdf") ? 0 : 2;
+    }
+    if (mode == "fail")
+        return 1;
+    for (;;)
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+}
+
+QTEST_MAIN_WRAPPER(DeckImportTest, QTEST_MAIN_SETUP() if (qEnvironmentVariableIsSet(kFakeMode)) return fakeSoffice(argc, argv);)
+#include "tst_deckimport.moc"
