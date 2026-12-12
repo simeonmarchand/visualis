@@ -58,8 +58,8 @@ class LiveState : public QObject
     Q_PROPERTY(visualis::Content content READ content NOTIFY changed)
     // Why what's live is an older copy, empty when it isn't (see update()); for the operator.
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
-    // What covers the audience output (#360): "" for nothing, "black", or "logo".
-    Q_PROPERTY(QString cover READ cover NOTIFY changed)
+    // What covers the audience output (#360): LiveState.None, LiveState.Black or LiveState.Logo.
+    Q_PROPERTY(Cover cover READ cover NOTIFY changed)
     // The church logo's asset id without braces (setLogo), empty for none; the file the logo
     // cover shows; and why the logo didn't show when it was asked for, for the operator.
     Q_PROPERTY(QString logoId READ logoId NOTIFY changed)
@@ -67,6 +67,9 @@ class LiveState : public QObject
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
 
 public:
+    enum class Cover { None, Black, Logo };
+    Q_ENUM(Cover)
+
     explicit LiveState(QObject *parent = nullptr);
 
     // Takes the item live at the given slide (liveSong() for a song from the library). Shows
@@ -228,7 +231,7 @@ public:
     int nextSlideIndex() const;
     QString nextItemIdString() const;
     QString heldBack() const { return m_heldBack; }
-    QString cover() const;
+    Cover cover() const { return m_cover; }
     QString logoId() const { return braceless(m_logo); }
     QUrl logoSource() const { return m_logoSource; }
     QString logoAlert() const { return m_logoAlert; }
@@ -288,7 +291,6 @@ private:
     QUuid m_serviceId;
     QUuid m_liveService;   // the service m_live came from; null for a library song
     QList<LiveItem> m_items;
-    enum class Cover { None, Black, Logo };
     Cover m_cover = Cover::None;
     QUuid m_logo;
     QUrl m_logoSource;

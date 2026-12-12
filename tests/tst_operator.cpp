@@ -357,21 +357,21 @@ private slots:
         QVERIFY(cover && !cover->isVisible());
 
         QTest::keyClick(window, Qt::Key_Period);
-        QCOMPARE(m_live->cover(), QStringLiteral("black"));
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
         QTRY_VERIFY(cover->isVisible());
         QVERIFY(item(window, "previewCover")->isVisible());
         QVERIFY(!findItem(stage->contentItem(), "liveCover")->isVisible());
         QTest::keyClick(window, Qt::Key_Period);
-        QVERIFY(m_live->cover().isEmpty());
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
         QTest::keyClick(window, Qt::Key_F12);
-        QCOMPARE(m_live->cover(), QStringLiteral("logo"));
+        QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(findItem(cover, "coverLogo")->isVisible());
         QCOMPARE(findItem(cover, "coverLogo")->property("source").toUrl(), m_live->logoSource());
         QTest::keyClick(window, Qt::Key_L);
-        QVERIFY(m_live->cover().isEmpty());
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
         QTest::keyClick(window, Qt::Key_L);
-        QCOMPARE(m_live->cover(), QStringLiteral("logo"));
+        QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
     }
 
     void theRailsButtonsGoToBlackAndToTheLogo()
@@ -382,13 +382,17 @@ private slots:
         QCOMPARE(logo->property("labelText").toString(), QStringLiteral("No Logo"));
 
         click(window, black);
-        QTRY_COMPARE(m_live->cover(), QStringLiteral("black"));
+        QTRY_COMPARE(m_live->cover(), LiveState::Cover::Black);
         QTRY_VERIFY(black->property("layerActive").toBool());
+        // Clear All removes the cover, so it looks active while one is up, even with nothing else live.
+        m_live->clearAll();
+        m_live->goToBlack();
+        QTRY_VERIFY(item(window, "clearAllButton")->property("layerActive").toBool());
 
         QVERIFY(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(importImage("Logo")));
         QTRY_COMPARE(logo->property("labelText").toString(), QStringLiteral("Logo"));
         click(window, logo);
-        QTRY_COMPARE(m_live->cover(), QStringLiteral("logo"));
+        QTRY_COMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(logo->property("layerActive").toBool());
     }
 

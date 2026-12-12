@@ -456,16 +456,6 @@ void LiveState::setLogo(const QUuid &asset)
     emit changed();
 }
 
-QString LiveState::cover() const
-{
-    switch (m_cover) {
-    case Cover::Black: return QStringLiteral("black");
-    case Cover::Logo: return QStringLiteral("logo");
-    case Cover::None: break;
-    }
-    return {};
-}
-
 const LiveSlide *LiveState::currentLiveSlide() const
 {
     return m_index >= 0 && m_index < m_live.slides.size() ? &m_live.slides[m_index] : nullptr;

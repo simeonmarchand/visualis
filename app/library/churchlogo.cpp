@@ -40,8 +40,10 @@ bool ChurchLogo::choose(const QString &id)
         setReport(tr("The library isn't open, so the logo can't be changed."));
         return false;
     }
-    if (id == m_assetId)
+    if (id == m_assetId) {
+        setReport({});   // nothing left unsaved
         return true;
+    }
     const Library::WriteNow saved = library->setSetting(visualis::kChurchLogoSetting, id);
     if (!saved.ok()) {
         setReport(saved.busy() ? tr("Couldn't save the logo: the library is in use by another program. Try again.")

@@ -42,7 +42,7 @@ Window {
     LiveCover {
         objectName: "liveCover"
         anchors.fill: parent
-        visible: root.role === "audience" && LiveState.cover !== ""
+        shown: root.role === "audience"
     }
 
     // When the output is off (#422), it cuts to black over everything, and the window stays on its display.

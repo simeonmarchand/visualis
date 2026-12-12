@@ -293,17 +293,17 @@ private slots:
     {
         LiveState live;
         live.show(libraryItem(arranged()), 0);
-        QCOMPARE(live.cover(), QString());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
         QSignalSpy changed(&live, &LiveState::changed);
         QVERIFY(live.goToBlack());
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         QCOMPARE(changed.count(), 1);
         QVERIFY(live.goToBlack());   // a second press
-        QCOMPARE(live.cover(), QString());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
 
         live.goToBlack();
         QVERIFY(live.next());
-        QCOMPARE(live.cover(), QString());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
         QCOMPARE(live.slideIndex(), 1);
     }
 
@@ -324,7 +324,7 @@ private slots:
         for (const auto &[what, take] : takes) {
             live.goToBlack();
             QVERIFY2(take(), what);
-            QVERIFY2(live.cover().isEmpty(), what);
+            QVERIFY2(live.cover() == LiveState::Cover::None, what);
         }
     }
 
@@ -338,9 +338,9 @@ private slots:
         live.clearBackground();
         live.showBackground();
         live.pickBackground(QUuid::createUuid().toString());
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         live.clearAll();
-        QVERIFY(live.cover().isEmpty());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
         QVERIFY(live.textCleared() && live.backgroundCleared());
     }
 
@@ -354,7 +354,7 @@ private slots:
         live.goToBlack();
         s.groups[0].slides[1] = "edited";
         QVERIFY(live.update(libraryItem(s)));
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
     }
 
     void goToLogoShowsTheChurchLogo()
@@ -362,23 +362,23 @@ private slots:
         LiveState live;
         live.show(libraryItem(arranged()), 0);
         QVERIFY(!live.goToLogo());   // no logo set: nothing to show
-        QVERIFY(live.cover().isEmpty());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
 
         const QUuid logo = QUuid::createUuid();
         live.setLogo(logo);
         QCOMPARE(live.logoId(), logo.toString(QUuid::WithoutBraces));
         QVERIFY(live.goToLogo());
-        QCOMPARE(live.cover(), QStringLiteral("logo"));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
         QVERIFY(live.goToBlack());   // black from the logo, and back
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         QVERIFY(live.goToLogo());
-        QCOMPARE(live.cover(), QStringLiteral("logo"));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
         QVERIFY(live.goToLogo());    // a second press
-        QVERIFY(live.cover().isEmpty());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
 
         live.goToLogo();
         QVERIFY(live.next());
-        QVERIFY(live.cover().isEmpty());
+        QCOMPARE(live.cover(), LiveState::Cover::None);
     }
 
     // The operator pressed Logo to take the slide off screen: when the logo's file is gone it
@@ -395,14 +395,14 @@ private slots:
         live.show(libraryItem(arranged()), 0);
         live.setLogo(QUuid::createUuid());
         QVERIFY(live.goToLogo());
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         QCOMPARE(live.logoAlert(), QStringLiteral("Logo.png is missing"));
         QVERIFY(live.goToLogo());   // still black: the logo can't show
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
 
         live.setMediaCheck({});
         QVERIFY(live.goToLogo());
-        QCOMPARE(live.cover(), QStringLiteral("logo"));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
         QVERIFY(live.logoAlert().isEmpty());
     }
 
@@ -429,7 +429,7 @@ private slots:
         live.goToLogo();
         QSignalSpy changed(&live, &LiveState::changed);
         live.setLogo({});
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         QVERIFY(live.logoId().isEmpty());
         QCOMPARE(changed.count(), 1);
     }
@@ -454,11 +454,11 @@ private slots:
         QVERIFY(runCommand(live, "clear_all"));
         QVERIFY(live.textCleared() && live.backgroundCleared());
         QVERIFY(runCommand(live, "black"));
-        QCOMPARE(live.cover(), QStringLiteral("black"));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
         QVERIFY(!runCommand(live, "logo"));   // no logo set
         live.setLogo(QUuid::createUuid());
         QVERIFY(runCommand(live, "logo"));
-        QCOMPARE(live.cover(), QStringLiteral("logo"));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
     }
 
     void badCommandsAreRefused()

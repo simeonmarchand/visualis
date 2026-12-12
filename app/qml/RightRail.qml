@@ -265,7 +265,8 @@ Rectangle {
                     objectName: "clearAllButton"
                     labelText: "Clear All"
                     shortcutHint: "Esc"
-                    layerActive: rightRail.anyLive
+                    // Clear All removes a cover too (#360).
+                    layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
                     onClicked: Commands.run("clear_all")
                 }
 
@@ -299,7 +300,7 @@ Rectangle {
                         objectName: "blackButton"
                         labelText: "Black"
                         shortcutHint: "."
-                        layerActive: LiveState.cover === "black"
+                        layerActive: LiveState.cover === LiveState.Black
                         onClicked: Commands.run("black")
                     }
 
@@ -309,7 +310,7 @@ Rectangle {
                         readonly property bool hasLogo: LiveState.logoId !== ""
                         labelText: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
                         shortcutHint: "F12"
-                        layerActive: LiveState.cover === "logo"
+                        layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
 
                         // Says where to set a logo, or why it didn't show.

@@ -76,6 +76,11 @@ private slots:
         QVERIFY(m_live->logoId().isEmpty());
         QVERIFY(m_logo->report().contains("in use"));
         QVERIFY(other.releaseLock());
+        QVERIFY(m_logo->choose(""));   // the logo it has: nothing is left unsaved
+        QVERIFY(m_logo->report().isEmpty());
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_logo->choose(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(other.releaseLock());
         QVERIFY(m_logo->choose(QUuid::createUuid().toString(QUuid::WithoutBraces)));
         QVERIFY(m_logo->report().isEmpty());
     }
