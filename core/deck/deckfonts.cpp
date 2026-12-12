@@ -118,6 +118,8 @@ private:
             return;
         const qint64 size = u32(tail.constData() + end + 12);
         const QByteArray directory = size <= kMaxPartBytes ? readAt(u32(tail.constData() + end + 16), size) : QByteArray();
+        if (directory.size() != size)
+            return;   // it doesn't fit in the file
         for (qsizetype at = 0; directory.size() - at >= 46 && u32(directory.constData() + at) == 0x02014b50;) {
             const char *header = directory.constData() + at;
             const qsizetype next = at + 46 + u16(header + 28) + u16(header + 30) + u16(header + 32);

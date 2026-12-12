@@ -5,6 +5,8 @@
 #include <QtEndian>
 #include <QtTest>
 
+#include <functional>
+
 using namespace visualis;
 
 // Tests reading the fonts a deck uses (#484).
@@ -166,6 +168,38 @@ private slots:
         const DeckFontsRead read = readDeckFonts(deck(syntheticdeck::oneSlide({"Arial"})), &cancel);
         QVERIFY(read.fonts.isEmpty());
         QCOMPARE(read.error, QString("Cancelled."));
+    }
+
+    // A damaged deck reads as no fonts, never as a crash or a read past the file (#488).
+    void aDamagedDeckReadsNoFonts()
+    {
+        const auto at = [](const QByteArray &zip, const char *signature) { return zip.lastIndexOf(QByteArray(signature, 4)); };
+        const auto set32 = [](QByteArray &zip, qsizetype offset, quint32 value) { qToLittleEndian(value, zip.data() + offset); };
+        const QList<std::pair<const char *, std::function<void(QByteArray &)>>> damages{
+            {"cut in half", [](QByteArray &zip) { zip.truncate(zip.size() / 2); }},
+            {"directory past the end", [&](QByteArray &zip) { set32(zip, at(zip, "PK\x05\x06") + 16, 0xfffffff0); }},
+            {"directory longer than the file", [&](QByteArray &zip) { set32(zip, at(zip, "PK\x05\x06") + 12, 0x00ffffff); }},
+            {"name past the directory", [&](QByteArray &zip) { qToLittleEndian<quint16>(0xffff, zip.data() + at(zip, "PK\x01\x02") + 28); }},
+            {"parts past the end", [&](QByteArray &zip) {
+                 for (qsizetype entry = zip.indexOf("PK\x01\x02"); entry >= 0; entry = zip.indexOf("PK\x01\x02", entry + 1))
+                     set32(zip, entry + 42, 0x7ffffff0);
+             }},
+            {"deflate streams cut short", [&](QByteArray &zip) {
+                 for (qsizetype entry = zip.indexOf("PK\x01\x02"); entry >= 0; entry = zip.indexOf("PK\x01\x02", entry + 1))
+                     set32(zip, entry + 20, 4);
+             }},
+        };
+        for (const auto &[name, damage] : damages) {
+            const QString path = deck({{"ppt/slides/slide1.xml", syntheticdeck::slide({"Arial"})}});
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QByteArray zip = file.readAll();
+            damage(zip);
+            QVERIFY(file.resize(0));
+            file.write(zip);
+            file.close();
+            QVERIFY2(readDeckFonts(path).fonts.isEmpty(), name);
+        }
     }
 
     void aFileThatIsntAZipIsReported()
