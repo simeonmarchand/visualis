@@ -12,8 +12,8 @@ LibraryDrag {
     property url thumbnail: ""
     property string kind: ""
 
-    function addAt(at: int): bool {
-        return ServiceList.addMedia(ServiceList.openId, root.assetId, root.mediaTitle, at)
+    function addAt(at: int) {
+        ServiceList.addMedia(ServiceList.openId, root.assetId, root.mediaTitle, at)
     }
 
     Image {
