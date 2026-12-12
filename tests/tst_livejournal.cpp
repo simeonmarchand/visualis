@@ -483,6 +483,48 @@ private slots:
         QCOMPARE(live.songTitle(), song.title);
         QVERIFY(!live.hasSlide());
     }
+
+    // A presentation slide (#345) left up under a media item comes back with its image. Its
+    // regions hold the template's, all blank.
+    void heldContentKeepsAPresentationSlidesImage()
+    {
+        Content held;
+        held.regions.insert(QStringLiteral("main"), {QString(), RegionStyle{}});
+        held.image = QStringLiteral("/Library/media/ab/abcd.png");
+        LiveSnapshot s;
+        s.serviceItem = ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Media, "Motion", QUuid::createUuid(),
+                                    {}, {}, {}, {}, {}, {}, {}};
+        s.heldContent = held;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->warnings.isEmpty());
+        QCOMPARE(r.snapshot->heldContent->image, held.image);
+
+        // The live presentation itself comes back with its images: they're in its song.
+        ServiceItem deck{QUuid::createUuid(), ServiceItem::Kind::Presentation, "Sermon", QUuid::createUuid(),
+                         {}, {}, {}, {}, {}, {}, {}};
+        Song song;
+        song.title = deck.title;
+        song.groups = {Group{deck.id, deck.title, {}, {QString(), QString()}}};
+        song.groups[0].slideOverrides = {QJsonObject{{"image", "/Library/media/ab/1.png"}},
+                                         QJsonObject{{"image", "/Library/media/cd/2.png"}}};
+        const LiveItem shown = liveItem(deck, song, templateSet({}));
+        LiveSnapshot onDeck;
+        onDeck.serviceItem = deck;
+        onDeck.song = shown.song;
+        onDeck.slideIndex = 1;
+        onDeck.savedAt = QDateTime::currentDateTimeUtc();
+        const SnapshotResult back = snapshotFromJson(snapshotToJson(onDeck));
+        QVERIFY2(back.snapshot, qPrintable(back.error));
+        QCOMPARE(liveItem(*back.snapshot->serviceItem, back.snapshot->song, templateSet({})), shown);
+        QCOMPARE(shown.slides[1].content->image, QStringLiteral("/Library/media/cd/2.png"));
+
+        // Lyrics carry no image, and their journal has no key for one.
+        held.image.clear();
+        s.heldContent = held;
+        QVERIFY(!snapshotToJson(s).contains("\"image\""));
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveJournalTest)

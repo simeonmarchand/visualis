@@ -165,6 +165,19 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes)
     return {};
 }
 
+QString slideImage(const QJsonObject &overrides)
+{
+    return overrides.value("image").toString();
+}
+
+void setSlideImage(QJsonObject &overrides, const QString &path)
+{
+    if (path.isEmpty())
+        overrides.remove("image");
+    else
+        overrides["image"] = path;
+}
+
 QString setTransition(QJsonObject &overrides, const QJsonObject &transition)
 {
     QStringList warnings;

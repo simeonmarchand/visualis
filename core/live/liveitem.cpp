@@ -128,6 +128,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         const bool enabled = overrides::slideEnabled(slideOverride);
         if (!includeDisabled && !enabled)
             continue;
+        content.image = overrides::slideImage(slideOverride);
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (const TextRegion &region : t.regions) {
@@ -207,6 +208,17 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     LiveItem live;
     live.source = item;
     switch (item.kind) {
+    case ServiceItem::Kind::Presentation:
+        // The song presentationSong made from its deck, or recovery's copy of it.
+        if (!song)
+            return live;
+        live.error = songLimitError(*song);
+        if (!live.error.isEmpty()) {
+            live.song.title = song->title;   // for the refusal
+            return live;
+        }
+        live.song = *song;
+        break;
     case ServiceItem::Kind::Scripture:
         // The song ServiceList's expansion made from the passage, or recovery's copy of it.
         if (!song)

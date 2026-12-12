@@ -33,6 +33,9 @@
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
 //    Fed to Stage Display templates with a RegionSource::Notes region.
+//  - "image": a presentation slide's image (#345), an absolute path inside the media folder.
+//    Only the songs presentationSong makes have it, fresh from the library each time; it shows
+//    on the content layer under the slide's text.
 // Layers apply in order, later winning: the item's overrides, then the slide's. liveItem()
 // (live/liveitem.h) is the only reader, and this is the only code that edits them.
 //
@@ -76,6 +79,10 @@ void setSlideEnabled(QJsonObject &overrides, bool enabled);
 // mutating `overrides` when `notes` exceeds kMaxNotesLength.
 QString slideNotes(const QJsonObject &overrides);
 QString setSlideNotes(QJsonObject &overrides, const QString &notes);
+
+// A presentation slide's image (#345); empty for none.
+QString slideImage(const QJsonObject &overrides);
+void setSlideImage(QJsonObject &overrides, const QString &path);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either
 // alone). Empty when set; otherwise why not (a kind this version doesn't know, a length out of

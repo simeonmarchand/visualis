@@ -5,6 +5,7 @@
 #include "song/songlimits.h"
 #include "template/templatejson.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,6 +15,7 @@ namespace visualis {
 
 namespace {
 constexpr int kVersion = 1;
+constexpr int kMaxImagePath = 4096;   // PATH_MAX on macOS and Linux
 
 QJsonObject contentToJson(const Content &content)
 {
@@ -27,10 +29,13 @@ QJsonObject contentToJson(const Content &content)
             region["styled"] = true;
         regions[it.key()] = region;
     }
-    return {
+    QJsonObject o{
         {"transition", transitionToJson(content.transition)},
         {"regions", regions},
     };
+    if (!content.image.isEmpty())
+        o["image"] = content.image;
+    return o;
 }
 
 std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *warnings)
@@ -109,6 +114,14 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     if (capped) {
         warn(QStringLiteral("held content has more than %1 regions; only %1 are kept")
                  .arg(templatelimits::kRegions));
+    }
+    if (o.contains("image")) {
+        // A presentation slide's (#345), as liveItem made it: an absolute path.
+        const QString image = o.value("image").toString();
+        if (image.size() <= kMaxImagePath && QDir::isAbsolutePath(image))
+            content.image = image;
+        else
+            warn(QStringLiteral("held content image isn't a file path; held slide image not restored"));
     }
     if (o.contains("transition")) {
         if (o.value("transition").isObject()) {

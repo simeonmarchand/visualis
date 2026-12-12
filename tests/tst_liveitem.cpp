@@ -1,7 +1,11 @@
 #include "live/liveitem.h"
+#include "media/mediafiles.h"
+#include "presentation/presentationsong.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
+#include <QDir>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace visualis;
@@ -533,6 +537,51 @@ private slots:
         QCOMPARE(starts(true), (QList<bool>{true, true, false, true, true}));
         // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
+    }
+    // A presentation item (#345) shows its deck's slides: each an image on the content layer,
+    // with no text and no background, so the background layer stays as it is.
+    void aPresentationItemShowsOneImagePerSlide()
+    {
+        QTemporaryDir media;
+        const QString one = QString(64, 'a'), two = QString(64, 'b');
+        Presentation deck;
+        deck.id = QUuid::createUuid();
+        deck.slides = {{one, mediaFileFor(one, "png"), {1920, 1080}}, {two, mediaFileFor(two, "png"), {1920, 1080}}};
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        item.title = "Sermon";
+        item.ref = deck.id;
+
+        const Song song = presentationSong(item, deck, media.path());
+        const LiveItem live = liveItem(item, song, templateSet({}));
+        QVERIFY(live.error.isEmpty());
+        QCOMPARE(live.slides.size(), 2);
+        const QString root = QFileInfo(media.path()).canonicalFilePath();
+        QCOMPARE(live.slides[0].content->image, QDir(root).filePath(deck.slides[0].file));
+        QCOMPARE(live.slides[1].content->image, QDir(root).filePath(deck.slides[1].file));
+        QCOMPARE(live.slides[0].content->regions.value("main").text, QString());
+        QVERIFY(!live.slides[0].background);
+        QCOMPARE(live.slides[1].slide.groupLabel, QStringLiteral("Sermon"));
+        QCOMPARE(live.song.title, QStringLiteral("Sermon"));
+        QCOMPARE(liveItem(item, live.song, templateSet({})), live);   // recovery renders it the same
+
+        // A slide whose row has no valid file keeps its place and shows nothing.
+        deck.slides[0].file.clear();
+        const LiveItem blank = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}));
+        QCOMPARE(blank.slides.size(), 2);
+        QCOMPARE(blank.slides[0].content->image, QString());
+
+        // With its presentation gone from the library, there's nothing to show.
+        QVERIFY(liveItem(item, std::nullopt, templateSet({})).slides.isEmpty());
+    }
+
+    // Lyrics never carry an image, so a song slide's content has none.
+    void aSongSlideHasNoImage()
+    {
+        const LiveItem live = liveSong(sample(), {}, templateSet({}));
+        QCOMPARE(live.slides[0].content->image, QString());
+        QVERIFY(live.slides[0].content->imageUrl().isEmpty());
     }
 };
 

@@ -7,6 +7,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
 
 #include <optional>
@@ -24,6 +25,8 @@ namespace visualis {
 //    group per slide, rendered as a song item is;
 //  - a media item is one slide titled as the item, carrying its asset as the background and
 //    no text (#99); one with no asset yet (from Planning Center) has no slides;
+//  - a presentation item is the song presentationSong made from its deck (#345): one slide
+//    per rendered image, with the image in its content and no text;
 //  - headers, placeholders, and kinds that can't show yet have no slides, and Next and
 //    Previous skip them;
 //  - a song over the size limits (songlimits.h) has no slides either, and `error` says why.
@@ -44,20 +47,24 @@ public:
 
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
 // by region id, with the slide's text in "main" and its group's region text in the others,
-// and the transition it changes with.
+// the presentation slide's image under them, and the transition it changes with.
 struct Content {
     Q_GADGET
     // For QML: content.regions.main.style.fontFamily.
     Q_PROPERTY(QVariantMap regions READ regionMap)
+    Q_PROPERTY(QUrl image READ imageUrl)
     Q_PROPERTY(visualis::Transition transition MEMBER transition)
 
 public:
     QHash<QString, ContentRegion> regions;
+    // A presentation slide's (#345): an absolute path in the media folder; empty for none.
+    QString image;
     Transition transition;
 
     bool operator==(const Content &) const = default;
 
     QVariantMap regionMap() const;
+    QUrl imageUrl() const { return image.isEmpty() ? QUrl() : QUrl::fromLocalFile(image); }
 };
 
 // The live background (GLOSSARY.md "Background layer"): a media asset, whether it's
