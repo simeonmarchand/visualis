@@ -54,6 +54,46 @@ void writeFixturePdf(const QString &path, int blank = 1)
     }
 }
 
+// A 4:3 page that draws only a small black square in its middle, with no background of its own,
+// as a PDF printed from a word processor often is.
+void writePdfWithNoBackground(const QString &path)
+{
+    QPdfWriter pdf(path);
+    pdf.setResolution(72);
+    pdf.setPageMargins({});
+    pdf.setPageSize(QPageSize(QSizeF(720, 540), QPageSize::Point));
+    QPainter painter(&pdf);
+    painter.fillRect(QRect(340, 250, 40, 40), Qt::black);
+}
+
+// A 200 by 100 point page, red on the left and blue on the right, that its /Rotate turns a
+// quarter clockwise: upright it's red on top and blue below. QPdfWriter can't write /Rotate.
+void writeRotatedPdf(const QString &path)
+{
+    const QByteArray content = "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 100 0 100 100 re f";
+    const QList<QByteArray> objects{
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate 90 /Contents 4 0 R >>",
+        "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream",
+    };
+    QByteArray pdf = "%PDF-1.4\n";
+    QList<qsizetype> offsets;
+    for (qsizetype i = 0; i < objects.size(); ++i) {
+        offsets << pdf.size();
+        pdf += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+    }
+    const qsizetype xref = pdf.size();
+    pdf += "xref\n0 " + QByteArray::number(objects.size() + 1) + "\n0000000000 65535 f \n";
+    for (const qsizetype offset : std::as_const(offsets))
+        pdf += QByteArray::number(offset).rightJustified(10, '0') + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + QByteArray::number(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n"
+         + QByteArray::number(xref) + "\n%%EOF\n";
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(pdf) != pdf.size())
+        qFatal("couldn't write the rotated PDF");
+}
+
 bool near(QRgb actual, QColor expected)
 {
     return std::abs(qRed(actual) - expected.red()) < 16 && std::abs(qGreen(actual) - expected.green()) < 16
@@ -192,6 +232,37 @@ private slots:
         QVERIFY(near(image.pixel(10, 90), Qt::black));
         QVERIFY(near(image.pixel(310, 90), Qt::black));
         QVERIFY(near(image.pixel(160, 2), Qt::green));   // full height: no bars above or below
+    }
+
+    // CoreGraphics draws only what the page paints, so the page itself is filled white first, as
+    // PDF viewers do. The bars outside it stay black.
+    void aPageWithNoBackgroundIsDrawnOnWhite()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        writePdfWithNoBackground(m_pdf);
+        const QImage image = PdfPages(m_pdf).render(0, kOutput);
+        QVERIFY(near(image.pixel(60, 20), Qt::white));
+        QVERIFY(near(image.pixel(160, 90), Qt::black));   // the square
+        QVERIFY(near(image.pixel(10, 90), Qt::black));    // a bar
+    }
+
+    // A page's /Rotate turns it upright, so a portrait page stored on its side isn't drawn sideways.
+    void aRotatedPageIsDrawnUpright()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        writeRotatedPdf(m_pdf);
+        const PdfPages pages(m_pdf);
+        QVERIFY2(pages.error().isEmpty(), qPrintable(pages.error()));
+        // Upright, the page is 100 by 200 points: 90 by 180 pixels in the middle of the output.
+        const QImage image = pages.render(0, kOutput);
+        QVERIFY(near(image.pixel(160, 45), Qt::red));
+        QVERIFY(near(image.pixel(160, 135), Qt::blue));
+        QVERIFY(near(image.pixel(20, 90), Qt::black));
+        QVERIFY(near(image.pixel(300, 90), Qt::black));
     }
 
     void aPageOutOfRangeIsANullImage()

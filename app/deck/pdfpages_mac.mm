@@ -58,12 +58,20 @@ QImage PdfPages::render(int index, QSize size) const
         CGPDFPageRef page = CGPDFDocumentGetPage(m_document->pdf, size_t(index) + 1);
         const CGRect box = CGPDFPageGetBoxRect(page, kCGPDFCropBox);
         if (box.size.width > 0 && box.size.height > 0) {
-            const double scale = std::min(size.width() / box.size.width, size.height() / box.size.height);
-            CGContextTranslateCTM(context, (size.width() - box.size.width * scale) / 2,
-                                  (size.height() - box.size.height * scale) / 2);
+            // /Rotate turns the page clockwise, in quarter turns, to stand it upright.
+            const int rotation = (CGPDFPageGetRotationAngle(page) % 360 + 360) % 360;
+            const bool sideways = rotation == 90 || rotation == 270;
+            const CGFloat width = sideways ? box.size.height : box.size.width;
+            const CGFloat height = sideways ? box.size.width : box.size.height;
+            const CGFloat scale = std::min(size.width() / width, size.height() / height);
+            CGContextTranslateCTM(context, size.width() / 2.0, size.height() / 2.0);
             CGContextScaleCTM(context, scale, scale);
-            CGContextTranslateCTM(context, -box.origin.x, -box.origin.y);
+            CGContextRotateCTM(context, -rotation * M_PI / 180);
+            CGContextTranslateCTM(context, -CGRectGetMidX(box), -CGRectGetMidY(box));
             CGContextClipToRect(context, box);
+            // CoreGraphics draws only what the page paints. Viewers show it on white paper.
+            CGContextSetRGBFillColor(context, 1, 1, 1, 1);
+            CGContextFillRect(context, box);
             CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
             CGContextDrawPDFPage(context, page);
         }
