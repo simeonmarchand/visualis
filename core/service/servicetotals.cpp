@@ -24,7 +24,7 @@ QString serviceTotals(const QList<ServiceItem> &items, const MediaSnapshot &medi
             continue;
         ++count;
         if (const std::optional<qint64> length = runningTime(it, media))
-            known += *length;
+            known += (*length + 500) / 1000 * 1000;   // as each row shows it, so they add up
         else
             ++unknown;
     }

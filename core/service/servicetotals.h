@@ -12,7 +12,8 @@ namespace visualis {
 
 // How long the item plays, according to `media` (#409). A media item plays for its video's
 // length. An image or any other kind of item plays for 0. The result is none when the length
-// isn't known, because the probe couldn't tell or the asset is no longer in the library.
+// isn't known, because the probe couldn't tell, the asset is no longer in the library, or no
+// file is linked yet (an imported Planning Center media item).
 // Backgrounds loop, so they never count.
 std::optional<qint64> runningTime(const ServiceItem &item, const MediaSnapshot &media);
 

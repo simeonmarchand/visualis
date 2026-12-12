@@ -767,6 +767,10 @@ private slots:
         QCOMPARE(serviceTotals(items, library), QStringLiteral("4 items · 3:05 of media"));
         QCOMPARE(runningTime(items[2], library), std::optional<qint64>(65'000));
         QCOMPARE(runningTime(items[3], library), std::optional<qint64>(0));
+        // The total adds up the lengths the rows show, each to the nearest second.
+        const QUuid half = addAsset(library, 90'400);
+        QCOMPARE(serviceTotals({media(half, "Half"), media(half, "Half again")}, library),
+                 QStringLiteral("2 items · 3:00 of media"));
         // A background adds no time of its own because it loops under the song.
         ServiceItem song = item(Kind::Song, "Amazing Grace");
         song.ref = intro;
@@ -783,6 +787,8 @@ private slots:
         const ServiceItem gone = media(QUuid::createUuid(), "Deleted clip");
         QCOMPARE(runningTime(media(untimed, "Untimed"), library), std::nullopt);
         QCOMPARE(runningTime(gone, library), std::nullopt);
+        // An imported Planning Center media item with no file linked yet.
+        QCOMPARE(runningTime(media(QUuid(), "PCO video"), library), std::nullopt);
         QCOMPARE(serviceTotals({media(untimed, "Untimed")}, library), QStringLiteral("1 item · media length unknown"));
         QCOMPARE(serviceTotals({gone}, library), QStringLiteral("1 item · media length unknown"));
         QCOMPARE(serviceTotals({media(untimed, "Untimed"), media(intro, "Intro")}, library),
