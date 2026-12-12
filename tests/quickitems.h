@@ -1,8 +1,12 @@
 #pragma once
 
+#include <QGuiApplication>
+#include <QPoint>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QString>
+#include <QStyleHints>
 #include <QtGlobal>
 #include <QtTest>
 
@@ -68,4 +72,19 @@ inline QQuickItem *placedItem(QQuickItem *view, int index)
     if (!QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index)))
         qFatal("%s has no itemAtIndex", qPrintable(view->objectName()));
     return found;
+}
+
+// Returns the centre of `item` in its window's coordinates.
+inline QPoint centreOf(const QQuickItem &item)
+{
+    return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
+}
+
+// Sets the double-click interval until the returned guard goes out of scope.
+[[nodiscard]] inline auto useDoubleClickInterval(int ms)
+{
+    QStyleHints *hints = QGuiApplication::styleHints();
+    const int was = hints->mouseDoubleClickInterval();
+    hints->setMouseDoubleClickInterval(ms);
+    return qScopeGuard([hints, was] { hints->setMouseDoubleClickInterval(was); });
 }
