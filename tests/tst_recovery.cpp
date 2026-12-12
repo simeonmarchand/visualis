@@ -800,6 +800,50 @@ private slots:
     }
 
     // #83: journals are capped at 4 MiB, but what they expand to isn't.
+    // #360: when the song can't come back but its background can, a cover still comes back as
+    // black, never the logo, so one press takes it down.
+    void aRefusedJournalUnderACoverComesBackBlack()
+    {
+        LiveSnapshot big;
+        big.song = repeated(500, 1000);
+        big.background = {QUuid::createUuid(), false, {}};
+        big.cover = LiveState::Cover::Logo;
+        big.savedAt = QDateTime::currentDateTimeUtc();
+        QVERIFY(writeJournal(m_path, big));
+
+        LiveState live;
+        Recovery recovery;
+        recovery.start(m_path, &live);
+        QCOMPARE(live.background(), big.background);
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
+    // #360: a logo whose file is missing comes back drawn black, and the notice says so.
+    void aCoverWithAMissingLogoSaysItShowsBlack()
+    {
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setLogo(QUuid::createUuid());
+            live.show(libraryItem(sample()), 0);
+            live.goToLogo();
+        }   // no finish(): the process died
+
+        LiveState live;
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Missing;
+            c.message = "Logo.png is missing";
+            return c;
+        });
+        live.setLogo(QUuid::createUuid());
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);
+        QVERIFY2(recovery.message().contains("its file is missing, so it shows black"), qPrintable(recovery.message()));
+    }
+
     void anOversizedJournalIsReportedNotRestored()
     {
         LiveSnapshot big;

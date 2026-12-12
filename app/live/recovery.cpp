@@ -67,8 +67,12 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover);
             }
             disconnect(onRefused);
-            if (!refusal.isEmpty())   // the song stays out; its background needn't
+            if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
+                // What the cover hid stays hidden: black, which one press takes down (#360).
+                if (s.cover != LiveState::Cover::None && live->cover() == LiveState::Cover::None)
+                    live->goToBlack();
+            }
             restored = true;
             if (!refusal.isEmpty()) {
                 m_message = QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1")
@@ -82,8 +86,10 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     : live->background().asset.isNull() ? QStringLiteral("no background (its file is missing)")
                                                         : QStringLiteral("the background");
                 const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
-                                      : live->cover() == LiveState::Cover::Logo  ? QStringLiteral(", under the logo")
-                                                                                 : QString();
+                                      : live->cover() != LiveState::Cover::Logo ? QString()
+                                      : live->logoSource().isEmpty()
+                                          ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
+                                          : QStringLiteral(", under the logo");
                 m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2 as of %3.")
                                 .arg(where, covered, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
                 qCInfo(lcRecovery).noquote() << "restored after a crash:" << where;
