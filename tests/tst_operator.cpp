@@ -1596,7 +1596,8 @@ private slots:
         QVERIFY(list->property("contentHeight").toReal() > list->height() + tenRows);
         list->setProperty("contentY", tenRows);
         // A few rows under the top of the scrolled list, so it's in view however tall the list is.
-        QQuickItem *onto = item(window, "serviceItem13");
+        QQuickItem *onto = waitForPlacedNamed(list, "serviceItem13");
+        QVERIFY(onto);
         dragMediaTile(window, onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint());
         QTRY_COMPARE(m_services->items().size(), 61);
         QCOMPARE(m_services->items()[14].toMap()["title"].toString(), QStringLiteral("Countdown"));

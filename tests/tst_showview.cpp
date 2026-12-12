@@ -175,14 +175,14 @@ private slots:
         QCOMPARE(m_live->itemIdString(), live);
         QTRY_COMPARE(tileText(window, 0, 1), text);
 
-        click(window, shownTile(window, 0, 0));
+        click(window, serviceTile(window, 0, 0));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->currentText(), tileText(window, 0, 0));
 
-        click(window, shownTile(window, 1, 0));
+        click(window, serviceTile(window, 1, 0));
         reopen();
         QTRY_COMPARE(tileText(window, 0, 0), QStringLiteral("Uno"));
-        click(window, shownTile(window, 0, 0));
+        click(window, serviceTile(window, 0, 0));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Other"));
         QCOMPARE(m_live->currentText(), QStringLiteral("Uno"));
     }
@@ -207,7 +207,7 @@ private slots:
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->currentText(), text);
         QTRY_COMPARE(tileText(window, 0, 1), text);
-        click(window, shownTile(window, 0, 2));
+        click(window, serviceTile(window, 0, 2));
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
         QCOMPARE(m_live->slideIndex(), 2);
         QCOMPARE(itemField(1, "title"), QStringLiteral("Closing"));   // added after the selected item
@@ -332,12 +332,12 @@ private slots:
         QHash<int, qreal> heights;
         QStringList changed;
         const auto measure = [&] {
-            if (QQuickItem *first = row(grid, 0))
+            if (QQuickItem *first = placedItem(grid, 0))
                 worstGap = std::max(worstGap, first->mapToItem(grid, QPointF()).y());
-            if (QQuickItem *last = row(grid, rows - 1))
+            if (QQuickItem *last = placedItem(grid, rows - 1))
                 worstGap = std::max(worstGap, end - last->mapToItem(grid, QPointF(0, last->height())).y());
             for (int i = 0; i < rows; ++i) {
-                QQuickItem *r = row(grid, i);
+                QQuickItem *r = placedItem(grid, i);
                 if (!r)
                     continue;
                 if (heights.contains(i) && heights[i] != r->height())
@@ -364,13 +364,13 @@ private slots:
         const int atStart = tileCount(grid);
         QVERIFY2(atStart > 0 && atStart < 100, qPrintable(QString::number(atStart)));
 
-        QVERIFY(serviceTile(window, 49, 9));
-        QVERIFY(inView(grid, item(window, "serviceTile49_9")));
+        QQuickItem *last = serviceTile(window, 49, 9);
+        QVERIFY(inView(grid, last));
         const int atEnd = tileCount(grid);
         QVERIFY2(atEnd < 100, qPrintable(QString::number(atEnd)));
 
         // A reused tile takes its new slide live, not the one it showed before.
-        click(window, item(window, "serviceTile49_9"));
+        click(window, last);
         QCOMPARE(m_live->itemIndex(), 49);
         QCOMPARE(m_live->slideIndex(), 9);
         click(window, serviceTile(window, 48, 3));
@@ -952,22 +952,9 @@ private:
         return m_services->items().value(index).toMap().value(field).toString();
     }
 
-    // The tile in the row the list shows now: a recycled row can still carry the same name.
-    static QQuickItem *shownTile(QQuickWindow *window, int itemIndex, int slide)
-    {
-        QQuickItem *grid = item(window, "serviceGrid");
-        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        QQuickItem *rowItem = nullptr;
-        QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, rowItem), Q_ARG(int, row));
-        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
-    }
-
     static QString tileText(QQuickWindow *window, int itemIndex, int slide)
     {
-        QQuickItem *tile = shownTile(window, itemIndex, slide);
+        QQuickItem *tile = shownServiceTile(window, itemIndex, slide);
         return tile ? tile->property("slideData").toMap().value("text").toString() : QString();
     }
 
@@ -1060,14 +1047,6 @@ private:
             return false;
         const QRectF r = item->mapRectToItem(list, QRectF(0, 0, item->width(), item->height()));
         return r.top() >= 0 && r.bottom() <= list->height();
-    }
-
-    // The list's row `index` while it's made, else nullptr.
-    static QQuickItem *row(QQuickItem *list, int index)
-    {
-        QQuickItem *found = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index));
-        return found;
     }
 
     // `gestures` trackpad swipes over the list, `dy` px a step (negative scrolls down), as macOS
