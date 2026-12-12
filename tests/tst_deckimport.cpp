@@ -15,11 +15,16 @@
 #include <QPdfWriter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QUrl>
 #include <QtTest>
 
 #include <chrono>
 #include <thread>
+
+#ifdef Q_OS_UNIX
+#include <stdlib.h>   // getloadavg
+#endif
 
 using namespace visualis;
 using fakesoffice::self;
@@ -58,6 +63,18 @@ bool near(QRgb actual, QColor expected)
 QStringList partials(const QString &mediaFolder)
 {
     return QDir(mediaFolder + "/.partial").entryList(QDir::Files);
+}
+
+// The higher of the 1- and 5-minute load averages, so a load that eased in the last minute of
+// a long run still counts. 0 where there's none to read.
+double loadAverage()
+{
+#ifdef Q_OS_UNIX
+    double loads[2] = {};
+    if (getloadavg(loads, 2) == 2)
+        return qMax(loads[0], loads[1]);
+#endif
+    return 0;
 }
 
 } // namespace
@@ -450,7 +467,10 @@ private slots:
         // as recorded in docs/benchmarks/2026-12-12-deck-conversion.md.
         constexpr int kSetupTimeoutMs = 200 * 1000;
         constexpr qint64 kMinTimedRunMs = 30 * 1000;
-        constexpr qint64 kLoadedSetupMs = 50 * 1000;   // a slower setup means a loaded Mac
+        // Running out of time skips the test only on a Mac this loaded, where it says nothing
+        // about the code; #489 saw load averages of 60 to 90. On a quieter Mac it's a hang or a
+        // slow scan, and it fails.
+        const double heavyLoad = 2.0 * QThread::idealThreadCount();
         QElapsedTimer budget;
         budget.start();
         const std::atomic_bool cancel = false;
@@ -478,14 +498,17 @@ private slots:
         const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
                                                             "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
                                              {.timeoutMs = kSetupTimeoutMs});
-        // The setup run isn't under test, and a loaded Mac can't always finish it. In #489 the
-        // load average reached 60 to 90. Any setup failure other than a timeout still fails the test.
-        if (toPptx.outcome == ProgramRun::Outcome::TimedOut)
-            QSKIP(qPrintable(QString("LibreOffice didn't finish the setup conversion in %1 s; is the Mac under heavy load?").arg(kSetupTimeoutMs / 1000)));
+        if (toPptx.outcome == ProgramRun::Outcome::TimedOut) {
+            const double load = loadAverage();
+            const QString why = QString("LibreOffice didn't finish the setup conversion in %1 s, at a load average of %2")
+                                    .arg(kSetupTimeoutMs / 1000)
+                                    .arg(load, 0, 'f', 1);
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
         QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
         const QString pptx = m_dir.filePath("synthetic.pptx");
         QVERIFY(QFile::exists(pptx));
-        const qint64 setupMs = budget.elapsed();
 
         DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
         // Timed as DeckImport runs it: the font scan, then convertDeck.
@@ -496,8 +519,15 @@ private slots:
         const qint64 timedRunMs = kBudgetMs - budget.elapsed();
         // Never pass a timeout of 0 or less. QDeadlineTimer reads it as no deadline, and the
         // watchdog would then abort the binary.
-        if (timedRunMs < kMinTimedRunMs)
-            QSKIP(qPrintable(QString("The setup and font scan took %1 s, which leaves too little of the budget; is the Mac under heavy load?").arg(budget.elapsed() / 1000)));
+        if (timedRunMs < kMinTimedRunMs) {
+            const double load = loadAverage();
+            const QString why = QString("The setup and font scan took %1 s (the scan %2 s), at a load average of %3")
+                                    .arg(budget.elapsed() / 1000)
+                                    .arg(scanMs / 1000)
+                                    .arg(load, 0, 'f', 1);
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
         r.pdf.timeoutMs = int(timedRunMs);
         qint64 pdfMs = 0;
         const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
@@ -505,14 +535,12 @@ private slots:
                 pdfMs = t.elapsed();
         });
         const qint64 totalMs = t.elapsed();
-        // After a slow setup run, a timeout in the timed run doesn't point to a bug in the code.
-        // After a quick setup run, the Mac isn't loaded. The timed run then had the rest of the
-        // budget, usually over 3 minutes, so a timeout means it is stuck. For example, LibreOffice
-        // may be waiting for an answer to a prompt.
-        if (result.failure == DeckFailure::TimedOut && setupMs > kLoadedSetupMs)
-            QSKIP(qPrintable(QString("The setup took %1 s and the timed run didn't finish in %2 s; is the Mac under heavy load?")
-                                 .arg(setupMs / 1000)
-                                 .arg(timedRunMs / 1000)));
+        if (result.failure == DeckFailure::TimedOut) {
+            const double load = loadAverage();
+            const QString why = QString("%1 The load average was %2.").arg(result.error).arg(load, 0, 'f', 1);
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), count);
         // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
