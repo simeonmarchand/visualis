@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "contrast.h"
 #include "fakeplanningcenter.h"
 #include "otherprogram.h"
 #include "testpco.h"
@@ -529,6 +530,53 @@ private slots:
         QVERIFY(m_songs->goLive(0));
         QTRY_VERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+    }
+
+    // A Planning Center service has its own icon in the list (#413). Row icons keep 3:1
+    // contrast (WCAG 1.4.11) with the row's fill, both when the row is idle and when it is open.
+    void aServiceFromPlanningCenterIsMarked()
+    {
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        Service planned;
+        planned.title = QStringLiteral("Easter Sunday");
+        planned.pcoPlanId = QStringLiteral("70001");
+        QVERIFY(ServiceStore(*m_songs->library()).save(planned).ok);
+        const QString easter = planned.id.toString(QUuid::WithoutBraces);
+        m_services->serviceReimported(easter, false);
+        QQuickWindow *window = activeOperatorWindow();
+        const auto icon = [&](const QString &id) { return findItem(serviceRow(window, id), "sourceRowIcon"); };
+        QVERIFY(icon(easter) && icon(christmas));
+        QCOMPARE(icon(easter)->property("name").toString(), QStringLiteral("cloud-download"));
+        QCOMPARE(icon(christmas)->property("name").toString(), QStringLiteral("list"));
+
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor panel = theme->property("bgPanel").value<QColor>();
+        // The fill the row draws, and whether its color animation has reached its target. A
+        // Behavior that hasn't seen a change since the row was made has no target: nothing
+        // has animated, so the fill is final.
+        const auto fill = [&] { return serviceRow(window, easter)->property("background").value<QQuickItem *>(); };
+        const auto fillColor = [&] { return fill()->property("color").value<QColor>(); };
+        const auto fillSettled = [&] {
+            for (QObject *child : fill()->children()) {
+                if (child->inherits("QQuickBehavior")) {
+                    const QVariant target = child->property("targetValue");
+                    return !target.isValid() || target.value<QColor>() == fillColor();
+                }
+            }
+            return false;
+        };
+        const auto iconColor = [&] { return icon(easter)->property("color").value<QColor>(); };
+
+        QTRY_VERIFY(fillSettled());
+        const double rest = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(rest >= 3.0, qPrintable(QString::number(rest)));
+
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(serviceRow(window, easter)->property("isOpen").toBool());
+        QTRY_VERIFY(fillSettled());
+        const double open = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(open >= 3.0, qPrintable(QString::number(open)));
     }
 
     // Signed out, importing says to sign in first and offers Settings at the Planning Center
