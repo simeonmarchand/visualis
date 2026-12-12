@@ -1,0 +1,134 @@
+#pragma once
+
+#include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QString>
+#include <QStringList>
+#include <QtTest>
+
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+
+#ifndef Q_OS_WIN
+#include <spawn.h>
+#include <unistd.h>
+extern char **environ;
+#endif
+
+// The test binary run again as a fake soffice (#342, #343). When kMode is set in the
+// environment, main() runs fakesoffice::run instead of the tests. The mode goes in the
+// environment because soffice's arguments are what the code under test chooses.
+namespace fakesoffice {
+
+// What the fake does:
+//   print      prints a LibreOffice version line
+//   flood      prints without end
+//   fail       prints an error to standard error and exits with 1
+//   no-output  prints an error and exits with 0, writing no PDF, as LibreOffice does
+//   crash      dies by a signal
+//   convert    writes <--outdir>/<input's base name>.pdf: a copy of kPdf, or a stub without it
+//   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs
+//              (as the Linux soffice script starts soffice.bin)
+//   hang       never exits
+constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
+// Optional: the fake writes its arguments there, one per line, then "FONTCONFIG_FILE=<value>".
+constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
+constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
+constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
+
+inline QString self()
+{
+    return QCoreApplication::applicationFilePath();
+}
+
+inline bool convert(const QStringList &args)
+{
+    const QString input = args.value(args.size() - 1);
+    const QString outdir = args.value(args.indexOf("--outdir") + 1);
+    const QString pdf = outdir + '/' + QFileInfo(input).completeBaseName() + ".pdf";
+    if (!QDir().mkpath(outdir))
+        return false;
+    if (qEnvironmentVariableIsSet(kPdf))
+        return QFile::copy(qEnvironmentVariable(kPdf), pdf);
+    QFile file(pdf);
+    return file.open(QIODevice::WriteOnly) && file.write("%PDF-1.4 fake\n") > 0;
+}
+
+inline bool spawnHangingCopy()
+{
+#ifdef Q_OS_WIN
+    return false;
+#else
+    qputenv(kMode, "hang");   // the copy inherits this process's environment
+    const QByteArray program = QFile::encodeName(self());
+    char *args[] = {const_cast<char *>(program.constData()), nullptr};
+    pid_t pid = 0;
+    if (posix_spawn(&pid, program.constData(), nullptr, nullptr, args, environ) != 0)
+        return false;
+    // Written whole, then renamed, so the test never reads half a number.
+    const QString pidFile = qEnvironmentVariable(kPidFile);
+    QFile file(pidFile + ".tmp");
+    if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::number(pid)) < 0)
+        return false;
+    file.close();
+    return file.rename(pidFile);
+#endif
+}
+
+inline int run(int argc, char **argv)
+{
+    QStringList args;
+    for (int i = 1; i < argc; ++i)
+        args << QString::fromLocal8Bit(argv[i]);
+    if (qEnvironmentVariableIsSet(kLog)) {
+        QFile log(qEnvironmentVariable(kLog));
+        if (!log.open(QIODevice::WriteOnly))
+            return 2;
+        log.write((args.join('\n') + "\nFONTCONFIG_FILE=" + qEnvironmentVariable("FONTCONFIG_FILE") + '\n').toUtf8());
+    }
+    const QByteArray mode = qgetenv(kMode);
+    if (mode == "print") {
+        std::fputs("LibreOffice 7.6.4.1 e19e193f88cd\n", stdout);
+        return 0;
+    }
+    if (mode == "flood") {
+        const QByteArray line(1023, 'x');
+        for (;;) {
+            if (std::fputs((line + '\n').constData(), stdout) < 0)
+                return 1;   // the parent stopped reading
+        }
+    }
+    if (mode == "fail") {
+        std::fputs("Error: source file could not be loaded\n", stderr);
+        return 1;
+    }
+    if (mode == "no-output") {
+        std::fputs("Error: source file could not be loaded\n", stdout);
+        return 0;
+    }
+    if (mode == "crash") {
+#ifdef Q_OS_UNIX
+        std::raise(SIGKILL);   // not abort(), which makes macOS write a crash report
+#endif
+        std::abort();
+    }
+    if (mode == "convert")
+        return convert(args) ? 0 : 2;
+    if (mode == "spawn" && !spawnHangingCopy())
+        return 2;
+    for (;;)
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+}
+
+} // namespace fakesoffice
+
+// The test's main(): Qt's QTEST_MAIN wrapper and app `setup` (QTEST_MAIN_SETUP(), or
+// QTEST_QAPP_SETUP(QCoreApplication) as QTEST_GUILESS_MAIN uses), but the binary acts as the
+// fake soffice when fakesoffice::kMode is set.
+#define FAKESOFFICE_TEST_MAIN(TestObject, setup) \
+    QTEST_MAIN_WRAPPER(TestObject, setup if (qEnvironmentVariableIsSet(fakesoffice::kMode)) return fakesoffice::run(argc, argv);)

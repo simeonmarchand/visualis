@@ -60,7 +60,7 @@ QString firstLine(const QByteArray &output)
 } // namespace
 
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
-                           const PdfOptions &options)
+                           const PdfOptions &options, const std::atomic_bool *cancel)
 {
     const QString name = QFileInfo(deck).fileName();
     if (!isDeckFile(name))
@@ -86,7 +86,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
                            QStringLiteral("--outdir"),
                            outFolder,
                            copy};
-    ProgramOptions program{.timeoutMs = options.timeoutMs, .cancel = options.cancel, .withErrors = true};
+    ProgramOptions program{.timeoutMs = options.timeoutMs, .cancel = cancel, .withErrors = true};
 #ifdef Q_OS_MACOS
     const QString fontsConfig = work.filePath(QStringLiteral("fonts.conf"));
     QFile config(fontsConfig);

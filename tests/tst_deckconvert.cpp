@@ -1,4 +1,5 @@
 #include "deck/deckconvert.h"
+#include "fakesoffice.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -8,9 +9,6 @@
 #include <QtTest>
 
 #include <chrono>
-#include <csignal>
-#include <cstdio>
-#include <cstdlib>
 #include <thread>
 
 #ifndef Q_OS_WIN
@@ -21,16 +19,7 @@ using namespace visualis;
 
 namespace {
 
-// The test binary stands in for soffice when this variable names what it should do. soffice's
-// arguments are the code under test, so the mode can't go there.
-constexpr char kFakeMode[] = "VISUALIS_FAKE_SOFFICE";
-// Where the fake writes its arguments, one per line, then FONTCONFIG_FILE's value.
-constexpr char kFakeLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
-
-QString self()
-{
-    return QCoreApplication::applicationFilePath();
-}
+using fakesoffice::self;
 
 void writeFile(const QString &path, const QByteArray &bytes)
 {
@@ -53,7 +42,7 @@ class DeckConvertTest : public QObject
 
     void fake(const QByteArray &mode)
     {
-        qputenv(kFakeMode, mode);
+        qputenv(fakesoffice::kMode, mode);
     }
 
     QStringList logged() const
@@ -75,13 +64,13 @@ private slots:
         writeFile(m_deck, "PK synthetic deck");
         m_work = m_dir.filePath("work");
         m_log = m_dir.filePath("soffice.log");
-        qputenv(kFakeLog, QFile::encodeName(m_log));
+        qputenv(fakesoffice::kLog, QFile::encodeName(m_log));
         fake("convert");
     }
 
     void cleanupTestCase()
     {
-        qunsetenv(kFakeMode);
+        qunsetenv(fakesoffice::kMode);
     }
 
     void deckFilesAreRecognisedByExtension_data()
@@ -263,53 +252,12 @@ private slots:
         });
         QElapsedTimer t;
         t.start();
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.cancel = &cancel});
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {}, &cancel);
         canceller.join();
         QCOMPARE(pdf.failure, DeckFailure::Cancelled);
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 };
 
-// Child process mode: a fake soffice. It logs its arguments, then does what kFakeMode says.
-static int fakeSoffice(int argc, char **argv)
-{
-    QStringList args;
-    for (int i = 1; i < argc; ++i)
-        args << QString::fromLocal8Bit(argv[i]);
-    {
-        QFile log(qEnvironmentVariable(kFakeLog));
-        if (!log.open(QIODevice::WriteOnly))
-            return 2;
-        log.write((args.join('\n') + "\nFONTCONFIG_FILE=" + qEnvironmentVariable("FONTCONFIG_FILE") + '\n').toUtf8());
-    }
-    const QByteArray mode = qgetenv(kFakeMode);
-    if (mode == "convert") {
-        const QString input = args.constLast();
-        const QString outdir = args.value(args.indexOf("--outdir") + 1);
-        QFile pdf(outdir + '/' + QFileInfo(input).completeBaseName() + ".pdf");
-        if (!QDir().mkpath(outdir) || !pdf.open(QIODevice::WriteOnly))
-            return 2;
-        pdf.write("%PDF-1.4 fake\n");
-        return 0;
-    }
-    if (mode == "no-output") {
-        std::fputs("Error: source file could not be loaded\n", stdout);
-        return 0;
-    }
-    if (mode == "fail") {
-        std::fputs("Error: source file could not be loaded\n", stderr);
-        return 1;
-    }
-    if (mode == "crash") {
-#ifdef Q_OS_UNIX
-        std::raise(SIGKILL);   // not abort(), which makes macOS write a crash report
-#endif
-        std::abort();
-    }
-    for (;;)
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-}
-
-QTEST_MAIN_WRAPPER(DeckConvertTest, QTEST_QAPP_SETUP(QCoreApplication)
-                   if (qEnvironmentVariableIsSet(kFakeMode)) return fakeSoffice(argc, argv);)
+FAKESOFFICE_TEST_MAIN(DeckConvertTest, QTEST_QAPP_SETUP(QCoreApplication))
 #include "tst_deckconvert.moc"

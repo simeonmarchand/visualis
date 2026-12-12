@@ -17,19 +17,22 @@ namespace visualis {
 // More slides than any sermon deck, so a broken or hostile file can't fill the disk.
 inline constexpr int kMaxDeckSlides = 500;
 
+// One slide image, written but not yet published. Its file in the media folder will be
+// mediaFileFor(contentHash, kDeckSlideExtension).
 struct DeckSlide {
     QString contentHash;   // SHA-256 of the PNG, lower-case hex
-    QString partial;       // absolute, in media/.partial/; empty once published
-    QString file;          // relative to media/ once published: "ab/<hash>.png"
+    QString partial;       // absolute, in media/.partial/
     QSize size;
 };
+
+inline const QString kDeckSlideExtension = QStringLiteral("png");
 
 struct DeckRequest {
     QString deck;
     QString soffice;
     QString mediaFolder;
     QSize outputSize;
-    PdfOptions pdf;   // its `cancel` is ignored: convertDeck passes its own
+    PdfOptions pdf;
 };
 
 struct DeckResult {
@@ -40,19 +43,19 @@ struct DeckResult {
 };
 
 // Turns a deck into one PNG per slide (#343): LibreOffice converts it to PDF, each page is drawn
-// at `outputSize`, and each image is written to media/.partial/ under a new name, with its hash.
-// Publishing the files is the GUI thread's (DeckImport). `onPage(done, total)` is called once the
-// slide count is known, with done 0, then after each slide is written. A failed or cancelled
-// conversion removes what it wrote. Blocks for seconds, so call it off the GUI thread.
+// at `outputSize`, and each image is written to media/.partial/ (writeToPartial).
+// `onPage(done, total)` is called once the slide count is known, with done 0, then after each
+// slide is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds,
+// so call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage = {});
 
 } // namespace visualis
 
 // Converts a deck off the GUI thread and reports progress (#343), for the presentation item
-// (#345) and the progress and error UI (#348). Its slides are published into the media folder
-// but have no database rows: whoever keeps them saves the rows, and files no row uses are
-// removed at the next start (removeUnusedMediaFiles).
+// (#345) and the progress and error UI (#348). It stops at partial copies: whoever keeps the
+// slides publishes them and saves their rows in one step on the GUI thread, as MediaLibrary
+// does (mediafiles.h). Partials nobody takes are removed as stale (removeStalePartialCopies).
 class DeckImport : public QObject
 {
     Q_OBJECT
@@ -88,7 +91,7 @@ public:
     visualis::DeckFailure failure() const { return m_failure; }
     int slidesDone() const { return m_slidesDone; }
     int slideCount() const { return m_slideCount; }
-    // Once Finished: one per slide, in order, published.
+    // Once Finished: one per slide, in order, in media/.partial/.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
 
     // For tests: how long LibreOffice may take.
@@ -99,7 +102,7 @@ signals:
     void progressChanged();
 
 private:
-    void finish(visualis::DeckResult result, const QString &mediaFolder);
+    void finish(visualis::DeckResult result);
     void setStatus(Status status, visualis::DeckFailure failure = visualis::DeckFailure::None, const QString &error = {});
 
     std::atomic_bool m_cancel = false;

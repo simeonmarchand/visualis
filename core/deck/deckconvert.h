@@ -37,7 +37,6 @@ QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFo
 
 struct PdfOptions {
     int timeoutMs = kDeckConversionTimeoutMs;
-    const std::atomic_bool *cancel = nullptr;
     QString fontCacheFolder;   // for libreOfficeFontsConfig; used on macOS only
 };
 
@@ -52,8 +51,8 @@ struct PdfConversion {
 // `workFolder`, which must exist and be empty: a copy of the deck (so nothing is written beside
 // the original), a LibreOffice profile of its own (so it never collides with an open
 // LibreOffice), the fonts config, and the PDF. Blocks for seconds, so call it off the GUI
-// thread.
+// thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
-                           const PdfOptions &options);
+                           const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
 
 } // namespace visualis

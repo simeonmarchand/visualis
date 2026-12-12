@@ -1,6 +1,7 @@
 #include "deck/deckimport.h"
 #include "deck/pdfpages.h"
 #include "deck/process.h"
+#include "fakesoffice.h"
 #include "media/mediafiles.h"
 
 #include <QCryptographicHash>
@@ -19,13 +20,9 @@
 #include <thread>
 
 using namespace visualis;
+using fakesoffice::self;
 
 namespace {
-
-// The test binary stands in for soffice when this variable names what it should do.
-constexpr char kFakeMode[] = "VISUALIS_FAKE_SOFFICE";
-// For the "pdf" mode: the PDF the fake hands back as the converted deck.
-constexpr char kFakePdf[] = "VISUALIS_FAKE_PDF";
 
 const QSize kOutput(320, 180);
 
@@ -59,11 +56,6 @@ bool near(QRgb actual, QColor expected)
 QStringList partials(const QString &mediaFolder)
 {
     return QDir(mediaFolder + "/.partial").entryList(QDir::Files);
-}
-
-QString self()
-{
-    return QCoreApplication::applicationFilePath();
 }
 
 } // namespace
@@ -105,13 +97,13 @@ private slots:
         m_pdf = m_dir.filePath("fixture.pdf");
         writeFixturePdf(m_pdf);
         m_media = m_dir.filePath("media");
-        qputenv(kFakeMode, "pdf");
-        qputenv(kFakePdf, QFile::encodeName(m_pdf));
+        qputenv(fakesoffice::kMode, "convert");
+        qputenv(fakesoffice::kPdf, QFile::encodeName(m_pdf));
     }
 
     void cleanupTestCase()
     {
-        qunsetenv(kFakeMode);
+        qunsetenv(fakesoffice::kMode);
     }
 
     // --- PdfPages ---
@@ -187,7 +179,7 @@ private slots:
 
     void aFailedConversionWritesNothing()
     {
-        qputenv(kFakeMode, "fail");
+        qputenv(fakesoffice::kMode, "fail");
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(request(), cancel);
         QCOMPARE(result.failure, DeckFailure::ConverterFailed);
@@ -197,7 +189,7 @@ private slots:
 
     void aPdfThatCantBeReadIsReported()
     {
-        qputenv(kFakePdf, QFile::encodeName(m_deck));   // not a PDF
+        qputenv(fakesoffice::kPdf, QFile::encodeName(m_deck));   // not a PDF
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(request(), cancel);
         QCOMPARE(result.failure, DeckFailure::RenderFailed);
@@ -232,9 +224,48 @@ private slots:
         QVERIFY(partials(m_media).isEmpty());
     }
 
+    // A media folder that can't be written to fails before LibreOffice runs, not after.
+    void anUnwritableMediaFolderFailsBeforeConverting()
+    {
+        qputenv(fakesoffice::kMode, "hang");
+        QFile file(m_media);   // a file where the folder should be
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QElapsedTimer t;
+        t.start();
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QCOMPARE(result.failure, DeckFailure::StoreFailed);
+        QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
+    }
+
+    // A slide that can't be written fails the import and takes the slides before it with it.
+    void aSlideThatCantBeWrittenRemovesTheSlidesBefore()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        // After the first slide, .partial/ becomes a link to where it was moved. Writing refuses
+        // a link (partialFolder), while removing the first slide's file still reaches it.
+        const QString moved = m_dir.filePath("moved-partial");
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel, [&](int done, int) {
+            if (done == 1) {
+                QVERIFY(QDir().rename(m_media + "/.partial", moved));
+                QVERIFY(QFile::link(moved, m_media + "/.partial"));
+            }
+        });
+        QCOMPARE(result.failure, DeckFailure::StoreFailed);
+        QVERIFY2(result.error.contains("Slide 2"), qPrintable(result.error));
+        QVERIFY(result.slides.isEmpty());
+        QCOMPARE(QDir(moved).entryList(QDir::Files), QStringList());
+    }
+
     // --- DeckImport ---
 
-    void anImportPublishesItsSlidesIntoTheMediaFolder()
+    // Publishing and saving rows is one step for whoever keeps the slides (#345), as for media
+    // imports (mediafiles.h), so the import stops at partial copies.
+    void anImportLeavesItsSlidesAsPartialCopies()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
@@ -253,18 +284,21 @@ private slots:
 
         const QList<DeckSlide> slides = import.slides();
         QCOMPARE(slides.size(), 3);
+        QStringList written;
         for (const DeckSlide &slide : slides) {
-            QVERIFY(slide.partial.isEmpty());
-            QCOMPARE(slide.file, mediaFileFor(slide.contentHash, "png"));
-            QVERIFY(QFileInfo(QDir(m_media).filePath(slide.file)).isFile());
+            QVERIFY(QFileInfo(slide.partial).isFile());
+            QCOMPARE(slide.size, kOutput);
+            written << QFileInfo(slide.partial).fileName();
         }
-        QVERIFY(partials(m_media).isEmpty());
+        written.sort();
+        QCOMPARE(partials(m_media), written);
+        QCOMPARE(QDir(m_media).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{".partial"});
     }
 
     // The operator window and outputs never wait on LibreOffice.
     void startReturnsAtOnceAndCancelStopsAHungConverter()
     {
-        qputenv(kFakeMode, "hang");
+        qputenv(fakesoffice::kMode, "hang");
         DeckImport import;
         QElapsedTimer t;
         t.start();
@@ -279,7 +313,7 @@ private slots:
 
     void aHungConverterFailsAfterTheTimeout()
     {
-        qputenv(kFakeMode, "hang");
+        qputenv(fakesoffice::kMode, "hang");
         DeckImport import;
         import.setTimeout(500);
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
@@ -291,7 +325,7 @@ private slots:
     // Quitting mid-conversion mustn't wait out the converter.
     void destroyingAnImportStopsItsConverter()
     {
-        qputenv(kFakeMode, "hang");
+        qputenv(fakesoffice::kMode, "hang");
         auto *import = new DeckImport;
         import->start(m_deck, libreOffice(self()), m_media, kOutput);
         QElapsedTimer t;
@@ -328,7 +362,7 @@ private slots:
         const Converter soffice = findConverters(ConverterProbe::system(), cancel).libreOffice;
         if (!soffice.found())
             QSKIP("LibreOffice isn't installed");
-        qunsetenv(kFakeMode);
+        qunsetenv(fakesoffice::kMode);
         const int count = qEnvironmentVariableIsSet("VISUALIS_DECK_SLIDES") ? qEnvironmentVariableIntValue("VISUALIS_DECK_SLIDES") : 3;
 
         // An OpenDocument deck turned into .pptx by LibreOffice, so the timed import reads a .pptx.
@@ -368,25 +402,5 @@ private slots:
     }
 };
 
-// Child process mode: a fake soffice that hands back $VISUALIS_FAKE_PDF as the converted deck,
-// fails, or hangs.
-static int fakeSoffice(int argc, char **argv)
-{
-    const QByteArray mode = qgetenv(kFakeMode);
-    if (mode == "pdf") {
-        QString outdir;
-        for (int i = 1; i + 1 < argc; ++i) {
-            if (qstrcmp(argv[i], "--outdir") == 0)
-                outdir = QString::fromLocal8Bit(argv[i + 1]);
-        }
-        const QString input = QString::fromLocal8Bit(argv[argc - 1]);
-        return QDir().mkpath(outdir) && QFile::copy(qEnvironmentVariable(kFakePdf), outdir + '/' + QFileInfo(input).completeBaseName() + ".pdf") ? 0 : 2;
-    }
-    if (mode == "fail")
-        return 1;
-    for (;;)
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-}
-
-QTEST_MAIN_WRAPPER(DeckImportTest, QTEST_MAIN_SETUP() if (qEnvironmentVariableIsSet(kFakeMode)) return fakeSoffice(argc, argv);)
+FAKESOFFICE_TEST_MAIN(DeckImportTest, QTEST_MAIN_SETUP())
 #include "tst_deckimport.moc"
