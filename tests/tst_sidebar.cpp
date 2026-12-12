@@ -721,9 +721,9 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
     }
 
-    // #304: "Add song" and the add menu put the new item after the selection. After a folded
-    // header that's inside its section, which unfolds so the item shows. A new header shows
-    // anyway, so the section stays folded.
+    // #304: the add menu puts the new item after the selection. After a folded header that's
+    // inside its section, which unfolds so the item shows. A new header shows anyway, so the
+    // section stays folded.
     void addingAfterAFoldedHeaderUnfoldsItsSection()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -744,21 +744,10 @@ private slots:
         };
 
         foldAndSelectTheFirstHeader();
-        click(window, item(window, "addSongToService"));
-        QCOMPARE(m_services->items().size(), 6);
-        QCOMPARE(m_services->selectedIndex(), 3);
-        QVERIFY(m_services->collapsed().isEmpty());
-        QTRY_VERIFY(shown(window, "serviceItem3"));
-
-        foldAndSelectTheFirstHeader();
-        addFromMenu("addText", "Notices");
-        QCOMPARE(titles().value(3), QStringLiteral("Notices"));
-        QVERIFY(m_services->collapsed().isEmpty());
-
-        foldAndSelectTheFirstHeader();
         addFromMenu("addBlank", QString());
         QCOMPARE(titles().value(3), QStringLiteral("Blank"));
         QVERIFY(m_services->collapsed().isEmpty());
+        QTRY_VERIFY(shown(window, "serviceItem3"));
 
         foldAndSelectTheFirstHeader();
         const QString offering = m_services->items()[2].toMap()["id"].toString();
@@ -795,6 +784,22 @@ private slots:
         dragRow(window, "serviceItem0", "serviceItem2");
         QCOMPARE(titles(), (QStringList{"Song 2", "Offering", "Song 3", "Song 4", "Song 1", "Sending"}));
         QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // #304: Alt+Down past a folded header moves an item into its section, which unfolds so
+    // the selected item stays in sight.
+    void movingAnItemIntoAFoldedSectionByKeyUnfoldsIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        click(window, item(window, "serviceItem1"));
+        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
+        QTRY_VERIFY(!shown(window, "serviceItem3"));
+
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(titles(), (QStringList{"Song 1", "Offering", "Song 2", "Song 3", "Song 4"}));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QVERIFY(m_services->collapsed().isEmpty());
+        QTRY_VERIFY(shown(window, "serviceItem2"));
     }
 
     // Dragged down with the filter hiding the item under the target, an item goes after

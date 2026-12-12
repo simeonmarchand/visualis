@@ -174,6 +174,29 @@ private slots:
         QCOMPARE(m_services->collapsed(), unfolds ? QStringList() : QStringList{worship});
     }
 
+    // An item moved into a folded section unfolds it too, whether dragged there or moved up past
+    // its header with Alt+Up. A move within another section leaves it folded.
+    void anItemMovedIntoAFoldedSectionUnfoldsIt()
+    {
+        const QString worship = makeFoldedService();
+        const QString service = m_services->openId();
+        m_services->select(4);
+        QVERIFY(m_services->addText(service, "Blessing", "Go in peace"));   // 5
+        QVERIFY(m_services->addText(service, "Amen", "Amen"));   // 6
+
+        QVERIFY(m_services->moveItem(6, 5));   // Amen above Blessing, under Sending
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+
+        QVERIFY(m_services->moveItem(5, 4));   // Amen above Sending: the end of Worship's section
+        QCOMPARE(m_services->items().value(4).toMap().value("title").toString(), QStringLiteral("Amen"));
+        QVERIFY(m_services->collapsed().isEmpty());
+
+        m_services->setCollapsed(worship, true);
+        QVERIFY(m_services->moveItem(0, 2));   // Welcome dragged down onto Grace
+        QCOMPARE(m_services->items().value(2).toMap().value("title").toString(), QStringLiteral("Welcome"));
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
     // A header starts a section of its own and always shows, so the folded one stays folded.
     void aHeaderAddedAfterAFoldedHeaderLeavesItFolded()
     {

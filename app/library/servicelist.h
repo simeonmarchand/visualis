@@ -193,7 +193,7 @@ public:
     Q_INVOKABLE bool relinkServiceBackground(const QString &serviceId, const QString &assetId);
     Q_INVOKABLE bool removeServiceBackground(const QString &serviceId);
     // Moves the item at `from` to `to` (both indexes before the move); the moved item stays
-    // selected if it was.
+    // selected if it was, and its section unfolds so it shows.
     Q_INVOKABLE bool moveItem(int from, int to);
     // Verifies the open service's media again (#100), as opening it does.
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
@@ -270,6 +270,7 @@ private:
     // Inserts at `at`, or after the selection when `at` is -1, and selects the new item, unfolding
     // its section so it shows (#304). Returns false for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
+    // Unfolds the section item `index` is in, so an item just added or moved there shows.
     void unfoldSectionOf(int index);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
                       bool allowRelink, bool keptInLibrary);

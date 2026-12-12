@@ -973,12 +973,9 @@ bool ServiceList::insert(ServiceItem item, int at)
         tr("Nothing was added: the library is in use by another program. Try again."));
     if (!added)
         return false;
-    for (int n = 0; n < m_open->items.size(); ++n) {
-        if (m_open->items[n].id == item.id) {
-            unfoldSectionOf(n);
-            select(n);
-            break;
-        }
+    if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
+        unfoldSectionOf(int(n));
+        select(int(n));
     }
     return true;
 }
@@ -1020,17 +1017,22 @@ bool ServiceList::moveItem(int from, int to)
     const QUuid itemId = m_open->items[from].id;
     const QUuid targetId = m_open->items[to].id;
     const bool afterTarget = to > from;
-    return applyToOpenItem(
+    const bool moved = applyToOpenItem(
         itemId,
         [&](Service &s, qsizetype src) {
             qsizetype dst = insertionIndex(s.items, targetId, afterTarget, to);
             if (src < dst)
                 --dst;
-            const ServiceItem moved = s.items.takeAt(src);
-            s.items.insert(dst, moved);
+            const ServiceItem item = s.items.takeAt(src);
+            s.items.insert(dst, item);
             return QString();
         },
         tr("The item wasn't moved: the library is in use by another program. Try again."));
+    if (moved) {
+        if (const qsizetype n = findItem(m_open->items, itemId); n >= 0)
+            unfoldSectionOf(int(n));
+    }
+    return moved;
 }
 
 void ServiceList::select(int index)
