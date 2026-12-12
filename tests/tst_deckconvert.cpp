@@ -311,8 +311,8 @@ private slots:
         const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, options);
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
         // The synthetic theme's fonts aren't installed either, but no slide names them.
-        QCOMPARE(pdf.missingFonts, QStringList{"No Such Font"});
-        QVERIFY2(pdf.fontCheckError.isEmpty(), qPrintable(pdf.fontCheckError));
+        QCOMPARE(pdf.fonts.missing, QStringList{"No Such Font"});
+        QVERIFY2(pdf.fonts.error.isEmpty(), qPrintable(pdf.fonts.error));
 #ifdef Q_OS_MACOS
         // LibreOffice draws "Open Sans Semibold" with the face the check found.
         QFile config(logged().constLast().section('=', 1));
@@ -331,7 +331,7 @@ private slots:
         qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
         const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.missingFonts, QStringList{"League Gothic"});
+        QCOMPARE(pdf.fonts.missing, QStringList{"League Gothic"});
         // The PDF is still made from the .ppt itself, as the spike did.
         QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
     }
@@ -342,22 +342,62 @@ private slots:
         const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});   // init's deck isn't a real zip
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
         QVERIFY(QFile::exists(pdf.pdf));
-        QVERIFY(pdf.missingFonts.isEmpty());
-        QVERIFY(!pdf.fontCheckError.isEmpty());
+        QVERIFY(pdf.fonts.missing.isEmpty());
+        QVERIFY(!pdf.fonts.error.isEmpty());
     }
 
-    void aConverterThatHangsMakingThePptxIsStoppedAfterTheTimeout()
+    // The two runs share one timeout, so a deck never takes twice as long to fail.
+    void bothRunsOfAnOldPptShareOneTimeout()
     {
         fake("hang");
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
         writeFile(ppt, "binary PowerPoint");
         QElapsedTimer t;
         t.start();
-        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 500});
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 2000});
         QCOMPARE(pdf.failure, DeckFailure::TimedOut);
-        // One timeout, not one for the .pptx and another for the PDF.
-        QVERIFY2(t.elapsed() < 1500, QByteArray::number(t.elapsed()));
-        QVERIFY2(logged().contains("pptx"), qPrintable(logged().join(' ')));
+        // A timeout each would take 4 s.
+        QVERIFY2(t.elapsed() < 3500, QByteArray::number(t.elapsed()));
+    }
+
+    // The font check is a warning: LibreOffice hanging on the .pptx doesn't cost the slides.
+    void aHangMakingThePptxIsAFontCheckErrorAndThePdfIsStillMade()
+    {
+        fake("hang-pptx");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 8000});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(QFile::exists(pdf.pdf));
+        QVERIFY2(pdf.fonts.error.contains("took more than 4 seconds"), qPrintable(pdf.fonts.error));
+    }
+
+    void cancellingWhileMakingThePptxStopsTheConversion()
+    {
+        fake("hang");
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        std::atomic_bool cancel = false;
+        std::thread canceller([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            cancel = true;
+        });
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {}, &cancel);
+        canceller.join();
+        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        QVERIFY2(logged().contains("pptx"), qPrintable(logged().join(' ')));   // stopped in the .pptx run
+    }
+
+    // #484 asks for PowerPoint decks. A Keynote deck converts without a check, and says so.
+    void aKeynoteDecksFontsArentChecked()
+    {
+        const QString key = m_dir.filePath("source/Sermon.key");
+        writeFile(key, "Keynote");
+        const PdfConversion pdf = convertToPdf(self(), key, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(!logged().contains("pptx"));
+        QVERIFY(pdf.fonts.missing.isEmpty());
+        QVERIFY2(pdf.fonts.error.contains("PowerPoint"), qPrintable(pdf.fonts.error));
     }
 };
 

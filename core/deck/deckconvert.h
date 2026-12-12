@@ -51,24 +51,32 @@ struct PdfOptions {
     QList<FontFace> installedFonts;   // for checkFonts (installedfonts.h)
 };
 
+// What the font check found (#484), for the operator.
+struct FontReport {
+    QStringList missing;   // fonts the deck uses that aren't installed, which LibreOffice replaced
+    QString error;         // why the fonts weren't checked, when they weren't
+};
+
 struct PdfConversion {
     QString pdf;   // absolute, inside the work folder; empty unless ok()
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
-    // Once ok(): the fonts the deck uses that aren't installed, which LibreOffice replaced
-    // (#484). When the fonts couldn't be read, fontCheckError says why.
-    QStringList missingFonts;
-    QString fontCheckError;
+    FontReport fonts;   // once ok()
     bool ok() const { return failure == DeckFailure::None; }
 };
 
 // Converts `deck` to PDF with LibreOffice's `soffice`. Everything it writes goes in
 // `workFolder`, which must exist and be empty. It writes a copy of the deck, so it writes
 // nothing beside the original. It writes a LibreOffice profile of its own, so it never collides
-// with an open LibreOffice. It also writes the fonts config and the PDF. Before the PDF, it
-// checks the deck's fonts against `options.installedFonts` (checkFonts). A deck that isn't
-// .pptx goes through LibreOffice to .pptx first, so its fonts can be read. Blocks for seconds,
-// so call it off the GUI thread. Setting `cancel` stops LibreOffice.
+// with an open LibreOffice. It also writes the fonts config and the PDF.
+//
+// Before the PDF, it checks the deck's fonts against `options.installedFonts` (checkFonts). An
+// old .ppt or .pps goes through LibreOffice to .pptx first, so its fonts can be read. Keynote
+// and OpenDocument decks aren't checked. The check is a warning, so it never fails the
+// conversion: when it can't be done, `fonts.error` says why. Both LibreOffice runs share
+// `options.timeoutMs`; the .pptx run gets at most half of it, which still covers a cold start.
+//
+// Blocks for seconds, so call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
                            const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
 

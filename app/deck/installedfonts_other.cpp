@@ -4,7 +4,7 @@
 
 namespace visualis {
 
-QList<FontFace> installedFontFaces(const QStringList &, const std::atomic_bool *)
+QList<FontFace> installedFontFaces(const QString &, const std::atomic_bool *)
 {
     QList<FontFace> faces;
     for (const QString &family : QFontDatabase::families()) {

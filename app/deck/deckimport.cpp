@@ -73,10 +73,8 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
         return {{}, DeckFailure::TooManyPages,
                 QStringLiteral("The deck has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
     DeckResult result = renderSlides(pages, request, cancel, onPage);
-    if (result.ok()) {
-        result.missingFonts = pdf.missingFonts;
-        result.fontCheckError = pdf.fontCheckError;
-    }
+    if (result.ok())
+        result.fonts = pdf.fonts;
     return result;
 }
 
@@ -99,8 +97,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
         return;
     m_cancel = false;
     m_slides.clear();
-    m_missingFonts.clear();
-    m_fontCheckError.clear();
+    m_fonts = {};
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -119,7 +116,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig")}};
     m_pool.start([this, request = std::move(request)]() mutable {
-        request.pdf.installedFonts = installedFontFaces(libreOfficeFontFolders(request.soffice), &m_cancel);
+        request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);
         const auto onPage = [this](int done, int total) {
             QMetaObject::invokeMethod(this, [this, done, total] {
                 if (m_status == Converting)
@@ -148,8 +145,7 @@ void DeckImport::finish(DeckResult result)
         return;
     }
     m_slides = std::move(result.slides);
-    m_missingFonts = std::move(result.missingFonts);
-    m_fontCheckError = std::move(result.fontCheckError);
+    m_fonts = std::move(result.fonts);
     setStatus(Finished);
 }
 

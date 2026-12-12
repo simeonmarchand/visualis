@@ -1,4 +1,5 @@
 #include "deck/installedfonts.h"
+#include "deck/deckconvert.h"
 
 #include <QDirIterator>
 
@@ -60,7 +61,7 @@ FontFace face(CTFontDescriptorRef descriptor)
 
 } // namespace
 
-QList<FontFace> installedFontFaces(const QStringList &folders, const std::atomic_bool *cancel)
+QList<FontFace> fontFacesIn(const QStringList &folders, const std::atomic_bool *cancel)
 {
     QList<FontFace> faces;
     for (const QString &folder : folders) {
@@ -83,6 +84,11 @@ QList<FontFace> installedFontFaces(const QStringList &folders, const std::atomic
         }
     }
     return faces;
+}
+
+QList<FontFace> installedFontFaces(const QString &soffice, const std::atomic_bool *cancel)
+{
+    return fontFacesIn(libreOfficeFontFolders(soffice), cancel);
 }
 
 } // namespace visualis

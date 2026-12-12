@@ -38,6 +38,7 @@ namespace fakesoffice {
 //   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
 //              as the Linux soffice script starts soffice.bin
 //   hang       never exits
+//   hang-pptx  hangs when asked for a .pptx, and converts as `convert` does otherwise
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
@@ -125,7 +126,7 @@ inline int run(int argc, char **argv)
 #endif
         std::abort();
     }
-    if (mode == "convert")
+    if (mode == "convert" || (mode == "hang-pptx" && !args.contains("pptx")))
         return convert(args) ? 0 : 2;
     if (mode == "spawn" && !spawnHangingCopy())
         return 2;
