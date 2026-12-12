@@ -61,6 +61,7 @@ Rectangle {
             spacing: Theme.xs + 3
 
             VIcon {
+                objectName: "sourceRowIcon"
                 name: sourceRow.iconName
                 size: 13
                 color: sourceRow.current ? Theme.accent : (sourceRow.hovered ? Theme.textSecondary : Theme.textTertiary)
@@ -126,7 +127,9 @@ Rectangle {
                 objectName: "serviceRow" + index
                 width: ListView.view.width
                 text: modelData.title
-                iconName: "list"
+                // Planning Center services get their own icon because a re-import can update them (#413).
+                iconName: modelData.imported ? "cloud-download" : "list"
+                Accessible.description: modelData.imported ? "From Planning Center" : ""
                 current: isOpen
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)

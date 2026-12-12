@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "contrast.h"
 #include "fakeplanningcenter.h"
 #include "otherprogram.h"
 #include "testpco.h"
@@ -10,6 +11,8 @@
 #include <QImage>
 
 #include <QtQml/qqmlextensionplugin.h>
+
+#include <functional>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -531,6 +534,53 @@ private slots:
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
+    // A Planning Center service has its own icon in the list (#413). Row icons keep 3:1
+    // contrast (WCAG 1.4.11) with the row's fill, both when the row is idle and when it is open.
+    void aServiceFromPlanningCenterIsMarked()
+    {
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        Service planned;
+        planned.title = QStringLiteral("Easter Sunday");
+        planned.pcoPlanId = QStringLiteral("70001");
+        QVERIFY(ServiceStore(*m_songs->library()).save(planned).ok);
+        const QString easter = planned.id.toString(QUuid::WithoutBraces);
+        m_services->serviceReimported(easter, false);
+        QQuickWindow *window = activeOperatorWindow();
+        const auto icon = [&](const QString &id) { return findItem(serviceRow(window, id), "sourceRowIcon"); };
+        QVERIFY(icon(easter) && icon(christmas));
+        QCOMPARE(icon(easter)->property("name").toString(), QStringLiteral("cloud-download"));
+        QCOMPARE(icon(christmas)->property("name").toString(), QStringLiteral("list"));
+
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor panel = theme->property("bgPanel").value<QColor>();
+        // The fill the row draws, and whether its color animation has reached its target. A
+        // Behavior that hasn't seen a change since the row was made has no target: nothing
+        // has animated, so the fill is final.
+        const auto fill = [&] { return serviceRow(window, easter)->property("background").value<QQuickItem *>(); };
+        const auto fillColor = [&] { return fill()->property("color").value<QColor>(); };
+        const auto fillSettled = [&] {
+            for (QObject *child : fill()->children()) {
+                if (child->inherits("QQuickBehavior")) {
+                    const QVariant target = child->property("targetValue");
+                    return !target.isValid() || target.value<QColor>() == fillColor();
+                }
+            }
+            return false;
+        };
+        const auto iconColor = [&] { return icon(easter)->property("color").value<QColor>(); };
+
+        QTRY_VERIFY(fillSettled());
+        const double rest = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(rest >= 3.0, qPrintable(QString::number(rest)));
+
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(serviceRow(window, easter)->property("isOpen").toBool());
+        QTRY_VERIFY(fillSettled());
+        const double open = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(open >= 3.0, qPrintable(QString::number(open)));
+    }
+
     // Signed out, importing says to sign in first and offers Settings at the Planning Center
     // tab, never failing silently (#262). The prompt holds the keys like any dialog.
     void signedOutImportAsksToSignInFirst()
@@ -602,6 +652,77 @@ private slots:
         QVERIFY(!action->property("enabled").toBool());
         QVERIFY(!rowEntry->property("enabled").toBool());
         QVERIFY(!menuEntry->property("enabled").toBool());
+    }
+
+    // The Import… buttons on the Songs and Media tabs open their menu of import sources (#281).
+    void eachImportButtonOpensItsSources()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        const struct {
+            const char *tab, *button, *menu;
+            QStringList sources;
+        } panes[] = {
+            {"songsTab", "songImportButton", "songImportMenu",
+             {"ProPresenter songs (folder of .pro files)…", "Visualis song exports (folder)…"}},
+            {"mediaTab", "mediaImportButton", "mediaImportMenu", {"Images and videos…", "Folder…"}},
+        };
+        for (const auto &pane : panes) {
+            click(window, pane.tab);
+            QObject *menu = window->findChild<QObject *>(pane.menu);
+            QVERIFY(menu);
+            click(window, pane.button);
+            QTRY_VERIFY2(menu->property("opened").toBool(), pane.menu);
+            QStringList sources;
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                if (entry)
+                    sources << entry->property("text").toString();
+            }
+            QCOMPARE(sources, pane.sources);
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+    }
+
+    // Every sidebar menu shows its labels in full. The menus used to cut off
+    // "Import from Planning Center…" and other labels (#281).
+    void noSidebarMenuLabelIsCutOff()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_services->select(0);
+        QStringList cutOff;
+        int labels = 0;
+        // Opens `menu` and checks its labels, then checks its submenus, which open only from `menu`.
+        std::function<void(QObject *)> check = [&](QObject *menu) {
+            QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+            QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(menu->objectName()));
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                for (QQuickItem *text : entry ? entry->findChildren<QQuickItem *>() : QList<QQuickItem *>()) {
+                    if (!text->inherits("QQuickText"))
+                        continue;
+                    ++labels;
+                    if (text->property("truncated").toBool())
+                        cutOff << menu->objectName() + ": " + text->property("text").toString();
+                }
+            }
+            for (QObject *submenu : menu->findChildren<QObject *>(Qt::FindDirectChildrenOnly)) {
+                if (submenu->inherits("QQuickMenu"))
+                    check(submenu);
+            }
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        };
+        for (QObject *menu : item(window, "sidebar")->findChildren<QObject *>()) {
+            if (menu->inherits("QQuickMenu") && !menu->parent()->inherits("QQuickMenu"))
+                check(menu);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        QVERIFY2(cutOff.isEmpty(), qPrintable(cutOff.join("; ")));
+        QVERIFY2(labels >= 30, "the search missed the known menu labels");
     }
 
     // While any sidebar menu is open, Main ignores the output keys. Esc closes the menu and doesn't
