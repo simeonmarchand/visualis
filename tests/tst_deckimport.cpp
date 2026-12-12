@@ -442,12 +442,12 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        // Both LibreOffice runs share one budget that stays inside Qt Test's 300 s watchdog, so
-        // a slow LibreOffice ends this test instead of aborting the whole binary. The 30 s left
-        // over covers drawing, storing, and cleanup.
+        // Both LibreOffice runs share one time budget, which stays inside Qt Test's 300 s watchdog.
+        // A slow LibreOffice then ends this test instead of aborting the whole binary. The 30 s
+        // left over covers drawing, storing, and cleanup.
         constexpr qint64 kBudgetMs = 270 * 1000;
-        // The setup run takes LibreOffice's cold start, which took 108 s once on the dev Mac
-        // (docs/benchmarks/2026-12-12-deck-conversion.md).
+        // The setup run includes LibreOffice's cold start, which once took 108 s on the dev Mac,
+        // as recorded in docs/benchmarks/2026-12-12-deck-conversion.md.
         constexpr int kSetupTimeoutMs = 200 * 1000;
         constexpr qint64 kMinTimedRunMs = 30 * 1000;
         constexpr qint64 kLoadedSetupMs = 50 * 1000;   // a slower setup means a loaded Mac
@@ -478,8 +478,8 @@ private slots:
         const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
                                                             "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
                                              {.timeoutMs = kSetupTimeoutMs});
-        // The setup isn't under test, and a loaded Mac (load average 60 to 90, #489) can't
-        // always finish it. Anything else that goes wrong with it still fails.
+        // The setup run isn't under test, and a loaded Mac can't always finish it. In #489 the
+        // load average reached 60 to 90. Any setup failure other than a timeout still fails the test.
         if (toPptx.outcome == ProgramRun::Outcome::TimedOut)
             QSKIP(qPrintable(QString("LibreOffice didn't finish the setup conversion in %1 s; is the Mac under heavy load?").arg(kSetupTimeoutMs / 1000)));
         QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
@@ -494,8 +494,8 @@ private slots:
         r.pdf.installedFonts = installedFontFaces(soffice.path);
         const qint64 scanMs = t.elapsed();
         const qint64 timedRunMs = kBudgetMs - budget.elapsed();
-        // Never pass a timeout of 0 or less: QDeadlineTimer reads it as no deadline, and the
-        // watchdog would abort the binary.
+        // Never pass a timeout of 0 or less. QDeadlineTimer reads it as no deadline, and the
+        // watchdog would then abort the binary.
         if (timedRunMs < kMinTimedRunMs)
             QSKIP(qPrintable(QString("The setup and font scan took %1 s, which leaves too little of the budget; is the Mac under heavy load?").arg(budget.elapsed() / 1000)));
         r.pdf.timeoutMs = int(timedRunMs);
@@ -505,9 +505,10 @@ private slots:
                 pdfMs = t.elapsed();
         });
         const qint64 totalMs = t.elapsed();
-        // After a slow setup, a timeout says nothing about the code. After a quick one the Mac
-        // isn't loaded, so a timed run that had the rest of the budget (usually over 3 minutes) and didn't
-        // finish is stuck: for example, LibreOffice waiting on something it was asked.
+        // After a slow setup run, a timeout in the timed run doesn't point to a bug in the code.
+        // After a quick setup run, the Mac isn't loaded. The timed run then had the rest of the
+        // budget, usually over 3 minutes, so a timeout means it is stuck. For example, LibreOffice
+        // may be waiting for an answer to a prompt.
         if (result.failure == DeckFailure::TimedOut && setupMs > kLoadedSetupMs)
             QSKIP(qPrintable(QString("The setup took %1 s and the timed run didn't finish in %2 s; is the Mac under heavy load?")
                                  .arg(setupMs / 1000)
