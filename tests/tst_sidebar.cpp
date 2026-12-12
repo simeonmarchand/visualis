@@ -721,9 +721,9 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
     }
 
-    // #304: the add menu puts the new item after the selection. After a folded header that's
-    // inside its section, which unfolds so the item shows. A new header shows anyway, so the
-    // section stays folded.
+    // #304: the add menu puts the new item after the selection. When the selection is a folded
+    // header, the item goes into that header's section, and the section unfolds so the item shows.
+    // A new header shows without unfolding anything, so the section stays folded.
     void addingAfterAFoldedHeaderUnfoldsItsSection()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -786,8 +786,8 @@ private slots:
         QVERIFY(m_services->collapsed().isEmpty());
     }
 
-    // #304: Alt+Down past a folded header moves an item into its section, which unfolds so
-    // the selected item stays in sight.
+    // #304: Alt+Down past a folded header moves an item into that header's section. The section
+    // unfolds so the selected item still shows.
     void movingAnItemIntoAFoldedSectionByKeyUnfoldsIt()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -909,8 +909,8 @@ private slots:
         QTRY_COMPARE(m_services->items().size(), 10);
         QVERIFY(m_services->collapsed().isEmpty());
 
-        // #304: an add that fails, here because another program holds the library, adds
-        // nothing, so the section stays folded.
+        // #304: a failed add changes nothing, so the section stays folded. Here the add fails
+        // because another program holds the library.
         foldAndSelectTheFirstHeader();
         m_services->select(m_services->selectedIndex() + 1);   // an item inside the section
         const QStringList folded = m_services->collapsed();

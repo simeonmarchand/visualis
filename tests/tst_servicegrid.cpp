@@ -121,8 +121,8 @@ private slots:
         QCOMPARE(m_services->collapsed(), QStringList{welcome});
     }
 
-    // An item added into a folded section unfolds it, so the operator sees it went in (#304).
-    // Every add, whatever its kind and however it was placed, goes the same way.
+    // An item added into a folded section unfolds the section, so the operator sees the item (#304).
+    // Every add unfolds the section, whatever the item's kind and however it was placed.
     void anItemAddedIntoAFoldedSectionUnfoldsIt_data()
     {
         QTest::addColumn<QString>("kind");
@@ -155,7 +155,8 @@ private slots:
         const QString service = m_services->openId();
         m_services->select(selected);
 
-        // Text and blank slides always go after the selection; the others take `at`, as a drop does.
+        // Text and blank slides always go after the selection. The other kinds go at `at`, as a
+        // drop does.
         bool added = false;
         if (kind == "song")
             added = m_services->addSong(makeSong("Amazing Grace", {"Amazing grace"}), at);
@@ -174,8 +175,8 @@ private slots:
         QCOMPARE(m_services->collapsed(), unfolds ? QStringList() : QStringList{worship});
     }
 
-    // An item moved into a folded section unfolds it too, whether dragged there or moved up past
-    // its header with Alt+Up. A move within another section leaves it folded.
+    // An item moved into a folded section also unfolds the section. This holds for a drag and for
+    // Alt+Up past the section's header. A move within another section leaves the folded one folded.
     void anItemMovedIntoAFoldedSectionUnfoldsIt()
     {
         const QString worship = makeFoldedService();
@@ -197,7 +198,7 @@ private slots:
         QVERIFY(m_services->collapsed().isEmpty());
     }
 
-    // A header starts a section of its own and always shows, so the folded one stays folded.
+    // A new header starts its own section and always shows, so the folded section stays folded.
     void aHeaderAddedAfterAFoldedHeaderLeavesItFolded()
     {
         const QString worship = makeFoldedService();
@@ -208,7 +209,7 @@ private slots:
         QCOMPARE(m_services->collapsed(), QStringList{worship});
     }
 
-    // An add that fails changes nothing, so a folded section stays folded.
+    // A failed add changes nothing, so a folded section stays folded.
     void aFailedAddLeavesItsSectionFolded()
     {
         const QString worship = makeFoldedService();
@@ -474,7 +475,7 @@ private:
     QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
     QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
 
-    // Opens Welcome, Worship (header), Grace, Hymn, Sending (header) with Worship folded;
+    // Opens Welcome, Worship (header), Grace, Hymn, Sending (header) with Worship folded, and
     // returns Worship's id.
     QString makeFoldedService()
     {

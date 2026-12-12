@@ -171,8 +171,8 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
-    // #304: added after a folded header, a song or media goes into its section, which unfolds
-    // so the new item shows.
+    // #304: a song or media item added after a folded header goes into that header's section,
+    // and the section unfolds so the new item shows.
     void anAddAfterAFoldedHeaderUnfoldsItsSection()
     {
         makeSongs({"Amazing Grace"});

@@ -267,10 +267,11 @@ signals:
 
 private:
     void libraryChanged();
-    // Inserts at `at`, or after the selection when `at` is -1, and selects the new item, unfolding
-    // its section so it shows (#304). Returns false for any other `at` outside the list.
+    // Inserts at `at`, or after the selection when `at` is -1, and selects the new item. If the
+    // item lands in a folded section, the section unfolds so the item shows (#304). Returns false
+    // for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
-    // Unfolds the section item `index` is in, so an item just added or moved there shows.
+    // Unfolds the section that holds item `index`, so an item just added or moved there shows.
     void unfoldSectionOf(int index);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
                       bool allowRelink, bool keptInLibrary);
