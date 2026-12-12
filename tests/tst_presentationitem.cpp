@@ -10,6 +10,7 @@
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
+#include <QMimeData>
 #include <QPageSize>
 #include <QPainter>
 #include <QQmlComponent>
@@ -243,6 +244,57 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
         QCOMPARE(m_services->services().size(), 0);
+    }
+
+    // Smoke test: a deck dropped on the service list reaches DeckImporter::importDeck.
+    void aDeckDroppedOnTheServiceIsImported()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        importer();
+        const QUrl file = deck(2);
+        QQuickWindow *window = loadOperatorWindow();
+        QQuickItem *list = item(window, "serviceItems");
+        const QPoint at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
+        QMimeData mime;
+        mime.setUrls({file});
+        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &drop);
+        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
+        QCOMPARE(m_services->items()[0].toMap().value("kind").toString(), QStringLiteral("presentation"));
+    }
+
+    // Smoke test: the + menu's Presentation… opens a file dialog, and the deck chosen there
+    // reaches DeckImporter::importDeck.
+    void presentationInTheAddMenuImportsTheChosenDeck()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        importer();
+        const QUrl file = deck(2);
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("addMenu");
+        QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+        QObject *menuItem = window->findChild<QObject *>("addPresentation");
+        QVERIFY(menuItem);
+        QVERIFY(menuItem->property("enabled").toBool());
+        QMetaObject::invokeMethod(menuItem, "triggered");
+        QObject *dialog = window->findChild<QObject *>("deckDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        // accept() takes the selection from the dialog's own file list, so the test picks the
+        // file and sends the signal a pick sends.
+        QMetaObject::invokeMethod(dialog, "close");
+        dialog->setProperty("selectedFile", file);
+        QMetaObject::invokeMethod(dialog, "accepted");
+        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
     }
 
     void onlyDecksCanBeImported()
