@@ -381,9 +381,9 @@ private slots:
         QTRY_COMPARE(count(), 0);
     }
 
-    // #442: on macOS a colour picker is the modeless native panel, so it can be left open behind
-    // the main window. Cancelling the pickers closes them as Cancel would: nothing is applied, and
-    // other dialogs stay open.
+    // On macOS a colour picker is the modeless native colour panel, so the operator can leave it
+    // open behind the main window (#442). Cancelling the pickers closes them as Cancel would. They
+    // apply nothing, and other dialogs stay open.
     void cancellingColorPickersRejectsOnlyThem()
     {
         QQmlApplicationEngine engine;

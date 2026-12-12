@@ -15,10 +15,10 @@ QtObject {
     property var _open: []
 
     // Closes every open VColorDialog as Cancel would (#442). On macOS a colour picker is the native
-    // colour panel, which doesn't block the main window: the operator can click back into it with
-    // the panel still open, and the open panel would keep blocking the output keys. Main calls this
-    // when the operator goes back to a window the keys drive, or changes mode. A picker applies its
-    // colour only on OK, so cancelling loses nothing.
+    // colour panel, which doesn't block the main window. The operator can click back into the main
+    // window with the picker still open, and the open picker would keep blocking the output keys.
+    // Main calls this when the operator goes back to a window the output keys drive, or changes
+    // mode. A picker applies its colour only on OK, so cancelling loses nothing.
     signal cancelColorPickers()
 
     function track(dialog: QtObject, open: bool) {

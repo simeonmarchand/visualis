@@ -159,8 +159,8 @@ ApplicationWindow {
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
-    // A colour picker left open would block the keys (#442). Changing mode cancels it too, for a
-    // panel that never took the focus from this window.
+    // A colour picker left open would block the output keys (#442). Changing mode also cancels
+    // it. This covers a picker that never took the focus from this window.
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
     onModeChanged: OpenDialogs.cancelColorPickers()
 

@@ -3848,8 +3848,8 @@ private slots:
         QCOMPARE(m_services->items(), items);
     }
 
-    // #442: on macOS a colour picker is a panel the operator can leave open. Going back to the
-    // operator window cancels it, so it doesn't keep blocking the output keys.
+    // On macOS a colour picker is a panel the operator can leave open (#442). Going back to the
+    // operator window cancels the picker, so it doesn't keep blocking the output keys.
     void goingBackToTheOperatorWindowCancelsAColorPicker()
     {
         QQuickWindow *window = liveOperatorWindow();

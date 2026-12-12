@@ -71,8 +71,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
-    // #442: on macOS a colour picker is a panel the operator can leave open. Changing mode cancels
-    // it, so it doesn't keep blocking the keys in Show.
+    // On macOS a colour picker is a panel the operator can leave open (#442). Changing mode cancels
+    // the picker, so it doesn't keep blocking the output keys in Show.
     void changingModeCancelsAColorPicker()
     {
         QQuickWindow *window = liveOperatorWindow();
