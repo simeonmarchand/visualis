@@ -975,11 +975,24 @@ bool ServiceList::insert(ServiceItem item, int at)
         return false;
     for (int n = 0; n < m_open->items.size(); ++n) {
         if (m_open->items[n].id == item.id) {
+            unfoldSectionOf(n);
             select(n);
             break;
         }
     }
     return true;
+}
+
+void ServiceList::unfoldSectionOf(int index)
+{
+    if (m_open->items[index].kind == ServiceItem::Kind::Header)
+        return;   // a header starts its own section and always shows
+    for (int i = index - 1; i >= 0; --i) {
+        if (m_open->items[i].kind == ServiceItem::Kind::Header) {
+            setCollapsed(braceless(m_open->items[i].id), false);
+            return;
+        }
+    }
 }
 
 bool ServiceList::removeItem(const QString &serviceId, const QString &itemId)

@@ -267,9 +267,10 @@ signals:
 
 private:
     void libraryChanged();
-    // Inserts at `at`, or after the selection when `at` is -1. Returns false for any other `at`
-    // outside the list.
+    // Inserts at `at`, or after the selection when `at` is -1, and selects the new item, unfolding
+    // its section so it shows (#304). Returns false for any other `at` outside the list.
     bool insert(visualis::ServiceItem item, int at = -1);
+    void unfoldSectionOf(int index);
     bool linkSongImpl(const QString &serviceId, const QString &itemId, const QString &songId,
                       bool allowRelink, bool keptInLibrary);
     // Whether `serviceId` is the open service; says so in `report` when not.
