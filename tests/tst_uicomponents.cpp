@@ -509,6 +509,100 @@ private slots:
         QVERIFY2(badge, qPrintable(component.errorString()));
     }
 
+    // #320: each callout tone draws its tint, border and icon in its state color, and its message
+    // reaches 4.5:1 on the tint over every surface a callout sits on.
+    void calloutTonesDrawInTheirStateColor()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Column {\n"
+                          "    width: 300\n"
+                          "    VCallout { objectName: 'warning'; width: 300; tone: 'warning'; icon: 'alert-triangle'; text: 'Held back' }\n"
+                          "    VCallout { objectName: 'danger'; width: 300; tone: 'danger'; icon: 'alert-circle'; text: 'Missing' }\n"
+                          "    VCallout { objectName: 'live'; width: 300; tone: 'live'; icon: 'monitor'; text: 'Live: Sunday'; compact: true }\n"
+                          "    VCallout { objectName: 'neutral'; width: 300; tone: 'neutral'; text: 'Removed' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouts.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        const auto *theme = engine.singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QVERIFY(theme);
+        auto token = [&](const char *name) { return theme->property(name).value<QColor>(); };
+        struct Tone { const char *name, *fill, *border, *icon; };
+        const Tone tones[] = {{"warning", "warningMuted", "warningBorder", "warning"},
+                              {"danger", "dangerMuted", "dangerBorder", "danger"},
+                              {"live", "liveMuted", "liveBorder", "live"},
+                              {"neutral", "bgPanel", "borderSubtle", nullptr}};
+        for (const Tone &tone : tones) {
+            auto *callout = root->findChild<QQuickItem *>(tone.name);
+            QVERIFY(callout);
+            QCOMPARE(callout->property("color").value<QColor>(), token(tone.fill));
+            const QObject *border = callout->property("border").value<QObject *>();
+            QCOMPARE(border->property("color").value<QColor>(), token(tone.border));
+            QCOMPARE(callout->property("implicitHeight").toReal() > 0, true);
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QVERIFY(icon);
+            QCOMPARE(icon->isVisible(), tone.icon != nullptr);
+            if (tone.icon)
+                QCOMPARE(icon->property("color").value<QColor>(), token(tone.icon));
+
+            QQuickItem *label = findItem(callout, "calloutText");
+            QVERIFY(label);
+            QCOMPARE(label->property("text").toString(), callout->property("text").toString());
+            const QColor text = label->property("color").value<QColor>();
+            for (const char *surface : {"bgWindow", "bgPanel", "bgSurface"}) {
+                const QColor tint = over(callout->property("color").value<QColor>(), token(surface));
+                QVERIFY2(contrastRatio(text, tint) >= 4.5,
+                         qPrintable(QStringLiteral("%1 on %2: %3").arg(tone.name, surface).arg(contrastRatio(text, tint))));
+            }
+        }
+    }
+
+    // #320: a callout with a tone it doesn't know warns instead of drawing grey without a trace.
+    void anUnknownCalloutToneWarns()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Visualis.Ui\nVCallout { text: 'Hi'; tone: 'info' }\n",
+                          QUrl("qrc:/tst_uicomponents/unknowncallouttone.qml"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("VCallout: unknown tone \"info\""));
+        std::unique_ptr<QObject> callout(component.create());
+        QVERIFY2(callout, qPrintable(component.errorString()));
+    }
+
+    // #320: buttons placed in a callout sit after its message, inside the callout.
+    void calloutActionsFollowTheMessage()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "VCallout {\n"
+                          "    width: 400; compact: true; icon: 'alert-triangle'\n"
+                          "    text: 'Identical displays are told apart by position.'\n"
+                          "    VButton { objectName: 'ok'; text: 'OK'; compact: true }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutactions.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *callout = qobject_cast<QQuickItem *>(root.get());
+        callout->setHeight(callout->implicitHeight());
+        QQuickItem *label = findItem(callout, "calloutText");
+        QQuickItem *button = findItem(callout, "ok");
+        QVERIFY(label && button);
+        QTRY_VERIFY(button->width() > 0);
+        const QPointF labelEnd = label->mapToItem(callout, QPointF(label->width(), 0));
+        const QPointF buttonStart = button->mapToItem(callout, QPointF(0, 0));
+        QVERIFY2(buttonStart.x() >= labelEnd.x(), qPrintable(QString::number(buttonStart.x() - labelEnd.x())));
+        QVERIFY(buttonStart.x() + button->width() <= callout->width());
+    }
+
     // #265: a text field inside a dialog is a step darker than the dialog, so it's clear where to type.
     void dialogFieldsAreRecessed()
     {

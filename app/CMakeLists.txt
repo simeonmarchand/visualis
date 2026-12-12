@@ -25,6 +25,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VSplitHandle.qml
         qml/components/VSectionHeader.qml
         qml/components/VBadge.qml
+        qml/components/VCallout.qml
         qml/components/VListRowBackground.qml
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
