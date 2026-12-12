@@ -95,6 +95,13 @@ QString kindName(MediaAsset::Kind kind)
     return kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");
 }
 
+QString durationText(qint64 ms)
+{
+    const qint64 s = (ms + 500) / 1000;
+    return s >= 3600 ? QStringLiteral("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'))
+                     : QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+}
+
 std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName)
 {
     static const QSet<QString> images{"jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "bmp", "gif", "webp"};

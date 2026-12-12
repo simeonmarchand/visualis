@@ -237,7 +237,65 @@ private slots:
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Announcements"}));
     }
 
+    // The totals (#409) follow the service's items and the media library. A deleted video's
+    // length is no longer known. A media library change that leaves every length the same
+    // doesn't rebuild the list.
+    void totalsFollowTheServiceAndTheMediaLibrary()
+    {
+        const QString still = importImage("Still");
+        const QString unused = importImage("Unused");
+        const QString clip = importFile(QStringLiteral(FIXTURES_DIR "/media/h264-320x180-30fps-2s.mp4"));
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QCOMPARE(m_services->totals(), QString());   // no service open
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QCOMPARE(m_services->totals(), QStringLiteral("0 items"));
+        QVERIFY(m_services->addMedia(sunday, clip, "Clip", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item · 0:02 of media"));
+        QVERIFY(m_services->addHeader(sunday, "Offering"));
+        QVERIFY(m_services->addMedia(sunday, still, "Still", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("2 items · 0:02 of media"));
+        QCOMPARE(durations(), (QStringList{"0:02", "", ""}));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QSignalSpy viewChanged(m_services, &ServiceList::serviceChanged);
+        QVERIFY(media->removeAsset(unused));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(viewChanged.count(), 0);
+
+        QVERIFY(media->removeAsset(clip));
+        QVERIFY(viewChanged.count() > 0);
+        QCOMPARE(m_services->totals(), QStringLiteral("2 items · media length unknown"));
+        QCOMPARE(durations(), (QStringList{"", "", ""}));
+
+        QVERIFY(m_services->removeItem(sunday, m_services->items().value(0).toMap().value("id").toString()));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item"));
+    }
+
 private:
+    // Each item's `duration`, in order.
+    QStringList durations() const
+    {
+        QStringList out;
+        for (const QVariant &item : m_services->items())
+            out << item.toMap().value("duration").toString();
+        return out;
+    }
+
+    // Imports a file and returns its asset id.
+    QString importFile(const QString &file)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("%s didn't import", qPrintable(file));
+        const QString name = QFileInfo(file).fileName();
+        for (const QVariant &a : media->assets())
+            if (a.toMap().value("name").toString() == name)
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(name));
+    }
+
     // Imports a solid-colour image named `title` and returns its asset id.
     QString importImage(const QString &title)
     {
@@ -248,13 +306,7 @@ private:
         const QString file = in.filePath(title + ".png");
         if (!image.save(file))
             qFatal("couldn't write the test image");
-        QSignalSpy finished(media, &MediaLibrary::importFinished);
-        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
-            qFatal("the test image didn't import");
-        for (const QVariant &a : media->assets())
-            if (a.toMap().value("name").toString() == title + ".png")
-                return a.toMap().value("id").toString();
-        qFatal("no imported asset %s", qPrintable(title));
+        return importFile(file);
     }
 };
 

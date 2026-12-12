@@ -42,6 +42,20 @@ ColumnLayout {
         }
     }
 
+    // How many songs the library has, and how many of them the filter shows (#409).
+    Label {
+        objectName: "songCount"
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.topMargin: Theme.xs
+        visible: text !== ""
+        text: SongLibrary.countText
+        elide: Text.ElideRight
+        font: Theme.fontCaption
+        color: Theme.textSecondary
+    }
+
     ListView {
         id: list
         objectName: "songList"
