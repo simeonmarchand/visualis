@@ -51,6 +51,7 @@ qt_add_qml_module(visualis_ui
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml
         qml/AboutDialog.qml
+        qml/ConverterDialog.qml
         qml/PlanningCenterPane.qml
         qml/BiblesPane.qml
         qml/DisplaysPane.qml
@@ -118,6 +119,7 @@ qt_add_qml_module(visualis_ui
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp
+        deck/convertercheck.h deck/convertercheck.cpp
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
         scripture/biblekeys.h scripture/biblekeys.cpp
         scripture/biblelibrary.h scripture/biblelibrary.cpp
@@ -158,7 +160,7 @@ qt_add_resources(visualis_ui "visualis_quickcontrols_conf"
 # The generated QML type registrations include headers by file name alone.
 target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/output
     ${CMAKE_CURRENT_SOURCE_DIR}/video ${CMAKE_CURRENT_SOURCE_DIR}/live
-    ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco ${CMAKE_CURRENT_SOURCE_DIR}/scripture
+    ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco ${CMAKE_CURRENT_SOURCE_DIR}/deck ${CMAKE_CURRENT_SOURCE_DIR}/scripture
     ${CMAKE_CURRENT_SOURCE_DIR}/background)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
 target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)

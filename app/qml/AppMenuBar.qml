@@ -16,6 +16,7 @@ MenuBar {
 
     signal aboutRequested()
     signal importFromPlanningCenterRequested()
+    signal importPowerPointRequested()
 
     // The window with focus that has menus to act on: the operator window or Settings, not an output.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
@@ -35,6 +36,12 @@ MenuBar {
             text: "Import from Planning Center…"
             enabled: bar.importEnabled
             onTriggered: bar.importFromPlanningCenterRequested()
+        }
+        Action {
+            objectName: "importPowerPointAction"
+            text: "Import PowerPoint…"
+            enabled: bar.importEnabled
+            onTriggered: bar.importPowerPointRequested()
         }
         MenuSeparator {}
         Action {
