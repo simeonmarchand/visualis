@@ -1,8 +1,10 @@
 #!/bin/zsh
-# package-mac.sh [--with-spike]: build a self-contained Visualis.app that runs on a Mac without
-# Homebrew or Qt, and zip it into build/package/. With --with-spike, also package the P1 output
-# spike, the test clips and church-p1-run.sh for the hardware checks in #1 (see
-# docs/church-visit-checklist.md).
+# package-mac.sh [--with-spike] [--install] [--skip-tests]: build a self-contained Visualis.app
+# that runs on a Mac without Homebrew or Qt, and zip it into build/package/. With --with-spike, also
+# package the P1 output spike, the test clips and church-p1-run.sh for the hardware checks in #1
+# (see docs/church-visit-checklist.md). With --install, also replace /Applications/Visualis.app
+# with it; a build made on this Mac isn't quarantined, so it opens without Gatekeeper prompts.
+# --skip-tests is for quick installs on this Mac only; a package for anyone else should run them.
 #
 # Homebrew's Qt is arm64-only and needs macOS 14.4+, so the result runs only on an Apple Silicon
 # Mac on Sonoma 14.4 or later. It's ad-hoc signed, not Developer ID signed (that's Phase 7), so
@@ -12,15 +14,43 @@ cd "${0:A:h}/.."
 root=$PWD
 qtbin=/opt/homebrew/opt/qt/bin
 with_spike=0
-[[ ${1:-} == --with-spike ]] && with_spike=1
+install=0
+skip_tests=0
+for arg in "$@"; do
+    case $arg in
+        --with-spike) with_spike=1 ;;
+        --install) install=1 ;;
+        --skip-tests) skip_tests=1 ;;
+        *) echo "usage: package-mac.sh [--with-spike] [--install] [--skip-tests]" >&2; exit 2 ;;
+    esac
+done
 
 version=$(sed -nE 's/^project\(visualis VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 rev=$(git rev-parse --short HEAD)
 name="Visualis-$version-$rev-macos-arm64"
 out=build/package
+# Two runs at once share build/release and build/package and break each other's bundle, so a second
+# run refuses to start. The lock is held until this script exits.
+zmodload zsh/system
+mkdir -p "$out" && touch "$out/.lock"
+zsystem flock -t 0 -f lock_fd "$out/.lock" 2> /dev/null \
+    || { echo "package-mac: another package-mac.sh run is going; wait for it to finish" >&2; exit 1; }
 rm -rf "$out/$name" && mkdir -p "$out/$name"
 
 fail() { echo "package-mac: $*" >&2; exit 1; }
+
+# Colors ctest's Passed and Failed lines when writing to a terminal.
+color_results() {
+    local line green=$'\e[32m' red=$'\e[31m' reset=$'\e[0m'
+    [[ -t 1 ]] || { cat; return; }
+    while IFS= read -r line; do
+        case $line in
+            *' Passed '*) print -r -- "$green$line$reset" ;;
+            *'***'*|*' Failed'*|*'tests failed'*) print -r -- "$red$line$reset" ;;
+            *) print -r -- "$line" ;;
+        esac
+    done
+}
 
 # The checks below must fail closed. zsh's errexit doesn't see a failure inside `for x in $(...)`,
 # so every listing is captured by an assignment first, which does stop the script when it fails.
@@ -185,9 +215,15 @@ echo "== Visualis $version ($rev)"
 scripts/fetch-bibles.sh > /dev/null
 cmake --preset release > /dev/null
 cmake --build --preset release
-ctest --preset release --output-on-failure > "$out/ctest.log" 2>&1 \
-    || { tail -30 "$out/ctest.log" >&2; fail "tests failed; not packaging a red tree"; }
-tail -1 "$out/ctest.log"
+if (( skip_tests )); then
+    echo "== tests skipped (--skip-tests)"
+else
+    echo "== tests"
+    # Each test's line prints as it finishes, so a long run doesn't look hung. Tests must already
+    # pass under -j8 (CLAUDE.md), which cuts the run from about 6 minutes to a fraction of that.
+    ctest --preset release -j8 2>&1 | tee "$out/ctest.log" | color_results \
+        || fail "tests failed; not packaging a red tree (full log: $out/ctest.log)"
+fi
 cp -R build/release/app/Visualis.app "$out/$name/"
 [[ -s $out/$name/Visualis.app/Contents/Resources/bibles.sqlite ]] || fail "the bundle has no bibles.sqlite"
 deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
@@ -221,6 +257,17 @@ if (( with_spike )); then
     smoke_launch "$kit/visualis-output-spike.app/Contents/MacOS/visualis-output-spike" "$smoke/spike.log" \
         --video "$kit/media/${clips[1]}" --stage-video --backend darwin --log-dir "$smoke/spike" --settings-dir "$smoke/spike/settings"
     echo "the spike launched from the bundle with no QML or plugin errors"
+fi
+
+# Before the zip, so a refused install doesn't leave a kit that looks finished.
+if (( install )); then
+    dest=/Applications/Visualis.app
+    # Replacing a running app's files under it can crash it mid-service.
+    pgrep -qf "^$dest/" && fail "Visualis is running from $dest; quit it and run again"
+    rm -rf "$dest"
+    ditto "$out/$name/Visualis.app" "$dest"
+    codesign --verify --deep --strict "$dest"
+    echo "== installed $dest"
 fi
 
 cp docs/church-visit-checklist.md "$out/$name/"
