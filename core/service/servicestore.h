@@ -13,6 +13,8 @@ struct ServiceSummary {
     QUuid id;
     QString title;
     QDate date;
+    bool imported = false;        // made from a Planning Center plan, so it can be re-imported
+    QUuid defaultBackground;
 };
 
 // Reads and writes services in a Library, like SongStore does songs: a service is saved

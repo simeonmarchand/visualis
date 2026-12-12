@@ -289,7 +289,9 @@ private slots:
         QCOMPARE(item(0).value("backgroundId").toString(), QString());
     }
 
-    // The service the picker was opened in isn't the one open when the choice lands.
+    // The service the picker was opened in isn't the one open when the choice lands: an
+    // item's repair is refused, and the service's own default background is that service's
+    // to change (#466).
     void aRepairChosenInAnotherServiceIsRefused()
     {
         const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
@@ -310,14 +312,13 @@ private slots:
         QVERIFY(christmas != easter);
         QTRY_VERIFY(!m_services->preflightChecking());
 
-        QVERIFY(!m_services->runPreflight(easter));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->preflightChecking());
-
-        QVERIFY(!m_services->relinkServiceBackground(easter, ids[1]));
-        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
-        QVERIFY(!m_services->removeServiceBackground(easter));
+        QVERIFY(m_services->relinkServiceBackground(easter, ids[1]));
+        ServiceStore store(*m_songs->library());
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(ids[1]));
+        QVERIFY(m_services->removeServiceBackground(easter));
+        QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
         QVERIFY(!m_services->relinkItem(easter, cross, ids[1]));
+        QVERIFY2(m_services->report().contains("different service"), qPrintable(m_services->report()));
         QVERIFY(!m_services->removeMissingMedia(easter, cross));
         QVERIFY(!m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(m_services->serviceBackgroundId(), ids[2]);
@@ -330,6 +331,36 @@ private slots:
         QVERIFY(m_services->relinkItem(easter, cross, ids[1]));
         QVERIFY(m_services->setItemBackground(easter, song, ids[1]));
         QCOMPARE(item(1).value("backgroundId").toString(), ids[1]);
+    }
+
+    // #466: Check media on a service that isn't open says what it found in the report, and
+    // leaves the open service's check and badges alone.
+    void checkingAServiceThatIsntOpenReportsWhatItFound()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(easter, ids[1], "Cross", -1));
+        QVERIFY(m_services->createService("Advent"));
+        const QString advent = m_services->openId();
+        QVERIFY(m_services->addMedia(advent, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        QVERIFY(m_services->addMedia(christmas, ids[0], "Sunrise", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QVERIFY(m_services->runPreflight(easter));
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+        QVERIFY(m_services->runPreflight(advent));
+        QTRY_COMPARE(m_services->report(), QStringLiteral("Checked the media in \"Advent\": nothing is missing or damaged."));
+
+        QCOMPARE(m_services->openId(), christmas);
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
     }
 
     // #130 review: a preflight update while itemMenu is up refreshes the menu's snapshot
@@ -716,6 +747,29 @@ private slots:
         QVERIFY(!m_services->preflightChecking());
         QCOMPARE(m_services->preflightSummary(), QString());
         gate->release(1);
+    }
+
+    // #466: deleting a service while Check media looks at it, from its row, drops the check.
+    void deletingAServiceBeingCheckedDropsItsCheck()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        auto gate = std::make_shared<QSemaphore>();
+        m_services->setMediaDecode([gate](const QString &, MediaAsset::Kind) {
+            gate->tryAcquire(1, 5000);
+            return QString();
+        });
+        QVERIFY(m_services->runPreflight(easter));
+        QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
+        QVERIFY(m_services->removeService(easter));
+        gate->release(1);
+        QTest::qWait(100);
+        QVERIFY2(!m_services->report().startsWith("Checked"), qPrintable(m_services->report()));
     }
 
 private:

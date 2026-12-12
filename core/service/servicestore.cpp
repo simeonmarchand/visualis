@@ -312,9 +312,11 @@ QList<ServiceSummary> ServiceStore::list() const
 {
     QList<ServiceSummary> out;
     QSqlQuery q(m_library.database());
-    q.exec("SELECT id, title, date FROM service ORDER BY date DESC, title COLLATE NOCASE");
+    q.exec("SELECT id, title, date, pco_plan_id, default_background FROM service"
+           " ORDER BY date DESC, title COLLATE NOCASE");
     while (q.next())
-        out << ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate)};
+        out << ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate),
+                              !q.value(3).toString().isEmpty(), uuid(q.value(4))};
     return out;
 }
 

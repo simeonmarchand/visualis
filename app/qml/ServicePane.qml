@@ -584,7 +584,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "renameService"
             text: "Rename…"
-            enabled: serviceMenu.serviceIsOpen
+            enabled: serviceMenu.serviceId !== ""
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 pane.ask("Rename service", "Service name", false, serviceMenu.serviceTitle,
@@ -607,13 +607,13 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "checkMedia"
             text: "Check media"
-            enabled: serviceMenu.serviceIsOpen
+            enabled: serviceMenu.serviceId !== ""
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
         DarkMenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
-            enabled: serviceMenu.serviceIsOpen
+            enabled: serviceMenu.serviceId !== ""
             onTriggered: {
                 const serviceId = serviceMenu.serviceId
                 backgroundPicker.pick(serviceMenu.serviceBackgroundId,
@@ -624,7 +624,7 @@ ColumnLayout {
         DarkMenuItem {
             objectName: "deleteService"
             text: "Delete…"
-            enabled: serviceMenu.serviceIsOpen
+            enabled: serviceMenu.serviceId !== ""
             onTriggered: {
                 deleteDialog.forServiceId = serviceMenu.serviceId
                 deleteDialog.forServiceTitle = serviceMenu.serviceTitle

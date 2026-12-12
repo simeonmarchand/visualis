@@ -22,7 +22,6 @@ VMenu {
     property string itemId: ""
     property var item: null
     property bool shownForOpen: false
-    // ServiceList edits only the open service, so most actions need this.
     readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
     // Used by a library row's "Add to service" item (#263). With no service open, the item is
     // disabled and shows why.
@@ -90,13 +89,14 @@ VMenu {
         return null
     }
 
-    function serviceTitleOf(id: string): string {
+    // The sidebar's row for service `id`: {id, title, date, imported, backgroundId}.
+    function serviceRow(id: string): var {
         const services = ServiceList.services
         for (let i = 0; i < services.length; ++i) {
             if (services[i].id === id)
-                return services[i].title
+                return services[i]
         }
-        return ""
+        return null
     }
 
     onAboutToShow: {
@@ -104,9 +104,10 @@ VMenu {
         const open = id === ServiceList.openId
         menu.serviceId = id
         menu.shownForOpen = open
-        menu.serviceTitle = open ? ServiceList.openTitle : menu.serviceTitleOf(id)
-        menu.serviceImported = open && ServiceList.openImported
-        menu.serviceBackgroundId = open ? ServiceList.serviceBackgroundId : ""
+        const row = open ? null : menu.serviceRow(id)
+        menu.serviceTitle = open ? ServiceList.openTitle : (row?.title ?? "")
+        menu.serviceImported = open ? ServiceList.openImported : (row?.imported ?? false)
+        menu.serviceBackgroundId = open ? ServiceList.serviceBackgroundId : (row?.backgroundId ?? "")
         if (menu.forItem) {
             const current = ServiceList.items[ServiceList.selectedIndex] ?? null
             menu.item = current

@@ -102,6 +102,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             m_summary = preflightSummary();
             emit preflightChanged();
         });
+        m_otherPreflight = new MediaPreflight([library] { return library ? library->snapshot() : MediaSnapshot{}; }, this);
+        connect(m_otherPreflight, &MediaPreflight::changed, this, &ServiceList::reportOtherPreflight);
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -198,6 +200,7 @@ void ServiceList::closePreflight()
 void ServiceList::libraryChanged()
 {
     closePreflight();
+    stopOtherPreflight();
     m_open.reset();
     m_liveItems.clear();
     m_keptLive = QUuid();
@@ -226,7 +229,8 @@ QVariantList ServiceList::services() const
         return list;
     for (const ServiceSummary &s : m_store->list()) {
         list.append(QVariantMap{{"id", braceless(s.id)}, {"title", s.title},
-                                {"date", s.date.isValid() ? s.date.toString("d MMM yyyy") : QString()}});
+                                {"date", s.date.isValid() ? s.date.toString("d MMM yyyy") : QString()},
+                                {"imported", s.imported}, {"backgroundId", braceless(s.defaultBackground)}});
     }
     return list;
 }
@@ -315,44 +319,62 @@ bool ServiceList::openAdded(const QString &id)
     return opened;
 }
 
+void ServiceList::serviceReimported(const QString &id, bool open)
+{
+    const QUuid uuid = QUuid::fromString(id);
+    if (open || (m_open && m_open->id == uuid)) {
+        openAdded(id);
+        return;
+    }
+    emit servicesChanged();
+    if (m_live && runningServiceId() == uuid) {
+        if (!m_keptLive.isNull()) {
+            m_keptLive = QUuid();
+            letGoOfKeptReading();
+        }
+        syncLiveService();
+    }
+}
+
 bool ServiceList::renameService(const QString &serviceId, const QString &title)
 {
-    if (!isOpen(serviceId))
-        return false;
     const QString trimmed = title.trimmed();
     if (trimmed.isEmpty())
         return false;
-    if (!applyToOpen(
-            [&](Service &s) {
-                s.title = trimmed;
-                return true;
-            },
-            tr("The service wasn't renamed: the library is in use by another program. Try again.")))
-        return false;
-    emit servicesChanged();
-    return true;
+    return applyToService(
+        serviceId,
+        [&](Service &s) {
+            s.title = trimmed;
+            return true;
+        },
+        tr("The service wasn't renamed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::removeService(const QString &serviceId)
 {
-    if (!isOpen(serviceId))
-        return false;
     if (!m_store)
         return false;
-    const QUuid uuid = m_open->id;
+    const QUuid uuid = QUuid::fromString(serviceId);
     if (const ServiceStore::Result r = m_store->remove(uuid); !r.ok) {
         setReport(r.busy ? busyReport(tr("The service wasn't deleted")) : r.error);
         return false;
     }
-    m_open.reset();
-    m_liveItems.clear();
-    m_problems.clear();
-    closePreflight();
-    m_selected = -1;
+    if (m_otherChecked && m_otherChecked->id == uuid)
+        stopOtherPreflight();
+    const bool wasOpen = m_open && m_open->id == uuid;
+    if (wasOpen) {
+        m_open.reset();
+        m_liveItems.clear();
+        m_problems.clear();
+        closePreflight();
+        m_selected = -1;
+    }
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
-    announceService();
-    emit selectionChanged();
+    if (wasOpen) {
+        announceService();
+        emit selectionChanged();
+    }
     emit servicesChanged();
     return true;
 }
@@ -895,15 +917,44 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
 
 bool ServiceList::setServiceBackground(const QString &serviceId, const QString &assetId)
 {
-    if (!isOpen(serviceId))
-        return false;
     const QUuid chosen = QUuid::fromString(assetId);
-    return applyToOpen(
+    return applyToService(
+        serviceId,
         [&](Service &s) {
             s.defaultBackground = chosen;
             return true;
         },
         tr("The default background wasn't changed: the library is in use by another program. Try again."));
+}
+
+bool ServiceList::applyToService(const QString &serviceId, const std::function<bool(Service &)> &edit,
+                                 const QString &busy)
+{
+    if (!m_store)
+        return false;
+    const QUuid id = QUuid::fromString(serviceId);
+    if (m_open && m_open->id == id) {
+        if (!applyToOpen(edit, busy))
+            return false;
+        emit servicesChanged();
+        return true;
+    }
+    const ServiceStore::Result r = m_store->applyWithoutWaiting(id, [&](const Service &current) -> std::optional<ServiceStore::Decision> {
+        Service s = current;
+        if (!edit(s))
+            return std::nullopt;
+        return ServiceStore::Decision{s, {}};
+    });
+    if (!r.ok) {
+        if (r.busy || !r.error.isEmpty())
+            setReport(r.busy ? busy : r.error);
+        return false;
+    }
+    // The live service needn't be open: LiveState follows it as stored, keeping what's on screen.
+    if (m_live && runningServiceId() == id)
+        syncLiveService(keptLive(false), false);
+    emit servicesChanged();
+    return true;
 }
 
 bool ServiceList::applyToOpen(const std::function<bool(Service &)> &edit, const QString &busy)
@@ -1067,7 +1118,7 @@ void ServiceList::syncLiveService(const std::optional<LiveItem> &keep, bool rend
 {
     if (!m_live)
         return;
-    const QUuid liveId = !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
+    const QUuid liveId = runningServiceId();
     if (liveId.isNull())
         return;
     QList<LiveItem> items;
@@ -1088,6 +1139,11 @@ void ServiceList::syncLiveService(const std::optional<LiveItem> &keep, bool rend
         m_live->reloadService(liveId, items, background);
     else
         m_live->setService(liveId, items, background);
+}
+
+QUuid ServiceList::runningServiceId() const
+{
+    return !m_live->liveServiceId().isNull() ? m_live->liveServiceId() : m_live->serviceId();
 }
 
 void ServiceList::resumeLive()
@@ -1473,10 +1529,39 @@ QStringList ServiceList::collapsed() const
 
 bool ServiceList::runPreflight(const QString &serviceId)
 {
-    if (!isOpen(serviceId))
+    if (m_open && braceless(m_open->id) == serviceId) {
+        startPreflight();
+        return true;
+    }
+    const std::optional<Service> s = m_store ? m_store->load(QUuid::fromString(serviceId)) : std::nullopt;
+    if (!s) {
+        setReport(tr("Nothing was checked: the service is gone from the library."));
         return false;
-    startPreflight();
+    }
+    if (!m_otherPreflight)
+        return false;
+    m_otherChecked = OtherChecked{s->id, s->title, buildLiveItems(*s), s->defaultBackground};
+    setReport(tr("Checking the media in \"%1\"…").arg(s->title));
+    m_otherPreflight->verify(preflightAssets(m_otherChecked->items, m_otherChecked->defaultBackground));
     return true;
+}
+
+void ServiceList::stopOtherPreflight()
+{
+    m_otherChecked.reset();   // first: forget() announces a change
+    if (m_otherPreflight)
+        m_otherPreflight->forget();
+}
+
+void ServiceList::reportOtherPreflight()
+{
+    if (!m_otherChecked || m_otherPreflight->checking())
+        return;
+    const QString found = visualis::preflightSummary(m_otherChecked->items, m_otherChecked->defaultBackground,
+                                                     m_otherPreflight->checks());
+    setReport(found.isEmpty() ? tr("Checked the media in \"%1\": nothing is missing or damaged.").arg(m_otherChecked->title)
+                              : tr("Checked the media in \"%1\": %2").arg(m_otherChecked->title, found));
+    m_otherChecked.reset();
 }
 
 void ServiceList::startPreflight()
@@ -1487,6 +1572,8 @@ void ServiceList::startPreflight()
 
 void ServiceList::setMediaDecode(MediaDecode decode)
 {
+    if (m_otherPreflight)
+        m_otherPreflight->setDecode(decode);
     if (m_preflight)
         m_preflight->setDecode(std::move(decode));
 }

@@ -109,8 +109,7 @@ int main(int argc, char *argv[])
             QObject::connect(importer, &PlanImporter::imported, services,
                              [services](const QString &id) { services->openAdded(id); });
             // Reloaded from the library, so the list's next edit doesn't save over the merge.
-            QObject::connect(importer, &PlanImporter::reimported, services,
-                             [services](const QString &id) { services->openAdded(id); });
+            QObject::connect(importer, &PlanImporter::reimported, services, &ServiceList::serviceReimported);
         }
     }
 
