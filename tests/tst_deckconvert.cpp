@@ -117,8 +117,8 @@ private slots:
         QVERIFY(config.contains("<cachedir>/Users/a&amp;b/Caches/fontconfig</cachedir>"));
     }
 
-    // The installed-fonts scan reads the same folders, so the missing-fonts warning sees the
-    // fonts LibreOffice sees (#484).
+    // The installed-fonts scan reads the same folders, so the missing-fonts warning checks
+    // against the fonts LibreOffice uses (#484).
     void theFontsConfigListsTheFontFolders()
     {
         const QString soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice";
@@ -130,10 +130,10 @@ private slots:
             QVERIFY2(config.contains("<dir>" + folder + "</dir>"), qPrintable(folder));
     }
 
-    // Spike P4, Finding 5, as fonts-with-deck-fonts.conf there does: LibreOffice asks fontconfig
-    // for "Open Sans Semibold", and the rule turns that into Open Sans's SemiBold face. Fontconfig
-    // weighs the style name above weight and slant, so the face is the one the check found even
-    // where CoreText's weight is off (it puts Open Sans ExtraBold at black).
+    // Spike P4, Finding 5, matching fonts-with-deck-fonts.conf from the spike. LibreOffice asks
+    // fontconfig for "Open Sans Semibold", and the rule maps that to Open Sans's SemiBold face.
+    // Fontconfig ranks the style name above weight and slant. So LibreOffice gets the face the
+    // check found, even where CoreText's weight is wrong, as when it puts Open Sans ExtraBold at black.
     void theFontsConfigMapsAFamilyAndStyleNameToItsFace()
     {
         const QString config = QString::fromUtf8(libreOfficeFontsConfig(
@@ -302,7 +302,7 @@ private slots:
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 
-    // #484: the operator learns before the service which fonts LibreOffice had to replace.
+    // #484: the operator learns which fonts LibreOffice replaced before the service.
     void theFontsADeckUsesThatArentInstalledAreReported()
     {
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Arial", "Open Sans Semibold", "No Such Font"})));
@@ -321,7 +321,7 @@ private slots:
 #endif
     }
 
-    // Spike P4, Finding 6: LibreOffice turns an old .ppt into .pptx, whose fonts can be read.
+    // Spike P4, Finding 6: LibreOffice converts an old .ppt to .pptx, whose fonts the check can read.
     void anOldPptsFontsAreReadFromThePptxLibreOfficeMakes()
     {
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
@@ -332,11 +332,12 @@ private slots:
         const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
         QCOMPARE(pdf.fonts.missing, QStringList{"League Gothic"});
-        // The PDF is still made from the .ppt itself, as the spike did.
+        // LibreOffice still makes the PDF from the .ppt itself, as in the spike.
         QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
     }
 
-    // The slides matter more than the warning: a font check that fails says so and the import goes on.
+    // The slides matter more than the warning. A failed font check reports the failure and the
+    // import continues.
     void aDeckWhoseFontsCantBeReadIsStillConverted()
     {
         const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});   // init's deck isn't a real zip
@@ -346,7 +347,7 @@ private slots:
         QVERIFY(!pdf.fonts.error.isEmpty());
     }
 
-    // The two runs share one timeout, so a deck never takes twice as long to fail.
+    // The two runs share one timeout, so a failing deck never takes twice the timeout.
     void bothRunsOfAnOldPptShareOneTimeout()
     {
         fake("hang");
@@ -356,11 +357,11 @@ private slots:
         t.start();
         const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.timeoutMs = 2000});
         QCOMPARE(pdf.failure, DeckFailure::TimedOut);
-        // A timeout each would take 4 s.
+        // With a separate timeout per run, this would take 4 seconds.
         QVERIFY2(t.elapsed() < 3500, QByteArray::number(t.elapsed()));
     }
 
-    // The font check is a warning: LibreOffice hanging on the .pptx doesn't cost the slides.
+    // The font check only warns. If LibreOffice hangs on the .pptx, the import still produces the slides.
     void aHangMakingThePptxIsAFontCheckErrorAndThePdfIsStillMade()
     {
         fake("hang-pptx");
@@ -388,7 +389,8 @@ private slots:
         QVERIFY2(logged().contains("pptx"), qPrintable(logged().join(' ')));   // stopped in the .pptx run
     }
 
-    // #484 asks for PowerPoint decks. A Keynote deck converts without a check, and says so.
+    // #484 covers PowerPoint decks. A Keynote deck converts without a font check, and the result
+    // says the check was skipped.
     void aKeynoteDecksFontsArentChecked()
     {
         const QString key = m_dir.filePath("source/Sermon.key");

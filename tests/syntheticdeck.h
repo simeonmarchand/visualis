@@ -7,16 +7,17 @@
 #include <QString>
 #include <QtCore/private/qzipwriter_p.h>
 
-// Builds small .pptx files for tests (#484): only the parts a test names, so each test shows
-// what the reader follows. Never church content.
-// Hidden from moc, which loses track of the namespace in the raw strings below.
+// Builds small .pptx files for tests (#484). Each file has only the parts its test names, so
+// each test shows which parts the reader follows. The files never contain church content.
+// Hidden from moc, because moc misparses the namespace when it reaches the raw strings below.
 #ifndef Q_MOC_RUN
 namespace syntheticdeck {
 
 constexpr char kA[] = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
-// A slide, layout or master part whose text runs use `fonts`: `<a:latin typeface=…>` by
-// default, or the element named before a colon ("ea:MS Gothic", "cs:Arial").
+// Builds a slide, layout or master part whose text runs use `fonts`. Each font goes in
+// `<a:latin typeface=…>` by default, or in the element named before a colon, as in
+// "ea:MS Gothic" or "cs:Arial".
 inline QByteArray part(const char *root, const QStringList &fonts)
 {
     QString runs;
@@ -49,7 +50,8 @@ inline QByteArray theme(const QString &major, const QString &minor)
         .toUtf8();
 }
 
-// A part's relationships: each target with its type's last word ("slideLayout", "slideMaster", "theme").
+// Builds a part's relationships from each target and the last word of its type, such as
+// "slideLayout", "slideMaster" or "theme".
 inline QByteArray rels(const QList<QPair<QString, QString>> &typeAndTarget)
 {
     QString list;
@@ -78,7 +80,7 @@ inline bool write(const QString &path, const QMap<QString, QByteArray> &parts)
     return zip.status() == QZipWriter::NoError;
 }
 
-// One slide on one layout on one master with one theme: the usual shape of a deck.
+// One slide on one layout on one master with one theme, the usual structure of a deck.
 inline QMap<QString, QByteArray> oneSlide(const QStringList &slideFonts, const QStringList &layoutFonts = {},
                                           const QStringList &masterFonts = {},
                                           const QString &major = QStringLiteral("Major Theme Font"),

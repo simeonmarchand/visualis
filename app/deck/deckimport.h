@@ -66,8 +66,8 @@ class DeckImport : public QObject
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)
     // 0 until the PDF is open.
     Q_PROPERTY(int slideCount READ slideCount NOTIFY progressChanged)
-    // Once Finished: the fonts the deck uses that this computer doesn't have (#484), and why
-    // they couldn't be checked when they couldn't.
+    // Set once Finished. Holds the fonts the deck uses that this computer doesn't have (#484),
+    // or the reason they couldn't be checked.
     Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
     Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
 

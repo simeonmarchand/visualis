@@ -17,7 +17,7 @@ namespace {
 const QString kDrawingMl = QStringLiteral("http://schemas.openxmlformats.org/drawingml/2006/main");
 const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
 
-// Bigger than any slide's XML. A deck's pictures and videos are parts too, but are never read.
+// Larger than any slide's XML. Pictures and videos are parts too, but the reader never reads them.
 constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 
 class Package
@@ -41,7 +41,8 @@ public:
         return m_zip.fileData(part);
     }
 
-    // The part that `part`'s relationship of `type` points at ("slideLayout", "theme"), or empty.
+    // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
+    // "theme". Returns empty when there is none.
     QString related(const QString &part, const QString &type) const
     {
         const qsizetype slash = part.lastIndexOf('/');
@@ -93,9 +94,10 @@ QStringList typefaces(const QByteArray &part)
     return faces;
 }
 
-// A theme's major (heading) and minor (body) fonts, by the names that refer to them: "+mj-lt"
-// is the major Latin font, "+mn-ea" the minor East Asian one. Per-script fallbacks
-// (`<a:font script=…>`) are left out: PowerPoint uses them only for text in that script.
+// A theme's major and minor fonts, keyed by the names that refer to them. The major font is for
+// headings and the minor font is for body text. "+mj-lt" is the major Latin font, and "+mn-ea"
+// is the minor East Asian one. This leaves out per-script fallbacks, `<a:font script=…>`,
+// because PowerPoint uses them only for text in that script.
 QHash<QString, QString> themeFonts(const QByteArray &theme)
 {
     QHash<QString, QString> fonts;
@@ -126,7 +128,7 @@ DeckFontsRead readDeckFonts(const QString &pptx)
     if (!package.isReadable())
         return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
 
-    // Each slide, layout and master, with the theme its "+mj-lt" and the like refer to.
+    // Each slide, layout and master, with the theme that its "+mj-lt" and similar names refer to.
     static const QRegularExpression slidePart(QStringLiteral(R"(^ppt/slides/slide\d+\.xml$)"));
     QMap<QString, QString> themeOf;
     for (const QString &part : package.parts()) {
@@ -159,7 +161,7 @@ DeckFontsRead readDeckFonts(const QString &pptx)
 
 namespace {
 
-// "Open Sans", "open-sans" and "OpenSans" are one name to fontconfig, and to the resolver.
+// Fontconfig and the resolver both treat "Open Sans", "open-sans" and "OpenSans" as one name.
 QString key(QStringView name)
 {
     QString key;
@@ -170,7 +172,8 @@ QString key(QStringView name)
     return key;
 }
 
-// The face a family name alone means: upright, and the weight nearest regular. `family` isn't empty.
+// Returns the face a bare family name means, which is the upright face with the weight nearest
+// regular. `family` must not be empty.
 FontFace regularFace(const QList<const FontFace *> &family)
 {
     const auto distance = [](const FontFace *face) { return std::abs(face->weight - 400) + (face->italic ? 1000 : 0); };
@@ -178,7 +181,7 @@ FontFace regularFace(const QList<const FontFace *> &family)
                               [&](const FontFace *a, const FontFace *b) { return distance(a) < distance(b); });
 }
 
-// A style name read as a weight and slant ("semibolditalic", after key()): {weight, italic}, or
+// Reads a style name such as "semibolditalic", after key(), as {weight, italic}. Returns
 // nothing when a word in it isn't a weight or a slant.
 std::optional<std::pair<int, bool>> weightAndSlant(QStringView style)
 {
@@ -187,7 +190,7 @@ std::optional<std::pair<int, bool>> weightAndSlant(QStringView style)
         int weight = 0;   // 0 for a slant word
         bool italic = false;
     };
-    // Longer words first, so "semibold" isn't read as "semi" and "bold".
+    // Match longer words first, so "semibold" isn't read as "semi" and "bold".
     static const QList<Word> kWords{
         {QLatin1StringView("extralight"), 200}, {QLatin1StringView("ultralight"), 200}, {QLatin1StringView("semibold"), 600},
         {QLatin1StringView("demibold"), 600},   {QLatin1StringView("extrabold"), 800},  {QLatin1StringView("ultrabold"), 800},
@@ -229,8 +232,8 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
     if (const QList<const FontFace *> family = familyNamed(name); !family.isEmpty())
         return regularFace(family);
 
-    // "Open Sans Semibold Italic": the longest installed family that starts the name, at a word
-    // break, then the rest as its style.
+    // For "Open Sans Semibold Italic", take the longest installed family that starts the name
+    // and ends at a word break, then read the rest as its style.
     const QStringList words = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (qsizetype familyWords = words.size() - 1; familyWords > 0; --familyWords) {
         const QList<const FontFace *> family = familyNamed(words.first(familyWords).join(QLatin1Char(' ')));

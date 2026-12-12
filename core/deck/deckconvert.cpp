@@ -33,7 +33,7 @@ QStringList libreOfficeFontFolders(const QString &soffice)
 
 namespace {
 
-// Fontconfig's name for the weight nearest `weight` (100 to 900, as CSS counts).
+// Returns fontconfig's name for the weight nearest `weight`, a CSS weight from 100 to 900.
 QLatin1StringView fontconfigWeight(int weight)
 {
     static constexpr QLatin1StringView kNames[]{
@@ -93,7 +93,7 @@ QString firstLine(const QByteArray &output)
     return {};
 }
 
-// A file LibreOffice made, or why it didn't.
+// A file LibreOffice made, or the reason it didn't make one.
 struct Converted {
     QString file;
     DeckFailure failure = DeckFailure::None;
@@ -101,8 +101,8 @@ struct Converted {
 };
 
 // Converts `copy`, the deck `name` copied into the work folder, to `format` ("pdf" or "pptx") in
-// <work folder>/<format>/. Every run uses the work folder's own LibreOffice profile. On macOS it
-// draws with the fonts config and `rules`.
+// <work folder>/<format>/. Every run uses the work folder's own LibreOffice profile. On macOS
+// LibreOffice draws with the fonts config and `rules`.
 Converted runLibreOffice(const QString &soffice, const QString &copy, const QString &name, const QString &format,
                          const QList<FontRule> &rules, int timeoutMs, const PdfOptions &options,
                          const std::atomic_bool *cancel)
@@ -163,8 +163,8 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     return {made, DeckFailure::None, QString()};
 }
 
-// The fonts `copy` asks for. An old binary PowerPoint deck goes through LibreOffice to .pptx
-// first (spike P4, Finding 6). Sets `cancelled` when that run was cancelled.
+// Returns the fonts `copy` uses. LibreOffice first converts an old binary PowerPoint deck to
+// .pptx (spike P4, Finding 6). Sets `cancelled` when that run was cancelled.
 DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
                           const PdfOptions &options, const std::atomic_bool *cancel, bool *cancelled)
 {
@@ -201,7 +201,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     if (QFile source(deck); !source.copy(copy))
         return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, source.errorString()));
 
-    // The fonts are checked first, so the fonts config LibreOffice draws with has their rules.
+    // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
     bool cancelled = false;
     const DeckFontsRead read = readFontsOf(soffice, copy, name, options.timeoutMs / 2, options, cancel, &cancelled);

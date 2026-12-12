@@ -6,7 +6,7 @@
 
 using namespace visualis;
 
-// Tests reading the fonts a deck asks for (#484).
+// Tests reading the fonts a deck uses (#484).
 class DeckFontsTest : public QObject
 {
     Q_OBJECT
@@ -22,7 +22,7 @@ class DeckFontsTest : public QObject
     }
     int m_decks = 0;
 
-    // Some faces as a Mac might have them installed.
+    // Faces a Mac might have installed.
     const QList<FontFace> m_installed{
         {"Open Sans", "Regular", 400, false},
         {"Open Sans", "SemiBold", 600, false},
@@ -48,8 +48,8 @@ private slots:
         QCOMPARE(read.fonts, (QStringList{"Arial", "League Gothic Regular", "MS Gothic", "Open Sans Semibold"}));
     }
 
-    // A master's text styles usually name "+mj-lt" (the theme's heading font) and "+mn-lt" (its
-    // body font). A deck pasted together from two decks has two masters, each with its theme.
+    // A master's text styles usually name "+mj-lt", the theme's heading font, and "+mn-lt", its
+    // body font. A deck combined from two decks has two masters, each with its own theme.
     void themeFontsAreReadFromTheThemeOfEachSlidesMaster()
     {
         using namespace syntheticdeck;
@@ -61,16 +61,16 @@ private slots:
         parts.insert("ppt/slideMasters/slideMaster2.xml", master({}));
         parts.insert("ppt/slideMasters/_rels/slideMaster2.xml.rels", rels({{"theme", "../theme/theme2.xml"}}));
         parts.insert("ppt/theme/theme2.xml", theme("Playfair Display", "Lato"));
-        // A theme no slide uses, as a notes master's is.
+        // A theme that no slide uses, like a notes master's theme.
         parts.insert("ppt/theme/theme3.xml", theme("Unused Heading", "Unused Body"));
 
         const DeckFontsRead read = readDeckFonts(deck(parts));
         QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
-        // The themes' empty East Asian fonts and per-script fallbacks ("Yu Gothic") aren't fonts the deck asks for.
+        // The themes' empty East Asian fonts and per-script fallbacks such as "Yu Gothic" aren't fonts the deck uses.
         QCOMPARE(read.fonts, (QStringList{"Bebas Neue", "Montserrat", "Playfair Display"}));
     }
 
-    // A template carries a dozen layouts; only the ones slides use are drawn.
+    // A template has a dozen layouts, but only the layouts that slides use are drawn.
     void aLayoutNoSlideUsesIsntRead()
     {
         QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial"});
@@ -99,14 +99,15 @@ private slots:
     }
 
 
-    // A font named by its family means its regular face, as it does to LibreOffice.
+    // A bare family name means the regular face, as it does in LibreOffice.
     void aFamilyNameResolvesToItsRegularFace()
     {
         QCOMPARE(resolveFont("Montserrat", m_installed), (FontFace{"Montserrat", "Regular", 400, false}));
         QCOMPARE(resolveFont("helvetica-neue", m_installed), (FontFace{"Helvetica Neue", "Regular", 400, false}));
     }
 
-    // Spike P4, Finding 5: decks name "Family Style"; font files keep the two apart.
+    // Spike P4, Finding 5: decks name fonts as "Family Style", but font files store the family
+    // and the style separately.
     void aFamilyAndStyleNameResolvesToThatFace()
     {
         QCOMPARE(resolveFont("Open Sans Semibold", m_installed), (FontFace{"Open Sans", "SemiBold", 600, false}));
@@ -149,7 +150,7 @@ private slots:
     }
 
     // LibreOffice finds a family by its name, but needs a rule for "Open Sans Semibold" (Finding 5).
-    // A rule for "Arial" would pin it to Arial's regular face and lose bold runs.
+    // A rule for "Arial" would force every Arial run to the regular face, so bold runs would draw as regular.
     void checkingADecksFontsListsTheMissingAndRulesForFamilyAndStyleNames()
     {
         const FontCheck check = checkFonts({"Arial", "Open Sans Semibold", "Segoe UI", "Helvetica Neue Light", "Aptos"}, m_installed);

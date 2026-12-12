@@ -24,10 +24,11 @@ QString stringAttribute(CTFontDescriptorRef descriptor, CFStringRef attribute)
     return string;
 }
 
-// CoreText's weight trait, -1 to 1, as CSS counts weights: the nearest of the weights AppKit
-// names (NSFontWeightUltraLight is -0.8, NSFontWeightBlack 0.62). It's coarse (Open Sans
-// ExtraBold comes out black), but the fonts config sends LibreOffice to a face by its style name
-// first, and uses the weight only when fontconfig doesn't know that name.
+// Converts CoreText's weight trait, which runs from -1 to 1, to a CSS weight. It picks the
+// nearest of the weights AppKit names, such as NSFontWeightUltraLight at -0.8 and
+// NSFontWeightBlack at 0.62. The result is coarse, so Open Sans ExtraBold comes out as black.
+// That's acceptable because the fonts config matches a face by its style name first, and uses
+// the weight only when fontconfig doesn't know that name.
 int cssWeight(double trait)
 {
     static constexpr std::pair<double, int> kWeights[]{
@@ -65,12 +66,12 @@ QList<FontFace> fontFacesIn(const QStringList &folders, const std::atomic_bool *
 {
     QList<FontFace> faces;
     for (const QString &folder : folders) {
-        // Fontconfig reads the folders inside, and follows links.
+        // Fontconfig reads subfolders and follows links, so this does too.
         QDirIterator files(folder, QDir::Files, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
         while (files.hasNext() && !(cancel && *cancel)) {
             @autoreleasepool {
                 NSURL *url = [NSURL fileURLWithPath:files.next().toNSString()];
-                // Nothing for a file that isn't a font.
+                // A file that isn't a font gives no faces.
                 const CFArrayRef descriptors = CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url);
                 if (!descriptors)
                     continue;

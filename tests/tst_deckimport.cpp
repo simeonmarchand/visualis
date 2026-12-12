@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(QDir(moved).entryList(QDir::Files), QStringList());
     }
 
-    // #484: the missing-fonts list reaches the import's result, for the error UI (#348).
+    // #484: the import's result carries the missing-fonts list for the error UI (#348).
     void aConvertedDeckListsItsFontsThatArentInstalled()
     {
 #ifndef Q_OS_MACOS
@@ -352,7 +352,7 @@ private slots:
         QCOMPARE(QDir(m_media).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{".partial"});
     }
 
-    // The import checks against the fonts on this Mac: Helvetica comes with every Mac.
+    // The import checks against the fonts on this Mac. Every Mac has Helvetica.
     void anImportExposesTheMissingFonts()
     {
 #ifndef Q_OS_MACOS
@@ -366,7 +366,7 @@ private slots:
         QCOMPARE(import.property("missingFonts").toStringList(), QStringList{"No Such Font"});
         QCOMPARE(import.fontCheckError(), QString());
 
-        // The next import starts with no list, and a deck whose fonts can't be read says so.
+        // The next import starts with an empty list. A deck whose fonts can't be read reports that.
         QFile junk(m_deck);
         QVERIFY(junk.open(QIODevice::WriteOnly));
         junk.write("PK synthetic deck");
@@ -490,7 +490,7 @@ private slots:
         const qint64 totalMs = t.elapsed();
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), count);
-        // #484: read from the .pptx LibreOffice wrote, the made-up font is reported.
+        // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
         QVERIFY2(result.fonts.missing.contains("Visualis Missing Font"), qPrintable(result.fonts.missing.join(", ")));
         qInfo("%d slides: font scan %lld ms (%lld faces), to PDF %lld ms, drawn and stored %lld ms, total %lld ms "

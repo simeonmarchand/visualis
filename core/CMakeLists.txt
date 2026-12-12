@@ -68,5 +68,5 @@ qt_add_library(visualis_core STATIC
 )
 target_include_directories(visualis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(visualis_core PUBLIC Qt6::Core Qt6::Sql)
-# CorePrivate for QZipReader: reads .pptx files (deck/deckfonts.cpp).
+# CorePrivate provides QZipReader, which deck/deckfonts.cpp uses to read .pptx files.
 target_link_libraries(visualis_core PRIVATE Qt6::CorePrivate)
