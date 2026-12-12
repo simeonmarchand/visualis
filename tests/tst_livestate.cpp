@@ -431,6 +431,32 @@ private slots:
         QVERIFY(live.logoSource().isEmpty());
     }
 
+    // #360: a restore after a crash puts the cover back, so the hidden slide never flashes up.
+    void restorePutsTheCoverBack()
+    {
+        LiveState live;
+        QVERIFY(live.restore(libraryItem(arranged()), 2, false, {}, {}, std::nullopt, {}, LiveState::Cover::Black));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QCOMPARE(live.slideIndex(), 2);
+
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Missing;
+            c.message = "Logo.png is missing";
+            return c;
+        });
+        live.setLogo(QUuid::createUuid());
+        QVERIFY(live.restore(libraryItem(arranged()), 1, false, {}, {}, std::nullopt, {}, LiveState::Cover::Logo));
+        QCOMPARE(live.cover(), LiveState::Cover::Logo);   // drawn black: its file is missing
+        QVERIFY(live.logoSource().isEmpty());
+        QVERIFY(!live.logoAlert().isEmpty());
+
+        // With no logo any more, black: a Logo cover with nothing to press would be stuck.
+        live.setLogo({});
+        QVERIFY(live.restore(libraryItem(arranged()), 1, false, {}, {}, std::nullopt, {}, LiveState::Cover::Logo));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
     // Removing the logo while it's up never shows the slide underneath.
     void removingTheLogoWhileItsUpGoesToBlack()
     {

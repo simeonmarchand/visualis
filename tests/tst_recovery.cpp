@@ -140,6 +140,26 @@ private slots:
         QVERIFY(recovery.message().isEmpty());
     }
 
+    // #360: a crash while black comes back black, with the slide still under it.
+    void afterACrashTheCoverComesBack()
+    {
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.show(libraryItem(sample()), 1);
+            live.goToBlack();
+            QCOMPARE(readJournal(m_path).snapshot->cover, LiveState::Cover::Black);
+        }   // no finish(): the process died
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.cover(), LiveState::Cover::Black);
+        QCOMPARE(live.slideIndex(), 1);
+        QVERIFY2(recovery.message().contains("black"), qPrintable(recovery.message()));
+    }
+
     // #51: a crash mid-service comes back to the same item and slide, and Next carries on
     // into the next item once the service is open again.
     void afterACrashMidServiceTheSameItemComesBack()

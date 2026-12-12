@@ -36,7 +36,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
-                        const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService)
+                        const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService,
+                        Cover cover)
 {
     if (!acceptable(item))
         return false;
@@ -49,7 +50,9 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     m_live = item;
     m_liveService = item.source ? (liveService.isNull() ? service : liveService) : QUuid();
     m_heldBack.clear();
-    m_cover = Cover::None;
+    // A Logo cover with no logo set would have nothing to press to take it down.
+    m_cover = cover == Cover::Logo && m_logo.isNull() ? Cover::Black : cover;
+    refreshLogo();   // a missing file leaves the Logo cover showing black
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
     // A media slide carries no text, so held content from the journal stays up; a slide with
