@@ -9,7 +9,7 @@ set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui GuiPrivate Quick QuickControls2 Multimedia Network Sql)
 qt_standard_project_setup(REQUIRES 6.8)
 
-# Off so building the app doesn't build every test program. The *-tests presets, asan and ci turn it on.
+# Off so building the app doesn't build every test program.
 option(VISUALIS_BUILD_TESTS "Build the Qt Test suite in tests/" OFF)
 
 add_subdirectory(core)

@@ -67,12 +67,10 @@
     },
     {
       "name": "asan",
-      "inherits": "macos-base",
+      "inherits": "debug-tests",
       "description": "Debug with AddressSanitizer and UBSan, for code that reads untrusted files",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
-        "VISUALIS_BUILD_TESTS": "ON"
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer"
       }
     }
   ],
@@ -104,8 +102,8 @@
   ],
   "testPresets": [
     {
-      "name": "debug-tests",
-      "configurePreset": "debug-tests",
+      "name": "tests-base",
+      "hidden": true,
       "output": {
         "outputOnFailure": true
       },
@@ -115,45 +113,26 @@
       "execution": {
         "noTestsAction": "error"
       }
+    },
+    {
+      "name": "debug-tests",
+      "inherits": "tests-base",
+      "configurePreset": "debug-tests"
     },
     {
       "name": "release-tests",
-      "configurePreset": "release-tests",
-      "output": {
-        "outputOnFailure": true
-      },
-      "environment": {
-        "QT_QPA_PLATFORM": "offscreen"
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
+      "inherits": "tests-base",
+      "configurePreset": "release-tests"
     },
     {
       "name": "ci",
-      "configurePreset": "ci",
-      "output": {
-        "outputOnFailure": true
-      },
-      "environment": {
-        "QT_QPA_PLATFORM": "offscreen"
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
+      "inherits": "tests-base",
+      "configurePreset": "ci"
     },
     {
       "name": "asan",
-      "configurePreset": "asan",
-      "output": {
-        "outputOnFailure": true
-      },
-      "environment": {
-        "QT_QPA_PLATFORM": "offscreen"
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
+      "inherits": "tests-base",
+      "configurePreset": "asan"
     }
   ]
 }
