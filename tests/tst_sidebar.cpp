@@ -8,7 +8,6 @@
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 
-#include <QElapsedTimer>
 #include <QImage>
 
 #include <QtQml/qqmlextensionplugin.h>
@@ -553,33 +552,31 @@ private slots:
 
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         const QColor panel = theme->property("bgPanel").value<QColor>();
-        // The row's fill as drawn over the panel, after the row's color animation
-        // has finished.
-        const int settle = theme->property("durationFast").toInt() + 50;
-        const auto rowFill = [&](const QString &id) {
-            auto *fill = serviceRow(window, id)->property("background").value<QQuickItem *>();
-            QColor last;
-            QElapsedTimer still;
-            still.start();
-            if (!QTest::qWaitFor([&] {
-                    const QColor now = fill->property("color").value<QColor>();
-                    if (now != last) {
-                        last = now;
-                        still.restart();
-                    }
-                    return still.elapsed() > settle;
-                }))
-                qFatal("the row's fill didn't settle");
-            return over(last, panel);
+        // The fill the row draws, and whether its color animation has reached its target. A
+        // Behavior that hasn't seen a change since the row was made has no target: nothing
+        // has animated, so the fill is final.
+        const auto fill = [&] { return serviceRow(window, easter)->property("background").value<QQuickItem *>(); };
+        const auto fillColor = [&] { return fill()->property("color").value<QColor>(); };
+        const auto fillSettled = [&] {
+            for (QObject *child : fill()->children()) {
+                if (child->inherits("QQuickBehavior")) {
+                    const QVariant target = child->property("targetValue");
+                    return !target.isValid() || target.value<QColor>() == fillColor();
+                }
+            }
+            return false;
         };
-        const auto iconContrast = [&](const QString &id) {
-            return contrastRatio(icon(id)->property("color").value<QColor>(), rowFill(id));
-        };
-        QVERIFY2(iconContrast(easter) >= 3.0, qPrintable(QString::number(iconContrast(easter))));
+        const auto iconColor = [&] { return icon(easter)->property("color").value<QColor>(); };
+
+        QTRY_VERIFY(fillSettled());
+        const double rest = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(rest >= 3.0, qPrintable(QString::number(rest)));
 
         click(window, serviceRow(window, easter));
         QTRY_VERIFY(serviceRow(window, easter)->property("isOpen").toBool());
-        QVERIFY2(iconContrast(easter) >= 3.0, qPrintable(QString::number(iconContrast(easter))));
+        QTRY_VERIFY(fillSettled());
+        const double open = contrastRatio(iconColor(), over(fillColor(), panel));
+        QVERIFY2(open >= 3.0, qPrintable(QString::number(open)));
     }
 
     // Signed out, importing says to sign in first and offers Settings at the Planning Center
