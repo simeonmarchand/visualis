@@ -442,9 +442,7 @@ ColumnLayout {
             onExited: pane.libraryDropAt = -1
             onDropped: drop => {
                 const source = drop.source as LibraryDrag
-                const at = pane.itemIndexAt(rowAt(drop.y))
-                if (source && source.addAt(at))
-                    pane.unfoldAround(at)
+                source?.addAt(pane.itemIndexAt(rowAt(drop.y)))
                 pane.libraryDropAt = -1
                 drop.accept()
             }
