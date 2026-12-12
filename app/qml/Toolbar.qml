@@ -35,10 +35,10 @@ Rectangle {
         required property string title
         property string shortcutText: ""
         readonly property bool off: OutputController.turnedOff.includes(role)
-        readonly property bool assigned: (OutputController.assignments[role] ?? "") !== ""
-        readonly property bool waiting: !off && !assigned
+        readonly property bool onDisplay: (OutputController.placedOn[role] ?? "") !== ""
+        readonly property bool waiting: !off && !onDisplay
         // The dot and label colour. A waiting pill keeps the plain background around it.
-        readonly property color tone: off ? Theme.warning : (assigned ? Theme.success : Theme.textSecondary)
+        readonly property color tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)
 
         objectName: role + "OutputToggle"
         text: off ? title + " Off" : title
@@ -95,7 +95,7 @@ Rectangle {
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
-            text: pill.off ? pill.title + (pill.assigned ? " is off, showing black." : " is off and has no display yet.")
+            text: pill.off ? pill.title + (pill.onDisplay ? " is off, showing black." : " is off and has no display yet.")
                              + " Click to turn it on."
                            : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
             shortcutText: pill.shortcutText

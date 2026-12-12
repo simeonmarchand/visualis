@@ -76,7 +76,7 @@ ScrollView {
                 id: roleBlock
                 required property var modelData
                 required property int index
-                readonly property bool isAssigned: (OutputController.assignments[roleBlock.modelData.role] ?? "") !== ""
+                readonly property bool isOnDisplay: (OutputController.placedOn[roleBlock.modelData.role] ?? "") !== ""
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
                 Layout.fillWidth: true
                 spacing: Theme.xs
@@ -98,7 +98,7 @@ ScrollView {
                         Layout.preferredWidth: 6
                         Layout.preferredHeight: 6
                         radius: Theme.radiusPill
-                        color: roleBlock.isOff ? Theme.warning : (roleBlock.isAssigned ? Theme.success : Theme.textTertiary)
+                        color: roleBlock.isOff ? Theme.warning : (roleBlock.isOnDisplay ? Theme.success : Theme.textTertiary)
                         Layout.alignment: Qt.AlignVCenter
                     }
 
@@ -131,7 +131,7 @@ ScrollView {
                     objectName: roleBlock.modelData.role + "OffNote"
                     Layout.fillWidth: true
                     visible: roleBlock.isOff
-                    text: roleBlock.isAssigned ? "Off: its display shows black until it's turned back on."
+                    text: roleBlock.isOnDisplay ? "Off: its display shows black until it's turned back on."
                                                : "Off, with no display yet. A display it's given shows black until it's turned back on."
                     font: Theme.fontCaption
                     color: Theme.warning

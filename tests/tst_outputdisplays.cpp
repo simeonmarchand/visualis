@@ -122,6 +122,45 @@ private slots:
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), QString());
         QVERIFY(outputs.controller.placedOn().value("stage").toString() != QString());   // on C still
     }
+
+    // #456: the audience is on a stand-in display, so its pill reads as on, not waiting, and the
+    // Live Output preview's badge says it's on a display. Turned off, its tooltip says the display
+    // shows black: it's up on a display people can see.
+    void theToolbarPillShowsAnOutputOnAStandInDisplayAsOn()
+    {
+        saveChoice("audience", "Fake A");
+        QQuickWindow *window = liveOperatorWindow();
+        QCOMPARE(window->screen()->name(), QStringLiteral("Fake A"));
+        QVERIFY(window->findChild<QQuickWindow *>("audienceOutput")->isVisible());
+        QQuickItem *pill = item(window, "audienceOutputToggle");
+        QVERIFY(!pill->property("waiting").toBool());
+        QVERIFY(item(window, "previewDisplayBadge")->isVisible());
+
+        click(window, pill);
+        auto *tip = window->findChild<QObject *>("audienceOutputTip");
+        QTRY_VERIFY2(tip->property("text").toString().contains("showing black"),
+                     qPrintable(tip->property("text").toString()));
+    }
+
+    // #456: on the Displays page, an output on a stand-in display that's off shows black, while
+    // its picker still offers to choose a display, since the operator screen can't be chosen.
+    void theDisplaysPageShowsAnOutputOnAStandInDisplayAsOn()
+    {
+        saveChoice("audience", "Fake A");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "audienceOutputToggle"));
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(findItem(settings->contentItem(), "displaysPane")->isVisible());
+        QQuickItem *note = findItem(settings->contentItem(), "audienceOffNote");
+        QQuickItem *picker = findItem(settings->contentItem(), "audienceDisplayChoice");
+        QVERIFY(note && picker);
+        QTRY_VERIFY(note->isVisible());
+        const QString noteText = note->property("text").toString();
+        QVERIFY2(noteText.contains("shows black") && !noteText.contains("no display"), qPrintable(noteText));
+        QCOMPARE(picker->property("currentIndex").toInt(), -1);
+        QCOMPARE(picker->property("displayText").toString(), QStringLiteral("Choose a display"));
+    }
 };
 
 QTEST_MAIN(OutputDisplaysTest)
