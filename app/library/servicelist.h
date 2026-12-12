@@ -132,20 +132,21 @@ public:
         bool atEnd = true;
         QUuid after;
     };
-    // The placement for index `at` in the open service `serviceId`: -1 means after the
-    // selection, or the end when nothing is selected. A service that isn't open gets its end.
+    // The placement for index `at` in the open service `serviceId`: after the item above it, the
+    // top for 0, or the end for the list's length. -1 means after the selection, or the end when
+    // nothing is selected. A service that isn't open gets its end.
     // None for an `at` outside the list.
     std::optional<Placement> placementFor(const QString &serviceId, int at) const;
-    // Adds a presentation item (#345) for a converted deck, titled as the presentation, to
-    // service `serviceId` where `where` says. Unlike the other adds, it leaves the selection
-    // alone: the deck arrives seconds after the operator dropped it, and Return must still take
-    // live what they selected since. `partials` are the slides' copies in media/.partial/, in
-    // order. Everything runs in one transaction under the
-    // library's write lock. Each copy is published to its slide's file, and the presentation,
-    // its slides and the item are saved. This function reports nothing. When the library is
-    // busy, it sets `busy` and publishes nothing, so the caller can retry with the same copies.
-    // The caller reports a failure with reportPresentationNotAdded. A failure may leave
-    // published slides with no row, and the next sweep removes them (#114).
+    // Adds a presentation item (#345) for a converted deck, titled as the presentation, to service
+    // `serviceId` where `where` says. Unlike the other adds, it leaves the selection alone: the
+    // deck arrives seconds after the operator dropped it, and Return must still take live what they
+    // selected since. A folded section it lands in unfolds. `partials` are the slides' copies in
+    // media/.partial/, in order. Everything runs in one transaction under the library's write lock.
+    // Each copy is published to its slide's file, and the presentation, its slides and the item are
+    // saved. This function reports nothing. When the library is busy, it sets `busy` and publishes
+    // nothing, so the caller can retry with the same copies. The caller reports a failure with
+    // reportPresentationNotAdded. A failure may leave published slides with no row, and the next
+    // sweep removes them (#114).
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
                                                    const QStringList &partials, const Placement &where);
     void reportPresentationNotAdded(const QString &title, const QString &why);

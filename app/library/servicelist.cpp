@@ -1079,7 +1079,7 @@ std::optional<ServiceList::Placement> ServiceList::placementFor(const QString &s
     if (at < 0)
         at = m_selected >= 0 ? m_selected + 1 : int(m_open->items.size());
     if (at == m_open->items.size())
-        return Placement{};
+        return Placement{};   // the end, below anything added meanwhile
     return Placement{false, at > 0 ? m_open->items[at - 1].id : QUuid()};
 }
 
@@ -1096,10 +1096,11 @@ ServiceStore::Result ServiceList::insertInto(const QUuid &service, ServiceItem i
         s.items.insert(i, item);
         return std::optional(ServiceStore::Decision{s, also});
     });
-    if (r.ok && selectIt && isOpenService(service)) {
+    if (r.ok && isOpenService(service)) {
         if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
-            unfoldSectionOf(int(n));
-            select(int(n));
+            unfoldSectionOf(int(n));   // so it shows, selected or not (#304)
+            if (selectIt)
+                select(int(n));
         }
     }
     return r;

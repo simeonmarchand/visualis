@@ -563,20 +563,40 @@ private slots:
     }
 
     // A deck that finishes converting after the operator opens another service still goes into
-    // the service it was dropped on, at the end.
+    // the service it was dropped on, in the place it was dropped.
     void aDeckGoesIntoItsServiceEvenWhenAnotherIsOpen()
     {
         QVERIFY(m_services->createService("Sunday"));
         const QString sunday = m_services->openId();
         QVERIFY(m_services->addHeader(sunday, "Welcome"));
-        const ServiceList::Placement afterWelcome = placement(sunday, -1);   // Welcome is selected
+        QVERIFY(m_services->addHeader(sunday, "Notices"));
+        m_services->select(0);
+        const ServiceList::Placement afterWelcome = placement(sunday, -1);
         QVERIFY(m_services->createService("Wednesday"));
         const QList<DeckSlide> slides = convertedSlides({"slide one"});
         QVERIFY(addPresentation(sunday, "Sermon", slides, afterWelcome).ok);
         QCOMPARE(m_services->items().size(), 0);   // Wednesday's
         QVERIFY(m_services->openService(sunday));
-        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(m_services->items().size(), 3);
         QCOMPARE(m_services->items()[1].toMap().value("kind").toString(), QStringLiteral("presentation"));
+    }
+
+    // A deck that lands in a folded section unfolds it, as every add does (#304), so it doesn't
+    // arrive unseen. It still leaves the selection alone.
+    void aDeckInAFoldedSectionUnfoldsIt()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Sermon"));
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        const QString header = m_services->items()[0].toMap().value("id").toString();
+        m_services->setCollapsed(header, true);
+        m_services->select(0);
+        QCOMPARE(m_services->collapsed(), QStringList{header});
+        QVERIFY(addPresentation(sunday, "Sermon slides", convertedSlides({"one"}), placement(sunday, 2)).ok);
+        QCOMPARE(m_services->items()[2].toMap().value("kind").toString(), QStringLiteral("presentation"));
+        QCOMPARE(m_services->collapsed(), QStringList());
+        QCOMPARE(m_services->selectedIndex(), 0);
     }
 };
 
