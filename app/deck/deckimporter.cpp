@@ -185,7 +185,8 @@ void DeckImporter::giveUp(const QString &why)
 
 void DeckImporter::drop()
 {
-    if (m_job && m_job->stage == Job::Stage::Saving) {
+    // Only a finished conversion leaves partial copies; a failed or cancelled one removes its own.
+    if (m_deck.status() == DeckImport::Finished) {
         for (const DeckSlide &s : m_deck.slides())
             QFile::remove(s.partial);   // one already published isn't there any more
     }

@@ -479,6 +479,9 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Pres
     const QUuid service = QUuid::fromString(serviceId);
     if (service.isNull() || partials.size() != presentation.slides.size())
         return {false, tr("That isn't a service and slides Visualis can add.")};
+    // `at` was chosen when the deck was dropped; the list may have got shorter since.
+    if (isOpenService(service))
+        at = std::min(at, int(m_open->items.size()));
     presentation.id = QUuid::createUuid();   // the item refers to it before it's written
     ServiceItem item;
     item.kind = ServiceItem::Kind::Presentation;

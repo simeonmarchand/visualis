@@ -4,6 +4,7 @@
 #include "library/library.h"
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 
@@ -16,6 +17,7 @@
 #include <QPainter>
 #include <QQmlComponent>
 #include <QPdfWriter>
+#include <QSqlQuery>
 #include <QtTest>
 
 using namespace visualis;
@@ -358,6 +360,70 @@ private slots:
         QCOMPARE(m_services->items().size(), 0);
         QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't added: "),
                  qPrintable(m_services->report()));
+    }
+
+    // A drop below the last item records that index. If the list gets shorter while the deck
+    // converts, the item still goes in, at the end.
+    void aDropPastTheEndAfterTheListShrinksStillAdds()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Welcome"));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Leftover"));
+        const int droppedAt = int(m_services->items().size());
+        const QString leftover = m_services->items()[1].toMap().value("id").toString();
+        QVERIFY(m_services->removeItem(m_services->openId(), leftover));
+        const ServiceStore::Result r = addPresentation(m_services->openId(), "Sermon", convertedSlides({"one"}), droppedAt);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(m_services->items()[1].toMap().value("kind").toString(), QStringLiteral("presentation"));
+    }
+
+    // A save that fails after some slides were published rolls back: no item, no presentation,
+    // and nothing keeps the published file from the next sweep.
+    void aSaveThatFailsMidPublishLeavesNothingBehind()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QList<DeckSlide> slides = convertedSlides({"one", "two"});
+        Presentation p;
+        p.title = "Sermon";
+        p.slides = {PresentationSlide{slides[0].contentHash, mediaFileFor(slides[0].contentHash, "png"), {}},
+                    PresentationSlide{"not-a-hash", "no/such/place.png", {}}};
+        const ServiceStore::Result r = m_services->addPresentation(m_services->openId(), p, {slides[0].partial, slides[1].partial}, -1);
+        QVERIFY(!r.ok);
+        QVERIFY(!r.busy);
+        QVERIFY(!r.error.isEmpty());
+        QCOMPARE(m_services->items().size(), 0);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("SELECT count(*) FROM presentation") && q.next());
+        QCOMPARE(q.value(0).toInt(), 0);
+        QVERIFY(QFile::exists(published(slides[0])));   // published, then rolled back: the sweep's
+        QVERIFY(!MediaStore(*m_songs->library()).contentHashes()->contains(slides[0].contentHash));
+    }
+
+    // A service deleted while its deck converts gets nothing, and the operator is told.
+    void aDeckForADeletedServiceIsntAdded()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Wednesday"));
+        QVERIFY(m_services->removeService(sunday));
+        const ServiceStore::Result r = addPresentation(sunday, "Sermon", convertedSlides({"one"}), -1);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("gone"), qPrintable(r.error));
+    }
+
+    // Show's tiles say "Blank" over a slide with nothing on it. A presentation slide has its
+    // image, so its tile has no caption.
+    void aPresentationTileHasNoBlankCaption()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addText(m_services->openId(), "Blank", ""));
+        QVERIFY(addPresentation(m_services->openId(), "Sermon", pngSlides({Qt::red}), -1).ok);
+        QQuickWindow *window = loadOperatorWindow();
+        QQuickItem *blank = serviceTile(window, 0, 0);
+        QTRY_VERIFY(findItem(blank, "blankCaption") && findItem(blank, "blankCaption")->isVisible());
+        QQuickItem *slide = serviceTile(window, 1, 0);
+        QTRY_VERIFY(findItem(slide, "blankCaption") && !findItem(slide, "blankCaption")->isVisible());
     }
 
     void onlyDecksCanBeImported()
