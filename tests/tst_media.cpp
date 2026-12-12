@@ -104,6 +104,30 @@ private slots:
         QCOMPARE(readAll(c.path), bytes);
     }
 
+    // For files Visualis makes itself, such as a deck's slide images (#343).
+    void writeHashesBytesIntoANewPartialFile()
+    {
+        QTemporaryDir media;
+        const QByteArray bytes("synthetic slide image");
+        const PartialCopy c = writeToPartial(bytes, media.path(), "png");
+        QVERIFY2(c.ok(), qPrintable(c.error));
+        QCOMPARE(c.hash, sha256(bytes));
+        QCOMPARE(c.extension, QStringLiteral("png"));
+        QVERIFY(c.path.startsWith(media.filePath(".partial/")));
+        QVERIFY(c.path.endsWith(".png"));
+        QCOMPARE(readAll(c.path), bytes);
+    }
+
+    void writeFailsWhenThePartialFolderIsALinkElsewhere()
+    {
+        QTemporaryDir media, elsewhere;
+        QVERIFY(QFile::link(elsewhere.path(), media.filePath(".partial")));
+        const PartialCopy c = writeToPartial("bytes", media.path(), "png");
+        QVERIFY(!c.ok());
+        QVERIFY(c.path.isEmpty() || !QFile::exists(c.path));
+        QVERIFY(QDir(elsewhere.path()).isEmpty());
+    }
+
     void publishingMovesTheCopyUnderItsHash()
     {
         QTemporaryDir in, media;

@@ -186,6 +186,31 @@ PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qin
     return out;
 }
 
+PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension)
+{
+    PartialCopy out;
+    if (partialFolder(mediaFolder, true).isEmpty()) {
+        out.error = QStringLiteral("the media folder's .partial folder is missing, or a link elsewhere");
+        return out;
+    }
+    out.extension = extension;
+    out.path = newPartialPath(mediaFolder, extension.isEmpty() ? QString() : '.' + extension);
+    QFile partial(out.path);
+    if (!partial.open(QIODevice::NewOnly | QIODevice::WriteOnly)) {
+        out.error = partial.errorString();
+        return out;
+    }
+    if (partial.write(bytes.constData(), bytes.size()) != bytes.size() || !partial.flush() || !syncToDisk(partial)) {
+        out.error = partial.errorString().isEmpty() ? QStringLiteral("couldn't write the file to disk") : partial.errorString();
+        partial.close();
+        QFile::remove(out.path);
+        return out;
+    }
+    partial.close();
+    out.hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    return out;
+}
+
 FileHash hashFile(const QString &path, const std::atomic_bool *stop)
 {
     QFile in(path);
