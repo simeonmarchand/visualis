@@ -76,7 +76,7 @@ ScrollView {
                 id: roleBlock
                 required property var modelData
                 required property int index
-                readonly property bool isOnDisplay: (OutputController.placedOn[roleBlock.modelData.role] ?? "") !== ""
+                readonly property bool isOnDisplay: OutputController.onDisplay.includes(roleBlock.modelData.role)
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
                 Layout.fillWidth: true
                 spacing: Theme.xs

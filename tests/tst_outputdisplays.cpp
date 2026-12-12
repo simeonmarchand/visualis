@@ -80,8 +80,9 @@ private slots:
         const QString b = outputs.ref("Fake B");
         QVERIFY(!b.isEmpty());
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), b);
-        QCOMPARE(outputs.controller.placedOn().value("audience").toString(), b);
+        QVERIFY(outputs.controller.onDisplay().contains("audience"));
         QVERIFY(outputs.audience.isVisible());
+        QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
     }
 
     // #456: the audience's chosen display is the operator's, so it's on a stand-in display. It's
@@ -90,9 +91,10 @@ private slots:
     {
         saveChoice("audience", "Fake A");
         Outputs outputs;
-        QCOMPARE(outputs.controller.placedOn().value("audience").toString(), outputs.ref("Fake B"));
+        QVERIFY(outputs.controller.onDisplay().contains("audience"));
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), QString());
         QVERIFY(outputs.audience.isVisible());
+        QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
     }
 
     // The audience's display was unplugged before launch, so it waits for it.
@@ -102,13 +104,14 @@ private slots:
         settings.setValue("outputs/audience", "Unplugged");
         settings.setValue("outputs/audience-position", QPoint(3000, 0));
         Outputs outputs;
-        QCOMPARE(outputs.controller.placedOn().value("audience").toString(), QString());
+        QVERIFY(!outputs.controller.onDisplay().contains("audience"));
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), QString());
         QVERIFY(!outputs.audience.isVisible());
     }
 
     // An unplugged display's output hides at once, without waiting for the displays to settle,
-    // and stops counting as on a display then too, not 2 s later.
+    // and stops counting as on a display then too, not 2 s later. The Displays page's picker
+    // stops showing the unplugged display as chosen at the same time.
     void anUnpluggedDisplaysOutputIsNotPlacedAtOnce()
     {
         Outputs outputs;
@@ -118,9 +121,10 @@ private slots:
         emit qGuiApp->screenRemoved(screenNamed("Fake B"));
         QCOMPARE(changed.count(), 1);
         QVERIFY(!outputs.audience.isVisible());
-        QCOMPARE(outputs.controller.placedOn().value("audience").toString(), QString());
+        QCOMPARE(outputs.controller.onDisplay(), QStringList{"stage"});   // on C still
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), QString());
-        QVERIFY(outputs.controller.placedOn().value("stage").toString() != QString());   // on C still
+        QCOMPARE(outputs.controller.status().value("audience").toString(),
+                 QStringLiteral("Waiting: display not connected"));
     }
 
     // #456: the audience is on a stand-in display, so its pill reads as on, not waiting, and the

@@ -113,7 +113,7 @@ Rectangle {
                 // An output that's off (#422) shows black on its display, whatever the preview shows.
                 readonly property bool outputOff: OutputController.turnedOff.includes(role)
                 // A stage template is on a display only if it's the one the stage output draws.
-                visible: (OutputController.placedOn[role] ?? "") !== ""
+                visible: OutputController.onDisplay.includes(role)
                          && (role === "audience" || PreviewLayout.shownId === StageLayout.drawnId)
                 text: outputOff ? "Off" : "Display"
                 tone: outputOff ? "warning"

@@ -35,7 +35,7 @@ Rectangle {
         required property string title
         property string shortcutText: ""
         readonly property bool off: OutputController.turnedOff.includes(role)
-        readonly property bool onDisplay: (OutputController.placedOn[role] ?? "") !== ""
+        readonly property bool onDisplay: OutputController.onDisplay.includes(role)
         readonly property bool waiting: !off && !onDisplay
         // The dot and label colour. A waiting pill keeps the plain background around it.
         readonly property color tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)

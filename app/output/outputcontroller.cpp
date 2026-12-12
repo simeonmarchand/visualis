@@ -275,14 +275,14 @@ QVariantMap OutputController::assignments() const
     return map;
 }
 
-QVariantMap OutputController::placedOn() const
+QStringList OutputController::onDisplay() const
 {
-    QVariantMap map;
+    QStringList roles;
     for (const QString &role : kRoles) {
-        const OutputPlacement p = m_placements.value(role);
-        map[role] = p.isPlaced() ? refOf(p.display) : QString();
+        if (m_placements.value(role).isPlaced())
+            roles.append(role);
     }
-    return map;
+    return roles;
 }
 
 void OutputController::onDisplaysChanged(const char *what, QScreen *screen, const QString &key)
@@ -298,9 +298,8 @@ void OutputController::onScreenRemoved(QScreen *screen)
     for (auto it = m_outputs.cbegin(); it != m_outputs.cend(); ++it) {
         QQuickWindow *window = it.value();
         if (window && window->isVisible() && window->screen() == screen) {
-            window->hide();
             m_placements[it.key()] = {OutputPlacement::Status::DisplayMissing, {}};
-            setStatus(it.key(), QStringLiteral("Waiting: display not connected"), kNotConnected);
+            place(it.key(), window, m_placements.value(it.key()));
         }
     }
     updateSleepBlocker();
