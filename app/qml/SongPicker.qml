@@ -80,48 +80,12 @@ VDialog {
                 model: picker.songs
                 ScrollBar.vertical: VScrollBar {}
 
-                delegate: ItemDelegate {
+                delegate: SongRow {
                     id: row
-                    required property var modelData
-                    required property int index
-                    objectName: "songPickerRow" + index
-
+                    objectName: "songPickerRow" + row.index
                     width: list.width
-                    height: 31
-                    padding: 0
-                    hoverEnabled: true
-                    highlighted: ListView.isCurrentItem
-                    focusPolicy: Qt.NoFocus   // the search field keeps the keys
+                    selected: ListView.isCurrentItem
                     onClicked: picker.add(row.index)
-
-                    contentItem: RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.md
-                        anchors.rightMargin: Theme.md
-                        spacing: Theme.sm
-
-                        VIcon {
-                            name: "music"
-                            size: 14
-                            color: row.highlighted ? Theme.accent : Theme.textTertiary
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: row.modelData.title
-                            font: Theme.fontBody
-                            color: row.highlighted || row.hovered ? Theme.textPrimary : Theme.textSecondary
-                            elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    background: VListRowBackground {
-                        selected: row.highlighted
-                        hovered: row.hovered
-                        down: row.down
-                    }
                 }
 
                 Label {
