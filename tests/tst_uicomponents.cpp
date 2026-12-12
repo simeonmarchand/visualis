@@ -507,17 +507,38 @@ private slots:
     }
 
     // #457: every combo box is a VComboBox, whose popup counts in OpenDialogs, so a new one can't
-    // leave the app-wide keys on while it's open. PlanPickerDialog's is inside a VDialog, which counts.
+    // leave the app-wide keys on while it's open. A VComboBox that sets its own `popup:` would drop
+    // that count, so that fails too. PlanPickerDialog's plain one is inside a VDialog, which counts.
     void comboBoxesCountThemselves()
     {
         const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?ComboBox\s*\{)"));
+        const QRegularExpression ours(QStringLiteral(R"((?<![\w.])VComboBox\s*\{)"));
+        const QRegularExpression popup(QStringLiteral(R"(\bpopup\s*:)"));
+        // Whether the object whose `{` ends at `end` sets `popup:` itself, not in a child object.
+        const auto setsPopup = [&popup](const QString &s, qsizetype end) {
+            for (qsizetype i = end, depth = 0; i < s.size() && depth >= 0; ++i) {
+                if (s[i] == u'{')
+                    ++depth;
+                else if (s[i] == u'}')
+                    --depth;
+                else if (depth == 0 && s[i] == u'p'
+                         && popup.match(s, i, QRegularExpression::NormalMatch,
+                                        QRegularExpression::AnchorAtOffsetMatchOption).hasMatch())
+                    return true;
+            }
+            return false;
+        };
         const QList<QmlSource> sources = appQmlSources();
         QVERIFY(sources.size() > 20);   // found the sources
         QStringList offenders;
         for (const auto &[name, source] : sources) {
             const bool exempt = name == QLatin1String("VComboBox.qml") || name == QLatin1String("PlanPickerDialog.qml");
             if (!exempt && plain.match(source).hasMatch())
-                offenders << name;
+                offenders << name + QStringLiteral(" (plain ComboBox)");
+            for (auto m = ours.globalMatch(source); m.hasNext();) {
+                if (setsPopup(source, m.next().capturedEnd()))
+                    offenders << name + QStringLiteral(" (VComboBox with its own popup)");
+            }
         }
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
