@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/churchlogo.h"
 #include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
@@ -37,6 +38,11 @@ public:
         GroupLibrary *groups = qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary")->groupLibrary();
         live->setGroupList(groups->groups());
         QObject::connect(groups, &GroupLibrary::groupsChanged, live, [live, groups] { live->setGroupList(groups->groups()); });
+        // The church logo that go to logo shows (#360).
+        ChurchLogo *logo = qml->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo");
+        live->setLogo(QUuid::fromString(logo->assetId()));
+        QObject::connect(logo, &ChurchLogo::assetIdChanged, live,
+                         [live, logo] { live->setLogo(QUuid::fromString(logo->assetId())); });
         return live;
     }
 };

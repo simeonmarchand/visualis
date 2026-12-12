@@ -559,6 +559,22 @@ private slots:
         QCOMPARE(media.usedBy(a.id).songs, QStringList{"How Great Is Our God"});
     }
 
+    // #360: the church logo counts as a use, so deleting it asks first.
+    void usedByCountsTheChurchLogo()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Logo.png", MediaAsset::Kind::Image);
+        MediaAsset b = asset("Other.png", MediaAsset::Kind::Image);
+        QVERIFY(media.save(a).ok && media.save(b).ok);
+        QVERIFY(library->setSetting(kChurchLogoSetting, a.id.toString(QUuid::WithoutBraces)).ok());
+
+        QVERIFY(media.usedBy(a.id).churchLogo);
+        QVERIFY(!media.usedBy(a.id).isEmpty());
+        QVERIFY(!media.usedBy(b.id).churchLogo);
+    }
+
     // PR #127 review: an override written by hand or another tool may brace or capitalize
     // the id, and liveItem still shows it, so usedBy must count it.
     void usedByCountsAnOverrideIdWrittenWithBraces()
