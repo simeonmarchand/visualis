@@ -29,6 +29,7 @@
 #include <QtTest>
 
 #include "operatorharness.h"
+#include "contrast.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
 #include "testpco.h"
@@ -3105,6 +3106,55 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(serviceMenu, "open"));
         QTRY_VERIFY(serviceMenu->property("visible").toBool());
         QVERIFY(!update->property("enabled").toBool());
+    }
+
+    // #329: A section header's title is text, so it needs 4.5:1 contrast against its row, the WCAG AA
+    // minimum for text. Its collapse chevron is the only sign that the header folds, so it needs 3:1,
+    // the WCAG minimum for controls.
+    void aSectionHeaderIsReadableOnItsRow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addHeader(service, "Welcome"));
+        QVERIFY(m_services->addText(service, "", ""));
+        QCOMPARE(m_services->selectedIndex(), 1);   // the header row is at rest, not selected
+
+        QQuickItem *rowBg = item(window, "itemRowBackground0");
+        QTRY_COMPARE(rowBg->property("color").value<QColor>(), rowBg->property("restColor").value<QColor>());
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor panel = theme->property("bgPanel").value<QColor>();
+        const QColor title = item(window, "itemTitle0")->property("color").value<QColor>();
+        const QColor chevron = item(window, "itemCollapseIcon0")->property("color").value<QColor>();
+        // The title and chevron keep their colors when the row is hovered; only the fill changes.
+        for (const QColor &fill : {rowBg->property("color").value<QColor>(), theme->property("bgSurfaceHover").value<QColor>()}) {
+            const QColor background = over(fill, panel);
+            QVERIFY2(contrastRatio(title, background) >= 4.5,
+                     qPrintable(fill.name() + ": " + QString::number(contrastRatio(title, background))));
+            QVERIFY2(contrastRatio(chevron, background) >= 3,
+                     qPrintable(fill.name() + ": " + QString::number(contrastRatio(chevron, background))));
+        }
+    }
+
+    // A header removed in Planning Center fades like any other removed item.
+    void aSectionHeaderRemovedInPlanningCenterLooksLikeOtherRemovedItems()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString id = m_services->openId();
+        QVERIFY(m_services->addHeader(id, "Welcome"));
+        QVERIFY(m_services->addText(id, "", ""));
+        ServiceStore store(*m_songs->library());
+        Service s = *store.load(QUuid::fromString(id));
+        s.items[0].pcoRemoved = true;
+        s.items[1].pcoRemoved = true;
+        QVERIFY(store.save(s).ok);
+        QVERIFY(m_services->openAdded(id));
+        QVERIFY(item(0)["pcoRemoved"].toBool());
+
+        QTRY_VERIFY(item(window, "itemTitle0")->property("font").value<QFont>().strikeOut());
+        QCOMPARE(item(window, "itemTitle0")->property("color").value<QColor>(),
+                 item(window, "itemTitle1")->property("color").value<QColor>());
     }
 
     void importReportNamesSkippedFilesByReason()
