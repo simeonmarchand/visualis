@@ -194,7 +194,7 @@ private slots:
     }
 
     // A sidebar row's menu needs these without loading the service (#466).
-    void theListSaysWhetherAServiceWasImportedAndItsDefaultBackground()
+    void summariesSayWhetherAServiceWasImportedAndItsDefaultBackground()
     {
         Service imported;
         imported.title = "Easter";
@@ -212,6 +212,10 @@ private slots:
         QCOMPARE(list[0].defaultBackground, imported.defaultBackground);
         QVERIFY(!list[1].imported);
         QVERIFY(list[1].defaultBackground.isNull());
+        const std::optional<ServiceSummary> found = m_services->findByPcoPlan("5001");
+        QVERIFY(found.has_value());
+        QVERIFY(found->imported);
+        QCOMPARE(found->defaultBackground, imported.defaultBackground);
     }
 
     void badServicesAreRefusedAndLeftUnchanged()

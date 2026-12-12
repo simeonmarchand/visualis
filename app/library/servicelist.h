@@ -21,6 +21,7 @@
 class BibleLibrary;
 class MediaLibrary;
 class MediaPreflight;
+class ServiceMediaCheck;
 class QJSEngine;
 class QQmlEngine;
 class QTimer;
@@ -232,10 +233,10 @@ public:
     // A service another part of the app saved to the library (a Planning Center import,
     // #54): lists it and opens it, as creating one does.
     bool openAdded(const QString &id);
-    // A Planning Center re-import saved into service `id`. The open service, or one the
-    // operator asked to `open`, is reloaded as openAdded does; another is only listed again
+    // A Planning Center re-import saved into service `id`. The open service, or one to
+    // `openAfter` it, is reloaded and opened as openAdded does; another is only listed again
     // (#466), and LiveState takes in its stored items when it's the one being run.
-    void serviceReimported(const QString &id, bool open);
+    void serviceReimported(const QString &id, bool openAfter);
     // Deliberate re-link of an already-linked Song item (or Placeholder), moving the Planning
     // Center id to the chosen song in the same transaction. Not offered by Resolve.
     bool relinkSong(const QString &serviceId, const QString &itemId, const QString &songId);
@@ -286,6 +287,9 @@ private:
                       bool allowRelink, bool keptInLibrary);
     // Whether `serviceId` is the open service; says so in `report` when not.
     bool isOpen(const QString &serviceId);
+    bool isOpenService(const QUuid &id) const;
+    // No service open any more: its view, its slides and its preflight go.
+    void closeOpenService();
     // The id of item `itemId` in the open service `serviceId`; null and a report when either
     // is gone.
     QUuid requireItem(const QString &serviceId, const QString &itemId);
@@ -300,15 +304,12 @@ private:
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
-    // Applies `edit` to the open service as stored, without waiting on another program's
-    // lock (`busy` is the report then). `edit` returns false to save nothing.
-    bool applyToOpen(const std::function<bool(visualis::Service &)> &edit, const QString &busy);
-    // applyToOpen for service `serviceId`, open or not: the open one's view refreshes, and
-    // LiveState follows when it's the service being run. Lists the services again.
-    bool applyToService(const QString &serviceId, const std::function<bool(visualis::Service &)> &edit,
-                        const QString &busy);
+    // Applies `edit` to service `id` as stored, open or not, without waiting on another
+    // program's lock (`busy` is the report then). `edit` returns false to save nothing. The
+    // open service's view refreshes; LiveState follows when it's the service being run.
+    bool applyTo(const QUuid &id, const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
-    bool applyToOpen(const visualis::ServiceStore::Decide &decide, const QString &busy);
+    bool applyTo(const QUuid &id, const visualis::ServiceStore::Decide &decide, const QString &busy);
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
@@ -320,20 +321,20 @@ private:
     // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
     // again) and drops the kept reading's expansion warnings.
     void letGoOfKeptReading();
+    // Nothing kept: the live item's stored copy shows from the next rebuild.
+    void dropKeptLive();
     // Puts the stored copy of the live service's item `itemId`, rendered again, in place of
     // the copy kept as it was on screen.
     void takeInStoredCopy(const QUuid &itemId);
     void syncLiveService(const std::optional<visualis::LiveItem> &keep, bool render);
-    // The service LiveState runs: the one an item was taken live from, else the one it was given.
+    // The service LiveState runs: the one an item was taken live from, else the one it was
+    // given. Requires m_live.
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
     void closePreflight();
-    // Once runPreflight's check of a service that isn't open is done, says what it found.
-    void reportOtherPreflight();
-    void stopOtherPreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;
     // Reads the preflight's results into each item's problems; true when any changed.
@@ -372,15 +373,7 @@ private:
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
-    // runPreflight on a service that isn't open: what it shows, until the check is reported.
-    struct OtherChecked {
-        QUuid id;
-        QString title;
-        QList<visualis::LiveItem> items;
-        QUuid defaultBackground;
-    };
-    MediaPreflight *m_otherPreflight = nullptr;
-    std::optional<OtherChecked> m_otherChecked;
+    ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_libraryShown = false;

@@ -150,7 +150,7 @@ void PlanImporter::importPlan(const QString &serviceTypeId, const QString &planI
         return;
     }
     if (const auto existing = ServiceStore(*m_songs->library()).findByPcoPlan(planId)) {
-        startReimport(existing->id, /*open=*/true);   // update it, keeping the operator's work
+        startReimport(existing->id, /*openAfter=*/true);   // update it, keeping the operator's work
         return;
     }
 
@@ -330,10 +330,10 @@ bool PlanImporter::reimportNeedsSave() const { return m_reimport && m_reimport->
 
 void PlanImporter::reimport(const QString &serviceId)
 {
-    startReimport(QUuid::fromString(serviceId), /*open=*/false);
+    startReimport(QUuid::fromString(serviceId), /*openAfter=*/false);
 }
 
-void PlanImporter::startReimport(const QUuid &id, bool open)
+void PlanImporter::startReimport(const QUuid &id, bool openAfter)
 {
     PcoClient *pco = client();
     if (!pco) {
@@ -366,14 +366,14 @@ void PlanImporter::startReimport(const QUuid &id, bool open)
         }
         return true;
     };
-    readPlan(pco, typeId, planId, stillWanted, [this, id, typeId, library, open](const PcoPlan &plan, const PcoPlanItems &items) {
+    readPlan(pco, typeId, planId, stillWanted, [this, id, typeId, library, openAfter](const PcoPlan &plan, const PcoPlanItems &items) {
         const PlanImport fresh = serviceFromPlan({typeId, {}}, plan, items, QDateTime::currentDateTimeUtc());
         if (fresh.service.items.isEmpty()) {
             // Most likely a read that went wrong: merging it would flag every item removed.
             setStatus(tr("Planning Center sent no items for this plan that could be read, so nothing was changed."));
             return;
         }
-        offerReimport(id, fresh, library, open);
+        offerReimport(id, fresh, library, openAfter);
     });
 }
 
@@ -399,9 +399,9 @@ void PlanImporter::show(PendingReimport pending)
     emit reimportChanged();
 }
 
-void PlanImporter::offerReimport(const QUuid &serviceId, const PlanImport &fresh, int library, bool open)
+void PlanImporter::offerReimport(const QUuid &serviceId, const PlanImport &fresh, int library, bool openAfter)
 {
-    show(PendingReimport{serviceId, fresh, library, {}, {}, {}, open});
+    show(PendingReimport{serviceId, fresh, library, {}, {}, {}, openAfter});
 }
 
 void PlanImporter::setReimportAddBack(const QStringList &pcoItemIds)
@@ -486,7 +486,7 @@ bool PlanImporter::tryApply(int request)
         return stop(result.error);
     stop(tr("Updated \"%1\" from Planning Center. %2").arg(saved.title, applied.summary())
          + linkNotes(applied.links, missing));
-    emit reimported(saved.id.toString(QUuid::WithoutBraces), pending.open);
+    emit reimported(saved.id.toString(QUuid::WithoutBraces), pending.openAfter);
     return true;
 }
 

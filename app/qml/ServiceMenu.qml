@@ -23,6 +23,8 @@ VMenu {
     property var item: null
     property bool shownForOpen: false
     readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
+    // Whether the menu has a service to act on, open or not (#466).
+    readonly property bool forService: serviceId !== ""
     // Used by a library row's "Add to service" item (#263). With no service open, the item is
     // disabled and shows why.
     readonly property string addToServiceText: serviceId !== "" ? "Add to service"
@@ -104,10 +106,7 @@ VMenu {
         const open = id === ServiceList.openId
         menu.serviceId = id
         menu.shownForOpen = open
-        const row = open ? null : menu.serviceRow(id)
-        menu.serviceTitle = open ? ServiceList.openTitle : (row?.title ?? "")
-        menu.serviceImported = open ? ServiceList.openImported : (row?.imported ?? false)
-        menu.serviceBackgroundId = open ? ServiceList.serviceBackgroundId : (row?.backgroundId ?? "")
+        menu.readServiceRow()
         if (menu.forItem) {
             const current = ServiceList.items[ServiceList.selectedIndex] ?? null
             menu.item = current
@@ -119,6 +118,14 @@ VMenu {
     }
 
     onClosed: menu.forServiceId = ""
+
+    // The captured service's title, Planning Center link and default background, from its row.
+    function readServiceRow() {
+        const row = menu.serviceRow(menu.serviceId)
+        menu.serviceTitle = row?.title ?? ""
+        menu.serviceImported = row?.imported ?? false
+        menu.serviceBackgroundId = row?.backgroundId ?? ""
+    }
 
     Connections {
         target: ServiceList
@@ -136,9 +143,6 @@ VMenu {
                 menu.dismiss()
                 return
             }
-            menu.serviceTitle = ServiceList.openTitle
-            menu.serviceImported = ServiceList.openImported
-            menu.serviceBackgroundId = ServiceList.serviceBackgroundId
             if (!menu.forItem)
                 return
             if (menu.itemId === "") {
@@ -154,6 +158,10 @@ VMenu {
             menu.item = current
             if (menu.currentSelectedItemId() !== menu.itemId)
                 menu.dismiss()
+        }
+        function onServicesChanged() {
+            if (menu.visible)
+                menu.readServiceRow()
         }
         function onSelectionChanged() {
             if (!menu.visible || !menu.forItem)

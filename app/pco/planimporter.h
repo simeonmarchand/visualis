@@ -114,9 +114,10 @@ signals:
     // A new service is in the library.
     void imported(const QString &serviceId, const QString &title);
     void reimportChanged();
-    // A re-import was saved into this service. `open`: it came from importing the service's
-    // plan again, so the operator expects to see it; a row's "Update" leaves the view alone.
-    void reimported(const QString &serviceId, bool open);
+    // A re-import was saved into this service. `openAfter`: it came from importing the
+    // service's plan again, so the operator expects to see it; a row's "Update" leaves the
+    // view alone.
+    void reimported(const QString &serviceId, bool openAfter);
 
 private:
     PcoClient *client();
@@ -139,9 +140,9 @@ private:
     // What to add to the status about songs: groups a song lacks, links that couldn't be saved.
     static QString linkNotes(const visualis::SongLinkReport &links, const QStringList &missing);
     void whileBusy(QDeadlineTimer deadline, const std::function<bool()> &attempt, const std::function<void()> &gaveUp);
-    // reimport(), with `open` for what `reimported` passes on.
-    void startReimport(const QUuid &serviceId, bool open);
-    void offerReimport(const QUuid &serviceId, const visualis::PlanImport &fresh, int library, bool open);
+    // reimport(), with what `reimported` says about opening the service once it's applied.
+    void startReimport(const QUuid &serviceId, bool openAfter);
+    void offerReimport(const QUuid &serviceId, const visualis::PlanImport &fresh, int library, bool openAfter);
     // One attempt at applying; false if another program had the library locked.
     bool tryApply(int request);
     // The library songs linkSongs() updated, to write in the service's transaction. A song
@@ -167,7 +168,7 @@ private:
         QSet<QString> addBack;
         visualis::ReimportProposal shown;   // what the operator is looking at, and approves with Apply
         QString notice;
-        bool open = false;   // reimported's
+        bool openAfter = false;   // whether the service opens once applied, as `reimported` says
     };
     std::optional<PendingReimport> m_reimport;
     // What applying `pending` would do now, from the service as saved; nothing if it's gone.
