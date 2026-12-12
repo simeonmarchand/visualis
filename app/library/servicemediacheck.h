@@ -13,9 +13,10 @@
 
 class MediaPreflight;
 
-// Check media on a service that isn't open (#466): verifies the media it shows on a worker,
-// as the open service's preflight does, and says what it found in one line for the report.
-// The open service's badges and banner are the open preflight's, so this never touches them.
+// Check media on a service that isn't open (#466). It verifies the service's media on a
+// worker, as the open service's preflight does, and writes a one-line result for the report.
+// The open service's badges and banner belong to the open preflight, so this class never
+// changes them.
 class ServiceMediaCheck : public QObject
 {
     Q_OBJECT
@@ -23,15 +24,17 @@ class ServiceMediaCheck : public QObject
 public:
     explicit ServiceMediaCheck(std::function<visualis::MediaSnapshot()> snapshot, QObject *parent = nullptr);
 
-    // How a file is decoded: probeMedia unless a test says otherwise.
+    // Sets how a file is decoded. It is probeMedia unless a test replaces it.
     void setDecode(visualis::MediaDecode decode);
-    // Checks `service`, whose slides are `items`, stopping any check in hand without reporting it.
+    // Checks `service`, whose slides are `items`. It first stops any check in progress
+    // without reporting it.
     void check(const visualis::Service &service, const QList<visualis::LiveItem> &items);
-    // Stops the check of service `id` (of any service, when null) without reporting it.
+    // Stops the check of service `id` without reporting it. A null `id` stops the check of
+    // any service.
     void cancel(const QUuid &id = {});
 
 signals:
-    // "Checking…" when a check starts, then what it found.
+    // Emits "Checking…" when a check starts, then the result.
     void reported(const QString &line);
 
 private:

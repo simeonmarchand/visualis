@@ -25,7 +25,7 @@ QString json(const QJsonObject &o) { return QString::fromUtf8(QJsonDocument(o).t
 QString json(const QStringList &l) { return QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(l)).toJson(QJsonDocument::Compact)); }
 QJsonObject objectFrom(const QVariant &v) { return QJsonDocument::fromJson(v.toString().toUtf8()).object(); }
 
-// What every ServiceSummary is read from, in summaryFrom's order.
+// The fields every ServiceSummary is read from, in the order summaryFrom reads them.
 constexpr QLatin1StringView kSummaryColumns("id, title, date, pco_plan_id, default_background");
 
 ServiceSummary summaryFrom(const QSqlQuery &q)

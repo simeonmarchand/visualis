@@ -289,9 +289,9 @@ private slots:
         QCOMPARE(item(0).value("backgroundId").toString(), QString());
     }
 
-    // The service the picker was opened in isn't the one open when the choice lands: an
-    // item's repair is refused, and the service's own default background is that service's
-    // to change (#466).
+    // The picker was opened in one service, and a different service is open when the choice
+    // arrives. The item repair is refused. The default background still changes on the
+    // service the picker was opened in (#466).
     void aRepairChosenInAnotherServiceIsRefused()
     {
         const QStringList ids = importImages({"Cross.png", "Dove.png", "Default.png"});
@@ -333,8 +333,8 @@ private slots:
         QCOMPARE(item(1).value("backgroundId").toString(), ids[1]);
     }
 
-    // #466: Check media on a service that isn't open says what it found in the report, and
-    // leaves the open service's check and badges alone.
+    // Check media on a service that isn't open writes its result to the report and leaves
+    // the open service's check and badges unchanged (#466).
     void checkingAServiceThatIsntOpenReportsWhatItFound()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
@@ -749,7 +749,7 @@ private slots:
         gate->release(1);
     }
 
-    // #466: deleting a service while Check media looks at it, from its row, drops the check.
+    // Deleting a service from its row while Check media is checking it cancels the check (#466).
     void deletingAServiceBeingCheckedDropsItsCheck()
     {
         const QStringList ids = importImages({"Sunrise.png"});

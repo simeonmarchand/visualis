@@ -122,9 +122,9 @@ private slots:
         QCOMPARE(importer.reimportSummary(), QStringLiteral("Up to date with Planning Center."));
     }
 
-    // #466: importing a plan that's already a service updates that service and opens it, as
-    // a new import does; a row's "Update from Planning Center…" of a service that isn't open
-    // leaves the open one in view.
+    // Importing a plan that is already a service updates that service and opens it, as a new
+    // import does (#466). A row's "Update from Planning Center…" on a service that isn't open
+    // keeps the open service in view.
     void reimportingFromThePlanPickerOpensTheService()
     {
         SongLibrary songs;
@@ -145,7 +145,8 @@ private slots:
         QVERIFY(services.createService("Christmas"));
         const QString christmas = services.openId();
 
-        // Planning Center retitles Worship to `title`, and the re-import `start` begins is applied.
+        // Planning Center retitles Worship to `title`, then the re-import that `start` begins
+        // is applied.
         const auto applyChanged = [&](const QString &title, const std::function<void()> &start) {
             server.clear(kItems);
             server.onBody(kItems, fixtureWith("items_page1.json", [&](QJsonArray &items) { retitle(items, "9002", title); }));

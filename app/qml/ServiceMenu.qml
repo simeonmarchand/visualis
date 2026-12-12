@@ -23,7 +23,7 @@ VMenu {
     property var item: null
     property bool shownForOpen: false
     readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
-    // Whether the menu has a service to act on, open or not (#466).
+    // Whether the menu has a service to act on, open or closed (#466).
     readonly property bool forService: serviceId !== ""
     // Used by a library row's "Add to service" item (#263). With no service open, the item is
     // disabled and shows why.
@@ -119,7 +119,8 @@ VMenu {
 
     onClosed: menu.forServiceId = ""
 
-    // The captured service's title, Planning Center link and default background, from its row.
+    // The captured service's title, Planning Center link and default background, read from
+    // its sidebar row.
     function readServiceRow() {
         const row = menu.serviceRow(menu.serviceId)
         menu.serviceTitle = row?.title ?? ""

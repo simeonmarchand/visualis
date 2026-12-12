@@ -27,9 +27,9 @@ QStringList titles(const QVariantList &list)
 
 } // namespace
 
-// Service-level edits from a sidebar row's menu (#466): rename, default background, delete,
-// Check media and a Planning Center re-import act on the row's service, open or not, and
-// leave the open service, and what the pane shows, alone.
+// Service-level edits from a sidebar row's menu (#466). Rename, Default background, Delete,
+// Check media and a Planning Center re-import act on the row's service, whether or not it
+// is open. They leave the open service and the pane's contents unchanged.
 class ServiceEditsTest : public OperatorHarness
 {
     Q_OBJECT
@@ -38,8 +38,8 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // Renaming, setting the default background and deleting a service that isn't open change
-    // it as stored.
+    // Renaming, setting the default background and deleting a service that isn't open
+    // change its stored copy.
     void serviceEditsActOnAServiceThatIsntOpen()
     {
         const QString asset = importImage("Sunrise");
@@ -62,7 +62,7 @@ private slots:
         QVERIFY(m_services->setServiceBackground(easter, asset));
         QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Morning"));
         QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(asset));
-        // The row carries what its menu needs.
+        // The row holds the data its menu needs.
         QCOMPARE(row(easter).value("title").toString(), QStringLiteral("Easter Morning"));
         QCOMPARE(row(easter).value("backgroundId").toString(), asset);
         QCOMPARE(row(easter).value("imported").toBool(), false);
@@ -76,7 +76,7 @@ private slots:
         QVERIFY(!store.load(QUuid::fromString(easter)).has_value());
         QCOMPARE(titles(m_services->services()), QStringList{"Christmas"});
 
-        // The open service, as shown and as stored, is untouched.
+        // The open service is unchanged, both on screen and in storage.
         QCOMPARE(viewChanged.count(), 0);
         QCOMPARE(m_services->openId(), christmas);
         QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas"));
@@ -88,8 +88,8 @@ private slots:
         QVERIFY(stored.defaultBackground.isNull());
     }
 
-    // A service the library no longer has (another program deleted it while its row's
-    // menu was up) is reported, and nothing changes.
+    // Another program deleted the service while its row's menu was up. The edit reports the
+    // missing service and changes nothing.
     void serviceEditsOfAServiceThatsGoneChangeNothing()
     {
         QVERIFY(m_services->createService("Easter Sunday"));
@@ -141,8 +141,8 @@ private slots:
         QCOMPARE(titles(m_services->services()), (QStringList{"Christmas", "Easter Sunday"}));
     }
 
-    // The live service needn't be open. Its new default background fills an empty
-    // layer on the next slide, and deleting it stops Next at the end of the live item.
+    // The live service need not be open. Its new default background fills an empty layer on
+    // the next slide. Deleting the service stops Next at the end of the live item.
     void editingTheLiveServiceWhileAnotherIsOpenReachesLiveState()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
@@ -165,9 +165,9 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas"));
     }
 
-    // A re-import saved into a service that isn't open lists it again and leaves the
-    // open one in view; LiveState takes in its stored items when it's the live one. The open
-    // service, or one the operator asked to see, is reloaded and opened.
+    // A re-import saved into a service that isn't open re-lists that service and keeps the
+    // open one in view. If that service is live, LiveState loads its stored items. ServiceList
+    // reloads and opens the open service, or a service the operator asked to see.
     void aReimportedServiceOpensOnlyWhenOpenOrAskedFor()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
@@ -180,7 +180,7 @@ private slots:
         QVERIFY(m_services->addHeader(christmas, "Welcome"));
         QSignalSpy viewChanged(m_services, &ServiceList::serviceChanged);
 
-        // What a re-import saves, as another part of the app does.
+        // Saves a re-import the same way another part of the app does.
         ServiceStore store(*m_songs->library());
         Service updated = *store.load(QUuid::fromString(easter));
         updated.title = QStringLiteral("Easter (updated)");
@@ -209,7 +209,7 @@ private slots:
     }
 
 private:
-    // Imports a solid-colour image named `title`; its asset id.
+    // Imports a solid-colour image named `title` and returns its asset id.
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");

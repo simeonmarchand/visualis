@@ -114,9 +114,9 @@ signals:
     // A new service is in the library.
     void imported(const QString &serviceId, const QString &title);
     void reimportChanged();
-    // A re-import was saved into this service. `openAfter`: it came from importing the
-    // service's plan again, so the operator expects to see it; a row's "Update" leaves the
-    // view alone.
+    // A re-import was saved into this service. `openAfter` is true when the re-import came
+    // from importing the service's plan again, so the operator expects to see the service.
+    // A row's "Update" leaves the view unchanged.
     void reimported(const QString &serviceId, bool openAfter);
 
 private:
@@ -140,7 +140,8 @@ private:
     // What to add to the status about songs: groups a song lacks, links that couldn't be saved.
     static QString linkNotes(const visualis::SongLinkReport &links, const QStringList &missing);
     void whileBusy(QDeadlineTimer deadline, const std::function<bool()> &attempt, const std::function<void()> &gaveUp);
-    // reimport(), with what `reimported` says about opening the service once it's applied.
+    // Like reimport(), plus the `reimported` flag that says whether to open the service once
+    // the re-import is applied.
     void startReimport(const QUuid &serviceId, bool openAfter);
     void offerReimport(const QUuid &serviceId, const visualis::PlanImport &fresh, int library, bool openAfter);
     // One attempt at applying; false if another program had the library locked.

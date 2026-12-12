@@ -373,7 +373,8 @@ bool ServiceList::removeService(const QString &serviceId)
         announceService();
         emit selectionChanged();
     }
-    // After the view closed: followLive runs on it and mustn't find the deleted service open.
+    // This runs after the view closes. followLive runs on the view and must not find the
+    // deleted service open.
     if (m_live && m_live->serviceId() == uuid)
         m_live->clearService();
     emit servicesChanged();
@@ -976,12 +977,13 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
     if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
         dropKeptLive();   // also so the next Bibles change freezes the edited reading again
     if (!isOpenService(id)) {
-        // The live service needn't be open: LiveState follows it as stored, keeping what's on screen.
+        // The live service need not be open. LiveState follows its stored copy and keeps the
+        // current screen.
         if (m_live && runningServiceId() == id)
             syncLiveService(keptLive(false), false);
         return true;
     }
-    // Another program may have changed the list: the selection follows its item by id.
+    // Another program may have changed the list, so the selection tracks its item by id.
     const QUuid selectedId = m_selected >= 0 && m_selected < m_open->items.size() ? m_open->items[m_selected].id : QUuid();
     m_open = saved;
     m_selected = -1;

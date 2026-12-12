@@ -399,8 +399,8 @@ private slots:
         QVERIFY(!serviceRow(window, third)->property("isOpen").toBool());
     }
 
-    // The service menu moved onto the rows: it acts on the row's service, open or not (#466).
-    // Only Open changes which service the pane shows.
+    // The service menu now opens from each row and acts on that row's service, whether or
+    // not it is open (#466). Only Open changes which service the pane shows.
     void aServiceRowsMenuActsOnThatService()
     {
         QVERIFY(m_services->createService("Easter"));
