@@ -1029,8 +1029,8 @@ bool ServiceList::moveItem(int from, int to)
         },
         tr("The item wasn't moved: the library is in use by another program. Try again."));
     if (moved) {
-        if (const qsizetype n = findItem(m_open->items, itemId); n >= 0)
-            unfoldSectionOf(int(n));
+        if (const qsizetype at = findItem(m_open->items, itemId); at >= 0)
+            unfoldSectionOf(int(at));
     }
     return moved;
 }

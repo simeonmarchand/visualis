@@ -176,7 +176,8 @@ private slots:
     }
 
     // An item moved into a folded section also unfolds the section. This holds for a drag and for
-    // Alt+Up past the section's header. A move within another section leaves the folded one folded.
+    // Alt+Up past the next section's header. A move within another section leaves the folded one
+    // folded.
     void anItemMovedIntoAFoldedSectionUnfoldsIt()
     {
         const QString worship = makeFoldedService();
