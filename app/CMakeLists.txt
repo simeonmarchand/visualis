@@ -37,6 +37,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VDialogFooter.qml
         qml/components/VColorDialog.qml
         qml/components/VMenu.qml
+        qml/components/VMenuItem.qml
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml

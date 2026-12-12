@@ -183,16 +183,16 @@ QString ServiceStore::write(Service &s)
         const ServiceItem &it = s.items[i];
         err = run(db,
             "INSERT INTO service_item (id, service_id, position, kind, title, ref_id, arrangement_id, custom_sequence, "
-            "body, service_position, pco_item_id, overrides, import_snapshot, pco_removed, passage) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "body, service_position, pco_item_id, overrides, import_snapshot, pco_removed, passage, color) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET position = excluded.position, kind = excluded.kind, title = excluded.title, "
             "ref_id = excluded.ref_id, arrangement_id = excluded.arrangement_id, custom_sequence = excluded.custom_sequence, "
             "body = excluded.body, service_position = excluded.service_position, pco_item_id = excluded.pco_item_id, "
             "overrides = excluded.overrides, import_snapshot = excluded.import_snapshot, pco_removed = excluded.pco_removed, "
-            "passage = excluded.passage",
+            "passage = excluded.passage, color = excluded.color",
             {key(it.id), serviceId, i, kindName(it.kind), text(it.title), key(it.ref), key(it.arrangement),
              json(it.customSequence), text(it.body), text(it.servicePosition), text(it.pcoItemId), json(it.overrides),
-             json(it.importSnapshot), it.pcoRemoved ? 1 : 0, json(it.passage)});
+             json(it.importSnapshot), it.pcoRemoved ? 1 : 0, json(it.passage), text(it.color)});
         if (!err.isEmpty())
             return err;
     }
@@ -266,7 +266,7 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
 
     QSqlQuery items(db);
     items.prepare("SELECT id, kind, title, ref_id, arrangement_id, custom_sequence, body, service_position, "
-                  "pco_item_id, overrides, import_snapshot, pco_removed, passage FROM service_item WHERE service_id = ? "
+                  "pco_item_id, overrides, import_snapshot, pco_removed, passage, color FROM service_item WHERE service_id = ? "
                   "ORDER BY position");
     items.addBindValue(key(id));
     items.exec();
@@ -287,6 +287,7 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         // As stored, even past this build's caps: a later build may allow more, and trimming
         // here would delete its pasted text at the next save. Writes are capped instead.
         it.passage = objectFrom(items.value(12));
+        it.color = items.value(13).toString();
         if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
             // The song was deleted from the library: keep the place, ask for a song again.
             it.kind = ServiceItem::Kind::Placeholder;

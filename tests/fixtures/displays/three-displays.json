@@ -1,0 +1,7 @@
+{
+    "screens": [
+        { "name": "Fake A", "x": 0, "y": 0, "width": 1000, "height": 700, "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1 },
+        { "name": "Fake B", "x": 1000, "y": 0, "width": 1000, "height": 700, "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1 },
+        { "name": "Fake C", "x": 2000, "y": 0, "width": 1000, "height": 700, "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1 }
+    ]
+}

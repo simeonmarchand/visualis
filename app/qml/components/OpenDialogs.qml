@@ -5,7 +5,7 @@ import QtQuick
 // The dialogs open now, across the app. Main ignores its output keys, the shortcuts that control
 // the output, while `count` is above zero (#280). VDialog, VColorDialog, VMenu and VComboBox count
 // themselves. Any other item that should block the output keys while it's open declares a
-// CountsAsOpen instead of calling track().
+// CountsAsOpen instead of calling track(). Main also cancels open colour pickers through it (#442).
 QtObject {
     readonly property int count: _open.length
 
@@ -13,6 +13,13 @@ QtObject {
     // open dialogs. A close followed by the destruction is one such repeat. The code replaces the
     // set rather than changing it in place, so `count` updates.
     property var _open: []
+
+    // Closes every open VColorDialog as Cancel would (#442). On macOS a colour picker is the native
+    // colour panel, which doesn't block the main window. The operator can click back into the main
+    // window with the picker still open, and the open picker would keep blocking the output keys.
+    // Main calls this when the operator goes back to a window the output keys drive, or changes
+    // mode. A picker applies its colour only on OK, so cancelling loses nothing.
+    signal cancelColorPickers()
 
     function track(dialog: QtObject, open: bool) {
         const has = _open.includes(dialog)
