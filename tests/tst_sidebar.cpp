@@ -325,14 +325,21 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
         QCOMPARE(m_songs->search(), QString());   // the sidebar's filter didn't change
 
-        // It opens with an empty search, and a click on a row adds that song.
+        // It opens with an empty search. The highlight stays on its song when the library
+        // changes under it, and a click on a row adds that song.
         click(window, button);
         QTRY_VERIFY(picker->property("visible").toBool());
         QCOMPARE(item(window, "songPickerSearch")->property("text").toString(), QString());
-        QTRY_VERIFY(shown(window, "songPickerRow3"));
-        QCOMPARE(item(window, "songPickerRow3")->property("modelData").toMap()["title"].toString(),
+        QQuickItem *list = item(window, "songPickerList");
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(list->property("currentIndex").toInt(), 1);   // Song 2
+        QVERIFY(m_songs->createFromPaste("A New Song", kLyrics));   // sorts first
+        QTRY_COMPARE(list->property("currentIndex").toInt(), 2);
+        QTRY_VERIFY(shown(window, "songPickerRow4"));
+        QCOMPARE(item(window, "songPickerRow4")->property("modelData").toMap()["title"].toString(),
                  QStringLiteral("Song 4"));
-        click(window, item(window, "songPickerRow3"));
+        click(window, item(window, "songPickerRow4"));
         QTRY_VERIFY(!picker->property("visible").toBool());
         QCOMPARE(titles().value(2), QStringLiteral("Song 4"));
 

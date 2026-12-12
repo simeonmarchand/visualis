@@ -455,6 +455,8 @@ private slots:
         QVERIFY(m_services->addText(service, "", ""));
         QVERIFY(!m_services->addHeader(service, " "));
         QVERIFY(!m_services->addSong("not-a-song"));
+        // Says why, for the song picker (#341): its song may be deleted while it's open.
+        QCOMPARE(m_services->report(), QStringLiteral("Nothing was added: that song is no longer in the library."));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Welcome", "Blank", "Holy Spirit"}));
 
         QVERIFY(m_services->moveItem(3, 0));

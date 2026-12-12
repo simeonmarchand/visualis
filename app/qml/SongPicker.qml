@@ -18,25 +18,35 @@ VDialog {
 
     // {id, title} for the songs matching the search.
     property var songs: []
+    // The last add was refused; ServiceList.report says why. The picker stays open to show it.
+    property bool refused: false
 
+    // Keeps the highlighted song, so a refresh while the operator chooses (an import, a refused
+    // add) can't move Return onto another song. The first song when it's gone.
     function refresh() {
+        const highlighted = picker.songs[list.currentIndex]?.id
         picker.songs = SongLibrary.songsMatching(searchField.text)
-        list.currentIndex = picker.songs.length > 0 ? 0 : -1
+        const kept = picker.songs.findIndex(s => s.id === highlighted)
+        list.currentIndex = kept >= 0 ? kept : (picker.songs.length > 0 ? 0 : -1)
     }
 
-    // A song deleted since the list was read isn't added; the list then drops it.
+    // A refused add (the song was deleted, or the library is busy) leaves the picker open with
+    // the reason, and the list without a deleted song.
     function add(index: int) {
         const song = picker.songs[index]
         if (!song)
             return
-        if (ServiceList.addSong(song.id))
-            picker.close()
-        else
+        picker.refused = !ServiceList.addSong(song.id)
+        if (picker.refused)
             picker.refresh()
+        else
+            picker.close()
     }
 
     onOpened: {
+        picker.refused = false
         searchField.text = ""
+        list.currentIndex = -1   // a new search starts at the first song
         picker.refresh()
         searchField.forceActiveFocus()
     }
@@ -73,6 +83,7 @@ VDialog {
 
             ListView {
                 id: list
+                objectName: "songPickerList"
                 anchors.fill: parent
                 anchors.margins: Theme.xs
                 clip: true
@@ -96,9 +107,20 @@ VDialog {
                     wrapMode: Text.WordWrap
                     font: Theme.fontCaption
                     color: Theme.textSecondary
-                    text: searchField.text !== "" ? "No songs match." : "The library has no songs yet."
+                    text: SongLibrary.error !== "" ? SongLibrary.error
+                          : searchField.text !== "" ? "No songs match." : "The library has no songs yet."
                 }
             }
+        }
+
+        Label {
+            objectName: "songPickerReport"
+            Layout.fillWidth: true
+            visible: picker.refused && text !== ""
+            text: ServiceList.report
+            wrapMode: Text.WordWrap
+            font: Theme.fontCaption
+            color: Theme.textSecondary
         }
     }
 }

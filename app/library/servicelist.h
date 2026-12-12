@@ -102,7 +102,8 @@ public:
     Q_INVOKABLE bool removeService(const QString &serviceId);
 
     // New items go after the selected one (at the end when nothing is selected) and are
-    // selected. A song can also go at index `at`, where it was dropped (#263).
+    // selected. A song can also go at index `at`, where it was dropped (#263). A song that
+    // isn't in the library is refused, with `report` saying so.
     Q_INVOKABLE bool addSong(const QString &songId, int at = -1);
     Q_INVOKABLE bool addHeader(const QString &serviceId, const QString &title);
     // A text item; an empty body is a blank slide.
