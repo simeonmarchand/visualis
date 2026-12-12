@@ -301,8 +301,9 @@ private slots:
         QCOMPARE(addSong->property("text").toString(), why);
     }
 
-    // #341: "Add song" picks the song itself. It used to add the library's selected song, which
-    // isn't on screen while the service is: with none it did nothing, else it added that one.
+    // "Add song" now opens a picker to choose the song (#341). It used to add the library's
+    // selected song, which isn't on screen while the service is. With no song selected it did
+    // nothing. Otherwise it added a song the operator couldn't see.
     void theAddSongButtonPicksASongAndAddsItAfterTheSelection()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -325,8 +326,8 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 1);
         QCOMPARE(m_songs->search(), QString());   // the sidebar's filter didn't change
 
-        // It opens with an empty search. The highlight stays on its song when the library
-        // changes under it, and a click on a row adds that song.
+        // The picker opens with an empty search. The highlight stays on the same song when the
+        // library changes. A click on a row adds that row's song.
         click(window, button);
         QTRY_VERIFY(picker->property("visible").toBool());
         QCOMPARE(item(window, "songPickerSearch")->property("text").toString(), QString());

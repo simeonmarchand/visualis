@@ -6,8 +6,9 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Picks a library song for the service's "Add song" button (#341). The song goes after the
-// selected item, or at the end. It has its own search, because the sidebar's filter also filters
-// the service's items. Return or a click adds the highlighted song and closes the picker.
+// selected item, or at the end if no item is selected. The picker has its own search because
+// the sidebar's filter also filters the service's items. Return or a click adds the
+// highlighted song and closes the picker.
 VDialog {
     id: picker
     objectName: "songPicker"
@@ -16,13 +17,15 @@ VDialog {
     implicitHeight: 480
     squeezedHeight: 280
 
-    // {id, title} for the songs matching the search.
+    // Holds {id, title} for each song that matches the search.
     property var songs: []
-    // The last add was refused; ServiceList.report says why. The picker stays open to show it.
+    // The last add was refused. ServiceList.report gives the reason, and the picker stays open
+    // to show it.
     property bool refused: false
 
-    // Keeps the highlighted song, so a refresh while the operator chooses (an import, a refused
-    // add) can't move Return onto another song. The first song when it's gone.
+    // Keeps the highlight on the same song when the list refreshes while the operator chooses,
+    // such as after an import or a refused add. Return then can't add a different song. If the
+    // song is gone, the highlight moves to the first song.
     function refresh() {
         const highlighted = picker.songs[list.currentIndex]?.id
         picker.songs = SongLibrary.songsMatching(searchField.text)
@@ -30,8 +33,8 @@ VDialog {
         list.currentIndex = kept >= 0 ? kept : (picker.songs.length > 0 ? 0 : -1)
     }
 
-    // A refused add (the song was deleted, or the library is busy) leaves the picker open with
-    // the reason, and the list without a deleted song.
+    // If ServiceList refuses an add because the song was deleted or the library is busy, the
+    // picker stays open and shows the reason. A deleted song drops out of the list.
     function add(index: int) {
         const song = picker.songs[index]
         if (!song)

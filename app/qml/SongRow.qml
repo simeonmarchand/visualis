@@ -3,15 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A song's row: in the library's list (SongListPane) and in the service's song picker (#341).
-// Set `width` and `selected`. It doesn't take focus, so the keys stay where they were (#24).
+// One song's row. SongListPane uses it for the library's list, and SongPicker uses it for the
+// service's song picker (#341). Set `width` and `selected`. The row doesn't take focus, so key
+// presses still go to the item that had focus (#24).
 ItemDelegate {
     id: row
 
     required property var modelData
     required property int index
     property bool selected: false
-    // Drawn pressed. A child that takes the press itself, like SongListPane's SongDrag, sets it.
+    // When true, the row is drawn pressed. A child that handles the press itself sets it, such
+    // as SongListPane's SongDrag.
     property bool pressedLook: down
 
     height: 31

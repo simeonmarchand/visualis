@@ -101,8 +101,8 @@ private slots:
         QCOMPARE(m_songs->songs().size(), 3);
     }
 
-    // #341: the service's song picker searches on its own, so the sidebar's filter (which
-    // also filters the service's items) stays as the operator left it.
+    // The service's song picker has its own search, so the sidebar's filter stays as the
+    // operator left it (#341). The sidebar's filter also filters the service's items.
     void songsMatchingSearchesWithoutTheSharedSearch()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
@@ -455,7 +455,8 @@ private slots:
         QVERIFY(m_services->addText(service, "", ""));
         QVERIFY(!m_services->addHeader(service, " "));
         QVERIFY(!m_services->addSong("not-a-song"));
-        // Says why, for the song picker (#341): its song may be deleted while it's open.
+        // Gives the reason for the song picker, whose song may be deleted while the picker is
+        // open (#341).
         QCOMPARE(m_services->report(), QStringLiteral("Nothing was added: that song is no longer in the library."));
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Welcome", "Blank", "Holy Spirit"}));
 
