@@ -127,7 +127,7 @@ Rectangle {
                 objectName: "serviceRow" + index
                 width: ListView.view.width
                 text: modelData.title
-                // Services from Planning Center get their own icon, since a re-import can update them (#413).
+                // Planning Center services get their own icon because a re-import can update them (#413).
                 iconName: modelData.imported ? "cloud-download" : "list"
                 Accessible.description: modelData.imported ? "From Planning Center" : ""
                 current: isOpen

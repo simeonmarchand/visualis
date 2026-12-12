@@ -533,8 +533,8 @@ private slots:
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
-    // #413: a service from Planning Center has its own icon in the list. Row icons keep 3:1
-    // contrast (WCAG 1.4.11) against the fill the row draws, at rest and when it's open.
+    // A Planning Center service has its own icon in the list (#413). Row icons keep 3:1
+    // contrast (WCAG 1.4.11) with the row's fill, both when the row is idle and when it is open.
     void aServiceFromPlanningCenterIsMarked()
     {
         QVERIFY(m_services->createService("Christmas"));
@@ -553,8 +553,8 @@ private slots:
 
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         const QColor panel = theme->property("bgPanel").value<QColor>();
-        // The row's fill as drawn over the panel, once it has held still for longer than its
-        // color animation lasts.
+        // The row's fill as drawn over the panel, after the row's color animation
+        // has finished.
         const int settle = theme->property("durationFast").toInt() + 50;
         const auto rowFill = [&](const QString &id) {
             auto *fill = serviceRow(window, id)->property("background").value<QQuickItem *>();
