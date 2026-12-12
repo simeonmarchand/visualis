@@ -470,7 +470,10 @@ private slots:
         // Running out of time skips the test only on a Mac this loaded, where it says nothing
         // about the code; #489 saw load averages of 60 to 90. On a quieter Mac it's a hang or a
         // slow scan, and it fails.
-        const double heavyLoad = 2.0 * QThread::idealThreadCount();
+        const double heavyLoad = 4.0 * QThread::idealThreadCount();
+        const auto atLoad = [heavyLoad](double load) {
+            return QString("at a load average of %1 (the test skips above %2)").arg(load, 0, 'f', 1).arg(heavyLoad);
+        };
         QElapsedTimer budget;
         budget.start();
         const std::atomic_bool cancel = false;
@@ -500,9 +503,7 @@ private slots:
                                              {.timeoutMs = kSetupTimeoutMs});
         if (toPptx.outcome == ProgramRun::Outcome::TimedOut) {
             const double load = loadAverage();
-            const QString why = QString("LibreOffice didn't finish the setup conversion in %1 s, at a load average of %2")
-                                    .arg(kSetupTimeoutMs / 1000)
-                                    .arg(load, 0, 'f', 1);
+            const QString why = QString("LibreOffice didn't finish the setup conversion in %1 s, %2").arg(kSetupTimeoutMs / 1000).arg(atLoad(load));
             QVERIFY2(load > heavyLoad, qPrintable(why));
             QSKIP(qPrintable(why));
         }
@@ -517,14 +518,14 @@ private slots:
         r.pdf.installedFonts = installedFontFaces(soffice.path);
         const qint64 scanMs = t.elapsed();
         const qint64 timedRunMs = kBudgetMs - budget.elapsed();
-        // Never pass a timeout of 0 or less. QDeadlineTimer reads it as no deadline, and the
-        // watchdog would then abort the binary.
+        // Never pass a negative timeout. QDeadlineTimer reads it as no deadline, and the watchdog
+        // would then abort the binary.
         if (timedRunMs < kMinTimedRunMs) {
             const double load = loadAverage();
-            const QString why = QString("The setup and font scan took %1 s (the scan %2 s), at a load average of %3")
+            const QString why = QString("The setup and font scan took %1 s (the scan %2 s), %3")
                                     .arg(budget.elapsed() / 1000)
                                     .arg(scanMs / 1000)
-                                    .arg(load, 0, 'f', 1);
+                                    .arg(atLoad(load));
             QVERIFY2(load > heavyLoad, qPrintable(why));
             QSKIP(qPrintable(why));
         }
@@ -537,7 +538,7 @@ private slots:
         const qint64 totalMs = t.elapsed();
         if (result.failure == DeckFailure::TimedOut) {
             const double load = loadAverage();
-            const QString why = QString("%1 The load average was %2.").arg(result.error).arg(load, 0, 'f', 1);
+            const QString why = QString("%1 That was %2.").arg(result.error, atLoad(load));
             QVERIFY2(load > heavyLoad, qPrintable(why));
             QSKIP(qPrintable(why));
         }
