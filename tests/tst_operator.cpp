@@ -1477,20 +1477,20 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QVERIFY(itemBackground->property("enabled").toBool());
-        QVERIFY(!templateOwn->property("checked").toBool());
+        QVERIFY(!templateOwn->property("chosen").toBool());
 
         QVERIFY(m_services->setItemTemplate(easter, easterSong, ""));
         QVERIFY(itemMenu->property("visible").toBool());
-        QVERIFY(templateOwn->property("checked").toBool());
+        QVERIFY(templateOwn->property("chosen").toBool());
         QVERIFY(m_services->setItemTemplate(easter, easterSong, tid));
         QVERIFY(itemMenu->property("visible").toBool());
-        QVERIFY(!templateOwn->property("checked").toBool());
+        QVERIFY(!templateOwn->property("chosen").toBool());
 
         QVERIFY(m_services->moveItem(2, 3));   // easterSong moves from 2 -> 3, media moves to 2
         m_services->select(2);                 // select media (canHaveBackground == false, no template)
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
         QVERIFY(itemBackground->property("enabled").toBool());   // snapshot, not live media item
-        QVERIFY(!templateOwn->property("checked").toBool());     // snapshot, not live media item
+        QVERIFY(!templateOwn->property("chosen").toBool());     // snapshot, not live media item
         QVERIFY(QMetaObject::invokeMethod(templateOwn, "triggered"));
         QCOMPARE(item(3)["templateId"].toString(), QString());   // cleared on moved easterSong
 
@@ -1639,6 +1639,45 @@ private slots:
         QVERIFY(clickQuickItem(removeItem));
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
         QCOMPARE(m_services->items().size(), 2);
+    }
+
+    // Clicking the template the item already uses keeps its check (#281). A checkable item would
+    // toggle its check off on the click, and nothing changes the template to set it back.
+    void pickingTheCurrentTemplateAgainKeepsItsCheck()
+    {
+        const QStringList songs = makeSongs({"Grace Alpha"});
+        openImportedService({});
+        QVERIFY(m_services->addSong(songs[0]));
+        m_services->select(0);
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *templateMenu = window->findChild<QObject *>("itemTemplateMenu");
+        auto *templateOwn = qobject_cast<QQuickItem *>(window->findChild<QObject *>("itemTemplateOwn"));
+        QVERIFY(itemMenu && templateMenu && templateOwn);
+        auto checkShown = [templateOwn] {
+            auto *check = templateOwn->property("indicator").value<QQuickItem *>();
+            return check && check->property("visible").toBool();
+        };
+
+        auto openTemplateMenu = [&] {
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+            QTRY_VERIFY(itemMenu->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(templateMenu, "open"));
+            QTRY_VERIFY(templateMenu->property("opened").toBool());
+            QTRY_VERIFY(templateOwn->width() > 0 && templateOwn->height() > 0);
+        };
+        openTemplateMenu();
+        QVERIFY(checkShown());
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          templateOwn->mapToScene(QPointF(templateOwn->width() / 2, templateOwn->height() / 2)).toPoint());
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(item(0)["templateId"].toString(), QString());
+
+        openTemplateMenu();
+        QVERIFY(checkShown());
     }
 
     // An edit reloads the list another program shortened: the selection follows its item by id.

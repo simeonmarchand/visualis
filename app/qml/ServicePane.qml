@@ -710,8 +710,8 @@ ColumnLayout {
             VMenuItem {
                 objectName: "itemTemplateOwn"
                 text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
-                checkable: true
-                checked: templateMenu.chosen === ""
+                inChoiceList: true
+                chosen: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
                 onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, "")
             }
@@ -725,8 +725,8 @@ ColumnLayout {
                 delegate: VMenuItem {
                     required property var modelData
                     text: modelData.name
-                    checkable: true
-                    checked: templateMenu.chosen === modelData.id
+                    inChoiceList: true
+                    chosen: templateMenu.chosen === modelData.id
                     enabled: itemMenu.itemId !== ""
                     onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, modelData.id)
                 }
