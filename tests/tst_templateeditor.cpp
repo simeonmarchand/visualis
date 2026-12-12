@@ -20,6 +20,7 @@
 #include <thread>
 
 #include "otherprogram.h"
+#include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -983,6 +984,28 @@ private slots:
         QVERIFY(!window->property("keysEnabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
         QTRY_VERIFY(window->property("keysEnabled").toBool());
+    }
+
+    // While a Theme combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
+    // leave Theme, and Esc closes the popup (#457).
+    void everyThemeComboBoxHoldsTheAppKeys()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QQuickItem *view = findItem(window->contentItem(), QStringLiteral("themeView"));
+        QVERIFY(view);
+        const QList<QQuickItem *> combos = visibleComboBoxes(view);
+        QVERIFY(combos.contains(themeItem(window, "fontFamily")));
+        QVERIFY(combos.contains(themeItem(window, "transitionKind")));
+
+        for (QQuickItem *combo : combos) {
+            const QString failure = popupHoldsModeKeys(window, combo->property("popup").value<QObject *>(), "theme");
+            QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
+        }
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);   // works again once they close
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
     }
 
     // Leaving Theme saves the edit at once, not when the save timer would have.

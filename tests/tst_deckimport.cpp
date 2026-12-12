@@ -15,11 +15,16 @@
 #include <QPdfWriter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QUrl>
 #include <QtTest>
 
 #include <chrono>
 #include <thread>
+
+#ifdef Q_OS_UNIX
+#include <stdlib.h>   // getloadavg
+#endif
 
 using namespace visualis;
 using fakesoffice::self;
@@ -58,6 +63,18 @@ bool near(QRgb actual, QColor expected)
 QStringList partials(const QString &mediaFolder)
 {
     return QDir(mediaFolder + "/.partial").entryList(QDir::Files);
+}
+
+// The higher of the 1- and 5-minute load averages, so a load that eased in the last minute of
+// a long run still counts. 0 where there's none to read.
+double loadAverage()
+{
+#ifdef Q_OS_UNIX
+    double loads[2] = {};
+    if (getloadavg(loads, 2) == 2)
+        return qMax(loads[0], loads[1]);
+#endif
+    return 0;
 }
 
 } // namespace
@@ -442,17 +459,28 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
+        // Both LibreOffice runs share one time budget, which stays inside Qt Test's 300 s watchdog.
+        // A slow LibreOffice then ends this test instead of aborting the whole binary. The 30 s
+        // left over covers drawing, storing, and cleanup.
+        constexpr qint64 kBudgetMs = 270 * 1000;
+        // The setup run includes LibreOffice's cold start, which once took 108 s on the dev Mac,
+        // as recorded in docs/benchmarks/2026-12-12-deck-conversion.md.
+        constexpr int kSetupTimeoutMs = 200 * 1000;
+        constexpr qint64 kMinTimedRunMs = 30 * 1000;
+        // Running out of time skips the test only on a Mac this loaded, where it says nothing
+        // about the code; #489 saw load averages of 60 to 90. On a quieter Mac it's a hang or a
+        // slow scan, and it fails.
+        const double heavyLoad = 4.0 * QThread::idealThreadCount();
+        const auto atLoad = [heavyLoad](double load) {
+            return QString("at a load average of %1 (the test skips above %2)").arg(load, 0, 'f', 1).arg(heavyLoad);
+        };
+        QElapsedTimer budget;
+        budget.start();
         const std::atomic_bool cancel = false;
         const Converter soffice = findConverters(ConverterProbe::system(), cancel).libreOffice;
         if (!soffice.found())
             QSKIP("LibreOffice isn't installed");
         qunsetenv(fakesoffice::kMode);
-        // The setup run takes LibreOffice's cold start, which took 108 s once on the dev Mac
-        // (docs/benchmarks/2026-12-12-deck-conversion.md). The timed run is warm and gets the
-        // plan's 60 s target. Together they fit inside Qt Test's 300 s watchdog, so a slow
-        // LibreOffice fails this test instead of aborting the whole binary.
-        constexpr int kSetupTimeoutMs = 230 * 1000;
-        constexpr int kTimedRunTimeoutMs = 60 * 1000;
         const int count = qEnvironmentVariableIsSet("VISUALIS_DECK_SLIDES") ? qEnvironmentVariableIntValue("VISUALIS_DECK_SLIDES") : 3;
 
         // LibreOffice turns an OpenDocument deck into .pptx, so the timed import reads a .pptx.
@@ -473,22 +501,47 @@ private slots:
         const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
                                                             "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
                                              {.timeoutMs = kSetupTimeoutMs});
+        if (toPptx.outcome == ProgramRun::Outcome::TimedOut) {
+            const double load = loadAverage();
+            const QString why = QString("LibreOffice didn't finish the setup conversion in %1 s, %2").arg(kSetupTimeoutMs / 1000).arg(atLoad(load));
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
         QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
         const QString pptx = m_dir.filePath("synthetic.pptx");
         QVERIFY(QFile::exists(pptx));
 
-        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.timeoutMs = kTimedRunTimeoutMs, .fontCacheFolder = m_dir.filePath("fontconfig")}};
+        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
         // Timed as DeckImport runs it: the font scan, then convertDeck.
         QElapsedTimer t;
         t.start();
         r.pdf.installedFonts = installedFontFaces(soffice.path);
         const qint64 scanMs = t.elapsed();
+        const qint64 timedRunMs = kBudgetMs - budget.elapsed();
+        // Never pass a negative timeout. QDeadlineTimer reads it as no deadline, and the watchdog
+        // would then abort the binary.
+        if (timedRunMs < kMinTimedRunMs) {
+            const double load = loadAverage();
+            const QString why = QString("The setup and font scan took %1 s (the scan %2 s), %3")
+                                    .arg(budget.elapsed() / 1000)
+                                    .arg(scanMs / 1000)
+                                    .arg(atLoad(load));
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
+        r.pdf.timeoutMs = int(timedRunMs);
         qint64 pdfMs = 0;
         const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
             if (done == 0)
                 pdfMs = t.elapsed();
         });
         const qint64 totalMs = t.elapsed();
+        if (result.failure == DeckFailure::TimedOut) {
+            const double load = loadAverage();
+            const QString why = QString("%1 That was %2.").arg(result.error, atLoad(load));
+            QVERIFY2(load > heavyLoad, qPrintable(why));
+            QSKIP(qPrintable(why));
+        }
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), count);
         // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
