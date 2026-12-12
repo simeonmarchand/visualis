@@ -16,7 +16,9 @@ MenuItem {
     readonly property bool hasCheckGutter: checkable || inChoiceList
     readonly property bool showsCheck: checkable ? checked : chosen
 
-    implicitWidth: 200
+    // Wide enough for the whole label, so the VMenu can grow to fit it.
+    implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
+                   + label.implicitWidth + row.rightPadding + rightPadding
     implicitHeight: 28
     leftPadding: Theme.sm + 2
     rightPadding: Theme.sm + 2
@@ -47,11 +49,13 @@ MenuItem {
     }
 
     contentItem: Row {
+        id: row
         leftPadding: menuItem.hasCheckGutter ? 18 : 0
         rightPadding: menuItem.subMenu !== null ? 18 : 0
         spacing: Theme.sm
 
         Rectangle {
+            id: swatchBox
             anchors.verticalCenter: parent.verticalCenter
             visible: menuItem.hasSwatch
             width: 14
@@ -62,8 +66,9 @@ MenuItem {
             border.color: Theme.borderDefault
         }
         Text {
-            width: menuItem.availableWidth - parent.leftPadding - parent.rightPadding
-                   - (menuItem.hasSwatch ? 14 + parent.spacing : 0)
+            id: label
+            width: menuItem.availableWidth - row.leftPadding - row.rightPadding
+                   - (menuItem.hasSwatch ? swatchBox.width + row.spacing : 0)
             height: menuItem.availableHeight
             text: menuItem.text
             font: menuItem.font

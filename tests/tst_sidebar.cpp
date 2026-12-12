@@ -12,6 +12,8 @@
 
 #include <QtQml/qqmlextensionplugin.h>
 
+#include <functional>
+
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
@@ -681,6 +683,46 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(menu, "close"));
             QTRY_VERIFY(!menu->property("visible").toBool());
         }
+    }
+
+    // Every sidebar menu shows its labels in full: "Import from Planning Center…" and others
+    // used to be cut off (#281).
+    void noSidebarMenuLabelIsCutOff()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_services->select(0);
+        QStringList cutOff;
+        int labels = 0;
+        // Opens `menu` and checks its labels, then its submenus, which open only over it.
+        std::function<void(QObject *)> check = [&](QObject *menu) {
+            QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+            QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(menu->objectName()));
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                for (QQuickItem *text : entry ? entry->findChildren<QQuickItem *>() : QList<QQuickItem *>()) {
+                    if (!text->inherits("QQuickText"))
+                        continue;
+                    ++labels;
+                    if (text->property("truncated").toBool())
+                        cutOff << menu->objectName() + ": " + text->property("text").toString();
+                }
+            }
+            for (QObject *submenu : menu->findChildren<QObject *>(Qt::FindDirectChildrenOnly)) {
+                if (submenu->inherits("QQuickMenu"))
+                    check(submenu);
+            }
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        };
+        for (QObject *menu : item(window, "sidebar")->findChildren<QObject *>()) {
+            if (menu->inherits("QQuickMenu") && !menu->parent()->inherits("QQuickMenu"))
+                check(menu);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        QVERIFY2(cutOff.isEmpty(), qPrintable(cutOff.join("; ")));
+        QVERIFY2(labels >= 30, "the search missed the known menu labels");
     }
 
     // While any sidebar menu is open, Main ignores the output keys. Esc closes the menu and doesn't

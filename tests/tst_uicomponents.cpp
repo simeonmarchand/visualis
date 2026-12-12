@@ -647,6 +647,52 @@ private slots:
 
     // #265: the live slide has a 3px orange border and a glow, and the next slide has a 2px teal
     // border. Neither looks like the blue selection border.
+    // A VMenu widens to show its longest label in full, up to maximumWidth, and stays at
+    // minimumWidth when every label fits (#281). The Basic style's menu list has no implicit
+    // width, so on its own the menu never grew and long labels were cut off.
+    void aMenuWidensToFitItsLongestLabel()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 1200; height: 600\n"
+                          "    VMenu {\n"
+                          "        objectName: 'menu'\n"
+                          "        minimumWidth: 160\n"
+                          "        maximumWidth: 400\n"
+                          "        VMenuItem { objectName: 'item'; text: 'Short' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/menuwidth.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *menu = root->findChild<QObject *>("menu");
+        auto *item = root->findChild<QQuickItem *>("item");
+        QVERIFY(menu && item);
+        auto label = [item]() -> QQuickItem * {
+            for (auto *child : item->findChildren<QQuickItem *>()) {
+                if (child->inherits("QQuickText"))
+                    return child;
+            }
+            return nullptr;
+        };
+        QVERIFY(label());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        QCOMPARE(menu->property("width").toReal(), 160.0);
+        item->setProperty("text", "Import a long list of things from somewhere far away…");
+        QTRY_VERIFY(menu->property("width").toReal() > 160.0);
+        QVERIFY(menu->property("width").toReal() < 400.0);
+        QTRY_VERIFY(!label()->property("truncated").toBool());
+
+        item->setProperty("text", QString(200, QLatin1Char('M')));
+        QTRY_COMPARE(menu->property("width").toReal(), 400.0);
+        QVERIFY(label()->property("truncated").toBool());
+    }
+
     void slideTilesMarkLiveNextAndSelectedApart()
     {
         QQmlApplicationEngine engine;

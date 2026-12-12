@@ -8,9 +8,21 @@ import Visualis.Ui
 Menu {
     id: menu
 
-    // The menu grows wider than this to fit its widest item.
+    // The menu grows wider than minimumWidth to show its longest label in full, up to
+    // maximumWidth; past that the label is cut off with an ellipsis.
     property real minimumWidth: 210
+    property real maximumWidth: 400
 
+    // The Basic style's menu list has no implicit width, so the menu would stay at its
+    // background's width and cut off longer labels (#281).
+    readonly property real widestItem: {
+        let widest = 0
+        for (let i = 0; i < count; ++i)
+            widest = Math.max(widest, itemAt(i)?.implicitWidth ?? 0)
+        return widest
+    }
+
+    implicitWidth: Math.min(Math.max(minimumWidth, widestItem + leftPadding + rightPadding), maximumWidth)
     padding: Theme.xs
 
     CountsAsOpen { open: menu.visible }
