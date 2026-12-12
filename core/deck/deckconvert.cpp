@@ -183,16 +183,15 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
 }
 
 // Returns the fonts `copy` uses. LibreOffice first converts an old binary PowerPoint deck to
-// .pptx (spike P4, Finding 6). Sets `cancelled` when that run was cancelled.
+// .pptx (spike P4, Finding 6).
 DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
-                          const PdfOptions &options, const std::atomic_bool *cancel, bool *cancelled)
+                          const PdfOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
         return {{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")};
     if (kOfficeOpenXml.contains(QFileInfo(copy).suffix()))
         return readDeckFonts(copy, cancel);
     const Converted pptx = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
-    *cancelled = pptx.failure == DeckFailure::Cancelled;
     return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file, cancel) : DeckFontsRead{{}, pptx.error};
 }
 
@@ -219,9 +218,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
-    bool cancelled = false;
-    const DeckFontsRead read = readFontsOf(soffice, copy, name, options.timeoutMs / 2, options, cancel, &cancelled);
-    if (cancelled)
+    const DeckFontsRead read = readFontsOf(soffice, copy, name, options.timeoutMs / 2, options, cancel);
+    if (cancel && cancel->load())
         return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
     const FontCheck check = checkFonts(read.fonts, options.installedFonts);
 
