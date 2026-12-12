@@ -973,13 +973,23 @@ bool ServiceList::insert(ServiceItem item, int at)
         tr("Nothing was added: the library is in use by another program. Try again."));
     if (!added)
         return false;
-    for (int n = 0; n < m_open->items.size(); ++n) {
-        if (m_open->items[n].id == item.id) {
-            select(n);
-            break;
-        }
+    if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
+        unfoldSectionOf(int(n));
+        select(int(n));
     }
     return true;
+}
+
+void ServiceList::unfoldSectionOf(int index)
+{
+    if (m_open->items[index].kind == ServiceItem::Kind::Header)
+        return;   // a header starts its own section and always shows
+    for (int i = index - 1; i >= 0; --i) {
+        if (m_open->items[i].kind == ServiceItem::Kind::Header) {
+            setCollapsed(braceless(m_open->items[i].id), false);
+            return;
+        }
+    }
 }
 
 bool ServiceList::removeItem(const QString &serviceId, const QString &itemId)
@@ -1007,17 +1017,22 @@ bool ServiceList::moveItem(int from, int to)
     const QUuid itemId = m_open->items[from].id;
     const QUuid targetId = m_open->items[to].id;
     const bool afterTarget = to > from;
-    return applyToOpenItem(
+    const bool moved = applyToOpenItem(
         itemId,
         [&](Service &s, qsizetype src) {
             qsizetype dst = insertionIndex(s.items, targetId, afterTarget, to);
             if (src < dst)
                 --dst;
-            const ServiceItem moved = s.items.takeAt(src);
-            s.items.insert(dst, moved);
+            const ServiceItem item = s.items.takeAt(src);
+            s.items.insert(dst, item);
             return QString();
         },
         tr("The item wasn't moved: the library is in use by another program. Try again."));
+    if (moved) {
+        if (const qsizetype at = findItem(m_open->items, itemId); at >= 0)
+            unfoldSectionOf(int(at));
+    }
+    return moved;
 }
 
 void ServiceList::select(int index)

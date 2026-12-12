@@ -121,6 +121,112 @@ private slots:
         QCOMPARE(m_services->collapsed(), QStringList{welcome});
     }
 
+    // An item added into a folded section unfolds the section, so the operator sees the item (#304).
+    // Every add unfolds the section, whatever the item's kind and however it was placed.
+    void anItemAddedIntoAFoldedSectionUnfoldsIt_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("selected");
+        QTest::addColumn<int>("at");
+        QTest::addColumn<int>("landsAt");
+        QTest::addColumn<bool>("unfolds");
+
+        // Welcome, Worship (folded header), Grace, Hymn, Sending (header)
+        const QStringList kinds = {"song", "text", "blank", "media", "scripture"};
+        for (const QString &kind : kinds) {
+            const QByteArray k = kind.toUtf8();
+            QTest::newRow(k + " after the folded header") << kind << 1 << -1 << 2 << true;
+            QTest::newRow(k + " after a folded item") << kind << 3 << -1 << 4 << true;
+            if (kind != "text" && kind != "blank")   // dropped where the line shows
+                QTest::newRow(k + " before the next header") << kind << 0 << 4 << 4 << true;
+            QTest::newRow(k + " above the section") << kind << 0 << -1 << 1 << false;
+            QTest::newRow(k + " in the next section") << kind << 4 << -1 << 5 << false;
+        }
+    }
+
+    void anItemAddedIntoAFoldedSectionUnfoldsIt()
+    {
+        QFETCH(QString, kind);
+        QFETCH(int, selected);
+        QFETCH(int, at);
+        QFETCH(int, landsAt);
+        QFETCH(bool, unfolds);
+        const QString worship = makeFoldedService();
+        const QString service = m_services->openId();
+        m_services->select(selected);
+
+        // Text and blank slides always go after the selection. The other kinds go at `at`, as a
+        // drop does.
+        bool added = false;
+        if (kind == "song")
+            added = m_services->addSong(makeSong("Amazing Grace", {"Amazing grace"}), at);
+        else if (kind == "text")
+            added = m_services->addText(service, "Notices", "Welcome, everyone");
+        else if (kind == "blank")
+            added = m_services->addText(service, "Blank", "");
+        else if (kind == "media")
+            added = m_services->addMedia(service, QUuid::createUuid().toString(QUuid::WithoutBraces), "Countdown", at);
+        else if (kind == "scripture")
+            added = m_services->addScripture(service, "John 3:16", at);
+        QVERIFY(added);
+
+        QCOMPARE(m_services->items().size(), 6);
+        QCOMPARE(m_services->selectedIndex(), landsAt);
+        QCOMPARE(m_services->collapsed(), unfolds ? QStringList() : QStringList{worship});
+    }
+
+    // An item moved into a folded section also unfolds the section. This holds for a drag and for
+    // Alt+Up past the next section's header. A move within another section leaves the folded one
+    // folded.
+    void anItemMovedIntoAFoldedSectionUnfoldsIt()
+    {
+        const QString worship = makeFoldedService();
+        const QString service = m_services->openId();
+        m_services->select(4);
+        QVERIFY(m_services->addText(service, "Blessing", "Go in peace"));   // 5
+        QVERIFY(m_services->addText(service, "Amen", "Amen"));   // 6
+
+        QVERIFY(m_services->moveItem(6, 5));   // Amen above Blessing, under Sending
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+
+        QVERIFY(m_services->moveItem(5, 4));   // Amen above Sending: the end of Worship's section
+        QCOMPARE(m_services->items().value(4).toMap().value("title").toString(), QStringLiteral("Amen"));
+        QVERIFY(m_services->collapsed().isEmpty());
+
+        m_services->setCollapsed(worship, true);
+        QVERIFY(m_services->moveItem(0, 2));   // Welcome dragged down onto Grace
+        QCOMPARE(m_services->items().value(2).toMap().value("title").toString(), QStringLiteral("Welcome"));
+        QVERIFY(m_services->collapsed().isEmpty());
+    }
+
+    // A new header starts its own section and always shows, so the folded section stays folded.
+    void aHeaderAddedAfterAFoldedHeaderLeavesItFolded()
+    {
+        const QString worship = makeFoldedService();
+        m_services->select(1);
+
+        QVERIFY(m_services->addHeader(m_services->openId(), "Prayer"));
+        QCOMPARE(m_services->selectedIndex(), 2);
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+    }
+
+    // A failed add changes nothing, so a folded section stays folded.
+    void aFailedAddLeavesItsSectionFolded()
+    {
+        const QString worship = makeFoldedService();
+        m_services->select(3);
+        QVERIFY(!m_services->addSong(QUuid::createUuid().toString(QUuid::WithoutBraces)));   // no such song
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+
+        OtherProgram other(libraryFolder());
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_services->addText(m_services->openId(), "Notices", "Welcome, everyone"));
+        QVERIFY(!m_services->report().isEmpty());   // it says it's busy
+        QCOMPARE(m_services->items().size(), 5);
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
+        QVERIFY(other.releaseLock());
+    }
+
     // Collapsing is never saved: it works while another program holds the library, and the
     // next session starts with everything open.
     void collapsingIsNeverSaved()
@@ -369,6 +475,23 @@ private slots:
 private:
     QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
     QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
+
+    // Opens Welcome, Worship (header), Grace, Hymn, Sending (header) with Worship folded, and
+    // returns Worship's id.
+    QString makeFoldedService()
+    {
+        if (!m_services->createService("Sunday"))
+            qFatal("couldn't create the service");
+        const QString service = m_services->openId();
+        m_services->addText(service, "Welcome", "Good morning");
+        m_services->addHeader(service, "Worship");
+        m_services->addText(service, "Grace", "Amazing grace");
+        m_services->addText(service, "Hymn", "Holy, holy, holy");
+        m_services->addHeader(service, "Sending");
+        const QString worship = itemId(1);
+        m_services->setCollapsed(worship, true);
+        return worship;
+    }
 
     // A song with one group, "Verse 1", holding `slides`; returns its id.
     QString makeSong(const QString &title, const QStringList &slides)
