@@ -129,11 +129,15 @@ public:
     // (-1: after the selection), or at its end when another service is open now. One step on
     // the library's write lock: each slide's partial copy is published into media/, and the
     // presentation, its slides and the item are saved, all in one transaction. A busy library
-    // (`busy` set) publishes nothing, so the caller can try again with the same copies. A
-    // failure may leave slides published with no row; the next sweep removes them (#114).
+    // (`busy` set) publishes nothing and isn't reported, so the caller can try again with the
+    // same copies. Another failure is reported; it may leave slides published with no row,
+    // which the next sweep removes (#114).
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
                                                    const QString &source, const QList<visualis::DeckSlide> &slides,
                                                    int at);
+    // For the caller that gave up on adding one: logged as a warning, since it's the work of a
+    // conversion that's lost.
+    void reportPresentationNotAdded(const QString &title, const QString &why);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
     // The title is trimmed and must not be empty. Each setter saves at once and never waits on
@@ -336,7 +340,8 @@ private:
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
-    // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
+    // not wait on another program's lock. If that lock is held, the report is `busy` (unless
+    // it's empty). `edit`
     // returns false to save nothing. If the service is open, its view refreshes. If LiveState
     // is running the service, LiveState picks up the change.
     bool applyTo(const QUuid &id, const std::function<bool(visualis::Service &)> &edit, const QString &busy);

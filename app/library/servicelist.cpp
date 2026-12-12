@@ -514,7 +514,7 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, cons
                 return PresentationStore(*library).write(presentation);
             }};
         },
-        tr("The presentation wasn't added yet: the library is in use by another program."), &result);
+        {}, &result);
     if (added && open) {
         if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
             unfoldSectionOf(int(n));
@@ -522,6 +522,13 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, cons
         }
     }
     return result;
+}
+
+void ServiceList::reportPresentationNotAdded(const QString &title, const QString &why)
+{
+    m_report = tr("The presentation \"%1\" wasn't added: %2").arg(title, why);
+    qCWarning(lcServices).noquote() << m_report;
+    emit reportChanged();
 }
 
 bool ServiceList::applyToKind(const QString &serviceId, const QString &itemId, ServiceItem::Kind kind,
@@ -1051,7 +1058,8 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
         *result = r;
     if (!r.ok) {
         // A decision that declines with no message has nothing to say; keep the report on screen.
-        if (r.busy || !r.error.isEmpty())
+        // An empty `busy`: the caller reports it (it may try again).
+        if (r.busy ? !busy.isEmpty() : !r.error.isEmpty())
             setReport(r.busy ? busy : r.error);
         return false;
     }

@@ -1,4 +1,6 @@
 #include "deck/deckimport.h"
+#include "deck/deckimporter.h"
+#include "fakesoffice.h"
 #include "library/library.h"
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
@@ -7,6 +9,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QPageSize>
+#include <QPainter>
+#include <QPdfWriter>
 #include <QtTest>
 
 using namespace visualis;
@@ -43,9 +48,142 @@ class PresentationItemTest : public OperatorHarness
         return slideMap.toMap().value("content").value<Content>().image;
     }
 
+    // The importer, converting with the fake soffice (this binary) into small slides.
+    DeckImporter *importer()
+    {
+        auto *importer = m_engine->singletonInstance<DeckImporter *>("Visualis.Ui", "DeckImporter");
+        Converters fake;
+        fake.libreOffice = {Converter::Kind::LibreOffice, fakesoffice::self(), "7.6"};
+        importer->setConverters(fake);
+        importer->setOutputSize(QSize(320, 180));
+        return importer;
+    }
+
+    // A synthetic deck: the fake soffice turns it into the PDF of `pages` white pages.
+    QUrl deck(int pages)
+    {
+        const QString pdf = m_decks.filePath(QStringLiteral("deck%1.pdf").arg(pages));
+        QPdfWriter writer(pdf);
+        writer.setResolution(72);
+        writer.setPageMargins({});
+        writer.setPageSize(QPageSize(QSizeF(960, 540), QPageSize::Point));
+        QPainter painter(&writer);
+        for (int i = 0; i < pages; ++i) {
+            if (i > 0)
+                writer.newPage();
+            painter.fillRect(QRect(0, 0, 960, 540), QColor::fromHsv(i * 40 % 360, 200, 200));
+        }
+        painter.end();
+        qputenv(fakesoffice::kPdf, QFile::encodeName(pdf));
+        // OpenDocument, so the import skips the missing-fonts scan (#484), which takes seconds.
+        const QString path = m_decks.filePath("Sermon.odp");
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write("synthetic deck") < 0)
+            qFatal("couldn't write the synthetic deck");
+        return QUrl::fromLocalFile(path);
+    }
+
+    QStringList partials() const { return QDir(mediaFolder() + "/.partial").entryList(QDir::Files); }
+
+    QTemporaryDir m_decks;
+
 private slots:
+    void initTestCase() { qputenv(fakesoffice::kMode, "convert"); }
+    void cleanupTestCase() { qunsetenv(fakesoffice::kMode); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
+
+    // A deck dropped on the service (or chosen from its + menu) is converted off the GUI
+    // thread and comes in as one presentation item, named for the file.
+    void aDeckIsConvertedAndAddedAsAPresentationItem()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QVERIFY(importer->importDeck(m_services->openId(), deck(3), -1));
+        QVERIFY(importer->busy());
+        QVERIFY(!importer->importDeck(m_services->openId(), deck(3), -1));   // one at a time
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(importer->deck()->status(), DeckImport::Finished);
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->items()[0].toMap().value("title").toString(), QStringLiteral("Sermon"));
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QVERIFY(QFile::exists(QUrl(m_services->selectedSlides()[2].toMap().value("content").value<Content>().imageUrl()).toLocalFile()));
+        QCOMPARE(partials(), QStringList());
+        // What #348 shows: the import's progress and the fonts it couldn't check or find.
+        QCOMPARE(importer->property("deck").value<DeckImport *>(), importer->deck());
+        QVERIFY(!importer->deck()->fontCheckError().isEmpty());
+    }
+
+    // The slides wait for a busy library rather than block on it, and go in once it frees.
+    void aBusyLibraryIsTriedAgain()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        importer->setRetry(20, 10'000);
+        auto other = std::make_unique<OtherProgram>(libraryFolder());
+        QVERIFY(other->holdWriteLock());
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QTRY_COMPARE_WITH_TIMEOUT(importer->deck()->status(), DeckImport::Finished, 60000);
+        QTest::qWait(100);   // shows it doesn't give up early
+        QVERIFY(importer->busy());
+        QCOMPARE(m_services->items().size(), 0);
+        other.reset();
+        QTRY_VERIFY(!importer->busy());
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->selectedSlides().size(), 2);
+    }
+
+    // A library that stays busy past the limit: nothing is added, and the slides' copies go.
+    void aLibraryBusyPastTheLimitDropsTheSlides()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        importer->setRetry(20, 200);
+        OtherProgram other(libraryFolder());
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(partials(), QStringList());
+        QVERIFY(m_services->report().contains("in use"));
+    }
+
+    // Opening another library while a deck converts drops it: its service is in the other one.
+    void anotherLibraryDropsTheDeck()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QString firstMedia = mediaFolder();
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
+        QCOMPARE(m_services->services().size(), 0);
+    }
+
+    void onlyDecksCanBeImported()
+    {
+        DeckImporter *importer = this->importer();
+        QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.pptx")));
+        QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.KEY")));
+        QVERIFY(!importer->canImport(QUrl::fromLocalFile("/decks/Sermon.mp4")));
+        QVERIFY(!importer->canImport(QUrl("https://example.com/Sermon.pptx")));
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(!importer->importDeck(m_services->openId(), QUrl::fromLocalFile("/decks/Sermon.mp4"), -1));
+        QVERIFY(!importer->busy());
+    }
 
     void aConvertedDeckIsPublishedAndAddedAsOneItem()
     {
@@ -123,5 +261,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(PresentationItemTest)
+FAKESOFFICE_TEST_MAIN(PresentationItemTest, QTEST_MAIN_SETUP())
 #include "tst_presentationitem.moc"
