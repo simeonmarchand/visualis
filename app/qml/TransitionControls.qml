@@ -32,9 +32,15 @@ RowLayout {
         model: [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}]
         textRole: "text"
         valueRole: "value"
-        // Fits "Fade" and the chevron whichever is chosen, so the row doesn't shift when the
-        // choice changes (VComboBox's implicitWidth follows the current text).
-        Layout.preferredWidth: 80
+        // As wide as "Fade" whichever is chosen, so the row doesn't shift when the choice changes.
+        // VComboBox's implicitWidth follows the current text, and ComboBox.WidestText only
+        // measures a TextInput.
+        Layout.preferredWidth: Math.ceil(widest.advanceWidth) + leftPadding + rightPadding
+        TextMetrics {
+            id: widest
+            font: kind.font
+            text: "Fade"
+        }
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
     }
