@@ -15,9 +15,9 @@ namespace {
 void set16(QByteArray &zip, qsizetype at, quint16 value) { qToLittleEndian(value, zip.data() + at); }
 void set32(QByteArray &zip, qsizetype at, quint32 value) { qToLittleEndian(value, zip.data() + at); }
 
-// Builds a raw deflate stream by hand, with the fixed Huffman codes (RFC 1951, 3.2.6): `text` as
+// Builds a raw deflate stream by hand with the fixed Huffman codes (RFC 1951, 3.2.6): `text` as
 // literals, then `matches` copies of 258 bytes from one byte back, then the end of the block.
-// `text` must be ASCII, whose literal codes are all 8 bits.
+// `text` must be ASCII, because every ASCII literal code is 8 bits.
 QByteArray deflateByHand(const QByteArray &text, int matches)
 {
     QByteArray out;
@@ -99,7 +99,7 @@ private slots:
         QVERIFY(reader.read("ppt/slides/slide2.xml", 1000).isEmpty());
     }
 
-    // The cap holds to the byte, whatever size the headers state.
+    // The cap is exact to the byte, whatever size the headers state.
     void anEntryOverTheCapReadsEmptyWhateverSizeItStates()
     {
         const QByteArray text(10000, 'a');
@@ -121,17 +121,18 @@ private slots:
     }
 
     // This stream's output passes 64 KB inside its last match, and that match's codes end in the
-    // stream's last byte. zlib then has all the input and still owes output, which a loop that
-    // refills input whenever zlib has none would take for a stream that ends early (#488 review).
+    // stream's last byte. zlib then has all the input but has not yet written all the output. A
+    // loop that refills input whenever zlib has none would mistake this for a stream that ends
+    // early (#488 review).
     void aStreamWhoseInputRunsOutBeforeItsOutputIsRead()
     {
-        // The alignment needs 246 matches mod 8 and 2068-2326 bytes of text.
+        // The alignment needs a match count congruent to 246 mod 8 and 2068 to 2326 bytes of text.
         const QByteArray text = QByteArray("<p:sld/>").leftJustified(2200, ' ');
         const QByteArray deflated = deflateByHand(text, 246);
         const QByteArray expected = text + QByteArray(246 * 258, ' ');
         QCOMPARE(inflateCapped(deflated, expected.size()), expected);
 
-        // The same stream as a zip entry: store a placeholder, then put the stream in its place.
+        // Puts the same stream in a zip entry. Stores a placeholder, then writes the stream over it.
         const QByteArray placeholder(deflated.size(), 'x');
         const QString path = zip({{"a.xml", placeholder}}, false);
         QByteArray bytes = contents(path);
@@ -159,8 +160,8 @@ private slots:
         QVERIFY(inflateCapped(deflateByHand("hello", 1), 1000, &cancel).isEmpty());
     }
 
-    // A damaged zip reads as no entries, or as entries that read empty; never as a crash or a
-    // read past the file. The asan preset checks the second.
+    // A damaged zip reads as no entries, or as entries that read empty. It never causes a crash
+    // or a read past the end of the file. The asan preset checks for the read past the end.
     void aDamagedZipFailsSoft_data()
     {
         using Damage = std::function<void(QByteArray &)>;

@@ -24,8 +24,8 @@ bool isDrawingMl(QStringView uri)
 const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
 
 // Larger than any slide's XML. Pictures and videos are parts too, but the reader never reads them.
-// The cap holds whatever size the zip states for a part: inflating stops once a part passes it,
-// so a damaged or crafted deck can't make the import allocate more (#488).
+// The cap applies whatever size the zip states for a part. Inflating stops once a part passes
+// the cap, so a damaged or crafted deck can't make the import allocate more (#488).
 constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 
 // Reads a deck's parts and follows their relationships.

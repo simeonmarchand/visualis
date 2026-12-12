@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Private API, which ADR 0001 accepts in two places: QRhi (GuiPrivate) in app/video/videoengine.cpp,
-# and QZipWriter (CorePrivate) in tests/syntheticdeck.h.
+# and QZipWriter, from CorePrivate, in tests/syntheticdeck.h.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core CorePrivate Gui GuiPrivate Quick QuickControls2 Multimedia Network Sql)
 qt_standard_project_setup(REQUIRES 6.8)

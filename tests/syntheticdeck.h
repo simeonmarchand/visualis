@@ -84,8 +84,8 @@ inline bool write(const QString &path, const QMap<QString, QByteArray> &parts, b
     return zip.status() == QZipWriter::NoError;
 }
 
-// Returns where `part`'s local header, or its central directory entry when `local` is false, starts
-// in `zip`, or -1. Tests use it to damage a zip.
+// Returns the offset in `zip` where `part`'s local header starts, or where its central directory
+// entry starts when `local` is false. Returns -1 when there is none. Tests use it to damage a zip.
 inline qsizetype headerOf(const QByteArray &zip, const QByteArray &part, bool local)
 {
     namespace zf = visualis::zipformat;

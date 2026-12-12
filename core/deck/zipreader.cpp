@@ -11,8 +11,8 @@ namespace {
 
 namespace zf = zipformat;
 
-// A central directory entry is at least 46 bytes, so this is room for hundreds of thousands of
-// entries, far more than any deck has.
+// A central directory entry is at least 46 bytes, so this leaves room for hundreds of thousands
+// of entries, far more than any deck has.
 constexpr qint64 kMaxDirectoryBytes = 16 * 1024 * 1024;
 
 constexpr qint64 kInflateStepBytes = 64 * 1024;
@@ -75,8 +75,8 @@ void ZipReader::readDirectory()
 
 QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
 {
-    // Deflate adds at most a few bytes per 64 KB to data it can't shrink, so an entry over the cap
-    // compressed is over it inflated too.
+    // Deflate adds at most a few bytes per 64 KB to data it can't shrink. An entry over the cap
+    // when compressed is therefore over the cap when inflated.
     const auto entry = m_entries.constFind(name);
     if (entry == m_entries.cend() || entry->compressed > maxBytes || isCancelled(cancel))
         return {};
@@ -100,8 +100,8 @@ QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::at
     stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(deflated.data()));   // zlib doesn't write to it
     stream.avail_in = uInt(deflated.size());
 
-    // Grows the output a step at a time, up to one byte past the cap, so a stream that would pass
-    // the cap is caught without inflating it further.
+    // Grows the output buffer in steps, up to one byte past the cap. A stream that would pass the
+    // cap stops at that byte, and the rest of it is never inflated.
     QByteArray out;
     for (int status = Z_OK; status != Z_STREAM_END;) {
         if (isCancelled(cancel))

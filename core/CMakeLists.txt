@@ -70,6 +70,6 @@ qt_add_library(visualis_core STATIC
 )
 target_include_directories(visualis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(visualis_core PUBLIC Qt6::Core Qt6::Sql)
-# deck/zipreader.cpp inflates .pptx parts with zlib, under a cap (#488).
+# deck/zipreader.cpp inflates .pptx parts with zlib and caps their inflated size (#488).
 find_package(ZLIB REQUIRED)
 target_link_libraries(visualis_core PRIVATE ZLIB::ZLIB)

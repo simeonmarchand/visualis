@@ -11,8 +11,8 @@
 
 namespace visualis {
 
-// Where fields sit in each zip record (APPNOTE.TXT 4.3), in bytes from its signature. All are
-// little-endian.
+// Offsets of the fields in each zip record (APPNOTE.TXT 4.3), in bytes from the record's
+// signature. All fields are little-endian.
 namespace zipformat {
 namespace local {   // a local file header, just before an entry's data
 constexpr quint32 kSignature = 0x04034b50;
@@ -45,13 +45,13 @@ constexpr quint16 kDeflated = 8;
 constexpr quint16 kEncrypted = 1;   // a bit in central::kFlags
 } // namespace zipformat
 
-// Reads entries from a zip file without trusting the sizes it states (#488). QZipReader inflates
-// an entry in full whatever size it states, and it can't say where an entry's bytes are.
+// Reads entries from a zip file without trusting the sizes the zip states (#488). QZipReader
+// inflates an entry in full whatever size it states, and it doesn't expose an entry's offset.
 class ZipReader
 {
 public:
     // Reads the central directory. Skips entries it can't read: encrypted ones, ones compressed
-    // other than by deflate, and Zip64 ones.
+    // with a method other than deflate, and Zip64 ones.
     explicit ZipReader(const QString &path);
 
     // The entries it can read. Empty when the file is missing or isn't a zip.
@@ -75,8 +75,8 @@ private:
     QMap<QString, Entry> m_entries;
 };
 
-// Inflates a raw deflate stream (no zlib header). Returns empty when the stream is damaged or ends
-// early, when the result would pass `maxBytes`, or once `cancel` turns true.
+// Inflates a raw deflate stream, one without a zlib header. Returns empty when the stream is
+// damaged or ends early, when the result would pass `maxBytes`, or once `cancel` turns true.
 QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
 
 } // namespace visualis
