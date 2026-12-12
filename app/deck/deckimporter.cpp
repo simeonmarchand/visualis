@@ -52,15 +52,14 @@ void DeckImporter::setRetry(int intervalMs, int limitMs)
 QStringList DeckImporter::nameFilters() const
 {
     QStringList patterns;
-    for (const QString &extension : deckExtensions())
+    for (const QString &extension : presentationExtensions())
         patterns << QStringLiteral("*.") + extension;
-    patterns << QStringLiteral("*.pdf");
     return {tr("Presentations (%1)").arg(patterns.join(' '))};
 }
 
 bool DeckImporter::canImport(const QUrl &file) const
 {
-    return file.isLocalFile() && (isDeckFile(file.toLocalFile()) || isPdfFile(file.toLocalFile()));
+    return file.isLocalFile() && isPresentationFile(file.toLocalFile());
 }
 
 bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at)

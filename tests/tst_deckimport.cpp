@@ -25,6 +25,9 @@
 #ifdef Q_OS_UNIX
 #include <stdlib.h>   // getloadavg
 #endif
+#ifdef Q_OS_MACOS
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 
 using namespace visualis;
 using fakesoffice::self;
@@ -94,6 +97,32 @@ void writeRotatedPdf(const QString &path)
         qFatal("couldn't write the rotated PDF");
 }
 
+#ifdef Q_OS_MACOS
+// A one-page PDF that opens only with a user password.
+void writePasswordProtectedPdf(const QString &path)
+{
+    const QByteArray file = QFile::encodeName(path);
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8 *>(file.constData()),
+                                                           file.size(), false);
+    CFMutableDictionaryRef info = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                            &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(info, kCGPDFContextUserPassword, CFSTR("user"));
+    CFDictionarySetValue(info, kCGPDFContextOwnerPassword, CFSTR("owner"));
+    const CGRect box = CGRectMake(0, 0, 960, 540);
+    CGContextRef context = CGPDFContextCreateWithURL(url, &box, info);
+    if (!context)
+        qFatal("couldn't write the password-protected PDF");
+    CGPDFContextBeginPage(context, nullptr);
+    CGContextSetRGBFillColor(context, 1, 0, 0, 1);
+    CGContextFillRect(context, box);
+    CGPDFContextEndPage(context);
+    CGPDFContextClose(context);
+    CGContextRelease(context);
+    CFRelease(info);
+    CFRelease(url);
+}
+#endif
+
 bool near(QRgb actual, QColor expected)
 {
     return std::abs(qRed(actual) - expected.red()) < 16 && std::abs(qGreen(actual) - expected.green()) < 16
@@ -133,6 +162,24 @@ class DeckImportTest : public QObject
     DeckRequest request() const
     {
         return {m_deck, self(), m_media, kOutput, {}};
+    }
+
+    // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
+    // m_pdf given directly (#344). Both reach the same page drawing.
+    static void addSourceRows()
+    {
+        QTest::addColumn<bool>("pdf");
+        QTest::newRow("deck") << false;
+        QTest::newRow("pdf") << true;
+    }
+
+    DeckRequest sourceRequest() const
+    {
+        QFETCH(bool, pdf);
+        DeckRequest r = request();
+        if (pdf)
+            r.deck = m_pdf;
+        return r;
     }
 
     static Converters libreOffice(const QString &soffice)
@@ -325,6 +372,7 @@ private slots:
         QVERIFY(!result.error.isEmpty());
     }
 
+    void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn_data() { addSourceRows(); }
     void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn()
     {
 #ifndef Q_OS_MACOS
@@ -332,19 +380,20 @@ private slots:
 #endif
         writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
         const std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel);
+        const DeckResult result = convertDeck(sourceRequest(), cancel);
         QCOMPARE(result.failure, DeckFailure::TooManyPages);
         QVERIFY2(result.error.contains(QString::number(kMaxDeckSlides + 1)), qPrintable(result.error));
         QVERIFY(partials(m_media).isEmpty());
     }
 
+    void cancellingWhileDrawingRemovesTheSlidesWritten_data() { addSourceRows(); }
     void cancellingWhileDrawingRemovesTheSlidesWritten()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel, [&](int done, int) {
+        const DeckResult result = convertDeck(sourceRequest(), cancel, [&](int done, int) {
             if (done == 1)
                 cancel = true;
         });
@@ -418,7 +467,6 @@ private slots:
         qputenv(fakesoffice::kMode, "fail");
         DeckRequest r = request();
         r.deck = m_pdf;
-        r.soffice.clear();
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(r, cancel);
         QVERIFY2(result.ok(), qPrintable(result.error));
@@ -427,59 +475,37 @@ private slots:
         QCOMPARE(result.fonts.missing, QStringList());
     }
 
-    void aPdfWithTooManyPagesIsRefusedBeforeAnyIsDrawn()
+    // A PDF file that's damaged, missing or locked is reported, and nothing is written.
+    void aDamagedPdfFileIsReported_data()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are counted on macOS only (pdfpages.h)");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("truncated") << "truncated" << "";
+        QTest::newRow("missing") << "missing" << "";
+#ifdef Q_OS_MACOS
+        QTest::newRow("password-protected") << "password" << "password";
 #endif
-        writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
-        DeckRequest r = request();
-        r.deck = m_pdf;
-        const std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(r, cancel);
-        QCOMPARE(result.failure, DeckFailure::TooManyPages);
-        QVERIFY(partials(m_media).isEmpty());
     }
 
-    void cancellingWhileDrawingAPdfRemovesTheSlidesWritten()
+    void aDamagedPdfFileIsReported()
     {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
-        DeckRequest r = request();
-        r.deck = m_pdf;
-        std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
-            if (done == 1)
-                cancel = true;
-        });
-        QCOMPARE(result.failure, DeckFailure::Cancelled);
-        QVERIFY(result.slides.isEmpty());
-        QVERIFY(partials(m_media).isEmpty());
-    }
-
-    // A damaged or missing PDF is reported, and nothing is written.
-    void aPdfThatCantBeOpenedIsReported_data()
-    {
-        QTest::addColumn<QByteArray>("bytes");
-        QTest::newRow("not a PDF") << QByteArray("%PDF-1.4 truncated");
-        QTest::newRow("missing") << QByteArray();
-    }
-
-    void aPdfThatCantBeOpenedIsReported()
-    {
-        QFETCH(QByteArray, bytes);
+        QFETCH(QString, kind);
+        QFETCH(QString, error);
         DeckRequest r = request();
         r.deck = m_dir.filePath("Broken.pdf");
-        if (!bytes.isEmpty()) {
+        if (kind == "truncated") {
             QFile f(r.deck);
             QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write(bytes);
+            f.write("%PDF-1.4 truncated");
         }
+#ifdef Q_OS_MACOS
+        if (kind == "password")
+            writePasswordProtectedPdf(r.deck);
+#endif
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(r, cancel);
         QCOMPARE(result.failure, DeckFailure::RenderFailed);
-        QVERIFY(!result.error.isEmpty());
+        QVERIFY2(!result.error.isEmpty() && result.error.contains(error), qPrintable(result.error));
         QVERIFY(partials(m_media).isEmpty());
     }
 

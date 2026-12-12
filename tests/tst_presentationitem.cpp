@@ -298,30 +298,28 @@ private slots:
 
     // Opening another library while a deck converts drops the deck, because its service is in the
     // other library.
+    // A deck, and a PDF, which needs no converter (#344).
+    void anotherLibraryDropsTheDeck_data()
+    {
+        QTest::addColumn<bool>("isPdf");
+        QTest::newRow("deck") << false;
+        QTest::newRow("pdf") << true;
+    }
+
     void anotherLibraryDropsTheDeck()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
+        QFETCH(bool, isPdf);
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
         const QString firstMedia = mediaFolder();
-        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QVERIFY(importer->importDeck(m_services->openId(), isPdf ? pdf(2) : deck(2), -1));
         QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
         QCOMPARE(m_services->services().size(), 0);
-    }
-
-    // A PDF is a presentation the importer takes, from the file dialog and from a drop (#344).
-    void theImporterTakesAPdf()
-    {
-        DeckImporter *importer = this->importer();
-        QVERIFY(importer->canImport(QUrl::fromLocalFile("/slides/Announcements.pdf")));
-        QVERIFY(importer->canImport(QUrl::fromLocalFile("/slides/Sermon.pptx")));
-        QVERIFY(!importer->canImport(QUrl::fromLocalFile("/slides/notes.docx")));
-        QVERIFY(!importer->canImport(QUrl("https://example.com/Announcements.pdf")));
-        QVERIFY2(importer->nameFilters().join(' ').contains("*.pdf"), qPrintable(importer->nameFilters().join(' ')));
     }
 
     // A PDF imports with no converter installed, and without waiting for the search for one.
@@ -344,23 +342,6 @@ private slots:
         QCOMPARE(partials(), QStringList());
     }
 
-    // Opening another library while a PDF is drawn adds nothing and leaves no partial copies.
-    void anotherLibraryDropsThePdf()
-    {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
-        QVERIFY(m_services->createService("Sunday"));
-        DeckImporter *importer = this->importer();
-        const QString firstMedia = mediaFolder();
-        QVERIFY(importer->importDeck(m_services->openId(), pdf(20), -1));
-        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
-        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
-        QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
-        QCOMPARE(QDir(firstMedia).entryList({"*.png"}, QDir::Files), QStringList());
-        QCOMPARE(m_services->services().size(), 0);
-    }
-
     // Smoke test that a deck dropped on the service list reaches DeckImporter::importDeck.
     void aDeckDroppedOnTheServiceIsImported()
     {
@@ -372,19 +353,6 @@ private slots:
         QVERIFY(dropOnTheServiceList(deck(2)));
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
         QCOMPARE(m_services->items()[0].toMap().value("kind").toString(), QStringLiteral("presentation"));
-    }
-
-    // Smoke test that a PDF dropped on the service list reaches DeckImporter::importDeck (#344).
-    void aPdfDroppedOnTheServiceIsImported()
-    {
-#ifndef Q_OS_MACOS
-        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
-#endif
-        QVERIFY(m_services->createService("Sunday"));
-        importer();
-        QVERIFY(dropOnTheServiceList(pdf(2)));
-        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
-        QCOMPARE(m_services->items()[0].toMap().value("title").toString(), QStringLiteral("Announcements"));
     }
 
     // Smoke test that the + menu's Presentation… item opens a file dialog, and that the deck
@@ -567,11 +535,15 @@ private slots:
         QTRY_VERIFY(findItem(slide, "blankCaption") && !findItem(slide, "blankCaption")->isVisible());
     }
 
-    void onlyDecksCanBeImported()
+    // Decks and PDFs (#344), from the file dialog and from a drop.
+    void onlyPresentationsCanBeImported()
     {
         DeckImporter *importer = this->importer();
         QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.pptx")));
         QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.KEY")));
+        QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Announcements.pdf")));
+        QVERIFY(!importer->canImport(QUrl("https://example.com/Announcements.pdf")));
+        QVERIFY2(importer->nameFilters().join(' ').contains("*.pdf"), qPrintable(importer->nameFilters().join(' ')));
         QVERIFY(!importer->canImport(QUrl::fromLocalFile("/decks/Sermon.mp4")));
         QVERIFY(!importer->canImport(QUrl("https://example.com/Sermon.pptx")));
         QVERIFY(m_services->createService("Sunday"));

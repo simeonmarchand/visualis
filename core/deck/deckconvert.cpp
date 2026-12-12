@@ -30,6 +30,17 @@ bool isPdfFile(const QString &fileName)
     return QFileInfo(fileName).suffix().compare(QStringLiteral("pdf"), Qt::CaseInsensitive) == 0;
 }
 
+const QStringList &presentationExtensions()
+{
+    static const QStringList kExtensions = deckExtensions() + QStringList{QStringLiteral("pdf")};
+    return kExtensions;
+}
+
+bool isPresentationFile(const QString &fileName)
+{
+    return presentationExtensions().contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
+}
+
 namespace {
 
 // Decks whose fonts can be read straight from the file.

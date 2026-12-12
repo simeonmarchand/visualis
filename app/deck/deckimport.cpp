@@ -57,10 +57,10 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     if (!pages.error().isEmpty())
         return {{}, DeckFailure::RenderFailed, pages.error()};
     if (pages.count() == 0)
-        return {{}, DeckFailure::RenderFailed, QStringLiteral("The deck has no slides.")};
+        return {{}, DeckFailure::RenderFailed, QStringLiteral("The presentation has no slides.")};
     if (pages.count() > kMaxDeckSlides)
         return {{}, DeckFailure::TooManyPages,
-                QStringLiteral("The deck has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
+                QStringLiteral("The presentation has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
     return renderSlides(pages, request, cancel, onPage);
 }
 

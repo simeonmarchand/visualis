@@ -37,6 +37,10 @@ const QStringList &deckExtensions();
 // Whether the file's extension is .pdf. A PDF exported from PowerPoint, Keynote or Google
 // Slides is drawn as it is, with no converter (#344).
 bool isPdfFile(const QString &fileName);
+// The files a presentation item is made from: decks and PDFs. Extensions in lower case,
+// without the dot.
+const QStringList &presentationExtensions();
+bool isPresentationFile(const QString &fileName);
 
 // The font folders headless LibreOffice on macOS draws with: the Mac's font folders and
 // LibreOffice's own. libreOfficeFontsConfig points LibreOffice at them. The missing-fonts
