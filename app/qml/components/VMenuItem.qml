@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The app's menu item, drawn for VMenu (#412). It has ServiceMenu's look: a check for a checked
-// item, an arrow for a submenu. A color item shows its `swatch`. `chosen` marks the current
-// choice in a list of choices (`inChoiceList`) without making the item checkable: a click would
-// toggle `checked` and clear the mark of a choice picked again.
+// The menu item that VMenu draws (#412). It looks like a ServiceMenu item. A checked item shows
+// a check, and a submenu item shows an arrow. A color item shows its `swatch`. When `inChoiceList`
+// is true, `chosen` marks the current choice without making the item checkable. A checkable item
+// toggles `checked` on click, so picking the current choice again would clear its mark.
 MenuItem {
     id: menuItem
 

@@ -110,8 +110,8 @@ QtObject {
         return Qt.colorEqual(fill, groupMisc) ? groupLabelTextOnMisc : groupLabelText
     }
 
-    // The colors a service header can have (#412): the group colors. textOn(color) reaches 4.5:1
-    // on each; the lowest is white on Purple, 4.52:1.
+    // A service header can use any of the group colors (#412). textOn(color) gives a contrast of
+    // at least 4.5:1 on each. The lowest is white on Purple, at 4.52:1.
     readonly property var headerColors: [
         { name: "Gray", color: groupNone },
         { name: "Blue", color: groupVerse },

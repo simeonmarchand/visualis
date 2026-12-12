@@ -621,7 +621,7 @@ private slots:
         QCOMPARE(store.load(id)->items[0].passage, s->items[0].passage);
     }
 
-    // #412: a header's color is saved with the service and goes out and back in its JSON.
+    // A header's color (#412) is saved with the service and survives a round trip through its JSON.
     void aHeadersColorIsSavedAndExported()
     {
         Service s;
@@ -637,12 +637,12 @@ private slots:
 
         QCOMPARE(serviceItemToJson(loaded->items[0]).value("color").toString(), QStringLiteral("#4A90E2"));
         QCOMPARE(serviceItemFromJson(serviceItemToJson(loaded->items[0])), loaded->items[0]);
-        // A file from before #412 has no color.
+        // A file written before #412 has no header colors.
         QJsonObject before = serviceItemToJson(loaded->items[0]);
         before.remove("color");
         QCOMPARE(serviceItemFromJson(before).color, QString());
-        // A file from elsewhere: a color in lower case is taken; one that isn't a color is
-        // dropped, and says so.
+        // A file from another source. The loader accepts a lowercase color. It drops a value
+        // that isn't a color and reports the drop.
         QJsonObject other = serviceItemToJson(loaded->items[0]);
         other["color"] = "#e05263";
         QStringList warnings;
@@ -654,8 +654,8 @@ private slots:
         QVERIFY2(warnings[0].contains("Worship") && warnings[0].contains("red"), qPrintable(warnings[0]));
     }
 
-    // #412: a library from before header colors gains the column; its headers have none.
-    // Header colors are the latest migration, so "before" is every migration but the last.
+    // A library from before header colors (#412) gains the color column, and its headers have no color.
+    // Header colors are the latest migration, so "before" means every migration except the last.
     void aLibraryFromBeforeHeaderColorsGainsThem()
     {
         const QString folder = m_dir.filePath("before-header-colors");

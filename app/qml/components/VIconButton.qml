@@ -13,7 +13,7 @@ AbstractButton {
     property bool compact: true
     property string tooltipText: ""
     property string shortcutText: ""
-    // The icon's color at rest, for a button on a colored fill (#412).
+    // The icon's color when the button isn't hovered or pressed, for a button on a colored fill (#412).
     property color restIconColor: Theme.textSecondary
 
     readonly property bool isActive: active || checked

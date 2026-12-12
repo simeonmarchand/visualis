@@ -274,8 +274,9 @@ private slots:
         QCOMPARE(m_services->totals(), QStringLiteral("1 item"));
     }
 
-    // A header's color (#412) is saved with the service and shown in its row. Only a header
-    // has one, and only a color is taken; a refusal says why and changes nothing.
+    // ServiceList saves a header's color (#412) with the service, and the header's row shows it.
+    // Only a header has a color, and ServiceList accepts only a valid color. A refused edit
+    // reports the reason and changes nothing.
     void aHeadersColorIsSavedAndShown()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -302,8 +303,8 @@ private slots:
         QCOMPARE(m_services->items().value(0).toMap().value("color").toString(), QString());
     }
 
-    // The header's settings menu renames it (#412). The title is trimmed; an empty one or an
-    // item that isn't a header is refused.
+    // Rename in the header settings menu renames the header (#412). ServiceList trims the title.
+    // It refuses an empty title or an item that isn't a header.
     void aHeaderIsRenamed()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -322,8 +323,8 @@ private slots:
         QCOMPARE(titles(m_services->items()), (QStringList{"Praise", "Welcome"}));
     }
 
-    // A header's color and title change at once or not at all: with another program holding
-    // the library, they say so and leave the header as it was.
+    // A change to a header's color or title saves at once or not at all. If another program holds
+    // the library, the setter reports it and leaves the header unchanged.
     void changingAHeaderWhileTheLibraryIsBusyFailsAtOnce()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -355,8 +356,9 @@ private slots:
         QCOMPARE(titles(m_services->items()), QStringList{"Worship"});
     }
 
-    // A header's gear in Show opens its settings (#412): a color, Rename and Remove reach
-    // ServiceList for the header it opened for. Only a header has the gear.
+    // In Show, the gear button on a header opens the header settings menu (#412). Choosing a color,
+    // Rename or Remove calls ServiceList for the header the menu opened for. Only a header has the
+    // gear button.
     void theHeadersGearOpensItsSettings()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -387,7 +389,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("headerRemove"), "triggered"));
         QCOMPARE(titles(m_services->items()), QStringList{"Welcome"});
 
-        // It acts on the service it opened for, so it closes when another service opens.
+        // The menu acts on the service it opened for, so it closes when another service opens.
         QVERIFY(m_services->addHeader(sunday, "Offering"));
         click(window, "gridHeaderSettings1");
         QTRY_VERIFY(menu->property("visible").toBool());
@@ -396,7 +398,7 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
-    // A header's title stays readable on every color in its menu: 4.5:1 or more.
+    // A header's title has a contrast of 4.5:1 or more on every color in the menu.
     void aHeadersTitleIsReadableOnEachColor()
     {
         QVERIFY(m_services->createService("Sunday"));

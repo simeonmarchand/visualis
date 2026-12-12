@@ -118,8 +118,9 @@ ListView {
             ServiceList.goLive(itemIndex, slide)
     }
 
-    // A header's settings (#412): its color (Theme.headerColors), Rename and Remove. They act on
-    // the service and header it opened for; it closes if that service closes or the header goes.
+    // The header settings menu (#412) holds the colors from Theme.headerColors, Rename and Remove.
+    // Its items act on the service and header the menu opened for. The menu closes if that service
+    // closes or the header is removed.
     VMenu {
         id: headerMenu
         objectName: "headerMenu"
