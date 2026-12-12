@@ -450,7 +450,7 @@ private slots:
         // (docs/benchmarks/2026-12-12-deck-conversion.md).
         constexpr int kSetupTimeoutMs = 200 * 1000;
         constexpr qint64 kMinTimedRunMs = 30 * 1000;
-        constexpr qint64 kPlanTargetMs = 60 * 1000;   // plan 4, Phase 5: a 40-slide deck
+        constexpr qint64 kLoadedSetupMs = 50 * 1000;   // a slower setup means a loaded Mac
         QElapsedTimer budget;
         budget.start();
         const std::atomic_bool cancel = false;
@@ -494,6 +494,8 @@ private slots:
         r.pdf.installedFonts = installedFontFaces(soffice.path);
         const qint64 scanMs = t.elapsed();
         const qint64 timedRunMs = kBudgetMs - budget.elapsed();
+        // Never pass a timeout of 0 or less: QDeadlineTimer reads it as no deadline, and the
+        // watchdog would abort the binary.
         if (timedRunMs < kMinTimedRunMs)
             QSKIP(qPrintable(QString("The setup and font scan took %1 s, which leaves too little of the budget; is the Mac under heavy load?").arg(budget.elapsed() / 1000)));
         r.pdf.timeoutMs = int(timedRunMs);
@@ -503,10 +505,10 @@ private slots:
                 pdfMs = t.elapsed();
         });
         const qint64 totalMs = t.elapsed();
-        // A slow setup run means a loaded Mac, so a timeout then says nothing about the code. But
-        // a warm run that had four times as long as the cold setup run took and still didn't
-        // finish is stuck, not slow: for example, LibreOffice waiting on something it was asked.
-        if (result.failure == DeckFailure::TimedOut && timedRunMs < 4 * setupMs)
+        // After a slow setup, a timeout says nothing about the code. After a quick one the Mac
+        // isn't loaded, so a timed run that had the rest of the budget (usually over 3 minutes) and didn't
+        // finish is stuck: for example, LibreOffice waiting on something it was asked.
+        if (result.failure == DeckFailure::TimedOut && setupMs > kLoadedSetupMs)
             QSKIP(qPrintable(QString("The setup took %1 s and the timed run didn't finish in %2 s; is the Mac under heavy load?")
                                  .arg(setupMs / 1000)
                                  .arg(timedRunMs / 1000)));
@@ -519,10 +521,6 @@ private slots:
               "(LibreOffice %s)",
               count, scanMs, qlonglong(r.pdf.installedFonts.size()), pdfMs - scanMs, totalMs - pdfMs, totalMs,
               qPrintable(soffice.version));
-        // Speed is the benchmark's job (docs/benchmarks/2026-12-12-deck-conversion.md); a loaded
-        // Mac can miss the target without anything being wrong.
-        if (totalMs > kPlanTargetMs)
-            qWarning("The import took %lld s, over the plan's %lld s target", totalMs / 1000, kPlanTargetMs / 1000);
     }
 };
 
