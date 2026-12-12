@@ -151,6 +151,8 @@ private slots:
         QCOMPARE(resolveFont("Open Sans Demibold", m_installed), (FontFace{"Open Sans", "SemiBold", 600, false}));
         QCOMPARE(resolveFont("Open Sans Bold Oblique", m_installed), (FontFace{"Open Sans", "Bold Italic", 700, true}));
         QCOMPARE(resolveFont("Helvetica Neue Oblique", m_installed), (FontFace{"Helvetica Neue", "Italic", 400, true}));
+        // Fontconfig never sees the style part, so its punctuation doesn't matter.
+        QCOMPARE(resolveFont("Open Sans Semi-Bold", m_installed), (FontFace{"Open Sans", "SemiBold", 600, false}));
     }
 
     void aFontThatIsntInstalledIsMissing_data()
@@ -166,6 +168,7 @@ private slots:
         QTest::newRow("empty") << "";
         // Fontconfig ignores only case and spaces, so it wouldn't find "Open-Sans" either.
         QTest::newRow("punctuation fontconfig keeps") << "Open-Sans";
+        QTest::newRow("a space fontconfig keeps") << QString("Open") + QChar(0x00A0) + "Sans";
     }
 
     void aFontThatIsntInstalledIsMissing()

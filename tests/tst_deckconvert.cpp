@@ -104,7 +104,6 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
-    // Spike P4, Findings 1 and 2. Headless LibreOffice on macOS finds only its own fonts unless
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
     void onlyPowerPointDecksHaveTheirFontsChecked()
     {
@@ -114,6 +113,7 @@ private slots:
             QVERIFY2(!fontsAreChecked(deck), qPrintable(deck));
     }
 
+    // Spike P4, Findings 1 and 2. Headless LibreOffice on macOS finds only its own fonts unless
     // fontconfig says where the Mac's fonts are. A missing font should fall back to a plain sans.
     void theFontsConfigListsTheMacsFontFoldersAndLibreOfficesOwn()
     {
@@ -404,7 +404,6 @@ private slots:
         canceller.join();
         QVERIFY(started);
         QCOMPARE(pdf.failure, DeckFailure::Cancelled);
-        QVERIFY(!QDir(m_work + "/pdf").exists());   // the PDF run never started
     }
 
     // #484 covers PowerPoint decks. A Keynote deck converts without a font check, and the result

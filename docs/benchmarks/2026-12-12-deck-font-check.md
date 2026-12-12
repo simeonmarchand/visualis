@@ -22,6 +22,6 @@ Before LibreOffice converts a deck, the import reads every font file in the fold
 
 ## Findings
 
-- The font scan adds about 1.5 s to each import, which is about a fifth of the total. It runs on the import's thread and stops when the import is cancelled.
-- The font scan costs the same on every import, because the import keeps no font list between runs. If imports ever need to be faster, caching the list until the font folders change would remove most of that 1.5 s.
+- The font scan adds about 1.5 s to each PowerPoint import, which is about a fifth of the total. It runs on the import's thread and stops when the import is cancelled.
+- The font scan costs the same on every PowerPoint import, because the import keeps no font list between runs. Keynote and OpenDocument imports skip it. If imports ever need to be faster, caching the list until the font folders change would remove most of that 1.5 s.
 - An old `.ppt` needs a second LibreOffice run, which converts it to the `.pptx` that the import reads fonts from. A 3-slide synthetic `.ppt` took 4.6 s in total, against about 3.5 s for the same deck as `.pptx`.

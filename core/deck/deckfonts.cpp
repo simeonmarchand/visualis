@@ -169,15 +169,22 @@ DeckFontsRead readDeckFonts(const QString &pptx)
 namespace {
 
 // Fontconfig and the resolver both treat "Open Sans", "open sans" and "OpenSans" as one name.
-// Fontconfig keeps other punctuation, so "Open-Sans" is another name to both.
+// Fontconfig keeps other punctuation and other spaces, so "Open-Sans" is another name to both.
 QString key(QStringView name)
 {
     QString key;
     for (const QChar c : name) {
-        if (!c.isSpace())
+        if (c != u' ')
             key += c.toLower();
     }
     return key;
+}
+
+// A style name to compare: fontconfig never sees the style part of a deck's font name, so
+// "Semi-Bold" can be "SemiBold" too.
+QString styleKey(QStringView style)
+{
+    return key(style).remove(u'-');
 }
 
 // Returns the face a bare family name means, which is the upright face with the weight nearest
@@ -247,9 +254,9 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
         const QList<const FontFace *> family = familyNamed(words.first(familyWords).join(QLatin1Char(' ')));
         if (family.isEmpty())
             continue;
-        const QString style = key(words.sliced(familyWords).join(QString()));
+        const QString style = styleKey(words.sliced(familyWords).join(QString()));
         for (const FontFace *face : family) {
-            if (key(face->style) == style)
+            if (styleKey(face->style) == style)
                 return *face;
         }
         if (const auto wanted = weightAndSlant(style)) {
