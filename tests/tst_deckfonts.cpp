@@ -22,6 +22,23 @@ class DeckFontsTest : public QObject
     }
     int m_decks = 0;
 
+    // Some faces as a Mac might have them installed.
+    const QList<FontFace> m_installed{
+        {"Open Sans", "Regular", 400, false},
+        {"Open Sans", "SemiBold", 600, false},
+        {"Open Sans", "Bold Italic", 700, true},
+        {"Helvetica Neue", "Light", 300, false},
+        {"Helvetica Neue", "Regular", 400, false},
+        {"Helvetica Neue", "Italic", 400, true},
+        {"Arial", "Regular", 400, false},
+        {"Arial", "Bold", 700, false},
+        {"Arial Black", "Regular", 900, false},
+        {"League Gothic", "Regular", 400, false},
+        {"Montserrat", "Light", 300, false},
+        {"Montserrat", "Medium", 500, false},
+        {"Montserrat", "Regular", 400, false},
+    };
+
 private slots:
     void theFontsOfASlideAndItsLayoutAndMasterAreRead()
     {
@@ -79,6 +96,56 @@ private slots:
         QVERIFY(read.fonts.isEmpty());
         QVERIFY(!read.error.isEmpty());
         QVERIFY(!readDeckFonts(m_dir.filePath("missing.pptx")).error.isEmpty());
+    }
+
+
+    // A font named by its family means its regular face, as it does to LibreOffice.
+    void aFamilyNameResolvesToItsRegularFace()
+    {
+        QCOMPARE(resolveFont("Montserrat", m_installed), (FontFace{"Montserrat", "Regular", 400, false}));
+        QCOMPARE(resolveFont("helvetica-neue", m_installed), (FontFace{"Helvetica Neue", "Regular", 400, false}));
+    }
+
+    // Spike P4, Finding 5: decks name "Family Style"; font files keep the two apart.
+    void aFamilyAndStyleNameResolvesToThatFace()
+    {
+        QCOMPARE(resolveFont("Open Sans Semibold", m_installed), (FontFace{"Open Sans", "SemiBold", 600, false}));
+        QCOMPARE(resolveFont("League Gothic Regular", m_installed), (FontFace{"League Gothic", "Regular", 400, false}));
+        QCOMPARE(resolveFont("Open Sans Bold Italic", m_installed), (FontFace{"Open Sans", "Bold Italic", 700, true}));
+        QCOMPARE(resolveFont("Helvetica Neue Light", m_installed), (FontFace{"Helvetica Neue", "Light", 300, false}));
+    }
+
+    // Font makers and PowerPoint don't agree on style names, but they agree on weights.
+    void aStyleNamedOtherwiseResolvesByWeightAndSlant()
+    {
+        QCOMPARE(resolveFont("Helvetica Neue Normal", m_installed), (FontFace{"Helvetica Neue", "Regular", 400, false}));
+        QCOMPARE(resolveFont("Open Sans Demibold", m_installed), (FontFace{"Open Sans", "SemiBold", 600, false}));
+        QCOMPARE(resolveFont("Open Sans Bold Oblique", m_installed), (FontFace{"Open Sans", "Bold Italic", 700, true}));
+        QCOMPARE(resolveFont("Helvetica Neue Oblique", m_installed), (FontFace{"Helvetica Neue", "Italic", 400, true}));
+    }
+
+    void aFontThatIsntInstalledIsMissing_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::newRow("unknown family") << "Segoe UI";
+        QTest::newRow("family installed, weight not") << "Open Sans Light";
+        QTest::newRow("family installed, slant not") << "Montserrat Italic";
+        QTest::newRow("a style that isn't a weight") << "Montserrat Shadow";
+        // "Arial Black" is a family of its own, so its italic isn't Arial's.
+        QTest::newRow("longest family wins") << "Arial Black Italic";
+        QTest::newRow("a family name's start alone") << "Open";
+        QTest::newRow("empty") << "";
+    }
+
+    void aFontThatIsntInstalledIsMissing()
+    {
+        QFETCH(QString, name);
+        QCOMPARE(resolveFont(name, m_installed), std::nullopt);
+    }
+
+    void aFamilyThatEndsInAWeightWordIsThatFamily()
+    {
+        QCOMPARE(resolveFont("Arial Black", m_installed), (FontFace{"Arial Black", "Regular", 900, false}));
     }
 };
 

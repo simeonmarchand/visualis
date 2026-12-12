@@ -6,6 +6,10 @@
 #include <QXmlStreamReader>
 #include <QtCore/private/qzipreader_p.h>
 
+#include <algorithm>
+#include <cstdlib>
+#include <utility>
+
 namespace visualis {
 
 namespace {
@@ -141,6 +145,100 @@ DeckFontsRead readDeckFonts(const QString &pptx)
         }
     }
     return {fonts.values(), QString()};
+}
+
+namespace {
+
+// "Open Sans", "open-sans" and "OpenSans" are one name to fontconfig, and to the resolver.
+QString key(QStringView name)
+{
+    QString key;
+    for (const QChar c : name) {
+        if (c.isLetterOrNumber())
+            key += c.toLower();
+    }
+    return key;
+}
+
+// The face a family name alone means: upright, and the weight nearest regular.
+std::optional<FontFace> regularFace(const QList<const FontFace *> &family)
+{
+    const FontFace *best = nullptr;
+    const auto distance = [](const FontFace *face) { return std::abs(face->weight - 400) + (face->italic ? 1000 : 0); };
+    for (const FontFace *face : family) {
+        if (!best || distance(face) < distance(best))
+            best = face;
+    }
+    return best ? std::optional(*best) : std::nullopt;
+}
+
+// A style name read as a weight and slant ("semibolditalic", after key()): {weight, italic}, or
+// nothing when a word in it isn't a weight or a slant.
+std::optional<std::pair<int, bool>> weightAndSlant(QStringView style)
+{
+    // Longer words first, so "semibold" isn't read as "semi" and "bold".
+    static const QList<std::pair<QLatin1StringView, int>> kWords{
+        {QLatin1StringView("extralight"), 200}, {QLatin1StringView("ultralight"), 200}, {QLatin1StringView("semibold"), 600},
+        {QLatin1StringView("demibold"), 600},   {QLatin1StringView("extrabold"), 800},  {QLatin1StringView("ultrabold"), 800},
+        {QLatin1StringView("hairline"), 100},   {QLatin1StringView("regular"), 400},    {QLatin1StringView("oblique"), 0},
+        {QLatin1StringView("italic"), 0},       {QLatin1StringView("normal"), 400},     {QLatin1StringView("medium"), 500},
+        {QLatin1StringView("light"), 300},      {QLatin1StringView("heavy"), 800},      {QLatin1StringView("black"), 900},
+        {QLatin1StringView("roman"), 400},      {QLatin1StringView("thin"), 100},       {QLatin1StringView("bold"), 700},
+    };
+    int weight = 0;   // none named yet
+    bool italic = false;
+    while (!style.isEmpty()) {
+        const auto word = std::find_if(kWords.cbegin(), kWords.cend(), [&](const auto &w) { return style.startsWith(w.first); });
+        if (word == kWords.cend())
+            return std::nullopt;
+        if (word->second == 0)
+            italic = true;
+        else if (weight == 0)
+            weight = word->second;
+        else
+            return std::nullopt;   // two weights
+        style = style.sliced(word->first.size());
+    }
+    return std::pair(weight == 0 ? 400 : weight, italic);
+}
+
+} // namespace
+
+std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &installed)
+{
+    const auto familyNamed = [&](QStringView family) {
+        const QString wanted = key(family);
+        QList<const FontFace *> faces;
+        for (const FontFace &face : installed) {
+            if (key(face.family) == wanted)
+                faces << &face;
+        }
+        return faces;
+    };
+    if (const QList<const FontFace *> family = familyNamed(name); !family.isEmpty())
+        return regularFace(family);
+
+    // "Open Sans Semibold Italic": the longest installed family that starts the name, at a word
+    // break, then the rest as its style.
+    const QStringList words = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (qsizetype familyWords = words.size() - 1; familyWords > 0; --familyWords) {
+        const QList<const FontFace *> family = familyNamed(words.first(familyWords).join(QLatin1Char(' ')));
+        if (family.isEmpty())
+            continue;
+        const QString style = key(words.sliced(familyWords).join(QString()));
+        for (const FontFace *face : family) {
+            if (key(face->style) == style)
+                return *face;
+        }
+        if (const auto wanted = weightAndSlant(style)) {
+            for (const FontFace *face : family) {
+                if (face->weight == wanted->first && face->italic == wanted->second)
+                    return *face;
+            }
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 } // namespace visualis
