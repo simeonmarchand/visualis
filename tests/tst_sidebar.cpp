@@ -359,7 +359,14 @@ private slots:
         QTRY_VERIFY(!picker->property("visible").toBool());
         QCOMPARE(titles().value(3), QStringLiteral("A New Song"));
 
-        // The picker closes with the service: there's nothing left to add to.
+        // The picker closes when another service opens (as a library switch can do) or the
+        // service closes, so a song can't go into a service it wasn't opened for.
+        click(window, button);
+        QTRY_VERIFY(picker->property("visible").toBool());
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Evening"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QVERIFY(m_services->openService(sunday));
         click(window, button);
         QTRY_VERIFY(picker->property("visible").toBool());
         QVERIFY(m_services->removeService(m_services->openId()));

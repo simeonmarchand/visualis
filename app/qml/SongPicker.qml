@@ -22,6 +22,8 @@ VDialog {
     // The last add was refused. ServiceList.report gives the reason, and the picker stays open
     // to show it.
     property bool refused: false
+    // The service that was open when the picker opened.
+    property string forService: ""
 
     // Keeps the highlight on the same song when the list refreshes while the operator chooses,
     // such as after an import or a refused add. Return then can't add a different song. If the
@@ -47,6 +49,7 @@ VDialog {
     }
 
     onOpened: {
+        picker.forService = ServiceList.openId
         picker.refused = false
         searchField.text = ""
         list.currentIndex = -1   // a new search starts at the first song
@@ -54,11 +57,12 @@ VDialog {
         searchField.forceActiveFocus()
     }
 
-    // Nothing to add to once the service closes (another library, or deleted elsewhere).
+    // Closes when another service opens (another library opened) or the service closes (it was
+    // deleted), so a song can't go into a service the picker wasn't opened for.
     Connections {
         target: ServiceList
         function onServiceChanged() {
-            if (ServiceList.openId === "")
+            if (ServiceList.openId !== picker.forService)
                 picker.close()
         }
     }
