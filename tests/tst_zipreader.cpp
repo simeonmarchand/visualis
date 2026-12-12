@@ -80,6 +80,20 @@ class ZipReaderTest : public QObject
         QCOMPARE(file.write(bytes), bytes.size());
     }
 
+    // Writes a zip whose one entry, "a.xml", holds `deflated` as its deflate stream: stores a
+    // placeholder, then writes the stream over it and marks the entry deflated.
+    QString deflatedEntry(const QByteArray &deflated)
+    {
+        const QByteArray placeholder(deflated.size(), 'x');
+        const QString path = zip({{"a.xml", placeholder}}, false);
+        QByteArray bytes = contents(path);
+        bytes.replace(bytes.indexOf(placeholder), deflated.size(), deflated);
+        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", true) + zf::local::kMethod, zf::kDeflated);
+        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", false) + zf::central::kMethod, zf::kDeflated);
+        overwrite(path, bytes);
+        return path;
+    }
+
 private slots:
     void anEntryReadsBackItsBytes_data()
     {
@@ -115,16 +129,45 @@ private slots:
     }
 
     // It counts what it inflates, even for an entry it then rejects, so a caller can limit its total work.
-    void bytesReadCountsWhatWasInflated()
+    void bytesReadCountsWhatWasReadAndInflated()
     {
-        ZipReader reader(zip({{"a.xml", QByteArray(10000, 'a')}, {"b.xml", QByteArray(300, 'b')}}));
+        const QString path = zip({{"a.xml", QByteArray(10000, 'a')}, {"b.xml", QByteArray(300, 'b')}});
+        const QByteArray bytes = contents(path);
+        const auto compressed = [&](const QByteArray &name) {
+            return qFromLittleEndian<quint32>(bytes.constData() + syntheticdeck::headerOf(bytes, name, false)
+                                              + zf::central::kCompressedSize);
+        };
+        ZipReader reader(path);
         QCOMPARE(reader.bytesRead(), 0);
         QVERIFY(reader.read("a.xml", 9999).isEmpty());
-        QCOMPARE(reader.bytesRead(), 10000);   // up to one byte past the cap
+        const qint64 a = compressed("a.xml") + 10000;   // inflated up to one byte past the cap
+        QCOMPARE(reader.bytesRead(), a);
         QCOMPARE(reader.read("b.xml", 1000).size(), 300);
-        QCOMPARE(reader.bytesRead(), 10300);
+        QCOMPARE(reader.bytesRead(), a + compressed("b.xml") + 300);
         QVERIFY(reader.read("c.xml", 1000).isEmpty());
-        QCOMPARE(reader.bytesRead(), 10300);
+        QCOMPARE(reader.bytesRead(), a + compressed("b.xml") + 300);
+    }
+
+    // zlib stops at the end of the stream and ignores what follows, so a short part can carry up
+    // to the cap of junk. Reading the junk still counts (#488 review).
+    void bytesReadCountsJunkAfterTheStream()
+    {
+        const QByteArray deflated = deflateByHand("<a/>", 0) + QByteArray(5000, 'j');
+        ZipReader reader(deflatedEntry(deflated));
+        QCOMPARE(reader.read("a.xml", 10000), QByteArray("<a/>"));
+        QCOMPARE(reader.bytesRead(), deflated.size() + 4);
+    }
+
+    // A file shorter than the end record can't be a zip, even when it ends in the record's signature.
+    void aFileShorterThanTheEndRecordHasNoEntries()
+    {
+        char signature[4];
+        qToLittleEndian(zf::end::kSignature, signature);
+        for (const qsizetype size : {4, 21}) {
+            const QString path = m_dir.filePath(QString("short%1.zip").arg(size));
+            overwrite(path, QByteArray(size - 4, '\0') + QByteArray(signature, 4));
+            QVERIFY(ZipReader(path).names().isEmpty());
+        }
     }
 
     // The end record's signature can appear in the zip's comment; only a match with room for the
@@ -159,15 +202,7 @@ private slots:
         const QByteArray expected = text + QByteArray(246 * 258, ' ');
         QCOMPARE(inflateCapped(deflated, expected.size()), expected);
 
-        // Puts the same stream in a zip entry. Stores a placeholder, then writes the stream over it.
-        const QByteArray placeholder(deflated.size(), 'x');
-        const QString path = zip({{"a.xml", placeholder}}, false);
-        QByteArray bytes = contents(path);
-        bytes.replace(bytes.indexOf(placeholder), deflated.size(), deflated);
-        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", true) + zf::local::kMethod, zf::kDeflated);
-        set16(bytes, syntheticdeck::headerOf(bytes, "a.xml", false) + zf::central::kMethod, zf::kDeflated);
-        overwrite(path, bytes);
-        QCOMPARE(ZipReader(path).read("a.xml", expected.size()), expected);
+        QCOMPARE(ZipReader(deflatedEntry(deflated)).read("a.xml", expected.size()), expected);
     }
 
     void aStreamCutShortReadsEmpty()

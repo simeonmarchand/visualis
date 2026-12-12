@@ -62,8 +62,9 @@ public:
     // more than `maxBytes` compressed or inflated, or once `cancel` turns true.
     QByteArray read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
 
-    // The bytes read so far, as stored or inflated, counting those of entries that read empty
-    // because they passed `maxBytes` or were damaged.
+    // The bytes read so far: each entry's bytes as read from the file, plus what they inflated to
+    // when deflated. Counts entries that read empty because they passed `maxBytes`, were damaged,
+    // or ran past the end of the file.
     qint64 bytesRead() const { return m_bytesRead; }
 
 private:

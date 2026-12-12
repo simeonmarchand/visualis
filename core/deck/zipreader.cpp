@@ -42,6 +42,8 @@ void ZipReader::readDirectory()
 {
     const qint64 tailSize = qMin<qint64>(m_file.size(), zf::end::kSize + 0xffff);   // the record and the longest comment
     const QByteArray tail = readAt(m_file.size() - tailSize, tailSize);
+    if (tail.size() < zf::end::kSize)
+        return;   // lastIndexOf would count a negative start from the end
     char signature[4];
     qToLittleEndian(zf::end::kSignature, signature);
     const qsizetype end = tail.lastIndexOf(QByteArrayView(signature, 4), tail.size() - zf::end::kSize);
@@ -88,12 +90,11 @@ QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atom
     const qint64 data = entry->localHeader + zf::local::kSize + u16(local.constData(), zf::local::kNameLength)
                         + u16(local.constData(), zf::local::kExtraLength);
     const QByteArray raw = readAt(data, entry->compressed);
+    m_bytesRead += raw.size();
     if (raw.size() != entry->compressed)
         return {};   // the file ends first
-    if (entry->method == zf::kStored) {
-        m_bytesRead += raw.size();
+    if (entry->method == zf::kStored)
         return raw;
-    }
     qint64 inflated = 0;
     QByteArray bytes = inflateCapped(raw, maxBytes, cancel, &inflated);
     m_bytesRead += inflated;
