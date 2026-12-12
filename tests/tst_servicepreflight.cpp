@@ -767,9 +767,10 @@ private slots:
         QVERIFY(m_services->runPreflight(easter));
         QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
         QVERIFY(m_services->removeService(easter));
+        QCOMPARE(m_services->report(), QString());
         gate->release(1);
         QTest::qWait(100);
-        QVERIFY2(!m_services->report().startsWith("Checked"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->report(), QString());
     }
 
 private:

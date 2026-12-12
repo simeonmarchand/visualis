@@ -198,12 +198,31 @@ ColumnLayout {
             visible: leftRail.tab === "services"
             z: leftRail.tab === "services" ? 1 : 0
 
-            SourceList {
+            ColumnLayout {
                 anchors.fill: parent
                 visible: leftRail.page === "services"
-                onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
-                onNewServiceRequested: servicePane.popupNewServiceMenu()
-                onServiceClicked: serviceId => leftRail.showService(serviceId)
+                spacing: 0
+
+                SourceList {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
+                    onNewServiceRequested: servicePane.popupNewServiceMenu()
+                    onServiceClicked: serviceId => leftRail.showService(serviceId)
+                }
+
+                // A row's menu acts from this page, so what it did shows here too (#466). The
+                // service pane, which has its own report line, is hidden on this page.
+                Label {
+                    objectName: "servicesReport"
+                    Layout.fillWidth: true
+                    Layout.margins: Theme.sm
+                    visible: text !== ""
+                    text: ServiceList.report
+                    wrapMode: Text.WordWrap
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                }
             }
 
             ColumnLayout {

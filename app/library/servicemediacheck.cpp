@@ -34,6 +34,7 @@ void ServiceMediaCheck::cancel(const QUuid &id)
         return;
     m_checking = false;
     m_preflight->forget();
+    emit reported(QString());   // takes down "Checking…"
 }
 
 void ServiceMediaCheck::finish()

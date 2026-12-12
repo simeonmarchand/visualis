@@ -193,11 +193,11 @@ void ServiceList::biblesChanged()
 // No service is open any more: stop checking its media and drop what was found.
 void ServiceList::closeOpenService()
 {
-    closePreflight();
     m_open.reset();
     m_liveItems.clear();
     m_problems.clear();
     m_selected = -1;
+    closePreflight();   // last: it announces a change, which must find nothing open
 }
 
 void ServiceList::closePreflight()

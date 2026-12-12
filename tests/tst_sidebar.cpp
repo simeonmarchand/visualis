@@ -436,6 +436,17 @@ private slots:
         QTRY_COMPARE(serviceRow(window, easter)->property("text").toString(), QStringLiteral("Easter Sunday"));
         QCOMPARE(m_services->openId(), christmas);
 
+        // What a row's action reports shows on the Services page, under the rows.
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        rightClick(window, serviceRow(window, easter));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("checkMedia"), "triggered"));
+        QQuickItem *report = item(window, "servicesReport");
+        QTRY_COMPARE(report->property("text").toString(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": nothing is missing or damaged."));
+        QVERIFY(report->isVisible());
+        QCOMPARE(m_services->openId(), christmas);
+
         QTRY_VERIFY(!menu->property("visible").toBool());
         rightClick(window, serviceRow(window, easter));
         QTRY_VERIFY(menu->property("visible").toBool());

@@ -165,6 +165,35 @@ private slots:
         QCOMPARE(m_services->openTitle(), QStringLiteral("Christmas"));
     }
 
+    // Another program changed the live item, and the operator reopened the live service, so
+    // the live item stays as it's shown (#176). Renaming that service from its row while
+    // another is open keeps it so; LiveState takes in only the stored order.
+    void editingTheLiveServiceWhileAnotherIsOpenKeepsTheLiveItemAsShown()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addHeader(easter, "Welcome"));
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+
+        ServiceStore store(*m_songs->library());
+        Service changed = *store.load(QUuid::fromString(easter));
+        changed.items[0].title = QStringLiteral("Changed elsewhere");
+        changed.items.move(0, 1);
+        QVERIFY(store.save(changed).ok);
+        QVERIFY(m_services->openService(easter));   // the live item stays as it's shown
+        QVERIFY(m_services->openService(christmas));
+
+        QVERIFY(m_services->renameService(easter, "Easter Morning"));
+        QCOMPARE(m_live->item().source->title, QStringLiteral("Amazing Grace"));
+        QCOMPARE(m_live->serviceItems().size(), 2);
+        QCOMPARE(m_live->serviceItems()[0].source->title, QStringLiteral("Welcome"));
+        QCOMPARE(m_live->serviceItems()[1].source->title, QStringLiteral("Amazing Grace"));
+    }
+
     // A re-import saved into a service that isn't open re-lists that service and keeps the
     // open one in view. If that service is live, LiveState loads its stored items. ServiceList
     // reloads and opens the open service, or a service the operator asked to see.

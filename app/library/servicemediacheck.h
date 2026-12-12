@@ -29,8 +29,8 @@ public:
     // Checks `service`, whose slides are `items`. It first stops any check in progress
     // without reporting it.
     void check(const visualis::Service &service, const QList<visualis::LiveItem> &items);
-    // Stops the check of service `id` without reporting it. A null `id` stops the check of
-    // any service.
+    // Stops the check of service `id` without reporting what it found, and clears the
+    // "Checking…" line. A null `id` stops the check of any service.
     void cancel(const QUuid &id = {});
 
 signals:
