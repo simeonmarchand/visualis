@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -78,6 +79,7 @@ ColumnLayout {
         switch (kind) {
         case "song": return "music"
         case "media": return "image"
+        case "presentation": return "monitor"
         case "text": return "type"
         case "placeholder": return "alert-triangle"
         default: return "layers"
@@ -400,21 +402,35 @@ ColumnLayout {
             }
         }
 
+        // Accepts a song or media item dragged from the library, and a deck dragged in from
+        // Finder (#345). The deck is converted and becomes a presentation item at the drop position.
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
-            keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+            keys: ["application/x-visualis-library-item", "text/uri-list"]   // LibraryDrag's, and files
             enabled: ServiceList.openId !== ""
             function rowAt(y: real): int {
                 return Math.max(0, Math.min(list.count, Math.round((y + list.contentY) / pane.rowHeight)))
+            }
+            function deckIn(urls: list<url>): url {
+                return urls.find(u => DeckImporter.canImport(u)) ?? ""
+            }
+            onEntered: drag => {
+                if (!(drag.source as LibraryDrag))
+                    drag.accepted = !DeckImporter.busy && deckIn(drag.urls).toString() !== ""
             }
             onPositionChanged: drag => pane.libraryDropAt = rowAt(drag.y)
             onExited: pane.libraryDropAt = -1
             onDropped: drop => {
                 const source = drop.source as LibraryDrag
-                source?.addAt(pane.itemIndexAt(rowAt(drop.y)))
+                const at = pane.itemIndexAt(rowAt(drop.y))
                 pane.libraryDropAt = -1
-                drop.accept()
+                if (source) {
+                    source.addAt(at)
+                    drop.accept()
+                } else if (DeckImporter.importDeck(ServiceList.openId, deckIn(drop.urls), at)) {
+                    drop.accept()
+                }
             }
         }
 
@@ -478,7 +494,7 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             enabled: ServiceList.openId !== ""
-            tooltipText: "Add header, text, or blank slide"
+            tooltipText: "Add header, text, scripture, presentation, or blank slide"
             onClicked: addMenu.popup(addButton, 0, addButton.height + 2)
         }
     }
@@ -693,6 +709,25 @@ ColumnLayout {
             enabled: addMenu.serviceId !== ""
             onTriggered: ServiceList.addText(addMenu.serviceId, "Blank", "")
         }
+        // A deck, which the importer converts to slides (#345).
+        VMenuItem {
+            objectName: "addPresentation"
+            text: "Presentation…"
+            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
+            onTriggered: {
+                deckDialog.serviceId = addMenu.serviceId
+                deckDialog.open()
+            }
+        }
+    }
+
+    FileDialog {
+        id: deckDialog
+        objectName: "deckDialog"
+        property string serviceId
+        title: "Choose a presentation"
+        nameFilters: DeckImporter.nameFilters
+        onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
     }
 
     ServiceMenu {

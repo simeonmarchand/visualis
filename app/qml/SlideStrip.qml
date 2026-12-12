@@ -349,6 +349,7 @@ Rectangle {
                             Label {
                                 anchors.centerIn: parent
                                 visible: rowItem.slide.text.trim() === ""
+                                         && rowItem.slide.content.image.toString() === ""
                                 text: "Blank"
                                 font: Theme.fontCaption
                                 color: Theme.textTertiary
