@@ -104,6 +104,16 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
+    // A PDF is drawn with no converter (#344).
+    void pdfFilesAreRecognisedByExtension()
+    {
+        QVERIFY(isPdfFile("Sermon.pdf"));
+        QVERIFY(isPdfFile("/slides/SERMON.PDF"));
+        QVERIFY(!isPdfFile("Sermon.pptx"));
+        QVERIFY(!isPdfFile("pdf"));
+        QVERIFY(!isPdfFile("Sermon.pdf.key"));
+    }
+
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
     void onlyPowerPointDecksHaveTheirFontsChecked()
     {

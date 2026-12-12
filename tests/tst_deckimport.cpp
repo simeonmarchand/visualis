@@ -335,6 +335,83 @@ private slots:
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
     }
 
+    // --- a PDF, drawn with no converter (#344) ---
+
+    // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
+    // soffice fails, so a result shows LibreOffice never ran.
+    void aPdfBecomesSlidesWithoutLibreOffice()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        qputenv(fakesoffice::kMode, "fail");
+        DeckRequest r = request();
+        r.deck = m_pdf;
+        r.soffice.clear();
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
+        QCOMPARE(result.fonts.missing, QStringList());
+    }
+
+    void aPdfWithTooManyPagesIsRefusedBeforeAnyIsDrawn()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are counted on macOS only (pdfpages.h)");
+#endif
+        writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
+        DeckRequest r = request();
+        r.deck = m_pdf;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::TooManyPages);
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    void cancellingWhileDrawingAPdfRemovesTheSlidesWritten()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        DeckRequest r = request();
+        r.deck = m_pdf;
+        std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
+            if (done == 1)
+                cancel = true;
+        });
+        QCOMPARE(result.failure, DeckFailure::Cancelled);
+        QVERIFY(result.slides.isEmpty());
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    // A damaged or missing PDF is reported, and nothing is written.
+    void aPdfThatCantBeOpenedIsReported_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("not a PDF") << QByteArray("%PDF-1.4 truncated");
+        QTest::newRow("missing") << QByteArray();
+    }
+
+    void aPdfThatCantBeOpenedIsReported()
+    {
+        QFETCH(QByteArray, bytes);
+        DeckRequest r = request();
+        r.deck = m_dir.filePath("Broken.pdf");
+        if (!bytes.isEmpty()) {
+            QFile f(r.deck);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(bytes);
+        }
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::RenderFailed);
+        QVERIFY(!result.error.isEmpty());
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
     // --- DeckImport ---
 
     // Whoever keeps the slides publishes them and saves their rows in one step (#345), as media

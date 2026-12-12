@@ -25,6 +25,11 @@ bool isDeckFile(const QString &fileName)
     return deckExtensions().contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
+bool isPdfFile(const QString &fileName)
+{
+    return QFileInfo(fileName).suffix().compare(QStringLiteral("pdf"), Qt::CaseInsensitive) == 0;
+}
+
 namespace {
 
 // Decks whose fonts can be read straight from the file.
