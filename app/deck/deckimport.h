@@ -42,9 +42,9 @@ struct DeckResult {
     bool ok() const { return failure == DeckFailure::None; }
 };
 
-// Turns a deck into one PNG per slide (#343): LibreOffice converts it to PDF, each page is drawn
-// at `outputSize`, and each image is written to media/.partial/ (writeToPartial).
-// `onPage(done, total)` is called once the slide count is known, with done 0, then after each
+// Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, PdfPages
+// draws each page at `outputSize`, and writeToPartial writes each image to media/.partial/.
+// Calls `onPage(done, total)` with done 0 once the slide count is known, then again after each
 // slide is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds,
 // so call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
@@ -52,10 +52,10 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
 
 } // namespace visualis
 
-// Converts a deck off the GUI thread and reports progress (#343), for the presentation item
-// (#345) and the progress and error UI (#348). It stops at partial copies: whoever keeps the
+// Converts a deck off the GUI thread and reports progress (#343). The presentation item (#345)
+// and the progress and error UI (#348) use it. It stops at partial copies. Whoever keeps the
 // slides publishes them and saves their rows in one step on the GUI thread, as MediaLibrary
-// does (mediafiles.h). Partials nobody takes are removed as stale (removeStalePartialCopies).
+// does (mediafiles.h). removeStalePartialCopies removes partial copies that nobody keeps.
 class DeckImport : public QObject
 {
     Q_OBJECT
@@ -91,10 +91,10 @@ public:
     visualis::DeckFailure failure() const { return m_failure; }
     int slidesDone() const { return m_slidesDone; }
     int slideCount() const { return m_slideCount; }
-    // Once Finished: one per slide, in order, in media/.partial/.
+    // Once the status is Finished, holds one image per slide, in order, in media/.partial/.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
 
-    // For tests: how long LibreOffice may take.
+    // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
 
 signals:

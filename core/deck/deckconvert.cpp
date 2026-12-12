@@ -18,7 +18,7 @@ bool isDeckFile(const QString &fileName)
 
 QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder)
 {
-    // soffice is <bundle>/Contents/MacOS/soffice, or a link to it; its fonts are in
+    // soffice is <bundle>/Contents/MacOS/soffice, or a link to it. Its fonts are in
     // <bundle>/Contents/Resources/fonts.
     const QString real = QFileInfo(soffice).canonicalFilePath();
     const QString ownFonts = QDir::cleanPath(QFileInfo(real.isEmpty() ? soffice : real).absolutePath()
@@ -67,7 +67,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::NotADeck, QStringLiteral("\"%1\" isn't a presentation. Visualis converts "
                                                              "PowerPoint, Keynote, and OpenDocument decks.").arg(name));
 
-    // Checked before opening: opening a FIFO blocks until something writes to it (#115).
+    // Checked before opening, because opening a FIFO blocks until something writes to it (#115).
     if (const QFileInfo info(deck); !info.isFile())
         return failed(DeckFailure::Unreadable, info.exists() ? QStringLiteral("\"%1\" isn't a file.").arg(name)
                                                              : QStringLiteral("\"%1\" couldn't be found.").arg(name));

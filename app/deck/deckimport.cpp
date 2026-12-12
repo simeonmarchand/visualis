@@ -97,7 +97,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_slideCount = 0;
     emit progressChanged();
     if (!converters.libreOffice.found()) {
-        // PowerPoint for Mac isn't driven yet (#485).
+        // Visualis doesn't drive PowerPoint for Mac yet (#485).
         setStatus(Failed, DeckFailure::NoConverter,
                   converters.powerPoint.found()
                       ? QStringLiteral("Visualis can't convert decks with PowerPoint yet. Install LibreOffice to convert decks.")

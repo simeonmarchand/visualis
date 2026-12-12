@@ -22,21 +22,21 @@ extern char **environ;
 
 // The test binary run again as a fake soffice (#342, #343). When kMode is set in the
 // environment, main() runs fakesoffice::run instead of the tests. The mode goes in the
-// environment because soffice's arguments are what the code under test chooses.
+// environment because the code under test chooses soffice's arguments.
 namespace fakesoffice {
 
-// What the fake does:
+// What the fake does in each mode:
 //   print      prints a LibreOffice version line
 //   flood      prints without end
 //   fail       prints an error to standard error and exits with 1
-//   no-output  prints an error and exits with 0, writing no PDF, as LibreOffice does
+//   no-output  prints an error and exits with 0 without writing a PDF, as LibreOffice does
 //   crash      dies by a signal
-//   convert    writes <--outdir>/<input's base name>.pdf: a copy of kPdf, or a stub without it
-//   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs
-//              (as the Linux soffice script starts soffice.bin)
+//   convert    writes <--outdir>/<input's base name>.pdf, a copy of kPdf or a stub without it
+//   spawn      starts a copy of itself that hangs, writes its process id to kPidFile, and hangs,
+//              as the Linux soffice script starts soffice.bin
 //   hang       never exits
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
-// Optional: the fake writes its arguments there, one per line, then "FONTCONFIG_FILE=<value>".
+// Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
 constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
@@ -70,7 +70,7 @@ inline bool spawnHangingCopy()
     pid_t pid = 0;
     if (posix_spawn(&pid, program.constData(), nullptr, nullptr, args, environ) != 0)
         return false;
-    // Written whole, then renamed, so the test never reads half a number.
+    // The fake writes the file whole, then renames it, so the test never reads half a number.
     const QString pidFile = qEnvironmentVariable(kPidFile);
     QFile file(pidFile + ".tmp");
     if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::number(pid)) < 0)
@@ -127,8 +127,8 @@ inline int run(int argc, char **argv)
 
 } // namespace fakesoffice
 
-// The test's main(): Qt's QTEST_MAIN wrapper and app `setup` (QTEST_MAIN_SETUP(), or
-// QTEST_QAPP_SETUP(QCoreApplication) as QTEST_GUILESS_MAIN uses), but the binary acts as the
-// fake soffice when fakesoffice::kMode is set.
+// The test's main(). It does what Qt's QTEST_MAIN wrapper does with the app `setup`, which is
+// QTEST_MAIN_SETUP() or, as QTEST_GUILESS_MAIN uses, QTEST_QAPP_SETUP(QCoreApplication). When
+// fakesoffice::kMode is set, the binary acts as the fake soffice instead.
 #define FAKESOFFICE_TEST_MAIN(TestObject, setup) \
     QTEST_MAIN_WRAPPER(TestObject, setup if (qEnvironmentVariableIsSet(fakesoffice::kMode)) return fakesoffice::run(argc, argv);)

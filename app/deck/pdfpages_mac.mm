@@ -42,7 +42,7 @@ QImage PdfPages::render(int index, QSize size) const
 {
     if (!m_document || index < 0 || index >= count() || size.isEmpty())
         return {};
-    // CoreGraphics draws straight into the image's memory: RGBA bytes, alpha premultiplied.
+    // CoreGraphics draws into the image's memory as RGBA bytes with premultiplied alpha.
     QImage image(size, QImage::Format_RGBA8888_Premultiplied);
     if (image.isNull())
         return {};

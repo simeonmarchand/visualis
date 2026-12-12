@@ -60,8 +60,8 @@ QStringList partials(const QString &mediaFolder)
 
 } // namespace
 
-// Tests turning a deck into stored slide images (#343): drawing PDF pages, the pipeline from
-// deck to PNGs in the media folder, and DeckImport, which runs it off the GUI thread.
+// Tests turning a deck into stored slide images (#343): drawing PDF pages, the pipeline that
+// turns a deck into PNGs in the media folder, and DeckImport, which runs it off the GUI thread.
 class DeckImportTest : public QObject
 {
     Q_OBJECT
@@ -239,14 +239,14 @@ private slots:
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
-    // A slide that can't be written fails the import and takes the slides before it with it.
+    // A slide that can't be written fails the import, and the import removes the slides before it.
     void aSlideThatCantBeWrittenRemovesTheSlidesBefore()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        // After the first slide, .partial/ becomes a link to where it was moved. Writing refuses
-        // a link (partialFolder), while removing the first slide's file still reaches it.
+        // After the first slide, .partial/ becomes a link to where it was moved. partialFolder
+        // rejects a link, so writing fails, but removing the first slide's file still works.
         const QString moved = m_dir.filePath("moved-partial");
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(request(), cancel, [&](int done, int) {
@@ -263,8 +263,8 @@ private slots:
 
     // --- DeckImport ---
 
-    // Publishing and saving rows is one step for whoever keeps the slides (#345), as for media
-    // imports (mediafiles.h), so the import stops at partial copies.
+    // Whoever keeps the slides publishes them and saves their rows in one step (#345), as media
+    // imports do (mediafiles.h). So the import stops at partial copies.
     void anImportLeavesItsSlidesAsPartialCopies()
     {
 #ifndef Q_OS_MACOS
@@ -322,7 +322,7 @@ private slots:
         QVERIFY(!import.error().isEmpty());
     }
 
-    // Quitting mid-conversion mustn't wait out the converter.
+    // Quitting mid-conversion mustn't wait for the converter to finish.
     void destroyingAnImportStopsItsConverter()
     {
         qputenv(fakesoffice::kMode, "hang");
@@ -342,7 +342,7 @@ private slots:
         QCOMPARE(import.failure(), DeckFailure::NoConverter);
         QVERIFY2(import.error().contains("LibreOffice"), qPrintable(import.error()));
 
-        // PowerPoint for Mac isn't driven yet (#485), so it alone isn't enough.
+        // Visualis doesn't drive PowerPoint for Mac yet (#485), so PowerPoint alone isn't enough.
         Converters powerPointOnly;
         powerPointOnly.powerPoint = {Converter::Kind::PowerPoint, "/Applications/Microsoft PowerPoint.app", "16.80"};
         import.start(m_deck, powerPointOnly, m_media, kOutput);
@@ -365,7 +365,7 @@ private slots:
         qunsetenv(fakesoffice::kMode);
         const int count = qEnvironmentVariableIsSet("VISUALIS_DECK_SLIDES") ? qEnvironmentVariableIntValue("VISUALIS_DECK_SLIDES") : 3;
 
-        // An OpenDocument deck turned into .pptx by LibreOffice, so the timed import reads a .pptx.
+        // LibreOffice turns an OpenDocument deck into .pptx, so the timed import reads a .pptx.
         QString pages;
         for (int i = 1; i <= count; ++i)
             pages += QString(R"(<draw:page draw:name="p%1" draw:master-page-name="Default"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="28cm" svg:height="6cm"><draw:text-box><text:p>Slide %1</text:p><text:p>Synthetic body text for slide %1</text:p></draw:text-box></draw:frame></draw:page>)").arg(i);

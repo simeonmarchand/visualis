@@ -17,7 +17,7 @@ using namespace visualis;
 
 namespace {
 
-// Runs the test binary as a fake soffice doing `mode` (fakesoffice.h).
+// Runs the test binary as a fake soffice in `mode` (fakesoffice.h).
 ProgramRun runFake(const QByteArray &mode, ProgramOptions options)
 {
     options.environment.insert(fakesoffice::kMode, QString::fromLatin1(mode));

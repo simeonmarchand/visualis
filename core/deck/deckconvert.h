@@ -7,7 +7,7 @@
 
 namespace visualis {
 
-// Why a deck didn't become slide images (#343). The UI words them from `error` (#348).
+// Why a deck didn't become slide images (#343). The UI builds its message from `error` (#348).
 enum class DeckFailure {
     None,
     NoConverter,       // no LibreOffice installed
@@ -21,18 +21,18 @@ enum class DeckFailure {
     StoreFailed,       // a slide image couldn't be written to the media folder
 };
 
-// A cold first launch after LibreOffice is installed or updated took 108 s on the dev Mac
-// (docs/benchmarks/2026-12-12-deck-conversion.md); a usual 40-slide deck takes a few seconds.
+// One cold first launch of LibreOffice took 108 s on the dev Mac
+// (docs/benchmarks/2026-12-12-deck-conversion.md). A usual 40-slide deck takes a few seconds.
 inline constexpr int kDeckConversionTimeoutMs = 300 * 1000;
 
 // Whether the file's extension is one LibreOffice is given to convert: PowerPoint, Keynote, and
 // OpenDocument presentations.
 bool isDeckFile(const QString &fileName);
 
-// A fontconfig file that lets headless LibreOffice on macOS find the Mac's fonts, which it
-// otherwise can't see, and LibreOffice's own (spike P4, Finding 1). A font the Mac lacks falls back
-// to Helvetica Neue rather than whatever fontconfig sorts first (Finding 2). Fontconfig keeps its
-// cache in `cacheFolder`.
+// A fontconfig file that lets headless LibreOffice on macOS find both the Mac's fonts and its
+// own. Without this file, LibreOffice can't find the Mac's fonts (spike P4, Finding 1). A font
+// the Mac lacks falls back to Helvetica Neue rather than whatever fontconfig sorts first
+// (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
 QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder);
 
 struct PdfOptions {
@@ -48,10 +48,10 @@ struct PdfConversion {
 };
 
 // Converts `deck` to PDF with LibreOffice's `soffice`. Everything it writes goes in
-// `workFolder`, which must exist and be empty: a copy of the deck (so nothing is written beside
-// the original), a LibreOffice profile of its own (so it never collides with an open
-// LibreOffice), the fonts config, and the PDF. Blocks for seconds, so call it off the GUI
-// thread. Setting `cancel` stops LibreOffice.
+// `workFolder`, which must exist and be empty. It writes a copy of the deck, so it writes
+// nothing beside the original. It writes a LibreOffice profile of its own, so it never collides
+// with an open LibreOffice. It also writes the fonts config and the PDF. Blocks for seconds, so
+// call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
                            const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
 

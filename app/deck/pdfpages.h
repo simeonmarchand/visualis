@@ -9,8 +9,8 @@
 namespace visualis {
 
 // A PDF's pages drawn as slide images (#343). macOS draws them with CoreGraphics, as the P4
-// spike did (pdfpages_mac.mm). Other platforms can't draw them yet and report so as an error
-// (pdfpages_other.cpp). Use one instance on one thread at a time.
+// spike did (pdfpages_mac.mm). Other platforms can't draw them yet, and pdfpages_other.cpp
+// reports that as an error. Use one instance on one thread at a time.
 class PdfPages
 {
 public:
@@ -19,11 +19,12 @@ public:
     PdfPages(const PdfPages &) = delete;
     PdfPages &operator=(const PdfPages &) = delete;
 
-    // Empty when the file opened; otherwise why not, for the operator.
+    // Empty when the file opened. Otherwise, the reason it didn't open, shown to the operator.
     QString error() const { return m_error; }
     int count() const;
-    // Page `index` (from 0) scaled to fit inside `size` and centred on black, so a 4:3 deck gets
-    // bars on a 16:9 output. Opaque. A null image when `index` is out of range.
+    // Page `index`, counted from 0, scaled to fit inside `size` and centred on black, so a 4:3
+    // deck gets bars on a 16:9 output. The image is opaque. Returns a null image when `index`
+    // is out of range.
     QImage render(int index, QSize size) const;
 
 private:

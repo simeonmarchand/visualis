@@ -97,8 +97,8 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
-    // Spike P4 Findings 1 and 2: headless LibreOffice on macOS sees only its own fonts unless
-    // fontconfig is told where the Mac's are, and a missing font should fall back to a plain sans.
+    // Spike P4, Findings 1 and 2. Headless LibreOffice on macOS finds only its own fonts unless
+    // fontconfig says where the Mac's fonts are. A missing font should fall back to a plain sans.
     void theFontsConfigListsTheMacsFontFoldersAndLibreOfficesOwn()
     {
         const QString config = QString::fromUtf8(
@@ -136,15 +136,15 @@ private slots:
         const qsizetype to = args.indexOf("--convert-to");
         QVERIFY(to >= 0);
         QCOMPARE(args.value(to + 1), QString("pdf"));
-        // LibreOffice reads a copy, so it never leaves a lock file beside the pastor's deck
-        // and a deck saved again mid-conversion can't be read half-written.
+        // LibreOffice reads a copy. It never leaves a lock file beside the pastor's deck, and
+        // it can't read a half-written deck when the pastor saves again mid-conversion.
         const QString input = args.value(args.size() - 2);   // the last line is FONTCONFIG_FILE
         QVERIFY2(input.startsWith(m_work + '/') && input.endsWith(".pptx"), qPrintable(input));
         QCOMPARE(QDir(m_dir.filePath("source")).entryList(QDir::Files | QDir::Hidden), QStringList{"My Sermon (final).pptx"});
     }
 
-    // So a conversion never collides with a LibreOffice the operator has open, or with a
-    // profile a killed conversion left locked (#342 review).
+    // Each conversion uses its own profile, so it never collides with a LibreOffice the operator
+    // has open or with a profile that a killed conversion left locked (#342 review).
     void libreOfficeRunsWithItsOwnProfileInTheWorkFolder()
     {
         QVERIFY(convertToPdf(self(), m_deck, m_work, {}).ok());
@@ -186,7 +186,7 @@ private slots:
         QVERIFY(!QFile::exists(m_log));
     }
 
-    // Reading a FIFO would block until something writes to it, and couldn't be cancelled (#115).
+    // Reading a FIFO would block until something writes to it, and the read couldn't be cancelled (#115).
     void aDeckThatIsntARegularFileIsRefused()
     {
 #ifdef Q_OS_WIN

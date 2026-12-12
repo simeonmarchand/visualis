@@ -36,9 +36,10 @@ struct PartialCopy {
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes,
                           const std::atomic_bool *stop = nullptr);
 
-// Writes `bytes`, which Visualis made itself (a deck's slide image, #343), into
-// media/.partial/ with `extension` (lower case, no dot), as copyToPartial does: a new file,
-// synced to disk, removed if writing fails. Safe to call from any thread.
+// Writes `bytes` into media/.partial/ with `extension`, which is lower case with no dot.
+// Visualis made the bytes itself, such as a deck's slide image (#343). Like copyToPartial, it
+// creates a new file, syncs it to disk, and removes it if writing fails. Safe to call from any
+// thread.
 PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension);
 
 struct FileHash {
