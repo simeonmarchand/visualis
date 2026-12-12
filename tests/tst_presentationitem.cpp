@@ -7,10 +7,12 @@
 #include "operatorharness.h"
 #include "otherprogram.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QPageSize>
 #include <QPainter>
+#include <QQmlComponent>
 #include <QPdfWriter>
 #include <QtTest>
 
@@ -83,6 +85,52 @@ class PresentationItemTest : public OperatorHarness
         return QUrl::fromLocalFile(path);
     }
 
+    // Slides as real PNGs, one solid color each, as DeckImport leaves them.
+    QList<DeckSlide> pngSlides(const QList<QColor> &colors)
+    {
+        QList<DeckSlide> slides;
+        for (const QColor &color : colors) {
+            QImage image(320, 180, QImage::Format_RGB32);
+            image.fill(color);
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, "PNG");
+            const PartialCopy c = writeToPartial(png, mediaFolder(), kDeckSlideExtension);
+            if (!c.ok())
+                qFatal("couldn't write a partial slide");
+            slides << DeckSlide{c.hash, c.path, image.size()};
+        }
+        return slides;
+    }
+
+    QQuickWindow *audienceOutput()
+    {
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
+        m_output.reset(component.createWithInitialProperties({{"role", "audience"}}));
+        auto *w = qobject_cast<QQuickWindow *>(m_output.get());
+        if (!w)
+            qFatal("%s", qPrintable(component.errorString()));
+        w->setGeometry(0, 0, 640, 360);
+        w->show();
+        if (!QTest::qWaitForWindowExposed(w))
+            qFatal("output window not exposed");
+        return w;
+    }
+
+    // The slide image the output's content layer shows, once it's loaded and up.
+    static QUrl shownImage(QQuickWindow *w)
+    {
+        auto *layer = w->findChild<QObject *>("audienceLyrics");
+        const char *name = layer->property("showingA").toBool() ? "lyricsAImage" : "lyricsBImage";
+        auto *image = w->findChild<QQuickItem *>(name);
+        if (!image || image->property("status").toInt() != 1 /* Image.Ready */ || image->opacity() == 0)
+            return {};
+        return image->property("source").toUrl();
+    }
+
+    std::unique_ptr<QObject> m_output;
+
     QStringList partials() const { return QDir(mediaFolder() + "/.partial").entryList(QDir::Files); }
 
     QTemporaryDir m_decks;
@@ -91,7 +139,31 @@ private slots:
     void initTestCase() { qputenv(fakesoffice::kMode, "convert"); }
     void cleanupTestCase() { qunsetenv(fakesoffice::kMode); }
     void init() { QVERIFY(initHarness()); }
-    void cleanup() { m_engine.reset(); }
+    void cleanup()
+    {
+        m_output.reset();
+        m_engine.reset();
+    }
+
+    // The output draws each presentation slide's image on the content layer, and a cut to the
+    // next slide shows it once it has loaded, never an empty frame between them.
+    void theOutputShowsTheLiveSlidesImage()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QList<DeckSlide> slides = pngSlides({Qt::red, Qt::blue});
+        QVERIFY(m_services->addPresentation(m_services->openId(), "Sermon", {}, slides, -1).ok);
+        QQuickWindow *w = audienceOutput();
+        QVERIFY(m_services->goLive(0));
+        QTRY_COMPARE(shownImage(w), QUrl::fromLocalFile(published(slides[0])));
+        QVERIFY(m_live->next());
+        QTRY_COMPARE(shownImage(w), QUrl::fromLocalFile(published(slides[1])));
+        const QImage frame = w->grabWindow();
+        QCOMPARE(QColor(frame.pixel(frame.width() / 2, frame.height() / 2)), QColor(Qt::blue));
+
+        // Clearing the text clears the slide: it's the content layer.
+        m_live->clearText();
+        QTRY_COMPARE(shownImage(w), QUrl());
+    }
 
     // A deck dropped on the service (or chosen from its + menu) is converted off the GUI
     // thread and comes in as one presentation item, named for the file.
