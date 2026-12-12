@@ -20,6 +20,8 @@
 #include <QQmlEngine>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcLibrary, "visualis.library")
@@ -153,6 +155,16 @@ void SongLibrary::setSearch(const QString &search)
 QVariantList SongLibrary::songs() const
 {
     return songsMatching(m_search);
+}
+
+QString SongLibrary::countText() const
+{
+    if (!m_store)
+        return {};
+    const QList<SongSummary> all = m_store->list();
+    const auto shown = std::ranges::count_if(all, [this](const SongSummary &s) { return matches(s.title, m_search); });
+    const QString songs = all.size() == 1 ? tr("1 song") : tr("%1 songs").arg(all.size());
+    return shown == all.size() ? songs : tr("%1 of %2").arg(shown).arg(songs);
 }
 
 QVariantList SongLibrary::songsMatching(const QString &query) const

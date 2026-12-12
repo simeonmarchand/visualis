@@ -40,6 +40,7 @@ qt_add_library(visualis_core STATIC
     service/service.h service/service.cpp
     service/servicestore.h service/servicestore.cpp
     service/servicejson.h service/servicejson.cpp
+    service/servicetotals.h service/servicetotals.cpp
     pco/pcoauth.h pco/pcoauth.cpp
     pco/pcotypes.h
     pco/pcojson.h pco/pcojson.cpp

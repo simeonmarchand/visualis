@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
+#include "service/servicetotals.h"
 #include "scripture/itempassage.h"
 #include "song/songstore.h"
 
@@ -22,6 +23,25 @@ ServiceItem item(Kind kind, const QString &title)
     it.kind = kind;
     it.title = title;
     return it;
+}
+
+ServiceItem media(const QUuid &asset, const QString &title)
+{
+    ServiceItem it = item(Kind::Media, title);
+    it.ref = asset;
+    return it;
+}
+
+// An asset in `snapshot` as the media library would have it: a video of `durationMs`, or an
+// image when `durationMs` is -1. A `durationMs` of 0 means the probe couldn't time the video.
+QUuid addAsset(MediaSnapshot &snapshot, qint64 durationMs)
+{
+    MediaAsset asset;
+    asset.id = QUuid::createUuid();
+    asset.kind = durationMs < 0 ? MediaAsset::Kind::Image : MediaAsset::Kind::Video;
+    asset.durationMs = qMax<qint64>(durationMs, 0);
+    snapshot.assets.insert(asset.id, asset);
+    return asset.id;
 }
 
 QStringList titles(const Service &s)
@@ -718,6 +738,61 @@ private slots:
         const ServiceJsonResult r = serviceFromJson(json);
         QVERIFY(!r.service);
         QVERIFY(!r.error.isEmpty());
+    }
+
+    // The service's totals (#409): every item except headers counts, and an item without media
+    // adds no time.
+    void totalsCountEveryItemButHeaders()
+    {
+        const MediaSnapshot none;
+        QCOMPARE(serviceTotals({}, none), QStringLiteral("0 items"));
+        QCOMPARE(serviceTotals({item(Kind::Song, "Amazing Grace")}, none), QStringLiteral("1 item"));
+        const QList<ServiceItem> items{item(Kind::Song, "Amazing Grace"), item(Kind::Header, "Offering"),
+                                       item(Kind::Scripture, "Romans 8"), item(Kind::Text, "Announcements"),
+                                       item(Kind::Placeholder, "Imported song")};
+        QCOMPARE(serviceTotals(items, none), QStringLiteral("4 items"));
+        for (const ServiceItem &it : items)
+            QCOMPARE(runningTime(it, none), std::optional<qint64>(0));
+    }
+
+    // The media time is the sum of the media items' video lengths. An image adds no time.
+    void totalsAddUpTheLengthsOfTheMediaItemsVideos()
+    {
+        MediaSnapshot library;
+        const QUuid countdown = addAsset(library, 120'000);
+        const QUuid intro = addAsset(library, 65'000);
+        const QUuid still = addAsset(library, -1);
+        const QList<ServiceItem> items{media(countdown, "Countdown"), item(Kind::Song, "Amazing Grace"),
+                                       media(intro, "Intro"), media(still, "Still")};
+        QCOMPARE(serviceTotals(items, library), QStringLiteral("4 items · 3:05 of media"));
+        QCOMPARE(runningTime(items[2], library), std::optional<qint64>(65'000));
+        QCOMPARE(runningTime(items[3], library), std::optional<qint64>(0));
+        // The total adds up the lengths the rows show, each to the nearest second.
+        const QUuid half = addAsset(library, 90'400);
+        QCOMPARE(serviceTotals({media(half, "Half"), media(half, "Half again")}, library),
+                 QStringLiteral("2 items · 3:00 of media"));
+        // A background adds no time of its own because it loops under the song.
+        ServiceItem song = item(Kind::Song, "Amazing Grace");
+        song.ref = intro;
+        QCOMPARE(runningTime(song, library), std::optional<qint64>(0));
+    }
+
+    // A video the probe couldn't time, or media no longer in the library, makes the total
+    // only a lower bound.
+    void mediaOfUnknownLengthMakesTheTotalALowerBound()
+    {
+        MediaSnapshot library;
+        const QUuid intro = addAsset(library, 65'000);
+        const QUuid untimed = addAsset(library, 0);
+        const ServiceItem gone = media(QUuid::createUuid(), "Deleted clip");
+        QCOMPARE(runningTime(media(untimed, "Untimed"), library), std::nullopt);
+        QCOMPARE(runningTime(gone, library), std::nullopt);
+        // An imported Planning Center media item with no file linked yet.
+        QCOMPARE(runningTime(media(QUuid(), "PCO video"), library), std::nullopt);
+        QCOMPARE(serviceTotals({media(untimed, "Untimed")}, library), QStringLiteral("1 item · media length unknown"));
+        QCOMPARE(serviceTotals({gone}, library), QStringLiteral("1 item · media length unknown"));
+        QCOMPARE(serviceTotals({media(untimed, "Untimed"), media(intro, "Intro")}, library),
+                 QStringLiteral("2 items · at least 1:05 of media"));
     }
 
 private:
