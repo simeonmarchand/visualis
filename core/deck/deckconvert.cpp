@@ -20,6 +20,21 @@ bool isDeckFile(const QString &fileName)
     return kExtensions.contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
+namespace {
+
+// Decks whose fonts can be read straight from the file.
+const QStringList kOfficeOpenXml{QStringLiteral("pptx"), QStringLiteral("pptm"), QStringLiteral("ppsx")};
+// Old binary PowerPoint decks, whose fonts are read from the .pptx LibreOffice makes of them.
+const QStringList kBinaryPowerPoint{QStringLiteral("ppt"), QStringLiteral("pps")};
+
+} // namespace
+
+bool fontsAreChecked(const QString &fileName)
+{
+    const QString suffix = QFileInfo(fileName).suffix().toLower();
+    return kOfficeOpenXml.contains(suffix) || kBinaryPowerPoint.contains(suffix);
+}
+
 QStringList libreOfficeFontFolders(const QString &soffice)
 {
     // soffice is <bundle>/Contents/MacOS/soffice, or a link to it. Its fonts are in
@@ -93,6 +108,11 @@ QString firstLine(const QByteArray &output)
     return {};
 }
 
+QString timedOut(int timeoutMs, const QString &name)
+{
+    return QStringLiteral("LibreOffice took more than %1 seconds to convert \"%2\" and was stopped.").arg(timeoutMs / 1000).arg(name);
+}
+
 // A file LibreOffice made, or the reason it didn't make one.
 struct Converted {
     QString file;
@@ -140,8 +160,7 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     case ProgramRun::Outcome::Crashed:
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name)};
     case ProgramRun::Outcome::TimedOut:
-        return {{}, DeckFailure::TimedOut, QStringLiteral("LibreOffice took more than %1 seconds to convert \"%2\" "
-                                                         "and was stopped.").arg(timeoutMs / 1000).arg(name)};
+        return {{}, DeckFailure::TimedOut, timedOut(timeoutMs, name)};
     case ProgramRun::Outcome::Cancelled:
         return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
     case ProgramRun::Outcome::OutputTooLong:
@@ -168,13 +187,10 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
 DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
                           const PdfOptions &options, const std::atomic_bool *cancel, bool *cancelled)
 {
-    static const QStringList kOfficeOpenXml{QStringLiteral("pptx"), QStringLiteral("pptm"), QStringLiteral("ppsx")};
-    static const QStringList kBinaryPowerPoint{QStringLiteral("ppt"), QStringLiteral("pps")};
-    const QString suffix = QFileInfo(copy).suffix();
-    if (kOfficeOpenXml.contains(suffix))
-        return readDeckFonts(copy);
-    if (!kBinaryPowerPoint.contains(suffix))
+    if (!fontsAreChecked(copy))
         return {{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")};
+    if (kOfficeOpenXml.contains(QFileInfo(copy).suffix()))
+        return readDeckFonts(copy);
     const Converted pptx = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
     *cancelled = pptx.failure == DeckFailure::Cancelled;
     return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file) : DeckFontsRead{{}, pptx.error};
@@ -211,6 +227,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
 
     const Converted pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules,
                                          int(deadline.remainingTime()), options, cancel);
+    if (pdf.failure == DeckFailure::TimedOut)   // say the whole conversion's limit, not what was left of it
+        return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));
     if (pdf.failure != DeckFailure::None)
         return failed(pdf.failure, pdf.error);
     return {pdf.file, DeckFailure::None, QString(),

@@ -85,6 +85,34 @@ private slots:
         QCOMPARE(fonts.first().toLower(), QString("open sans"));
     }
 
+    // Decks saved as "Strict Open XML" use other namespace names for the same elements.
+    void aStrictOpenXmlDecksFontsAreRead()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"+mn-lt", "League Gothic"}, {}, {}, "Major", "Montserrat");
+        for (QByteArray &part : parts)
+            part.replace(syntheticdeck::kA, "http://purl.oclc.org/ooxml/drawingml/main");
+        QCOMPARE(readDeckFonts(deck(parts)).fonts, (QStringList{"League Gothic", "Montserrat"}));
+    }
+
+    // A slide with no layout still has its own fonts read.
+    void aSlideWithNoRelationshipsIsReadAlone()
+    {
+        const DeckFontsRead read = readDeckFonts(deck({{"ppt/slides/slide1.xml", syntheticdeck::slide({"Arial", "+mj-lt"})}}));
+        QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
+        QCOMPARE(read.fonts, QStringList{"Arial"});
+    }
+
+    // The reader skips a part that says it's bigger than any slide's XML.
+    void aPartOverTheSizeCapIsSkipped()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial"});
+        QByteArray big = syntheticdeck::slide({"Too Big Font"});
+        big.append(QByteArray(17 * 1024 * 1024, ' '));
+        parts.insert("ppt/slides/slide2.xml", big);
+        parts.insert("ppt/slides/_rels/slide2.xml.rels", parts.value("ppt/slides/_rels/slide1.xml.rels"));
+        QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{"Arial"});
+    }
+
     void aFileThatIsntAZipIsReported()
     {
         const QString path = m_dir.filePath("not-a-deck.pptx");
@@ -103,7 +131,7 @@ private slots:
     void aFamilyNameResolvesToItsRegularFace()
     {
         QCOMPARE(resolveFont("Montserrat", m_installed), (FontFace{"Montserrat", "Regular", 400, false}));
-        QCOMPARE(resolveFont("helvetica-neue", m_installed), (FontFace{"Helvetica Neue", "Regular", 400, false}));
+        QCOMPARE(resolveFont("helveticaneue", m_installed), (FontFace{"Helvetica Neue", "Regular", 400, false}));
     }
 
     // Spike P4, Finding 5: decks name fonts as "Family Style", but font files store the family
@@ -136,6 +164,8 @@ private slots:
         QTest::newRow("longest family wins") << "Arial Black Italic";
         QTest::newRow("a family name's start alone") << "Open";
         QTest::newRow("empty") << "";
+        // Fontconfig ignores only case and spaces, so it wouldn't find "Open-Sans" either.
+        QTest::newRow("punctuation fontconfig keeps") << "Open-Sans";
     }
 
     void aFontThatIsntInstalledIsMissing()

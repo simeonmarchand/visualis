@@ -38,6 +38,9 @@ bool isDeckFile(const QString &fileName);
 // check in installedfonts.h reads the fonts in them too, so both see the same fonts.
 QStringList libreOfficeFontFolders(const QString &soffice);
 
+// Whether convertToPdf checks the fonts of a deck with this file name: PowerPoint decks only.
+bool fontsAreChecked(const QString &fileName);
+
 // A fontconfig file that lets headless LibreOffice on macOS find the fonts in
 // libreOfficeFontFolders. Without this file, LibreOffice can't find the Mac's fonts (spike P4,
 // Finding 1). Each of `rules` maps a deck's "Family Style" name to the face resolveFont found

@@ -116,7 +116,8 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig")}};
     m_pool.start([this, request = std::move(request)]() mutable {
-        request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);
+        if (fontsAreChecked(request.deck))
+            request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);
         const auto onPage = [this](int done, int total) {
             QMetaObject::invokeMethod(this, [this, done, total] {
                 if (m_status == Converting)

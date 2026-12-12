@@ -2,6 +2,7 @@
 #include "fakesoffice.h"
 #include "syntheticdeck.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -104,6 +105,15 @@ private slots:
     }
 
     // Spike P4, Findings 1 and 2. Headless LibreOffice on macOS finds only its own fonts unless
+    // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
+    void onlyPowerPointDecksHaveTheirFontsChecked()
+    {
+        for (const QString &deck : {"a.pptx", "a.PPTM", "a.ppsx", "a.ppt", "a.pps"})
+            QVERIFY2(fontsAreChecked(deck), qPrintable(deck));
+        for (const QString &deck : {"a.key", "a.odp", "a.pdf"})
+            QVERIFY2(!fontsAreChecked(deck), qPrintable(deck));
+    }
+
     // fontconfig says where the Mac's fonts are. A missing font should fall back to a plain sans.
     void theFontsConfigListsTheMacsFontFoldersAndLibreOfficesOwn()
     {
@@ -359,6 +369,8 @@ private slots:
         QCOMPARE(pdf.failure, DeckFailure::TimedOut);
         // With a separate timeout per run, this would take 4 seconds.
         QVERIFY2(t.elapsed() < 3500, QByteArray::number(t.elapsed()));
+        // The operator is told the whole conversion's limit, not what was left of it for the PDF.
+        QVERIFY2(pdf.error.contains("took more than 2 seconds"), qPrintable(pdf.error));
     }
 
     // The font check only warns. If LibreOffice hangs on the .pptx, the import still produces the slides.
@@ -379,14 +391,20 @@ private slots:
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
         writeFile(ppt, "binary PowerPoint");
         std::atomic_bool cancel = false;
+        std::atomic_bool started = false;
+        // Cancels once the fake has started the .pptx run, however long a loaded machine takes
+        // to start it.
         std::thread canceller([&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            for (QDeadlineTimer deadline(60000); !deadline.hasExpired() && !logged().contains("pptx");)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            started = logged().contains("pptx");
             cancel = true;
         });
         const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {}, &cancel);
         canceller.join();
+        QVERIFY(started);
         QCOMPARE(pdf.failure, DeckFailure::Cancelled);
-        QVERIFY2(logged().contains("pptx"), qPrintable(logged().join(' ')));   // stopped in the .pptx run
+        QVERIFY(!QDir(m_work + "/pdf").exists());   // the PDF run never started
     }
 
     // #484 covers PowerPoint decks. A Keynote deck converts without a font check, and the result
@@ -397,9 +415,9 @@ private slots:
         writeFile(key, "Keynote");
         const PdfConversion pdf = convertToPdf(self(), key, m_work, {});
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QVERIFY(!logged().contains("pptx"));
+        QVERIFY(!QDir(m_work + "/pptx").exists());
         QVERIFY(pdf.fonts.missing.isEmpty());
-        QVERIFY2(pdf.fonts.error.contains("PowerPoint"), qPrintable(pdf.fonts.error));
+        QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis checks the fonts of PowerPoint decks only."));
     }
 };
 

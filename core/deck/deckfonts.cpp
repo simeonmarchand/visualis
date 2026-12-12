@@ -14,10 +14,17 @@ namespace visualis {
 
 namespace {
 
-const QString kDrawingMl = QStringLiteral("http://schemas.openxmlformats.org/drawingml/2006/main");
+// DrawingML's namespace, and its name in decks saved as "Strict Open XML".
+bool isDrawingMl(QStringView uri)
+{
+    return uri == QLatin1String("http://schemas.openxmlformats.org/drawingml/2006/main")
+           || uri == QLatin1String("http://purl.oclc.org/ooxml/drawingml/main");
+}
 const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
 
 // Larger than any slide's XML. Pictures and videos are parts too, but the reader never reads them.
+// The cap is on the size the zip states for a part. QZipReader inflates a part that states less
+// than its real size anyway, so a crafted deck can still make it use far more memory (#488).
 constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 
 class Package
@@ -86,7 +93,7 @@ QStringList typefaces(const QByteArray &part)
     QStringList faces;
     QXmlStreamReader xml(part);
     while (!xml.atEnd()) {
-        if (xml.readNext() != QXmlStreamReader::StartElement || xml.namespaceUri() != kDrawingMl)
+        if (xml.readNext() != QXmlStreamReader::StartElement || !isDrawingMl(xml.namespaceUri()))
             continue;
         if (isTypefaceElement(xml.name()))
             faces << typeface(xml);
@@ -105,7 +112,7 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
     QString prefix;
     while (!xml.atEnd()) {
         const QXmlStreamReader::TokenType token = xml.readNext();
-        if (xml.namespaceUri() != kDrawingMl)
+        if (!isDrawingMl(xml.namespaceUri()))
             continue;
         const QStringView name = xml.name();
         if (name == QLatin1String("majorFont") || name == QLatin1String("minorFont")) {
@@ -161,12 +168,13 @@ DeckFontsRead readDeckFonts(const QString &pptx)
 
 namespace {
 
-// Fontconfig and the resolver both treat "Open Sans", "open-sans" and "OpenSans" as one name.
+// Fontconfig and the resolver both treat "Open Sans", "open sans" and "OpenSans" as one name.
+// Fontconfig keeps other punctuation, so "Open-Sans" is another name to both.
 QString key(QStringView name)
 {
     QString key;
     for (const QChar c : name) {
-        if (c.isLetterOrNumber())
+        if (!c.isSpace())
             key += c.toLower();
     }
     return key;

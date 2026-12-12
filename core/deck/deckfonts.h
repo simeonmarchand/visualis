@@ -34,8 +34,8 @@ struct FontFace {
 // Decks name a font as "Family Style", such as "Open Sans Semibold", but font files store the
 // family and the style separately (spike P4, Finding 5). This one result decides both the
 // missing-fonts warning and the face LibreOffice draws with through libreOfficeFontsConfig,
-// so the warning always matches what the slides show. The comparison ignores case, spaces and
-// hyphens.
+// so the warning always matches what the slides show. The comparison ignores case and spaces,
+// as fontconfig's does.
 std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &installed);
 
 // A deck's font name and the installed face it resolved to, when the name isn't just the family.
