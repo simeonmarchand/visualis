@@ -48,9 +48,11 @@ rm -rf "$out/$name" || fail "can't remove the old $out/$name"
 mkdir -p "$out/$name"
 
 dest=/Applications/Visualis.app
+old=/Applications/.Visualis.app.old
 # Replacing a running app's files under it can crash it mid-service. A moved bundle's process keeps
-# its original path in its arguments, so this still matches after the rename aside below.
-app_running() { pgrep -qf "^$dest/"; }
+# its original path in its arguments, so this still matches after the rename aside below; $old
+# covers a copy that a past run kept because it was opened during the install.
+app_running() { pgrep -qf "^($dest|$old)/"; }
 # Checked now so an open app stops the run before minutes of building, and again before the swap.
 (( install )) && app_running && fail "Visualis is running from $dest; quit it and run again"
 
@@ -278,7 +280,6 @@ fi
 # Before the zip, so a refused install doesn't leave a kit that looks finished.
 if (( install )); then
     staged=/Applications/.Visualis.app.new
-    old=/Applications/.Visualis.app.old
     # Every checkout installs to the same place, so this lock is per user, not per checkout. A fixed
     # path, because $TMPDIR differs between a Finder double-click, SSH and agents' shells.
     take_lock install_fd "/tmp/visualis-install-$UID.lock" "another checkout is installing Visualis; wait for it to finish"
@@ -292,13 +293,14 @@ if (( install )); then
     { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged"; } \
         || { rm -rf "$staged"; fail "couldn't copy or verify the new app; $dest is unchanged"; }
     app_running && { rm -rf "$staged"; fail "Visualis is running from $dest; quit it and run again"; }
+    moved_aside=0
     if [[ -e $dest ]]; then
+        moved_aside=1
         mv "$dest" "$old" || { rm -rf "$staged"; fail "can't move the installed $dest aside; it is unchanged"; }
     fi
     if ! mv "$staged" "$dest"; then
-        if [[ -e $old ]]; then
-            mv "$old" "$dest" || fail "couldn't install $dest or put the previous app back; it's at $old"
-        fi
+        (( moved_aside )) || fail "couldn't install $dest; nothing was installed"
+        mv "$old" "$dest" || fail "couldn't install $dest or put the previous app back; it's at $old"
         fail "couldn't install $dest; the previous app is back"
     fi
     if app_running; then
@@ -309,6 +311,9 @@ if (( install )); then
     echo "== installed $dest"
 fi
 
-cp docs/church-visit-checklist.md "$out/$name/"
-(cd "$out" && rm -f "$name.zip" && ditto -c -k --keepParent "$name" "$name.zip")
+installed_note=
+(( install )) && installed_note="; $dest is installed"
+{ cp docs/church-visit-checklist.md "$out/$name/" \
+    && (cd "$out" && rm -f "$name.zip" && ditto -c -k --keepParent "$name" "$name.zip"); } \
+    || fail "couldn't write the zip$installed_note"
 echo "== $root/$out/$name.zip ($(du -h "$out/$name.zip" | cut -f1))"
