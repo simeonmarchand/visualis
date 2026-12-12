@@ -161,7 +161,10 @@ struct MenusOverClicks
         if (!openMenu())
             return {};
         if (on == u"subItem") {
-            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*submenuItem(menu, submenu)));
+            QQuickItem *title = submenuItem(menu, submenu);
+            if (!title)
+                return {};
+            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*title));
             if (!QTest::qWaitFor([this] { return submenu->property("opened").toBool(); }))
                 return {};
         }
@@ -901,7 +904,9 @@ private slots:
         QVERIFY(loadMenusOverClicks(engine, m));
         QVERIFY(m.openMenu());
 
-        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*submenuItem(m.menu, m.submenu)), 10);
+        QQuickItem *title = submenuItem(m.menu, m.submenu);
+        QVERIFY(title);
+        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*title), 10);
         QTRY_VERIFY(m.submenu->property("opened").toBool());
         QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.item("subItem")), 10);
         QTRY_VERIFY(!m.menu->property("visible").toBool());
