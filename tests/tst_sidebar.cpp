@@ -942,8 +942,8 @@ private slots:
         }
     }
 
-    // #303: if the library reloads while a drag is over the service's items, the dragged row is
-    // rebuilt, and the service's drop line clears then, not left showing after the release.
+    // #303: if the library reloads while a drag is over the service's items, the reload rebuilds
+    // the dragged row. The service's drop line clears at that point and is gone after the release.
     void aDragWhoseRowIsRebuiltOverTheServiceClearsItsDropLine()
     {
         importImage("Countdown");
