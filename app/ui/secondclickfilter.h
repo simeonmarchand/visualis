@@ -15,8 +15,8 @@ class QQuickWindow;
 // blocks the double-click, move and release events that follow that press. It compares the events'
 // own timestamps, as Qt does, not the current time. So a busy GUI thread between the first click
 // and the close, such as a grid rebuilt before the close, can't let the second click through.
-// The filter is installed on the window only while the popup is open or armed, so an idle guard
-// costs nothing. Every VMenu and VComboBox popup has one (#490).
+// The guard installs the filter on the window only while the popup is open or armed, so an idle
+// guard filters no events. Every VMenu and VComboBox popup has one (#490).
 class SecondClickFilter : public QObject
 {
     Q_OBJECT

@@ -125,7 +125,7 @@ struct MenusOverClicks
     int doubleClicks() const { return window->property("doubleClicks").toInt(); }
     int picks() const { return window->property("picks").toInt(); }
 
-    // The item `name` in the open menus.
+    // Returns the item `name` in the open menus.
     QQuickItem *item(const QString &name) const { return findItem(window->contentItem(), name); }
 
     // Opens `menu` near the window's top-left corner. Returns whether it opened.
@@ -816,7 +816,7 @@ private slots:
 
     // #490: a menu or a combo box's popup closes on the first click of a double-click on one of its
     // items. The second click lands where the popup was, for example on a slide tile, which would go
-    // live. The item must act once, and the second click must have no effect.
+    // live. The item must trigger once, and the second click must have no effect.
     void aDoubleClickThatClosesAMenuDoesNothingUnderIt_data()
     {
         QTest::addColumn<QString>("on");
@@ -842,7 +842,8 @@ private slots:
     }
 
     // The guard blocks only the second click of a double-click. After a menu item closes the menu,
-    // a click away from it, or on it after the interval, lands. So does a click after Esc.
+    // a click away from the item lands. A click on the item after the interval lands, and so does a
+    // click after Esc.
     void aClickThatIsNotASecondClickLandsAfterAMenuCloses_data()
     {
         QTest::addColumn<QString>("closeBy");
@@ -876,7 +877,8 @@ private slots:
 
     // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
     // records that press like any other while the menu is open, so a double-click there lands only
-    // its first click. Over Show's grid the first click goes live and the second can't do more.
+    // its first click. Over Show's grid, the first click puts the tile live and the second click has
+    // no further effect.
     void aDoubleClickOutsideAnOpenMenuLandsItsFirstClickOnly()
     {
         QQmlApplicationEngine engine;
@@ -890,8 +892,8 @@ private slots:
         QCOMPARE(m.doubleClicks(), 0);
     }
 
-    // A parent menu stays open while its submenu opens, so the click that opens a submenu arms
-    // nothing, and the submenu's items take clicks at once.
+    // A parent menu stays open while its submenu opens, so the click that opens a submenu doesn't
+    // arm the guard. The submenu's items accept clicks immediately.
     void aClickThatOpensASubmenuIsNotEaten()
     {
         QQmlApplicationEngine engine;

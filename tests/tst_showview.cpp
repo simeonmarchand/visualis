@@ -116,7 +116,7 @@ private slots:
     }
 
     // #490: the header settings menu drops down over the tiles below the header. A double-click on
-    // a color sets the color, and its second click must not put the tile under the menu live.
+    // a color sets the color. Its second click must not put the tile under the menu live.
     void aDoubleClickOnAHeaderColorDoesNotGoLive()
     {
         const auto restore = useDoubleClickInterval(100);
