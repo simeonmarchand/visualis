@@ -364,13 +364,13 @@ private slots:
         const int atStart = tileCount(grid);
         QVERIFY2(atStart > 0 && atStart < 100, qPrintable(QString::number(atStart)));
 
-        QVERIFY(serviceTile(window, 49, 9));
-        QVERIFY(inView(grid, item(window, "serviceTile49_9")));
+        QQuickItem *last = serviceTile(window, 49, 9);
+        QVERIFY(inView(grid, last));
         const int atEnd = tileCount(grid);
         QVERIFY2(atEnd < 100, qPrintable(QString::number(atEnd)));
 
         // A reused tile takes its new slide live, not the one it showed before.
-        click(window, item(window, "serviceTile49_9"));
+        click(window, last);
         QCOMPARE(m_live->itemIndex(), 49);
         QCOMPARE(m_live->slideIndex(), 9);
         click(window, serviceTile(window, 48, 3));
