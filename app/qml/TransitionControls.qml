@@ -44,7 +44,7 @@ RowLayout {
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
     }
-    SpinBox {
+    VSpinBox {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue === "fade"

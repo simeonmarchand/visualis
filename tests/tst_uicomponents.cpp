@@ -1038,6 +1038,198 @@ private slots:
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
+    // #451: a check box draws with Theme tokens instead of the Basic style's near-black or white box.
+    void checkBoxDrawsWithThemeTokens()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    id: win\n"
+            "    width: 240; height: 120; visible: true\n"
+            "    property int toggles: 0\n"
+            "    VCheckBox {\n"
+            "        objectName: 'box'\n"
+            "        x: 10; y: 10\n"
+            "        focusPolicy: Qt.StrongFocus\n"   // macOS defaults to TabFocus; Linux and Windows click-focus
+            "        onToggled: win.toggles++\n"
+            "    }\n"
+            "    VCheckBox { objectName: 'labelled'; x: 10; y: 40; text: 'Shadow' }\n"
+            "    VCheckBox { objectName: 'disabled'; x: 10; y: 70; text: 'KJV'; enabled: false }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/checkbox.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *box = window->findChild<QQuickItem *>("box");
+        QVERIFY(box);
+        auto *indicator = box->property("indicator").value<QQuickItem *>();
+        auto *check = box->findChild<QQuickItem *>("checkBoxCheck");
+        QVERIFY(indicator && check);
+        auto *border = indicator->property("border").value<QObject *>();
+        QVERIFY(border);
+        const auto fill = [&] { return indicator->property("color").value<QColor>(); };
+        const auto stroke = [&] { return border->property("color").value<QColor>(); };
+        const QColor panel("#272B33"), surface("#313640"), accent("#4C8BF5");
+
+        // Unchecked: a panel-colored box with an outline that reads at 3:1 (WCAG non-text) on panel and surface.
+        QCOMPARE(fill(), panel);
+        QCOMPARE(stroke(), QColor("#A6B0C3"));
+        QCOMPARE(border->property("width").toReal(), 1.0);
+        QVERIFY(!check->isVisible());
+        for (const QColor &behind : {panel, surface})
+            QVERIFY2(contrastRatio(stroke(), behind) >= 3.0, qPrintable(behind.name()));
+        // Without a label the box has no gap after it.
+        QCOMPARE(box->implicitWidth(), indicator->width() + box->property("leftPadding").toReal()
+                                           + box->property("rightPadding").toReal());
+
+        // A click checks it: an accent box with a white check, both at 3:1 or more.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*box));
+        QTRY_VERIFY(box->property("checked").toBool());
+        QCOMPARE(root->property("toggles").toInt(), 1);
+        QCOMPARE(fill(), accent);
+        QCOMPARE(stroke(), accent);
+        QVERIFY(check->isVisible());
+        const QColor glyph = check->property("color").value<QColor>();
+        QCOMPARE(glyph, QColor("#FFFFFF"));
+        QVERIFY(contrastRatio(glyph, fill()) >= 3.0);
+        QVERIFY(contrastRatio(fill(), panel) >= 3.0);
+        QCOMPARE(border->property("width").toReal(), 1.0);   // a click shows no focus ring
+
+        // Keyboard focus rings the box: accent on an unchecked box, textPrimary on a checked one, where an accent
+        // ring would vanish into the fill.
+        box->setFocus(false);
+        box->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(border->property("width").toReal(), 2.0);
+        QCOMPARE(stroke(), QColor("#ECEFF4"));
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!box->property("checked").toBool());
+        QCOMPARE(root->property("toggles").toInt(), 2);
+        QCOMPARE(stroke(), accent);
+
+        // A label is textPrimary; a disabled box is muted like the other controls (#265).
+        auto *labelled = window->findChild<QQuickItem *>("labelled");
+        auto *disabled = window->findChild<QQuickItem *>("disabled");
+        QVERIFY(labelled && disabled);
+        auto *label = labelled->property("contentItem").value<QQuickItem *>();
+        auto *disabledLabel = disabled->property("contentItem").value<QQuickItem *>();
+        QVERIFY(label && disabledLabel);
+        QCOMPARE(label->property("color").value<QColor>(), QColor("#ECEFF4"));
+        QCOMPARE(disabledLabel->property("color").value<QColor>(), QColor("#6C7689"));
+        QCOMPARE(disabled->opacity(), 0.6);
+        QCOMPARE(labelled->opacity(), 1.0);
+    }
+
+    // #451: every check box in the app is a VCheckBox, so none falls back to the Basic style's look. The test fails
+    // on a plain CheckBox outside VCheckBox, including one written with a module prefix.
+    void everyCheckBoxIsAVCheckBox()
+    {
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?CheckBox\s*\{)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VCheckBox.qml") && plain.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
+    // #451: a spin box draws like a VStepper (surface field, -/+ glyphs, light digits) instead of the Basic style's
+    // white field with black text, and keeps SpinBox's typing and stepping.
+    void spinBoxDrawsWithThemeTokens()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    id: win\n"
+            "    width: 240; height: 100; visible: true\n"
+            "    property int modified: -1\n"
+            "    VSpinBox {\n"
+            "        objectName: 'spin'\n"
+            "        x: 10; y: 10\n"
+            "        from: 0; to: 1000; stepSize: 50; value: 300; editable: true\n"
+            "        textFromValue: v => v + ' ms'\n"
+            "        valueFromText: t => parseInt(t)\n"
+            "        onValueModified: win.modified = value\n"
+            "    }\n"
+            "    VSpinBox { objectName: 'disabled'; x: 10; y: 50; enabled: false }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/spinbox.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *spin = window->findChild<QQuickItem *>("spin");
+        QVERIFY(spin);
+        auto *field = spin->property("background").value<QQuickItem *>();
+        auto *input = spin->property("contentItem").value<QQuickItem *>();
+        auto *up = spin->findChild<QQuickItem *>("spinUp");
+        auto *down = spin->findChild<QQuickItem *>("spinDown");
+        QVERIFY(field && input && up && down);
+        auto *fieldBorder = field->property("border").value<QObject *>();
+        QVERIFY(fieldBorder);
+
+        QCOMPARE(field->property("color").value<QColor>(), QColor("#313640"));
+        QCOMPARE(fieldBorder->property("color").value<QColor>(), QColor("#4F5667"));
+        QCOMPARE(input->property("color").value<QColor>(), QColor("#ECEFF4"));
+        QCOMPARE(input->property("text").toString(), QStringLiteral("300 ms"));
+        QVERIFY(contrastRatio(input->property("color").value<QColor>(), QColor("#313640")) >= 4.5);
+        // The digits sit between the two buttons, not under them.
+        QVERIFY(input->x() >= down->x() + down->width());
+        QVERIFY(input->x() + input->width() <= up->x());
+
+        // The + button steps by stepSize and reports it as an edit.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*up));
+        QTRY_COMPARE(root->property("modified").toInt(), 350);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*down));
+        QTRY_COMPARE(root->property("modified").toInt(), 300);
+
+        // Focus on the text shows the accent border.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*input));
+        QTRY_VERIFY(spin->hasActiveFocus());
+        QCOMPARE(fieldBorder->property("color").value<QColor>(), QColor("#4C8BF5"));
+
+        auto *disabled = window->findChild<QQuickItem *>("disabled");
+        QVERIFY(disabled);
+        auto *disabledInput = disabled->property("contentItem").value<QQuickItem *>();
+        QVERIFY(disabledInput);
+        QCOMPARE(disabledInput->property("color").value<QColor>(), QColor("#6C7689"));
+        QCOMPARE(disabled->opacity(), 0.6);
+    }
+
+    // #451: every spin box in the app is a VSpinBox, for the same reason as the check boxes.
+    void everySpinBoxIsAVSpinBox()
+    {
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?SpinBox\s*\{)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VSpinBox.qml") && plain.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // A VMenu widens to show its longest label in full, up to maximumWidth, and stays at
     // minimumWidth when every label fits (#281). The Basic style's menu list has no implicit
     // width, so without this the menu never grew and cut off long labels.

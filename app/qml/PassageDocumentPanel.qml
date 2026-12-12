@@ -180,7 +180,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
-                CheckBox {
+                VCheckBox {
                     objectName: "passageTranslation_" + translationRow.modelData.abbrev
                     text: translationRow.modelData.abbrev
                     checked: translationRow.modelData.chosen

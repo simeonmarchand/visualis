@@ -597,7 +597,7 @@ ColumnLayout {
             resetObjectName: "reset_shadow.enabled"
             onResetRequested: panel.resetRequested("shadow.enabled")
 
-            CheckBox {
+            VCheckBox {
                 checked: panel.style.shadow?.enabled ?? false
                 onClicked: panel.edited("shadow.enabled", checked)
             }

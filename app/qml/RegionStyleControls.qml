@@ -237,7 +237,7 @@ ColumnLayout {
 
     Label { text: "Shadow"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: 8 }
     RowLayout {
-        CheckBox {
+        VCheckBox {
             text: "Shadow"
             checked: controls.style.shadow?.enabled ?? false
             onClicked: controls.edited("shadow.enabled", checked)
