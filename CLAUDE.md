@@ -37,7 +37,7 @@ Work is tracked as GitHub issues on `simeonmarchand/visualis`, grouped by phase 
 3. Branch from `main`: `<issue number>-<short-slug>`, e.g. `12-song-data-model`.
 4. Build it test-first with `/tdd`: name the seams you'll test in the plan, then work red to green one behavior at a time.
    - Test each behavior and its edge cases at the C++ level, on `core/` or `app/` classes with no window.
-   - Write one UI smoke test per entry point. An entry point is a button, menu item, keyboard shortcut or drop target. The test shows that the entry point reaches its C++ action. For an operator action, that C++ action is its named command in `core/live/commands.h`, such as `next_slide`. Don't drive every case through clicks.
+   - Write one UI smoke test per entry point. An entry point is a button, menu item, keyboard shortcut or drop target. The test shows that the entry point reaches its C++ action. For an operator action, that C++ action is its named command in `core/live/commands.h`, such as `next_slide`, if it has one. If the entry point only changes QML (opens a popup, switches a pane), the smoke test shows that change. Don't drive every case through clicks.
    - Write fuller UI tests only for behavior that exists in QML alone: layout, focus and key navigation, rendering and contrast.
 5. Commit in Conventional Commits style (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`), explaining why.
 6. Before landing, run `/thermo-nuclear-code-quality-review` on the branch diff, `origin/main...<branch>`, and make the fixes it finds. Then run `/pstack:unslop` on the landing message and on any docs or comments you wrote.
