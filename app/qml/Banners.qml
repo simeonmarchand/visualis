@@ -49,6 +49,10 @@ Rectangle {
         }
 
         // A song too big to take live (#83): what was live stays, and this says why.
+        Connections {
+            target: LiveState
+            function onRefused(reason: string) { liveRefusal.reason = reason }
+        }
         VCallout {
             id: liveRefusal
             property string reason: ""
@@ -58,11 +62,6 @@ Rectangle {
             compact: true
             icon: "alert-circle"
             text: reason
-
-            Connections {
-                target: LiveState
-                function onRefused(reason: string) { liveRefusal.reason = reason }
-            }
 
             VButton {
                 text: "OK"

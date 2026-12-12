@@ -545,7 +545,7 @@ private slots:
             QCOMPARE(callout->property("color").value<QColor>(), token(tone.fill));
             const QObject *border = callout->property("border").value<QObject *>();
             QCOMPARE(border->property("color").value<QColor>(), token(tone.border));
-            QCOMPARE(callout->property("implicitHeight").toReal() > 0, true);
+            QVERIFY2(callout->implicitHeight() > 0, qPrintable(QString::number(callout->implicitHeight())));
             QQuickItem *icon = findItem(callout, "calloutIcon");
             QVERIFY(icon);
             QCOMPARE(icon->isVisible(), tone.icon != nullptr);
@@ -601,6 +601,73 @@ private slots:
         const QPointF buttonStart = button->mapToItem(callout, QPointF(0, 0));
         QVERIFY2(buttonStart.x() >= labelEnd.x(), qPrintable(QString::number(buttonStart.x() - labelEnd.x())));
         QVERIFY(buttonStart.x() + button->width() <= callout->width());
+    }
+
+    // #320: without buttons the icon stays by the first line of a message that wraps (the
+    // preflight card in the narrow sidebar); beside buttons it's centred on the row.
+    void aCalloutIconSitsByTheFirstLineUnlessThereAreButtons()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 400; height: 300; visible: true\n"
+                          "    Column {\n"
+                          "        VCallout {\n"
+                          "            objectName: 'plain'; width: 160; compact: true; icon: 'alert-circle'\n"
+                          "            text: '2 items have missing or damaged media: Cross.png, Default.png'\n"
+                          "        }\n"
+                          "        VCallout {\n"
+                          "            objectName: 'withButton'; width: 400; compact: true; icon: 'alert-circle'\n"
+                          "            text: 'Held back'\n"
+                          "            VButton { text: 'OK'; compact: true }\n"
+                          "        }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouticon.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
+        // How far below the message's middle the icon's middle sits.
+        auto iconBelowMessage = [&](const char *name) {
+            auto *callout = root->findChild<QQuickItem *>(name);
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QQuickItem *label = findItem(callout, "calloutText");
+            return icon->mapToItem(callout, QPointF(0, icon->height() / 2)).y()
+                   - label->mapToItem(callout, QPointF(0, label->height() / 2)).y();
+        };
+        QTRY_VERIFY(findItem(root->findChild<QQuickItem *>("plain"), "calloutText")->property("lineCount").toInt() > 2);
+        QTRY_VERIFY2(iconBelowMessage("plain") < -10, qPrintable(QString::number(iconBelowMessage("plain"))));
+        QVERIFY2(std::abs(iconBelowMessage("withButton")) <= 1, qPrintable(QString::number(iconBelowMessage("withButton"))));
+    }
+
+    // #320: a callout that fits doesn't take the wheel, so the pane it sits in (DisplaysPane's
+    // ScrollView) still scrolls with the pointer over it.
+    void aCalloutThatFitsLeavesTheWheelToItsPane()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 300; height: 100; visible: true\n"
+                          "    Flickable {\n"
+                          "        objectName: 'pane'; anchors.fill: parent; contentHeight: 600\n"
+                          "        VCallout { width: 300; compact: true; icon: 'alert-triangle'; text: 'Displays are reconnecting' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutwheel.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *pane = root->findChild<QQuickItem *>("pane");
+        const QPoint over(150, 10);
+        QWheelEvent wheel(over, window->mapToGlobal(over), QPoint(0, -120), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        QTRY_VERIFY2(pane->property("contentY").toReal() > 0, qPrintable(pane->property("contentY").toString()));
     }
 
     // #320: the tinted, bordered callout shape lives in VCallout; a screen that draws its own

@@ -58,7 +58,7 @@ Rectangle {
         icon: "monitor"
         text: view.liveElsewhereText
         font: Theme.fontBodyMedium
-        elide: Text.ElideRight
+        singleLine: true
     }
 
     ServiceGridView {
