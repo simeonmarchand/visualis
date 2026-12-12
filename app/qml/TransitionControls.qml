@@ -44,7 +44,7 @@ RowLayout {
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
     }
-    VSpinBox {
+    VStepper {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue === "fade"
@@ -55,11 +55,9 @@ RowLayout {
         from: 0
         to: controls.maxMs
         stepSize: 50
-        editable: true
+        suffix: " ms"
         value: controls.transition.ms ?? 300
-        textFromValue: v => v + " ms"
-        valueFromText: t => parseInt(t)
-        onValueModified: controls.edited({ms: value})
+        onValueEdited: v => controls.edited({ms: v})
     }
     ToolButton {
         objectName: "resetTransition"

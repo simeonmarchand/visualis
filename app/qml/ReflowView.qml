@@ -192,7 +192,7 @@ SongSessionView {
                         // The first verse always starts the first slide, and no break goes inside
                         // a verse: a cut verse's later part keeps the space but has no box.
                         enabled: verseRow.index > 0 && !verseRow.modelData.continued
-                        opacity: verseRow.modelData.continued ? 0 : (enabled ? 1 : Theme.disabledOpacity)
+                        indicator.visible: !verseRow.modelData.continued
                         checked: verseRow.modelData.startsSlide
                         focusPolicy: Qt.NoFocus
                         ToolTip.visible: hovered && enabled

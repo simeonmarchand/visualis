@@ -16,7 +16,7 @@ CheckBox {
         objectName: "checkBoxIndicator"
         implicitWidth: 16
         implicitHeight: 16
-        x: box.leftPadding
+        x: box.mirrored ? box.width - width - box.rightPadding : box.leftPadding
         y: box.topPadding + (box.availableHeight - height) / 2
         radius: Theme.radiusSm
         color: box.checked ? Theme.accent : Theme.bgPanel
@@ -41,6 +41,8 @@ CheckBox {
         font: box.font
         color: box.enabled ? Theme.textPrimary : Theme.textTertiary
         verticalAlignment: Text.AlignVCenter
-        leftPadding: box.indicator.width + (box.text !== "" ? box.spacing : 0)
+        readonly property real indicatorSpace: box.indicator.width + (box.text !== "" ? box.spacing : 0)
+        leftPadding: box.mirrored ? 0 : indicatorSpace
+        rightPadding: box.mirrored ? indicatorSpace : 0
     }
 }
