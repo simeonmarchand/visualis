@@ -40,6 +40,9 @@ class SongLibrary : public QObject
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY songsChanged)
     // {id, title} for songs matching the search, by title.
     Q_PROPERTY(QVariantList songs READ songs NOTIFY songsChanged)
+    // How many songs there are, as the songs pane heads its list (#409): "139 songs", or
+    // "12 of 139 songs" while the search hides some. "" with no library open.
+    Q_PROPERTY(QString countText READ countText NOTIFY songsChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)
     // {text, groupLabel, groupColor} per slide of the selected song, in play order.
@@ -112,6 +115,7 @@ public:
     QString search() const { return m_search; }
     void setSearch(const QString &search);
     QVariantList songs() const;
+    QString countText() const;
     QString selectedId() const;
     QString selectedTitle() const;
     QVariantList selectedSlides() const;
