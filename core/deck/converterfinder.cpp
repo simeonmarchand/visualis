@@ -76,8 +76,13 @@ QStringList libreOfficeLocations()
     return {QStringLiteral("C:/Program Files/LibreOffice/program/soffice.exe"),
             QStringLiteral("C:/Program Files (x86)/LibreOffice/program/soffice.exe")};
 #else
-    return {QStringLiteral("/usr/lib/libreoffice/program/soffice"), QStringLiteral("/usr/lib64/libreoffice/program/soffice"),
-            QStringLiteral("/opt/libreoffice/program/soffice")};
+    QStringList locations{QStringLiteral("/usr/lib/libreoffice/program/soffice"),
+                          QStringLiteral("/usr/lib64/libreoffice/program/soffice")};
+    // LibreOffice's own packages install to /opt/libreoffice<version>.
+    const QDir opt(QStringLiteral("/opt"));
+    for (const QString &folder : opt.entryList({QStringLiteral("libreoffice*")}, QDir::Dirs, QDir::Name | QDir::Reversed))
+        locations << opt.filePath(folder + QStringLiteral("/program/soffice"));
+    return locations;
 #endif
 }
 

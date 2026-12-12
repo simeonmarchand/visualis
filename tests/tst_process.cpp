@@ -38,6 +38,15 @@ private slots:
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
+    // A broken program that prints without end is stopped before it fills memory.
+    void runForOutputGivesUpOnAProgramThatFloodsItsOutput()
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!runForOutput(QCoreApplication::applicationFilePath(), {"--fake-program", "flood"}, 60000));
+        QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
+    }
+
     // Quitting during a search must not wait for the timeout.
     void runForOutputStopsWhenCancelled()
     {
@@ -55,12 +64,20 @@ private slots:
     }
 };
 
-// Child process mode. Acts as a fake soffice that prints its version or never exits.
+// Child process mode. Acts as a fake soffice that prints its version, prints without end, or
+// never exits.
 static int fakeProgram(char **argv)
 {
     if (qstrcmp(argv[2], "print") == 0) {
         std::fputs("LibreOffice 7.6.4.1 e19e193f88cd\n", stdout);
         return 0;
+    }
+    if (qstrcmp(argv[2], "flood") == 0) {
+        const QByteArray line(1023, 'x');
+        for (;;) {
+            if (std::fputs((line + '\n').constData(), stdout) < 0)
+                return 1;   // the parent stopped reading
+        }
     }
     for (;;)
         std::this_thread::sleep_for(std::chrono::seconds(1));

@@ -18,13 +18,13 @@ std::optional<QByteArray> runForOutput(const QString &program, const QStringList
     // Wait in short steps, so a cancel takes effect within one step.
     constexpr int kStepMs = 50;
     while (!process.waitForFinished(kStepMs)) {
-        if (deadline.hasExpired() || (cancel && cancel->load())) {
+        if (deadline.hasExpired() || (cancel && cancel->load()) || process.bytesAvailable() > kMaxProgramOutput) {
             process.kill();
             process.waitForFinished(1000);
             return std::nullopt;
         }
     }
-    if (process.exitStatus() != QProcess::NormalExit)
+    if (process.exitStatus() != QProcess::NormalExit || process.bytesAvailable() > kMaxProgramOutput)
         return std::nullopt;
     return process.readAllStandardOutput();
 }

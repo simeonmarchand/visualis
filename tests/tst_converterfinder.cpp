@@ -188,7 +188,11 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const ConverterProbe probe = ConverterProbe::system();
+#ifdef Q_OS_WIN
+        QFile program(dir.filePath("soffice.exe"));   // Windows decides by the extension
+#else
         QFile program(dir.filePath("soffice"));
+#endif
         QVERIFY(program.open(QIODevice::WriteOnly));
         program.close();
         QVERIFY(!probe.isExecutableFile(program.fileName()));
