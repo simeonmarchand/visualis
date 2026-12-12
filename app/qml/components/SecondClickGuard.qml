@@ -10,9 +10,9 @@ import Visualis.Ui
 //
 // While the popup is open, the guard records each press and lets it through. After the popup
 // closes, the guard blocks a press that falls within the double-click distance and interval of
-// the last press, which Qt would count as the second click of a double-click. A close by key or
-// from code with no recent press blocks nothing. The guard ignores keys. SecondClickFilter does
-// the work.
+// the last recorded press, which Qt would count as the second click of a double-click. A close by
+// key or from code with no recent press blocks nothing. The guard ignores keys. SecondClickFilter
+// implements the guard.
 SecondClickFilter {
     id: guard
 

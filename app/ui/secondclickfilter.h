@@ -9,12 +9,12 @@
 class QMouseEvent;
 class QQuickWindow;
 
-// The input side of SecondClickGuard (#464). It filters the mouse events of `item`'s window.
-// While `open` is true, it notes each left press. Once `open` turns false, it eats a left press
-// that Qt would count as the second click of a double-click with the last noted press, and the
-// double-click, moves and release that follow it. It judges by the events' own timestamps, as Qt
-// does, not by the clock: a busy GUI thread between the first click and the close, such as a
-// grid rebuilt before the close, can't let the second click through.
+// The event filter behind SecondClickGuard (#464). It filters the mouse events of `item`'s window.
+// While `open` is true, it records each left press. Once `open` turns false, it blocks a left press
+// that Qt would count as the second click of a double-click with the last recorded press. It also
+// blocks the double-click, move and release events that follow that press. It compares the events'
+// own timestamps, as Qt does, not the current time. So a busy GUI thread between the first click
+// and the close, such as a grid rebuilt before the close, can't let the second click through.
 class SecondClickFilter : public QObject
 {
     Q_OBJECT
@@ -45,9 +45,9 @@ private:
     QPointer<QQuickItem> m_item;
     QPointer<QQuickWindow> m_window;
     bool m_open = false;
-    bool m_pressed = false;   // a left press was noted while open
+    bool m_pressed = false;   // a left press was recorded while open
     QPointF m_pressAt;        // in the window
     quint64 m_pressTime = 0;
-    bool m_armed = false;       // closed after a noted press, and no other press since
-    bool m_swallowing = false;  // between an eaten press and its release
+    bool m_armed = false;       // closed after a recorded press, and no other press since
+    bool m_swallowing = false;  // between a blocked press and its release
 };
