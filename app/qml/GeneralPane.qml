@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → General (#261): defaults set once and left alone. For now, how stills fill the
-// outputs.
+// The General pane of Settings (#261) holds defaults that are set once and left alone: how
+// stills fill the outputs, and the church logo that go to logo shows (#360).
 ScrollView {
     id: pane
     objectName: "generalPane"
@@ -59,5 +59,64 @@ ScrollView {
             color: Theme.textTertiary
             wrapMode: Text.WordWrap
         }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Logo"
+        }
+
+        RowLayout {
+            id: logoRow
+            Layout.fillWidth: true
+            spacing: Theme.sm
+
+            // The logo's asset in the form MediaLibrary.assets uses, or {} when no logo is set or its asset is gone.
+            readonly property var logo: MediaLibrary.revision >= 0 ? MediaLibrary.asset(ChurchLogo.assetId) : ({})
+
+            Image {
+                objectName: "logoThumbnail"
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                visible: source.toString() !== ""
+                source: logoRow.logo.thumbnail ?? ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+            }
+
+            VButton {
+                objectName: "chooseLogo"
+                Layout.fillWidth: true
+                text: ChurchLogo.assetId === "" ? "Choose logo…"
+                    : logoRow.logo.id === undefined ? "Logo missing: choose…" : "Change logo…"
+                iconName: "image"
+                compact: true
+                onClicked: logoPicker.pick(ChurchLogo.assetId, id => ChurchLogo.choose(id))
+            }
+        }
+
+        Label {
+            objectName: "logoReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: ChurchLogo.report
+            font: Theme.fontCaption
+            color: Theme.danger
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "Go to Logo (F12 or L, or the Logo button in Show) shows it on the audience output over everything, until the next slide."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    BackgroundPicker {
+        id: logoPicker
+        objectName: "logoPicker"
+        title: "Choose Logo"
+        imagesOnly: true
     }
 }

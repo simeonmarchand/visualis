@@ -145,6 +145,7 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.songs << q.value(0).toString();
+    out.churchLogo = !id.isNull() && QUuid::fromString(m_library.setting(kChurchLogoSetting)) == id;
     return out;
 }
 

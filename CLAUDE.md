@@ -18,13 +18,15 @@ Free, open-source (GPLv3) church presentation app for macOS first: Planning Cent
 ## Build and test
 
 ```sh
-cmake --preset debug          # Qt from Homebrew (/opt/homebrew/opt/qt)
-cmake --build --preset debug
-ctest --preset debug          # runs offscreen; no display needed
-cmake --build --preset debug --target all_qmllint   # CI fails on QML lint warnings
+cmake --preset debug-tests          # Qt from Homebrew (/opt/homebrew/opt/qt)
+cmake --build --preset debug-tests
+ctest --preset debug-tests          # runs offscreen; no display needed
+cmake --build --preset debug-tests --target all_qmllint   # CI fails on QML lint warnings
 ```
 
-Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug -j8 --repeat until-fail:3`: the CI Mac may be loaded with local builds and agents' test runs, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
+The tests build only when `VISUALIS_BUILD_TESTS` is on. The `debug-tests`, `release-tests`, `asan` and `ci` presets turn it on. The `debug` and `release` presets build only the app and tools.
+
+Run the tests before calling any work done, and say plainly if any fail. Before pushing, run `ctest --preset debug-tests -j8 --repeat until-fail:3`: the CI Mac may be loaded with local builds and agents' test runs, so wait for something to happen with `QTRY_*`, and use a fixed `qWait` only to show that something doesn't happen. Timing checks must survive a cold or loaded runner: drop a warm-up sample, or take the median or best of several (#108, #173). Code that reads files from outside (imports) should also pass under the `asan` preset (`cmake --preset asan && cmake --build --preset asan && ctest --preset asan`).
 
 ## Workflow
 

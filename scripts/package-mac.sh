@@ -41,8 +41,8 @@ take_lock() {
     zsystem flock -t 0 -f $1 "$2" 2> /dev/null || fail "$3"
 }
 
-# Two runs at once share build/release and build/package and break each other's bundle, so a second
-# run in this checkout refuses to start.
+# Two runs at once share the build folders and build/package and break each other's bundle, so a
+# second run in this checkout refuses to start.
 take_lock lock_fd "$out/.lock" "another package-mac.sh run is going in this checkout; wait for it to finish"
 rm -rf "$out/$name" || fail "can't remove the old $out/$name"
 mkdir -p "$out/$name"
@@ -230,19 +230,24 @@ deploy() {
 echo "== Visualis $version ($rev)"
 # The bundled Bibles: CMake builds bibles.sqlite into the bundle only when the downloads are there.
 scripts/fetch-bibles.sh > /dev/null
-cmake --preset release > /dev/null
-cmake --build --preset release
 if (( skip_tests )); then
+    # The release preset leaves the tests out of the build, so a quick install doesn't compile them.
+    preset=release
+    cmake --preset $preset > /dev/null
+    cmake --build --preset $preset
     echo "== tests skipped (--skip-tests)"
     rm -f "$out/ctest.log"
 else
+    preset=release-tests
+    cmake --preset $preset > /dev/null
+    cmake --build --preset $preset
     echo "== tests"
     # Each test's line prints as it finishes, so a long run doesn't look hung. Tests must already
     # pass under -j8 (CLAUDE.md), which cuts the run from about 6 minutes to a fraction of that.
-    ctest --preset release -j8 2>&1 | tee "$out/ctest.log" | color_results \
+    ctest --preset $preset -j8 2>&1 | tee "$out/ctest.log" | color_results \
         || fail "tests failed; not packaging a red tree (full log: $out/ctest.log)"
 fi
-cp -R build/release/app/Visualis.app "$out/$name/"
+cp -R build/$preset/app/Visualis.app "$out/$name/"
 [[ -s $out/$name/Visualis.app/Contents/Resources/bibles.sqlite ]] || fail "the bundle has no bibles.sqlite"
 deploy "$out/$name/Visualis.app" app/qml sqldrivers/libqsqlite.dylib
 smoke=$out/smoke && rm -rf "$smoke" && mkdir -p "$smoke/app"

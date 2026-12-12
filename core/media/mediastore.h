@@ -11,6 +11,9 @@ namespace visualis {
 
 class Library;
 
+// The library setting that holds the church logo's asset id without braces (#360).
+inline const QString kChurchLogoSetting = QStringLiteral("church_logo");
+
 // Reads and writes media assets in a Library, as SongStore does songs. Only the database
 // and deleting an asset's files: imports publish files with publishPartial (mediafiles.h).
 //
@@ -44,7 +47,8 @@ public:
     struct UsedBy {
         QStringList services;
         QStringList songs;
-        bool isEmpty() const { return services.isEmpty() && songs.isEmpty(); }
+        bool churchLogo = false;
+        bool isEmpty() const { return services.isEmpty() && songs.isEmpty() && !churchLogo; }
         bool operator==(const UsedBy &) const = default;
     };
     UsedBy usedBy(const QUuid &id) const;
