@@ -861,6 +861,44 @@ private slots:
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
+    // #457: every combo box must be a VComboBox. A VComboBox's popup counts in OpenDialogs, so a
+    // new combo box can't leave the app-wide keys active while its popup is open. A VComboBox that
+    // sets its own `popup:` loses that count, so the test fails on it too. PlanPickerDialog's plain
+    // ComboBox is inside a VDialog, and the VDialog counts.
+    void comboBoxesCountThemselves()
+    {
+        const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?ComboBox\s*\{)"));
+        const QRegularExpression ours(QStringLiteral(R"((?<![\w.])VComboBox\s*\{)"));
+        const QRegularExpression popup(QStringLiteral(R"(\bpopup\s*:)"));
+        // Returns whether the object whose `{` ends at `end` sets `popup:` itself, not in a child object.
+        const auto setsPopup = [&popup](const QString &s, qsizetype end) {
+            for (qsizetype i = end, depth = 0; i < s.size() && depth >= 0; ++i) {
+                if (s[i] == u'{')
+                    ++depth;
+                else if (s[i] == u'}')
+                    --depth;
+                else if (depth == 0 && s[i] == u'p'
+                         && popup.match(s, i, QRegularExpression::NormalMatch,
+                                        QRegularExpression::AnchorAtOffsetMatchOption).hasMatch())
+                    return true;
+            }
+            return false;
+        };
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);   // found the sources
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            const bool exempt = name == QLatin1String("VComboBox.qml") || name == QLatin1String("PlanPickerDialog.qml");
+            if (!exempt && plain.match(source).hasMatch())
+                offenders << name + QStringLiteral(" (plain ComboBox)");
+            for (auto m = ours.globalMatch(source); m.hasNext();) {
+                if (setsPopup(source, m.next().capturedEnd()))
+                    offenders << name + QStringLiteral(" (VComboBox with its own popup)");
+            }
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
+    }
+
     // #265: a disabled control draws its text and icon in textTertiary at 0.6 opacity.
     void disabledControlsAreMutedAt60Percent()
     {

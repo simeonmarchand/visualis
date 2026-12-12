@@ -75,7 +75,7 @@ ColumnLayout {
         labelWidth: 74
         showReset: false
 
-        ComboBox {
+        VComboBox {
             id: templateChoice
             objectName: "songTemplate"
             Layout.fillWidth: true
@@ -352,7 +352,7 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.xs
-            ComboBox {
+            VComboBox {
                 id: arrangementChoice
                 objectName: "arrangementChoice"
                 Layout.fillWidth: true
@@ -415,7 +415,7 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.xs
-            ComboBox {
+            VComboBox {
                 id: addChoice
                 Layout.fillWidth: true
                 model: panel.session.groups

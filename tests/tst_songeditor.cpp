@@ -759,6 +759,46 @@ private slots:
         QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("Lyrics"));
     }
 
+    // While an Edit combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
+    // leave Edit, and Esc closes the popup (#457). The test checks the Song tab, then a slide's
+    // inspector.
+    void everyEditComboBoxHoldsTheAppKeys()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *editView = view(main, "editView");
+        QVERIFY(editView);
+        const auto check = [main](const QList<QQuickItem *> &combos) {
+            for (QQuickItem *combo : combos) {
+                const QString failure = popupHoldsModeKeys(main, combo->property("popup").value<QObject *>(), "edit");
+                QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
+            }
+        };
+        const QList<QQuickItem *> songTab = visibleComboBoxes(editView);
+        QVERIFY(songTab.contains(findItem(editView, "songTemplate")));
+        QVERIFY(songTab.contains(findItem(editView, "arrangementChoice")));
+        check(songTab);
+        if (QTest::currentTestFailed())
+            return;
+
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = slideTile(strip, 1)));
+        QTest::mouseClick(main, Qt::LeftButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
+        QQuickItem *slideTab = findItem(editView, "slideStyle");
+        QVERIFY(slideTab);
+        QTRY_VERIFY(slideTab->isVisible());
+        const QList<QQuickItem *> slideCombos = visibleComboBoxes(slideTab);
+        QVERIFY(slideCombos.contains(findItem(slideTab, "transitionKind")));
+        QVERIFY(slideCombos.contains(findItem(slideTab, "fontFamily")));
+        check(slideCombos);
+        if (QTest::currentTestFailed())
+            return;
+
+        QTest::keyClick(main, Qt::Key_1, Qt::ControlModifier);   // works again once they close
+        QCOMPARE(main->property("mode").toString(), QStringLiteral("show"));
+    }
+
     // #95 acceptance: changing the template updates every slide except what a slide overrides.
     void aSlideStyleSticksThroughATemplateChange()
     {
