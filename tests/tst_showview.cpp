@@ -90,7 +90,6 @@ private slots:
     // dialog, and the second lands on the slide tile under the button. The tile must not go live.
     void aDoubleClickThatClosesADialogDoesNotGoLive()
     {
-        const auto restore = useDoubleClickInterval(60000);   // a loaded runner can't let it pass
         QQuickWindow *window = serviceOperatorWindow();
         QObject *dialog = window->findChild<QObject *>("serviceNameDialog");
         QVERIFY(dialog);

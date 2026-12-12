@@ -153,6 +153,7 @@ qt_add_qml_module(visualis_ui
         library/templatelibrary.h
         media/mediaprobe.cpp
         media/mediaprobe.h
+        ui/secondclickfilter.h ui/secondclickfilter.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
 # deterministically run with the Basic style across macOS, Linux, and Windows.
@@ -165,7 +166,7 @@ qt_add_resources(visualis_ui "visualis_quickcontrols_conf"
 target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/output
     ${CMAKE_CURRENT_SOURCE_DIR}/video ${CMAKE_CURRENT_SOURCE_DIR}/live
     ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco ${CMAKE_CURRENT_SOURCE_DIR}/deck ${CMAKE_CURRENT_SOURCE_DIR}/scripture
-    ${CMAKE_CURRENT_SOURCE_DIR}/background)
+    ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
 target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
 if(APPLE)
