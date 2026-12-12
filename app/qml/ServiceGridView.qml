@@ -118,6 +118,98 @@ ListView {
             ServiceList.goLive(itemIndex, slide)
     }
 
+    // The header settings menu (#412) holds the colors from Theme.headerColors, Rename and Remove.
+    // Its items act on the service and header the menu opened for. The menu closes if that service
+    // closes or the header is removed.
+    VMenu {
+        id: headerMenu
+        objectName: "headerMenu"
+        minimumWidth: 200
+        property string serviceId: ""
+        property string itemId: ""
+        property string itemTitle: ""
+        property string itemColor: ""
+        delegate: VMenuItem {}
+
+        function openFor(id: string, button: Item) {
+            const item = ServiceList.items[list.indexOfItem(id)]
+            if (!item)
+                return
+            serviceId = ServiceList.openId
+            itemId = id
+            readItem(item)
+            popup(button, 0, button.height)
+        }
+
+        function readItem(item: var) {
+            itemTitle = item.title
+            itemColor = item.color ?? ""
+        }
+
+        Connections {
+            target: ServiceList
+            function onServiceChanged() {
+                if (!headerMenu.visible)
+                    return
+                const item = ServiceList.openId === headerMenu.serviceId
+                    ? ServiceList.items[list.indexOfItem(headerMenu.itemId)] : undefined
+                if (item)
+                    headerMenu.readItem(item)
+                else
+                    headerMenu.dismiss()
+            }
+        }
+
+        VMenu {
+            id: colorMenu
+            objectName: "headerColorMenu"
+            title: "Color"
+            minimumWidth: 160
+
+            VMenuItem {
+                objectName: "headerColorNone"
+                text: "None"
+                inChoiceList: true
+                chosen: headerMenu.itemColor === ""
+                onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId, "")
+            }
+            Instantiator {
+                model: Theme.headerColors
+                delegate: VMenuItem {
+                    required property var modelData
+                    objectName: "headerColor" + modelData.name
+                    text: modelData.name
+                    swatch: modelData.color
+                    inChoiceList: true
+                    chosen: headerMenu.itemColor !== "" && Qt.colorEqual(headerMenu.itemColor, modelData.color)
+                    onTriggered: ServiceList.setHeaderColor(headerMenu.serviceId, headerMenu.itemId,
+                                                            modelData.color.toString())
+                }
+                onObjectAdded: (index, object) => colorMenu.insertItem(index + 1, object)
+                onObjectRemoved: (index, object) => colorMenu.removeItem(object)
+            }
+        }
+        VMenuItem {
+            objectName: "headerRename"
+            text: "Rename…"
+            onTriggered: headerNameDialog.open()
+        }
+        VMenuItem {
+            objectName: "headerRemove"
+            text: "Remove from service"
+            onTriggered: ServiceList.removeItem(headerMenu.serviceId, headerMenu.itemId)
+        }
+    }
+
+    NameDialog {
+        id: headerNameDialog
+        objectName: "headerNameDialog"
+        title: "Rename header"
+        placeholder: "Header, e.g. Worship"
+        initialName: headerMenu.itemTitle
+        onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList
@@ -142,6 +234,7 @@ ListView {
                 onFocusRestored: list.forceActiveFocus()
                 onEditRequested: songId => list.editRequested(songId)
                 onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+                onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
             }
         }
 

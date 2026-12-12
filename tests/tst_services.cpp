@@ -621,6 +621,69 @@ private slots:
         QCOMPARE(store.load(id)->items[0].passage, s->items[0].passage);
     }
 
+    // A header's color (#412) is saved with the service and survives a round trip through its JSON.
+    void aHeadersColorIsSavedAndExported()
+    {
+        Service s;
+        s.title = "Sunday Morning";
+        ServiceItem worship = item(Kind::Header, "Worship");
+        worship.color = "#4A90E2";
+        s.items = {worship, item(Kind::Header, "Message")};
+        QVERIFY(m_services->save(s).ok);
+        const std::optional<Service> loaded = m_services->load(s.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->items[0].color, QStringLiteral("#4A90E2"));
+        QCOMPARE(loaded->items[1].color, QString());
+
+        QCOMPARE(serviceItemToJson(loaded->items[0]).value("color").toString(), QStringLiteral("#4A90E2"));
+        QCOMPARE(serviceItemFromJson(serviceItemToJson(loaded->items[0])), loaded->items[0]);
+        // A file written before #412 has no header colors.
+        QJsonObject before = serviceItemToJson(loaded->items[0]);
+        before.remove("color");
+        QCOMPARE(serviceItemFromJson(before).color, QString());
+        // A file from another source. The loader accepts a lowercase color. It drops a value
+        // that isn't a color and reports the drop.
+        QJsonObject other = serviceItemToJson(loaded->items[0]);
+        other["color"] = "#e05263";
+        QStringList warnings;
+        QCOMPARE(serviceItemFromJson(other, &warnings).color, QStringLiteral("#E05263"));
+        QVERIFY(warnings.isEmpty());
+        other["color"] = "red";
+        QCOMPARE(serviceItemFromJson(other, &warnings).color, QString());
+        QCOMPARE(warnings.size(), 1);
+        QVERIFY2(warnings[0].contains("Worship") && warnings[0].contains("red"), qPrintable(warnings[0]));
+    }
+
+    // A library from before header colors (#412) gains the color column, and its headers have no color.
+    void aVersion11LibraryGainsHeaderColors()
+    {
+        const QString folder = m_dir.filePath("v11");
+        QUuid id;
+        {
+            auto v11 = Library::open(folder, std::vector<Migration>(Library::migrations().begin(), Library::migrations().begin() + 11));
+            QVERIFY2(v11.library, qPrintable(v11.message));
+            QCOMPARE(v11.library->schemaVersion(), 11);
+            QSqlQuery q(v11.library->database());
+            id = QUuid::createUuid();
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO service (id, title, created_at, updated_at) VALUES ('%1', 'Before', '', '')")
+                               .arg(id.toString(QUuid::WithoutBraces))));
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO service_item (id, service_id, position, kind, title) "
+                                          "VALUES ('%1', '%2', 0, 'header', 'Worship')")
+                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), id.toString(QUuid::WithoutBraces))));
+        }
+        auto now = Library::open(folder);
+        QVERIFY2(now.library, qPrintable(now.message));
+        ServiceStore store(*now.library);
+        std::optional<Service> s = store.load(id);
+        QVERIFY(s);
+        QCOMPARE(s->items.size(), 1);
+        QCOMPARE(s->items[0].title, QStringLiteral("Worship"));
+        QCOMPARE(s->items[0].color, QString());
+        s->items[0].color = "#E05263";
+        QVERIFY(store.save(*s).ok);
+        QCOMPARE(store.load(id)->items[0].color, QStringLiteral("#E05263"));
+    }
+
     // Review #233: a passage past this build's caps, saved by a later build that allows more,
     // loads as stored, so this build's next save doesn't delete its pasted text.
     void aPassagePastTheCapsLoadsAsStored()

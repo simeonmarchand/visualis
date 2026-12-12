@@ -1,23 +1,13 @@
 #include "grouplist.h"
 
 #include "labels.h"
+#include "library/hexcolor.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 
 namespace visualis {
-
-namespace {
-
-QString normalizedColor(const QString &color)
-{
-    static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
-    return hex.match(color).hasMatch() ? color.toUpper() : QString();
-}
-
-} // namespace
 
 GroupList builtInGroups()
 {
@@ -129,9 +119,11 @@ GroupList groupListFromJson(const QString &json, QStringList *warnings)
             warn(QStringLiteral("Skipped a group with no name."));
             continue;
         }
-        GroupPreset p{name, normalizedColor(o.value("color").toString()), normalizedHotKey(o.value("hotKey").toString())};
-        if (p.color.isEmpty() && !o.value("color").toString().isEmpty())
-            warn(QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, o.value("color").toString()));
+        const QString color = o.value("color").toString();
+        const std::optional<QString> stored = storedColor(color);
+        GroupPreset p{name, stored.value_or(QString()), normalizedHotKey(o.value("hotKey").toString())};
+        if (!stored)
+            warn(QStringLiteral("Group \"%1\": dropped the color \"%2\".").arg(name, color));
         if (p.hotKey.isEmpty() && !o.value("hotKey").toString().isEmpty())
             warn(QStringLiteral("Group \"%1\": dropped the hot key \"%2\".").arg(name, o.value("hotKey").toString()));
         list << p;

@@ -31,6 +31,7 @@ struct ServiceItem {
     // Scripture: its translations, layout, pasted text and moved slide breaks (#206). Read and
     // written only through scripture/itempassage.h, which documents the keys.
     QJsonObject passage;
+    QString color;              // headers: "#RRGGBB" from the header palette, or empty for none (#412)
 
     bool operator==(const ServiceItem &) const = default;
 };
