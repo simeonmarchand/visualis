@@ -39,14 +39,16 @@ struct DeckResult {
     QList<DeckSlide> slides;
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
+    FontReport fonts;   // once ok()
     bool ok() const { return failure == DeckFailure::None; }
 };
 
-// Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, PdfPages
-// draws each page at `outputSize`, and writeToPartial writes each image to media/.partial/.
-// Calls `onPage(done, total)` with done 0 once the slide count is known, then again after each
-// slide is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds,
-// so call it off the GUI thread.
+// Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, after
+// checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
+// `outputSize`, and writeToPartial writes each image to media/.partial/. Calls
+// `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
+// is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
+// call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage = {});
 
@@ -64,6 +66,10 @@ class DeckImport : public QObject
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)
     // 0 until the PDF is open.
     Q_PROPERTY(int slideCount READ slideCount NOTIFY progressChanged)
+    // Set once Finished. Holds the fonts the deck uses that this computer doesn't have (#484),
+    // or the reason they couldn't be checked.
+    Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
+    Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
 
 public:
     enum Status {
@@ -93,6 +99,8 @@ public:
     int slideCount() const { return m_slideCount; }
     // Once the status is Finished, holds one image per slide, in order, in media/.partial/.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
+    QStringList missingFonts() const { return m_fonts.missing; }
+    QString fontCheckError() const { return m_fonts.error; }
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
@@ -112,6 +120,7 @@ private:
     int m_slidesDone = 0;
     int m_slideCount = 0;
     QList<visualis::DeckSlide> m_slides;
+    visualis::FontReport m_fonts;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.

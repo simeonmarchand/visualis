@@ -2,10 +2,13 @@
 #include "deck/process.h"
 #include "media/mediafiles.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QUrl>
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -17,27 +20,74 @@ bool isDeckFile(const QString &fileName)
     return kExtensions.contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
-QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder)
+namespace {
+
+// Decks whose fonts can be read straight from the file.
+const QStringList kOfficeOpenXml{QStringLiteral("pptx"), QStringLiteral("pptm"), QStringLiteral("ppsx")};
+// Old binary PowerPoint decks, whose fonts are read from the .pptx LibreOffice makes of them.
+const QStringList kBinaryPowerPoint{QStringLiteral("ppt"), QStringLiteral("pps")};
+
+} // namespace
+
+bool fontsAreChecked(const QString &fileName)
+{
+    const QString suffix = QFileInfo(fileName).suffix().toLower();
+    return kOfficeOpenXml.contains(suffix) || kBinaryPowerPoint.contains(suffix);
+}
+
+QStringList libreOfficeFontFolders(const QString &soffice)
 {
     // soffice is <bundle>/Contents/MacOS/soffice, or a link to it. Its fonts are in
     // <bundle>/Contents/Resources/fonts.
     const QString real = QFileInfo(soffice).canonicalFilePath();
     const QString ownFonts = QDir::cleanPath(QFileInfo(real.isEmpty() ? soffice : real).absolutePath()
                                              + QStringLiteral("/../Resources/fonts"));
+    return {QStringLiteral("/System/Library/Fonts"), QStringLiteral("/Library/Fonts"),
+            QDir::homePath() + QStringLiteral("/Library/Fonts"), ownFonts};
+}
+
+namespace {
+
+// Returns fontconfig's name for the weight nearest `weight`, a CSS weight from 100 to 900.
+QLatin1StringView fontconfigWeight(int weight)
+{
+    static constexpr QLatin1StringView kNames[]{
+        QLatin1StringView("thin"),   QLatin1StringView("extralight"), QLatin1StringView("light"),
+        QLatin1StringView("regular"), QLatin1StringView("medium"),    QLatin1StringView("semibold"),
+        QLatin1StringView("bold"),   QLatin1StringView("extrabold"),  QLatin1StringView("black"),
+    };
+    return kNames[std::clamp((weight + 50) / 100, 1, 9) - 1];
+}
+
+} // namespace
+
+QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules)
+{
+    QString body;   // folders, then rules
+    for (const QString &folder : libreOfficeFontFolders(soffice))
+        body += QStringLiteral("  <dir>%1</dir>\n").arg(folder.toHtmlEscaped());
+    const auto assign = [](const QString &name, const QString &value) {
+        return QStringLiteral(R"(<edit name="%1" mode="assign" binding="strong">%2</edit>)").arg(name, value);
+    };
+    for (const FontRule &rule : rules) {
+        body += QStringLiteral(R"(  <match target="pattern"><test name="family"><string>%1</string></test>)")
+                    .arg(rule.name.toHtmlEscaped())
+                + assign(QStringLiteral("family"), QStringLiteral("<string>%1</string>").arg(rule.face.family.toHtmlEscaped()))
+                + assign(QStringLiteral("style"), QStringLiteral("<string>%1</string>").arg(rule.face.style.toHtmlEscaped()))
+                + assign(QStringLiteral("weight"), QStringLiteral("<const>%1</const>").arg(fontconfigWeight(rule.face.weight)))
+                + (rule.face.italic ? assign(QStringLiteral("slant"), QStringLiteral("<const>italic</const>")) : QString())
+                + QStringLiteral("</match>\n");
+    }
     return QStringLiteral(R"(<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <dir>/System/Library/Fonts</dir>
-  <dir>/Library/Fonts</dir>
-  <dir>~/Library/Fonts</dir>
-  <dir>%1</dir>
-  <match target="pattern">
+%1  <match target="pattern">
     <edit name="family" mode="append" binding="weak"><string>Helvetica Neue</string></edit>
   </match>
   <cachedir>%2</cachedir>
 </fontconfig>
 )")
-        .arg(ownFonts.toHtmlEscaped(), cacheFolder.toHtmlEscaped())
+        .arg(body, cacheFolder.toHtmlEscaped())
         .toUtf8();
 }
 
@@ -56,6 +106,94 @@ QString firstLine(const QByteArray &output)
             return text;
     }
     return {};
+}
+
+QString timedOut(int timeoutMs, const QString &name)
+{
+    return QStringLiteral("LibreOffice took more than %1 seconds to convert \"%2\" and was stopped.").arg(timeoutMs / 1000).arg(name);
+}
+
+// A file LibreOffice made, or the reason it didn't make one.
+struct Converted {
+    QString file;
+    DeckFailure failure = DeckFailure::None;
+    QString error;
+};
+
+// Converts `copy`, the deck `name` copied into the work folder, to `format` ("pdf" or "pptx") in
+// <work folder>/<format>/. Every run uses the work folder's own LibreOffice profile. On macOS
+// LibreOffice draws with the fonts config and `rules`.
+Converted runLibreOffice(const QString &soffice, const QString &copy, const QString &name, const QString &format,
+                         const QList<FontRule> &rules, int timeoutMs, const PdfOptions &options,
+                         const std::atomic_bool *cancel)
+{
+    const QDir work = QFileInfo(copy).dir();
+    const QString outFolder = work.filePath(format);
+    const QStringList args{QStringLiteral("--headless"),
+                           QStringLiteral("--norestore"),
+                           QStringLiteral("-env:UserInstallation=")
+                               + QUrl::fromLocalFile(work.filePath(QStringLiteral("profile"))).toString(QUrl::FullyEncoded),
+                           QStringLiteral("--convert-to"),
+                           format,
+                           QStringLiteral("--outdir"),
+                           outFolder,
+                           copy};
+    ProgramOptions program{.timeoutMs = timeoutMs, .cancel = cancel, .withErrors = true};
+#ifdef Q_OS_MACOS
+    const QString fontsConfig = work.filePath(QStringLiteral("fonts.conf"));
+    QFile config(fontsConfig);
+    if (!config.open(QIODevice::WriteOnly) || config.write(libreOfficeFontsConfig(soffice, options.fontCacheFolder, rules)) < 0)
+        return {{}, DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString())};
+    config.close();
+    program.environment.insert(QStringLiteral("FONTCONFIG_FILE"), fontsConfig);
+#else
+    Q_UNUSED(rules)
+    Q_UNUSED(options)
+#endif
+
+    const ProgramRun run = runProgram(soffice, args, program);
+    switch (run.outcome) {
+    case ProgramRun::Outcome::Finished:
+        break;
+    case ProgramRun::Outcome::FailedToStart:
+        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
+    case ProgramRun::Outcome::Crashed:
+        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name)};
+    case ProgramRun::Outcome::TimedOut:
+        return {{}, DeckFailure::TimedOut, timedOut(timeoutMs, name)};
+    case ProgramRun::Outcome::Cancelled:
+        return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
+    case ProgramRun::Outcome::OutputTooLong:
+        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice printed too much while converting \"%1\" "
+                                                                "and was stopped.").arg(name)};
+    }
+    if (run.exitCode != 0) {
+        const QString said = firstLine(run.output);
+        return {{}, DeckFailure::ConverterFailed,
+                QStringLiteral("LibreOffice couldn't convert \"%1\" (exit code %2)%3")
+                    .arg(name)
+                    .arg(run.exitCode)
+                    .arg(said.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + said)};
+    }
+    const QString made = QDir(outFolder).filePath(QFileInfo(copy).completeBaseName() + '.' + format);
+    if (!QFileInfo(made).isFile())
+        return {{}, DeckFailure::Unreadable, QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
+                                                           "password-protected, or not a presentation.").arg(name)};
+    return {made, DeckFailure::None, QString()};
+}
+
+// Returns the fonts `copy` uses. LibreOffice first converts an old binary PowerPoint deck to
+// .pptx (spike P4, Finding 6). Sets `cancelled` when that run was cancelled.
+DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
+                          const PdfOptions &options, const std::atomic_bool *cancel, bool *cancelled)
+{
+    if (!fontsAreChecked(copy))
+        return {{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")};
+    if (kOfficeOpenXml.contains(QFileInfo(copy).suffix()))
+        return readDeckFonts(copy);
+    const Converted pptx = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
+    *cancelled = pptx.failure == DeckFailure::Cancelled;
+    return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file) : DeckFontsRead{{}, pptx.error};
 }
 
 } // namespace
@@ -79,56 +217,22 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     if (QFile source(deck); !source.copy(copy))
         return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, source.errorString()));
 
-    const QString outFolder = work.filePath(QStringLiteral("pdf"));
-    const QStringList args{QStringLiteral("--headless"),
-                           QStringLiteral("--norestore"),
-                           QStringLiteral("-env:UserInstallation=")
-                               + QUrl::fromLocalFile(work.filePath(QStringLiteral("profile"))).toString(QUrl::FullyEncoded),
-                           QStringLiteral("--convert-to"),
-                           QStringLiteral("pdf"),
-                           QStringLiteral("--outdir"),
-                           outFolder,
-                           copy};
-    ProgramOptions program{.timeoutMs = options.timeoutMs, .cancel = cancel, .withErrors = true};
-#ifdef Q_OS_MACOS
-    const QString fontsConfig = work.filePath(QStringLiteral("fonts.conf"));
-    QFile config(fontsConfig);
-    if (!config.open(QIODevice::WriteOnly) || config.write(libreOfficeFontsConfig(soffice, options.fontCacheFolder)) < 0)
-        return failed(DeckFailure::ConverterFailed, QStringLiteral("Couldn't prepare LibreOffice: %1").arg(config.errorString()));
-    config.close();
-    program.environment.insert(QStringLiteral("FONTCONFIG_FILE"), fontsConfig);
-#endif
-
-    const ProgramRun run = runProgram(soffice, args, program);
-    switch (run.outcome) {
-    case ProgramRun::Outcome::Finished:
-        break;
-    case ProgramRun::Outcome::FailedToStart:
-        return failed(DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice));
-    case ProgramRun::Outcome::Crashed:
-        return failed(DeckFailure::ConverterFailed, QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name));
-    case ProgramRun::Outcome::TimedOut:
-        return failed(DeckFailure::TimedOut, QStringLiteral("LibreOffice took more than %1 seconds to convert \"%2\" "
-                                                            "and was stopped.").arg(options.timeoutMs / 1000).arg(name));
-    case ProgramRun::Outcome::Cancelled:
+    // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
+    const QDeadlineTimer deadline(options.timeoutMs);
+    bool cancelled = false;
+    const DeckFontsRead read = readFontsOf(soffice, copy, name, options.timeoutMs / 2, options, cancel, &cancelled);
+    if (cancelled)
         return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
-    case ProgramRun::Outcome::OutputTooLong:
-        return failed(DeckFailure::ConverterFailed, QStringLiteral("LibreOffice printed too much while converting \"%1\" "
-                                                                   "and was stopped.").arg(name));
-    }
-    if (run.exitCode != 0) {
-        const QString said = firstLine(run.output);
-        return failed(DeckFailure::ConverterFailed,
-                      QStringLiteral("LibreOffice couldn't convert \"%1\" (exit code %2)%3")
-                          .arg(name)
-                          .arg(run.exitCode)
-                          .arg(said.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + said));
-    }
-    const QString pdf = QDir(outFolder).filePath(QStringLiteral("deck.pdf"));
-    if (!QFileInfo(pdf).isFile())
-        return failed(DeckFailure::Unreadable, QStringLiteral("LibreOffice couldn't open \"%1\". It may be damaged, "
-                                                              "password-protected, or not a presentation.").arg(name));
-    return {pdf, DeckFailure::None, QString()};
+    const FontCheck check = checkFonts(read.fonts, options.installedFonts);
+
+    const Converted pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules,
+                                         int(deadline.remainingTime()), options, cancel);
+    if (pdf.failure == DeckFailure::TimedOut)   // say the whole conversion's limit, not what was left of it
+        return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));
+    if (pdf.failure != DeckFailure::None)
+        return failed(pdf.failure, pdf.error);
+    return {pdf.file, DeckFailure::None, QString(),
+            {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)}};
 }
 
 } // namespace visualis

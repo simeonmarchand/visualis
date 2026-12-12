@@ -1,7 +1,11 @@
 #pragma once
 
+#include "deck/deckfonts.h"
+
 #include <QByteArray>
+#include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 
@@ -29,29 +33,54 @@ inline constexpr int kDeckConversionTimeoutMs = 300 * 1000;
 // OpenDocument presentations.
 bool isDeckFile(const QString &fileName);
 
-// A fontconfig file that lets headless LibreOffice on macOS find both the Mac's fonts and its
-// own. Without this file, LibreOffice can't find the Mac's fonts (spike P4, Finding 1). A font
-// the Mac lacks falls back to Helvetica Neue rather than whatever fontconfig sorts first
-// (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
-QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder);
+// The font folders headless LibreOffice on macOS draws with: the Mac's font folders and
+// LibreOffice's own. libreOfficeFontsConfig points LibreOffice at them. The missing-fonts
+// check in installedfonts.h reads the fonts in them too, so both see the same fonts.
+QStringList libreOfficeFontFolders(const QString &soffice);
+
+// Whether convertToPdf checks the fonts of a deck with this file name: PowerPoint decks only.
+bool fontsAreChecked(const QString &fileName);
+
+// A fontconfig file that lets headless LibreOffice on macOS find the fonts in
+// libreOfficeFontFolders. Without this file, LibreOffice can't find the Mac's fonts (spike P4,
+// Finding 1). Each of `rules` maps a deck's "Family Style" name to the face resolveFont found
+// for it (Finding 5). A font the Mac lacks falls back to Helvetica Neue rather than whatever
+// fontconfig sorts first (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
+QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules = {});
 
 struct PdfOptions {
     int timeoutMs = kDeckConversionTimeoutMs;
     QString fontCacheFolder;   // for libreOfficeFontsConfig; used on macOS only
+    QList<FontFace> installedFonts;   // for checkFonts (installedfonts.h)
+};
+
+// The font check's result (#484), shown to the operator.
+struct FontReport {
+    QStringList missing;   // fonts the deck uses that aren't installed, which LibreOffice replaced
+    QString error;         // why the fonts weren't checked, when they weren't
 };
 
 struct PdfConversion {
     QString pdf;   // absolute, inside the work folder; empty unless ok()
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
+    FontReport fonts;   // once ok()
     bool ok() const { return failure == DeckFailure::None; }
 };
 
 // Converts `deck` to PDF with LibreOffice's `soffice`. Everything it writes goes in
 // `workFolder`, which must exist and be empty. It writes a copy of the deck, so it writes
 // nothing beside the original. It writes a LibreOffice profile of its own, so it never collides
-// with an open LibreOffice. It also writes the fonts config and the PDF. Blocks for seconds, so
-// call it off the GUI thread. Setting `cancel` stops LibreOffice.
+// with an open LibreOffice. It also writes the fonts config and the PDF.
+//
+// Before it writes the PDF, it checks the deck's fonts against `options.installedFonts` with
+// checkFonts. LibreOffice first converts an old .ppt or .pps to .pptx, so the check can read
+// its fonts. It doesn't check Keynote or OpenDocument decks. The check only warns, so it never
+// fails the conversion. When the check can't run, `fonts.error` says why. Both LibreOffice runs
+// share `options.timeoutMs`. The .pptx run gets at most half of it, which still covers a cold
+// start.
+//
+// Blocks for seconds, so call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
                            const PdfOptions &options, const std::atomic_bool *cancel = nullptr);
 
