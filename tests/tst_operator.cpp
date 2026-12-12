@@ -19,7 +19,6 @@
 #include "song/songlimits.h"
 
 #include <QFont>
-#include <algorithm>
 #include <QQmlApplicationEngine>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -29,6 +28,8 @@
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
+
+#include <algorithm>
 
 #include "operatorharness.h"
 #include "contrast.h"
@@ -3541,8 +3542,8 @@ private slots:
     {
         loadOperatorWindow();   // so state saved from QML would count too
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-        outputs->setTurnedOff("audience", true);
-        outputs->setTurnedOff("stage", true);
+        outputs->toggle("audience");
+        outputs->toggle("stage");
         QCOMPARE(outputs->turnedOff().size(), 2);
         m_engine.reset();
         QVERIFY(initHarness());
