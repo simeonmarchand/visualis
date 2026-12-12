@@ -2,6 +2,7 @@
 #include "fakeplanningcenter.h"
 #include "otherprogram.h"
 #include "testpco.h"
+#include "contrast.h"
 
 #include "library/medialibrary.h"
 #include "media/mediaresolve.h"
@@ -529,6 +530,37 @@ private slots:
         QVERIFY(m_songs->goLive(0));
         QTRY_VERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
         QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
+    }
+
+    // #413: a service from Planning Center has its own icon in the list, which stands out from
+    // the row by 3:1 or more (WCAG 1.4.11) both at rest and when the service is open.
+    void aServiceFromPlanningCenterIsMarked()
+    {
+        QVERIFY(m_services->createService("Christmas"));
+        const QString christmas = m_services->openId();
+        Service planned;
+        planned.title = QStringLiteral("Easter Sunday");
+        planned.pcoPlanId = QStringLiteral("70001");
+        QVERIFY(ServiceStore(*m_songs->library()).save(planned).ok);
+        const QString easter = planned.id.toString(QUuid::WithoutBraces);
+        m_services->serviceReimported(easter, false);
+        QQuickWindow *window = activeOperatorWindow();
+        const auto icon = [&](const QString &id) { return findItem(serviceRow(window, id), "sourceRowIcon"); };
+        QVERIFY(icon(easter) && icon(christmas));
+        QCOMPARE(icon(easter)->property("name").toString(), QStringLiteral("cloud-download"));
+        QCOMPARE(icon(christmas)->property("name").toString(), QStringLiteral("list"));
+
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto color = [theme](const char *token) { return theme->property(token).value<QColor>(); };
+        const QColor panel = color("bgPanel");
+        const QColor rest = icon(easter)->property("color").value<QColor>();
+        QVERIFY2(contrastRatio(rest, panel) >= 3.0, qPrintable(QString::number(contrastRatio(rest, panel))));
+
+        click(window, serviceRow(window, easter));
+        QTRY_VERIFY(serviceRow(window, easter)->property("isOpen").toBool());
+        const QColor open = icon(easter)->property("color").value<QColor>();
+        const QColor openRow = over(color("accentMuted"), panel);
+        QVERIFY2(contrastRatio(open, openRow) >= 3.0, qPrintable(QString::number(contrastRatio(open, openRow))));
     }
 
     // Signed out, importing says to sign in first and offers Settings at the Planning Center

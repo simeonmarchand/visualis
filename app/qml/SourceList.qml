@@ -61,6 +61,7 @@ Rectangle {
             spacing: Theme.xs + 3
 
             VIcon {
+                objectName: "sourceRowIcon"
                 name: sourceRow.iconName
                 size: 13
                 color: sourceRow.current ? Theme.accent : (sourceRow.hovered ? Theme.textSecondary : Theme.textTertiary)
@@ -126,7 +127,9 @@ Rectangle {
                 objectName: "serviceRow" + index
                 width: ListView.view.width
                 text: modelData.title
-                iconName: "list"
+                // Planning Center's services show the import's icon, as ProPresenter marks its
+                // linked playlists (#413), since a re-import can update them.
+                iconName: modelData.imported ? "cloud-download" : "list"
                 current: isOpen
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)
