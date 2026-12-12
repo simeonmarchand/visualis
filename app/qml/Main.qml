@@ -297,12 +297,20 @@ ApplicationWindow {
             root.bringForward()
             sidebar.importFromPlanningCenter()
         }
+        onImportPowerPointRequested: {
+            root.bringForward()
+            converterDialog.open()
+        }
     }
     SettingsWindow {
         id: settings
         operatorWindow: root
     }
     AboutDialog { id: aboutDialog }
+    ConverterDialog {
+        id: converterDialog
+        objectName: "converterDialog"
+    }
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
