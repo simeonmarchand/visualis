@@ -622,7 +622,9 @@ private slots:
         // Esther 8:9 is cut across slides: its later parts are listed, each without a box.
         QQuickItem *cont = item(window, "verseBreak_EST.8.9_continued");
         QVERIFY(!cont->property("enabled").toBool());
-        QVERIFY(!cont->property("indicator").value<QQuickItem *>()->isVisible());
+        auto *box = cont->property("indicator").value<QQuickItem *>();
+        QVERIFY(box);
+        QVERIFY(!box->isVisible());
         QVERIFY(item(window, "verseBreak_EST.8.10")->property("enabled").toBool());
     }
 

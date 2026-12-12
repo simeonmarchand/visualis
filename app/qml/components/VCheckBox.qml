@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 
 // A check box for dark panels. An unchecked box is outlined. A checked box fills with the accent and shows
-// a check. Keyboard focus draws an accent ring. The unchecked outline uses textSecondary, not a border token,
-// so the box keeps 3:1 contrast on panel and surface backgrounds.
+// a check. Keyboard focus draws a 2px ring: accent, or textPrimary on a checked box. The unchecked outline
+// uses textSecondary, not a border token, so the box keeps 3:1 contrast on panel and surface backgrounds.
 CheckBox {
     id: box
     hoverEnabled: true
@@ -21,7 +21,6 @@ CheckBox {
         radius: Theme.radiusSm
         color: box.checked ? Theme.accent : Theme.bgPanel
         border.width: box.visualFocus ? 2 : 1
-        // An accent ring wouldn't show against the accent fill of a checked box.
         border.color: box.visualFocus ? (box.checked ? Theme.textPrimary : Theme.accent)
                     : (box.checked ? Theme.accent
                        : (box.hovered || box.pressed ? Theme.textPrimary : Theme.textSecondary))
