@@ -7,7 +7,10 @@
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "media/mediafiles.h"
 #include "pco/songlink.h"
+#include "presentation/presentationsong.h"
+#include "presentation/presentationstore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
 #include "scripture/reference.h"
@@ -465,6 +468,60 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     item.kind = ServiceItem::Kind::Scripture;
     visualis::setReadingReference(item, read);
     return insert(item, at);
+}
+
+ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, const QString &title, const QString &source,
+                                                  const QList<DeckSlide> &slides, int at)
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    const QUuid service = QUuid::fromString(serviceId);
+    if (!library || service.isNull())
+        return {false, tr("No library is open.")};
+    Presentation presentation;
+    presentation.id = QUuid::createUuid();   // the item refers to it before it's written
+    presentation.title = title;
+    presentation.sourcePath = source;
+    for (const DeckSlide &s : slides)
+        presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Presentation;
+    item.title = title;
+    item.ref = presentation.id;
+
+    // Placed as insert() places an item; at the end of a service that isn't open.
+    const bool open = isOpenService(service);
+    if (open && (at < -1 || at > m_open->items.size()))
+        at = -1;
+    if (open && at < 0)
+        at = m_selected >= 0 ? m_selected + 1 : int(m_open->items.size());
+    const bool append = !open || at == m_open->items.size();
+    const QUuid after = !append && at > 0 ? m_open->items[at - 1].id : QUuid();
+    const QString mediaFolder = library->mediaPath();
+    ServiceStore::Result result;
+    const bool added = applyTo(
+        service,
+        [&](const Service &current) -> std::optional<ServiceStore::Decision> {
+            Service s = current;
+            const qsizetype i = append ? s.items.size() : insertionIndex(s.items, after, /*afterAnchor=*/true, at);
+            s.items.insert(i, item);
+            return ServiceStore::Decision{s, [&]() -> QString {
+                for (qsizetype n = 0; n < slides.size(); ++n) {
+                    const Publish p = publishPartial(slides[n].partial, mediaFolder, presentation.slides[n].file);
+                    if (!p.ok())
+                        return tr("Slide %1 couldn't be stored in the library: %2").arg(n + 1).arg(p.error);
+                }
+                return PresentationStore(*library).write(presentation);
+            }};
+        },
+        tr("The presentation wasn't added yet: the library is in use by another program."), &result);
+    if (added && open) {
+        if (const qsizetype n = findItem(m_open->items, item.id); n >= 0) {
+            unfoldSectionOf(int(n));
+            select(int(n));
+        }
+    }
+    return result;
 }
 
 bool ServiceList::applyToKind(const QString &serviceId, const QString &itemId, ServiceItem::Kind kind,
@@ -975,7 +1032,8 @@ bool ServiceList::applyTo(const QUuid &id, const std::function<bool(Service &)> 
         busy);
 }
 
-bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, const QString &busy)
+bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, const QString &busy,
+                          ServiceStore::Result *result)
 {
     if (!m_store)
         return false;
@@ -989,6 +1047,8 @@ bool ServiceList::applyTo(const QUuid &id, const ServiceStore::Decide &decide, c
             return decide(current);
         },
         &saved);
+    if (result)
+        *result = r;
     if (!r.ok) {
         // A decision that declines with no message has nothing to say; keep the report on screen.
         if (r.busy || !r.error.isEmpty())
@@ -1295,6 +1355,14 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
         if (item.kind == ServiceItem::Kind::Scripture) {
             // Expanded here, so the song is what the journal saves and recovery renders again.
             built << expandReading(item, templates).live;
+            continue;
+        }
+        if (item.kind == ServiceItem::Kind::Presentation) {
+            // Expanded here, so the song is what the journal saves and recovery renders again.
+            Library *library = m_songs ? m_songs->library() : nullptr;
+            const std::optional<Presentation> deck = library ? PresentationStore(*library).load(item.ref) : std::nullopt;
+            built << liveItem(item, deck ? std::optional(presentationSong(item, *deck, library->mediaPath())) : std::nullopt,
+                              templates);
             continue;
         }
         const bool isSong = item.kind == ServiceItem::Kind::Song;

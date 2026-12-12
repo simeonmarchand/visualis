@@ -1,5 +1,6 @@
 #pragma once
 
+#include "deck/deckimport.h"
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "media/mediaresolve.h"
@@ -124,6 +125,15 @@ public:
     // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    // A presentation item (#345) for a converted deck's slides, in service `serviceId` at `at`
+    // (-1: after the selection), or at its end when another service is open now. One step on
+    // the library's write lock: each slide's partial copy is published into media/, and the
+    // presentation, its slides and the item are saved, all in one transaction. A busy library
+    // (`busy` set) publishes nothing, so the caller can try again with the same copies. A
+    // failure may leave slides published with no row; the next sweep removes them (#114).
+    visualis::ServiceStore::Result addPresentation(const QString &serviceId, const QString &title,
+                                                   const QString &source, const QList<visualis::DeckSlide> &slides,
+                                                   int at);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
     // The title is trimmed and must not be empty. Each setter saves at once and never waits on
@@ -331,7 +341,9 @@ private:
     // is running the service, LiveState picks up the change.
     bool applyTo(const QUuid &id, const std::function<bool(visualis::Service &)> &edit, const QString &busy);
     // Or with `decide` saying what to save, with the writes to make in the same transaction.
-    bool applyTo(const QUuid &id, const visualis::ServiceStore::Decide &decide, const QString &busy);
+    // `result`, when given, gets the store's result, so a caller can tell busy from failed.
+    bool applyTo(const QUuid &id, const visualis::ServiceStore::Decide &decide, const QString &busy,
+                 visualis::ServiceStore::Result *result = nullptr);
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept

@@ -33,10 +33,10 @@ QString PresentationStore::write(Presentation &presentation)
     }
     Presentation saved = presentation;
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    if (saved.id.isNull()) {
+    if (saved.id.isNull())
         saved.id = QUuid::createUuid();
+    if (!saved.created.isValid())
         saved.created = now;
-    }
     saved.updated = now;
 
     QSqlQuery q(m_library.database());
