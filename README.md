@@ -15,7 +15,7 @@ A free, open-source desktop presentation app for church services: Planning Cente
 - **Templates and backgrounds.** The template editor sets fonts, colors, text shadows and outlines, and text box positions. Each slide can override its template. Still and looping video backgrounds come from a media library with thumbnails. Slide changes are cuts by default, and a template or a slide can use a fade instead. A pre-service check warns about missing media.
 - **Stage display.** Design stage layouts that show the current and next slide's text, the item title, the group name, notes and a clock.
 - **Scripture.** KJV, BSB, WEB and LSV ship with the app. Type a reference, or paste in a passage from another translation. Show one translation, or show two side by side or alternating. Import readings from Planning Center.
-- **PowerPoint.** The Import PowerPoint command in the File menu finds LibreOffice, or tells you how to install it. The code that converts a deck to slide images and reports missing fonts is in place, but the app doesn't use it yet. You can't add a deck to a service, so sermon slides can't be shown today.
+- **PowerPoint.** Drop a PowerPoint, Keynote or OpenDocument deck on a service, or choose Presentation… from the service's + menu. LibreOffice converts it in the background, and it comes in as a presentation item. Its slides show as tiles in Show mode, step like a song's, and go up on the audience output over the background. The Import PowerPoint command in the File menu finds LibreOffice, or tells you how to install it. A deck's missing fonts are found but not shown yet, and PDFs can't be added directly yet.
 
 ### Not yet tested at the church
 
@@ -32,7 +32,7 @@ Everything above has automated tests on a development Mac. Nobody has run any of
 
 - **[Phase 3: Templates and backgrounds](https://github.com/simeonmarchand/visualis/milestone/4).** Finish the slide and template editors, Show mode, stage layouts, video playback controls and an on-screen copyright line.
 - **[Phase 4: Scripture](https://github.com/simeonmarchand/visualis/milestone/5).** Add ESV, NLT and API.Bible translations. Each church supplies its own keys, and Visualis caches the text before the service.
-- **[Phase 5: PowerPoint import](https://github.com/simeonmarchand/visualis/milestone/6).** Add decks and PDFs to a service as presentation items. Show speaker notes on the stage display. Re-import a deck when it changes.
+- **[Phase 5: PowerPoint import](https://github.com/simeonmarchand/visualis/milestone/6).** Add PDFs to a service as presentation items, and show a deck's conversion progress, errors and missing fonts. Show speaker notes on the stage display. Re-import a deck when it changes.
 - **[Phase 6: MIDI automation and lower thirds](https://github.com/simeonmarchand/visualis/milestone/9).** Let Ableton and Playback cue slides over MIDI. Add lower thirds and a livestream output.
 - **[Phase 7: Hardening and shadow services](https://github.com/simeonmarchand/visualis/milestone/8).** Add backup and restore, library export, logging, a signed build, and a fuller pre-service check that covers displays, MIDI and the plan. Then run Visualis beside ProPresenter for several Sundays before it runs services on its own.
 
