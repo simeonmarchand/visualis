@@ -420,25 +420,32 @@ bool LiveState::goToLogo()
 {
     if (m_logo.isNull())
         return false;
-    if (m_cover == Cover::Logo)
+    if (m_cover == Cover::Logo) {
         m_cover = Cover::None;
-    else
-        coverWithLogo();
+    } else {
+        refreshLogo();   // the file may have gone since the last check
+        m_cover = Cover::Logo;
+    }
     emit changed();
     return true;
 }
 
-void LiveState::coverWithLogo()
+bool LiveState::refreshLogo()
 {
-    const MediaCheck c = checkMedia(m_logo);
-    if (!c.ok()) {
-        m_cover = Cover::Black;
-        m_logoAlert = c.message;
-        return;
+    QUrl source;
+    QString alert;
+    if (!m_logo.isNull()) {
+        const MediaCheck c = checkMedia(m_logo);
+        if (!c.ok())
+            alert = c.message;
+        else if (!c.path.isEmpty())
+            source = QUrl::fromLocalFile(c.path);
     }
-    m_cover = Cover::Logo;
-    m_logoSource = c.path.isEmpty() ? QUrl() : QUrl::fromLocalFile(c.path);
-    m_logoAlert.clear();
+    if (source == m_logoSource && alert == m_logoAlert)
+        return false;
+    m_logoSource = source;
+    m_logoAlert = alert;
+    return true;
 }
 
 void LiveState::setLogo(const QUuid &asset)
@@ -446,14 +453,16 @@ void LiveState::setLogo(const QUuid &asset)
     if (asset == m_logo)
         return;
     m_logo = asset;
-    m_logoAlert.clear();
-    if (m_cover == Cover::Logo) {
-        if (m_logo.isNull())
-            m_cover = Cover::Black;
-        else
-            coverWithLogo();
-    }
+    refreshLogo();
+    if (m_cover == Cover::Logo && m_logo.isNull())
+        m_cover = Cover::Black;
     emit changed();
+}
+
+void LiveState::recheckLogo()
+{
+    if (refreshLogo())
+        emit changed();
 }
 
 const LiveSlide *LiveState::currentLiveSlide() const

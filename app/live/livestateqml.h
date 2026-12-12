@@ -34,6 +34,9 @@ public:
         live->setMediaCheck([media](const QUuid &id) {
             return visualis::checkMedia(media ? media->snapshot() : visualis::MediaSnapshot{}, id);
         });
+        // So the Logo button warns about a missing logo file before anyone presses it (#360).
+        if (media)
+            QObject::connect(media, &MediaLibrary::snapshotChanged, live, &visualis::LiveState::recheckLogo);
         // The church's group list sets the group hot keys (#429).
         GroupLibrary *groups = qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary")->groupLibrary();
         live->setGroupList(groups->groups());

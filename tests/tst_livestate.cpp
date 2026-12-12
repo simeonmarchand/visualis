@@ -382,31 +382,41 @@ private slots:
     }
 
     // The operator pressed Logo to take the slide off screen. When the logo's file is gone, the
-    // slide still goes off screen, to black, and the alert says why.
-    void aMissingLogoGoesToBlackAndSaysSo()
+    // cover still goes up and shows black, and the alert says why, before any press too. A second
+    // press takes it down as usual.
+    void aMissingLogoCoversWithBlackAndSaysSo()
     {
         LiveState live;
-        live.setMediaCheck([](const QUuid &) {
+        bool missing = true;
+        live.setMediaCheck([&missing](const QUuid &) {
             MediaCheck c;
-            c.status = MediaStatus::Missing;
-            c.message = "Logo.png is missing";
+            c.status = missing ? MediaStatus::Missing : MediaStatus::Ok;
+            c.message = missing ? "Logo.png is missing" : "";
+            c.path = missing ? "" : "/media/ab/abcdef.png";
             return c;
         });
         live.show(libraryItem(arranged()), 0);
         live.setLogo(QUuid::createUuid());
-        QVERIFY(live.goToLogo());
-        QCOMPARE(live.cover(), LiveState::Cover::Black);
-        QCOMPARE(live.logoAlert(), QStringLiteral("Logo.png is missing"));
-        QVERIFY(live.goToLogo());   // still black: the logo can't show
-        QCOMPARE(live.cover(), LiveState::Cover::Black);
-
-        live.setMediaCheck({});
+        QCOMPARE(live.logoAlert(), QStringLiteral("Logo.png is missing"));   // warned before the press
         QVERIFY(live.goToLogo());
         QCOMPARE(live.cover(), LiveState::Cover::Logo);
+        QVERIFY(live.logoSource().isEmpty());   // so the cover shows black
+        QVERIFY(live.goToLogo());   // a second press
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        // The file is back: the media library's snapshot changed.
+        missing = false;
+        QSignalSpy changed(&live, &LiveState::changed);
+        live.recheckLogo();
+        QCOMPARE(changed.count(), 1);
         QVERIFY(live.logoAlert().isEmpty());
+        QCOMPARE(live.logoSource(), QUrl::fromLocalFile("/media/ab/abcdef.png"));
+        live.recheckLogo();
+        QCOMPARE(changed.count(), 1);   // nothing new
     }
 
-    void theLogoShowsFromItsCheckedFile()
+    // The outputs can load the logo before the first press, so going to it is a cut.
+    void theLogosFileIsKnownBeforeThePress()
     {
         LiveState live;
         live.setMediaCheck([](const QUuid &) {
@@ -416,8 +426,9 @@ private slots:
             return c;
         });
         live.setLogo(QUuid::createUuid());
-        live.goToLogo();
         QCOMPARE(live.logoSource(), QUrl::fromLocalFile("/media/ab/abcdef.png"));
+        live.setLogo({});
+        QVERIFY(live.logoSource().isEmpty());
     }
 
     // Removing the logo while it's up never shows the slide underneath.

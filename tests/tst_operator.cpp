@@ -364,6 +364,10 @@ private slots:
         QTest::keyClick(window, Qt::Key_Period);
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
+        // The audience output has the logo loaded before the press, so it cuts straight to it.
+        QVERIFY(!m_live->logoSource().isEmpty());
+        QCOMPARE(findItem(cover, "coverLogo")->property("source").toUrl(), m_live->logoSource());
+        QVERIFY(findItem(findItem(stage->contentItem(), "liveCover"), "coverLogo")->property("source").toUrl().isEmpty());
         QTest::keyClick(window, Qt::Key_F12);
         QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(findItem(cover, "coverLogo")->isVisible());
@@ -394,6 +398,19 @@ private slots:
         click(window, logo);
         QTRY_COMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(logo->property("layerActive").toBool());
+    }
+
+    // A logo the media library no longer has shows on the Logo button before anyone presses it.
+    void theLogoButtonWarnsBeforeThePress()
+    {
+        const QString logo = importImage("Logo");
+        QVERIFY(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(logo));
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *button = item(window, "logoButton");
+        QTRY_COMPARE(button->property("labelText").toString(), QStringLiteral("Logo"));
+        QVERIFY(m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary")->removeAsset(logo));
+        QTRY_COMPARE(button->property("labelText").toString(), QStringLiteral("Logo Missing"));
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
     }
 
     // The General pane in Settings picks the logo from the media library's images.

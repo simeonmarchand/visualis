@@ -5,6 +5,7 @@ import Visualis.Ui
 // LiveState.cover is set. It is a view of the live state, like the layers under it. The next
 // slide or a second press uncovers it. It is not #422's output off, which OutputWindow draws itself.
 Rectangle {
+    id: cover
     // False where the cover doesn't apply, as on the stage display.
     property bool shown: true
 
@@ -15,7 +16,9 @@ Rectangle {
         objectName: "coverLogo"
         anchors.fill: parent
         visible: LiveState.cover === LiveState.Logo
-        source: visible ? LiveState.logoSource : ""
+        // Loaded before the first press, so going to the logo is a cut. A logo whose file is
+        // missing has no source, so the cover shows black.
+        source: cover.shown ? LiveState.logoSource : ""
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         mipmap: true

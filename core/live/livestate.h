@@ -61,7 +61,7 @@ class LiveState : public QObject
     // What covers the audience output (#360): LiveState.None, LiveState.Black or LiveState.Logo.
     Q_PROPERTY(Cover cover READ cover NOTIFY changed)
     // The church logo's asset id without braces, which setLogo sets. It is empty for none. Then
-    // the file the logo cover shows, and why the logo didn't show when the operator asked for it.
+    // the file the logo cover shows, and why the logo can't show, for the operator.
     Q_PROPERTY(QString logoId READ logoId NOTIFY changed)
     Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
@@ -159,12 +159,15 @@ public:
     Q_INVOKABLE bool goToBlack();
     // Covers the audience output with the church logo (plan 5.8 `logo`). The same actions uncover
     // it. Returns false and changes nothing when no logo is set. If the logo's file fails the media
-    // check, it covers with black instead, because the operator wanted the slide off screen.
-    // logoAlert() then says why.
+    // check, the cover shows black instead, because the operator wanted the slide off screen, and
+    // logoAlert() says why. A second press still uncovers it.
     Q_INVOKABLE bool goToLogo();
     // Sets the church logo, a library setting that the app passes in. Changing the logo while it
     // is up shows the new one. Removing it while it is up goes to black, never back to the slide.
     void setLogo(const QUuid &asset);
+    // Checks the logo's file again, after the media library's assets changed, so logoSource and
+    // logoAlert say what a press would show before the operator presses it.
+    void recheckLogo();
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
@@ -273,9 +276,9 @@ private:
     // Applies `layer` if its asset passes the check; otherwise leaves the layer and sets the
     // alert. Doesn't emit changed().
     bool applyBackground(const BackgroundLayer &layer);
-    // Covers with the logo if its file passes the media check. Otherwise it covers with black and
-    // sets the alert. Doesn't emit changed().
-    void coverWithLogo();
+    // Checks the logo's file and sets logoSource, or logoAlert when it fails. Doesn't emit
+    // changed(); returns whether either changed.
+    bool refreshLogo();
     static QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
 
     LiveItem m_live;   // its id is the service item's, null for a library song
