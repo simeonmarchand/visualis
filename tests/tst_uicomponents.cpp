@@ -1127,16 +1127,73 @@ private slots:
                  mirroredBox->width() + mirrored->property("spacing").toReal());
     }
 
-    // #318, #451: themed wrappers draw sliders, check boxes and spin boxes, so none uses the Basic style's
-    // near-black or white look. The test fails on a plain control outside its wrapper, including one declared
-    // as an inline component or written with a module prefix. VStepper isn't built on SpinBox, so the SpinBox
-    // row names VStepper and the failure message says to use it.
+    // #451: a radio button has VCheckBox's look in a circle, with a white dot when checked.
+    void radioButtonDrawsWithThemeTokens()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "import Visualis.Ui\n"
+            "Window {\n"
+            "    width: 240; height: 80; visible: true\n"
+            "    VRadioButton { objectName: 'first'; x: 10; y: 10; text: 'Single'; checked: true }\n"
+            "    VRadioButton { objectName: 'second'; x: 10; y: 40; text: 'Side by side' }\n"
+            "}\n",
+            QUrl("qrc:/tst_uicomponents/radiobutton.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        auto *first = window->findChild<QQuickItem *>("first");
+        auto *second = window->findChild<QQuickItem *>("second");
+        QVERIFY(first && second);
+        auto *circle = second->property("indicator").value<QQuickItem *>();
+        auto *dot = second->findChild<QQuickItem *>("radioButtonDot");
+        auto *label = second->property("contentItem").value<QQuickItem *>();
+        QVERIFY(circle && dot && label);
+        auto *border = circle->property("border").value<QObject *>();
+        QVERIFY(border);
+        const QColor panel("#272B33"), surface("#313640"), accent("#4C8BF5");
+
+        // Unchecked: a round panel-colored circle with an outline at 3:1 on panel and surface, and no dot.
+        QCOMPARE(circle->property("radius").toReal(), circle->width() / 2);
+        QCOMPARE(circle->property("color").value<QColor>(), panel);
+        const QColor outline = border->property("color").value<QColor>();
+        QCOMPARE(outline, QColor("#A6B0C3"));
+        for (const QColor &behind : {panel, surface})
+            QVERIFY2(contrastRatio(outline, behind) >= 3.0, qPrintable(behind.name()));
+        QVERIFY(!dot->isVisible());
+        QCOMPARE(label->property("color").value<QColor>(), QColor("#ECEFF4"));
+
+        // A click checks it and unchecks the other: an accent circle with a white dot at 3:1 or more.
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centreOf(*second));
+        QTRY_VERIFY(second->property("checked").toBool());
+        QVERIFY(!first->property("checked").toBool());
+        QCOMPARE(circle->property("color").value<QColor>(), accent);
+        QVERIFY(dot->isVisible());
+        const QColor dotColor = dot->property("color").value<QColor>();
+        QCOMPARE(dotColor, QColor("#FFFFFF"));
+        QVERIFY(contrastRatio(dotColor, accent) >= 3.0);
+    }
+
+    // #318, #451: themed wrappers draw sliders, check boxes, radio buttons and spin boxes, so none uses the Basic
+    // style's near-black or white look. The test fails on a plain control outside its wrapper, including one
+    // declared as an inline component or written with a module prefix. VStepper isn't built on SpinBox, so the
+    // SpinBox row names VStepper and the failure message says to use it.
     void everyControlUsesItsThemedWrapper_data()
     {
         QTest::addColumn<QString>("control");
         QTest::addColumn<QString>("wrapper");
         QTest::newRow("slider") << QStringLiteral("(?:Range)?Slider") << QStringLiteral("VSlider");
         QTest::newRow("check box") << QStringLiteral("CheckBox") << QStringLiteral("VCheckBox");
+        QTest::newRow("radio button") << QStringLiteral("RadioButton") << QStringLiteral("VRadioButton");
         QTest::newRow("spin box") << QStringLiteral("SpinBox") << QStringLiteral("VStepper");
     }
 
