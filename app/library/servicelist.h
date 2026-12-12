@@ -125,6 +125,12 @@ public:
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
+    // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
+    // The title is trimmed and must not be empty. Each setter saves at once and never waits on
+    // another program's lock, like setItemTemplate. Each refuses an item that isn't a header and
+    // puts the reason in `report`.
+    Q_INVOKABLE bool setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color);
+    Q_INVOKABLE bool renameHeader(const QString &serviceId, const QString &itemId, const QString &title);
     // A reading's passage (#206). Each saves at once and never waits on another program's
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
@@ -308,8 +314,13 @@ private:
     // nothing, or empty to save.
     bool applyToOpenItem(const QUuid &itemId, const std::function<QString(visualis::Service &, qsizetype)> &edit,
                          const QString &busy);
-    // applyToOpenItem for a reading of the open service `serviceId`: refused for any other kind.
-    // `edit` returns a refusal, as applyToOpenItem's does.
+    // Calls applyToOpenItem for an item of `kind` in the open service `serviceId`. It refuses an
+    // item of any other kind and reports `wrongKind`. `edit` returns a refusal the same way the
+    // edit passed to applyToOpenItem does.
+    bool applyToKind(const QString &serviceId, const QString &itemId, visualis::ServiceItem::Kind kind,
+                     const QString &wrongKind, const std::function<QString(visualis::ServiceItem &)> &edit,
+                     const QString &busy);
+    // Calls applyToKind for a reading.
     bool applyToReading(const QString &serviceId, const QString &itemId,
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
