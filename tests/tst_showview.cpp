@@ -115,6 +115,40 @@ private slots:
         QTRY_VERIFY(m_live->itemIndex() >= 0);
     }
 
+    // #490: the header settings menu drops down over the tiles below the header. A double-click on
+    // a color sets the color. Its second click must not put the tile under the menu live.
+    void aDoubleClickOnAHeaderColorDoesNotGoLive()
+    {
+        const auto restore = useDoubleClickInterval(100);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addHeader(m_services->openId(), "Worship"));
+        for (const QString &song : makeSongs({"Song 1", "Song 2"}))
+            m_services->addSong(song);
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *menu = window->findChild<QObject *>("headerMenu");
+        QObject *colorMenu = window->findChild<QObject *>("headerColorMenu");
+        QVERIFY(menu && colorMenu);
+        click(window, "gridHeaderSettings0");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *colorTitle = submenuItem(menu, colorMenu);
+        QVERIFY(colorTitle);
+        click(window, colorTitle);
+        QTRY_VERIFY(colorMenu->property("opened").toBool());
+        const QPoint at = centreOf(*item(window, "headerColorBlue"));
+        QCOMPARE(m_live->itemIndex(), -1);   // nothing live yet
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(itemField(0, "color"), QStringLiteral("#4A90E2"));
+        QCOMPARE(m_live->itemIndex(), -1);
+
+        // Checks that a tile was under the color: a click there after the interval goes live.
+        QTest::mouseClick(window, Qt::LeftButton, {}, at, 150);
+        QTRY_VERIFY(m_live->itemIndex() >= 0);
+    }
+
     // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
     // Reopened, the grid shows the new item, and its tile takes exactly that item live (#176).
     void anItemChangedOutsideGoesLiveAsShown()

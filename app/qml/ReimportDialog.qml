@@ -174,48 +174,13 @@ VDialog {
                         }
 
                         // Ticking it works the diff out again, so what's shown is what Apply does.
-                        CheckBox {
-                            id: addBackBox
+                        VCheckBox {
                             objectName: "addBack" + row.index
                             visible: row.modelData.pcoItemId !== ""
                             checked: row.modelData.kind === "added"
-                            hoverEnabled: true
                             text: "Add back"
-                            font: Theme.fontBody
-                            spacing: Theme.sm
                             padding: 0
                             onToggled: dialog.toggleAddBack(row.modelData.pcoItemId, checked)
-
-                            indicator: Rectangle {
-                                implicitWidth: 16
-                                implicitHeight: 16
-                                x: addBackBox.leftPadding
-                                y: (addBackBox.height - height) / 2
-                                radius: Theme.radiusSm
-                                color: addBackBox.checked ? Theme.accent : Theme.bgPanel
-                                border.width: addBackBox.visualFocus ? 2 : 1
-                                border.color: addBackBox.visualFocus
-                                              ? Theme.accent
-                                              : (addBackBox.checked
-                                                 ? Theme.accent
-                                                 : (addBackBox.hovered ? Theme.borderStrong : Theme.borderDefault))
-
-                                VIcon {
-                                    anchors.centerIn: parent
-                                    visible: addBackBox.checked
-                                    name: "check"
-                                    size: 11
-                                    color: Theme.textOnAccent
-                                }
-                            }
-
-                            contentItem: Text {
-                                text: addBackBox.text
-                                font: addBackBox.font
-                                color: Theme.textPrimary
-                                verticalAlignment: Text.AlignVCenter
-                                leftPadding: addBackBox.indicator.width + addBackBox.spacing
-                            }
                         }
                     }
 

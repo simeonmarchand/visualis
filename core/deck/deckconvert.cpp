@@ -12,12 +12,17 @@
 
 namespace visualis {
 
-bool isDeckFile(const QString &fileName)
+const QStringList &deckExtensions()
 {
     static const QStringList kExtensions{QStringLiteral("pptx"), QStringLiteral("pptm"), QStringLiteral("ppsx"),
                                          QStringLiteral("ppt"),  QStringLiteral("pps"),  QStringLiteral("key"),
                                          QStringLiteral("odp")};
-    return kExtensions.contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
+    return kExtensions;
+}
+
+bool isDeckFile(const QString &fileName)
+{
+    return deckExtensions().contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
 namespace {

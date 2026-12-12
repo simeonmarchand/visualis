@@ -185,8 +185,9 @@ Item {
             }
 
             Text {
+                objectName: "blankCaption"
                 anchors.centerIn: parent
-                visible: lyrics.text.trim() === ""
+                visible: lyrics.text.trim() === "" && tile.content.image.toString() === ""
                 text: "Blank"
                 font: Theme.fontCaption
                 color: Theme.textTertiary

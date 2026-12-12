@@ -104,6 +104,9 @@ ComboBox {
         // While the popup is open, Main ignores the output keys, so the Esc that closes the popup
         // doesn't clear the screen (#449).
         CountsAsOpen { open: popupBox.visible }
+        // The popup closes on the first click of a double-click on an entry, so the second click
+        // would land on whatever is under it, such as a slide tile (#490).
+        SecondClickGuard { popup: popupBox }
         // A combo box with focus handles Esc and the arrow keys itself. A combo box without focus
         // can't. One example is a NoFocus picker in Show that leaves the keys to the slides. Its
         // popup takes the focus so that it gets the Esc. When the user presses a focusable combo

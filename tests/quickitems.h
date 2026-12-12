@@ -38,6 +38,19 @@ inline QList<QQuickItem *> visibleComboBoxes(QQuickItem *root)
     return found;
 }
 
+// Returns the item in `menu` that opens `submenu`, or null.
+inline QQuickItem *submenuItem(QObject *menu, QObject *submenu)
+{
+    const int count = menu->property("count").toInt();
+    for (int i = 0; i < count; ++i) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+        if (item && item->property("subMenu").value<QObject *>() == submenu)
+            return item;
+    }
+    return nullptr;
+}
+
 // Returns `item`'s objectName, or its class name if it has none, to label a failure.
 inline QString itemName(const QObject *item)
 {
