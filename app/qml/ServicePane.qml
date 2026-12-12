@@ -275,7 +275,7 @@ ColumnLayout {
                 objectName: "itemTitle" + row.itemIndex
                 anchors.left: row.isHeader ? collapseToggle.right : kindIcon.right
                 anchors.leftMargin: row.isHeader ? Theme.xs : Theme.xs + 3
-                anchors.right: duration.visible ? duration.left : (warning.visible ? warning.left : rowBg.right)
+                anchors.right: trailing.left
                 anchors.rightMargin: Theme.sm
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -295,54 +295,58 @@ ColumnLayout {
                      : (row.modelData.hasSlides ? Theme.textPrimary : Theme.textSecondary)))
             }
 
-            // A media item's video length (#409).
-            Label {
-                id: duration
-                objectName: "itemDuration" + row.itemIndex
-                visible: text !== ""
-                anchors.right: warning.visible ? warning.left : rowBg.right
-                anchors.rightMargin: warning.visible ? Theme.xs + 2 : Theme.sm
-                anchors.verticalCenter: parent.verticalCenter
-                text: row.modelData.duration
-                font: Theme.fontMonoCaption
-                color: row.isSelected || row.isLive ? Theme.textSecondary : Theme.textTertiary
-            }
-
-            // It shows, but not as asked (#93): a missing template, a bad override. Red when
-            // the preflight found its media missing or damaged (#100); click it to fix that.
-            Rectangle {
-                id: warning
-                objectName: "itemWarning" + row.itemIndex
-                readonly property bool media: row.modelData.mediaWarnings !== ""
-                readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
-                                                      .filter(w => w !== "").join("\n")
-                visible: toolTipText !== ""
+            // The row's markers at its right end; a hidden one takes no room.
+            Row {
+                id: trailing
                 anchors.right: rowBg.right
                 anchors.rightMargin: Theme.xs + 2
                 anchors.verticalCenter: parent.verticalCenter
-                width: 18
-                height: 18
-                radius: Theme.radiusPill
-                color: media ? Theme.danger : Theme.warning
-                z: 1   // over the row's MouseArea, so a click reaches it
+                spacing: Theme.xs + 2
+                z: 1   // over the row's MouseArea, so a click on the warning reaches it
 
+                // A media item's video length (#409).
                 Label {
-                    anchors.centerIn: parent
-                    text: "!"
-                    font.pixelSize: Theme.fontSizeCaption
-                    font.weight: Font.Bold
-                    color: Theme.textOn(warning.color)
+                    objectName: "itemDuration" + row.itemIndex
+                    visible: text !== ""
+                    height: warning.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: row.modelData.duration
+                    font: Theme.fontMonoCaption
+                    color: row.isSelected || row.isLive ? Theme.textSecondary : Theme.textTertiary
                 }
-                HoverHandler { id: warningHover }
-                TapHandler {
-                    onTapped: {
-                        ServiceList.pick(row.itemIndex)
-                        itemMenu.popup()
+
+                // It shows, but not as asked (#93): a missing template, a bad override. Red when
+                // the preflight found its media missing or damaged (#100); click it to fix that.
+                Rectangle {
+                    id: warning
+                    objectName: "itemWarning" + row.itemIndex
+                    readonly property bool media: row.modelData.mediaWarnings !== ""
+                    readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
+                                                          .filter(w => w !== "").join("\n")
+                    visible: toolTipText !== ""
+                    width: 18
+                    height: 18
+                    radius: Theme.radiusPill
+                    color: media ? Theme.danger : Theme.warning
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: "!"
+                        font.pixelSize: Theme.fontSizeCaption
+                        font.weight: Font.Bold
+                        color: Theme.textOn(warning.color)
                     }
-                }
-                VTooltip {
-                    visible: warningHover.hovered && warning.toolTipText !== ""
-                    text: warning.toolTipText
+                    HoverHandler { id: warningHover }
+                    TapHandler {
+                        onTapped: {
+                            ServiceList.pick(row.itemIndex)
+                            itemMenu.popup()
+                        }
+                    }
+                    VTooltip {
+                        visible: warningHover.hovered && warning.toolTipText !== ""
+                        text: warning.toolTipText
+                    }
                 }
             }
 
