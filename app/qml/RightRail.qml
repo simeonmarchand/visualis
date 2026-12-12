@@ -291,7 +291,7 @@ Rectangle {
                     }
                 }
 
-                // Cover the audience output (#360); the next slide or a second press uncovers it.
+                // Covers the audience output (#360). The next slide or a second press uncovers it.
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Theme.xs + 2
@@ -313,7 +313,7 @@ Rectangle {
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
 
-                        // Says where to set a logo, or why it didn't show.
+                        // Says where to set a logo, or why the logo didn't show.
                         VTooltip {
                             visible: logoPill.hovered && text !== ""
                             text: !logoPill.hasLogo ? "Set a logo in Settings \u2192 General" : LiveState.logoAlert

@@ -14,8 +14,8 @@
 
 using namespace visualis;
 
-// The church logo setting (#360): an image from the media library, stored in the library's
-// settings, that LiveState's go to logo shows.
+// The church logo setting (#360) holds an image from the media library that LiveState's
+// go to logo shows. It is stored in the library's settings.
 class ChurchLogoTest : public QObject
 {
     Q_OBJECT
@@ -51,7 +51,7 @@ private slots:
         QVERIFY(m_songs->library()->setting(kChurchLogoSetting).isEmpty());
     }
 
-    // The logo belongs to the library: each one keeps its own.
+    // The logo belongs to the library. Each library keeps its own.
     void theLogoFollowsTheOpenLibrary()
     {
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);

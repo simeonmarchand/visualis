@@ -60,8 +60,8 @@ class LiveState : public QObject
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
     // What covers the audience output (#360): LiveState.None, LiveState.Black or LiveState.Logo.
     Q_PROPERTY(Cover cover READ cover NOTIFY changed)
-    // The church logo's asset id without braces (setLogo), empty for none; the file the logo
-    // cover shows; and why the logo didn't show when it was asked for, for the operator.
+    // The church logo's asset id without braces, which setLogo sets. It is empty for none. Then
+    // the file the logo cover shows, and why the logo didn't show when the operator asked for it.
     Q_PROPERTY(QString logoId READ logoId NOTIFY changed)
     Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
@@ -154,15 +154,16 @@ public:
     // Brings a cleared background back (plan 5.8 show_background).
     Q_INVOKABLE void showBackground();
 
-    // Covers the audience output with black (#360, plan 5.8 `black`) over every layer, which
-    // carry on changing underneath. A second press, or any slide taken live, uncovers it.
+    // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
+    // keep changing underneath. A second press or any slide taken live uncovers it.
     Q_INVOKABLE bool goToBlack();
-    // Covers it with the church logo (plan 5.8 `logo`), undone the same way. Returns false,
-    // changing nothing, when no logo is set. A logo whose file fails the media check goes to
-    // black instead, since the operator wanted the slide off screen, and logoAlert() says why.
+    // Covers the audience output with the church logo (plan 5.8 `logo`). The same actions uncover
+    // it. Returns false and changes nothing when no logo is set. If the logo's file fails the media
+    // check, it covers with black instead, because the operator wanted the slide off screen.
+    // logoAlert() then says why.
     Q_INVOKABLE bool goToLogo();
-    // The church logo, a library setting the app passes in. A change while the logo is up
-    // shows the new one; removing it then goes to black, never back to the slide.
+    // Sets the church logo, a library setting that the app passes in. Changing the logo while it
+    // is up shows the new one. Removing it while it is up goes to black, never back to the slide.
     void setLogo(const QUuid &asset);
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
@@ -272,8 +273,8 @@ private:
     // Applies `layer` if its asset passes the check; otherwise leaves the layer and sets the
     // alert. Doesn't emit changed().
     bool applyBackground(const BackgroundLayer &layer);
-    // Covers with the logo if its file passes the check, else with black and the alert set.
-    // Doesn't emit changed().
+    // Covers with the logo if its file passes the media check. Otherwise it covers with black and
+    // sets the alert. Doesn't emit changed().
     void coverWithLogo();
     static QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
 

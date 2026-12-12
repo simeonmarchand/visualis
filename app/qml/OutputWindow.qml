@@ -37,8 +37,8 @@ Window {
         visible: root.role === "stage"
     }
 
-    // Go to black or go to logo (#360): live state, so the next slide uncovers it. Audience only;
-    // the stage display keeps showing the musicians the slide.
+    // Go to black or go to logo (#360). The cover is live state, so the next slide uncovers it.
+    // It applies to the audience output only. The stage display keeps showing the musicians the slide.
     LiveCover {
         objectName: "liveCover"
         anchors.fill: parent

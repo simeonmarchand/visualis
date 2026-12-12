@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → General (#261): defaults set once and left alone: how stills fill the outputs,
-// and the church logo that go to logo shows (#360).
+// The General pane of Settings (#261) holds defaults that are set once and left alone: how
+// stills fill the outputs, and the church logo that go to logo shows (#360).
 ScrollView {
     id: pane
     objectName: "generalPane"
@@ -70,7 +70,7 @@ ScrollView {
             Layout.fillWidth: true
             spacing: Theme.sm
 
-            // The logo's asset in the form MediaLibrary.assets uses; {} when none is set or it's gone.
+            // The logo's asset in the form MediaLibrary.assets uses, or {} when no logo is set or its asset is gone.
             readonly property var logo: MediaLibrary.revision >= 0 ? MediaLibrary.asset(ChurchLogo.assetId) : ({})
 
             Image {

@@ -343,9 +343,9 @@ private slots:
         QVERIFY(m_live->textCleared() && m_live->backgroundCleared());
     }
 
-    // #360: one smoke test per entry point; LiveState's tests cover the cases. Period goes to
-    // black, F12 and L to the logo, each pressed again to uncover. The audience output and
-    // the preview show the cover; the stage display doesn't.
+    // #360. This has one smoke test per entry point, and LiveState's tests cover the cases.
+    // Period goes to black, and F12 and L go to the logo. A second press of each uncovers. The
+    // audience output and the preview show the cover. The stage display doesn't.
     void keysGoToBlackAndToTheLogo()
     {
         const QString logo = importImage("Logo");
@@ -384,7 +384,7 @@ private slots:
         click(window, black);
         QTRY_COMPARE(m_live->cover(), LiveState::Cover::Black);
         QTRY_VERIFY(black->property("layerActive").toBool());
-        // Clear All removes the cover, so it looks active while one is up, even with nothing else live.
+        // Clear All removes the cover, so the button looks active while a cover is up, even with nothing else live.
         m_live->clearAll();
         m_live->goToBlack();
         QTRY_VERIFY(item(window, "clearAllButton")->property("layerActive").toBool());
@@ -396,7 +396,7 @@ private slots:
         QTRY_VERIFY(logo->property("layerActive").toBool());
     }
 
-    // Settings → General picks the logo from the media library's images.
+    // The General pane in Settings picks the logo from the media library's images.
     void settingsPicksTheLogo()
     {
         const QString logo = importImage("Logo");

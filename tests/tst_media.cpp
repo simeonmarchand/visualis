@@ -559,7 +559,7 @@ private slots:
         QCOMPARE(media.usedBy(a.id).songs, QStringList{"How Great Is Our God"});
     }
 
-    // #360: the church logo counts as a use, so deleting it asks first.
+    // #360. The church logo counts as a use, so deleting its image asks first.
     void usedByCountsTheChurchLogo()
     {
         QTemporaryDir lib;

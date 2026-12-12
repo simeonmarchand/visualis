@@ -288,7 +288,7 @@ private slots:
         QVERIFY(live.textCleared());   // only the background layer
     }
 
-    // #360: go to black covers the audience output; a second press or the next slide undoes it.
+    // #360. Go to black covers the audience output. A second press or the next slide undoes it.
     void goToBlackTogglesAndTheNextSlideUndoesIt()
     {
         LiveState live;
@@ -328,7 +328,7 @@ private slots:
         }
     }
 
-    // Clear All is the panic key: nothing shows after it, cover or not.
+    // Clear All is the panic key. Nothing shows after it, with or without a cover.
     void clearAllUncoversButTheOtherClearsDont()
     {
         LiveState live;
@@ -344,7 +344,7 @@ private slots:
         QVERIFY(live.textCleared() && live.backgroundCleared());
     }
 
-    // An edit to the live song re-renders it in place; that isn't a slide take.
+    // An edit to the live song re-renders it in place. That isn't a slide take.
     void anUpdateKeepsTheCover()
     {
         LiveState live;
@@ -381,8 +381,8 @@ private slots:
         QCOMPARE(live.cover(), LiveState::Cover::None);
     }
 
-    // The operator pressed Logo to take the slide off screen: when the logo's file is gone it
-    // still goes, to black, and says why.
+    // The operator pressed Logo to take the slide off screen. When the logo's file is gone, the
+    // slide still goes off screen, to black, and the alert says why.
     void aMissingLogoGoesToBlackAndSaysSo()
     {
         LiveState live;
