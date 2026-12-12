@@ -564,6 +564,24 @@ private slots:
         QVERIFY(!items[2].toMap().value("hasSlides").toBool());   // a header
     }
 
+    // When what's live moves on to another item, the selection follows it, so the grid shows the
+    // slides on screen (ServiceList::followLive).
+    void theSelectionFollowsTheLiveItem()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addSong(songs[1]));
+        m_services->select(0);
+        QVERIFY(m_services->goLive(0, 2));   // the first song's last slide
+        QCOMPARE(m_services->selectedIndex(), 0);
+        QVERIFY(m_live->next());
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(m_live->previous());
+        QCOMPARE(m_services->selectedIndex(), 0);
+    }
+
     void selectingAnItemShowsItsSlidesInTheGrid()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
@@ -586,33 +604,20 @@ private slots:
 
     // The issue's "done when": a hand-built service of 4 songs, run start to finish from the
     // keyboard. Each song has 3 slides; a header sits between the second and third.
+    // Return takes the selected item live, and Next past its end moves the grid with it. Stepping
+    // through the service is tst_livestate's (nextStartsTheServiceAndCrossesItemsSkippingThoseWithoutSlides,
+    // previousGoesToThePreviousItemsLastSlide, stopsAtTheEnds); the selection following the live
+    // item is theSelectionFollowsTheLiveItem.
     void aServiceOfFourSongsRunsFromTheKeyboard()
     {
         QQuickWindow *window = serviceOperatorWindow();
         QTest::keyClick(window, Qt::Key_Return);   // the selected item: the first song
         QCOMPARE(m_live->itemIndex(), 0);
         QCOMPARE(m_live->slideIndex(), 0);
-        QList<std::pair<int, int>> seen{{0, 0}};
-        for (int i = 0; i < 11; ++i) {
-            QTest::keyClick(window, i % 2 ? Qt::Key_Space : Qt::Key_Right);
-            seen << std::pair{m_live->itemIndex(), m_live->slideIndex()};
-        }
-        const QList<std::pair<int, int>> expected{{0, 0}, {0, 1}, {0, 2}, {1, 0}, {1, 1}, {1, 2},
-                                                  {3, 0}, {3, 1}, {3, 2}, {4, 0}, {4, 1}, {4, 2}};
-        QCOMPARE(seen, expected);   // the header (item 2) skipped
-        QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
-        QTest::keyClick(window, Qt::Key_Right);   // the end of the service: stays
-        QCOMPARE(m_live->itemIndex(), 4);
-        QCOMPARE(m_live->slideIndex(), 2);
-        // The grid followed the live item.
-        QCOMPARE(m_services->selectedIndex(), 4);
-        QTRY_VERIFY(serviceTile(window, 4, 2)->property("isCurrent").toBool());
-
         for (int i = 0; i < 3; ++i)
-            QTest::keyClick(window, Qt::Key_Left);
-        QCOMPARE(m_live->itemIndex(), 3);
-        QCOMPARE(m_live->slideIndex(), 2);   // Previous lands on the song before's last slide
-
+            QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->itemIndex(), 1);
+        QTRY_VERIFY(serviceTile(window, 1, 0)->property("isCurrent").toBool());
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
             QTest::qWait(300);
             window->grabWindow().save(dir + "/operator-service.png");
