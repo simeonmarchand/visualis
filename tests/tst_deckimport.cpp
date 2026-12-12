@@ -512,6 +512,26 @@ private slots:
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
+    // A PDF needs no converter, so its import goes straight to drawing slides. Its fonts aren't
+    // checked: a PDF carries its own.
+    void aPdfImportsWithNoConverterInstalled()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        DeckImport import;
+        QList<DeckImport::Status> statuses;
+        connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
+        import.start(m_pdf, {}, m_media, kOutput);
+        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Rendering, 60000);
+        QCOMPARE(import.status(), DeckImport::Finished);
+        QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Rendering, DeckImport::Finished}));
+        QCOMPARE(import.slides().size(), 3);
+        QCOMPARE(import.slidesDone(), 3);
+        QCOMPARE(import.missingFonts(), QStringList());
+        QCOMPARE(import.fontCheckError(), QString());
+    }
+
     void withoutLibreOfficeTheImportFailsAndSaysWhatToInstall()
     {
         DeckImport import;

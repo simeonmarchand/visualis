@@ -109,7 +109,8 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
-    if (!converters.libreOffice.found()) {
+    const bool pdf = isPdfFile(deck);
+    if (!pdf && !converters.libreOffice.found()) {
         // Visualis doesn't drive PowerPoint for Mac yet (#485).
         setStatus(Failed, DeckFailure::NoConverter,
                   converters.powerPoint.found()
@@ -117,7 +118,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                       : QStringLiteral("Converting a deck needs LibreOffice, which isn't installed."));
         return;
     }
-    setStatus(Converting);
+    setStatus(pdf ? Rendering : Converting);
 
     DeckRequest request{deck, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
