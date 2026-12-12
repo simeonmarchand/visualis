@@ -1,6 +1,7 @@
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QMediaPlayer>
@@ -12,10 +13,102 @@
 #include <QtTest>
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <mutex>
+#include <string>
+#include <thread>
 
 #ifdef Q_OS_MACOS
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #endif
+
+// #459: under load, the wake test once ran into Qt Test's 300 s function timeout. Every wait
+// in it is bounded, so the GUI thread must have been blocked, but Qt Test prints no stack on
+// macOS and the cause was never found. A test function that runs this long gets a `sample`
+// of the process in the log and in a file that the next run doesn't overwrite, then fails.
+class HangReporter
+{
+public:
+    explicit HangReporter(std::chrono::seconds limit) : m_limit(limit), m_thread([this] { run(); }) {}
+    ~HangReporter()
+    {
+        {
+            std::lock_guard lock(m_mutex);
+            m_quit = true;
+        }
+        m_changed.notify_one();
+        m_thread.join();
+    }
+
+    void arm(const QString &function)
+    {
+        // Built here, on the GUI thread: the reporter calls nothing in Qt but qFatal.
+        const QString file = QDir::temp().filePath(QStringLiteral("tst_videoengine-hang-%1.txt")
+                                                       .arg(QCoreApplication::applicationPid()));
+        std::lock_guard lock(m_mutex);
+        ++m_generation;
+        m_armed = true;
+        m_deadline = std::chrono::steady_clock::now() + m_limit;
+        m_function = function.toStdString();
+        m_pid = std::to_string(QCoreApplication::applicationPid());
+        m_sampleFile = QDir::toNativeSeparators(file).toStdString();
+        m_changed.notify_one();
+    }
+
+    void disarm()
+    {
+        std::lock_guard lock(m_mutex);
+        ++m_generation;
+        m_armed = false;
+        m_changed.notify_one();
+    }
+
+private:
+    void run()
+    {
+        std::unique_lock lock(m_mutex);
+        for (;;) {
+            m_changed.wait(lock, [this] { return m_quit || m_armed; });
+            if (m_quit)
+                return;
+            const int armed = m_generation;
+            if (!m_changed.wait_until(lock, m_deadline, [&] { return m_quit || m_generation != armed; }))
+                report();
+        }
+    }
+
+    [[noreturn]] void report()
+    {
+        std::fprintf(stderr, "%s has run for %lld s; the GUI thread is probably blocked (#459).\n",
+                     m_function.c_str(), static_cast<long long>(m_limit.count()));
+#ifdef Q_OS_MACOS
+        // Only our own pid and a temp path go into the command.
+        const std::string command = "/usr/bin/sample " + m_pid + " 5 -file '" + m_sampleFile
+                                    + "' > /dev/null 2>&1 && cat '" + m_sampleFile + "' >&2";
+        if (std::system(command.c_str()) == 0)
+            std::fprintf(stderr, "The sample above is also in %s\n", m_sampleFile.c_str());
+        else
+            std::fprintf(stderr, "sample failed; attach with `lldb -p %s` and run `bt all`\n", m_pid.c_str());
+#endif
+        std::fflush(stderr);
+        qFatal("%s blocked for over %lld s (#459)", m_function.c_str(), static_cast<long long>(m_limit.count()));
+    }
+
+    const std::chrono::seconds m_limit;
+    std::mutex m_mutex;
+    std::condition_variable m_changed;
+    bool m_quit = false;
+    bool m_armed = false;
+    int m_generation = 0;
+    std::chrono::steady_clock::time_point m_deadline;
+    std::string m_function;
+    std::string m_pid;
+    std::string m_sampleFile;
+    std::thread m_thread;   // last, so it starts after everything it reads
+};
 
 // Plays a real clip through the engine. The clip is synthetic (ffmpeg's test pattern),
 // generated here so no media lives in the repo; without ffmpeg these tests skip.
@@ -47,6 +140,11 @@ private slots:
         QVERIFY(p.waitForFinished(30000));
         QCOMPARE(p.exitCode(), 0);
     }
+
+    // The longest test function waits at most about 35 s; 120 s is well past that and
+    // still reports before Qt Test's 300 s timeout aborts with nothing to go on.
+    void init() { m_hangReporter.arm(QString::fromLatin1(QTest::currentTestFunction())); }
+    void cleanup() { m_hangReporter.disarm(); }
 
     void playsIntoEveryTarget()
     {
@@ -184,6 +282,7 @@ private:
     QTemporaryDir m_dir;
     QString m_clip;
     DisplaySleepBlocker m_awake;
+    HangReporter m_hangReporter{std::chrono::seconds(120)};
 };
 
 int main(int argc, char *argv[])
