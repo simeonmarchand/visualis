@@ -421,6 +421,37 @@ private slots:
         QCOMPARE(openDialogs->property("count").toInt(), 1);
     }
 
+    // OK in the native panel closes the panel before it accepts, and the closing panel gives the
+    // focus back to the main window, which cancels the pickers. OK must still win.
+    void anOkInTheSameStepAsTheCancelStillApplies()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 800; height: 600\n"
+                          "    VColorDialog { objectName: 'picker' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/okaftercancel.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *openDialogs = engine.singletonInstance<QObject *>("Visualis.Ui", "OpenDialogs");
+        auto *picker = root->findChild<QObject *>("picker");
+        QVERIFY(openDialogs && picker);
+        QSignalSpy accepted(picker, SIGNAL(accepted()));
+        QSignalSpy rejected(picker, SIGNAL(rejected()));
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_COMPARE(openDialogs->property("count").toInt(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelColorPickers"));
+        QVERIFY(QMetaObject::invokeMethod(picker, "accept"));
+        QTRY_COMPARE(openDialogs->property("count").toInt(), 0);
+        QTest::qWait(50);   // nothing to wait for: show that no late reject follows
+        QCOMPARE(accepted.count(), 1);
+        QCOMPARE(rejected.count(), 0);
+    }
+
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
     // It fails on a plain Dialog, ColorDialog or MessageDialog outside VDialog and VColorDialog, including
     // one declared as an inline component or with a module prefix. It also fails on a popup that declares
