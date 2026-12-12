@@ -37,6 +37,14 @@ Window {
         visible: root.role === "stage"
     }
 
+    // Go to black or go to logo (#360): live state, so the next slide uncovers it. Audience only;
+    // the stage display keeps showing the musicians the slide.
+    LiveCover {
+        objectName: "liveCover"
+        anchors.fill: parent
+        visible: root.role === "audience" && LiveState.cover !== ""
+    }
+
     // When the output is off (#422), it cuts to black over everything, and the window stays on its display.
     Rectangle {
         objectName: "outputOff"

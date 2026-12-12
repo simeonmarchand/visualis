@@ -190,6 +190,21 @@ ApplicationWindow {
         enabled: root.liveKeysEnabled
         onActivated: Commands.run("clear_all")
     }
+    // Go to black and go to logo (#360). Clickers' blank button often sends a period (B is Clear
+    // Background here). F12 is ProPresenter's logo key; a Mac sends it only with Fn by default, so
+    // L works too.
+    Shortcut {
+        sequence: "."
+        context: Qt.ApplicationShortcut
+        enabled: root.liveKeysEnabled
+        onActivated: Commands.run("black")
+    }
+    Shortcut {
+        sequences: ["F12", "L"]
+        context: Qt.ApplicationShortcut
+        enabled: root.liveKeysEnabled
+        onActivated: Commands.run("logo")
+    }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
     Shortcut {
         sequence: "Esc"

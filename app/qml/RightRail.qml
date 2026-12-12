@@ -217,6 +217,11 @@ Rectangle {
                                 }
                             }
                         }
+
+                        LiveCover {
+                            objectName: "previewCover"
+                            anchors.fill: parent
+                        }
                     }
 
                     Loader {
@@ -282,6 +287,36 @@ Rectangle {
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
+                    }
+                }
+
+                // Cover the audience output (#360); the next slide or a second press uncovers it.
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.xs + 2
+
+                    LayerClearPill {
+                        objectName: "blackButton"
+                        labelText: "Black"
+                        shortcutHint: "."
+                        layerActive: LiveState.cover === "black"
+                        onClicked: Commands.run("black")
+                    }
+
+                    LayerClearPill {
+                        id: logoPill
+                        objectName: "logoButton"
+                        readonly property bool hasLogo: LiveState.logoId !== ""
+                        labelText: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
+                        shortcutHint: "F12"
+                        layerActive: LiveState.cover === "logo"
+                        onClicked: Commands.run("logo")
+
+                        // Says where to set a logo, or why it didn't show.
+                        VTooltip {
+                            visible: logoPill.hovered && text !== ""
+                            text: !logoPill.hasLogo ? "Set a logo in Settings \u2192 General" : LiveState.logoAlert
+                        }
                     }
                 }
             }

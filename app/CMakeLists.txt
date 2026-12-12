@@ -40,6 +40,7 @@ qt_add_qml_module(visualis_ui
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
+        qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BackgroundPicker.qml
         qml/BackgroundView.qml
