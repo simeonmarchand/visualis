@@ -339,6 +339,8 @@ private:
     void rebuild(const visualis::LiveItem *keep = nullptr);
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
     void startPreflight();
+    // The open service's Check media won't report: takes down its "Checking…" line.
+    void dropReportedCheck();
     void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;

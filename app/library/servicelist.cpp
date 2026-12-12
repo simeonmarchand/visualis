@@ -279,6 +279,8 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
     std::optional<Service> s = m_store->load(QUuid::fromString(id));
     if (!s)
         return false;
+    if (!m_reportedCheck.isNull() && m_reportedCheck != s->id)
+        dropReportedCheck();   // its run stops here, so it'll never say what it found
     m_open = std::move(s);
     m_selected = -1;
     m_libraryShown = false;
@@ -1536,6 +1538,8 @@ bool ServiceList::runPreflight(const QString &serviceId)
         // Its banner is hidden on the Services page, where the row's menu is, so the report
         // line says what was found too.
         if (m_preflight) {
+            if (m_otherCheck)
+                m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
             setReport(ServiceMediaCheck::checkingLine(m_open->title));
         }
@@ -1549,8 +1553,16 @@ bool ServiceList::runPreflight(const QString &serviceId)
     }
     if (!m_otherCheck)
         return false;
+    m_reportedCheck = QUuid();   // the newer request has the line; the open one's banner still shows
     m_otherCheck->check(*s, buildLiveItems(*s));
     return true;
+}
+
+void ServiceList::dropReportedCheck()
+{
+    if (m_open && m_report == ServiceMediaCheck::checkingLine(m_open->title))
+        setReport(QString());   // a line set since stays
+    m_reportedCheck = QUuid();
 }
 
 void ServiceList::startPreflight()
