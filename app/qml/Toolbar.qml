@@ -197,6 +197,7 @@ Rectangle {
             }
 
             Text {
+                objectName: "toolbarSubtitle"
                 Layout.fillWidth: true
                 visible: text !== ""
                 horizontalAlignment: Text.AlignHCenter

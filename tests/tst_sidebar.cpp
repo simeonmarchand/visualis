@@ -1251,6 +1251,8 @@ private slots:
         QCOMPARE(totals->property("text").toString(), QStringLiteral("4 items"));
         QVERIFY(m_services->addText(m_services->openId(), "Welcome", ""));
         QCOMPARE(totals->property("text").toString(), QStringLiteral("5 items"));
+        // The toolbar names the service with the same count.
+        QCOMPARE(item(window, "toolbarSubtitle")->property("text").toString(), QStringLiteral("5 items"));
 
         click(window, item(window, "songsTab"));
         QTRY_VERIFY(shown(window, "songCount"));
