@@ -20,10 +20,11 @@
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #endif
 
-// #459: under load, the wake test once hit Qt Test's function timeout. Every wait in it is
-// bounded, so the GUI thread was blocked somewhere, but on macOS Qt Test prints no stack, and
-// the cause was never found. On any fatal error, including that timeout, this samples the
-// process into the log and into a file that the next run doesn't overwrite.
+// #459 is the issue for this. Under load, the wake test once hit Qt Test's function timeout.
+// Every wait in that test is bounded, so something blocked the GUI thread. On macOS, Qt Test
+// prints no stack, and nobody found the cause. On any fatal error, including that timeout,
+// this handler samples the process. It writes the sample to the log and to a file that the
+// next run doesn't overwrite.
 static QtMessageHandler qtTestMessageHandler = nullptr;
 
 static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, const QString &message)
@@ -55,7 +56,8 @@ class VideoEngineTest : public QObject
 private slots:
     void initTestCase()
     {
-        // Here, not in main: qExec installs Qt Test's handler, which this one forwards to.
+        // Install this handler here, not in main. qExec installs Qt Test's handler, and this
+        // handler forwards to it.
         qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
         // AVFoundation delivers no frames while every display is asleep, which made these
         // tests fail on an unattended Mac. Wake the displays as a key press would, and keep
@@ -223,9 +225,9 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MACOS
     qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
-    // Every wait in this file is bounded at about 35 s per test function, so one still
-    // running after 120 s is blocked (#459). Failing then, not at Qt Test's default 300 s,
-    // means a run that takes 120-300 s now fails where it used to pass.
+    // Every wait in this file is bounded at about 35 s per test function. A test function
+    // still running after 120 s is blocked (#459), so this test fails at 120 s instead of at
+    // Qt Test's default of 300 s. A run that takes 120 to 300 s used to pass and now fails.
     if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
         qputenv("QTEST_FUNCTION_TIMEOUT", "120000");
     QGuiApplication app(argc, argv);
