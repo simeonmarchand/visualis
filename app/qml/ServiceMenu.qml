@@ -30,8 +30,6 @@ VMenu {
     readonly property string addToServiceText: serviceId !== "" ? "Add to service"
                                                                 : "Add to service (open a service first)"
 
-    delegate: VMenuItem {}
-
     function currentSelectedItemId(): string {
         const current = ServiceList.items[ServiceList.selectedIndex]
         return current ? current.id : ""

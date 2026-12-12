@@ -693,6 +693,31 @@ private slots:
         QVERIFY(label()->property("truncated").toBool());
     }
 
+    // A submenu's entry in a VMenu is a VMenuItem, so it has the app's look and arrow (#281).
+    void aSubmenuEntryIsDrawnAsAVMenuItem()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    VMenu {\n"
+                          "        objectName: 'menu'\n"
+                          "        VMenu { title: 'More' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/submenu.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *menu = root->findChild<QObject *>("menu");
+        QVERIFY(menu);
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 0)));
+        QVERIFY(entry);
+        QCOMPARE(entry->property("text").toString(), QStringLiteral("More"));
+        QVERIFY2(entry->metaObject()->indexOfProperty("inChoiceList") >= 0, entry->metaObject()->className());
+    }
+
     void slideTilesMarkLiveNextAndSelectedApart()
     {
         QQmlApplicationEngine engine;

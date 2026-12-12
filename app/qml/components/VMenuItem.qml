@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The menu item that VMenu draws (#412). It looks like a ServiceMenu item. A checked item shows
-// a check, and a submenu item shows an arrow. A color item shows its `swatch`. When `inChoiceList`
-// is true, `chosen` marks the current choice without making the item checkable. A checkable item
-// toggles `checked` on click, so picking the current choice again would clear its mark.
+// The menu item every VMenu draws (#412, #281). A submenu item shows an arrow, and a color item
+// shows its `swatch`. In a list of choices, set `inChoiceList`, and `chosen` on the current one,
+// which shows a check. Don't make the item checkable: a click would toggle the check off when
+// the operator picks the current choice again.
 MenuItem {
     id: menuItem
 
@@ -13,8 +13,6 @@ MenuItem {
     property bool inChoiceList: false
     property bool chosen: false
     readonly property bool hasSwatch: swatch.a > 0
-    readonly property bool hasCheckGutter: checkable || inChoiceList
-    readonly property bool showsCheck: checkable ? checked : chosen
 
     // Wide enough for the whole label, so the VMenu can grow to fit it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
@@ -42,7 +40,7 @@ MenuItem {
     indicator: VIcon {
         x: Theme.sm
         y: (menuItem.height - height) / 2
-        visible: menuItem.showsCheck
+        visible: menuItem.inChoiceList && menuItem.chosen
         name: "check"
         size: 13
         color: Theme.accent
@@ -50,7 +48,7 @@ MenuItem {
 
     contentItem: Row {
         id: row
-        leftPadding: menuItem.hasCheckGutter ? 18 : 0
+        leftPadding: menuItem.inChoiceList ? 18 : 0
         rightPadding: menuItem.subMenu !== null ? 18 : 0
         spacing: Theme.sm
 

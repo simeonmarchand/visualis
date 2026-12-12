@@ -24,6 +24,7 @@ Menu {
 
     implicitWidth: Math.min(Math.max(minimumWidth, widestItem + leftPadding + rightPadding), maximumWidth)
     padding: Theme.xs
+    delegate: VMenuItem {}
 
     CountsAsOpen { open: menu.visible }
 

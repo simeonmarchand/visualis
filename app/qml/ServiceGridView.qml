@@ -129,7 +129,6 @@ ListView {
         property string itemId: ""
         property string itemTitle: ""
         property string itemColor: ""
-        delegate: VMenuItem {}
 
         function openFor(id: string, button: Item) {
             const item = ServiceList.items[list.indexOfItem(id)]
