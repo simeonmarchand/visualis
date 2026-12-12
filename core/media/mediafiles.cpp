@@ -127,21 +127,24 @@ QString newPartialPath(const QString &mediaFolder, const QString &suffix)
     return QDir(mediaFolder).filePath(kPartialFolder + '/' + QUuid::createUuid().toString(QUuid::WithoutBraces) + suffix);
 }
 
+QString readWouldBlock(const QString &path)
+{
+    if (const QFileInfo info(path); info.exists() && !info.isFile())
+        return QStringLiteral("not a regular file");
+#ifdef SF_DATALESS
+    if (struct stat st; ::stat(QFile::encodeName(path).constData(), &st) == 0 && (st.st_flags & SF_DATALESS))
+        return QStringLiteral("it's in iCloud and not downloaded to this Mac; download it in Finder first");
+#endif
+    return {};
+}
+
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes, const std::atomic_bool *stop)
 {
     PartialCopy out;
-    // Refused before opening: opening a FIFO blocks until something writes to it, and reading
-    // an iCloud file that isn't downloaded waits on the network. Neither can be stopped (#115).
-    if (const QFileInfo info(source); info.exists() && !info.isFile()) {
-        out.error = QStringLiteral("not a regular file");
+    if (const QString blocks = readWouldBlock(source); !blocks.isEmpty()) {
+        out.error = blocks;
         return out;
     }
-#ifdef SF_DATALESS
-    if (struct stat st; ::stat(QFile::encodeName(source).constData(), &st) == 0 && (st.st_flags & SF_DATALESS)) {
-        out.error = QStringLiteral("it's in iCloud and not downloaded to this Mac; download it in Finder first");
-        return out;
-    }
-#endif
     QFile in(source);
     if (!in.open(QIODevice::ReadOnly)) {
         out.error = in.errorString();
@@ -190,6 +193,35 @@ PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qin
         return abandon(QStringLiteral("couldn't write the copy to disk"));
     partial.close();
     out.hash = read.hash;
+    return out;
+}
+
+PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension)
+{
+    PartialCopy out;
+    if (partialFolder(mediaFolder, true).isEmpty()) {
+        out.error = QStringLiteral("the media folder's .partial folder is missing, or a link elsewhere");
+        return out;
+    }
+    out.extension = extension;
+    out.path = newPartialPath(mediaFolder, extension.isEmpty() ? QString() : '.' + extension);
+    QFile partial(out.path);
+    if (!partial.open(QIODevice::NewOnly | QIODevice::WriteOnly)) {
+        out.error = partial.errorString();
+        return out;
+    }
+    const auto abandon = [&](const QString &error) {
+        partial.close();
+        QFile::remove(out.path);
+        out.error = error;
+        return out;
+    };
+    if (partial.write(bytes.constData(), bytes.size()) != bytes.size() || !partial.flush())
+        return abandon(partial.errorString());
+    if (!syncToDisk(partial))
+        return abandon(QStringLiteral("couldn't write the file to disk"));
+    partial.close();
+    out.hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
     return out;
 }
 
