@@ -1,7 +1,11 @@
 #pragma once
 
+#include "deck/deckfonts.h"
+
 #include <QByteArray>
+#include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 
@@ -29,11 +33,17 @@ inline constexpr int kDeckConversionTimeoutMs = 300 * 1000;
 // OpenDocument presentations.
 bool isDeckFile(const QString &fileName);
 
-// A fontconfig file that lets headless LibreOffice on macOS find both the Mac's fonts and its
-// own. Without this file, LibreOffice can't find the Mac's fonts (spike P4, Finding 1). A font
-// the Mac lacks falls back to Helvetica Neue rather than whatever fontconfig sorts first
-// (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
-QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder);
+// The folders of fonts headless LibreOffice on macOS draws with: the Mac's font folders and
+// LibreOffice's own. libreOfficeFontsConfig points LibreOffice at them, and the missing-fonts
+// check reads the fonts in them (installedfonts.h), so both see the same fonts.
+QStringList libreOfficeFontFolders(const QString &soffice);
+
+// A fontconfig file that lets headless LibreOffice on macOS find the fonts in
+// libreOfficeFontFolders. Without this file, LibreOffice can't find the Mac's fonts (spike P4,
+// Finding 1). Each of `rules` sends a deck's "Family Style" name to the face resolveFont found
+// for it (Finding 5). A font the Mac lacks falls back to Helvetica Neue rather than whatever
+// fontconfig sorts first (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
+QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules = {});
 
 struct PdfOptions {
     int timeoutMs = kDeckConversionTimeoutMs;

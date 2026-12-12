@@ -105,10 +105,44 @@ private slots:
             libreOfficeFontsConfig("/Applications/LibreOffice.app/Contents/MacOS/soffice", "/Users/a&b/Caches/fontconfig"));
         QVERIFY(config.contains("<dir>/System/Library/Fonts</dir>"));
         QVERIFY(config.contains("<dir>/Library/Fonts</dir>"));
-        QVERIFY(config.contains("<dir>~/Library/Fonts</dir>"));
+        QVERIFY(config.contains("<dir>" + QDir::homePath() + "/Library/Fonts</dir>"));
         QVERIFY(config.contains("<dir>/Applications/LibreOffice.app/Contents/Resources/fonts</dir>"));
         QVERIFY(config.contains("<string>Helvetica Neue</string>"));
         QVERIFY(config.contains("<cachedir>/Users/a&amp;b/Caches/fontconfig</cachedir>"));
+    }
+
+    // The installed-fonts scan reads the same folders, so the missing-fonts warning sees the
+    // fonts LibreOffice sees (#484).
+    void theFontsConfigListsTheFontFolders()
+    {
+        const QString soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice";
+        const QStringList folders = libreOfficeFontFolders(soffice);
+        QCOMPARE(folders, (QStringList{"/System/Library/Fonts", "/Library/Fonts", QDir::homePath() + "/Library/Fonts",
+                                       "/Applications/LibreOffice.app/Contents/Resources/fonts"}));
+        const QString config = QString::fromUtf8(libreOfficeFontsConfig(soffice, "/cache"));
+        for (const QString &folder : folders)
+            QVERIFY2(config.contains("<dir>" + folder + "</dir>"), qPrintable(folder));
+    }
+
+    // Spike P4, Finding 5, as fonts-with-deck-fonts.conf there does: LibreOffice asks fontconfig
+    // for "Open Sans Semibold", and the rule turns that into Open Sans at semibold weight.
+    void theFontsConfigMapsAFamilyAndStyleNameToItsFace()
+    {
+        const QString config = QString::fromUtf8(libreOfficeFontsConfig(
+            "/Applications/LibreOffice.app/Contents/MacOS/soffice", "/cache",
+            {{"Open Sans Semibold", {"Open Sans", "SemiBold", 600, false}},
+             {"Bodoni & Co Bold Italic", {"Bodoni & Co", "Bold Italic", 700, true}}}));
+        QVERIFY2(config.contains(R"(<match target="pattern"><test name="family"><string>Open Sans Semibold</string></test>)"
+                                 R"(<edit name="family" mode="assign" binding="strong"><string>Open Sans</string></edit>)"
+                                 R"(<edit name="weight" mode="assign" binding="strong"><const>semibold</const></edit></match>)"),
+                 qPrintable(config));
+        QVERIFY2(config.contains(R"(<test name="family"><string>Bodoni &amp; Co Bold Italic</string></test>)"
+                                 R"(<edit name="family" mode="assign" binding="strong"><string>Bodoni &amp; Co</string></edit>)"
+                                 R"(<edit name="weight" mode="assign" binding="strong"><const>bold</const></edit>)"
+                                 R"(<edit name="slant" mode="assign" binding="strong"><const>italic</const></edit></match>)"),
+                 qPrintable(config));
+        // Before the fallback, which only applies when nothing else matched.
+        QVERIFY(config.indexOf("Open Sans Semibold") < config.indexOf("Helvetica Neue"));
     }
 
     // Homebrew puts a link to soffice on PATH, which the converter search may find (#342).

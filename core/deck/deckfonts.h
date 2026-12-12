@@ -36,4 +36,18 @@ struct FontFace {
 // slides. Names are compared without regard to case, spaces or hyphens.
 std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &installed);
 
+// A deck's font name and the installed face it resolved to, when the name isn't the family's.
+struct FontRule {
+    QString name;   // "Open Sans Semibold"
+    FontFace face;
+};
+
+struct FontCheck {
+    QStringList missing;     // in the order given
+    QList<FontRule> rules;   // for libreOfficeFontsConfig
+};
+
+// Resolves each of a deck's fonts with resolveFont.
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed);
+
 } // namespace visualis

@@ -147,6 +147,18 @@ private slots:
     {
         QCOMPARE(resolveFont("Arial Black", m_installed), (FontFace{"Arial Black", "Regular", 900, false}));
     }
+
+    // LibreOffice finds a family by its name, but needs a rule for "Open Sans Semibold" (Finding 5).
+    // A rule for "Arial" would pin it to Arial's regular face and lose bold runs.
+    void checkingADecksFontsListsTheMissingAndRulesForFamilyAndStyleNames()
+    {
+        const FontCheck check = checkFonts({"Arial", "Open Sans Semibold", "Segoe UI", "Helvetica Neue Light", "Aptos"}, m_installed);
+        QCOMPARE(check.missing, (QStringList{"Segoe UI", "Aptos"}));
+        QCOMPARE(check.rules.size(), 2);
+        QCOMPARE(check.rules.at(0).name, QString("Open Sans Semibold"));
+        QCOMPARE(check.rules.at(0).face, (FontFace{"Open Sans", "SemiBold", 600, false}));
+        QCOMPARE(check.rules.at(1).name, QString("Helvetica Neue Light"));
+    }
 };
 
 QTEST_GUILESS_MAIN(DeckFontsTest)

@@ -241,4 +241,17 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
     return std::nullopt;
 }
 
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed)
+{
+    FontCheck check;
+    for (const QString &name : names) {
+        const std::optional<FontFace> face = resolveFont(name, installed);
+        if (!face)
+            check.missing << name;
+        else if (key(name) != key(face->family))
+            check.rules << FontRule{name, *face};
+    }
+    return check;
+}
+
 } // namespace visualis

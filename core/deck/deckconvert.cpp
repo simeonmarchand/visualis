@@ -7,6 +7,8 @@
 #include <QFileInfo>
 #include <QUrl>
 
+#include <algorithm>
+
 namespace visualis {
 
 bool isDeckFile(const QString &fileName)
@@ -17,27 +19,58 @@ bool isDeckFile(const QString &fileName)
     return kExtensions.contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
-QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder)
+QStringList libreOfficeFontFolders(const QString &soffice)
 {
     // soffice is <bundle>/Contents/MacOS/soffice, or a link to it. Its fonts are in
     // <bundle>/Contents/Resources/fonts.
     const QString real = QFileInfo(soffice).canonicalFilePath();
     const QString ownFonts = QDir::cleanPath(QFileInfo(real.isEmpty() ? soffice : real).absolutePath()
                                              + QStringLiteral("/../Resources/fonts"));
+    return {QStringLiteral("/System/Library/Fonts"), QStringLiteral("/Library/Fonts"),
+            QDir::homePath() + QStringLiteral("/Library/Fonts"), ownFonts};
+}
+
+namespace {
+
+// Fontconfig's name for the weight nearest `weight` (100 to 900, as CSS counts).
+QLatin1StringView fontconfigWeight(int weight)
+{
+    static constexpr QLatin1StringView kNames[]{
+        QLatin1StringView("thin"),   QLatin1StringView("extralight"), QLatin1StringView("light"),
+        QLatin1StringView("regular"), QLatin1StringView("medium"),    QLatin1StringView("semibold"),
+        QLatin1StringView("bold"),   QLatin1StringView("extrabold"),  QLatin1StringView("black"),
+    };
+    return kNames[std::clamp((weight + 50) / 100, 1, 9) - 1];
+}
+
+} // namespace
+
+QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules)
+{
+    QString body;   // folders, then rules
+    for (const QString &folder : libreOfficeFontFolders(soffice))
+        body += QStringLiteral("  <dir>%1</dir>\n").arg(folder.toHtmlEscaped());
+    const auto assign = [](const QString &name, const QString &value) {
+        return QStringLiteral(R"(<edit name="%1" mode="assign" binding="strong">%2</edit>)").arg(name, value);
+    };
+    for (const FontRule &rule : rules) {
+        body += QStringLiteral(R"(  <match target="pattern"><test name="family"><string>%1</string></test>)")
+                    .arg(rule.name.toHtmlEscaped())
+                + assign(QStringLiteral("family"), QStringLiteral("<string>%1</string>").arg(rule.face.family.toHtmlEscaped()))
+                + assign(QStringLiteral("weight"), QStringLiteral("<const>%1</const>").arg(fontconfigWeight(rule.face.weight)))
+                + (rule.face.italic ? assign(QStringLiteral("slant"), QStringLiteral("<const>italic</const>")) : QString())
+                + QStringLiteral("</match>\n");
+    }
     return QStringLiteral(R"(<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <dir>/System/Library/Fonts</dir>
-  <dir>/Library/Fonts</dir>
-  <dir>~/Library/Fonts</dir>
-  <dir>%1</dir>
-  <match target="pattern">
+%1  <match target="pattern">
     <edit name="family" mode="append" binding="weak"><string>Helvetica Neue</string></edit>
   </match>
   <cachedir>%2</cachedir>
 </fontconfig>
 )")
-        .arg(ownFonts.toHtmlEscaped(), cacheFolder.toHtmlEscaped())
+        .arg(body, cacheFolder.toHtmlEscaped())
         .toUtf8();
 }
 
