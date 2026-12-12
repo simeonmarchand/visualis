@@ -61,13 +61,18 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 }
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
-                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService);
+                live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService,
+                              s.cover);
             } else {
-                live->restore(LiveItem{}, -1, false, s.background, s.service);
+                live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover);
             }
             disconnect(onRefused);
-            if (!refusal.isEmpty())   // the song stays out; its background needn't
+            if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
+                // What the cover hid stays hidden: black, which one press takes down (#360).
+                if (s.cover != LiveState::Cover::None && live->cover() == LiveState::Cover::None)
+                    live->goToBlack();
+            }
             restored = true;
             if (!refusal.isEmpty()) {
                 m_message = QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1")
@@ -80,8 +85,13 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
                     : live->background().asset.isNull() ? QStringLiteral("no background (its file is missing)")
                                                         : QStringLiteral("the background");
-                m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1 as of %2.")
-                                .arg(where, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
+                const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
+                                      : live->cover() != LiveState::Cover::Logo ? QString()
+                                      : live->logoSource().isEmpty()
+                                          ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
+                                          : QStringLiteral(", under the logo");
+                m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2 as of %3.")
+                                .arg(where, covered, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
                 qCInfo(lcRecovery).noquote() << "restored after a crash:" << where;
             }
             emit messageChanged();
@@ -113,6 +123,7 @@ void Recovery::write()
     if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
         s.tmpl = m_live->item().tmpl;
     s.heldContent = m_live->heldContent();
+    s.cover = m_live->cover();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {

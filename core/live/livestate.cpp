@@ -36,7 +36,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
-                        const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService)
+                        const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService,
+                        Cover cover)
 {
     if (!acceptable(item))
         return false;
@@ -49,6 +50,9 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     m_live = item;
     m_liveService = item.source ? (liveService.isNull() ? service : liveService) : QUuid();
     m_heldBack.clear();
+    // A Logo cover with no logo set would have nothing to press to take it down.
+    m_cover = cover == Cover::Logo && m_logo.isNull() ? Cover::Black : cover;
+    refreshLogo();   // a missing file leaves the Logo cover showing black
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
     // A media slide carries no text, so held content from the journal stays up; a slide with
@@ -274,6 +278,7 @@ std::optional<Content> LiveState::heldContent() const
 
 void LiveState::enterSlide()
 {
+    m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
     takeContent();
     if (!s || s->content)
@@ -399,11 +404,68 @@ void LiveState::clearBackground()
 
 void LiveState::clearAll()
 {
-    if (m_textCleared && m_background.cleared)
+    if (m_textCleared && m_background.cleared && m_cover == Cover::None)
         return;
+    m_cover = Cover::None;
     m_textCleared = true;
     m_background.cleared = true;
     emit changed();
+}
+
+bool LiveState::goToBlack()
+{
+    m_cover = m_cover == Cover::Black ? Cover::None : Cover::Black;
+    emit changed();
+    return true;
+}
+
+bool LiveState::goToLogo()
+{
+    if (m_logo.isNull())
+        return false;
+    if (m_cover == Cover::Logo) {
+        m_cover = Cover::None;
+    } else {
+        refreshLogo();   // the file may have gone since the last check
+        m_cover = Cover::Logo;
+    }
+    emit changed();
+    return true;
+}
+
+bool LiveState::refreshLogo()
+{
+    QUrl source;
+    QString alert;
+    if (!m_logo.isNull()) {
+        const MediaCheck c = checkMedia(m_logo);
+        if (!c.ok())
+            alert = c.message;
+        else if (!c.path.isEmpty())
+            source = QUrl::fromLocalFile(c.path);
+    }
+    if (source == m_logoSource && alert == m_logoAlert)
+        return false;
+    m_logoSource = source;
+    m_logoAlert = alert;
+    return true;
+}
+
+void LiveState::setLogo(const QUuid &asset)
+{
+    if (asset == m_logo)
+        return;
+    m_logo = asset;
+    refreshLogo();
+    if (m_cover == Cover::Logo && m_logo.isNull())
+        m_cover = Cover::Black;
+    emit changed();
+}
+
+void LiveState::recheckLogo()
+{
+    if (refreshLogo())
+        emit changed();
 }
 
 const LiveSlide *LiveState::currentLiveSlide() const

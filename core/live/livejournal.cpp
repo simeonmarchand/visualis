@@ -151,6 +151,10 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
     if (s.heldContent && !s.heldContent->regions.isEmpty())
         o["heldContent"] = contentToJson(*s.heldContent);
+    if (s.cover == LiveState::Cover::Black)
+        o["cover"] = "black";
+    else if (s.cover == LiveState::Cover::Logo)
+        o["cover"] = "logo";
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -204,6 +208,16 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     }
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
+    if (o.contains("cover")) {
+        const QString cover = o.value("cover").toString();
+        if (cover == QLatin1String("logo")) {
+            s.cover = LiveState::Cover::Logo;
+        } else {
+            s.cover = LiveState::Cover::Black;   // what it hid stays hidden
+            if (cover != QLatin1String("black"))
+                s.warnings << QStringLiteral("cover \"%1\" isn't known; restored as black").arg(cover);
+        }
+    }
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};
 }

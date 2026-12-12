@@ -1,6 +1,7 @@
 #pragma once
 
 #include "live/liveitem.h"
+#include "live/livestate.h"
 #include "service/service.h"
 #include "song/song.h"
 #include "template/template.h"
@@ -37,6 +38,8 @@ struct LiveSnapshot
     // The text layer held on screen under a slide that carries none (a media item, #128).
     // Older journals don't have it.
     std::optional<Content> heldContent;
+    // Black or the logo over the outputs (#360). Older journals don't have it: none.
+    LiveState::Cover cover = LiveState::Cover::None;
     // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
     // the caller logs them.
     QStringList warnings;
