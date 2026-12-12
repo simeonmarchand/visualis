@@ -9,7 +9,7 @@ using namespace visualis;
 
 namespace {
 
-// A system with nothing installed until a test installs something.
+// A fake system with nothing installed until a test installs something.
 struct FakeSystem {
     QSet<QString> executables;
     QSet<QString> directories;
@@ -43,7 +43,7 @@ struct FakeSystem {
 
 } // namespace
 
-// The detector that finds a converter for slide decks (#342, plan 5.7).
+// Tests the search for a slide deck converter (#342, plan 5.7).
 class ConverterFinderTest : public QObject
 {
     Q_OBJECT
@@ -65,7 +65,8 @@ private slots:
         QCOMPARE(system.ran, QStringList{soffice + " --version"});
     }
 
-    // An app launched from the Finder gets a short PATH, so the standard places come first.
+    // An app launched from the Finder gets a short PATH, so the search checks the standard
+    // locations first.
     void aStandardPlaceWinsOverPath()
     {
         const QString soffice = libreOfficeLocations().constFirst();
@@ -95,8 +96,8 @@ private slots:
         QCOMPARE(found.version, QStringLiteral("7.6.4.1"));
     }
 
-    // Plan 5.7: PowerPoint's own output is the most faithful, so it's used whenever it's
-    // installed. LibreOffice is still reported for a fallback.
+    // PowerPoint's output matches the original deck most closely, so the search picks it whenever
+    // it's installed (plan 5.7). The search still reports LibreOffice as a fallback.
     void powerPointIsPreferredWhenInstalled()
     {
         if (powerPointLocations().isEmpty())
@@ -117,7 +118,8 @@ private slots:
         QCOMPARE(found.libreOffice.path, soffice);
     }
 
-    // A LibreOffice that won't say its version is still a converter: the version is only shown.
+    // A LibreOffice whose version can't be read still counts as a converter. The version is only
+    // for display.
     void aLibreOfficeWithAnUnreadableVersionIsStillFound_data()
     {
         QTest::addColumn<bool>("runs");
@@ -143,7 +145,8 @@ private slots:
         QVERIFY(found.version.isEmpty());
     }
 
-    // A file in a standard place that can't run, such as a half-removed install, isn't used.
+    // The search skips a standard location that isn't an executable file, such as a folder left by
+    // a partly removed install.
     void nothingInstalledFindsNoConverter()
     {
         FakeSystem system;
@@ -179,7 +182,7 @@ private slots:
         QCOMPARE(parseLibreOfficeVersion(output), version);
     }
 
-    // The real system calls, on a synthetic install in a temporary folder.
+    // Runs the real system calls against a synthetic install in a temporary folder.
     void theSystemProbeChecksFilesAndReadsABundleVersion()
     {
         QTemporaryDir dir;

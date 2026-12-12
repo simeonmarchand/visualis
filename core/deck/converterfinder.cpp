@@ -56,7 +56,7 @@ ConverterProbe ConverterProbe::system()
     };
     p.bundleVersion = [](const QString &bundle) {
 #ifdef Q_OS_MACOS
-        // On macOS a native-format QSettings file is a property list, XML or binary.
+        // On macOS, a native-format QSettings file is a property list in XML or binary form.
         const QSettings info(bundle + QStringLiteral("/Contents/Info.plist"), QSettings::NativeFormat);
         return info.value(QStringLiteral("CFBundleShortVersionString")).toString();
 #else
@@ -93,7 +93,7 @@ QStringList powerPointLocations()
 
 QString parseLibreOfficeVersion(const QByteArray &output)
 {
-    // "LibreOfficeDev" for development builds. Warnings may come before the line.
+    // Development builds print "LibreOfficeDev". Warnings may come before the version line.
     static const QRegularExpression version(QStringLiteral(R"(^LibreOffice\S*\s+(\d+(?:\.\d+)+))"),
                                             QRegularExpression::MultilineOption);
     return version.match(QString::fromUtf8(output)).captured(1);

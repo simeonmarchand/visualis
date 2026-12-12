@@ -10,8 +10,8 @@
 
 using namespace visualis;
 
-// runForOutput (#342): runs a converter such as soffice, and kills it when it hangs or the
-// caller gives up. The test binary stands in for the converter.
+// Tests runForOutput (#342), which runs a converter such as soffice and kills it when it hangs or
+// the caller cancels. The test binary acts as the converter.
 class ProcessTest : public QObject
 {
     Q_OBJECT
@@ -29,7 +29,7 @@ private slots:
         QVERIFY(!runForOutput("/nonexistent/soffice", {"--version"}, 10000));
     }
 
-    // A converter that hangs is killed, so a search or conversion always finishes.
+    // runForOutput kills a hung converter, so a search or conversion always finishes.
     void runForOutputGivesUpOnAProgramThatHangs()
     {
         QElapsedTimer t;
@@ -38,7 +38,7 @@ private slots:
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
     }
 
-    // Quitting mid-search mustn't wait out the timeout.
+    // Quitting during a search must not wait for the timeout.
     void runForOutputStopsWhenCancelled()
     {
         std::atomic_bool cancel = false;
@@ -55,7 +55,7 @@ private slots:
     }
 };
 
-// In the child: a fake soffice that prints its version, or one that never finishes.
+// Child process mode. Acts as a fake soffice that prints its version or never exits.
 static int fakeProgram(char **argv)
 {
     if (qstrcmp(argv[2], "print") == 0) {

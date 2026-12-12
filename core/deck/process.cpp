@@ -15,7 +15,7 @@ std::optional<QByteArray> runForOutput(const QString &program, const QStringList
     process.start(program, args);
     if (!process.waitForStarted(int(deadline.remainingTime())))
         return std::nullopt;
-    // Short waits, so a cancel is seen within one of them.
+    // Wait in short steps, so a cancel takes effect within one step.
     constexpr int kStepMs = 50;
     while (!process.waitForFinished(kStepMs)) {
         if (deadline.hasExpired() || (cancel && cancel->load())) {

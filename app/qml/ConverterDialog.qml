@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Import PowerPoint… (#342). It looks for the converter deck import needs (plan 5.7) and,
-// when there's none, says what to install and where. Converting decks comes with #343.
+// File > Import PowerPoint… (#342). The dialog looks for the converter that deck import needs
+// (plan 5.7). When it finds none, it says what to install and where. #343 adds deck conversion.
 VDialog {
     id: dialog
 

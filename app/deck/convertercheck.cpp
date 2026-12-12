@@ -40,7 +40,7 @@ void ConverterCheck::search()
     emit changed();
     m_pool.start([this] {
         const Converter found = findConverters(m_probe, m_cancel).preferred();
-        // Queued to this object, on its thread. The pool is destroyed first, so this is still alive.
+        // Qt queues this call to this object's thread. The pool is destroyed first, so this object still exists.
         QMetaObject::invokeMethod(this, [this, found] {
             m_found = found;
             m_status = found.found() ? Found : Missing;

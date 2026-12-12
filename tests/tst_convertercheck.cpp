@@ -14,8 +14,8 @@ using namespace visualis;
 
 namespace {
 
-// LibreOffice in its standard place. `run` waits for `release` when one is given, standing in
-// for a slow `soffice --version`.
+// A probe with LibreOffice in its standard location. When the test passes `release`, `run` waits
+// for it, which simulates a slow `soffice --version`.
 ConverterProbe libreOfficeInstalled(QSemaphore *release = nullptr, std::atomic_int *runs = nullptr)
 {
     const QString soffice = libreOfficeLocations().constFirst();
@@ -33,7 +33,7 @@ ConverterProbe libreOfficeInstalled(QSemaphore *release = nullptr, std::atomic_i
 
 } // namespace
 
-// ConverterCheck (#342): the converter search for QML, run off the GUI thread.
+// Tests ConverterCheck (#342), which runs the converter search for QML off the GUI thread.
 class ConverterCheckTest : public OperatorHarness
 {
     Q_OBJECT
@@ -45,7 +45,7 @@ private slots:
         ConverterCheck::setQmlProbe(std::nullopt);
     }
 
-    // The entry point: File > Import PowerPoint… With no converter, it says what to install.
+    // File > Import PowerPoint… opens the dialog. With no converter, the dialog says what to install.
     void importPowerPointWithNothingInstalledPromptsToInstallLibreOffice()
     {
         ConverterCheck::setQmlProbe(ConverterProbe{});   // nothing installed
@@ -63,8 +63,7 @@ private slots:
         QVERIFY(item(window, "downloadLibreOffice")->isVisible());
     }
 
-    // The search may wait seconds on soffice, so search() returns at once and the result
-    // arrives later.
+    // soffice may take seconds, so search() returns at once and the result arrives later.
     void searchDoesntWaitForTheConverter()
     {
         QSemaphore release;
@@ -108,7 +107,7 @@ private slots:
         QVERIFY(check.name().isEmpty());
     }
 
-    // Quitting during a search cancels soffice instead of waiting out its timeout.
+    // Quitting during a search kills soffice instead of waiting for its timeout.
     void destroyingItMidSearchCancelsTheConverter()
     {
         std::atomic_bool running = false;
