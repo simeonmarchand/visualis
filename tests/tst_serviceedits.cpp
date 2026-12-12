@@ -1,7 +1,10 @@
 #include "library/medialibrary.h"
 #include "live/livestate.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "service/servicestore.h"
 
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QImage>
 #include <QTemporaryDir>
@@ -237,8 +240,133 @@ private slots:
         QCOMPARE(titles(m_services->items()), (QStringList{"Amazing Grace", "Announcements"}));
     }
 
+    // The service's totals (#409): every item but headers counts; nothing plays for a time
+    // without media.
+    void totalsCountEveryItemButHeaders()
+    {
+        QCOMPARE(m_services->totals(), QString());   // no service open
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QCOMPARE(m_services->totals(), QStringLiteral("0 items"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item"));
+        QVERIFY(m_services->addHeader(sunday, "Offering"));
+        QVERIFY(m_services->addSong(songs[1]));
+        QVERIFY(m_services->addText(sunday, "Announcements", "Lunch after"));
+        QCOMPARE(m_services->totals(), QStringLiteral("3 items"));
+        for (const QVariant &item : m_services->items())
+            QCOMPARE(item.toMap().value("duration").toString(), QString());
+    }
+
+    // The media time is the sum of the media items' videos; an image has no time.
+    void totalsAddUpTheLengthsOfTheMediaItemsVideos()
+    {
+        const QString intro = saveVideo("Intro", 65'000);
+        const QString countdown = saveVideo("Countdown", 120'000);
+        const QString still = importImage("Still");   // also loads the videos into the media library
+        const QStringList songs = makeSongs({"Song 1"});
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addMedia(sunday, countdown, "Countdown", -1));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addMedia(sunday, intro, "Intro", -1));
+        QVERIFY(m_services->addMedia(sunday, still, "Still", -1));
+
+        QCOMPARE(m_services->totals(), QStringLiteral("4 items · 3:05 of media"));
+        QCOMPARE(durations(), (QStringList{"2:00", "", "1:05", ""}));
+    }
+
+    // A video the probe couldn't time, or media no longer in the library, makes the total
+    // only a lower bound.
+    void mediaOfUnknownLengthMakesTheTotalALowerBound()
+    {
+        const QString intro = saveVideo("Intro", 65'000);
+        const QString untimed = saveVideo("Untimed", 0);
+        importImage("Still");
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addMedia(sunday, untimed, "Untimed", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item · media length unknown"));
+        QVERIFY(m_services->addMedia(sunday, intro, "Intro", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("2 items · at least 1:05 of media"));
+        QCOMPARE(durations(), (QStringList{"", "1:05"}));
+
+        QVERIFY(m_services->createService("Gone"));
+        QVERIFY(m_services->addMedia(m_services->openId(), QUuid::createUuid().toString(QUuid::WithoutBraces),
+                                     "Deleted clip", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item · media length unknown"));
+    }
+
+    // The total follows adds and removes, and a video whose length the media library learns.
+    // A media library change that leaves every length as it was doesn't rebuild the list.
+    void totalsFollowTheServiceAndTheMediaLibrary()
+    {
+        const QString intro = saveVideo("Intro", 65'000);
+        const QString untimed = saveVideo("Untimed", 0);
+        importImage("Still");
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addMedia(sunday, intro, "Intro", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item · 1:05 of media"));
+        QVERIFY(m_services->addMedia(sunday, untimed, "Untimed", -1));
+        QCOMPARE(m_services->totals(), QStringLiteral("2 items · at least 1:05 of media"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        QSignalSpy viewChanged(m_services, &ServiceList::serviceChanged);
+        setVideoLength(untimed, 30'000);
+        importImage("Another still");   // reloads the media library
+        QVERIFY(viewChanged.count() > 0);
+        QCOMPARE(m_services->totals(), QStringLiteral("2 items · 1:35 of media"));
+        QCOMPARE(durations(), (QStringList{"1:05", "0:30"}));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        viewChanged.clear();
+        importImage("A third still");
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(viewChanged.count(), 0);
+
+        QVERIFY(m_services->removeItem(sunday, m_services->items().value(0).toMap().value("id").toString()));
+        QCOMPARE(m_services->totals(), QStringLiteral("1 item · 0:30 of media"));
+    }
+
 private:
     // Imports a solid-colour image named `title` and returns its asset id.
+    QStringList durations() const
+    {
+        QStringList out;
+        for (const QVariant &item : m_services->items())
+            out << item.toMap().value("duration").toString();
+        return out;
+    }
+
+    // A video's row, saved straight to the library as an import would leave it (no file:
+    // the totals read only the row). The media library reads it at its next reload.
+    QString saveVideo(const QString &title, qint64 durationMs)
+    {
+        MediaAsset video;
+        video.contentHash = QString::fromLatin1(QCryptographicHash::hash(title.toUtf8(), QCryptographicHash::Sha256).toHex());
+        video.file = mediaFileFor(video.contentHash, QStringLiteral("mp4"));
+        video.originalName = title + ".mp4";
+        video.kind = MediaAsset::Kind::Video;
+        video.durationMs = durationMs;
+        MediaStore store(*m_songs->library());
+        if (const MediaStore::Result r = store.save(video); !r.ok)
+            qFatal("couldn't save the test video: %s", qPrintable(r.error));
+        return video.id.toString(QUuid::WithoutBraces);
+    }
+
+    void setVideoLength(const QString &id, qint64 durationMs)
+    {
+        MediaStore store(*m_songs->library());
+        std::optional<MediaAsset> video = store.load(QUuid::fromString(id));
+        if (!video)
+            qFatal("no test video %s", qPrintable(id));
+        video->durationMs = durationMs;
+        if (const MediaStore::Result r = store.save(*video); !r.ok)
+            qFatal("couldn't save the test video: %s", qPrintable(r.error));
+    }
+
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");

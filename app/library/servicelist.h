@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "live/preflight.h"
+#include "media/mediaresolve.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
 #include "service/servicestore.h"
@@ -60,6 +61,11 @@ class ServiceList : public QObject
     // [{id, title}] of library songs it may be (#55); `pcoRemoved`: taken out of the plan in
     // Planning Center (#56). `songId`: a song item's library song, for Edit…; "" for others.
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
+    // The open service's item count and media time (#409), "" when none is open: "5 items",
+    // "5 items · 12:30 of media". Headers aren't items. The media time adds up the media items'
+    // videos (backgrounds loop, images have no length): "at least 12:30" when one's length
+    // isn't known, "media length unknown" when none is.
+    Q_PROPERTY(QString totals READ totals NOTIFY serviceChanged)
     Q_PROPERTY(int selectedIndex READ selectedIndex NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)
     // The selected item's song, for the editor; empty for other kinds.
@@ -254,6 +260,7 @@ public:
     QString serviceBackgroundId() const;
     bool openImported() const { return m_open && !m_open->pcoPlanId.isEmpty(); }
     QVariantList items() const;
+    QString totals() const;
     int selectedIndex() const { return m_selected; }
     QString selectedTitle() const;
     QString selectedSongId() const;
@@ -371,6 +378,7 @@ private:
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
     std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
     QMetaObject::Connection m_biblesChanged;
+    visualis::MediaSnapshot m_media;   // the media library's assets as last read, for running times
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open
     QHash<QUuid, QStringList> m_loggedWarnings;   // each item's rendering warnings, as last logged

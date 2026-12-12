@@ -87,6 +87,21 @@ QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
 }
+
+// How long the item plays for, as `media` has it (#409): a media item's video's length; 0 for
+// an image or any other kind of item; -1 when it isn't known (the probe couldn't tell, or the
+// asset is no longer in the library).
+qint64 runningTime(const ServiceItem &item, const MediaSnapshot &media)
+{
+    if (item.kind != ServiceItem::Kind::Media)
+        return 0;
+    const auto asset = media.assets.constFind(item.ref);
+    if (asset == media.assets.cend())
+        return -1;
+    if (asset->kind != MediaAsset::Kind::Video)
+        return 0;
+    return asset->durationMs > 0 ? asset->durationMs : -1;
+}
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -121,9 +136,17 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_open)
                 startPreflight();
         });
-        connect(media, &MediaLibrary::snapshotChanged, this, [this] {
+        m_media = media->snapshot();
+        connect(media, &MediaLibrary::snapshotChanged, this, [this, media] {
+            const MediaSnapshot before = std::exchange(m_media, media->snapshot());
             if (!m_open)
                 return;
+            // An import says so every 100 ms, so the rows rebuild only when a length changed.
+            const auto lengthChanged = [&](const ServiceItem &it) {
+                return runningTime(it, before) != runningTime(it, m_media);
+            };
+            if (std::ranges::any_of(m_open->items, lengthChanged))
+                emit serviceChanged();
             const bool pending = m_recheck->isActive();
             m_recheck->start();
             if (!pending)
@@ -1450,6 +1473,7 @@ QVariantList ServiceList::items() const
         const ServiceItem &it = m_open->items[i];
         const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
+        const qint64 length = runningTime(it, m_media);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
                                 {"arrangementId", it.kind == ServiceItem::Kind::Song ? braceless(it.arrangement) : QString()},
@@ -1462,9 +1486,35 @@ QVariantList ServiceList::items() const
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
-                                {"canHaveBackground", canHaveBackground(it)}});
+                                {"canHaveBackground", canHaveBackground(it)},
+                                {"duration", length > 0 ? durationText(length) : QString()}});
     }
     return list;
+}
+
+QString ServiceList::totals() const
+{
+    if (!m_open)
+        return {};
+    int count = 0;
+    int unknown = 0;
+    qint64 known = 0;
+    for (const ServiceItem &it : m_open->items) {
+        if (it.kind == ServiceItem::Kind::Header)
+            continue;
+        ++count;
+        const qint64 length = runningTime(it, m_media);
+        if (length > 0)
+            known += length;
+        else if (length < 0)
+            ++unknown;
+    }
+    QString text = count == 1 ? tr("1 item") : tr("%1 items").arg(count);
+    if (known > 0)
+        text += (unknown > 0 ? tr(" · at least %1 of media") : tr(" · %1 of media")).arg(durationText(known));
+    else if (unknown > 0)
+        text += tr(" · media length unknown");
+    return text;
 }
 
 QString ServiceList::selectedTitle() const
