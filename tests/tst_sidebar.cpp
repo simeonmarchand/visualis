@@ -968,17 +968,8 @@ private slots:
         const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
         click(window, item(window, "songsTab"));
         QPointer<QQuickItem> row = item(window, "librarySong1");
-        QQuickItem *tab = item(window, "servicesTab");
-        const QPoint start = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
-        const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
 
-        QTest::mousePress(window, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 10; ++step)
-            QTest::mouseMove(window, start + (over - start) * step / 10);
-        // The drag is on once the tab springs open. Checked after the release, so a failure leaves no button down.
-        const bool sprangOpen = QTest::qWaitFor([&] { return shown(window, "serviceItems"); });
-        for (int step = 1; step <= 10; ++step)
-            QTest::mouseMove(window, over + (end - over) * step / 10);
+        const bool sprangOpen = carryViaServicesTab(window, row, end);
         // Uses the drag's own source row. A rebuilt row would already have ended the drag, and the next test covers that case.
         const bool kept = row;
         if (row)
@@ -1000,24 +991,52 @@ private slots:
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
         QQuickItem *tab = item(window, "servicesTab");
         const QPoint over = tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint();
-        for (const auto &[tabName, rowName, page] : {std::tuple{"mediaTab", "mediaTile0", "mediaGrid"},
-                                                     std::tuple{"songsTab", "librarySong0", "songList"}}) {
-            click(window, item(window, tabName));
-            QPointer<QQuickItem> from = item(window, rowName);
-            const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
-            QTest::mousePress(window, Qt::LeftButton, {}, start);
-            for (int step = 1; step <= 10; ++step)
-                QTest::mouseMove(window, start + (over - start) * step / 10);
-            QTRY_VERIFY(shown(window, "serviceItems"));
-            QVERIFY2(shown(window, page), page);   // beneath the service while the drag is on
-
-            if (QString(page) == "mediaGrid")
-                importImage("Sunrise");
-            else
-                makeSongs({"Song 5"});
-            QTRY_VERIFY(!from);   // the row was rebuilt
+        struct Drag { const char *tab, *row, *page; std::function<void()> rebuild; };
+        for (const Drag &drag : {Drag{"mediaTab", "mediaTile0", "mediaGrid", [this] { importImage("Sunrise"); }},
+                                 Drag{"songsTab", "librarySong0", "songList", [this] { makeSongs({"Song 5"}); }}}) {
+            click(window, item(window, drag.tab));
+            QPointer<QQuickItem> from = item(window, drag.row);
+            const bool sprangOpen = carryViaServicesTab(window, from, over);
+            const bool beneath = shown(window, drag.page);   // beneath the service while the drag is on
+            drag.rebuild();
+            const bool rebuilt = QTest::qWaitFor([&] { return !from; });
             QTest::mouseRelease(window, Qt::LeftButton, {}, over);
-            QTRY_VERIFY2(!shown(window, page), page);
+            QVERIFY2(sprangOpen, drag.page);
+            QVERIFY2(beneath, drag.page);
+            QVERIFY2(rebuilt, drag.page);
+            QTRY_VERIFY2(!shown(window, drag.page), drag.page);
+        }
+    }
+
+    // #303: if the library reloads while a drag is over the service's items, the reload rebuilds
+    // the dragged row. The service's drop line clears at that point and is gone after the release.
+    void aDragWhoseRowIsRebuiltOverTheServiceClearsItsDropLine()
+    {
+        importImage("Countdown");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *pane = item(window, "serviceItems")->parentItem();
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+        const auto dropAt = [pane] { return pane->property("libraryDropAt").toInt(); };
+        struct Drag { const char *tab, *row; std::function<void()> rebuild; };
+        for (const Drag &drag : {Drag{"mediaTab", "mediaTile0", [this] { importImage("Sunrise"); }},
+                                 Drag{"songsTab", "librarySong0", [this] { makeSongs({"Song 5"}); }}}) {
+            click(window, item(window, drag.tab));
+            QPointer<QQuickItem> from = item(window, drag.row);
+            const bool sprangOpen = carryViaServicesTab(window, from, end);
+            const bool lineShown = QTest::qWaitFor([&] { return dropAt() >= 0; });
+            drag.rebuild();
+            const bool rebuilt = QTest::qWaitFor([&] { return !from; });
+            const bool clearedBeforeRelease = QTest::qWaitFor([&] { return dropAt() == -1; });
+            QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+            QVERIFY2(sprangOpen, drag.row);
+            QVERIFY2(lineShown, drag.row);
+            QVERIFY2(rebuilt, drag.row);
+            QVERIFY2(clearedBeforeRelease, drag.row);
+
+            QTest::qWait(100);
+            QCOMPARE(dropAt(), -1);
+            QCOMPARE(m_services->items().size(), 5);
         }
     }
 
