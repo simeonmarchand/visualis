@@ -458,13 +458,14 @@ private slots:
         // LibreOffice turns an OpenDocument deck into .pptx, so the timed import reads a .pptx.
         QString pages;
         for (int i = 1; i <= count; ++i)
-            pages += QString(R"(<draw:page draw:name="p%1" draw:master-page-name="Default"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="28cm" svg:height="6cm"><draw:text-box><text:p>Slide %1</text:p><text:p>Synthetic body text for slide %1</text:p></draw:text-box></draw:frame></draw:page>)").arg(i);
+            pages += QString(R"(<draw:page draw:name="p%1" draw:master-page-name="Default"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="28cm" svg:height="6cm"><draw:text-box><text:p><text:span text:style-name="T1">Slide %1</text:span></text:p><text:p>Synthetic body text for slide %1</text:p></draw:text-box></draw:frame></draw:page>)").arg(i);
         const QString fodp = m_dir.filePath("synthetic.fodp");
         QFile file(fodp);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(QString(R"(<?xml version="1.0" encoding="UTF-8"?>
 <office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
-<office:automatic-styles><style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="33.867cm" fo:page-height="19.05cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles>
+<office:font-face-decls><style:font-face style:name="Visualis Missing Font" svg:font-family="&apos;Visualis Missing Font&apos;"/></office:font-face-decls>
+<office:automatic-styles><style:style style:name="T1" style:family="text"><style:text-properties style:font-name="Visualis Missing Font"/></style:style><style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="33.867cm" fo:page-height="19.05cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles>
 <office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1"/></office:master-styles>
 <office:body><office:presentation>%1</office:presentation></office:body></office:document>
 )").arg(pages).toUtf8());
@@ -477,6 +478,7 @@ private slots:
         QVERIFY(QFile::exists(pptx));
 
         DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.timeoutMs = kTimedRunTimeoutMs, .fontCacheFolder = m_dir.filePath("fontconfig")}};
+        r.pdf.installedFonts = installedFontFaces(libreOfficeFontFolders(soffice.path));
         QElapsedTimer t;
         t.start();
         qint64 pdfMs = 0;
@@ -487,6 +489,9 @@ private slots:
         const qint64 totalMs = t.elapsed();
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), count);
+        // #484: read from the .pptx LibreOffice wrote, the made-up font is reported.
+        QVERIFY2(result.fontCheckError.isEmpty(), qPrintable(result.fontCheckError));
+        QVERIFY2(result.missingFonts.contains("Visualis Missing Font"), qPrintable(result.missingFonts.join(", ")));
         qInfo("%d slides: to PDF %lld ms, drawn and stored %lld ms, total %lld ms (LibreOffice %s)", count, pdfMs,
               totalMs - pdfMs, totalMs, qPrintable(soffice.version));
     }
