@@ -36,6 +36,9 @@ Work is tracked as GitHub issues on `simeonmarchand/visualis`, grouped by phase 
 2. Plan before writing code, in plan mode. For a large or unclear issue, get a plan from `/improve` first. It runs as a senior advisor in its own session: it only reads code and writes plans to `plans/`, which is git-ignored, and it never implements. The implementer follows that plan.
 3. Branch from `main`: `<issue number>-<short-slug>`, e.g. `12-song-data-model`.
 4. Build it test-first with `/tdd`: name the seams you'll test in the plan, then work red to green one behavior at a time.
+   - Test each behavior and its edge cases at the C++ level, on `core/` or `app/` classes with no window.
+   - A UI test is one smoke test per entry point (a button, menu item, key or drop target) showing that it reaches that C++ action. Don't drive every case through clicks.
+   - Only behavior that exists in QML alone (layout, focus, keys, rendering, contrast) gets fuller UI tests.
 5. Commit in Conventional Commits style (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`), explaining why.
 6. Before landing, run `/thermo-nuclear-code-quality-review` on the branch diff, `origin/main...<branch>`, and make the fixes it finds. Then run `/pstack:unslop` on the landing message and on any docs or comments you wrote.
 7. Write the landing message, which becomes the message of the merge commit that lands the issue. It starts with the subject line `Merge #<n>: <issue title>` and a blank line. The body says `Closes #<n>`, summarizes what changed and how you tested it, and lists anything left for later. Push the branch as a backup, and don't open a pull request.
