@@ -187,6 +187,7 @@ ColumnLayout {
 
         VButton {
             id: importButton
+            objectName: "mediaImportButton"
             Layout.fillWidth: true
             text: "Import…"
             iconName: "plus"

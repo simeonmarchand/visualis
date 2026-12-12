@@ -652,6 +652,37 @@ private slots:
         QVERIFY(!menuEntry->property("enabled").toBool());
     }
 
+    // The Songs and Media tabs' Import… buttons open their menu of import sources (#281).
+    void eachImportButtonOpensItsSources()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        const struct {
+            const char *tab, *button, *menu;
+            QStringList sources;
+        } panes[] = {
+            {"songsTab", "songImportButton", "songImportMenu",
+             {"ProPresenter songs (folder of .pro files)…", "Visualis song exports (folder)…"}},
+            {"mediaTab", "mediaImportButton", "mediaImportMenu", {"Images and videos…", "Folder…"}},
+        };
+        for (const auto &pane : panes) {
+            click(window, pane.tab);
+            QObject *menu = window->findChild<QObject *>(pane.menu);
+            QVERIFY(menu);
+            click(window, pane.button);
+            QTRY_VERIFY2(menu->property("opened").toBool(), pane.menu);
+            QStringList sources;
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *entry = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+                if (entry)
+                    sources << entry->property("text").toString();
+            }
+            QCOMPARE(sources, pane.sources);
+            QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+    }
+
     // While any sidebar menu is open, Main ignores the output keys. Esc closes the menu and doesn't
     // clear the screen (#282 review, #283). The test finds the menus instead of listing them, so it
     // also checks a new menu. A submenu opens only over its parent menu, which already blocks the

@@ -121,6 +121,7 @@ ColumnLayout {
         }
         VButton {
             id: importButton
+            objectName: "songImportButton"
             Layout.fillWidth: true
             text: "Import…"
             iconName: "folder"
