@@ -1,7 +1,10 @@
 #include "library/library.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
+#include "live/liveitem.h"
 #include "presentation/presentationstore.h"
+#include "song/songjson.h"
+#include "song/songstore.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -144,6 +147,31 @@ private slots:
         QVERIFY(media.save(a).ok);
         QVERIFY(media.remove(a.id).ok);
         QVERIFY(QFile::exists(path));
+    }
+
+    // Only a presentation's own song shows an image. A song file that names one, in its slide
+    // images or as an override, can't put a local file on the audience screen: the images
+    // aren't stored with the song, and an override key isn't an image.
+    void aSongFileCantCarryASlideImageIntoTheLibrary()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        const QByteArray file = R"({"format": "visualis-song", "version": 1, "title": "Joy",
+            "groups": [{"label": "Verse 1", "slides": ["Joy to the world", "Let earth receive"],
+                        "slideOverrides": [{"image": "/etc/secret.png"}, {}],
+                        "slideImages": ["/etc/secret.png", ""]}]})";
+        const SongJsonResult read = songFromJson(file);
+        QVERIFY2(read.song, qPrintable(read.error));
+        QCOMPARE(read.song->groups[0].slideImages, (QStringList{"/etc/secret.png", ""}));   // as the journal needs
+
+        Song song = *read.song;
+        SongStore store(*library);
+        QVERIFY(store.saveAlone(song, Library::Transaction::Lock::NowOrBusy).ok);
+        const std::optional<Song> stored = store.load(song.id);
+        QVERIFY(stored);
+        QCOMPARE(stored->groups[0].slideImages, QStringList());
+        const LiveItem live = liveSong(*stored, {}, templateSet({}));
+        QCOMPARE(live.slides[0].content->image, QString());
     }
 };
 

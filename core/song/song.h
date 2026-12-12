@@ -31,6 +31,11 @@ struct Group {
     // markup as "main" (the slides keep it plain, for the stage and the grids). Only
     // scripture's songs have it, made fresh each time; SongStore doesn't store it.
     QHash<QString, QString> regionText;
+    // A presentation slide's image (#345), parallel to `slides`: an absolute path inside the
+    // media folder, or empty. Only presentationSong's songs have it, made fresh from the
+    // library each time; the journal keeps it, and SongStore doesn't store it, so a song read
+    // from a file can't carry one into the library.
+    QStringList slideImages;
 
     // Overrides compare as fitted to the slides: a missing entry is the same as {}.
     bool operator==(const Group &other) const;

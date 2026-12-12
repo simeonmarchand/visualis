@@ -15,7 +15,6 @@ namespace visualis {
 
 namespace {
 constexpr int kVersion = 1;
-constexpr int kMaxImagePath = 4096;   // PATH_MAX on macOS and Linux
 
 QJsonObject contentToJson(const Content &content)
 {
@@ -118,7 +117,7 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     if (o.contains("image")) {
         // A presentation slide's (#345), as liveItem made it: an absolute path.
         const QString image = o.value("image").toString();
-        if (image.size() <= kMaxImagePath && QDir::isAbsolutePath(image))
+        if (image.size() <= songlimits::kImagePath && QDir::isAbsolutePath(image))
             content.image = image;
         else
             warn(QStringLiteral("held content image isn't a file path; held slide image not restored"));

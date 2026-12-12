@@ -24,7 +24,8 @@ namespace visualis {
 //   "groups": [{"id": "…", "label": "Verse 1", "color": "#0078cc", "slides": ["line\nline", "…"],
 //               "slideOverrides": [{}, {"regions": {"main": {"color": "#ffcc00"}}}],     // optional
 //               "defaultBackground": "<media asset id>",                                 // optional
-//               "regionText": {"reference": "John 3:16", "attribution": "KJV"}}],        // optional
+//               "regionText": {"reference": "John 3:16", "attribution": "KJV"},          // optional
+//               "slideImages": ["/…/media/ab/<hash>.png", …]}],                        // optional
 //   "defaultTemplate": "<template id>",                                                // optional
 //   "defaultBackground": "<media asset id>",                                           // optional
 //   "artwork": "<media asset id>",                                                     // optional

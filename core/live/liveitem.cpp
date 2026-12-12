@@ -128,7 +128,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         const bool enabled = overrides::slideEnabled(slideOverride);
         if (!includeDisabled && !enabled)
             continue;
-        content.image = overrides::slideImage(slideOverride);
+        content.image = s.image;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (const TextRegion &region : t.regions) {

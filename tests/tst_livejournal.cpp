@@ -507,8 +507,7 @@ private slots:
         Song song;
         song.title = deck.title;
         song.groups = {Group{deck.id, deck.title, {}, {QString(), QString()}}};
-        song.groups[0].slideOverrides = {QJsonObject{{"image", "/Library/media/ab/1.png"}},
-                                         QJsonObject{{"image", "/Library/media/cd/2.png"}}};
+        song.groups[0].slideImages = {"/Library/media/ab/1.png", "/Library/media/cd/2.png"};
         const LiveItem shown = liveItem(deck, song, templateSet({}));
         LiveSnapshot onDeck;
         onDeck.serviceItem = deck;
