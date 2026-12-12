@@ -90,6 +90,7 @@ private slots:
         });
         QVERIFY(m_services->runPreflight(easter));
         QCOMPARE(m_services->report(), QStringLiteral("Checking the media in \"Easter Sunday\"…"));
+        QVERIFY(m_services->renameService(easter, "Easter Morning"));   // the line still names it as it was
         QVERIFY(m_services->openService(christmas));
         QVERIFY(m_services->preflightChecking());   // Christmas's own check, held at the gate
         QCOMPARE(m_services->report(), QString());

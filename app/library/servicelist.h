@@ -382,6 +382,7 @@ private:
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
+    QString m_reportedLine;   // its "Checking…" line as set, though the service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     int m_selected = -1;
     bool m_libraryShown = false;

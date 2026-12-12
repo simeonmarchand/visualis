@@ -1541,7 +1541,8 @@ bool ServiceList::runPreflight(const QString &serviceId)
             if (m_otherCheck)
                 m_otherCheck->cancel();   // the newer request has the line
             m_reportedCheck = id;
-            setReport(ServiceMediaCheck::checkingLine(m_open->title));
+            m_reportedLine = ServiceMediaCheck::checkingLine(m_open->title);
+            setReport(m_reportedLine);
         }
         startPreflight();
         return true;
@@ -1560,7 +1561,7 @@ bool ServiceList::runPreflight(const QString &serviceId)
 
 void ServiceList::dropReportedCheck()
 {
-    if (m_open && m_report == ServiceMediaCheck::checkingLine(m_open->title))
+    if (m_report == m_reportedLine)
         setReport(QString());   // a line set since stays
     m_reportedCheck = QUuid();
 }
