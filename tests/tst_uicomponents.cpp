@@ -506,15 +506,16 @@ private slots:
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
-    // #457: every combo box is a VComboBox, whose popup counts in OpenDialogs, so a new one can't
-    // leave the app-wide keys on while it's open. A VComboBox that sets its own `popup:` would drop
-    // that count, so that fails too. PlanPickerDialog's plain one is inside a VDialog, which counts.
+    // #457: every combo box must be a VComboBox. A VComboBox's popup counts in OpenDialogs, so a
+    // new combo box can't leave the app-wide keys active while its popup is open. A VComboBox that
+    // sets its own `popup:` loses that count, so the test fails on it too. PlanPickerDialog's plain
+    // ComboBox is inside a VDialog, and the VDialog counts.
     void comboBoxesCountThemselves()
     {
         const QRegularExpression plain(QStringLiteral(R"((?<![\w.])(?:\w+\.)?ComboBox\s*\{)"));
         const QRegularExpression ours(QStringLiteral(R"((?<![\w.])VComboBox\s*\{)"));
         const QRegularExpression popup(QStringLiteral(R"(\bpopup\s*:)"));
-        // Whether the object whose `{` ends at `end` sets `popup:` itself, not in a child object.
+        // Returns whether the object whose `{` ends at `end` sets `popup:` itself, not in a child object.
         const auto setsPopup = [&popup](const QString &s, qsizetype end) {
             for (qsizetype i = end, depth = 0; i < s.size() && depth >= 0; ++i) {
                 if (s[i] == u'{')

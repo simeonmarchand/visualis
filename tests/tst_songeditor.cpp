@@ -759,8 +759,9 @@ private slots:
         QTRY_COMPARE(picker->property("displayText").toString(), QStringLiteral("Lyrics"));
     }
 
-    // While an Edit combo box's popup is open, Main's app-wide keys wait: Cmd+1 doesn't leave
-    // Edit, and Esc closes the popup (#457). It checks the Song tab, then a slide's inspector.
+    // While an Edit combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
+    // leave Edit, and Esc closes the popup (#457). The test checks the Song tab, then a slide's
+    // inspector.
     void everyEditComboBoxHoldsTheAppKeys()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());

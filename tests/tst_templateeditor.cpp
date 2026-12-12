@@ -986,8 +986,8 @@ private slots:
         QTRY_VERIFY(window->property("keysEnabled").toBool());
     }
 
-    // While a Theme combo box's popup is open, Main's app-wide keys wait: Cmd+1 doesn't leave
-    // Theme, and Esc closes the popup (#457).
+    // While a Theme combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
+    // leave Theme, and Esc closes the popup (#457).
     void everyThemeComboBoxHoldsTheAppKeys()
     {
         QQuickWindow *window = themeMode();

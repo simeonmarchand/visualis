@@ -32,9 +32,9 @@ RowLayout {
         model: [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}]
         textRole: "text"
         valueRole: "value"
-        // As wide as "Fade" whichever is chosen, so the row doesn't shift when the choice changes.
-        // VComboBox's implicitWidth follows the current text, and ComboBox.WidestText only
-        // measures a TextInput.
+        // Stays as wide as "Fade" whatever the choice, so the row doesn't shift when the choice
+        // changes. VComboBox's implicitWidth follows the current text, and ComboBox.WidestText
+        // only measures a TextInput.
         Layout.preferredWidth: Math.ceil(widest.advanceWidth) + leftPadding + rightPadding
         TextMetrics {
             id: widest
@@ -48,7 +48,7 @@ RowLayout {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue === "fade"
-        // Shrinks, so the row fits a narrow panel (Theme mode at 1150-1280 px).
+        // Shrinks so the row fits a narrow panel, as in Theme mode at 1150 to 1280 px.
         Layout.fillWidth: true
         Layout.minimumWidth: 110
         Layout.maximumWidth: implicitWidth

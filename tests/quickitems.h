@@ -6,8 +6,8 @@
 #include <QtGlobal>
 #include <QtTest>
 
-// Lookups in a Qt Quick item tree, and a check on popups, for OperatorHarness and the tests that
-// don't use it.
+// Lookups in a Qt Quick item tree and a popup check, used by OperatorHarness and by the tests
+// that don't use it.
 
 // `item` or the first item under it named `name`. Delegates have no QObject parent, so this
 // searches the visual item tree rather than using findChild.
@@ -22,7 +22,8 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
-// The combo boxes on screen under `root`, found rather than listed so a new one is included.
+// Returns the combo boxes on screen under `root`. It searches the tree instead of using a fixed
+// list, so a new combo box is included.
 inline QList<QQuickItem *> visibleComboBoxes(QQuickItem *root)
 {
     QList<QQuickItem *> found;
@@ -33,15 +34,15 @@ inline QList<QQuickItem *> visibleComboBoxes(QQuickItem *root)
     return found;
 }
 
-// `item`'s objectName, or its class name if it has none, to label a failure.
+// Returns `item`'s objectName, or its class name if it has none, to label a failure.
 inline QString itemName(const QObject *item)
 {
     return item->objectName().isEmpty() ? QString::fromLatin1(item->metaObject()->className()) : item->objectName();
 }
 
-// Opens `popup` in the operator window, which is in `mode`, and checks that the popup holds Main's
-// app-wide keys: Cmd+1 leaves the mode alone, and Esc closes the popup (#457). Returns the
-// failure message, or an empty string.
+// Opens `popup` in the operator window while the window is in `mode`. Checks that Main's app-wide
+// keys are blocked while the popup is open. Cmd+1 must not change the mode, and Esc must close the
+// popup (#457). Returns the failure message, or an empty string.
 [[nodiscard]] inline QString popupHoldsModeKeys(QQuickWindow *window, QObject *popup, const QString &mode)
 {
     if (!QMetaObject::invokeMethod(popup, "open"))
