@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The menu item every VMenu draws (#412, #281). A submenu item shows an arrow, and a color item
-// shows its `swatch`. In a list of choices, set `inChoiceList`, and `chosen` on the current one,
-// which shows a check. Don't make the item checkable: a click would toggle the check off when
-// the operator picks the current choice again.
+// The menu item that every VMenu draws (#412, #281). A submenu item shows an arrow, and a color
+// item shows its `swatch`. In a list of choices, set `inChoiceList` on each item and `chosen` on
+// the current one to show a check. Don't make the item checkable. If the operator picked the
+// current choice again, the click would toggle its check off.
 MenuItem {
     id: menuItem
 
@@ -14,7 +14,7 @@ MenuItem {
     property bool chosen: false
     readonly property bool hasSwatch: swatch.a > 0
 
-    // Wide enough for the whole label, so the VMenu can grow to fit it.
+    // This width fits the whole label, so the VMenu can grow to show it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
                    + label.implicitWidth + row.rightPadding + rightPadding
     implicitHeight: 28

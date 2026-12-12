@@ -654,7 +654,7 @@ private slots:
         QVERIFY(!menuEntry->property("enabled").toBool());
     }
 
-    // The Songs and Media tabs' Import… buttons open their menu of import sources (#281).
+    // The Import… buttons on the Songs and Media tabs open their menu of import sources (#281).
     void eachImportButtonOpensItsSources()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -685,15 +685,15 @@ private slots:
         }
     }
 
-    // Every sidebar menu shows its labels in full: "Import from Planning Center…" and others
-    // used to be cut off (#281).
+    // Every sidebar menu shows its labels in full. The menus used to cut off
+    // "Import from Planning Center…" and other labels (#281).
     void noSidebarMenuLabelIsCutOff()
     {
         QQuickWindow *window = serviceOperatorWindow();
         m_services->select(0);
         QStringList cutOff;
         int labels = 0;
-        // Opens `menu` and checks its labels, then its submenus, which open only over it.
+        // Opens `menu` and checks its labels, then checks its submenus, which open only from `menu`.
         std::function<void(QObject *)> check = [&](QObject *menu) {
             QVERIFY(QMetaObject::invokeMethod(menu, "open"));
             QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(menu->objectName()));

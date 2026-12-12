@@ -645,11 +645,9 @@ private slots:
         QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ")));
     }
 
-    // #265: the live slide has a 3px orange border and a glow, and the next slide has a 2px teal
-    // border. Neither looks like the blue selection border.
     // A VMenu widens to show its longest label in full, up to maximumWidth, and stays at
     // minimumWidth when every label fits (#281). The Basic style's menu list has no implicit
-    // width, so on its own the menu never grew and long labels were cut off.
+    // width, so without this the menu never grew and cut off long labels.
     void aMenuWidensToFitItsLongestLabel()
     {
         QQmlApplicationEngine engine;
@@ -718,6 +716,8 @@ private slots:
         QVERIFY2(entry->metaObject()->indexOfProperty("inChoiceList") >= 0, entry->metaObject()->className());
     }
 
+    // #265: the live slide has a 3px orange border and a glow, and the next slide has a 2px teal
+    // border. Neither looks like the blue selection border.
     void slideTilesMarkLiveNextAndSelectedApart()
     {
         QQmlApplicationEngine engine;

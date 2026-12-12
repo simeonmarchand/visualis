@@ -1642,7 +1642,8 @@ private slots:
     }
 
     // Clicking the template the item already uses keeps its check (#281). A checkable item would
-    // toggle its check off on the click, and nothing changes the template to set it back.
+    // toggle its check off on that click. The template doesn't change, so nothing would turn the
+    // check back on.
     void pickingTheCurrentTemplateAgainKeepsItsCheck()
     {
         const QStringList songs = makeSongs({"Grace Alpha"});

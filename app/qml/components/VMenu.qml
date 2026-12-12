@@ -9,7 +9,7 @@ Menu {
     id: menu
 
     // The menu grows wider than minimumWidth to show its longest label in full, up to
-    // maximumWidth; past that the label is cut off with an ellipsis.
+    // maximumWidth. A label too long for maximumWidth ends in an ellipsis.
     property real minimumWidth: 210
     property real maximumWidth: 400
 
