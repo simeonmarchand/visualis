@@ -111,7 +111,8 @@ bool openDialogOverClicks(QQmlApplicationEngine &engine, DialogOverClicks &out)
 
 // A shown window with the VMenu `menu`, which holds the item `item` and the submenu `submenu` with
 // the item `subItem`, and the VComboBox `combo`. They cover a MouseArea that counts its clicks in
-// `clicks`. `picks` counts the menu items triggered and the combo entries activated.
+// `clicks` and its double-clicks in `doubleClicks`. `picks` counts the menu items triggered and the
+// combo entries activated.
 struct MenusOverClicks
 {
     std::unique_ptr<QObject> root;
@@ -121,28 +122,50 @@ struct MenusOverClicks
     QObject *combo = nullptr;
 
     int clicks() const { return window->property("clicks").toInt(); }
+    int doubleClicks() const { return window->property("doubleClicks").toInt(); }
     int picks() const { return window->property("picks").toInt(); }
 
     // The item `name` in the open menus.
     QQuickItem *item(const QString &name) const { return findItem(window->contentItem(), name); }
 
-    // The item in `menu` that opens `submenu`.
-    QQuickItem *submenuTitle() const
+    // Opens `menu` near the window's top-left corner. Returns whether it opened.
+    bool openMenu() const
     {
-        QQuickItem *found = nullptr;
-        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, 1));
-        return found;
+        QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(20, 20)));
+        return QTest::qWaitFor([this] { return menu->property("opened").toBool(); });
     }
 
-    // The entry at `index` in the combo box's open popup, or null.
-    QQuickItem *entry(int index) const
+    // Opens the menus or combo box popup that show `on`: "item", "subItem", or "entry" for the
+    // combo box's second entry. Returns `on`'s item and the outermost popup it opened, or nulls if
+    // a popup didn't open.
+    struct Opened
     {
-        auto *popup = combo->property("popup").value<QObject *>();
-        auto *list = popup ? popup->property("contentItem").value<QQuickItem *>() : nullptr;
-        QQuickItem *found = nullptr;
-        if (list)
-            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, index));
-        return found;
+        QQuickItem *target = nullptr;
+        QObject *popup = nullptr;
+    };
+    Opened openTo(const QString &on) const
+    {
+        if (on == u"entry") {
+            auto *popup = combo->property("popup").value<QObject *>();
+            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*qobject_cast<QQuickItem *>(combo)));
+            if (!popup || !QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }))
+                return {};
+            auto *list = popup->property("contentItem").value<QQuickItem *>();
+            QQuickItem *entry = nullptr;
+            QTest::qWaitFor([&] {
+                QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 1));
+                return entry != nullptr;
+            });
+            return {entry, popup};
+        }
+        if (!openMenu())
+            return {};
+        if (on == u"subItem") {
+            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*submenuItem(menu, submenu)));
+            if (!QTest::qWaitFor([this] { return submenu->property("opened").toBool(); }))
+                return {};
+        }
+        return {item(on), menu};
     }
 };
 
@@ -158,8 +181,13 @@ bool loadMenusOverClicks(QQmlApplicationEngine &engine, MenusOverClicks &out)
                       "    id: win\n"
                       "    width: 800; height: 600; visible: true\n"
                       "    property int clicks: 0\n"
+                      "    property int doubleClicks: 0\n"
                       "    property int picks: 0\n"
-                      "    MouseArea { anchors.fill: parent; onClicked: win.clicks++ }\n"
+                      "    MouseArea {\n"
+                      "        anchors.fill: parent\n"
+                      "        onClicked: win.clicks++\n"
+                      "        onDoubleClicked: win.doubleClicks++\n"
+                      "    }\n"
                       "    VMenu {\n"
                       "        objectName: 'menu'\n"
                       "        VMenuItem { objectName: 'item'; text: 'Item'; onTriggered: win.picks++ }\n"
@@ -803,28 +831,14 @@ private slots:
         QQmlApplicationEngine engine;
         MenusOverClicks m;
         QVERIFY(loadMenusOverClicks(engine, m));
-        QObject *popup = on == u"entry" ? m.combo->property("popup").value<QObject *>() : m.menu;
-        QQuickItem *target = nullptr;
-        if (on == u"entry") {
-            QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*qobject_cast<QQuickItem *>(m.combo)));
-            QTRY_VERIFY(popup->property("opened").toBool());
-            QTRY_VERIFY((target = m.entry(1)));
-        } else {
-            QVERIFY(QMetaObject::invokeMethod(m.menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
-            QTRY_VERIFY(m.menu->property("opened").toBool());
-            if (on == u"subItem") {
-                QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.submenuTitle()));
-                QTRY_VERIFY(m.submenu->property("opened").toBool());
-            }
-            target = m.item(on);
-        }
-        QVERIFY(target);
-        const int clicksBefore = m.clicks();
+        const MenusOverClicks::Opened opened = m.openTo(on);
+        QVERIFY(opened.target && opened.popup);
 
-        QTest::mouseDClick(m.window, Qt::LeftButton, {}, centreOf(*target));
-        QTRY_VERIFY(!popup->property("visible").toBool());
+        QTest::mouseDClick(m.window, Qt::LeftButton, {}, centreOf(*opened.target));
+        QTRY_VERIFY(!opened.popup->property("visible").toBool());
         QCOMPARE(m.picks(), 1);
-        QCOMPARE(m.clicks(), clicksBefore);
+        QCOMPARE(m.clicks(), 0);
+        QCOMPARE(m.doubleClicks(), 0);
     }
 
     // The guard blocks only the second click of a double-click. After a menu item closes the menu,
@@ -848,8 +862,7 @@ private slots:
         QQmlApplicationEngine engine;
         MenusOverClicks m;
         QVERIFY(loadMenusOverClicks(engine, m));
-        QVERIFY(QMetaObject::invokeMethod(m.menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
-        QTRY_VERIFY(m.menu->property("opened").toBool());
+        QVERIFY(m.openMenu());
         const QPoint at = centreOf(*m.item("item"));
 
         if (closeBy == u"escape")
@@ -861,6 +874,22 @@ private slots:
         QCOMPARE(m.clicks(), 1);
     }
 
+    // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
+    // records that press like any other while the menu is open, so a double-click there lands only
+    // its first click. Over Show's grid the first click goes live and the second can't do more.
+    void aDoubleClickOutsideAnOpenMenuLandsItsFirstClickOnly()
+    {
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        QVERIFY(m.openMenu());
+
+        QTest::mouseDClick(m.window, Qt::LeftButton, {}, QPoint(400, 500));
+        QTRY_VERIFY(!m.menu->property("visible").toBool());
+        QCOMPARE(m.clicks(), 1);
+        QCOMPARE(m.doubleClicks(), 0);
+    }
+
     // A parent menu stays open while its submenu opens, so the click that opens a submenu arms
     // nothing, and the submenu's items take clicks at once.
     void aClickThatOpensASubmenuIsNotEaten()
@@ -868,10 +897,9 @@ private slots:
         QQmlApplicationEngine engine;
         MenusOverClicks m;
         QVERIFY(loadMenusOverClicks(engine, m));
-        QVERIFY(QMetaObject::invokeMethod(m.menu, "popup", Q_ARG(QPointF, QPointF(20, 20))));
-        QTRY_VERIFY(m.menu->property("opened").toBool());
+        QVERIFY(m.openMenu());
 
-        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.submenuTitle()), 10);
+        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*submenuItem(m.menu, m.submenu)), 10);
         QTRY_VERIFY(m.submenu->property("opened").toBool());
         QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.item("subItem")), 10);
         QTRY_VERIFY(!m.menu->property("visible").toBool());

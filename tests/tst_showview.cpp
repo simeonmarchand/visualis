@@ -132,8 +132,8 @@ private slots:
         QVERIFY(menu && colorMenu);
         click(window, "gridHeaderSettings0");
         QTRY_VERIFY(menu->property("opened").toBool());
-        QQuickItem *colorTitle = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, colorTitle), Q_ARG(int, 0)));
+        QQuickItem *colorTitle = submenuItem(menu, colorMenu);
+        QVERIFY(colorTitle);
         click(window, colorTitle);
         QTRY_VERIFY(colorMenu->property("opened").toBool());
         const QPoint at = centreOf(*item(window, "headerColorBlue"));
