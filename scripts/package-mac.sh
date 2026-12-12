@@ -1,10 +1,10 @@
 #!/bin/zsh
 # package-mac.sh [--with-spike] [--install] [--skip-tests] [--print-identity]: build a
 # self-contained Visualis.app that runs on a Mac without Homebrew or Qt, and zip it into
-# build/package/. With --with-spike, also
-# package the P1 output spike, the test clips and church-p1-run.sh for the hardware checks in #1
-# (see docs/church-visit-checklist.md). With --install, also replace /Applications/Visualis.app
-# with it; a build made on this Mac isn't quarantined, so it opens without Gatekeeper prompts.
+# build/package/. With --with-spike, also package the P1 output spike, the test clips and
+# church-p1-run.sh for the hardware checks in #1 (see docs/church-visit-checklist.md). With
+# --install, also replace /Applications/Visualis.app with it; a build made on this Mac isn't
+# quarantined, so it opens without Gatekeeper prompts.
 # --skip-tests is for quick installs on this Mac only; a package for anyone else should run them.
 # --print-identity prints which identity would sign the app, and exits.
 #
@@ -33,26 +33,30 @@ for arg in "$@"; do
         *) echo "usage: package-mac.sh [--with-spike] [--install] [--skip-tests] [--print-identity]" >&2; exit 2 ;;
     esac
 done
-fail() { echo "package-mac: $*" >&2; exit 1; }
 
 # Sets sign_identity to what codesign --sign gets, and sign_label to how to name it. A "Visualis
 # Local" found in the Keychain is passed by its SHA-1, so two certificates with that name aren't
 # ambiguous to codesign; the first listed wins.
 pick_sign_identity() {
-    local listing hash
-    if [[ -n ${VISUALIS_SIGN_IDENTITY:-} ]]; then
-        sign_identity=$VISUALIS_SIGN_IDENTITY
-        sign_label=$sign_identity
-    elif listing=$(security find-identity -v -p codesigning 2> /dev/null); then
-        hash=$(print -r -- "$listing" | sed -nE 's/^ *[0-9]+\) ([0-9A-F]{40}) "Visualis Local"$/\1/p' | head -1)
-        sign_identity=${hash:--}
-        sign_label=${hash:+Visualis Local ($hash)}
-    else
+    local listing hash all
+    if [[ ${VISUALIS_SIGN_IDENTITY:-} == - ]]; then
+        sign_identity=- sign_label="ad hoc"
+    elif [[ -n ${VISUALIS_SIGN_IDENTITY:-} ]]; then
+        sign_identity=$VISUALIS_SIGN_IDENTITY sign_label=$VISUALIS_SIGN_IDENTITY
+    elif ! listing=$(security find-identity -v -p codesigning 2> /dev/null); then
         echo "package-mac: couldn't list this Mac's signing identities; signing ad hoc" >&2
-        sign_identity=-
+        sign_identity=- sign_label="ad hoc"
+    elif hash=$(print -r -- "$listing" | sed -nE 's/^ *[0-9]+\) ([0-9A-F]{40}) "Visualis Local"$/\1/p' | head -1) \
+        && [[ -n $hash ]]; then
+        sign_identity=$hash sign_label="Visualis Local ($hash)"
+    else
+        # -v leaves out a certificate that isn't trusted, which is the step most likely missed.
+        all=$(security find-identity -p codesigning 2> /dev/null) || all=
+        if [[ $all == *'"Visualis Local"'* ]]; then
+            echo "package-mac: \"Visualis Local\" isn't valid for code signing; in Keychain Access set its Trust > Code Signing to Always Trust (README.md); signing ad hoc" >&2
+        fi
+        sign_identity=- sign_label="ad hoc"
     fi
-    [[ $sign_identity == - ]] && sign_label="ad hoc"
-    return 0
 }
 pick_sign_identity
 if (( print_identity )); then
@@ -66,6 +70,7 @@ name="Visualis-$version-$rev-macos-arm64"
 # So an untested zip can't be mistaken for one to hand out.
 (( skip_tests )) && name+=-untested
 out=build/package
+fail() { echo "package-mac: $*" >&2; exit 1; }
 
 # Takes the lock file $2 into the variable named $1 until this script exits, or fails with $3. The
 # file is created first, so a flock failure can only mean another run holds it.
@@ -246,24 +251,11 @@ check_required() {
     done
 }
 
-# Who signed bundle $1, as codesign names it: the certificate's first Authority, or "ad hoc".
-# Fails if it can't tell, so two unreadable signatures don't compare equal.
-signed_by() {
-    local info signer
-    info=$(codesign -dvv "$1" 2>&1) || fail "codesign can't read the signature of $1"
-    case $info in
-        *Signature=adhoc*) signer="ad hoc" ;;
-        *) signer=$(print -r -- "$info" | sed -nE 's/^Authority=//p' | head -1) ;;
-    esac
-    [[ -n $signer ]] || fail "can't tell who signed $1"
-    print -r -- "$signer"
-}
-
 # macdeployqt copies Qt's frameworks, plugins and the QML modules the app imports into the bundle.
 # Copying breaks the build's signatures, and arm64 code won't run unsigned, so the bundle is
 # signed again. The rpath warnings it prints are for the plugins pruned below.
 deploy() {
-    local bundle=$1 qmldir=$2 signer
+    local bundle=$1 qmldir=$2
     shift 2
     "$qtbin/macdeployqt" "$bundle" -qmldir="$qmldir" -libpath=/opt/homebrew/opt/qt/lib > "$out/macdeployqt.log" 2>&1 \
         || { tail -20 "$out/macdeployqt.log" >&2; fail "macdeployqt failed on $bundle"; }
@@ -272,8 +264,8 @@ deploy() {
     codesign --force --deep --sign "$sign_identity" "$bundle" \
         || fail "codesign couldn't sign $bundle with $sign_label; if the Keychain asked for its key, allow it, or set VISUALIS_SIGN_IDENTITY=- to sign ad hoc"
     codesign --verify --deep --strict "$bundle"
-    signer=$(signed_by "$bundle")
-    echo "signed ${bundle:t}: $signer"
+    # What the Keychain matches on: a certificate here stays the same across builds, a cdhash doesn't.
+    codesign -d -r- "$bundle" 2>&1 | sed -nE "s/^(# )?designated => /${bundle:t} designated requirement: /p"
     check_self_contained "$bundle"
 }
 
@@ -345,9 +337,7 @@ if (( install )); then
     # Staged and checked first, then swapped in by renames, which don't touch the bundles' contents:
     # a failure at any step leaves the installed app as it was.
     rm -rf "$staged" "$old" || fail "can't remove a leftover $staged or $old"
-    packaged_by=$(signed_by "$out/$name/Visualis.app")
-    { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged" \
-        && staged_by=$(signed_by "$staged") && [[ $staged_by == "$packaged_by" ]]; } \
+    { ditto "$out/$name/Visualis.app" "$staged" && codesign --verify --deep --strict "$staged"; } \
         || { rm -rf "$staged"; fail "couldn't copy or verify the new app; $dest is unchanged"; }
     app_running && { rm -rf "$staged"; fail "Visualis is running from $dest; quit it and run again"; }
     moved_aside=0
