@@ -421,8 +421,8 @@ private slots:
         QCOMPARE(openDialogs->property("count").toInt(), 1);
     }
 
-    // OK in the native panel closes the panel before it accepts, and the closing panel gives the
-    // focus back to the main window, which cancels the pickers. OK must still win.
+    // OK in the native panel closes the panel before it accepts, and the closing panel can give
+    // the focus back to the main window, which cancels the pickers. OK must still win.
     void anOkInTheSameStepAsTheCancelStillApplies()
     {
         QQmlApplicationEngine engine;

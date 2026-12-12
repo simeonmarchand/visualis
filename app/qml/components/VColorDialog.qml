@@ -10,7 +10,7 @@ ColorDialog {
     CountsAsOpen { open: dialog.visible }
 
     // Later, not now: OK in the native panel closes the panel before it accepts, and the closing
-    // panel gives the focus back to the main window, which cancels the pickers. OK must win.
+    // panel can give the focus back to the main window, which cancels the pickers. OK must win.
     function cancelIfOpen() {
         if (dialog.visible)
             dialog.reject()
