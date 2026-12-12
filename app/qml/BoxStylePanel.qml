@@ -327,7 +327,7 @@ ColumnLayout {
             resetObjectName: "reset_fill.enabled"
             onResetRequested: panel.resetRequested("fill.enabled")
 
-            CheckBox {
+            VCheckBox {
                 objectName: "fillEnabledCheck"
                 checked: panel.style.fill?.enabled ?? false
                 onClicked: panel.edited("fill.enabled", checked)

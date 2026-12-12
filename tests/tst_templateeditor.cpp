@@ -1565,11 +1565,11 @@ private:
         QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
     }
 
-    // Replaces what a spin box's text field holds by typing `text`, leaving the field focused.
+    // Types `text` into a VStepper's text field to replace its contents. The field keeps focus afterward.
     // Returns the field.
-    static QQuickItem *typeInto(QQuickWindow *window, QQuickItem *spinBox, const QString &text)
+    static QQuickItem *typeInto(QQuickWindow *window, QQuickItem *stepper, const QString &text)
     {
-        auto *input = spinBox ? spinBox->property("contentItem").value<QQuickItem *>() : nullptr;
+        auto *input = stepper ? findItem(stepper, QStringLiteral("valueInput")) : nullptr;
         if (!input)
             return nullptr;
         input->forceActiveFocus();
