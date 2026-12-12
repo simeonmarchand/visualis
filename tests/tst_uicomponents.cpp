@@ -15,7 +15,6 @@
 #include <cmath>
 
 #include "contrast.h"
-#include "testkeychain.h"
 
 using visualis::defaultGroupColor;
 
@@ -60,8 +59,6 @@ class UiComponentsTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void controlsStyleIsBasic()
     {
         QQmlApplicationEngine engine;

@@ -5,7 +5,7 @@ target_link_libraries(visualis_testsettings PRIVATE Qt6::Core)
 # Keeps every test that can reach CredentialStore off the login Keychain and away from
 # Keychain dialogs (#274). Every such test links visualis_ui, or visualis_uiplugin, which links
 # it. This is an OBJECT library for the same reason as the one above.
-add_library(visualis_testkeychain OBJECT testkeychainguard.cpp)
+add_library(visualis_testkeychain OBJECT testkeychain.cpp)
 target_include_directories(visualis_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_link_libraries(visualis_testkeychain PRIVATE Qt6::Core visualis_ui visualis_core)
 if(APPLE)
@@ -25,8 +25,8 @@ function(visualis_add_test name)
 endfunction()
 
 visualis_add_test(tst_testsettings)
-visualis_add_test(tst_testkeychainguard visualis_ui visualis_core)
-target_include_directories(tst_testkeychainguard PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_testkeychain visualis_ui visualis_core)
+target_include_directories(tst_testkeychain PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_outputs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

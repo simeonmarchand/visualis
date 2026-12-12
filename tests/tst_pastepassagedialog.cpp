@@ -10,7 +10,6 @@
 #include "scripture/passagepastepreview.h"
 #include "scripture/usfx.h"
 #include "testbibles.h"
-#include "testkeychain.h"
 
 #include <QTemporaryDir>
 
@@ -51,8 +50,6 @@ class PastePassageDialogTest : public QObject
     }
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         m_engine = new QQmlApplicationEngine(this);

@@ -14,8 +14,6 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
-#include "testkeychain.h"
-
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
@@ -241,8 +239,6 @@ class SlideEditorShellTest : public QObject
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init()
     {
         m_engine = std::make_unique<QQmlApplicationEngine>();

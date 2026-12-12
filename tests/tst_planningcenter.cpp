@@ -10,6 +10,7 @@
 #include <QtTest>
 
 #include "testkeychain.h"
+#include "testpco.h"
 #include "testsettings.h"
 
 using namespace visualis;
@@ -99,10 +100,9 @@ class PlanningCenterTest : public QObject
 private slots:
     void initTestCase()
     {
-        m_service = "org.visualis.tests." + QUuid::createUuid().toString(QUuid::WithoutBraces);
-
-        // On macOS the throwaway keychain (testkeychainguard.h) is always usable, so a failed
-        // save fails the test rather than skipping it.
+        requireTestKeychain();   // cleanup() removes the app's own entries
+        // On macOS the throwaway keychain is always usable, so a failed save fails the test
+        // rather than skipping it.
         if (!CredentialStore::isSupported())
             QSKIP("no credential store on this system yet");
     }
@@ -314,7 +314,7 @@ private:
         return all;
     }
 
-    QString m_service;
+    const QString m_service = QString::fromLatin1(CredentialStore::kDefaultService);
 };
 
 QTEST_GUILESS_MAIN(PlanningCenterTest)

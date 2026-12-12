@@ -32,7 +32,7 @@
 #include "contrast.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
-#include "testkeychain.h"
+#include "testpco.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -55,8 +55,6 @@ class OperatorTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void initTestCase() { useTestKeychainEntry(); }
-
     void init() { QVERIFY(initHarness()); }
 
     void cleanup() { m_engine.reset(); }
@@ -3825,7 +3823,8 @@ private slots:
         HeldSignInCheck check;
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         QVERIFY(check.saveSignIn());
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("settingsAction"), "trigger"));
@@ -3872,7 +3871,8 @@ private slots:
     {
         QQuickWindow *window = liveOperatorWindow();
         auto *pco = m_engine->singletonInstance<PlanningCenter *>("Visualis.Ui", "PlanningCenter");
-        SKIP_UNLESS_KEYCHAIN_USABLE(*pco);
+        if (!CredentialStore::isSupported())
+            QSKIP("no Keychain on this system");
         visualis::testing::FakePlanningCenter server;
         server.onBody("/services/v2/", R"({"data":{"type":"Organization","id":"1","attributes":{"name":"Test Church"}}})");
         pco->setBaseUrl(server.url());
