@@ -25,6 +25,7 @@
 #include <functional>
 
 #include "otherprogram.h"
+#include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -1093,7 +1094,9 @@ private slots:
 
         // Looked up each time: the grid makes new tiles whenever the slides change.
         auto item = [&](QQuickItem *in, const char *name) { return in ? findItem(in, name) : nullptr; };
-        auto tile = [&] { return item(editView, "previewTile1"); };
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        auto tile = [&] { return slideTile(strip, 1); };
         auto centre = [](QQuickItem *i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); };
         QTRY_VERIFY(tile());
         QTest::mouseClick(main, Qt::LeftButton, {}, centre(tile()));
@@ -1710,8 +1713,10 @@ private slots:
         QVERIFY(!slideTab->isVisible() && !boxTab->isVisible() && !textTab->isVisible());
 
         // Selecting a slide in SlideStrip switches Context A to the Slide tab.
-        QQuickItem *tile1 = findItem(editView, "previewTile1");
-        QVERIFY(tile1);
+        QQuickItem *strip = findItem(editView, "slideStrip");
+        QVERIFY(strip);
+        QQuickItem *tile1 = nullptr;
+        QTRY_VERIFY((tile1 = slideTile(strip, 1)));
         const QPoint tile1Pt = tile1->mapToScene(QPointF(tile1->width() / 2, tile1->height() / 2)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, tile1Pt);
         QTRY_VERIFY(slideTab->isVisible());
@@ -1855,8 +1860,8 @@ private slots:
         QVERIFY(inspector && tabs && slideTab && boxTab && textTab && strip);
 
         // Select slide 1 in SlideStrip -> Slide tab opens with Enabled checkbox & Background picker.
-        const auto tile1 = [&]() { return findItem(strip, "previewTile1"); };
-        QVERIFY(tile1());
+        const auto tile1 = [&]() { return slideTile(strip, 1); };
+        QTRY_VERIFY(tile1());
         const auto clickItem = [&](QQuickItem *target) {
             const QPoint pt = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
             QTest::mouseClick(main, Qt::LeftButton, {}, pt);
@@ -1994,36 +1999,26 @@ private:
     }
 
     // In the visual tree: a view's delegates have no QObject parent to find them by.
-    static QQuickItem *findItem(QQuickItem *item, const QString &name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
-                return found;
-        }
-        return nullptr;
-    }
-
-    // Returns the slide strip's row `index` once its list has placed it, else nullptr. It asks the list
-    // instead of finding the tile by name, so it skips a row that is still being built. A name search
-    // would find that row, which is visible before its bindings run. Fails the test if the call fails,
-    // so a broken lookup can't pass as "no tile".
+    // The slide strip's row `index` once its list has placed it, else nullptr. See placedItem.
     static QQuickItem *slideRow(QQuickItem *strip, int index)
     {
         QQuickItem *list = findItem(strip, "editSlideList");
-        QQuickItem *row = nullptr;
-        if (!list || !QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index)))
-            qFatal("the slide strip has no editSlideList with itemAtIndex");
-        return row;
+        if (!list)
+            qFatal("the slide strip has no editSlideList");
+        return placedItem(list, index);
     }
 
-    // True when slide `index`'s thumbnail tile, which today sits in row `index`, is placed and visible.
-    // False when the tile is hidden or not in that row.
-    static bool slideTileShown(QQuickItem *strip, int index)
+    // Slide `index`'s thumbnail tile, which today sits in row `index`, once its row is placed, else nullptr.
+    static QQuickItem *slideTile(QQuickItem *strip, int index)
     {
         QQuickItem *row = slideRow(strip, index);
-        QQuickItem *tile = row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+        return row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+    }
+
+    // True when slide `index`'s thumbnail tile is placed and visible.
+    static bool slideTileShown(QQuickItem *strip, int index)
+    {
+        QQuickItem *tile = slideTile(strip, index);
         return tile && tile->isVisible();
     }
 

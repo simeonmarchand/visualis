@@ -3,6 +3,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "quickitems.h"
 
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -98,33 +99,59 @@ protected:
         qFatal("no item %s", qPrintable(name));
     }
 
+    // Show mode's slide grid's tile `index`, which is its delegate, once the grid has placed it.
+    // Returns nullptr after 2 seconds.
     static QQuickItem *tile(QQuickWindow *window, int index)
     {
-        // The grid creates its tiles after the model changes. Delegates have no QObject
-        // parent, so search the visual item tree rather than findChild.
-        const QString name = QStringLiteral("slideTile%1").arg(index);
+        QQuickItem *grid = item(window, "slideGrid");
         for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *found = findItem(window->contentItem(), name))
+            if (QQuickItem *found = placedItem(grid, index))
                 return found;
             QTest::qWait(20);
         }
         return nullptr;
     }
 
-    // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view.
-    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
+    // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view,
+    // in the row the grid shows for it now, else nullptr. Doesn't wait. It asks the grid which row
+    // that is, because the grid reuses rows and a reused row can still have the tile's name.
+    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide)
     {
-        QMetaObject::invokeMethod(item(window, "serviceGrid"), "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        return item(window, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide));
+        QQuickItem *grid = item(window, "serviceGrid");
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
+        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
     }
 
-    static QQuickItem *findItem(QQuickItem *item, const QString &name)
+    // Like shownServiceTile, but waits up to 2 seconds for it. Aborts the run if it doesn't show.
+    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
     {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide))
                 return found;
+            QTest::qWait(20);
+        }
+        qFatal("no service tile %d_%d", itemIndex, slide);
+    }
+
+    // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to
+    // 2 seconds for it, then returns nullptr. Scans every placed row, so use placedItem instead
+    // when you know the row. This is for names that don't give the row. serviceItem<N> numbers
+    // service items, and headers and collapsed groups make that number differ from the list row.
+    static QQuickItem *waitForPlacedNamed(QQuickItem *view, const QString &name)
+    {
+        for (int waited = 0; waited < 2000; waited += 20) {
+            const int count = view->property("count").toInt();
+            for (int i = 0; i < count; ++i) {
+                if (QQuickItem *row = placedItem(view, i); row) {
+                    if (QQuickItem *found = findItem(row, name))
+                        return found;
+                }
+            }
+            QTest::qWait(20);
         }
         return nullptr;
     }
