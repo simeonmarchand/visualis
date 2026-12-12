@@ -193,6 +193,27 @@ private slots:
         QCOMPARE(m_services->list().size(), 2);
     }
 
+    // A sidebar row's menu needs these without loading the service (#466).
+    void theListSaysWhetherAServiceWasImportedAndItsDefaultBackground()
+    {
+        Service imported;
+        imported.title = "Easter";
+        imported.date = QDate(2026, 11, 29);
+        imported.pcoPlanId = "5001";
+        imported.defaultBackground = QUuid::createUuid();
+        Service blank;
+        blank.title = "Christmas";
+        blank.date = QDate(2026, 11, 22);
+        QVERIFY(m_services->save(imported).ok);
+        QVERIFY(m_services->save(blank).ok);
+        const QList<ServiceSummary> list = m_services->list();
+        QCOMPARE(list.size(), 2);
+        QVERIFY(list[0].imported);
+        QCOMPARE(list[0].defaultBackground, imported.defaultBackground);
+        QVERIFY(!list[1].imported);
+        QVERIFY(list[1].defaultBackground.isNull());
+    }
+
     void badServicesAreRefusedAndLeftUnchanged()
     {
         Service untitled;
