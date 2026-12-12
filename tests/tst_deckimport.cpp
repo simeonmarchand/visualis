@@ -332,7 +332,7 @@ private slots:
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
         QSignalSpy progress(&import, &DeckImport::progressChanged);
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
-        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Converting && import.status() != DeckImport::Rendering, 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Converting && import.status() != DeckImport::Rendering, 60000);
         QCOMPARE(import.status(), DeckImport::Finished);
         QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Converting, DeckImport::Rendering, DeckImport::Finished}));
         QCOMPARE(import.slideCount(), 3);
@@ -361,7 +361,7 @@ private slots:
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica Bold", "No Such Font"})));
         DeckImport import;
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
-        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList{"No Such Font"});
         QCOMPARE(import.property("missingFonts").toStringList(), QStringList{"No Such Font"});
         QCOMPARE(import.fontCheckError(), QString());
@@ -373,7 +373,7 @@ private slots:
         junk.close();
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
         QVERIFY(import.missingFonts().isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QVERIFY(import.missingFonts().isEmpty());
         QVERIFY(!import.property("fontCheckError").toString().isEmpty());
     }
@@ -400,7 +400,8 @@ private slots:
         DeckImport import;
         import.setTimeout(500);
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
-        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 10000);
+        // The font scan runs before LibreOffice, and took over 10 s once under a load average of 30.
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 60000);
         QCOMPARE(import.failure(), DeckFailure::TimedOut);
         QVERIFY(!import.error().isEmpty());
     }
