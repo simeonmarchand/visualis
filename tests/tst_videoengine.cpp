@@ -25,26 +25,36 @@
 // prints no stack, and nobody found the cause. On any fatal error, including that timeout,
 // this handler samples the process. It writes the sample to the log and to a file that the
 // next run doesn't overwrite.
-static QtMessageHandler qtTestMessageHandler = nullptr;
+static std::atomic<QtMessageHandler> qtTestMessageHandler = nullptr;
 
 static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
 #ifdef Q_OS_MACOS
     if (type == QtFatalMsg) {
-        const QString file = QDir::temp().filePath(
-            QStringLiteral("tst_videoengine-fatal-%1.txt").arg(QCoreApplication::applicationPid()));
-        const int exitCode = QProcess::execute(
-            QStringLiteral("/usr/bin/sample"),
-            {QString::number(QCoreApplication::applicationPid()), QStringLiteral("5"), QStringLiteral("-file"), file});
-        QFile sample(file);
-        if (exitCode == 0 && sample.open(QIODevice::ReadOnly))
-            std::fprintf(stderr, "%s\nThe sample above is also in %s\n", sample.readAll().constData(), qPrintable(file));
+        // First, so ctest's cut of a long log still keeps which function failed.
+        const char *function = QTest::currentTestFunction();
+        std::fprintf(stderr, "Fatal error in %s: %s; sampling the process...\n",
+                     function ? function : "(no test function)", qPrintable(message));
+        const qint64 pid = QCoreApplication::applicationPid();
+        const QString file = QDir::temp().filePath(QStringLiteral("tst_videoengine-fatal-%1.txt").arg(pid));
+        QProcess sample;
+        sample.setProcessChannelMode(QProcess::ForwardedChannels);
+        sample.start(QStringLiteral("/usr/bin/sample"),
+                     {QString::number(pid), QStringLiteral("5"), QStringLiteral("-file"), file});
+        // Bounded, so a stuck sample can't stop the fatal error from ending the test.
+        const bool finished = sample.waitForFinished(60000);
+        if (!finished)
+            sample.kill();
+        QFile output(file);
+        if (finished && sample.exitCode() == 0 && output.open(QIODevice::ReadOnly))
+            std::fprintf(stderr, "%s\nThe sample above is also in %s\n", output.readAll().constData(),
+                         qPrintable(file));
         else
-            std::fprintf(stderr, "sample failed; attach with `lldb -p %lld` and run `bt all`\n",
-                         QCoreApplication::applicationPid());
+            std::fprintf(stderr, "sample failed; attach with `lldb -p %lld` and run `bt all`\n", pid);
     }
 #endif
-    qtTestMessageHandler(type, context, message);
+    if (QtMessageHandler forward = qtTestMessageHandler.load())
+        forward(type, context, message);
 }
 
 // Plays a real clip through the engine. The clip is synthetic (ffmpeg's test pattern),
