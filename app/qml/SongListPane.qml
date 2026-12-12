@@ -17,31 +17,6 @@ ColumnLayout {
     // The operator clicked a song, even the one already selected.
     signal songPicked()
 
-    component DarkMenuItem: MenuItem {
-        id: menuItem
-        implicitWidth: 230
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: Theme.sm + 2
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBody
-        opacity: enabled ? 1.0 : Theme.disabledOpacity
-
-        contentItem: Text {
-            text: menuItem.text
-            font: menuItem.font
-            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
-
     // How many songs the library has, and how many of them the filter shows (#409).
     Label {
         objectName: "songCount"
@@ -202,15 +177,15 @@ ColumnLayout {
         objectName: "songImportMenu"
         minimumWidth: 240
 
-        DarkMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
-        DarkMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
+        VMenuItem { text: "ProPresenter songs (folder of .pro files)…"; onTriggered: proDialog.open() }
+        VMenuItem { text: "Visualis song exports (folder)…"; onTriggered: jsonDialog.open() }
     }
 
     ServiceMenu {
         id: rowMenu
         objectName: "songRowMenu"
         property string songId: ""
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addSongToServiceMenu"
             text: rowMenu.addToServiceText
             enabled: rowMenu.serviceId !== ""

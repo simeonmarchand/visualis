@@ -84,52 +84,6 @@ ColumnLayout {
         }
     }
 
-    component DarkMenuItem: MenuItem {
-        id: menuItem
-        implicitWidth: 220
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: Theme.sm + 2
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBody
-        opacity: enabled ? 1.0 : Theme.disabledOpacity
-
-        indicator: VIcon {
-            x: Theme.sm
-            y: (menuItem.height - height) / 2
-            visible: menuItem.checkable && menuItem.checked
-            name: "check"
-            size: 13
-            color: Theme.accent
-        }
-
-        contentItem: Text {
-            leftPadding: menuItem.checkable ? 18 : 0
-            text: menuItem.text
-            font: menuItem.font
-            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
-
-    component DarkMenuSeparator: MenuSeparator {
-        padding: 0
-        topPadding: Theme.xs
-        bottomPadding: Theme.xs
-        contentItem: Rectangle {
-            implicitWidth: 180
-            implicitHeight: 1
-            color: Theme.borderSubtle
-        }
-    }
-
     // How many items the service has and how long its media runs (#409).
     Label {
         objectName: "serviceTotals"
@@ -583,12 +537,12 @@ ColumnLayout {
     ServiceMenu {
         id: newServiceMenu
         objectName: "newServiceMenu"
-        DarkMenuItem {
+        VMenuItem {
             objectName: "newServiceItem"
             text: "New service…"
             onTriggered: pane.newService()
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "newServiceImport"
             text: "Import from Planning Center…"
             enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
@@ -599,21 +553,21 @@ ColumnLayout {
     ServiceMenu {
         id: serviceMenu
         objectName: "serviceMenu"
-        DarkMenuItem {
+        VMenuItem {
             objectName: "openService"
             text: "Open"
             enabled: serviceMenu.serviceId !== "" && !serviceMenu.serviceIsOpen
             onTriggered: ServiceList.openService(serviceMenu.serviceId)
         }
-        DarkMenuItem { text: "New service…"; onTriggered: pane.newService() }
-        DarkMenuItem {
+        VMenuItem { text: "New service…"; onTriggered: pane.newService() }
+        VMenuItem {
             objectName: "importFromPlanningCenter"
             text: "Import from Planning Center…"
             enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
             onTriggered: pane.importFromPlanningCenter()
         }
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "renameService"
             text: "Rename…"
             enabled: serviceMenu.forService
@@ -623,7 +577,7 @@ ColumnLayout {
                          name => ServiceList.renameService(serviceId, name))
             }
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "reimportService"
             text: "Update from Planning Center…"
             enabled: serviceMenu.serviceImported && !PlanImporter.busy
@@ -635,14 +589,14 @@ ColumnLayout {
                 })
             }
         }
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "checkMedia"
             text: "Check media"
             enabled: serviceMenu.forService
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "serviceBackground"
             text: "Default background…"
             enabled: serviceMenu.forService
@@ -652,8 +606,8 @@ ColumnLayout {
                                       id => ServiceList.setServiceBackground(serviceId, id))
             }
         }
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "deleteService"
             text: "Delete…"
             enabled: serviceMenu.forService
@@ -694,7 +648,7 @@ ColumnLayout {
     ServiceMenu {
         id: addMenu
         objectName: "addMenu"
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addHeader"
             text: "Header…"
             enabled: addMenu.serviceId !== ""
@@ -704,7 +658,7 @@ ColumnLayout {
                          name => ServiceList.addHeader(serviceId, name))
             }
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addText"
             text: "Text…"
             enabled: addMenu.serviceId !== ""
@@ -715,7 +669,7 @@ ColumnLayout {
             }
         }
         // A reading (#206): its reference is read as it's typed, and OK waits until it reads.
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addScripture"
             text: "Scripture…"
             enabled: addMenu.serviceId !== ""
@@ -733,7 +687,7 @@ ColumnLayout {
                          })
             }
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addBlank"
             text: "Blank slide"
             enabled: addMenu.serviceId !== ""
@@ -753,7 +707,7 @@ ColumnLayout {
             minimumWidth: 200
             readonly property string chosen: itemMenu.item?.templateId ?? ""
 
-            DarkMenuItem {
+            VMenuItem {
                 objectName: "itemTemplateOwn"
                 text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
                 checkable: true
@@ -761,14 +715,14 @@ ColumnLayout {
                 enabled: itemMenu.itemId !== ""
                 onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, "")
             }
-            DarkMenuSeparator {}
+            VMenuSeparator {}
             Instantiator {
                 // A reading's own kind, so its attribution has a region to go in.
                 model: {
                     const kind = itemMenu.item?.kind === "scripture" ? "scripture" : "lyrics"
                     return TemplateLibrary.entries.filter(t => t.kind === kind)
                 }
-                delegate: DarkMenuItem {
+                delegate: VMenuItem {
                     required property var modelData
                     text: modelData.name
                     checkable: true
@@ -781,7 +735,7 @@ ColumnLayout {
             }
         }
         // Over the song's and its groups' own, for this service only (#99).
-        DarkMenuItem {
+        VMenuItem {
             objectName: "itemBackground"
             text: "Background…"
             enabled: itemMenu.item?.canHaveBackground ?? false
@@ -794,8 +748,8 @@ ColumnLayout {
         }
         // The item's own media is missing or damaged (#100). A song's or group's own background
         // is changed in the song editor.
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "relinkMedia"
             text: "Relink media…"
             enabled: itemMenu.item?.canRelink ?? false
@@ -805,14 +759,14 @@ ColumnLayout {
                 backgroundPicker.pick("", id => ServiceList.relinkItem(serviceId, itemId, id))
             }
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "removeMissingMedia"
             text: itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
             enabled: itemMenu.item?.canRelink ?? false
             onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
         }
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "removeServiceItem"
             text: "Remove from service"
             enabled: itemMenu.itemId !== ""
@@ -828,7 +782,7 @@ ColumnLayout {
         forItem: true
         Instantiator {
             model: resolveMenu.item?.songPlaceholder ? resolveMenu.item.suggestions : []
-            delegate: DarkMenuItem {
+            delegate: VMenuItem {
                 required property int index
                 required property var modelData
                 objectName: "resolveSuggestion" + index
@@ -838,14 +792,14 @@ ColumnLayout {
             onObjectAdded: (index, object) => resolveMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => resolveMenu.removeItem(object)
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "resolveUseLibrarySong"
             text: SongLibrary.selectedTitle !== "" ? "Use library song \u201c" + SongLibrary.selectedTitle + "\u201d"
                                                    : "Use library song (pick one in the library first)"
             enabled: resolveMenu.itemId !== "" && SongLibrary.selectedId !== ""
             onTriggered: ServiceList.linkSong(resolveMenu.serviceId, resolveMenu.itemId, SongLibrary.selectedId)
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "resolvePaste"
             text: "New song from pasted lyrics…"
             enabled: resolveMenu.itemId !== ""
@@ -856,14 +810,14 @@ ColumnLayout {
                 pasteDialog.open()
             }
         }
-        DarkMenuItem {
+        VMenuItem {
             objectName: "resolveLeaveBlank"
             text: "Leave as a blank slide"
             enabled: resolveMenu.itemId !== ""
             onTriggered: ServiceList.leaveBlank(resolveMenu.serviceId, resolveMenu.itemId)
         }
-        DarkMenuSeparator {}
-        DarkMenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             objectName: "removePlaceholderItem"
             text: "Remove from service"
             enabled: resolveMenu.itemId !== ""

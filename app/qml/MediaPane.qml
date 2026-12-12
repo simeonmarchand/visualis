@@ -21,31 +21,6 @@ ColumnLayout {
     // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
 
-    component DarkMenuItem: MenuItem {
-        id: menuItem
-        implicitWidth: 190
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: Theme.sm + 2
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBody
-        opacity: enabled ? 1.0 : Theme.disabledOpacity
-
-        contentItem: Text {
-            text: menuItem.text
-            font: menuItem.font
-            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
-
     GridView {
         id: grid
         objectName: "mediaGrid"
@@ -274,8 +249,8 @@ ColumnLayout {
         objectName: "mediaImportMenu"
         minimumWidth: 200
 
-        DarkMenuItem { text: "Images and videos…"; onTriggered: filesDialog.open() }
-        DarkMenuItem { text: "Folder…"; onTriggered: folderDialog.open() }
+        VMenuItem { text: "Images and videos…"; onTriggered: filesDialog.open() }
+        VMenuItem { text: "Folder…"; onTriggered: folderDialog.open() }
     }
 
     // A media item's title: the file's name without its extension.
@@ -288,13 +263,13 @@ ColumnLayout {
         objectName: "mediaTileMenu"
         property string assetId: ""
         property string mediaTitle: ""
-        DarkMenuItem {
+        VMenuItem {
             objectName: "addMediaToService"
             text: tileMenu.addToServiceText
             enabled: tileMenu.serviceId !== ""
             onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
         }
-        DarkMenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
+        VMenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }
 
     FileDialog {

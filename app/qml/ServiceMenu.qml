@@ -30,50 +30,7 @@ VMenu {
     readonly property string addToServiceText: serviceId !== "" ? "Add to service"
                                                                 : "Add to service (open a service first)"
 
-    delegate: MenuItem {
-        id: menuItem
-        implicitWidth: 200
-        implicitHeight: 28
-        leftPadding: Theme.sm + 2
-        rightPadding: Theme.sm + 2
-        topPadding: 0
-        bottomPadding: 0
-        font: Theme.fontBody
-        opacity: enabled ? 1.0 : Theme.disabledOpacity
-
-        arrow: VIcon {
-            x: menuItem.width - width - Theme.sm
-            y: (menuItem.height - height) / 2
-            visible: menuItem.subMenu !== null
-            name: "chevron-right"
-            size: 13
-            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
-        }
-
-        indicator: VIcon {
-            x: Theme.sm
-            y: (menuItem.height - height) / 2
-            visible: menuItem.checkable && menuItem.checked
-            name: "check"
-            size: 13
-            color: Theme.accent
-        }
-
-        contentItem: Text {
-            leftPadding: menuItem.checkable ? 18 : 0
-            rightPadding: menuItem.subMenu !== null ? 18 : 0
-            text: menuItem.text
-            font: menuItem.font
-            color: !menuItem.enabled ? Theme.textTertiary : (menuItem.highlighted ? Theme.textPrimary : Theme.textSecondary)
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-        }
-    }
+    delegate: VMenuItem {}
 
     function currentSelectedItemId(): string {
         const current = ServiceList.items[ServiceList.selectedIndex]
