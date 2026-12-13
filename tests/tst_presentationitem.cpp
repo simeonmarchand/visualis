@@ -96,10 +96,10 @@ class PresentationItemTest : public OperatorHarness
         return importer;
     }
 
-    // A synthetic deck that the fake soffice turns into a PDF of `pages` white pages.
-    QUrl deck(int pages)
+    // A synthetic PDF of `pages` pages, each a single color.
+    QString writePdf(const QString &name, int pages)
     {
-        const QString pdf = m_decks.filePath(QStringLiteral("deck%1.pdf").arg(pages));
+        const QString pdf = m_decks.filePath(name);
         QPdfWriter writer(pdf);
         writer.setResolution(72);
         writer.setPageMargins({});
@@ -111,7 +111,13 @@ class PresentationItemTest : public OperatorHarness
             painter.fillRect(QRect(0, 0, 960, 540), QColor::fromHsv(i * 40 % 360, 200, 200));
         }
         painter.end();
-        qputenv(fakesoffice::kPdf, QFile::encodeName(pdf));
+        return pdf;
+    }
+
+    // A synthetic deck that the fake soffice turns into a PDF of `pages` pages.
+    QUrl deck(int pages)
+    {
+        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(pages), pages)));
         // An OpenDocument file, so the import skips the missing-fonts scan (#484), which takes
         // seconds.
         const QString path = m_decks.filePath("Sermon.odp");
@@ -120,6 +126,9 @@ class PresentationItemTest : public OperatorHarness
             qFatal("couldn't write the synthetic deck");
         return QUrl::fromLocalFile(path);
     }
+
+    // A PDF exported from a presentation program. It imports with no converter (#344).
+    QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     // Slides as real PNGs in one solid color each, as DeckImport leaves them.
     QList<DeckSlide> pngSlides(const QList<QColor> &colors, QSize size = {320, 180})
@@ -163,6 +172,24 @@ class PresentationItemTest : public OperatorHarness
         if (!image || image->property("status").toInt() != 1 /* Image.Ready */ || image->opacity() == 0)
             return {};
         return image->property("source").toUrl();
+    }
+
+    // Drags `file` in from Finder and drops it on the middle of the service list. Returns
+    // whether the list accepted the drag.
+    bool dropOnTheServiceList(const QUrl &file)
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QQuickItem *list = item(window, "serviceItems");
+        const QPoint at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
+        QMimeData mime;
+        mime.setUrls({file});
+        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &enter);
+        if (!enter.isAccepted())
+            return false;
+        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &drop);
+        return true;
     }
 
     std::unique_ptr<QObject> m_output;
@@ -269,21 +296,49 @@ private slots:
         QVERIFY(m_services->report().contains("in use"));
     }
 
-    // Opening another library while a deck converts drops the deck, because its service is in the
-    // other library.
+    // Opening another library while a deck or PDF is imported drops it, because its service is in
+    // the other library. A PDF needs no converter (#344).
+    void anotherLibraryDropsTheDeck_data()
+    {
+        QTest::addColumn<bool>("isPdf");
+        QTest::newRow("deck") << false;
+        QTest::newRow("pdf") << true;
+    }
+
     void anotherLibraryDropsTheDeck()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QFETCH(bool, isPdf);
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QString firstMedia = mediaFolder();
+        QVERIFY(importer->importDeck(m_services->openId(), isPdf ? pdf(2) : deck(2), -1));
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
+        QCOMPARE(m_services->services().size(), 0);
+    }
+
+    // A PDF imports with no converter installed and doesn't wait for the converter search.
+    void aPdfIsAddedAsAPresentationItemWithNoConverter()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
-        const QString firstMedia = mediaFolder();
-        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
-        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        importer->setConverters(std::nullopt);
+        QVERIFY(importer->importDeck(m_services->openId(), pdf(3), -1));
+        QCOMPARE(importer->deck()->status(), DeckImport::Rendering);
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
-        QCOMPARE(QDir(firstMedia + "/.partial").entryList(QDir::Files), QStringList());
-        QCOMPARE(m_services->services().size(), 0);
+        QCOMPARE(importer->deck()->status(), DeckImport::Finished);
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->items()[0].toMap().value("title").toString(), QStringLiteral("Announcements"));
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QCOMPARE(partials(), QStringList());
     }
 
     // Smoke test that a deck dropped on the service list reaches DeckImporter::importDeck.
@@ -294,17 +349,7 @@ private slots:
 #endif
         QVERIFY(m_services->createService("Sunday"));
         importer();
-        const QUrl file = deck(2);
-        QQuickWindow *window = loadOperatorWindow();
-        QQuickItem *list = item(window, "serviceItems");
-        const QPoint at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
-        QMimeData mime;
-        mime.setUrls({file});
-        QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &enter);
-        QVERIFY(enter.isAccepted());
-        QDropEvent drop(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &drop);
+        QVERIFY(dropOnTheServiceList(deck(2)));
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
         QCOMPARE(m_services->items()[0].toMap().value("kind").toString(), QStringLiteral("presentation"));
     }
@@ -489,11 +534,15 @@ private slots:
         QTRY_VERIFY(findItem(slide, "blankCaption") && !findItem(slide, "blankCaption")->isVisible());
     }
 
-    void onlyDecksCanBeImported()
+    // Decks and PDFs (#344), from the file dialog and from a drop.
+    void onlyPresentationsCanBeImported()
     {
         DeckImporter *importer = this->importer();
         QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.pptx")));
         QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Sermon.KEY")));
+        QVERIFY(importer->canImport(QUrl::fromLocalFile("/decks/Announcements.pdf")));
+        QVERIFY(!importer->canImport(QUrl("https://example.com/Announcements.pdf")));
+        QVERIFY2(importer->nameFilters().join(' ').contains("*.pdf"), qPrintable(importer->nameFilters().join(' ')));
         QVERIFY(!importer->canImport(QUrl::fromLocalFile("/decks/Sermon.mp4")));
         QVERIFY(!importer->canImport(QUrl("https://example.com/Sermon.pptx")));
         QVERIFY(m_services->createService("Sunday"));

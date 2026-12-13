@@ -49,6 +49,21 @@ DeckResult renderSlides(const PdfPages &pages, const DeckRequest &request, const
     return {slides, DeckFailure::None, QString()};
 }
 
+// Draws and writes every page of the PDF at `pdf`, unless it has no pages or more than the cap.
+DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const std::atomic_bool &cancel,
+                         const std::function<void(int done, int total)> &onPage)
+{
+    const PdfPages pages(pdf);
+    if (!pages.error().isEmpty())
+        return {{}, DeckFailure::RenderFailed, pages.error()};
+    if (pages.count() == 0)
+        return {{}, DeckFailure::RenderFailed, QStringLiteral("The presentation has no slides.")};
+    if (pages.count() > kMaxDeckSlides)
+        return {{}, DeckFailure::TooManyPages,
+                QStringLiteral("The presentation has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
+    return renderSlides(pages, request, cancel, onPage);
+}
+
 } // namespace
 
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
@@ -57,22 +72,15 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
+    if (isPdfFile(request.deck))
+        return slidesFromPdf(request.deck, request, cancel, onPage);
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
     const PdfConversion pdf = convertToPdf(request.soffice, request.deck, work.path(), request.pdf, &cancel);
     if (!pdf.ok())
         return {{}, pdf.failure, pdf.error};
-
-    const PdfPages pages(pdf.pdf);
-    if (!pages.error().isEmpty())
-        return {{}, DeckFailure::RenderFailed, pages.error()};
-    if (pages.count() == 0)
-        return {{}, DeckFailure::RenderFailed, QStringLiteral("The deck has no slides.")};
-    if (pages.count() > kMaxDeckSlides)
-        return {{}, DeckFailure::TooManyPages,
-                QStringLiteral("The deck has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
-    DeckResult result = renderSlides(pages, request, cancel, onPage);
+    DeckResult result = slidesFromPdf(pdf.pdf, request, cancel, onPage);
     if (result.ok())
         result.fonts = pdf.fonts;
     return result;
@@ -101,7 +109,8 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
-    if (!converters.libreOffice.found()) {
+    const bool pdf = isPdfFile(deck);
+    if (!pdf && !converters.libreOffice.found()) {
         // Visualis doesn't drive PowerPoint for Mac yet (#485).
         setStatus(Failed, DeckFailure::NoConverter,
                   converters.powerPoint.found()
@@ -109,7 +118,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                       : QStringLiteral("Converting a deck needs LibreOffice, which isn't installed."));
         return;
     }
-    setStatus(Converting);
+    setStatus(pdf ? Rendering : Converting);
 
     DeckRequest request{deck, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
