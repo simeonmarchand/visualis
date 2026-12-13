@@ -358,6 +358,32 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
+    // #363: the built-in Title template draws text items as they looked before title templates
+    // (through the Lyrics template), so nothing moves on screen until the operator picks another.
+    void theBuiltInTitleTemplateHasTheLyricsLook()
+    {
+        const Template t = builtInTitleTemplate();
+        QCOMPARE(t.id, builtInTitleTemplateId());
+        QCOMPARE(t.id, QUuid::fromString(QStringLiteral("3a8d5e21-6b4f-4c9e-8d17-b2f0c64e9a53")));
+        QCOMPARE(t.kind, TemplateKind::Title);
+        QCOMPARE(t.name, QStringLiteral("Title"));
+        const Template lyrics = builtInLyricsTemplate();
+        QCOMPARE(t.regions, lyrics.regions);
+        QCOMPARE(t.safeAreaX, lyrics.safeAreaX);
+        QCOMPARE(t.safeAreaY, lyrics.safeAreaY);
+        QCOMPARE(t.transitions, lyrics.transitions);
+        QCOMPARE(t.creditSlides, CreditSlides::None);
+
+        QVERIFY(isBuiltInTemplate(t.id));
+        QCOMPARE(builtInTemplate(t.id)->name, QStringLiteral("Title"));
+        QCOMPARE(builtInTemplateFor(TemplateKind::Title).id, t.id);
+        QVERIFY(templateSet({}).contains(t.id));
+
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
     // #140: a stage output's setting never leaves it without a layout.
     void aStageOutputFallsBackToTheDefaultAndSaysWhy()
     {
@@ -601,18 +627,21 @@ private slots:
         b.name = "aardvark";
         QVERIFY(store.save(b).ok);
         const QList<TemplateSummary> list = store.list();
-        QCOMPARE(list.size(), 6);
+        QCOMPARE(list.size(), 7);
         QCOMPARE(list[0].id, builtInLyricsTemplateId());   // built-ins first
         QVERIFY(list[0].builtIn);
         QCOMPARE(list[1].id, builtInScriptureTemplateId());
         QVERIFY(list[1].builtIn);
         QCOMPARE(list[2].id, builtInSideBySideScriptureTemplateId());
         QVERIFY(list[2].builtIn);
-        QCOMPARE(list[3].id, builtInStageTemplateId());
+        QCOMPARE(list[3].id, builtInTitleTemplateId());
+        QCOMPARE(list[3].kind, TemplateKind::Title);
         QVERIFY(list[3].builtIn);
-        QCOMPARE(list[4].name, QStringLiteral("aardvark"));
-        QCOMPARE(list[5].name, QStringLiteral("Another"));
-        QCOMPARE(list[5].kind, TemplateKind::LowerThird);
+        QCOMPARE(list[4].id, builtInStageTemplateId());
+        QVERIFY(list[4].builtIn);
+        QCOMPARE(list[5].name, QStringLiteral("aardvark"));
+        QCOMPARE(list[6].name, QStringLiteral("Another"));
+        QCOMPARE(list[6].kind, TemplateKind::LowerThird);
 
         QVERIFY(store.remove(b.id).ok);
         QVERIFY(!store.remove(b.id).ok);

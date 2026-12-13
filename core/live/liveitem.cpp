@@ -39,12 +39,25 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
     return steps;
 }
 
+// The kind of template `live` draws with when it has none, or when its own is gone.
+TemplateKind templateKindFor(const LiveItem &live)
+{
+    if (!live.source)
+        return TemplateKind::Lyrics;
+    switch (live.source->kind) {
+    case ServiceItem::Kind::Scripture:
+        return TemplateKind::Scripture;   // keeps the reference and attribution regions
+    case ServiceItem::Kind::Text:
+        return TemplateKind::Title;
+    default:
+        return TemplateKind::Lyrics;
+    }
+}
+
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
-    // A reading whose template is gone keeps its reference and attribution regions.
-    const bool scripture = live.source && live.source->kind == ServiceItem::Kind::Scripture;
-    const TemplateChoice choice = chooseTemplate(templates, wanted, scripture ? TemplateKind::Scripture : TemplateKind::Lyrics);
+    const TemplateChoice choice = chooseTemplate(templates, wanted, templateKindFor(live));
     if (!choice.problem.isEmpty()) {
         live.templateFellBack = true;
         warnings << choice.problem;
