@@ -213,7 +213,7 @@ Item {
             TemplateSection {
                 kind: "title"
                 title: "Titles"
-                iconName: "heading"
+                iconName: "file-text"
                 newName: "New title template"
                 entries: TemplateLibrary.titleEntries
                 deleteNote: "Text items using it show with the built-in Title template instead."
