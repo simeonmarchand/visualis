@@ -397,62 +397,93 @@ private slots:
     }
 
     // Thermo, Codex: typing not yet applied while a pick waits survives the busy save's retries
-    // and is saved before the picked song opens on its own.
-    void typingWhileAPickWaitsIsSavedFirst_data()
-    {
-        QTest::addColumn<QString>("mode");
-        QTest::addColumn<QString>("field");
-        QTest::newRow("lyrics, before the typing pause") << QStringLiteral("reflow") << QStringLiteral("lyricsText");
-        QTest::newRow("title, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songTitle");
-        QTest::newRow("authors, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAuthors");
-        QTest::newRow("artist, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songArtist");   // #403
-        QTest::newRow("album, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songAlbum");
-        QTest::newRow("publisher, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songPublisher");
-        QTest::newRow("year, before editing finishes") << QStringLiteral("edit") << QStringLiteral("songYear");
-    }
-
+    // and is saved before the picked song opens on its own. The views hold typed text until
+    // fieldsReset, titleChanged or lyricsReset, and apply it on leavingDocument.
     void typingWhileAPickWaitsIsSavedFirst()
     {
-        QFETCH(QString, mode);
-        QFETCH(QString, field);
-        const QString first = m_songs->selectedId();
+        const QString first = m_editor->songId();
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
         const QString other = m_songs->selectedId();
-        m_songs->select(first);
-        QQuickWindow *main = editInMain(first);
-        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, mode)));
-        SongEditor *windowEditor = session(main);
-        auto *typedIn = findItem(view(main, qPrintable(mode + "View")), field);
-        QVERIFY(windowEditor && typedIn);
+        QString typed;   // what a view holds and applies on leavingDocument
+        QObject view;
+        const auto clearTyped = [&] { typed.clear(); };   // a view's text follows a reset
+        connect(m_editor.get(), &SongEditor::fieldsReset, &view, clearTyped);
+        connect(m_editor.get(), &SongEditor::titleChanged, &view, clearTyped);
+        connect(m_editor.get(), &SongEditor::lyricsReset, &view, clearTyped);
+        connect(m_editor.get(), &SongEditor::leavingDocument, &view, [&] {
+            const QString t = std::exchange(typed, QString());   // applying signals a reset too
+            if (t.isEmpty())
+                return;
+            m_editor->setTitle(t);
+            m_editor->setCredits({{"artist", t}});
+            m_editor->applyLyrics(m_editor->lyrics().replace("My chains are gone", t));
+        });
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
             QVERIFY(program.holdWriteLock());
-            windowEditor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            windowEditor->setSongId(other);
-            QCOMPARE(windowEditor->songId(), first);
-            typedIn->forceActiveFocus();
-            QVERIFY(typedIn->hasActiveFocus());
-            for (const char key : {'T', 'y', 'p', 'e', 'd'})
-                QTest::keyClick(main, key);
-            QVERIFY(typedIn->property("text").toString().contains("Typed"));
-            QTest::qWait(5 * SongEditor::kSaveDelayMs);   // past the backed-off retry
-            QVERIFY2(typedIn->property("text").toString().contains("Typed"), qPrintable(typedIn->property("text").toString()));
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(other);
+            QCOMPARE(m_editor->songId(), first);
+            // Lyrics a typing pause applies while the pick waits, then typing not yet applied.
+            m_editor->applyLyrics(m_editor->lyrics().replace("That saved a wretch like me", "Paused"));
+            typed = QStringLiteral("Typed");
+            QSignalSpy retries(m_editor.get(), &SongEditor::changed);
+            QTRY_VERIFY(retries.count() >= 1);   // past a backed-off retry
+            QCOMPARE(m_editor->songId(), first);
             QVERIFY(program.releaseLock());
         }
-        QTRY_COMPARE(windowEditor->songId(), other);   // a retry saves, then the pick opens
+        QTRY_COMPARE(m_editor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
-        const QHash<QString, std::function<QString(const Song &)>> savedText{
-            {"lyricsText", [](const Song &s) { return lyricsText(s); }},
-            {"songTitle", [](const Song &s) { return s.title; }},
-            {"songAuthors", [](const Song &s) { return s.credits.authors; }},
-            {"songArtist", [](const Song &s) { return s.credits.artist; }},
-            {"songAlbum", [](const Song &s) { return s.credits.album; }},
-            {"songPublisher", [](const Song &s) { return s.credits.publisher; }},
-            {"songYear", [](const Song &s) { return s.credits.year; }},
-        };
-        QVERIFY2(savedText.contains(field), qPrintable(field));
-        const QString kept = savedText[field](saved);
-        QVERIFY2(kept.contains("Typed"), qPrintable(kept));
+        QCOMPARE(saved.title, QStringLiteral("Typed"));
+        QCOMPARE(saved.credits.artist, QStringLiteral("Typed"));
+        QVERIFY2(lyricsText(saved).contains("Typed") && lyricsText(saved).contains("Paused"), qPrintable(lyricsText(saved)));
+    }
+
+    // Leaving a song applies the typed text that each field hasn't applied yet: the Song tab's
+    // details in Edit and the lyrics in Reflow. Until then, a changed signal, such as a busy
+    // save's retry, leaves the typed text in place. The test must leave the lyrics before the
+    // 600 ms typing pause ends. Otherwise the pause applies them first, and leavingDocument
+    // isn't what saved them.
+    void leavingASongAppliesEveryFieldTypedInIt()
+    {
+        const QString first = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
+        const QString other = m_songs->selectedId();
+        QQuickWindow *main = editInMain(first);
+        SongEditor *windowEditor = session(main);
+        QQuickItem *editView = view(main, "editView");
+        QVERIFY(windowEditor && editView);
+        const QStringList details{"songTitle", "songAuthors", "songArtist", "songAlbum", "songPublisher", "songYear"};
+        for (const QString &name : details) {
+            QQuickItem *field = findItem(editView, name);
+            QVERIFY2(field, qPrintable(name));
+            field->setProperty("text", QStringLiteral("Typed %1").arg(name));   // no editingFinished
+        }
+        emit windowEditor->changed();
+        for (const QString &name : details)
+            QCOMPARE(findItem(editView, name)->property("text").toString(), QStringLiteral("Typed %1").arg(name));
+        windowEditor->setSongId(other);
+        QCOMPARE(windowEditor->songId(), other);
+        Song saved = *m_songs->loadSong(QUuid::fromString(first));
+        const QStringList kept{saved.title, saved.credits.authors, saved.credits.artist, saved.credits.album,
+                               saved.credits.publisher, saved.credits.year};
+        for (qsizetype i = 0; i < details.size(); ++i)
+            QCOMPARE(kept[i], QStringLiteral("Typed %1").arg(details[i]));
+
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));
+        QCOMPARE(windowEditor->songId(), first);   // Reflow opens the song picked in the sidebar
+        QQuickItem *lyrics = findItem(view(main, "reflowView"), "lyricsText");
+        QVERIFY(lyrics);
+        lyrics->forceActiveFocus();
+        QVERIFY(lyrics->hasActiveFocus());
+        lyrics->setProperty("cursorPosition", lyrics->property("length"));
+        for (const char key : {'T', 'y', 'p', 'e', 'd'})
+            QTest::keyClick(main, key);
+        emit windowEditor->changed();
+        QVERIFY(lyrics->property("text").toString().endsWith("Typed"));
+        windowEditor->setSongId(other);
+        saved = *m_songs->loadSong(QUuid::fromString(first));
+        QVERIFY2(lyricsText(saved).contains("Typed"), qPrintable(lyricsText(saved)));
     }
 
     // Thermo: deleting the song opens the one picked while its save was waiting.
@@ -1357,8 +1388,10 @@ private slots:
         m_editor->selectSlide(key, false);
         QCOMPARE(changedSpy.count(), 0);
 
-        // Drag from an off-center box close to center -> snaps to exact center (0.5, 0.5).
+        // Dragging an off-center box close to the center snaps it to the exact center (0.5, 0.5).
+        // The commit on release emits the signal once.
         const QVariantMap snapped = m_editor->dragSlideFrame(start, kAll, 0.195, 0.205, true);
+        QCOMPARE(changedSpy.count(), 1);
         QVERIFY(snapped["snapX"].toBool());
         QVERIFY(snapped["snapY"].toBool());
         const QRectF snappedFrame = snapped["frame"].toRectF();
@@ -1617,10 +1650,10 @@ private slots:
         QTRY_VERIFY(toggleRightRail->isVisible());
     }
 
-    // #178: interactive WYSIWYG canvas selects the region box with 8 handles, magnetically
-    // snaps to horizontal/vertical center with live guides during drag, nudges via arrows,
-    // and edits slide text inline on double-click while keeping slideOverrides intact.
-    void editModeCanvasDragSnapAndInlineTextEdit()
+    // #178: the WYSIWYG canvas selects the region box and shows 8 handles, the arrow keys nudge
+    // the box, and a double-click edits slide text inline. slideOverrides stays intact.
+    // tst_slideeditorshell covers the shell's snapping, handle drags and Escape.
+    void editModeCanvasSelectsNudgesDragsAndEditsInline()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
         QQuickItem *editView = view(main, "editView");
@@ -1636,12 +1669,10 @@ private slots:
         QQuickItem *stage = findItem(editView, "editStagePreview");
         QQuickItem *regionBox = findItem(stage, "canvasRegionBox");
         QQuickItem *readout = findItem(stage, "canvasGeometryReadout");
-        QQuickItem *snapX = findItem(stage, "snapGuideX");
-        QQuickItem *snapY = findItem(stage, "snapGuideY");
         QQuickItem *centeredBadge = findItem(stage, "canvasCenteredBadge");
         QQuickItem *handleSE = findItem(regionBox, "handle_se");
         QQuickItem *inlineEd = findItem(regionBox, "inlineSlideEditor");
-        QVERIFY(stage && regionBox && readout && snapX && snapY && centeredBadge && handleSE && inlineEd);
+        QVERIFY(stage && regionBox && readout && centeredBadge && handleSE && inlineEd);
 
         // Single-clicking the region box selects the object, reveals handles & X/Y/W/H readout.
         const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
@@ -1651,67 +1682,19 @@ private slots:
         QVERIFY(readout->property("text").toString().startsWith("X:"));
         QVERIFY(centeredBadge->isVisible());
 
-        // Move off-center via dragSlideFrame, then drag back near center -> magnetic snap locks to 0.50
-        // and illuminates both center guides while dragging.
-        windowEditor->dragSlideFrame(QRectF(0.1, 0.1, 0.4, 0.3),
-                                     int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge), 0, 0, false);
-        QTRY_VERIFY(!centeredBadge->isVisible());
-
-        const QPoint startPt = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
         QQuickItem *artboard = findItem(stage, "editSlideArtboard");
         QVERIFY(artboard);
-        const QPoint artCenter = artboard->mapToScene(QPointF(artboard->width() / 2, artboard->height() / 2)).toPoint();
-        // Move to within 3px of exact artboard center: magnetic snap pulls it to exact center,
-        // without emitting SongEditor::changed() mid-drag (commits once on release).
-        const QPoint nearCenter(artCenter.x() - 3, artCenter.y() + 2);
-        QVERIFY(windowEditor->flush());   // no style save left to land inside the count
-        QSignalSpy dragChangedSpy(windowEditor, &SongEditor::changed);
-        QTest::mousePress(main, Qt::LeftButton, {}, startPt);
-        QTest::mouseMove(main, nearCenter);
-        QTRY_VERIFY(snapX->isVisible());
-        QTRY_VERIFY(snapY->isVisible());
-        QCOMPARE(dragChangedSpy.count(), 0);
-        QTest::mouseRelease(main, Qt::LeftButton, {}, nearCenter);
-        QTRY_VERIFY(!snapX->isVisible());
-        QTRY_VERIFY(centeredBadge->isVisible());
-        // The commit signals once, then its style save signals again: within kSaveDelayMs, or
-        // here, whichever comes first. On a loaded machine the timer can win the race (#218),
-        // so save now and count both.
-        QVERIFY(windowEditor->flush());
-        QCOMPARE(dragChangedSpy.count(), 2);
 
-        // Pressing Escape mid-drag cancels the drag without mutating the slide on release.
-        const double xBeforeCancel = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
-        const QPoint cancelStart = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
-        const QPoint cancelMoved(cancelStart.x() + 40, cancelStart.y() + 20);
-        QVERIFY(windowEditor->flush());   // no style save left to land inside the count
-        QSignalSpy cancelChangedSpy(windowEditor, &SongEditor::changed);
-        QTest::mousePress(main, Qt::LeftButton, {}, cancelStart);
-        QTest::mouseMove(main, cancelMoved);
-        QTRY_VERIFY(stage->property("dragging").toBool());
-        QTest::keyClick(main, Qt::Key_Escape);
-        QTRY_VERIFY(!stage->property("dragging").toBool());
-        QTest::mouseRelease(main, Qt::LeftButton, {}, cancelMoved);
-        QCOMPARE(cancelChangedSpy.count(), 0);
-        QCOMPARE(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble(), xBeforeCancel);
-
-        // Keyboard Arrow nudge moves off-center cleanly: Shift+Right drops to "Centered V",
-        // then Shift+Down moves off vertical center too and hides the badge.
+        // Arrow-key nudges move the box off center. From the center, Shift+Right drops the badge to
+        // "Centered V". Shift+Down then moves the box off the vertical center and hides the badge.
+        windowEditor->alignSelectedFrame("centerH");
+        windowEditor->alignSelectedFrame("centerV");
         const double xBeforeNudge = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
         QTest::keyClick(main, Qt::Key_Right, Qt::ShiftModifier);
         QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["x"].toDouble() > xBeforeNudge);
         QVERIFY(centeredBadge->isVisible());
         QTest::keyClick(main, Qt::Key_Down, Qt::ShiftModifier);
         QTRY_VERIFY(!centeredBadge->isVisible());
-
-        // Dragging the SE resize handle resizes the frame cleanly.
-        const double wBeforeResize = windowEditor->slideStyle()["frame"].toMap()["w"].toDouble();
-        const QPoint sePt = handleSE->mapToScene(QPointF(handleSE->width() / 2, handleSE->height() / 2)).toPoint();
-        const QPoint seDrag(sePt.x() - 24, sePt.y() - 16);
-        QTest::mousePress(main, Qt::LeftButton, {}, sePt);
-        QTest::mouseMove(main, seDrag);
-        QTest::mouseRelease(main, Qt::LeftButton, {}, seDrag);
-        QTRY_VERIFY(windowEditor->slideStyle()["frame"].toMap()["w"].toDouble() < wBeforeResize);
 
         // At 50% zoom (960px wide > 714px viewport, so stageViewport.interactive is true),
         // dragging regionBox moves the frame instead of Flickable stealing the grab.

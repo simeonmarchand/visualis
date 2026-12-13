@@ -31,6 +31,15 @@ ConverterProbe libreOfficeInstalled(QSemaphore *release = nullptr, std::atomic_i
     return p;
 }
 
+// `p` with PowerPoint for Mac installed in its standard location.
+ConverterProbe withPowerPoint(ConverterProbe p)
+{
+    const QString bundle = powerPointLocations().constFirst();
+    p.isDirectory = [bundle](const QString &path) { return path == bundle; };
+    p.bundleVersion = [](const QString &) { return QStringLiteral("16.80"); };
+    return p;
+}
+
 } // namespace
 
 // Tests ConverterCheck (#342), which runs the converter search for QML off the GUI thread.
@@ -59,8 +68,36 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
         QTRY_VERIFY(dialog->property("visible").toBool());
         QTRY_VERIFY(item(window, "converterMissing")->isVisible());
-        QVERIFY(item(window, "converterMissing")->property("text").toString().contains("LibreOffice"));
+        const QString missing = item(window, "converterMissing")->property("text").toString();
+        QVERIFY(missing.contains("LibreOffice"));
+        QVERIFY(missing.contains("PDF"));   // a PDF of the deck imports without it (#494)
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Import PowerPoint"));
         QVERIFY(item(window, "downloadLibreOffice")->isVisible());
+    }
+
+    // When LibreOffice is found, the dialog names it and says where decks are added (#494).
+    void importPowerPointWithLibreOfficeSaysWhereToAddDecks()
+    {
+        ConverterCheck::setQmlProbe(libreOfficeInstalled());
+        QVERIFY(initHarness());
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *action = window->findChild<QObject *>("importPowerPointAction");
+        QObject *dialog = window->findChild<QObject *>("converterDialog");
+        QVERIFY(action && dialog);
+
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY(item(window, "converterFound")->isVisible());
+        const QString found = item(window, "converterFound")->property("text").toString();
+        QVERIFY2(found.contains("LibreOffice 24.8.2.1") && found.contains("Keynote"), qPrintable(found));
+        QVERIFY(!item(window, "converterMissing")->isVisible());
+        QVERIFY(!item(window, "downloadLibreOffice")->isVisible());
+        // This uses the exact name of the + menu item, so renaming that item fails this test.
+        QObject *addPresentation = window->findChild<QObject *>("addPresentation");
+        QVERIFY(addPresentation);
+        QQuickItem *howToAdd = item(window, "converterHowToAdd");
+        QVERIFY(howToAdd && howToAdd->isVisible());
+        QVERIFY(howToAdd->property("text").toString().contains(addPresentation->property("text").toString()));
     }
 
     // soffice may take seconds, so search() returns at once and the result arrives later.
@@ -97,6 +134,28 @@ private slots:
         release.release(2);
         QTRY_COMPARE(check.status(), ConverterCheck::Found);
         QCOMPARE(runs.load(), 1);
+    }
+
+    // Deck import drives only LibreOffice until #485, so PowerPoint alone isn't a converter yet.
+    void powerPointAloneIsMissing()
+    {
+        if (powerPointLocations().isEmpty())
+            QSKIP("PowerPoint is searched for only on macOS");
+        ConverterCheck check(withPowerPoint(ConverterProbe{}));
+        check.search();
+        QTRY_COMPARE(check.status(), ConverterCheck::Missing);
+        QVERIFY(check.name().isEmpty());
+    }
+
+    void withPowerPointAndLibreOfficeItNamesLibreOffice()
+    {
+        if (powerPointLocations().isEmpty())
+            QSKIP("PowerPoint is searched for only on macOS");
+        ConverterCheck check(withPowerPoint(libreOfficeInstalled()));
+        check.search();
+        QTRY_COMPARE(check.status(), ConverterCheck::Found);
+        QCOMPARE(check.name(), QStringLiteral("LibreOffice"));
+        QCOMPARE(check.path(), libreOfficeLocations().constFirst());
     }
 
     void nothingInstalledIsMissing()
