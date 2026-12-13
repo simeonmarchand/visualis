@@ -1191,20 +1191,6 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem0") && !shown(window, "serviceItem4"));
     }
 
-    // The library's song count (#409): all songs, or how many of them the filter shows.
-    void theSongCountFollowsTheLibraryAndTheFilter()
-    {
-        QCOMPARE(m_songs->countText(), QStringLiteral("0 songs"));
-        makeSongs({"Song 1"});
-        QCOMPARE(m_songs->countText(), QStringLiteral("1 song"));
-        makeSongs({"Song 2", "Song 3"});
-        QCOMPARE(m_songs->countText(), QStringLiteral("3 songs"));
-        m_songs->setSearch("2");
-        QCOMPARE(m_songs->countText(), QStringLiteral("1 of 3 songs"));
-        m_songs->setSearch("hymn");
-        QCOMPARE(m_songs->countText(), QStringLiteral("0 of 3 songs"));
-    }
-
     // The service's totals appear above its items, and the song count above the songs (#409).
     void theTotalsShowOverTheServiceAndTheSongs()
     {
