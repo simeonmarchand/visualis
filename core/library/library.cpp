@@ -293,6 +293,8 @@ const std::vector<Migration> &Library::migrations()
               " width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0,"
               " PRIMARY KEY (presentation_id, position)) WITHOUT ROWID",
               "CREATE INDEX presentation_slide_file ON presentation_slide(file)"}},
+        // Each slide's speaker notes (#346), read from the deck for the stage display.
+        {14, {"ALTER TABLE presentation_slide ADD COLUMN notes TEXT NOT NULL DEFAULT ''"}},
     };
     return all;
 }

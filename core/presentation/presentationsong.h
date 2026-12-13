@@ -11,8 +11,9 @@ namespace visualis {
 // label is the item's title, and it holds one blank slide per rendered slide.
 // Group::slideImages holds each slide's image as an absolute path inside `mediaFolder`. A
 // slide whose file isn't valid, or would resolve outside the folder, keeps its place with no
-// image. liveItem renders this song and the journal saves it, so recovery shows the same
-// slides without the library.
+// image. Each slide's speaker notes are its slide override's "notes" (#346), as a song slide's
+// are, so the stage display shows them. liveItem renders this song and the journal saves it,
+// so recovery shows the same slides without the library.
 Song presentationSong(const ServiceItem &item, const Presentation &presentation, const QString &mediaFolder);
 
 } // namespace visualis

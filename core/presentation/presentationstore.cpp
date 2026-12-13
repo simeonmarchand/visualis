@@ -52,11 +52,12 @@ QString PresentationStore::write(Presentation &presentation)
     q.addBindValue(key(saved.id));
     if (QString error = run(q); !error.isEmpty())
         return error;
-    q.prepare("INSERT INTO presentation_slide (presentation_id, position, content_hash, file, width, height)"
-              " VALUES (?, ?, ?, ?, ?, ?)");
+    q.prepare("INSERT INTO presentation_slide (presentation_id, position, content_hash, file, width, height, notes)"
+              " VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (qsizetype i = 0; i < saved.slides.size(); ++i) {
         const PresentationSlide &s = saved.slides[i];
-        for (const QVariant &v : QVariantList{key(saved.id), int(i), s.contentHash, s.file, s.size.width(), s.size.height()})
+        for (const QVariant &v : QVariantList{key(saved.id), int(i), s.contentHash, s.file, s.size.width(),
+                                              s.size.height(), text(s.notes)})
             q.addBindValue(v);
         if (QString error = run(q); !error.isEmpty())
             return error;
@@ -78,13 +79,14 @@ std::optional<Presentation> PresentationStore::load(const QUuid &id) const
     p.sourcePath = q.value(1).toString();
     p.created = QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs);
     p.updated = QDateTime::fromString(q.value(3).toString(), Qt::ISODateWithMs);
-    q.prepare("SELECT content_hash, file, width, height FROM presentation_slide WHERE presentation_id = ?"
+    q.prepare("SELECT content_hash, file, width, height, notes FROM presentation_slide WHERE presentation_id = ?"
               " ORDER BY position");
     q.addBindValue(key(id));
     if (!q.exec())
         return std::nullopt;
     while (q.next()) {
-        PresentationSlide s{q.value(0).toString(), q.value(1).toString(), QSize(q.value(2).toInt(), q.value(3).toInt())};
+        PresentationSlide s{q.value(0).toString(), q.value(1).toString(), QSize(q.value(2).toInt(), q.value(3).toInt()),
+                            q.value(4).toString()};
         if (!isValidMediaFile(s.file, s.contentHash))
             s.file.clear();   // never joined to the media folder
         p.slides << s;

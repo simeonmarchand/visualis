@@ -142,7 +142,8 @@ void DeckImporter::save()
     presentation.sourcePath = m_job->deck;
     QStringList partials;
     for (const DeckSlide &s : m_deck.slides()) {
-        presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+        presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size,
+                                                 s.notes};
         partials << s.partial;
     }
     const ServiceStore::Result r = m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->where);

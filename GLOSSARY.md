@@ -28,9 +28,9 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
 
-**Presentation**: a deck stored as rendered slides (#345). Each slide is one PNG in `media/`, named by its hash. The library keeps presentations in the `presentation` and `presentation_slide` tables. A presentation can't be edited. To change one, the pastor edits the deck and imports it again. The type is `Presentation` in `core/presentation/presentation.h`.
+**Presentation**: a deck stored as rendered slides (#345). Each slide has one PNG in `media/`, named by its hash, and the deck's speaker notes for that slide (#346). The library stores presentations in the `presentation` and `presentation_slide` tables. A presentation can't be edited. To change one, the pastor edits the deck and imports it again. The type is `Presentation` in `core/presentation/presentation.h`.
 
-**Presentation item**: a service item that shows a presentation. Its kind is `ServiceItem::Kind::Presentation`, and its `ref` is the presentation. Like a reading, it expands into a Song before `liveItem` runs. `presentationSong` does the expansion and makes one blank slide per image. The item then steps like a song, and each slide's image goes up on the content layer. `DeckImporter` in `app/deck/deckimporter.h` converts a deck and adds a presentation item.
+**Presentation item**: a service item that shows a presentation. Its kind is `ServiceItem::Kind::Presentation`, and its `ref` is the presentation. Like a reading, it expands into a Song before `liveItem` runs. `presentationSong` does the expansion. It makes one blank Song slide for each presentation slide and sets that slide's notes as the Song slide's `notes` override, so the stage display shows them. The item then steps through its slides like a song, and the content layer shows each slide's image. `DeckImporter` in `app/deck/deckimporter.h` converts a deck and adds a presentation item.
 
 **Media item**: a service item showing a media asset (`ServiceItem::Kind::Media`, `ref` = the asset). It goes live as one slide that carries the asset as its background and no content, so the text on screen stays.
 

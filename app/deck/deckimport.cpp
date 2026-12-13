@@ -64,6 +64,22 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     return renderSlides(pages, request, cancel, onPage);
 }
 
+// Gives each slide its notes when there's one set of notes per slide, and returns which slides'
+// notes were cut or couldn't be read, if any. Otherwise returns why the slides have none. Wrong
+// notes on the stage display are worse than none.
+QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
+{
+    if (!notes.error.isEmpty())
+        return notes.error;
+    if (notes.notes.size() != slides.size())
+        return QStringLiteral("The deck shows %1 slides but LibreOffice made %2, so its notes were left out.")
+            .arg(notes.notes.size())
+            .arg(slides.size());
+    for (qsizetype i = 0; i < slides.size(); ++i)
+        slides[i].notes = notes.notes[i];
+    return notes.warning;
+}
+
 } // namespace
 
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
@@ -81,8 +97,10 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (!pdf.ok())
         return {{}, pdf.failure, pdf.error};
     DeckResult result = slidesFromPdf(pdf.pdf, request, cancel, onPage);
-    if (result.ok())
-        result.fonts = pdf.fonts;
+    if (!result.ok())
+        return result;
+    result.fonts = pdf.fonts;
+    result.notesProblem = placeNotes(result.slides, pdf.notes);
     return result;
 }
 
@@ -106,6 +124,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_cancel = false;
     m_slides.clear();
     m_fonts = {};
+    m_notesProblem.clear();
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -156,6 +175,7 @@ void DeckImport::finish(DeckResult result)
     }
     m_slides = std::move(result.slides);
     m_fonts = std::move(result.fonts);
+    m_notesProblem = std::move(result.notesProblem);
     setStatus(Finished);
 }
 
