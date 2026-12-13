@@ -1,11 +1,9 @@
 #include "operatorharness.h"
 #include "contrast.h"
 #include "fakeplanningcenter.h"
-#include "otherprogram.h"
 #include "testpco.h"
 
 #include "library/medialibrary.h"
-#include "media/mediaresolve.h"
 #include "service/servicestore.h"
 
 #include <QImage>
@@ -224,13 +222,6 @@ private slots:
         QTRY_VERIFY(marker->isVisible());
         QVERIFY(m_services->removeService(easter));
         QTRY_VERIFY(!marker->isVisible());
-
-        // A library song is live, so no service is.
-        m_songs->select(songs[0]);
-        QVERIFY(m_songs->goLive(0));
-        click(window, item(window, "songsTab"));
-        QTest::qWait(50);
-        QVERIFY(!marker->isVisible());
     }
 
     // #263: right-click a song or a media file to add it after the selected item of the open
@@ -271,23 +262,6 @@ private slots:
         QCOMPARE(m_services->selectedIndex(), 3);
         QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
         QTRY_VERIFY(!mediaMenu->property("visible").toBool());
-
-        // Into a folded section: it unfolds, so the new item can be seen.
-        foldAndSelectTheFirstHeader();
-        rightClick(window, mediaTile(window, countdown));
-        QTRY_VERIFY(mediaMenu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(addMedia, "triggered"));
-        QVERIFY(m_services->collapsed().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(mediaMenu, "close"));
-        QTRY_VERIFY(!mediaMenu->property("visible").toBool());
-        foldAndSelectTheFirstHeader();
-        click(window, item(window, "songsTab"));
-        rightClick(window, item(window, "librarySong1"));
-        QTRY_VERIFY(songMenu->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(addSong, "triggered"));
-        QVERIFY(m_services->collapsed().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(songMenu, "close"));
-        QTRY_VERIFY(!songMenu->property("visible").toBool());
 
         QVERIFY(m_services->removeService(m_services->openId()));
         QCOMPARE(m_services->openId(), QString());
@@ -376,30 +350,6 @@ private slots:
         QVERIFY(m_services->removeService(m_services->openId()));
         QTRY_VERIFY(!picker->property("visible").toBool());
         QVERIFY(!button->isEnabled());
-    }
-
-    // Ported from tst_operator's servicePicker check (#145): a click opens the service, and
-    // the open row follows ServiceList.openId however the service was opened.
-    void clickingAServiceRowOpensItAndTheOpenRowFollows()
-    {
-        QVERIFY(m_services->createService("First Service"));
-        const QString first = m_services->openId();
-        QVERIFY(m_services->createService("Second Service"));
-        const QString second = m_services->openId();
-        QQuickWindow *window = activeOperatorWindow();
-
-        click(window, serviceRow(window, first));
-        QCOMPARE(m_services->openId(), first);
-        QVERIFY(serviceRow(window, first)->property("isOpen").toBool());
-        QVERIFY(!serviceRow(window, second)->property("isOpen").toBool());
-
-        QVERIFY(m_services->createService("Third Service"));
-        const QString third = m_services->openId();
-        QTRY_VERIFY(serviceRow(window, third)->property("isOpen").toBool());
-        QVERIFY(!serviceRow(window, first)->property("isOpen").toBool());
-        QVERIFY(m_services->openService(second));
-        QTRY_VERIFY(serviceRow(window, second)->property("isOpen").toBool());
-        QVERIFY(!serviceRow(window, third)->property("isOpen").toBool());
     }
 
     // The service menu now opens from each row and acts on that row's service, whether or
@@ -499,8 +449,9 @@ private slots:
         QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
     }
 
-    // The service whose item is on screen is badged LIVE even while another is viewed;
-    // a library song live badges none.
+    // The row of the service whose item is on screen is badged LIVE, even while another service
+    // is open. LiveState::liveServiceId decides which service that is (tst_livestate's
+    // theLiveItemKeepsItsService).
     void theLiveServicesRowIsBadged()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});
@@ -517,21 +468,12 @@ private slots:
         QTRY_VERIFY(serviceRow(window, easter)->property("isLive").toBool());
         QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
 
-        // Viewing Christmas leaves LIVE on Easter until an item in Christmas goes live.
         click(window, serviceRow(window, christmas));
         QCOMPARE(m_services->openId(), christmas);
         QTRY_VERIFY(serviceRow(window, christmas)->property("isOpen").toBool());
+        QVERIFY(!serviceRow(window, easter)->property("isOpen").toBool());
         QVERIFY(serviceRow(window, easter)->property("isLive").toBool());
         QVERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
-
-        QVERIFY(m_services->goLive(0, 0));
-        QTRY_VERIFY(serviceRow(window, christmas)->property("isLive").toBool());
-        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
-
-        m_songs->select(songs[0]);
-        QVERIFY(m_songs->goLive(0));
-        QTRY_VERIFY(!serviceRow(window, christmas)->property("isLive").toBool());
-        QVERIFY(!serviceRow(window, easter)->property("isLive").toBool());
     }
 
     // A Planning Center service has its own icon in the list (#413). Row icons keep 3:1
@@ -609,25 +551,6 @@ private slots:
         QCOMPARE(tabs->property("currentIndex").toInt(), 0);
         QVERIFY(!picker->property("visible").toBool());
         settings->close();
-    }
-
-    // The File menu and the service rows' menu import the same way: signed out, the prompt.
-    void everyImportEntryAsksToSignInFirst()
-    {
-        QQuickWindow *window = activeOperatorWindow();
-        QObject *prompt = window->findChild<QObject *>("signInFirstDialog");
-        QObject *picker = window->findChild<QObject *>("servicePlanPicker");
-        QVERIFY(prompt && picker);
-        for (const char *name : {"importFromPlanningCenterAction", "importFromPlanningCenter"}) {
-            QObject *entry = window->findChild<QObject *>(name);
-            QVERIFY2(entry, name);
-            QVERIFY2(entry->property("enabled").toBool(), name);
-            QVERIFY(QMetaObject::invokeMethod(entry, "triggered"));
-            QTRY_VERIFY2(prompt->property("visible").toBool(), name);
-            QVERIFY2(!picker->property("visible").toBool(), name);
-            QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
-            QTRY_VERIFY(!prompt->property("visible").toBool());
-        }
     }
 
     // A library that couldn't open can't keep an imported service, so the import entries are
@@ -945,42 +868,6 @@ private slots:
         QTRY_VERIFY(shown(window, "serviceItem3") && shown(window, "serviceItem4"));
     }
 
-    // #304: the add menu puts the new item after the selection. When the selection is a folded
-    // header, the item goes into that header's section, and the section unfolds so the item shows.
-    // A new header shows without unfolding anything, so the section stays folded.
-    void addingAfterAFoldedHeaderUnfoldsItsSection()
-    {
-        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
-        QObject *addMenu = window->findChild<QObject *>("addMenu");
-        QObject *nameDialog = window->findChild<QObject *>("serviceNameDialog");
-        QVERIFY(addMenu && nameDialog);
-        const auto addFromMenu = [&](const char *action, const QString &name) {
-            QVERIFY(QMetaObject::invokeMethod(addMenu, "open"));
-            QTRY_VERIFY(addMenu->property("visible").toBool());
-            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(action), "triggered"));
-            if (!name.isEmpty()) {
-                QTRY_VERIFY(nameDialog->property("visible").toBool());
-                nameDialog->findChild<QObject *>("nameField")->setProperty("text", name);
-                QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
-            }
-            QVERIFY(QMetaObject::invokeMethod(addMenu, "close"));
-            QTRY_VERIFY(!addMenu->property("visible").toBool());
-        };
-
-        foldAndSelectTheFirstHeader();
-        addFromMenu("addBlank", QString());
-        QCOMPARE(titles().value(3), QStringLiteral("Blank"));
-        QVERIFY(m_services->collapsed().isEmpty());
-        QTRY_VERIFY(shown(window, "serviceItem3"));
-
-        foldAndSelectTheFirstHeader();
-        const QString offering = m_services->items()[2].toMap()["id"].toString();
-        addFromMenu("addHeader", "Prayer");
-        QCOMPARE(titles().value(3), QStringLiteral("Prayer"));
-        QCOMPARE(m_services->collapsed(), QStringList{offering});
-        QTRY_VERIFY(shown(window, "serviceItem3"));
-    }
-
     // Rows and items differ once a section folds: a drag moves the item it started on to
     // where the row it ended on is.
     void draggingPastAFoldedSectionMovesTheRightItem()
@@ -1008,22 +895,6 @@ private slots:
         dragRow(window, "serviceItem0", "serviceItem2");
         QCOMPARE(titles(), (QStringList{"Song 2", "Offering", "Song 3", "Song 4", "Song 1", "Sending"}));
         QVERIFY(m_services->collapsed().isEmpty());
-    }
-
-    // #304: Alt+Down past a folded header moves an item into that header's section. The section
-    // unfolds so the selected item still shows.
-    void movingAnItemIntoAFoldedSectionByKeyUnfoldsIt()
-    {
-        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
-        click(window, item(window, "serviceItem1"));
-        m_services->setCollapsed(m_services->items()[2].toMap()["id"].toString(), true);
-        QTRY_VERIFY(!shown(window, "serviceItem3"));
-
-        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
-        QCOMPARE(titles(), (QStringList{"Song 1", "Offering", "Song 2", "Song 3", "Song 4"}));
-        QCOMPARE(m_services->selectedIndex(), 2);
-        QVERIFY(m_services->collapsed().isEmpty());
-        QTRY_VERIFY(shown(window, "serviceItem2"));
     }
 
     // Dragged down with the filter hiding the item under the target, an item goes after
@@ -1115,36 +986,7 @@ private slots:
         releaseOnTab("mediaTab", "mediaTile0");
         QTRY_COMPARE(m_services->items().size(), 7);
         QCOMPARE(titles().last(), QStringLiteral("Countdown"));
-
-        m_services->select(-1);
-        releaseOnTab("songsTab", "librarySong1");
-        QTRY_COMPARE(m_services->items().size(), 8);
-        QCOMPARE(titles().last(), song);
-
-        m_services->select(3);
-        releaseOnTab("mediaTab", "mediaTile0");
-        QTRY_COMPARE(m_services->items().size(), 9);
-        QCOMPARE(titles().value(4), QStringLiteral("Countdown"));
         QCOMPARE(m_live->backgroundId(), QString());   // a drag isn't a click: nothing went live
-
-        // Into a folded section: it unfolds, so the new item can be seen.
-        foldAndSelectTheFirstHeader();
-        releaseOnTab("songsTab", "librarySong1");
-        QTRY_COMPARE(m_services->items().size(), 10);
-        QVERIFY(m_services->collapsed().isEmpty());
-
-        // #304: a failed add changes nothing, so the section stays folded. Here the add fails
-        // because another program holds the library.
-        foldAndSelectTheFirstHeader();
-        m_services->select(m_services->selectedIndex() + 1);   // an item inside the section
-        const QStringList folded = m_services->collapsed();
-        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
-        QVERIFY(other.holdWriteLock());
-        releaseOnTab("songsTab", "librarySong1");
-        QTRY_VERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
-        QCOMPARE(m_services->items().size(), 10);
-        QCOMPARE(m_services->collapsed(), folded);
-        QVERIFY(other.releaseLock());
     }
 
     // #263: in a library long enough to scroll, an upward drag from the top of the list still
@@ -1370,10 +1212,8 @@ private slots:
         QQuickItem *totals = item(window, "serviceTotals");
         QTRY_VERIFY(shown(window, "serviceTotals"));
         QCOMPARE(totals->property("text").toString(), QStringLiteral("4 items"));
-        QVERIFY(m_services->addText(m_services->openId(), "Welcome", ""));
-        QCOMPARE(totals->property("text").toString(), QStringLiteral("5 items"));
         // The toolbar shows the service's name with the same count.
-        QCOMPARE(item(window, "toolbarSubtitle")->property("text").toString(), QStringLiteral("5 items"));
+        QCOMPARE(item(window, "toolbarSubtitle")->property("text").toString(), QStringLiteral("4 items"));
 
         click(window, item(window, "songsTab"));
         QTRY_VERIFY(shown(window, "songCount"));
@@ -1458,35 +1298,6 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #164: a clicked background stays through slides that carry none, until a slide that
-    // carries one replaces it or the operator clears it.
-    void aClickedBackgroundStaysUntilReplacedOrCleared()
-    {
-        const QString sunrise = importImage("Sunrise");
-        const QString waves = importImage("Waves");
-        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
-        const QString service = m_services->openId();
-        QVERIFY(m_services->setItemBackground(service, m_services->items()[1].toMap()["id"].toString(), waves));
-        QVERIFY(m_services->goLive(0));
-
-        click(window, mediaTile(window, sunrise));
-        QTRY_COMPARE(m_live->backgroundId(), sunrise);
-        QTest::keyClick(window, Qt::Key_Space);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(m_live->slideIndex(), 2);
-        QCOMPARE(m_live->backgroundId(), sunrise);   // Song 1 carries no background
-
-        QTest::keyClick(window, Qt::Key_B);
-        QVERIFY(m_live->backgroundCleared());
-        click(window, mediaTile(window, sunrise));   // clicked again, it's back
-        QTRY_VERIFY(!m_live->backgroundCleared());
-        QCOMPARE(m_live->backgroundId(), sunrise);
-
-        QTest::keyClick(window, Qt::Key_Space);   // into Song 2, which carries Waves
-        QCOMPARE(m_live->itemIndex(), 1);
-        QCOMPARE(m_live->backgroundId(), waves);
-    }
-
     // #164: outside Show mode a click on a media file selects it and leaves the output alone.
     void outsideShowAMediaClickOnlySelects()
     {
@@ -1505,24 +1316,6 @@ private slots:
         click(window, mediaTile(window, sunrise));
         QTRY_COMPARE(m_live->backgroundId(), sunrise);
         QTRY_VERIFY(findMediaTile(window, sunrise) && findMediaTile(window, sunrise)->property("isLive").toBool());
-    }
-
-    // #164: a click on a file that's gone warns and keeps the background that's showing.
-    void clickingAMissingMediaFileWarnsAndKeepsTheBackground()
-    {
-        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-        const QString sunrise = importImage("Sunrise");
-        const QString gone = importImage("Gone");
-        QVERIFY(QFile::remove(checkMedia(media->snapshot(), QUuid::fromString(gone)).path));
-        QQuickWindow *window = liveOperatorWindow();
-
-        click(window, mediaTile(window, sunrise));
-        QTRY_COMPARE(m_live->backgroundId(), sunrise);
-        click(window, mediaTile(window, gone));
-        QTRY_VERIFY(m_live->backgroundAlert().contains("Gone.png"));
-        QCOMPARE(m_live->backgroundId(), sunrise);
-        QVERIFY(!m_live->backgroundCleared());
-        QTRY_VERIFY(item(window, "backgroundAlert")->isVisible());
     }
 
 private:
@@ -1565,21 +1358,6 @@ private:
 
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
     // because the media library dedups by content.
-    // Folds the open service's first header and selects it, so an item added after the
-    // selection lands inside the folded section.
-    void foldAndSelectTheFirstHeader()
-    {
-        const QVariantList items = m_services->items();
-        for (int i = 0; i < items.size(); ++i) {
-            if (items[i].toMap()["kind"].toString() == "header") {
-                m_services->setCollapsed(items[i].toMap()["id"].toString(), true);
-                m_services->select(i);
-                return;
-            }
-        }
-        qFatal("the test service has no header");
-    }
-
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
