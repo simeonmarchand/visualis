@@ -404,14 +404,19 @@ private slots:
         const QString first = m_editor->songId();
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOne\n"));
         const QString other = m_songs->selectedId();
-        QString typed;   // what a view would apply on leavingDocument
+        QString typed;   // what a view holds and applies on leavingDocument
         QObject view;
+        const auto clearTyped = [&] { typed.clear(); };   // a view's text follows a reset
+        connect(m_editor.get(), &SongEditor::fieldsReset, &view, clearTyped);
+        connect(m_editor.get(), &SongEditor::titleChanged, &view, clearTyped);
+        connect(m_editor.get(), &SongEditor::lyricsReset, &view, clearTyped);
         connect(m_editor.get(), &SongEditor::leavingDocument, &view, [&] {
-            if (typed.isEmpty())
+            const QString t = std::exchange(typed, QString());   // applying signals a reset too
+            if (t.isEmpty())
                 return;
-            m_editor->setTitle(typed);
-            m_editor->setCredits({{"artist", typed}});
-            m_editor->applyLyrics(m_editor->lyrics().replace("My chains are gone", typed));
+            m_editor->setTitle(t);
+            m_editor->setCredits({{"artist", t}});
+            m_editor->applyLyrics(m_editor->lyrics().replace("My chains are gone", t));
         });
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
@@ -419,21 +424,19 @@ private slots:
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             m_editor->setSongId(other);
             QCOMPARE(m_editor->songId(), first);
+            // Lyrics a typing pause applies while the pick waits, then typing not yet applied.
+            m_editor->applyLyrics(m_editor->lyrics().replace("That saved a wretch like me", "Paused"));
             typed = QStringLiteral("Typed");
             QSignalSpy retries(m_editor.get(), &SongEditor::changed);
-            QSignalSpy fields(m_editor.get(), &SongEditor::fieldsReset);
-            QSignalSpy title(m_editor.get(), &SongEditor::titleChanged);
-            QSignalSpy lyrics(m_editor.get(), &SongEditor::lyricsReset);
             QTRY_VERIFY(retries.count() >= 2);   // past the backed-off retry
             QCOMPARE(m_editor->songId(), first);
-            QCOMPARE(fields.count() + title.count() + lyrics.count(), 0);   // typed text would be lost
             QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(m_editor->songId(), other);   // a retry saves, then the pick opens
         const Song saved = *m_songs->loadSong(QUuid::fromString(first));
         QCOMPARE(saved.title, QStringLiteral("Typed"));
         QCOMPARE(saved.credits.artist, QStringLiteral("Typed"));
-        QVERIFY2(lyricsText(saved).contains("Typed"), qPrintable(lyricsText(saved)));
+        QVERIFY2(lyricsText(saved).contains("Typed") && lyricsText(saved).contains("Paused"), qPrintable(lyricsText(saved)));
     }
 
     // Leaving a song applies the typed text that each field hasn't applied yet: the Song tab's
