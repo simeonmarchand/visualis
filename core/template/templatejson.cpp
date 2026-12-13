@@ -427,7 +427,8 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         t.regions << region;
     }
 
-    // After the kind and regions: a credit that couldn't show reads as none, and says why.
+    // Read after the kind and regions. A credit that couldn't show reads as none, and the
+    // reader reports why.
     if (t.creditSlides != CreditSlides::None && !showsCredit(t)) {
         r.report(QStringLiteral("%1 is \"%2\", but %3; the credit doesn't show")
                      .arg(r.where("creditSlides"), creditSlidesName(t.creditSlides),

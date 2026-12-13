@@ -338,7 +338,7 @@ private slots:
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Avenir"));
     }
 
-    // #362: the credit comes back with the license it showed, from the journal alone.
+    // #362: recovery restores the credit with the license it showed, using only the journal.
     void theCreditComesBackWithItsLicense()
     {
         Template t = stored("Avenir");

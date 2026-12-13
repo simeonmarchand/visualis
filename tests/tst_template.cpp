@@ -205,7 +205,8 @@ private slots:
         }
     }
 
-    // Older templates have no credit; a value this version doesn't know shows none, and says so.
+    // Older templates have no credit. A value this version doesn't know reads as none, and the
+    // reader reports it.
     void aMissingOrUnknownCreditShowsNone()
     {
         TemplateJsonResult r = templateFromJson(minimal());
@@ -220,8 +221,9 @@ private slots:
         QVERIFY2(r.warnings[0].contains("creditSlides"), qPrintable(r.warnings[0]));
     }
 
-    // A credit that couldn't show (another kind of template, or no credit region) is reported
-    // and reads as none, so a hand-edited or imported template doesn't silently drop it.
+    // The reader reports a credit that couldn't show, because the template is another kind or
+    // has no credit region, and reads it as none. A hand-edited or imported template then
+    // doesn't lose its credit without a warning.
     void aCreditThatCantShowIsReported()
     {
         const QJsonArray mainOnly{QJsonObject{{"id", "main"}}};
@@ -243,8 +245,8 @@ private slots:
         QCOMPARE(r.tmpl->creditSlides, CreditSlides::Last);
     }
 
-    // The region a template gets when its credit is turned on: a strip along the bottom of the
-    // safe area, in the lyrics' font and color, smaller and lighter.
+    // The region a template gets when its credit is turned on is a strip along the bottom of
+    // the safe area. It uses the lyrics' font and color, but smaller and lighter.
     void theCreditRegionSitsAlongTheBottomOfTheSafeArea()
     {
         Template t = builtInLyricsTemplate();

@@ -83,7 +83,7 @@ Song scriptureSong()
     return s;
 }
 
-// A stored lyrics template with a credit region on `slides`.
+// A stored lyrics template that shows a credit region on `slides`.
 Template credited(CreditSlides slides)
 {
     Template t = named("Credited");
@@ -92,7 +92,7 @@ Template credited(CreditSlides slides)
     return t;
 }
 
-// sample() with credits, in template `t`.
+// Returns sample() with credits, in template `t`.
 Song creditedSong(const Template &t)
 {
     Song s = sample();
@@ -468,7 +468,7 @@ private slots:
     }
 
     // #362: the credit names the song, its authors and copyright as stored, and its CCLI song
-    // number with the church's license, each part only when it's there.
+    // number with the church's license. Each part appears only when it's there.
     void theCreditLineShowsWhatTheSongHas_data()
     {
         QTest::addColumn<Credits>("credits");
@@ -484,10 +484,11 @@ private slots:
         QTest::newRow("only a copyright") << Credits{.copyright = "© 2020 Sample Music"} << "" << "Joy\n© 2020 Sample Music";
         QTest::newRow("only a song number") << Credits{.ccliNumber = "1234567"} << "7654321"
                                             << "Joy\nCCLI Song # 1234567 · CCLI License # 7654321";
-        // A church that doesn't use CCLI, or a text item: a title alone isn't a credit.
+        // A title alone isn't a credit. This covers a church that doesn't use CCLI and a
+        // text item.
         QTest::newRow("none") << Credits{} << "7654321" << "";
         QTest::newRow("only blanks") << Credits{.ccliNumber = " ", .authors = "\t", .copyright = "\n"} << "7654321" << "";
-        // Imported copyrights can span lines; each part keeps to its own.
+        // Imported copyrights can span several lines. Each part still starts on its own line.
         QTest::newRow("spaces and line breaks") << Credits{.authors = "  Isaac\nWatts ", .copyright = "© 2020\r\nSample  Music"}
                                                 << "  7654321 " << "Joy — Isaac Watts\n© 2020 Sample Music";
         QTest::newRow("artist and album aren't credits") << Credits{.artist = "Band", .album = "Live"} << "" << "";
@@ -501,7 +502,8 @@ private slots:
         QCOMPARE(creditLine(QStringLiteral("Joy"), credits, license), expected);
     }
 
-    // #362: the template sets which of a song's slides carry the credit; the rest leave it empty.
+    // #362: the template sets which of a song's slides carry the credit. The other slides
+    // leave the credit region empty.
     void theCreditShowsOnTheSlidesTheTemplateSets_data()
     {
         QTest::addColumn<CreditSlides>("slides");
@@ -531,8 +533,8 @@ private slots:
         }
     }
 
-    // Skipped slides don't count: the credit goes on the first and last that show, in the
-    // editor's preview (which shows the skipped ones) as live.
+    // Skipped slides don't count. The credit goes on the first and last slides that show,
+    // both live and in the editor's preview, which also shows the skipped slides.
     void theCreditSkipsDisabledSlides()
     {
         const Template t = credited(CreditSlides::FirstAndLast);
@@ -553,7 +555,7 @@ private slots:
         QCOMPARE(forEdit.slides[2].content->regions.value("credit").text, QString());
     }
 
-    // A song in a custom order for the day: the credit follows the order played.
+    // In a song with a custom order for the day, the credit follows the order played.
     void theCreditFollowsTheServicesOrder()
     {
         const Template t = credited(CreditSlides::First);
@@ -566,8 +568,8 @@ private slots:
         QCOMPARE(live.slides[1].content->regions.value("credit").text, QString());
     }
 
-    // No credit without a region to put it in, and none for a song without credits: a text
-    // item, or a song from a church that doesn't use CCLI.
+    // There is no credit without a region to put it in. There is also none for a song
+    // without credits, such as a text item or a song from a church that doesn't use CCLI.
     void theCreditNeedsARegionAndCredits()
     {
         Template noRegion = credited(CreditSlides::First);
@@ -593,7 +595,8 @@ private slots:
         QCOMPARE(textItem.slides[0].content->regions.value("credit").text, QString());
     }
 
-    // Only lyrics templates show a credit, whatever another kind's settings say.
+    // Only lyrics templates show a credit, even when another kind of template has its credit
+    // settings turned on.
     void onlyALyricsTemplateShowsTheCredit()
     {
         Template t = credited(CreditSlides::First);

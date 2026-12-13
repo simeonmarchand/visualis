@@ -77,8 +77,8 @@ QString SongLibrary::ccliLicense() const
     return m_ccliLicense->number();
 }
 
-// Only for a template or license change: an edit to the song itself waits for the next
-// go-live (#44).
+// This handles only a template or license change. An edit to the song itself waits for the
+// next go-live (#44).
 void SongLibrary::renderAgain()
 {
     emit selectionChanged();   // the grid's previews

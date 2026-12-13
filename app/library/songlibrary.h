@@ -110,8 +110,8 @@ public:
     const visualis::TemplateSet &templates() const;
     // The church-wide group list (#429). This class owns it.
     GroupLibrary *groupLibrary() const { return m_groups; }
-    // The church's CCLI license number (#362), which this owns, and the number itself, for
-    // the credit line liveItem() and liveSong() render. What renders one listens to
+    // The CcliLicense this library owns (#362) and its number, for the credit line that
+    // liveItem() and liveSong() render. Code that renders a credit line listens to
     // CcliLicense::numberChanged.
     CcliLicense *ccliLicenseSetting() const { return m_ccliLicense; }
     QString ccliLicense() const;
@@ -185,7 +185,7 @@ private:
     ImportSummary importSummary() const;
     void setReport(const QString &report);
     // Re-renders the grid's previews and a song taken live from the library after its
-    // template or the license changed.
+    // template or the license changes.
     void renderAgain();
 
     std::unique_ptr<visualis::Library> m_library;

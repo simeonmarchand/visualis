@@ -105,8 +105,8 @@ private slots:
         QVERIFY(names(m_templates->entries()).contains("New template"));
     }
 
-    // #362: turning the credit on gives a lyrics template its credit region, which the
-    // preview fills from a sample song's credits and the church's license.
+    // #362: turning the credit on gives a lyrics template its credit region. The preview fills
+    // the region from a sample song's credits and the church's license.
     void turningTheCreditOnAddsItsRegionAndShowsItInThePreview()
     {
         m_editor->create("Credited");
@@ -131,7 +131,8 @@ private slots:
         QCOMPARE(m_editor->preview().regions.value("credit").text, sample + " · CCLI License # 7654321");
     }
 
-    // Off keeps the region and its style, so turning it back on finds them as they were.
+    // Turning the credit off keeps the region and its style, which are unchanged when the
+    // credit is turned back on.
     void turningTheCreditOffKeepsItsRegion()
     {
         m_editor->create("Credited");

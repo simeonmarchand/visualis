@@ -703,8 +703,8 @@ private slots:
         QVERIFY(changed.count() >= 2);
     }
 
-    // #362: the preview shows the credit line where it will go live, with the license as it
-    // is now.
+    // #362: the preview puts the credit line on the slides where it will show live, with the
+    // current license.
     void thePreviewShowsTheCreditWithTheLicense()
     {
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");

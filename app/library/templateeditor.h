@@ -51,8 +51,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Each layer's transition (#96), as in the template JSON:
     // {content: {kind: "cut", ms: 300}, background: {kind: "fade", ms: 600}}.
     Q_PROPERTY(QVariantMap transitions READ transitions NOTIFY templateChanged)
-    // Which of a song's slides show the credit line (#362): "none", "first", "last" or
-    // "first_and_last". Lyrics templates only.
+    // Which of a song's slides show the credit line (#362). The values are "none", "first",
+    // "last" and "first_and_last". Only lyrics templates use it.
     Q_PROPERTY(QString creditSlides READ creditSlides WRITE setCreditSlides NOTIFY templateChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     Q_PROPERTY(QString sampleText READ sampleText WRITE setSampleText NOTIFY sampleTextChanged)

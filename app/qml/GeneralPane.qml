@@ -132,8 +132,8 @@ ScrollView {
                 text: CcliLicense.number
                 placeholderText: "None"
                 maximumLength: CcliLicense.maxLength
-                // The field always ends up showing the stored number. After a refused one, the
-                // report gives the reason.
+                // The field always ends up showing the stored number. When a number is refused,
+                // the report holds the reason.
                 onEditingFinished: {
                     if (text !== CcliLicense.number)
                         CcliLicense.setNumber(text)

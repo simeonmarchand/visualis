@@ -98,9 +98,9 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const QString &r
     return out;
 }
 
-// The song's credit line in the template's credit region (#362), on the first and/or last
-// slide that shows, as the template sets. Skipped slides don't count, so an editor preview
-// that shows them puts it where live does.
+// The song's credit line goes in the template's credit region (#362). The template sets
+// whether it goes on the first slide that shows, the last, or both. Skipped slides don't
+// count, so an editor preview that shows them puts the credit on the same slides as live.
 void placeCredit(LiveItem &live, const Template &t)
 {
     if (!showsCredit(t))

@@ -147,8 +147,8 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // override, else the slide's override, else its group's default, else the song's, else none,
 // with the template's background transition. A media item's comes from its template choice,
 // else the built-in. Disabled slides are skipped during live playback.
-// `ccliLicense` is the church's CCLI license number (Settings), for the template's credit line
-// (#362).
+// `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
+// line (#362).
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
                   const QString &ccliLicense);
 // A song taken live from the library, not from a service. Pass `includeDisabled = true` for

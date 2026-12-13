@@ -15,8 +15,8 @@
 
 using namespace visualis;
 
-// The church's CCLI license number (#362), which Settings edits and lyrics templates' credit
-// line shows. It is stored in the library's settings.
+// The church's CCLI license number (#362), which Settings edits and a lyrics template's
+// credit line shows. The library's settings store it.
 class CcliLicenseTest : public QObject
 {
     Q_OBJECT
@@ -90,8 +90,8 @@ private slots:
         QVERIFY(m_license->report().isEmpty());
     }
 
-    // What's on screen shows a new number at once: a library song live, through a template
-    // with its credit on.
+    // A new number shows on screen at once, for example on a library song that is live in a
+    // template with its credit on.
     void aNewNumberShowsOnTheLiveSong()
     {
         Template t = builtInLyricsTemplate();

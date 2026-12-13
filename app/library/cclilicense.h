@@ -8,9 +8,9 @@ class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
-// The church's CCLI license number (#362, plan 7.5), which a lyrics template's credit line
-// shows after a song's CCLI number. Settings edits it. It is stored in the open library's
-// settings, so SongLibrary owns it and it follows the library SongLibrary has open.
+// The church's CCLI license number (#362, plan 7.5). A lyrics template's credit line shows
+// it after a song's CCLI number, and Settings edits it. The open library's settings store it,
+// so SongLibrary owns it, and it follows whichever library SongLibrary has open.
 class CcliLicense : public QObject
 {
     Q_OBJECT
@@ -18,7 +18,8 @@ class CcliLicense : public QObject
     QML_SINGLETON
     // Empty when the church hasn't set one.
     Q_PROPERTY(QString number READ number NOTIFY numberChanged)
-    // Why the last change wasn't saved, which Settings shows. Empty after a change that saved.
+    // The reason the last change wasn't saved, for Settings to show. Empty after a change that
+    // saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
@@ -33,9 +34,9 @@ public:
     QString report() const { return m_report; }
     static int maxLength() { return kMaxLength; }
 
-    // Makes `number`, with its spaces collapsed, the license; "" clears it. Saves it without
-    // waiting on another program's lock. When it's too long or the save fails, it changes
-    // nothing, returns false, and puts the reason in report.
+    // Makes `number` the license, with its spaces collapsed. "" clears it. It saves without
+    // waiting on another program's lock. When the number is too long or the save fails, it
+    // changes nothing, returns false, and puts the reason in report.
     Q_INVOKABLE bool setNumber(const QString &number);
 
 signals:
