@@ -317,7 +317,12 @@ ApplicationWindow {
     }
 
     OutputWindow { id: audienceOutput; role: "audience" }
-    OutputWindow { id: stageOutput; role: "stage" }
+    OutputWindow {
+        id: stageOutput
+        role: "stage"
+        audienceAspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
+            ? audienceOutput.width / audienceOutput.height : 16 / 9
+    }
 
     // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
     // nothing to edit: back to Show.

@@ -6,8 +6,11 @@ import Visualis.Ui
 Window {
     id: root
     required property string role
-    // The stage display shows text only (plan 5.5).
+    // The stage display draws no background layer of its own (plan 5.5). Its picture boxes draw
+    // the background inside them (#392).
     readonly property bool showsBackground: role === "audience"
+    // The audience output's width over its height, so the stage's picture boxes take its shape.
+    property real audienceAspect: 16 / 9
 
     objectName: role + "Output"
     title: "Visualis " + role
@@ -18,7 +21,7 @@ Window {
     visible: false
 
     // Background layer: independent of the text, so slide changes never touch it. The stage
-    // display shows text only, so it never asks for the background's frames.
+    // display asks for the background's frames only through a picture box that draws it.
     Loader {
         anchors.fill: parent
         active: root.showsBackground
@@ -35,6 +38,7 @@ Window {
         objectName: "stageDisplay"
         anchors.fill: parent
         visible: root.role === "stage"
+        slideAspect: root.audienceAspect
     }
 
     // Go to black or go to logo (#360). The cover is live state, so the next slide uncovers it.

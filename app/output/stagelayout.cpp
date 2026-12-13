@@ -22,7 +22,8 @@ QVariantList stageRegionMaps(const Template &tmpl)
         const SourceLook look = regionSourceLook(r.source);
         regions.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
                                    {"style", QVariant::fromValue(r.style)},
-                                   {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill}});
+                                   {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill},
+                                   {"image", look == SourceLook::Image}});
     }
     return regions;
 }
