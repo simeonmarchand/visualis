@@ -12,9 +12,8 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
-// LiveState.
-// LiveState doesn't carry the message line yet (plan 3.3), so a message region draws nothing
-// for now, the same as an unknown source.
+// LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
+// draws nothing for now, the same as an unknown source.
 struct SourceInfo {
     RegionSource source;
     const char *name;
