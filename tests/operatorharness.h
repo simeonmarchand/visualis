@@ -20,7 +20,7 @@
 
 // Shared setup for the tests that drive the app's singletons with no window: a new library per
 // test, the engine, the singletons, and helpers to fill the library. A test class derives from
-// it and calls QVERIFY(initHarness()) from init() and m_engine.reset() from cleanup().
+// it, calls QVERIFY(initHarness()) from init(), and calls m_engine.reset() from cleanup().
 class LibraryHarness : public QObject
 {
 protected:
@@ -72,8 +72,8 @@ protected:
         return ids;
     }
 
-    // Opens a new service "Sunday": Song 1, Song 2, an Offering header, Song 3, Song 4 (3 slides
-    // each), the first song selected, nothing live.
+    // Opens a new service "Sunday" with Song 1, Song 2, an Offering header, Song 3 and Song 4.
+    // Each song has 3 slides. The first song is selected and nothing is live.
     void makeSundayService()
     {
         const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
@@ -88,14 +88,14 @@ protected:
         m_services->select(0);
     }
 
-    // Field `field` of the open service's item `index`, as a string.
+    // Returns field `field` of item `index` in the open service, as a string.
     QString itemField(int index, const char *field) const
     {
         return m_services->items().value(index).toMap().value(field).toString();
     }
 
-    // Runs `sql` on a second connection to the library, as another program writing to it
-    // would: the app hears nothing about it.
+    // Runs `sql` on a second connection to the library, the way another program writing to it
+    // would. Nothing notifies the app of the change.
     void writeOutside(const QString &sql, const QVariantList &values)
     {
         OtherProgram other(m_songs->library()->folder());
@@ -123,11 +123,12 @@ protected:
     ServiceList *m_services = nullptr;
 };
 
-// LibraryHarness plus the operator window: helpers to open it and find and click its items.
+// LibraryHarness plus the operator window, with helpers to open the window and to find and click
+// its items.
 class OperatorHarness : public LibraryHarness
 {
 protected:
-    // makeSundayService's service, the window active.
+    // The service from makeSundayService, with the window active.
     QQuickWindow *serviceOperatorWindow()
     {
         makeSundayService();

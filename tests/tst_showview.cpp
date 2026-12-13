@@ -33,8 +33,8 @@ private slots:
     }
 
     // Another program moves Song 2 (live, at its last slide) ahead of Song 1. Reopened, LIVE
-    // marks Song 2's row and NEXT Song 1's: the grid finds the live and next items by id (#176).
-    // tst_servicelive nextFollowsAnOutsideReorder tests where Next goes.
+    // marks Song 2's row and NEXT Song 1's. The grid finds the live and next items by id (#176).
+    // tst_servicelive's nextFollowsAnOutsideReorder tests where Next goes.
     void anOutsideReorderMovesTheMarksWithTheItems()
     {
         QQuickWindow *window = serviceOperatorWindow();

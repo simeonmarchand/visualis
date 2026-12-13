@@ -12,12 +12,13 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// What's live while the operator views, reloads and edits services, with no window: another
-// service open for viewing (#163), and the live item kept as on screen after another program
-// changed it (#176). The tests call what Show's entry points reach. A tile click is
-// ServiceList::goLive, or the goto_slide command (LiveState::goToSlide) when the tile is in the
-// live item. Space and Left run next_slide and prev_slide (LiveState::next and previous), and
-// Return is ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
+// Tests of what's live while the operator views, reloads and edits services, with no window.
+// They cover another service open for viewing (#163) and the live item kept as on screen after
+// another program changed it (#176). The tests call the functions that Show's entry points
+// reach. A tile click calls ServiceList::goLive. When the tile is in the live item, the click
+// runs the goto_slide command, which is LiveState::goToSlide. Space and Left run next_slide and
+// prev_slide, which are LiveState::next and LiveState::previous. Return calls
+// ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
 class ServiceLiveTest : public LibraryHarness
 {
     Q_OBJECT
@@ -44,8 +45,8 @@ private slots:
         QCOMPARE(m_live->itemIndex(), 0);
     }
 
-    // Show shows the whole open service until the operator picks a library song, and again
-    // once they pick an item or open a service.
+    // Show shows the whole open service until the operator picks a library song. It shows the
+    // service again once the operator picks an item or opens a service.
     void aPickedLibrarySongIsShownUntilTheServiceIsPickedAgain()
     {
         makeSongs({"Song 1"});
@@ -71,7 +72,7 @@ private slots:
         QCOMPARE(items[1].toMap().value("songId").toString(), QString());
     }
 
-    // Opening a service only views it: Next has nothing to step through until an item goes live.
+    // Opening a service only views it. Next has nothing to step through until an item goes live.
     void viewingAServiceDoesNotArmNext()
     {
         makeSundayService();
@@ -81,8 +82,8 @@ private slots:
         QCOMPARE(m_live->itemIdString(), QString());
     }
 
-    // #163: viewing service B while A is live doesn't change A's slide, its background, or what
-    // Next and Previous do. Taking an item of B live is one LiveState change, with B's default
+    // #163: viewing service B while A is live doesn't change A's slide, A's background, or what
+    // Next and Previous do. Taking an item of B live is one LiveState change with B's default
     // background, and Next then steps through B.
     void browsingAnotherServiceDoesNotChangeLiveBackgroundOrNext()
     {
@@ -122,7 +123,7 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Sunday one a"));
         QCOMPARE(m_live->backgroundId(), QString());
 
-        // Next within Sunday's Song 1 never picks up Evening's default background.
+        // Next within Sunday's Song 1 never uses Evening's default background.
         QVERIFY(m_live->next());
         QCOMPARE(m_live->currentText(), QStringLiteral("Sunday one b"));
         QCOMPARE(m_live->backgroundId(), QString());
@@ -130,7 +131,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
         QCOMPARE(m_live->backgroundId(), QString());
 
-        // From Song 1's last slide, Next goes on into Sunday's Song 2, and Previous comes back.
+        // From Song 1's last slide, Next goes to Sunday's Song 2, and Previous goes back to Song 1.
         QVERIFY(m_live->next());
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
         QCOMPARE(m_live->itemIndex(), 1);
@@ -163,8 +164,8 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Evening four a"));
     }
 
-    // #163: Return on a header in a viewed service leaves the live service alone; Return on a
-    // song item takes the viewed service live.
+    // #163: Return on a header in a viewed service leaves the live service unchanged. Return on a
+    // song item makes the viewed service live.
     void goingLiveOnAHeaderInAViewedServiceDoesNotDisturbWhatsLive()
     {
         const QStringList songs = makeSongs({"Song 1", "Song 2"});
@@ -191,7 +192,7 @@ private slots:
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
     }
 
-    // #163: editing a song used by the live service updates what's live even while another
+    // #163: editing a song used by the live service updates what's live, even while another
     // service is open for viewing.
     void editsToTheLiveServicesSongReachLiveWhileViewingAnotherService()
     {
@@ -210,8 +211,9 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
     }
 
-    // Another program swaps Song 2's item for a new one playing Song 4 while Song 1 is live.
-    // Reopened, the list has the new item, and going live there takes exactly it (#176).
+    // Another program replaces Song 2's item with a new item that plays Song 4 while Song 1 is
+    // live. After the service is reopened, the list has the new item, and taking that row live
+    // uses the new item (#176).
     void anItemChangedOutsideGoesLiveAsShown()
     {
         makeSundayService();
@@ -233,8 +235,9 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Another program moves Song 2 (live, at its last slide) ahead of Song 1. Reopened, the live
-    // item stays at its slide, and Next goes where the stored order says (#176).
+    // Another program moves Song 2 ahead of Song 1 while Song 2 is live at its last slide. After
+    // the service is reopened, the live item stays at its slide, and Next follows the stored
+    // order (#176).
     void nextFollowsAnOutsideReorder()
     {
         makeSundayService();
@@ -252,8 +255,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
-    // Another program removes Song 2 while Song 1 is live at its last slide. Reopening changes
-    // nothing on screen; Next then skips to Song 3 (#176).
+    // Another program removes Song 2 while Song 1 is live at its last slide. Reopening the
+    // service changes nothing on screen, and Next then skips to Song 3 (#176).
     void nextSkipsAnItemRemovedOutside()
     {
         makeSundayService();
@@ -273,8 +276,9 @@ private slots:
     }
 
     // Reloading the live service never changes the screen, even when another program changed
-    // the live item: its slides stay what's live, so a move within it stays in that copy, and
-    // the stored item shows once the service is reopened with another item live (#176).
+    // the live item. The live item keeps the slides that are on screen, so a move within it
+    // stays in that copy. The stored item shows once the service is reopened with another item
+    // live (#176).
     void reloadingTheLiveServiceLeavesTheScreenAlone()
     {
         makeSundayService();
@@ -304,9 +308,9 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Uno"));
     }
 
-    // Edits to other items keep the live item as on screen after another program changed
-    // it, while Next follows the stored list; an edit of the live item itself brings in what's
-    // stored (#176 review).
+    // Edits to other items keep the live item as on screen after another program changed it,
+    // while Next follows the stored list. An edit of the live item itself loads the stored item
+    // (#176 review).
     void unrelatedEditsKeepTheLiveItemAsShown()
     {
         makeSundayService();
@@ -338,8 +342,8 @@ private slots:
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 4"));
     }
 
-    // A service this app just wrote (a Planning Center import) is opened as stored, and the
-    // live item takes its new rendering at once, as before #176.
+    // A service that this app just wrote, here a Planning Center import, opens as stored. The
+    // live item shows its new rendering at once, as it did before #176.
     void anAddedServiceUpdatesTheLiveItem()
     {
         makeSundayService();
@@ -352,8 +356,8 @@ private slots:
         QCOMPARE(slideText(0, 1), QStringLiteral("Dos"));
     }
 
-    // Relinking the kept live item to another song is an edit of it: the screen and the
-    // service's slides take the new song at once (#176 review).
+    // Relinking the kept live item to another song counts as an edit of it. The screen and the
+    // service's slides show the new song at once (#176 review).
     void relinkingTheKeptLiveItemShowsTheNewSong()
     {
         makeSundayService();
@@ -367,8 +371,8 @@ private slots:
         QCOMPARE(slideText(0, 1), QStringLiteral("Dos"));
     }
 
-    // Removing the kept live item ends its keeping: if another program puts an item back
-    // under its id, an unrelated edit shows that item as stored (#176 review).
+    // Once the kept live item is removed, the app stops keeping it. If another program then puts
+    // an item back under the same id, an unrelated edit shows that item as stored (#176 review).
     void removingTheKeptLiveItemStopsKeepingIt()
     {
         makeSundayService();
@@ -389,8 +393,9 @@ private slots:
         QCOMPARE(slideText(0, 0), QStringLiteral("Uno"));
     }
 
-    // An edit of the kept live item's song shows at once, rendered from the item as it went
-    // live, not as another program has stored it since; also while another service is open.
+    // An edit of the kept live item's song shows at once. The app renders it from the item as it
+    // went live, not as another program has stored the item since. This also holds while another
+    // service is open.
     void editsToTheKeptLiveItemsSongReachLive()
     {
         makeSundayService();
@@ -406,8 +411,8 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Updated live lyric"));
     }
 
-    // Crash recovery keeps the journal's live item on screen and in the service's slides,
-    // though another program changed it in storage, while Next follows the service as stored
+    // Crash recovery keeps the journal's live item on screen and in the service's slides, though
+    // another program changed that item in storage. Next follows the service as stored
     // (#176 review).
     void crashRecoveryKeepsTheJournalsLiveItem()
     {
@@ -438,7 +443,7 @@ private slots:
             text = live.currentText();
             liveItem = services.items()[0].toMap().value("id").toString();
             removed = services.items()[1].toMap().value("id").toString();
-            // Process dies here without recovery.finish().
+            // The process dies here without recovery.finish().
         }
         {
             OtherProgram program(folder);
@@ -466,10 +471,11 @@ private slots:
         QCOMPARE(live.songTitle(), QStringLiteral("Song 3"));
     }
 
-    // A journal from before #93 names the live item but not its song. Recovery keeps it
-    // live, and a later song change doesn't lose its slides or call its song gone (#176 review).
-    // With a "This service" order (the arrangement is the item's id) it can't be rendered
-    // again, so the stored item takes over.
+    // A journal from before #93 names the live item but not its song. Recovery keeps the item
+    // live, and a later song change doesn't lose its slides or mark its song as deleted
+    // (#176 review).
+    // With a "This service" order, where the arrangement is the item's id, the app can't render
+    // the item again, so the stored item replaces it.
     void aJournalFromBefore93KeepsItsSlidesThroughASongChange_data()
     {
         QTest::addColumn<bool>("customOrder");
@@ -540,8 +546,8 @@ private slots:
         QCOMPARE(services.slidesFor(0).value(1).toMap().value("text").toString(), text);
     }
 
-    // #163: crash recovery restores the live service's item (with Next continuing in that
-    // service) while keeping the service that was being viewed open.
+    // #163: crash recovery restores the live service's item, and Next continues in that service.
+    // The service that was being viewed stays open.
     void crashRecoveryRestoresTheLiveServiceAndReopensTheViewedOne()
     {
         const QString folder = m_dir.filePath(QStringLiteral("recover-%1").arg(++m_libraries));
@@ -574,7 +580,7 @@ private slots:
             QVERIFY(services.addSong(song3));
             QCOMPARE(services.openId(), evening);
             QCOMPARE(live.serviceIdString(), sunday);
-            // Process dies here without recovery.finish().
+            // The process dies here without recovery.finish().
         }
 
         SongLibrary songs;
@@ -603,7 +609,7 @@ private slots:
     }
 
 private:
-    // Adds a two-slide song, "Other" (Uno, then Dos), to `songs` and returns its id.
+    // Adds a two-slide song "Other", with slides Uno and Dos, to `songs` and returns its id.
     static QString otherSong(SongLibrary &songs)
     {
         if (!songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"))
@@ -611,13 +617,13 @@ private:
         return songs.selectedId();
     }
 
-    // The text of item `index`'s slide `slide` as Show's grid shows it.
+    // Returns the text of slide `slide` of item `index` as Show's grid shows it.
     QString slideText(int index, int slide) const
     {
         return m_services->slidesFor(index).value(slide).toMap().value("text").toString();
     }
 
-    // Saves `lyrics` for song `songId` as the song editor does.
+    // Saves `lyrics` for song `songId` the way the song editor does.
     void editLyrics(const QString &songId, const QString &lyrics)
     {
         QQmlComponent component(m_engine.get());
