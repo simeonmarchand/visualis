@@ -9,32 +9,50 @@ namespace visualis {
 namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
-const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes",
-                                  "message", "next_slide_notes", "next_slide_group", "next_arrangement_group"};
-const QStringList kSourceLabels = {"Current slide", "Next slide", "Title", "Group", "Clock", "Notes",
-                                   "Message", "Next slide notes", "Next slide group", "Next group in arrangement"};
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 
-// What StageView draws from LiveState. The message line isn't in LiveState yet
-// (plan 3.3), so a region showing it draws nothing for now, like an unknown source.
+// What each RegionSource is, in enum order. `stageDraws`: whether StageView draws it from LiveState.
+// The message line isn't in LiveState yet (plan 3.3), so a region showing it draws nothing for
+// now, like an unknown source.
+struct SourceInfo {
+    RegionSource source;
+    const char *name;
+    const char *label;
+    bool stageDraws;
+    SourceLook look;
+};
+constexpr SourceInfo kSources[] = {
+    {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped},
+    {RegionSource::NextSlide, "next_slide", "Next slide", true, SourceLook::Wrapped},
+    {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
+    {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
+    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill},
+    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill},
+    {RegionSource::Clock, "clock", "Clock", true, SourceLook::Line},
+    {RegionSource::Notes, "notes", "Notes", true, SourceLook::Wrapped},
+    {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", true, SourceLook::Wrapped},
+    {RegionSource::Message, "message", "Message", false, SourceLook::Wrapped},
+};
+
+constexpr bool inEnumOrder()
+{
+    for (int i = 0; i < int(std::size(kSources)); ++i) {
+        if (int(kSources[i].source) != i)
+            return false;
+    }
+    return std::size(kSources) == size_t(RegionSource::Unknown);
+}
+static_assert(inEnumOrder(), "kSources has one entry per RegionSource, in enum order");
+
+const SourceInfo *sourceInfo(RegionSource source)
+{
+    return source == RegionSource::Unknown ? nullptr : &kSources[int(source)];
+}
+
 bool stageDraws(RegionSource source)
 {
-    switch (source) {
-    case RegionSource::CurrentSlide:
-    case RegionSource::NextSlide:
-    case RegionSource::ItemTitle:
-    case RegionSource::GroupName:
-    case RegionSource::Clock:
-    case RegionSource::Notes:
-    case RegionSource::NextSlideNotes:
-    case RegionSource::NextSlideGroup:
-    case RegionSource::NextArrangementGroup:
-        return true;
-    case RegionSource::Message:
-    case RegionSource::Unknown:
-        break;
-    }
-    return false;
+    const SourceInfo *info = sourceInfo(source);
+    return info && info->stageDraws;
 }
 
 } // namespace
@@ -251,18 +269,29 @@ QString templateKindName(TemplateKind kind)
 
 QString regionSourceName(RegionSource source)
 {
-    return kSourceNames.value(int(source));
+    const SourceInfo *info = sourceInfo(source);
+    return info ? QString::fromLatin1(info->name) : QString();
 }
 
 QString regionSourceLabel(RegionSource source)
 {
-    return kSourceLabels.value(int(source), QStringLiteral("Box"));
+    const SourceInfo *info = sourceInfo(source);
+    return info ? QString::fromLatin1(info->label) : QStringLiteral("Box");
 }
 
 RegionSource regionSourceFromName(const QString &name)
 {
-    const qsizetype i = kSourceNames.indexOf(name);
-    return i < 0 ? RegionSource::Unknown : RegionSource(i);
+    for (int i = 0; i < int(std::size(kSources)); ++i) {
+        if (name == QLatin1StringView(kSources[i].name))
+            return RegionSource(i);
+    }
+    return RegionSource::Unknown;
+}
+
+SourceLook regionSourceLook(RegionSource source)
+{
+    const SourceInfo *info = sourceInfo(source);
+    return info ? info->look : SourceLook::Line;
 }
 
 QString creditSlidesName(CreditSlides slides)

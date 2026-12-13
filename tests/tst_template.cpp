@@ -190,6 +190,19 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
+    // How the stage draws each source (#391): group names on pills, slide text and notes
+    // wrapped, the rest on one line.
+    void eachSourceHasALook()
+    {
+        for (RegionSource pill : {RegionSource::GroupName, RegionSource::NextSlideGroup, RegionSource::NextArrangementGroup})
+            QCOMPARE(regionSourceLook(pill), SourceLook::Pill);
+        for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
+                                     RegionSource::NextSlideNotes, RegionSource::Message})
+            QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
+        for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::Unknown})
+            QCOMPARE(regionSourceLook(line), SourceLook::Line);
+    }
+
     // #362: which of a song's slides show the credit region.
     void theCreditSlidesRoundTrip()
     {

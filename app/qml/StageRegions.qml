@@ -10,7 +10,7 @@ import Visualis.Ui
 Item {
     id: root
 
-    // {id, source, style} for each region, in drawing order.
+    // {id, source, style, wraps, onPill} for each region, in drawing order (stageRegionMaps).
     property var regions: []
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
@@ -50,10 +50,9 @@ Item {
             readonly property string regionId: modelData.id
             readonly property string source: modelData.source
             readonly property regionStyle textStyle: modelData.style
-            // Slide text wraps; a title, group or clock stays on one line.
-            readonly property bool wraps: ["current_slide", "next_slide", "notes", "next_slide_notes", "message"].includes(source)
+            readonly property bool wraps: modelData.wraps ?? false
             // A group name sits on a pill in the group's color, as the operator's slides show it.
-            readonly property bool onPill: ["group_name", "next_slide_group", "next_arrangement_group"].includes(source)
+            readonly property bool onPill: modelData.onPill ?? false
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId

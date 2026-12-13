@@ -813,8 +813,23 @@ private slots:
         QCOMPARE(live.nextText(), QStringLiteral("Joy to the World"));
     }
 
+    // Where Next stops, the stage says whether the service or only the song is over (#391).
+    void nextIsEndOfServiceOnlyAtTheServicesLastSlide()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), service());
+        QVERIFY(!live.nextIsEndOfService());   // nothing showing
+        QVERIFY(live.goToItem(3, 6));
+        QVERIFY(!live.nextIsEndOfService());   // Welcome comes next
+        QVERIFY(live.goToItem(4));
+        QVERIFY(live.nextIsEndOfService());
+
+        live.show(libraryItem(sample()), 4);
+        QVERIFY(!live.nextIsEndOfService());   // a library song's end isn't the service's
+    }
+
     // The next slide's notes and group follow Next across the service too (#391).
-    void nextNotesAndGroupLookAheadAcrossTheService()
+    void nextSlideNotesAndGroupLookAheadAcrossTheService()
     {
         Song a = sample();
         a.groups[2].fitSlideOverrides();
@@ -826,21 +841,21 @@ private slots:
         LiveState live;
         live.setService(QUuid::createUuid(), {songItemOf(a), liveItem(header("Response"), std::nullopt, templateSet({}), {}),
                                               songItemOf(b)});
-        QVERIFY(live.nextNotes().isEmpty());   // no slide showing
-        QVERIFY(live.nextGroupLabel().isEmpty());
+        QVERIFY(live.nextSlideNotes().isEmpty());   // no slide showing
+        QVERIFY(live.nextSlideGroupLabel().isEmpty());
 
         QVERIFY(live.goToItem(0, 2));
-        QCOMPARE(live.nextNotes(), QStringLiteral("Big finish"));
-        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Chorus"));
-        QCOMPARE(live.nextGroupColor(), QStringLiteral("#cc004f"));
+        QCOMPARE(live.nextSlideNotes(), QStringLiteral("Big finish"));
+        QCOMPARE(live.nextSlideGroupLabel(), QStringLiteral("Chorus"));
+        QCOMPARE(live.nextSlideGroupColor(), QStringLiteral("#cc004f"));
         QVERIFY(live.goToItem(0, 4));
-        QCOMPARE(live.nextNotes(), QStringLiteral("Soft start"));   // past the header
-        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Verse 1"));
-        QCOMPARE(live.nextGroupColor(), QStringLiteral("#00a060"));
+        QCOMPARE(live.nextSlideNotes(), QStringLiteral("Soft start"));   // past the header
+        QCOMPARE(live.nextSlideGroupLabel(), QStringLiteral("Verse 1"));
+        QCOMPARE(live.nextSlideGroupColor(), QStringLiteral("#00a060"));
         QVERIFY(live.goToItem(2, 6));
-        QVERIFY(live.nextNotes().isEmpty());   // the end of the service
-        QVERIFY(live.nextGroupLabel().isEmpty());
-        QVERIFY(live.nextGroupColor().isEmpty());
+        QVERIFY(live.nextSlideNotes().isEmpty());   // the end of the service
+        QVERIFY(live.nextSlideGroupLabel().isEmpty());
+        QVERIFY(live.nextSlideGroupColor().isEmpty());
     }
 
     // The next group in the arrangement starts after the current group, not at the next slide
@@ -856,7 +871,7 @@ private slots:
         QVERIFY(live.nextArrangementGroupLabel().isEmpty());   // no slide showing
 
         QVERIFY(live.goToItem(0, 0));
-        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Verse 1"));   // the next slide's group
+        QCOMPARE(live.nextSlideGroupLabel(), QStringLiteral("Verse 1"));   // the next slide's group
         QCOMPARE(live.nextArrangementGroupLabel(), QStringLiteral("Chorus"));
         QCOMPARE(live.nextArrangementGroupColor(), QStringLiteral("#cc004f"));
         QVERIFY(live.goToSlide(2));

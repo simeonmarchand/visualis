@@ -210,7 +210,7 @@ std::optional<LiveState::Step> LiveState::firstOfNextItem() const
     return std::nullopt;
 }
 
-std::optional<LiveState::Step> LiveState::nextGroupStep() const
+std::optional<LiveState::Step> LiveState::nextArrangementGroupStep() const
 {
     for (int i = m_index + 1; i < m_live.slides.size(); ++i) {
         if (startsGroup(m_live.slides, i))
@@ -522,8 +522,10 @@ QString LiveState::currentText() const
     return m_content.regions.value(QStringLiteral("main")).text;
 }
 
-const LiveSlide *LiveState::slideAt(const std::optional<Step> &step) const
+const LiveSlide *LiveState::lookAhead(const std::optional<Step> &step) const
 {
+    // Before a slide shows, the stage has nothing to look ahead from, though Next would start
+    // the service.
     if (!step || !hasSlide())
         return nullptr;
     const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
@@ -533,12 +535,17 @@ const LiveSlide *LiveState::slideAt(const std::optional<Step> &step) const
 QString LiveState::nextText() const
 {
     const std::optional<Step> step = nextStep();
-    const LiveSlide *s = slideAt(step);
+    const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
     if (step->inLiveItem || !s->slide.text.isEmpty())
         return s->slide.text;
     return m_items[step->item].song.title;
+}
+
+bool LiveState::nextIsEndOfService() const
+{
+    return hasSlide() && itemIndex() >= 0 && !nextStep();
 }
 
 QString LiveState::currentNotes() const
@@ -559,33 +566,33 @@ QString LiveState::groupColor() const
     return s ? s->groupColor : QString();
 }
 
-QString LiveState::nextNotes() const
+QString LiveState::nextSlideNotes() const
 {
-    const LiveSlide *s = slideAt(nextStep());
+    const LiveSlide *s = lookAhead(nextStep());
     return s ? s->notes : QString();
 }
 
-QString LiveState::nextGroupLabel() const
+QString LiveState::nextSlideGroupLabel() const
 {
-    const LiveSlide *s = slideAt(nextStep());
+    const LiveSlide *s = lookAhead(nextStep());
     return s ? s->slide.groupLabel : QString();
 }
 
-QString LiveState::nextGroupColor() const
+QString LiveState::nextSlideGroupColor() const
 {
-    const LiveSlide *s = slideAt(nextStep());
+    const LiveSlide *s = lookAhead(nextStep());
     return s ? s->slide.groupColor : QString();
 }
 
 QString LiveState::nextArrangementGroupLabel() const
 {
-    const LiveSlide *s = slideAt(nextGroupStep());
+    const LiveSlide *s = lookAhead(nextArrangementGroupStep());
     return s ? s->slide.groupLabel : QString();
 }
 
 QString LiveState::nextArrangementGroupColor() const
 {
-    const LiveSlide *s = slideAt(nextGroupStep());
+    const LiveSlide *s = lookAhead(nextArrangementGroupStep());
     return s ? s->slide.groupColor : QString();
 }
 
