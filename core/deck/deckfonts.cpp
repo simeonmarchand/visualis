@@ -1,10 +1,11 @@
 #include "deck/deckfonts.h"
 
+#include "deck/zipreader.h"
+
 #include <QDir>
 #include <QHash>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
-#include <QtCore/private/qzipreader_p.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -23,34 +24,41 @@ bool isDrawingMl(QStringView uri)
 const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
 
 // Larger than any slide's XML. Pictures and videos are parts too, but the reader never reads them.
-// The cap is on the size the zip states for a part. QZipReader inflates a part that states less
-// than its real size anyway, so a crafted deck can still make it use far more memory (#488).
+// The cap applies whatever size the zip states for a part. Inflating stops once a part passes
+// the cap, so a damaged or crafted deck can't make the import allocate more (#488).
 constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
 
+// Reads a deck's parts and follows their relationships.
 class Package
 {
 public:
-    explicit Package(const QString &path)
+    Package(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
         : m_zip(path)
+        , m_cancel(cancel)
+        , m_maxBytesRead(maxBytesRead)
     {
-        for (const QZipReader::FileInfo &info : m_zip.fileInfoList())
-            m_sizes.insert(info.filePath, info.size);
     }
 
-    bool isReadable() const { return m_zip.status() == QZipReader::NoError && !m_sizes.isEmpty(); }
-    QStringList parts() const { return m_sizes.keys(); }
+    bool isReadable() const { return !m_zip.names().isEmpty(); }
+    bool isCancelled() const { return m_cancel && m_cancel->load(); }
+    bool isOverBudget() const { return m_overBudget; }
+    QStringList parts() const { return m_zip.names(); }
 
-    QByteArray read(const QString &part) const
+    // Returns empty when the part is missing, damaged or over kMaxPartBytes, after a cancel, or
+    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to twice
+    // kMaxPartBytes: what it reads from the file plus what that inflates to.
+    QByteArray read(const QString &part)
     {
-        const auto size = m_sizes.constFind(part);
-        if (size == m_sizes.cend() || *size > kMaxPartBytes)
+        if (m_zip.bytesRead() >= m_maxBytesRead) {
+            m_overBudget = true;
             return {};
-        return m_zip.fileData(part);
+        }
+        return m_zip.read(part, kMaxPartBytes, m_cancel);
     }
 
     // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
     // "theme". Returns empty when there is none.
-    QString related(const QString &part, const QString &type) const
+    QString related(const QString &part, const QString &type)
     {
         const qsizetype slash = part.lastIndexOf('/');
         if (slash < 0)
@@ -72,8 +80,10 @@ public:
     }
 
 private:
-    QZipReader m_zip;
-    QMap<QString, qint64> m_sizes;
+    ZipReader m_zip;
+    const std::atomic_bool *m_cancel;
+    qint64 m_maxBytesRead;
+    bool m_overBudget = false;
 };
 
 // `<a:latin>`, `<a:ea>` and `<a:cs>` name a run's Latin, East Asian and complex-script fonts.
@@ -129,9 +139,9 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
 
 } // namespace
 
-DeckFontsRead readDeckFonts(const QString &pptx)
+DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
 {
-    const Package package(pptx);
+    Package package(pptx, cancel, maxBytesRead);
     if (!package.isReadable())
         return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
 
@@ -163,6 +173,10 @@ DeckFontsRead readDeckFonts(const QString &pptx)
                 fonts.insert(face.toLower(), face);
         }
     }
+    if (package.isCancelled())   // a part read after the cancel came back empty
+        return {{}, QStringLiteral("Cancelled.")};
+    if (package.isOverBudget())
+        return {{}, QStringLiteral("The deck is too large to check its fonts.")};
     return {fonts.values(), QString()};
 }
 
