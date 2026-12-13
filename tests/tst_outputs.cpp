@@ -542,6 +542,59 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
+    // At an item's last slide, the stage shows the next service item's first slide and says when
+    // the service is over (#391).
+    void stageNextLooksAheadAcrossTheService()
+    {
+        Song song = sample();
+        song.id = QUuid::createUuid();
+        ServiceItem songItem{QUuid::createUuid(), ServiceItem::Kind::Song, song.title, song.id, {}, {}, {}, {}, {}, {}, {}};
+        ServiceItem header{QUuid::createUuid(), ServiceItem::Kind::Header, "Response", {}, {}, {}, {}, {}, {}, {}, {}};
+        ServiceItem welcome{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {}, "Good morning", {}, {}, {}, {}};
+        m_live->setService(QUuid::createUuid(), {liveItem(songItem, song, templateSet({}), {}),
+                                                 liveItem(header, std::nullopt, templateSet({}), {}),
+                                                 liveItem(welcome, std::nullopt, templateSet({}), {})});
+        QQuickWindow *stage = output("stage");
+        QVERIFY(m_live->goToItem(0, -1));
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("Good morning"));
+        QVERIFY(m_live->next());
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
+    }
+
+    // The look-ahead boxes show the next slide's notes and the next groups, with the groups on
+    // pills in their colors (#391).
+    void stageDrawsTheLookAheadSources()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Look ahead";
+        t.kind = TemplateKind::Stage;
+        const QList<std::pair<QString, RegionSource>> boxes = {{"notes", RegionSource::NextSlideNotes},
+                                                               {"group", RegionSource::NextSlideGroup},
+                                                               {"after", RegionSource::NextArrangementGroup}};
+        for (qsizetype i = 0; i < boxes.size(); ++i) {
+            RegionStyle style;
+            style.frame = QRectF(0.05, 0.05 + 0.3 * i, 0.9, 0.25);
+            TextRegion r{boxes[i].first, boxes[i].first, style, {}};
+            r.source = boxes[i].second;
+            t.regions << r;
+        }
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        Song s = sample();
+        s.groups[1].fitSlideOverrides();
+        s.groups[1].slideOverrides[1]["notes"] = QStringLiteral("Build");
+        m_live->show(libraryItem(s), 1);   // Verse 1, first slide
+        QTRY_COMPARE(text(stage, "stageText_notes"), QStringLiteral("Build"));
+        QCOMPARE(text(stage, "stageText_group"), QStringLiteral("Verse 1"));
+        QCOMPARE(findItem(stage, "stagePill_group")->property("color").value<QColor>(), QColor("#0078cc"));
+        QCOMPARE(text(stage, "stageText_after"), QStringLiteral("Chorus"));
+        QCOMPARE(findItem(stage, "stagePill_after")->property("color").value<QColor>(), QColor("#cc004f"));
+    }
+
     // #313: The stage draws a group with no color in groupNone, the same color the operator UI uses.
     void stagePillUsesGroupNoneForAGroupWithNoColor()
     {

@@ -367,7 +367,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
 - **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits or goes to a preview window and is never placed on the operator screen.
 - **Stage layout:** boxes for the current and next slide's text, item title, group, clock, timer, speaker notes, and a message line. The ProPresenter comparison added these refinements:
   - The stage draws every style its template holds, including box fill, shadow, opacity, and text styles. Theme mode sets them all with the same controls as Edit's inspector, including Copy Style and Paste Style (#390).
-  - Every "next" box looks ahead across the service. At a song's last slide it shows the next item's first slide, or the next item's title when that item has no text. Next-slide notes, the next group, and the next group in the arrangement are also box sources (#391).
+  - Every "next" box looks ahead across the service. At a song's last slide it shows the next item's first slide, or the next item's title when that item's first slide has no text. Next-slide notes, the next group, and the next group in the arrangement are also box sources (#391).
   - Boxes can show the current and next slide as rendered images, or mirror the audience output (#392).
   - The stage template sets the clock's format: 12 or 24 hours, AM/PM, and with or without seconds (#394).
   - A stage layout has its own background color, and a box can hold fixed text such as a "NEXT" label (#395).
