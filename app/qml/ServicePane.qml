@@ -731,9 +731,10 @@ ColumnLayout {
                 model: {
                     const kind = templateMenu.kind
                     const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
-                    const list = all.filter(t => t.kind === kind)
+                    // "The built-in Title" above is that template already.
+                    const list = all.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
                     const chosen = all.find(t => t.id === templateMenu.chosen)
-                    return chosen && chosen.kind !== kind ? list.concat([chosen]) : list
+                    return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
                 }
                 delegate: VMenuItem {
                     required property var modelData

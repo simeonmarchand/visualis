@@ -1436,6 +1436,11 @@ private slots:
     // and a text item's title ones (#363). It also lists the item's current choice under its real kind.
     void theTemplateMenuListsTemplatesOfTheItemsKind()
     {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template banner = builtInTitleTemplate();
+        banner.id = QUuid();
+        banner.name = "Banner";
+        QVERIFY(templates->save(banner).ok);
         Service s;
         s.title = "Sunday";
         ServiceItem text;
@@ -1483,7 +1488,9 @@ private slots:
                  qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The song's own"));
         listed(2);
-        QVERIFY2(names.contains("Title") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
+        // The built-in Title is the first entry only, not a row of its own as well.
+        QVERIFY2(names.contains("Banner") && !names.contains("Title") && !names.contains("Lyrics"),
+                 qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The built-in Title"));
 
         // Picking one sets the text item's template.
@@ -1491,18 +1498,17 @@ private slots:
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QQuickItem *title = nullptr;
         QVERIFY(QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, title),
-                                          Q_ARG(int, int(names.indexOf("Title")))));
+                                          Q_ARG(int, int(names.indexOf("Banner")))));
         QVERIFY(title);
         QVERIFY(QMetaObject::invokeMethod(title, "triggered"));
-        QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(),
-                     builtInTitleTemplateId().toString(QUuid::WithoutBraces));
+        QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(), banner.id.toString(QUuid::WithoutBraces));
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
 
         // A text item that picked a lyrics template before title templates existed still shows it.
         const QString textId = text.id.toString(QUuid::WithoutBraces);
         QVERIFY(m_services->setItemTemplate(m_services->openId(), textId, builtInLyricsTemplateId().toString(QUuid::WithoutBraces)));
         listed(2);
-        QVERIFY2(names.contains("Title") && names.contains("Lyrics"), qPrintable(names.join(", ")));
+        QVERIFY2(names.contains("Banner") && names.contains("Lyrics"), qPrintable(names.join(", ")));
     }
 
     // #130: item and resolve menus bind both display and actions to their snapshot, close
