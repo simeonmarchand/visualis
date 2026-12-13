@@ -81,8 +81,18 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (!pdf.ok())
         return {{}, pdf.failure, pdf.error};
     DeckResult result = slidesFromPdf(pdf.pdf, request, cancel, onPage);
-    if (result.ok())
-        result.fonts = pdf.fonts;
+    if (!result.ok())
+        return result;
+    result.fonts = pdf.fonts;
+    if (!pdf.notes.error.isEmpty()) {
+        result.notesError = QStringLiteral("Couldn't read the deck's notes: %1").arg(pdf.notes.error);
+    } else if (pdf.notes.notes.size() != result.slides.size()) {
+        result.notesError = QStringLiteral("The deck has notes for %1 slides but LibreOffice made %2, so no notes "
+                                           "were kept.").arg(pdf.notes.notes.size()).arg(result.slides.size());
+    } else {
+        for (qsizetype i = 0; i < result.slides.size(); ++i)
+            result.slides[i].notes = pdf.notes.notes[i];
+    }
     return result;
 }
 
@@ -106,6 +116,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_cancel = false;
     m_slides.clear();
     m_fonts = {};
+    m_notesError.clear();
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -156,6 +167,7 @@ void DeckImport::finish(DeckResult result)
     }
     m_slides = std::move(result.slides);
     m_fonts = std::move(result.fonts);
+    m_notesError = std::move(result.notesError);
     setStatus(Finished);
 }
 
