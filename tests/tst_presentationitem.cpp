@@ -9,6 +9,8 @@
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "output/stagelayout.h"
+#include "presentation/decksource.h"
+#include "template/template.h"
 #include "syntheticdeck.h"
 
 #include <QBuffer>
@@ -198,6 +200,53 @@ class PresentationItemTest : public OperatorHarness
     std::unique_ptr<QObject> m_output;
 
     QStringList partials() const { return QDir(mediaFolder() + "/.partial").entryList(QDir::Files); }
+
+    QVariantMap row(int i) const { return m_services->items().value(i).toMap(); }
+
+    // A deck file in m_decks, for a presentation item to come from (#347).
+    QString writeDeckFile(const QString &name)
+    {
+        const QString path = m_decks.filePath(name);
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write("synthetic deck") < 0)
+            qFatal("couldn't write the synthetic deck");
+        return path;
+    }
+
+    // Saves the deck again, as an editor does: a minute later than it was.
+    static void saveAgain(const QString &deck)
+    {
+        QFile f(deck);
+        if (!f.open(QIODevice::ReadWrite)
+            || !f.setFileTime(QFileInfo(deck).lastModified().addSecs(60), QFileDevice::FileModificationTime))
+            qFatal("couldn't change the deck's time");
+    }
+
+    // A presentation of `slides` converted from `deck` as it is now, as DeckImporter makes it.
+    static std::pair<Presentation, QStringList> converted(const QString &deck, const QList<DeckSlide> &slides)
+    {
+        Presentation p;
+        p.title = QFileInfo(deck).completeBaseName();
+        p.sourcePath = deck;
+        p.sourceStamp = stampOf(deck).value();
+        QStringList partials;
+        for (const DeckSlide &s : slides) {
+            p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+            partials << s.partial;
+        }
+        return {p, partials};
+    }
+
+    // Adds a presentation item converted from `deck`, at the end. Returns the item's id.
+    QString addImportedDeck(const QString &serviceId, const QString &deck, const QList<DeckSlide> &slides)
+    {
+        ServiceList::Placement end;
+        end.atEnd = true;
+        const auto [p, partials] = converted(deck, slides);
+        if (!m_services->addPresentation(serviceId, p, partials, end).ok)
+            qFatal("couldn't add the deck");
+        return row(int(m_services->items().size()) - 1).value("id").toString();
+    }
 
     QTemporaryDir m_decks;
 
@@ -697,6 +746,155 @@ private slots:
         QCOMPARE(m_services->items()[2].toMap().value("kind").toString(), QStringLiteral("presentation"));
         QCOMPARE(m_services->collapsed(), QStringList());
         QCOMPARE(m_services->selectedIndex(), 0);
+    }
+
+    // A deck saved again after it was imported marks its item in the service, so the operator
+    // sees which deck changed before the service (#347).
+    void aChangedDeckIsMarkedOnItsItem()
+    {
+        m_services->setDeckCheckInterval(20);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString deck = writeDeckFile("Sermon.pptx");
+        addImportedDeck(m_services->openId(), deck, convertedSlides({"one"}));
+        QVERIFY(row(0).value("canReimport").toBool());
+        QTest::qWait(100);   // shows an unchanged deck isn't marked
+        QVERIFY(!row(0).value("deckChanged").toBool());
+        QCOMPARE(row(0).value("deckWarning").toString(), QString());
+
+        saveAgain(deck);
+        QTRY_VERIFY(row(0).value("deckChanged").toBool());
+        QVERIFY2(row(0).value("deckWarning").toString().contains("changed"), qPrintable(row(0).value("deckWarning").toString()));
+    }
+
+    // A presentation that names no deck file can't be imported again.
+    void aPresentationWithNoDeckFileCantBeReimported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(addPresentation(m_services->openId(), "Sermon", convertedSlides({"one"}), -1).ok);
+        QVERIFY(!row(0).value("canReimport").toBool());
+        QVERIFY(!importer()->reimportDeck(m_services->openId(), row(0).value("id").toString()));
+        QVERIFY2(m_services->report().contains("wasn't re-imported"), qPrintable(m_services->report()));
+    }
+
+    // Re-importing replaces the item's slides, and keeps its place in the service, its title and
+    // its settings. The mark goes, because the new slides come from the deck as it is now.
+    void reimportingReplacesTheSlidesAndKeepsTheItem()
+    {
+        m_services->setDeckCheckInterval(20);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        const QString deck = writeDeckFile("Sermon.pptx");
+        const QString itemId = addImportedDeck(sunday, deck, pngSlides({Qt::red, Qt::blue}));
+        m_services->select(1);
+        QVERIFY(m_services->addText(sunday, "Closing", "Go in peace"));   // after the selected deck
+        QCOMPARE(row(1).value("id").toString(), itemId);   // between the two text items
+        QVERIFY(m_services->setItemTemplate(sunday, itemId, builtInTitleTemplateId().toString(QUuid::WithoutBraces)));
+        const QVariantList before = m_services->items();
+
+        saveAgain(deck);
+        QTRY_VERIFY(row(1).value("deckChanged").toBool());
+        const QList<DeckSlide> slides = pngSlides({Qt::green, Qt::yellow, Qt::white});
+        const auto [fresh, partials] = converted(deck, slides);
+        const ServiceStore::Result r = m_services->replacePresentation(sunday, itemId, fresh, partials);
+        QVERIFY2(r.ok, qPrintable(r.error));
+
+        QTRY_COMPARE(m_services->items(), before);
+        m_services->select(1);
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QCOMPARE(imageOf(m_services->selectedSlides()[0]), published(slides[0]));
+        QCOMPARE(this->partials(), QStringList());
+    }
+
+    // A deck converted again for an item removed meanwhile changes nothing.
+    void aReimportForARemovedItemChangesNothing()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        const QString deck = writeDeckFile("Sermon.pptx");
+        const QString itemId = addImportedDeck(sunday, deck, convertedSlides({"one"}));
+        QVERIFY(m_services->removeItem(sunday, itemId));
+        const auto [fresh, partials] = converted(deck, convertedSlides({"two"}));
+        const ServiceStore::Result r = m_services->replacePresentation(sunday, itemId, fresh, partials);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("no longer in the service"), qPrintable(r.error));
+        QCOMPARE(this->partials().size(), 1);   // the importer removes it
+    }
+
+    // The importer converts the item's deck again from its file and replaces the slides.
+    void aChangedDeckIsReimportedFromItsFile()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        m_services->setDeckCheckInterval(20);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        DeckImporter *importer = this->importer();
+        const QUrl file = deck(2);
+        QVERIFY(importer->importDeck(sunday, file, -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        const QString itemId = row(0).value("id").toString();
+
+        deck(3);   // the pastor adds a slide
+        saveAgain(file.toLocalFile());
+        QTRY_VERIFY(row(0).value("deckChanged").toBool());
+        QVERIFY(importer->reimportDeck(sunday, itemId));
+        QVERIFY(importer->busy());
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(row(0).value("id").toString(), itemId);
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QTRY_VERIFY(!row(0).value("deckChanged").toBool());
+        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
+    }
+
+    // A conversion that fails leaves the item's slides as they were and says why.
+    void aFailedReimportIsReported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        const QString itemId = addImportedDeck(sunday, deck(1).toLocalFile(), convertedSlides({"one", "two"}));
+        DeckImporter *importer = this->importer();
+        qputenv(fakesoffice::kMode, "fail");
+        const bool started = importer->reimportDeck(sunday, itemId);
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't re-imported: "),
+                 qPrintable(m_services->report()));
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 2);
+    }
+
+    // Smoke test: a changed deck's item shows the warning marker, and the item menu's Re-import
+    // deck reaches DeckImporter::reimportDeck. The conversion fails, so this runs where PDF pages
+    // aren't drawn.
+    void reimportDeckInTheItemMenuReimportsTheDeck()
+    {
+        m_services->setDeckCheckInterval(20);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString deck = this->deck(1).toLocalFile();
+        addImportedDeck(m_services->openId(), deck, convertedSlides({"one"}));
+        importer();
+        QQuickWindow *window = loadOperatorWindow();
+        // The rows are made again on each change, so the marker is looked up each time.
+        QVERIFY(!item(window, "itemWarning0")->isVisible());
+        saveAgain(deck);
+        QTRY_VERIFY(item(window, "itemWarning0")->isVisible());
+
+        m_services->pick(0);
+        QObject *menu = window->findChild<QObject *>("itemMenu");
+        QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QObject *menuItem = window->findChild<QObject *>("reimportDeck");
+        QVERIFY(menuItem);
+        QTRY_VERIFY(menuItem->property("enabled").toBool());
+        qputenv(fakesoffice::kMode, "fail");
+        QMetaObject::invokeMethod(menuItem, "triggered");
+        QTRY_VERIFY_WITH_TIMEOUT(m_services->report().contains("wasn't re-imported"), 60000);
+        qputenv(fakesoffice::kMode, "convert");
     }
 };
 

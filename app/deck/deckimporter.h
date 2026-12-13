@@ -53,6 +53,11 @@ public:
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
     // while another deck is in progress, or when the file isn't a deck or a PDF.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
+    // Converts presentation item `itemId`'s deck again from its file and replaces the item's
+    // slides (#347), keeping the item where it is with its settings. The service's report line
+    // says whether it was done. Refuses while another deck is in progress, and when the item's
+    // deck file isn't known.
+    Q_INVOKABLE bool reimportDeck(const QString &serviceId, const QString &itemId);
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
@@ -75,11 +80,14 @@ private:
         QString deck;
         QString title;
         QString mediaFolder;
+        QString replaceItem;   // a re-import (#347): the presentation item whose slides it replaces
         Stage stage = Stage::FindingConverter;
         bool abandoned = false;   // the library changed: nothing is added or reported
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
     };
 
+    // Finds a converter for the job, unless it's a PDF or the tests set one, then converts.
+    void start();
     void convert(const visualis::Converters &converters);
     void deckStatusChanged();
     void save();

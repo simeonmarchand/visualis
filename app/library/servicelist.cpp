@@ -4,6 +4,7 @@
 #include "library/hexcolor.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
+#include "deck/deckwatch.h"
 #include "library/mediapreflight.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
@@ -101,6 +102,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     , m_songs(songs)
     , m_live(live)
 {
+    m_decks = new DeckWatch(this);
+    connect(m_decks, &DeckWatch::changed, this, &ServiceList::serviceChanged);
     if (media) {
         QPointer<MediaLibrary> library = media;
         const auto snapshot = [library] { return library ? library->snapshot() : MediaSnapshot{}; };
@@ -221,6 +224,7 @@ void ServiceList::closeOpenService()
     m_liveItems.clear();
     m_problems.clear();
     m_selected = -1;
+    m_decks->watch({});
     closePreflight();   // last: it announces a change, which must find nothing open
 }
 
@@ -501,6 +505,68 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Pres
 void ServiceList::reportPresentationNotAdded(const QString &title, const QString &why)
 {
     setReport(tr("The presentation \"%1\" wasn't added: %2").arg(title, why));
+}
+
+ServiceStore::Result ServiceList::replacePresentation(const QString &serviceId, const QString &itemId,
+                                                      Presentation fresh, const QStringList &partials)
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (!library)
+        return {false, tr("No library is open.")};
+    const QUuid service = QUuid::fromString(serviceId);
+    const QUuid itemUuid = QUuid::fromString(itemId);
+    if (service.isNull() || itemUuid.isNull() || partials.size() != fresh.slides.size())
+        return {false, tr("That isn't a presentation item and slides Visualis can re-import.")};
+    const QString mediaFolder = library->mediaPath();
+    QString refused;
+    QString title;
+    const ServiceStore::Result r = applyToStored(service, [&](const Service &current) -> std::optional<ServiceStore::Decision> {
+        const qsizetype i = findItem(current.items, itemUuid);
+        if (i < 0 || current.items[i].kind != ServiceItem::Kind::Presentation) {
+            refused = tr("the item is no longer in the service.");
+            return std::nullopt;
+        }
+        const std::optional<Presentation> stored = PresentationStore(*library).load(current.items[i].ref);
+        if (!stored) {
+            refused = tr("its slides aren't in the library any more.");
+            return std::nullopt;
+        }
+        title = current.items[i].title;
+        fresh.id = stored->id;
+        fresh.title = stored->title;
+        fresh.created = stored->created;
+        // The service is saved as it is: only the presentation changes.
+        return ServiceStore::Decision{current, [&]() -> QString {
+            for (qsizetype n = 0; n < partials.size(); ++n) {
+                if (const Publish p = publishPartial(partials[n], mediaFolder, fresh.slides[n].file); !p.ok())
+                    return tr("slide %1 couldn't be stored in the library: %2").arg(n + 1).arg(p.error);
+            }
+            return PresentationStore(*library).write(fresh);
+        }};
+    });
+    if (!r.ok)
+        return r.error.isEmpty() && !r.busy ? ServiceStore::Result{false, refused} : r;
+    refresh(/*contentChanged=*/true);   // the item is the same, but its slides aren't
+    setReport(tr("\"%1\" was re-imported from its deck.").arg(title));
+    return r;
+}
+
+void ServiceList::reportPresentationNotReimported(const QString &title, const QString &why)
+{
+    setReport(title.isEmpty() ? tr("The presentation wasn't re-imported: %1").arg(why)
+                              : tr("The presentation \"%1\" wasn't re-imported: %2").arg(title, why));
+}
+
+std::optional<DeckSource> ServiceList::deckSource(const QString &serviceId, const QString &itemId) const
+{
+    if (!isOpenService(QUuid::fromString(serviceId)))
+        return std::nullopt;
+    const QUuid item = QUuid::fromString(itemId);
+    for (const DeckSource &s : m_decks->sources()) {
+        if (s.item == item)
+            return s;
+    }
+    return std::nullopt;
 }
 
 bool ServiceList::applyToKind(const QString &serviceId, const QString &itemId, ServiceItem::Kind kind,
@@ -1434,6 +1500,8 @@ void ServiceList::rebuild(const LiveItem *keep)
         }
     }
     m_loggedWarnings = logged;
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    m_decks->watch(m_open && library ? deckSources(*library, m_open->items) : QList<DeckSource>{});
     updateItemProblems();
     announceService();
     emit selectionChanged();
@@ -1578,6 +1646,7 @@ QVariantList ServiceList::items() const
         const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         const qint64 length = runningTime(it, m_media).value_or(0);
+        const bool deckChanged = m_decks->state(it.id) == DeckState::Changed;
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
                                 {"arrangementId", it.kind == ServiceItem::Kind::Song ? braceless(it.arrangement) : QString()},
@@ -1593,6 +1662,13 @@ QVariantList ServiceList::items() const
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
                                 {"canHaveBackground", canHaveBackground(it)},
                                 {"duration", length > 0 ? durationText(length) : QString()},
+                                {"canReimport", std::ranges::any_of(m_decks->sources(), [&](const DeckSource &d) {
+                                     return d.item == it.id;
+                                 })},
+                                {"deckChanged", deckChanged},
+                                {"deckWarning", deckChanged ? tr("The deck changed since it was imported. Re-import it from "
+                                                                 "the item's menu.")
+                                                            : QString()},
                                 {"color", it.color}});
     }
     return list;
@@ -1706,6 +1782,11 @@ void ServiceList::startPreflight()
 {
     if (m_preflight)
         m_preflight->verify(serviceAssets());
+}
+
+void ServiceList::setDeckCheckInterval(int ms)
+{
+    m_decks->setInterval(ms);
 }
 
 void ServiceList::setMediaDecode(MediaDecode decode)

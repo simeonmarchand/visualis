@@ -130,6 +130,7 @@ qt_add_qml_module(visualis_ui
         deck/convertercheck.h deck/convertercheck.cpp
         deck/deckimport.h deck/deckimport.cpp
         deck/deckimporter.h deck/deckimporter.cpp
+        deck/deckwatch.h deck/deckwatch.cpp
         deck/installedfonts.h
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp

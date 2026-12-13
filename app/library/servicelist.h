@@ -3,6 +3,7 @@
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "media/mediaresolve.h"
+#include "presentation/decksource.h"
 #include "presentation/presentation.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
@@ -21,6 +22,7 @@
 #include <optional>
 
 class BibleLibrary;
+class DeckWatch;
 class MediaLibrary;
 class MediaPreflight;
 class ServiceMediaCheck;
@@ -64,6 +66,8 @@ class ServiceList : public QObject
     // Planning Center (#56). `songId`: a song item's library song, for Edit…; "" for others.
     // `duration` is a media item's video length, such as "5:05" (#409). It is "" when the item
     // has no video or the length isn't known.
+    // `canReimport`: a presentation item whose deck file is known (#347). `deckChanged`: that file
+    // changed since it was imported, and `deckWarning` says so for the operator, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
     // The open service's item count and media time (servicetotals.h), or "" when no service is open.
     Q_PROPERTY(QString totals READ totals NOTIFY serviceChanged)
@@ -151,6 +155,17 @@ public:
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
                                                    const QStringList &partials, const Placement &where);
     void reportPresentationNotAdded(const QString &title, const QString &why);
+    // Replaces the slides of presentation item `itemId` with a deck converted again from its file
+    // (#347). The presentation keeps its id and title, and the item keeps its place and settings.
+    // Publishes `partials` and saves the slides in one step, as addPresentation does, and says
+    // so in `report` once done. Reports no failure; the caller does with
+    // reportPresentationNotReimported.
+    visualis::ServiceStore::Result replacePresentation(const QString &serviceId, const QString &itemId,
+                                                       visualis::Presentation fresh, const QStringList &partials);
+    // `title` is the item's, or "" when not known.
+    void reportPresentationNotReimported(const QString &title, const QString &why);
+    // The deck file of presentation item `itemId` of the open service `serviceId`, when it has one.
+    std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
     // The title is trimmed and must not be empty. Each setter saves at once and never waits on
@@ -285,6 +300,8 @@ public:
 
     // For tests: how the preflight decodes a file (probeMedia otherwise).
     void setMediaDecode(visualis::MediaDecode decode);
+    // For tests: how often to look at the open service's decks for a change (#347).
+    void setDeckCheckInterval(int ms);
 
     QVariantList services() const;
     QString openId() const;
@@ -438,6 +455,7 @@ private:
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
     QString m_reportedLine;   // its "Checking…" line as set, though the service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
+    DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
     bool m_libraryShown = false;
     QUuid m_lastLiveItem;

@@ -243,13 +243,15 @@ ColumnLayout {
                 }
 
                 // The item shows, but not as configured (#93), for example with a missing template or
-                // a bad override. The marker is red when the preflight found the item's media missing
-                // or damaged (#100). Click it to fix that.
+                // a bad override, or a presentation's deck changed since it was imported (#347). The
+                // marker is red when the preflight found the item's media missing or damaged (#100).
+                // Click it to fix that.
                 Rectangle {
                     id: warning
                     objectName: "itemWarning" + row.itemIndex
                     readonly property bool media: row.modelData.mediaWarnings !== ""
-                    readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.warnings]
+                    readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.deckWarning,
+                                                           row.modelData.warnings]
                                                           .filter(w => w !== "").join("\n")
                     visible: toolTipText !== ""
                     width: 18
@@ -778,6 +780,13 @@ ColumnLayout {
             text: itemMenu.item?.kind === "media" ? "Remove missing media" : "Remove missing background"
             enabled: itemMenu.item?.canRelink ?? false
             onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
+        }
+        // Converts the deck again from its file, keeping the item's place and settings (#347).
+        VMenuItem {
+            objectName: "reimportDeck"
+            text: "Re-import deck"
+            enabled: (itemMenu.item?.canReimport ?? false) && !DeckImporter.busy
+            onTriggered: DeckImporter.reimportDeck(itemMenu.serviceId, itemMenu.itemId)
         }
         VMenuSeparator {}
         VMenuItem {
