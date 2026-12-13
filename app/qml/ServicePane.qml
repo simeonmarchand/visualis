@@ -712,10 +712,12 @@ ColumnLayout {
             title: "Template"
             minimumWidth: 200
             readonly property string chosen: itemMenu.item?.templateId ?? ""
+            // The kind of template the item draws with (templateKindFor).
+            readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
 
             VMenuItem {
                 objectName: "itemTemplateOwn"
-                text: ({ scripture: "The reading's default", text: "The built-in Title" })[itemMenu.item?.kind] ?? "The song's own"
+                text: ({ scripture: "The reading's default", title: "The built-in Title" })[templateMenu.kind] ?? "The song's own"
                 inChoiceList: true
                 chosen: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
@@ -723,14 +725,15 @@ ColumnLayout {
             }
             VMenuSeparator {}
             Instantiator {
-                // A reading's own kind, so its attribution has a region to go in; a text item's
-                // title templates (#363).
+                // The item's kind of template, so a reading's attribution has a region to go in.
+                // A template of another kind that the item already uses is listed too, checked,
+                // so the operator sees it (a text item from before title templates, #363).
                 model: {
-                    const kind = itemMenu.item?.kind
-                    if (kind === "text")
-                        return TemplateLibrary.titleEntries
-                    const wanted = kind === "scripture" ? "scripture" : "lyrics"
-                    return TemplateLibrary.entries.filter(t => t.kind === wanted)
+                    const kind = templateMenu.kind
+                    const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
+                    const list = all.filter(t => t.kind === kind)
+                    const chosen = all.find(t => t.id === templateMenu.chosen)
+                    return chosen && chosen.kind !== kind ? list.concat([chosen]) : list
                 }
                 delegate: VMenuItem {
                     required property var modelData

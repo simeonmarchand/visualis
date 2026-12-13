@@ -262,7 +262,18 @@ private slots:
         QVERIFY2(live.warnings[0].contains("\"Title\""), qPrintable(live.warnings[0]));
     }
 
-    // #363: a header stays a divider in the service and puts nothing on screen.
+    // #363: each item kind draws with its own kind of template, which its Template menu lists.
+    void eachItemKindHasItsKindOfTemplate()
+    {
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Song), TemplateKind::Lyrics);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Scripture), TemplateKind::Scripture);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Text), TemplateKind::Title);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Presentation), TemplateKind::Lyrics);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Media), TemplateKind::Lyrics);
+    }
+
+    // Decided in #363, open in #498: a header stays a divider in the service and puts nothing
+    // on screen, so Next and Previous don't stop on it.
     void aHeaderHasNoSlides()
     {
         ServiceItem header;

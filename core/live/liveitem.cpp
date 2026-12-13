@@ -39,25 +39,12 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
     return steps;
 }
 
-// The kind of template `live` draws with when it has none, or when its own is gone.
-TemplateKind templateKindFor(const LiveItem &live)
-{
-    if (!live.source)
-        return TemplateKind::Lyrics;
-    switch (live.source->kind) {
-    case ServiceItem::Kind::Scripture:
-        return TemplateKind::Scripture;   // keeps the reference and attribution regions
-    case ServiceItem::Kind::Text:
-        return TemplateKind::Title;
-    default:
-        return TemplateKind::Lyrics;
-    }
-}
-
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
-    const TemplateChoice choice = chooseTemplate(templates, wanted, templateKindFor(live));
+    // A library song has no service item: lyrics.
+    const TemplateKind kind = live.source ? templateKindFor(live.source->kind) : TemplateKind::Lyrics;
+    const TemplateChoice choice = chooseTemplate(templates, wanted, kind);
     if (!choice.problem.isEmpty()) {
         live.templateFellBack = true;
         warnings << choice.problem;
@@ -181,6 +168,18 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
 }
 
 } // namespace
+
+TemplateKind templateKindFor(ServiceItem::Kind kind)
+{
+    switch (kind) {
+    case ServiceItem::Kind::Scripture:
+        return TemplateKind::Scripture;   // a reading whose template is gone keeps its reference and attribution
+    case ServiceItem::Kind::Text:
+        return TemplateKind::Title;
+    default:
+        return TemplateKind::Lyrics;
+    }
+}
 
 TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted, TemplateKind kind)
 {

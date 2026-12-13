@@ -1490,12 +1490,19 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QQuickItem *title = nullptr;
-        QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, title),
-                                  Q_ARG(int, int(names.indexOf("Title"))));
+        QVERIFY(QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, title),
+                                          Q_ARG(int, int(names.indexOf("Title")))));
         QVERIFY(title);
         QVERIFY(QMetaObject::invokeMethod(title, "triggered"));
         QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(),
                      builtInTitleTemplateId().toString(QUuid::WithoutBraces));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // A text item that picked a lyrics template before title templates still shows it.
+        const QString textId = text.id.toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setItemTemplate(m_services->openId(), textId, builtInLyricsTemplateId().toString(QUuid::WithoutBraces)));
+        listed(2);
+        QVERIFY2(names.contains("Title") && names.contains("Lyrics"), qPrintable(names.join(", ")));
     }
 
     // #130: item and resolve menus bind both display and actions to their snapshot, close
