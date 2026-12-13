@@ -223,9 +223,10 @@ private slots:
         OtherProgram other(libraryFolder());
         QVERIFY(other.holdWriteLock());
         QVERIFY(!m_services->addSong(grace, -1));   // as a song dropped on the Services tab
+        QVERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
         QCOMPARE(m_services->collapsed(), QStringList{worship});
         QVERIFY(!m_services->addText(m_services->openId(), "Notices", "Welcome, everyone"));
-        QVERIFY(!m_services->report().isEmpty());   // it says it's busy
+        QVERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
         QCOMPARE(m_services->items().size(), 5);
         QCOMPARE(m_services->collapsed(), QStringList{worship});
         QVERIFY(other.releaseLock());
