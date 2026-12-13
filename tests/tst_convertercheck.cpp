@@ -66,7 +66,7 @@ private slots:
         QVERIFY(item(window, "downloadLibreOffice")->isVisible());
     }
 
-    // With LibreOffice found, the dialog names it and says where decks are added (#494).
+    // When LibreOffice is found, the dialog names it and says where decks are added (#494).
     void importPowerPointWithLibreOfficeSaysWhereToAddDecks()
     {
         ConverterCheck::setQmlProbe(libreOfficeInstalled());
@@ -83,7 +83,7 @@ private slots:
         QVERIFY2(found.contains("LibreOffice 24.8.2.1") && found.contains("Keynote"), qPrintable(found));
         QVERIFY(!item(window, "converterMissing")->isVisible());
         QVERIFY(!item(window, "downloadLibreOffice")->isVisible());
-        // Names the + menu's real item, so renaming that item fails here.
+        // This uses the exact name of the + menu item, so renaming that item fails this test.
         QObject *addPresentation = window->findChild<QObject *>("addPresentation");
         QVERIFY(addPresentation);
         QQuickItem *howToAdd = item(window, "converterHowToAdd");

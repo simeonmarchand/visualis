@@ -3,14 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Import PowerPoint… (#342). Says where decks are added and whether the converter that
-// non-PDF decks need is installed (plan 5.7). A PDF needs none (#344).
+// The dialog for File > Import PowerPoint… (#342). It says where decks are added and whether
+// LibreOffice is installed, which non-PDF decks need (plan 5.7). A PDF deck needs no converter (#344).
 VDialog {
     id: dialog
 
     readonly property bool missing: ConverterCheck.status === ConverterCheck.Missing
     readonly property bool found: ConverterCheck.status === ConverterCheck.Found
-    // The decks LibreOffice converts: deckExtensions() in core/deck/deckconvert.cpp.
+    // deckExtensions() in core/deck/deckconvert.cpp lists the deck types LibreOffice converts.
     readonly property string deckFormats: "PowerPoint, Keynote and OpenDocument"
 
     title: "Import PowerPoint"
