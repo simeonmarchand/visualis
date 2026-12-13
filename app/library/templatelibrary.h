@@ -25,11 +25,12 @@ class TemplateLibrary : public QObject
     // {id, name, kind, builtIn} for the editors' lists: built-ins first, then by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
-    // Stage templates are left out: the template editor previews everything as lyrics, and
-    // stage templates get their own editor (#141).
+    // This list leaves out stage and title templates, which have their own lists.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     // The same for stage templates, for the stage output's picker (#140): Default first.
     Q_PROPERTY(QVariantList stageEntries READ stageEntries NOTIFY entriesChanged)
+    // The same list for title templates, which text items use (#363). The built-in Title comes first.
+    Q_PROPERTY(QVariantList titleEntries READ titleEntries NOTIFY entriesChanged)
 
 public:
     explicit TemplateLibrary(SongLibrary *songs);
@@ -41,6 +42,7 @@ public:
     const visualis::TemplateSet &templates() const { return m_templates; }
     QVariantList entries() const { return m_entries; }
     QVariantList stageEntries() const { return m_stageEntries; }
+    QVariantList titleEntries() const { return m_titleEntries; }
 
     // As TemplateStore's, and the snapshot is re-read. Not ok when the library isn't open,
     // the change is refused, or (`busy`) another program is writing to the library.
@@ -62,4 +64,5 @@ private:
     visualis::TemplateSet m_templates;
     QVariantList m_entries;
     QVariantList m_stageEntries;
+    QVariantList m_titleEntries;
 };
