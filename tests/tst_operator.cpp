@@ -488,6 +488,19 @@ private slots:
         QCOMPARE(m_live->logoId(), logo);
     }
 
+    // #362: the General pane in Settings sets the CCLI license number.
+    void settingsSetsTheLicenseNumber()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QQuickItem *field = findItem(settings->contentItem(), "ccliLicense");
+        QVERIFY(field);
+        field->setProperty("text", " 7654321 ");
+        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
+        QCOMPARE(m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense")->number(), QStringLiteral("7654321"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("7654321"));   // as saved
+    }
+
     void shiftLetterJumpsToAGroup()
     {
         QQuickWindow *window = liveOperatorWindow();

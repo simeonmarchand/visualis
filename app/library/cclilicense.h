@@ -21,6 +21,7 @@ class CcliLicense : public QObject
     Q_PROPERTY(QString number READ number NOTIFY numberChanged)
     // Why the last change wasn't saved, which Settings shows. Empty after a change that saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
 public:
     static constexpr int kMaxLength = 40;
@@ -31,6 +32,7 @@ public:
 
     QString number() const { return m_number; }
     QString report() const { return m_report; }
+    static int maxLength() { return kMaxLength; }
 
     // Makes `number`, with its spaces collapsed, the license; "" clears it. Saves it without
     // waiting on another program's lock. When it's too long or the save fails, it changes
