@@ -715,7 +715,7 @@ ColumnLayout {
 
             VMenuItem {
                 objectName: "itemTemplateOwn"
-                text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
+                text: ({ scripture: "The reading's default", text: "The built-in Title" })[itemMenu.item?.kind] ?? "The song's own"
                 inChoiceList: true
                 chosen: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
@@ -723,10 +723,14 @@ ColumnLayout {
             }
             VMenuSeparator {}
             Instantiator {
-                // A reading's own kind, so its attribution has a region to go in.
+                // A reading's own kind, so its attribution has a region to go in; a text item's
+                // title templates (#363).
                 model: {
-                    const kind = itemMenu.item?.kind === "scripture" ? "scripture" : "lyrics"
-                    return TemplateLibrary.entries.filter(t => t.kind === kind)
+                    const kind = itemMenu.item?.kind
+                    if (kind === "text")
+                        return TemplateLibrary.titleEntries
+                    const wanted = kind === "scripture" ? "scripture" : "lyrics"
+                    return TemplateLibrary.entries.filter(t => t.kind === wanted)
                 }
                 delegate: VMenuItem {
                     required property var modelData

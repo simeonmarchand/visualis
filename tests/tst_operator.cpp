@@ -1433,21 +1433,26 @@ private slots:
     }
 
     // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones,
-    // and names the reading's own choice for what it is.
+    // and a text item's title ones (#363), and names the item's own choice for what it is.
     void theTemplateMenuListsTemplatesOfTheItemsKind()
     {
         Service s;
         s.title = "Sunday";
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = "Welcome";
         ServiceItem song;
         song.id = QUuid::createUuid();
-        song.kind = ServiceItem::Kind::Text;
-        song.title = "Welcome";
+        song.kind = ServiceItem::Kind::Song;
+        song.title = "Grace";
+        song.ref = QUuid::createUuid();
         ServiceItem reading;
         reading.id = QUuid::createUuid();
         reading.kind = ServiceItem::Kind::Scripture;
         reading.title = "Scripture Reading";
         reading.body = "John 3:16";
-        s.items = {song, reading};
+        s.items = {song, reading, text};
         QVERIFY(ServiceStore(*m_songs->library()).save(s).ok);
         QVERIFY(m_services->openService(s.id.toString(QUuid::WithoutBraces)));
 
@@ -1474,8 +1479,23 @@ private slots:
         QVERIFY2(names.contains("Scripture") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The reading's default"));
         listed(0);
-        QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture"), qPrintable(names.join(", ")));
+        QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture") && !names.contains("Title"),
+                 qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The song's own"));
+        listed(2);
+        QVERIFY2(names.contains("Title") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
+        QCOMPARE(names.value(0), QStringLiteral("The built-in Title"));
+
+        // Picking one sets the text item's template.
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QQuickItem *title = nullptr;
+        QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, title),
+                                  Q_ARG(int, int(names.indexOf("Title"))));
+        QVERIFY(title);
+        QVERIFY(QMetaObject::invokeMethod(title, "triggered"));
+        QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(),
+                     builtInTitleTemplateId().toString(QUuid::WithoutBraces));
     }
 
     // #130: item and resolve menus bind both display and actions to their snapshot, close
