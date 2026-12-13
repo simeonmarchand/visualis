@@ -141,6 +141,7 @@ private slots:
                 QTest::newRow(k + " before the next header") << kind << 0 << 4 << 4 << true;
             QTest::newRow(k + " above the section") << kind << 0 << -1 << 1 << false;
             QTest::newRow(k + " in the next section") << kind << 4 << -1 << 5 << false;
+            QTest::newRow(k + " with nothing selected") << kind << -1 << -1 << 5 << false;   // at the end
         }
     }
 
@@ -214,12 +215,15 @@ private slots:
     void aFailedAddLeavesItsSectionFolded()
     {
         const QString worship = makeFoldedService();
+        const QString grace = makeSong("Amazing Grace", {"Amazing grace"});
         m_services->select(3);
         QVERIFY(!m_services->addSong(QUuid::createUuid().toString(QUuid::WithoutBraces)));   // no such song
         QCOMPARE(m_services->collapsed(), QStringList{worship});
 
         OtherProgram other(libraryFolder());
         QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_services->addSong(grace, -1));   // as a song dropped on the Services tab
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
         QVERIFY(!m_services->addText(m_services->openId(), "Notices", "Welcome, everyone"));
         QVERIFY(!m_services->report().isEmpty());   // it says it's busy
         QCOMPARE(m_services->items().size(), 5);
