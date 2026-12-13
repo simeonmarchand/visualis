@@ -367,11 +367,11 @@ private slots:
         QCOMPARE(t.id, QUuid::fromString(QStringLiteral("3a8d5e21-6b4f-4c9e-8d17-b2f0c64e9a53")));
         QCOMPARE(t.kind, TemplateKind::Title);
         QCOMPARE(t.name, QStringLiteral("Title"));
-        const Template lyrics = builtInLyricsTemplate();
-        QCOMPARE(t.regions, lyrics.regions);
-        QCOMPARE(t.safeAreaX, lyrics.safeAreaX);
-        QCOMPARE(t.safeAreaY, lyrics.safeAreaY);
-        QCOMPARE(t.transitions, lyrics.transitions);
+        Template lyricsLook = builtInLyricsTemplate();
+        lyricsLook.id = t.id;
+        lyricsLook.name = t.name;
+        lyricsLook.kind = t.kind;
+        compareTemplates(t, lyricsLook);
         QCOMPARE(t.creditSlides, CreditSlides::None);
 
         QVERIFY(isBuiltInTemplate(t.id));

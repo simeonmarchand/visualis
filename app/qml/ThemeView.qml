@@ -92,8 +92,8 @@ Item {
     // One kind's templates: a header with New / Duplicate / Delete, clear of the sample text
     // however narrow the column is (#165), then the list. Stage objects are named
     // "stageTemplate…" and "…StageTemplateButton", title ones "titleTemplate…" and
-    // "…TitleTemplateButton", lyrics ones "template…" and "…TemplateButton". The lyrics list
-    // takes the column's height; the others are as tall as their rows.
+    // "…TitleTemplateButton", lyrics ones "template…" and "…TemplateButton". A list that
+    // `fills` takes the column's height; the others are as tall as their rows.
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind
@@ -101,6 +101,9 @@ Item {
         required property string iconName
         required property string newName
         required property var entries
+        // What the delete confirmation says happens to whatever uses the template.
+        required property string deleteNote
+        property bool fills: false
         readonly property bool isLyrics: kind === "lyrics"
         readonly property bool current: editor.kind === kind
         readonly property string infix: isLyrics ? "" : kind.charAt(0).toUpperCase() + kind.slice(1)
@@ -142,17 +145,17 @@ Item {
                     tooltipText: "Delete…"
                     danger: true
                     enabled: templateSection.current && !editor.builtIn
-                    onClicked: confirmDelete.ask()
+                    onClicked: confirmDelete.ask(templateSection.deleteNote)
                 }
             }
         }
         ListView {
             objectName: templateSection.prefix + "List"
             Layout.fillWidth: true
-            Layout.fillHeight: templateSection.isLyrics
-            Layout.preferredHeight: templateSection.isLyrics ? -1 : Math.min(contentHeight, 160)
+            Layout.fillHeight: templateSection.fills
+            Layout.preferredHeight: templateSection.fills ? -1 : Math.min(contentHeight, 160)
             clip: true
-            interactive: templateSection.isLyrics || contentHeight > height
+            interactive: templateSection.fills || contentHeight > height
             model: templateSection.entries
             delegate: TemplateRow {
                 required property var modelData
@@ -176,10 +179,8 @@ Item {
         objectName: "confirmDeleteTemplate"
         title: "Delete \"" + editor.name + "\"?"
         // Set as it opens: a binding re-lays the closed dialog out on every template picked.
-        function ask() {
-            confirmDelete.message = view.stageKind ? "A stage display using it shows the built-in Default instead."
-                                  : editor.kind === "title" ? "Text items using it show with the built-in Title template instead."
-                                  : "Songs using it show with the built-in template instead."
+        function ask(note: string) {
+            confirmDelete.message = note
             open()
         }
         onAccepted: editor.remove()
@@ -205,6 +206,8 @@ Item {
                 iconName: "type"
                 newName: "New template"
                 entries: TemplateLibrary.entries
+                deleteNote: "Songs using it show with the built-in template instead."
+                fills: true
                 Layout.fillHeight: true
             }
             TemplateSection {
@@ -213,6 +216,7 @@ Item {
                 iconName: "heading"
                 newName: "New title template"
                 entries: TemplateLibrary.titleEntries
+                deleteNote: "Text items using it show with the built-in Title template instead."
             }
             TemplateSection {
                 kind: "stage"
@@ -220,6 +224,7 @@ Item {
                 iconName: "monitor"
                 newName: "New stage layout"
                 entries: TemplateLibrary.stageEntries
+                deleteNote: "A stage display using it shows the built-in Default instead."
             }
             TextField {
                 id: nameField
