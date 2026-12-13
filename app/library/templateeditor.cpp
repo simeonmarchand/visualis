@@ -261,6 +261,57 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
     edited();
 }
 
+void TemplateEditor::copyStyle()
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r)
+        return;
+    const bool first = !m_copiedStyle;
+    m_copiedStyle = r->style;
+    if (first)
+        emit styleClipboardChanged();
+}
+
+void TemplateEditor::pasteStyle()
+{
+    if (!m_copiedStyle)
+        return;
+    // Pastes go through setStyle, so a paste gets the same checks as any other edit.
+    QJsonObject style = regionStyleToJson(*m_copiedStyle);
+    style.remove(QStringLiteral("frame"));
+    setStyle(style.toVariantMap());
+}
+
+void TemplateEditor::setTextSize(double maxSize, bool fixed)
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r)
+        return;
+    QVariantMap change{{QStringLiteral("maxSize"), maxSize}};
+    if (const std::optional<double> minSize = minSizeForTextSize(r->style, maxSize, fixed))
+        change.insert(QStringLiteral("minSize"), *minSize);
+    setStyle(change);
+}
+
+void TemplateEditor::setFixedScaling(bool fixed)
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || fixed == hasFixedSize(r->style))
+        return;
+    const double maxSize = r->style.maxSize;
+    setStyle({{QStringLiteral("minSize"), fixed ? maxSize : shrinkToFitMinSize(maxSize)}});
+}
+
+void TemplateEditor::alignFrame(const QString &edge)
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    const std::optional<FrameAlign> align = frameAlignFromName(edge);
+    if (!r || !align)
+        return;
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY);
+    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
+}
+
 void TemplateEditor::setSafeArea(double x, double y)
 {
     if (!requireEditable())

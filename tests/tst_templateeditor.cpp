@@ -408,6 +408,15 @@ private slots:
         QTest::newRow("shadow") << QByteArray("{'shadow': {'enabled': false, 'color': '#102030', 'opacity': 0.5, 'blur': 0.2, 'offset': 0.01}}");
         QTest::newRow("outline") << QByteArray("{'outline': {'color': '#ff0000', 'width': 0.004}}");
         QTest::newRow("frame") << QByteArray("{'frame': {'x': 0.1, 'y': 0.6, 'w': 0.8, 'h': 0.3}}");
+        // The properties that Theme mode's controls have set since #390.
+        QTest::newRow("italic") << QByteArray("{'italic': true}");
+        QTest::newRow("underline") << QByteArray("{'underline': true}");
+        QTest::newRow("strikeout") << QByteArray("{'strikeout': true}");
+        QTest::newRow("capitalization") << QByteArray("{'capitalization': 'all_caps'}");
+        QTest::newRow("letterSpacing") << QByteArray("{'letterSpacing': 0.1}");
+        QTest::newRow("justify") << QByteArray("{'align': 'justify'}");
+        QTest::newRow("opacity") << QByteArray("{'opacity': 0.5}");
+        QTest::newRow("fill") << QByteArray("{'fill': {'enabled': true, 'color': '#203040', 'opacity': 0.4, 'radius': 0.02, 'padding': 0.01}}");
     }
 
     void eachPropertyAppliesAndPersists()
@@ -438,6 +447,113 @@ private slots:
         QCOMPARE(storedStyle().shadow.opacity, 0.3);
         QCOMPARE(storedStyle().shadow.blur, builtInLyricsTemplate().regions[0].style.shadow.blur);
         QVERIFY(storedStyle().shadow.enabled);
+    }
+
+    // Copy Style takes a box's look but not its position (#390). Paste Style applies that look to
+    // another box, in this template or another one, and that box stays where it was.
+    void aCopiedStyleIsPastedOntoAnotherBoxWhichKeepsItsFrame()
+    {
+        QVERIFY(!m_editor->hasCopiedStyle());
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("current");
+        m_editor->setStyle(map("{'color': '#ffcc00', 'italic': true, 'fill': {'enabled': true}}"));
+        const QVariantMap copied = m_editor->style();
+        QSignalSpy clipboard(m_editor.get(), &TemplateEditor::styleClipboardChanged);
+        m_editor->copyStyle();
+        QVERIFY(m_editor->hasCopiedStyle());
+        QCOMPARE(clipboard.count(), 1);
+
+        const QString other = m_editor->create("Choir", "stage");
+        m_editor->selectRegion("next");
+        const QVariantMap frame = m_editor->style().value("frame").toMap();
+        m_editor->pasteStyle();
+        QVariantMap pasted = m_editor->style();
+        QCOMPARE(pasted.value("frame").toMap(), frame);
+        pasted.remove("frame");
+        QVariantMap wanted = copied;
+        wanted.remove("frame");
+        QCOMPARE(pasted, wanted);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(other)).region("next")->style.color,
+                 QStringLiteral("#ffcc00"));
+    }
+
+    // A built-in template's look can be copied, but nothing can be pasted onto a built-in template.
+    void aBuiltInsStyleCopiesButTakesNoPaste()
+    {
+        m_editor->copyStyle();   // the built-in Lyrics is selected
+        QVERIFY(m_editor->hasCopiedStyle());
+        m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        m_editor->pasteStyle();
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+
+        m_editor->copyStyle();
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        m_editor->pasteStyle();
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+    }
+
+    // The text size control. A fixed size keeps minSize equal to maxSize, and shrink to fit keeps
+    // minSize no larger than maxSize.
+    void theTextSizeMovesTheSmallestSizeWithIt()
+    {
+        m_editor->create("Ours");   // the built-in shrinks from 0.085 to 0.035
+        m_editor->setTextSize(0.03, false);
+        QCOMPARE(m_editor->style().value("maxSize").toDouble(), 0.03);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.03);
+        m_editor->setTextSize(0.1, false);
+        QCOMPARE(m_editor->style().value("maxSize").toDouble(), 0.1);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.03);
+        m_editor->setTextSize(0.12, true);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.12);
+    }
+
+    void fixedScalingSetsTheSmallestSizeToTheLargest()
+    {
+        m_editor->create("Ours");
+        m_editor->setFixedScaling(true);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.085);
+        m_editor->setFixedScaling(false);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.035);
+        m_editor->setStyle(map("{'maxSize': 0.02, 'minSize': 0.02}"));
+        m_editor->setFixedScaling(false);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.015);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedStyle().minSize, 0.015);
+    }
+
+    // Box align puts a box against the safe area, or centers it. A stage template uses Default's
+    // safe area, and its boxes already sit at that safe area's edges.
+    void boxAlignPutsTheBoxAgainstTheSafeArea_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("edge");
+        QTest::addColumn<QRectF>("frame");
+        const QRectF start(0.2, 0.2, 0.4, 0.3);
+        QTest::newRow("left") << "lyrics" << "left" << QRectF(0.06, 0.2, 0.4, 0.3);
+        QTest::newRow("right") << "lyrics" << "right" << QRectF(0.54, 0.2, 0.4, 0.3);
+        QTest::newRow("centerH") << "lyrics" << "centerH" << QRectF(0.3, 0.2, 0.4, 0.3);
+        QTest::newRow("top") << "lyrics" << "top" << QRectF(0.2, 0.08, 0.4, 0.3);
+        QTest::newRow("bottom") << "lyrics" << "bottom" << QRectF(0.2, 0.62, 0.4, 0.3);
+        QTest::newRow("centerV") << "lyrics" << "centerV" << QRectF(0.2, 0.35, 0.4, 0.3);
+        QTest::newRow("stage left") << "stage" << "left" << QRectF(0.0169, 0.2, 0.4, 0.3);   // 0.016875, rounded
+        QTest::newRow("stage bottom") << "stage" << "bottom" << QRectF(0.2, 0.67, 0.4, 0.3);
+        QTest::newRow("unknown") << "lyrics" << "middle" << start;
+    }
+
+    void boxAlignPutsTheBoxAgainstTheSafeArea()
+    {
+        QFETCH(QString, kind);
+        QFETCH(QString, edge);
+        QFETCH(QRectF, frame);
+        m_editor->create("Ours", kind);
+        m_editor->setStyle(map("{'frame': {'x': 0.2, 'y': 0.2, 'w': 0.4, 'h': 0.3}}"));
+        m_editor->alignFrame(edge);
+        const QVariantMap f = m_editor->style().value("frame").toMap();
+        QCOMPARE(QRectF(f.value("x").toDouble(), f.value("y").toDouble(), f.value("w").toDouble(), f.value("h").toDouble()),
+                 frame);
     }
 
     void anInvalidValueIsRefusedAndReported()
@@ -960,6 +1076,102 @@ private slots:
         QVERIFY(f["x"].toDouble() != 0.3);
     }
 
+    // Theme mode has Edit mode's text and box controls (#390). This test checks that each control
+    // reaches the editor. The TemplateEditor tests above cover what each control does.
+    void themeModesStyleButtonsReachTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+
+        click(window, themeItem(window, "copyStyleButton"));
+        QVERIFY(editor->hasCopiedStyle());
+        click(window, themeItem(window, "formatBoldButton"));
+        QCOMPARE(editor->style().value("weight").toInt(), 700);   // from the built-in's semibold
+        click(window, themeItem(window, "formatItalicButton"));
+        QVERIFY(editor->style().value("italic").toBool());
+        click(window, themeItem(window, "formatUnderlineButton"));
+        QVERIFY(editor->style().value("underline").toBool());
+        click(window, themeItem(window, "formatStrikeoutButton"));
+        QVERIFY(editor->style().value("strikeout").toBool());
+        click(window, themeItem(window, "pasteStyleButton"));
+        QVERIFY(!editor->style().value("italic").toBool());
+        QCOMPARE(editor->style().value("weight").toInt(), 600);
+
+        editor->setStyle(map("{'frame': {'x': 0.2, 'w': 0.4}}"));
+        click(window, scrolledTo(window, themeItem(window, "alignBox_left")));
+        QCOMPARE(editor->style().value("frame").toMap().value("x").toDouble(), editor->safeAreaX());
+
+        click(window, scrolledTo(window, themeItem(window, "fillSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "fillEnabledCheck")));
+        QVERIFY(editor->style().value("fill").toMap().value("enabled").toBool());
+        QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
+    }
+
+    // A built-in template can't be edited, but its look can be copied for a template that can.
+    void aBuiltInsStyleCanBeCopiedInThemeMode()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        QVERIFY(editor->builtIn());   // Lyrics, at startup
+
+        QQuickItem *copy = themeItem(window, "copyStyleButton");
+        QVERIFY(copy && copy->isEnabled());
+        QVERIFY(!themeItem(window, "formatBoldButton")->isEnabled());
+        QVERIFY(!themeItem(window, "boxStepper_x")->isEnabled());
+        QVERIFY(!themeItem(window, "safeAreaX")->isEnabled());
+        click(window, copy);
+        QVERIFY(editor->hasCopiedStyle());
+        QVERIFY(!themeItem(window, "pasteStyleButton")->isEnabled());   // nothing can be pasted onto it
+    }
+
+    void themeModesStyleChoicesReachTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+
+        QQuickItem *caps = themeItem(window, "capitalizationChoice");
+        QVERIFY(caps);
+        caps->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(caps, "activated", Q_ARG(int, 1));
+        QCOMPARE(editor->style().value("capitalization").toString(), QStringLiteral("all_caps"));
+
+        QQuickItem *align = themeItem(window, "textHAlignControl");
+        QVERIFY(align);
+        QMetaObject::invokeMethod(align, "activated", Q_ARG(int, 3));
+        QCOMPARE(editor->style().value("align").toString(), QStringLiteral("justify"));
+
+        QQuickItem *size = themeItem(window, "textSizeStepper");
+        QVERIFY(size);
+        QMetaObject::invokeMethod(size, "valueEdited", Q_ARG(double, 108));
+        QCOMPARE(editor->style().value("maxSize").toDouble(), 0.1);
+
+        QQuickItem *scaling = themeItem(window, "textScalingChoice");
+        QVERIFY(scaling);
+        QMetaObject::invokeMethod(scaling, "activated", Q_ARG(int, 1));
+        QCOMPARE(editor->style().value("minSize").toDouble(), 0.1);
+
+        QQuickItem *opacity = themeItem(window, "boxOpacitySlider");
+        QVERIFY(opacity);
+        opacity->setProperty("value", 0.4);
+        QMetaObject::invokeMethod(opacity, "moved");
+        QCOMPARE(editor->style().value("opacity").toDouble(), 0.4);
+
+        // The letter spacing control is in a popup. Once the popup opens, the test finds it in the window's overlay.
+        click(window, themeItem(window, "typographySettingsButton"));
+        QQuickItem *spacing = nullptr;
+        QTRY_VERIFY((spacing = findItem(window->contentItem(), "letterSpacingStepper")));
+        QMetaObject::invokeMethod(spacing, "valueEdited", Q_ARG(double, 0.1));
+        QCOMPARE(editor->style().value("letterSpacing").toDouble(), 0.1);
+    }
+
     // Escape mid-drag puts the frame back and leaves the template as it was.
     void escapeCancelsAThemeFrameDrag()
     {
@@ -974,9 +1186,9 @@ private slots:
         QTRY_VERIFY(frame->width() > 0);
         const QRectF before = QRectF(frame->position(), frame->size());
         const QVariantMap styleBefore = editor->style();
-        auto *fieldX = themeItem(window, "frame_x");
+        auto *fieldX = themeItem(window, "boxStepper_x");
         QVERIFY(fieldX);
-        const double xBefore = fieldX->property("fraction").toDouble();
+        const double xBefore = fieldX->property("value").toDouble();
 
         QSignalSpy changed(editor, &TemplateEditor::templateChanged);
         const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
@@ -985,11 +1197,11 @@ private slots:
         QTest::mouseMove(window, from + QPoint(-20, 10));
         QTest::mouseMove(window, to);
         QTRY_VERIFY(frame->property("dragging").toBool());
-        QVERIFY(fieldX->property("fraction").toDouble() < xBefore);   // the X field follows the drag
+        QVERIFY(fieldX->property("value").toDouble() < xBefore);   // the X field follows the drag
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!frame->property("dragging").toBool());
         QCOMPARE(QRectF(frame->position(), frame->size()), before);
-        QCOMPARE(fieldX->property("fraction").toDouble(), xBefore);
+        QCOMPARE(fieldX->property("value").toDouble(), xBefore);
         QTest::mouseMove(window, to + QPoint(-10, 0));   // still held: stays cancelled
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
         QCOMPARE(changed.count(), 0);
@@ -1522,7 +1734,7 @@ private slots:
         editor->create("Band", "stage");
         QCOMPARE(editor->regionId(), QStringLiteral("group"));
         const QRectF nextBefore = frameOf(editor, "next");
-        QVERIFY(typeInto(window, themeItem(window, "frame_x"), "30"));
+        QVERIFY(typeInto(window, themeItem(window, "boxStepper_x"), "576"));   // 30% of 1920
         click(window, themeItem(window, "stageBox_next"));
         QCOMPARE(editor->regionId(), QStringLiteral("next"));
         QTest::keyClick(window, Qt::Key_Return);
@@ -1697,9 +1909,9 @@ private slots:
         // The region's properties: inside their panel, and clear of each other.
         // In the Theme inspector only: Edit mode has the same controls.
         QList<QQuickItem *> fields;
-        for (const QString &name : {"safeAreaX", "safeAreaY", "frame_x", "frame_y", "frame_w", "frame_h",
-                                    "align_left", "align_center", "align_right",
-                                    "verticalAlign_top", "verticalAlign_center", "verticalAlign_bottom",
+        for (const QString &name : {"safeAreaX", "safeAreaY", "boxStepper_x", "boxStepper_y", "boxStepper_w", "boxStepper_h",
+                                    "textHAlignControl", "textVAlignControl", "alignBox_left", "alignBox_bottom",
+                                    "copyStyleButton", "pasteStyleButton", "formatBoldButton", "typographySettingsButton",
                                     "contentTransition", "backgroundTransition"})
             fields << findItem(properties, name);
         QVERIFY(!fields.contains(nullptr));
@@ -1765,6 +1977,20 @@ private:
         for (const QChar c : text)
             QTest::keyClick(window, c.toLatin1());
         return input->property("text").toString() == text ? input : nullptr;
+    }
+
+    // Scrolls Theme mode's properties panel until `item` is at the top, or as far as the panel can scroll.
+    static QQuickItem *scrolledTo(QQuickWindow *window, QQuickItem *item)
+    {
+        auto *scroll = themeItem(window, QStringLiteral("regionProperties"));
+        auto *flickable = scroll ? scroll->property("contentItem").value<QQuickItem *>() : nullptr;
+        auto *content = flickable ? flickable->property("contentItem").value<QQuickItem *>() : nullptr;
+        if (!item || !content)
+            return nullptr;
+        window->grabWindow();   // lays the panel out
+        const qreal bottom = std::max(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        flickable->setProperty("contentY", std::clamp(item->mapToItem(content, QPointF(0, 0)).y(), 0.0, bottom));
+        return item;
     }
 
     // An item of Theme mode's, by objectName. Searched from the view, not the window: Edit

@@ -171,6 +171,30 @@ Item {
 
     readonly property var style: editor.style
     readonly property bool stageKind: editor.kind === "stage"
+    // The values the style controls show. During a drag, they show the frame being dragged, as the
+    // canvas does.
+    readonly property var shownStyle: {
+        if (!regionFrame.dragging)
+            return view.style
+        const f = regionFrame.dragFrame
+        return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
+    }
+    // The canvas's width divided by its height. It matches the audience output, or the stage output,
+    // which is always 16:9.
+    readonly property real shape: stageKind ? 16 / 9 : aspect
+    // The pixel size the controls work in. It is the template at 1080 lines tall, in the canvas's
+    // aspect ratio.
+    readonly property int refHeight: 1080
+    readonly property int refWidth: Math.round(refHeight * shape)
+
+    // Turns "shadow.opacity" into {"shadow": {"opacity": v}}, the shape TemplateEditor.setStyle takes.
+    function nested(path: string, value: var): var {
+        const keys = path.split(".")
+        let o = value
+        for (let i = keys.length - 1; i >= 0; --i)
+            o = {[keys[i]]: o}
+        return o
+    }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 
@@ -284,10 +308,9 @@ Item {
                         id: stage
                         objectName: "templatePreview"
                         // A stage template is drawn on the 16:9 canvas the stage output scales.
-                        readonly property real shape: view.stageKind ? 16 / 9 : view.aspect
-                        readonly property real fit: Math.min(stageArea.width, stageArea.height * shape)
+                        readonly property real fit: Math.min(stageArea.width, stageArea.height * view.shape)
                         width: fit
-                        height: fit / shape
+                        height: fit / view.shape
                         anchors.centerIn: parent
                         color: Theme.canvasBlack
                         clip: true
@@ -504,7 +527,6 @@ Item {
                 Layout.preferredWidth: editorArea.wide ? editorArea.propertiesWidth : -1
                 Layout.fillHeight: editorArea.wide
                 Layout.preferredHeight: editorArea.wide ? -1 : Math.round(view.height * 0.4)
-                enabled: !editor.builtIn
                 contentWidth: availableWidth
 
                 ColumnLayout {
@@ -514,6 +536,7 @@ Item {
                     // A stage template's boxes: what the selected one shows, and adding or removing one.
                     ColumnLayout {
                         visible: view.stageKind
+                        enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         RowLayout {
@@ -575,26 +598,47 @@ Item {
                         }
                     }
 
-                    RegionStyleControls {
-                        id: regionControls
+                    // Edit mode's text and box controls (#390). A template has no layer beneath it,
+                    // so no control shows a value as overridden or mixed.
+                    TextStylePanel {
+                        id: textPanel
                         Layout.fillWidth: true
                         // Mid-drag, the fields show the frame being dragged, as the canvas does.
-                        style: {
-                            if (!regionFrame.dragging)
-                                return view.style
-                            const f = regionFrame.dragFrame
-                            return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
-                        }
+                        style: view.shownStyle
                         regions: view.regions
                         regionId: editor.regionId
+                        hasCopiedStyle: editor.hasCopiedStyle
+                        // A built-in's look can still be copied.
+                        editable: !editor.builtIn
+                        refHeight: view.refHeight
                         onRegionChosen: id => editor.regionId = id
-                        onEdited: (path, value) => editor.setStyle(regionControls.nested(path, value))
+                        onEdited: (path, value) => editor.setStyle(view.nested(path, value))
+                        onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
+                        onFixedScalingToggled: fixed => editor.setFixedScaling(fixed)
+                        onCopyStyleRequested: editor.copyStyle()
+                        onPasteStyleRequested: editor.pasteStyle()
+                        onOutlineToggled: textPanel.outlineExpanded = !textPanel.outlineExpanded
+                        onShadowToggled: textPanel.shadowExpanded = !textPanel.shadowExpanded
+                    }
+                    BoxStylePanel {
+                        id: boxPanel
+                        Layout.fillWidth: true
+                        enabled: !editor.builtIn
+                        Layout.topMargin: Theme.sm
+                        style: view.shownStyle
+                        refWidth: view.refWidth
+                        refHeight: view.refHeight
+                        resettable: false
+                        onAlignRequested: edge => editor.alignFrame(edge)
+                        onEdited: (path, value) => editor.setStyle(view.nested(path, value))
+                        onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
                     }
 
                     // A lyrics template's safe area and transitions. The stage draws boxes on
                     // the whole screen, without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
+                        enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         Label { text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }

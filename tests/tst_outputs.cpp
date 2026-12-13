@@ -263,7 +263,7 @@ private slots:
         QCOMPARE(reference->property("text").toString(), QStringLiteral("John 3:16"));
         QCOMPARE(attribution->property("text").toString(), QStringLiteral("KJV"));
         const RegionStyle style = builtInScriptureTemplate().region("attribution")->style;
-        QCOMPARE(attribution->parentItem()->y(), 1080 * style.frame.y());
+        QCOMPARE(attribution->mapToScene(QPointF(0, 0)).y(), 1080 * style.frame.y());
         QCOMPARE(attribution->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
         snapshot(w, "audience-scripture");
 
@@ -319,6 +319,48 @@ private slots:
         m_live->next();
         QTRY_COMPARE(m_live->currentNotes(), QString());
         QTRY_COMPARE(text(stage, "stageText_notes"), QString());
+    }
+
+    // A stage box draws its template's fill and shadow, as the audience output does (#390).
+    void aStageBoxDrawsItsFillAndShadow()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Filled stage";
+        t.kind = TemplateKind::Stage;
+        RegionStyle style;
+        style.frame = QRectF(0.05, 0.1, 0.9, 0.5);
+        style.opacity = 0.5;
+        style.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+        style.shadow = {true, QStringLiteral("#102030"), 0.7, 0.4, 0.01};
+        TextRegion current{"current", "Current", style, {}};
+        t.regions << current;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QQuickItem *fill = findItem(stage, "stageFill_current");
+        QVERIFY(fill && fill->isVisible());
+        QCOMPARE(fill->property("color").value<QColor>(), QColor("#223344"));
+        QVERIFY(qAbs(fill->opacity() - 0.5 * 0.8) < 1e-4);
+        QCOMPARE(qRound(fill->property("radius").toReal()), qRound(1080 * 0.03));
+        QCOMPARE(fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())), QRectF(96, 108, 1728, 540));
+        // The text sits inside the fill's padding, which is 2% of 1080, or 22 px.
+        QQuickItem *label = findItem(stage, "stageText_current");
+        QCOMPARE(label->mapRectToScene(QRectF(0, 0, label->width(), label->height())), QRectF(118, 130, 1684, 496));
+        QQuickItem *shadow = findItem(stage, "stageShadow_current");
+        QVERIFY(shadow && shadow->isVisible());
+        QCOMPARE(shadow->property("shadowColor").value<QColor>(), QColor("#102030"));
+        QCOMPARE(shadow->property("shadowOpacity").toReal(), 0.7);
+        QVERIFY(!label->parentItem()->isVisible());   // drawn through the shadow instead
+        snapshot(stage, "stage-fill-shadow");
+
+        // Cleared text stays on the stage, dimmed, and its fill dims with it.
+        m_live->clearText();
+        QTRY_VERIFY(qAbs(fill->opacity() - 0.35 * 0.5 * 0.8) < 1e-4);
     }
 
     void theFadeTransitionCrossfades()
