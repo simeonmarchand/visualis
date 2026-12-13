@@ -84,13 +84,14 @@ private slots:
 
     // Notes past the slide-notes limit are cut while reading, so a crafted deck can't fill memory
     // or the library with them (#346 review), and the slides cut are listed for the operator.
-    // Slides count from 1 among those shown.
+    // Slides count from 1 in deck order, hidden ones too, as PowerPoint numbers them, because
+    // the pastor shortens the notes there.
     void longNotesAreCutAtTheLimitAndListed()
     {
         const DeckNotesRead read = readDeckNotes(deck({{notesPage({"Short"})}, {notesPage({"Hidden"}), true},
                                                        {notesPage({QString(5000, QLatin1Char('x'))})}}));
         QCOMPARE(read.notes.value(1), QString(2000, QLatin1Char('x')));
-        QCOMPARE(read.cut, QList<int>{2});
+        QCOMPARE(read.cut, QList<int>{3});
     }
 
     // A cut never leaves half of a character that takes two UTF-16 units, such as an emoji.
@@ -133,6 +134,51 @@ private slots:
         QByteArray &page = parts["ppt/notesSlides/notesSlide2.xml"];
         page.truncate(page.indexOf("Cut off") + 3);
         QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+    }
+
+    // A page that breaks off after one whole shape gives no notes rather than part of them.
+    void aNotesPageThatBreaksOffGivesNoPartialNotes()
+    {
+        const QString shapes = syntheticdeck::notesShape("body", syntheticdeck::paragraphs({"Whole"}))
+                               + syntheticdeck::notesShape({}, syntheticdeck::paragraphs({"Broken off"}));
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{syntheticdeck::notesPageWith(shapes)},
+                                                                        {notesPage({"Kept"})}});
+        QByteArray &page = parts["ppt/notesSlides/notesSlide2.xml"];
+        page.truncate(page.indexOf("Broken off") + 6);
+        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+    }
+
+    // Package parts can't declare a DTD (Open Packaging Conventions, ECMA-376 Part 2), so a part
+    // with one is refused before any entity in it expands. Here one 4000-character entity is
+    // referenced 50,000 times, each under QXmlStreamReader's per-entity limit: 200M characters.
+    void aPartWithADtdIsRefused()
+    {
+        QByteArray page = notesPage({"FLAT"});
+        page.insert(page.indexOf("<p:notes"), "<!DOCTYPE p:notes [<!ENTITY e \"" + QByteArray(4000, 'x') + "\">]>");
+        QByteArray refs;
+        for (int i = 0; i < 50000; ++i)
+            refs += "&e;";
+        page.replace("FLAT", refs);
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{page}, {notesPage({"Kept"})}});
+        QElapsedTimer timer;
+        timer.start();
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QVERIFY(read.cut.isEmpty());
+    }
+
+    // The same in a part encoded as UTF-16, which Open Packaging Conventions also allow.
+    void aUtf16PartWithADtdIsRefused()
+    {
+        const QString page = QString::fromUtf8(notesPage({"ENTITY"}))
+                                 .replace("ENTITY", "&e;")
+                                 .replace("<p:notes", "<!DOCTYPE p:notes [<!ENTITY e \"Declared\">]><p:notes")
+                                 .replace("encoding=\"UTF-8\"", "encoding=\"UTF-16\"");
+        QByteArray utf16("\xFF\xFE", 2);   // a little-endian byte order mark
+        utf16 += QByteArray(reinterpret_cast<const char *>(page.utf16()), page.size() * 2);
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{utf16}});
+        QCOMPARE(readDeckNotes(deck(parts)).notes, QStringList{""});
     }
 
     // Entities that expand to a billion characters stop at QXmlStreamReader's expansion limit.

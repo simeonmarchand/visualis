@@ -20,33 +20,50 @@ bool isNotesText(QStringView placeholder)
     return true;
 }
 
-// The text of a notes page's shapes, one line per paragraph.
-QString notesText(const QByteArray &page)
+// The text of a notes page's shapes, one line per paragraph. It stops reading once the text is
+// well past `maxLength`, so the caller can tell the notes were cut while a large page never
+// builds more than that. A page with an XML error gives no notes, rather than the shapes before it.
+QString notesText(const QByteArray &page, qsizetype maxLength)
 {
     QStringList lines;
     QStringList shapeLines;   // the paragraphs of the shape being read
     QString placeholder;
+    bool inText = false;      // inside an `<a:t>`
+    qsizetype length = 0;
     QXmlStreamReader xml(page);
     while (!xml.atEnd()) {
-        const QXmlStreamReader::TokenType token = xml.readNext();
-        const QStringView name = xml.name();
-        if (token == QXmlStreamReader::EndElement && name == QLatin1String("sp")) {
+        if (length > 2 * maxLength) {   // twice, so trimming the ends can't bring it under
             if (isNotesText(placeholder))
                 lines << shapeLines;
-            shapeLines.clear();
-            placeholder.clear();
+            return lines.join(QLatin1Char('\n')).trimmed();
         }
-        if (token != QXmlStreamReader::StartElement)
-            continue;
-        if (name == QLatin1String("ph"))
-            placeholder = xml.attributes().value(QLatin1String("type")).toString();
-        else if (name == QLatin1String("p"))
-            shapeLines << QString();
-        else if (name == QLatin1String("t") && !shapeLines.isEmpty())
-            shapeLines.last() += xml.readElementText(QXmlStreamReader::IncludeChildElements);
-        else if (name == QLatin1String("br") && !shapeLines.isEmpty())
-            shapeLines.last() += QLatin1Char('\n');
+        const QXmlStreamReader::TokenType token = xml.readNext();
+        const QStringView name = xml.name();
+        if (token == QXmlStreamReader::Characters && inText && !shapeLines.isEmpty()) {
+            shapeLines.last() += xml.text();
+            length += xml.text().size();
+        } else if (token == QXmlStreamReader::EndElement) {
+            if (name == QLatin1String("t"))
+                inText = false;
+            else if (name == QLatin1String("sp")) {
+                if (isNotesText(placeholder))
+                    lines << shapeLines;
+                shapeLines.clear();
+                placeholder.clear();
+            }
+        } else if (token == QXmlStreamReader::StartElement) {
+            if (name == QLatin1String("ph"))
+                placeholder = xml.attributes().value(QLatin1String("type")).toString();
+            else if (name == QLatin1String("p"))
+                shapeLines << QString();
+            else if (name == QLatin1String("t"))
+                inText = true;
+            else if (name == QLatin1String("br") && !shapeLines.isEmpty())
+                shapeLines.last() += QLatin1Char('\n');
+        }
     }
+    if (xml.hasError())
+        return {};
     return lines.join(QLatin1Char('\n')).trimmed();
 }
 
@@ -68,15 +85,16 @@ DeckNotesRead notesIn(PptxPackage &package)
     if (slides.isEmpty())
         return {{}, QStringLiteral("The deck's list of slides couldn't be read.")};
     DeckNotesRead read;
-    for (const QString &slide : slides) {
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const QString &slide = slides[i];
         if (isHidden(package.read(slide)))
             continue;
         const QString page = package.related(slide, QStringLiteral("notesSlide"));
-        const QString text = page.isEmpty() ? QString() : notesText(package.read(page));
+        const QString text = page.isEmpty() ? QString() : notesText(package.read(page), overrides::kMaxNotesLength);
         // Cut here, so a crafted deck's notes can't fill memory or the library.
         read.notes << overrides::notesWithinLimit(text);
         if (text.size() > overrides::kMaxNotesLength)
-            read.cut << read.notes.size();
+            read.cut << int(i + 1);
     }
     return read;
 }

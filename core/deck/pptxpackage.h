@@ -30,8 +30,10 @@ public:
     // check this after reading. Empty when every read completed.
     QString error() const;
 
-    // Returns empty when the part is missing, damaged or over kMaxPartBytes, after a cancel, or
-    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to twice
+    // Returns empty when the part is missing, damaged or over kMaxPartBytes, when it declares a
+    // DTD, after a cancel, or once the parts read add up to `maxBytesRead`. Package parts can't
+    // declare a DTD (Open Packaging Conventions), and a DTD's entities could expand a small part
+    // into gigabytes of text. The last part read may pass `maxBytesRead` by up to twice
     // kMaxPartBytes, counting the bytes read from the file and the bytes they inflate to.
     QByteArray read(const QString &part);
 

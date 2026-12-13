@@ -152,6 +152,17 @@ private slots:
         QCOMPARE(read.error, QString("Cancelled."));
     }
 
+    // A part that declares a DTD is refused before its entities expand (#346 review), here in a
+    // typeface attribute: package parts can't have one (Open Packaging Conventions).
+    void aPartWithADtdIsntRead()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial", "FONT"});
+        QByteArray &slide = parts["ppt/slides/slide1.xml"];
+        slide.insert(slide.indexOf("<p:sld"), "<!DOCTYPE p:sld [<!ENTITY f \"Declared Font\">]>");
+        slide.replace("typeface=\"FONT\"", "typeface=\"&f;\"");
+        QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{});
+    }
+
     // A deck whose parts add up to more than the budget is reported, not read for an hour (#488
     // review): many entries can point at one part that inflates to the 16 MB cap.
     void aDeckOverTheReadBudgetIsReported()

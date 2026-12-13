@@ -16,6 +16,21 @@ bool isOfficeRelationships(QStringView uri)
     return uri == QLatin1String("http://schemas.openxmlformats.org/officeDocument/2006/relationships")
            || uri == QLatin1String("http://purl.oclc.org/ooxml/officeDocument/relationships");
 }
+// Whether an XML part declares a DTD, in UTF-8 or UTF-16, the encodings Open Packaging Conventions
+// allow. Markup is the only place "<!DOCTYPE" can appear unescaped.
+bool declaresDtd(const QByteArray &part)
+{
+    static const QByteArray utf8("<!DOCTYPE");
+    static const QByteArray utf16le = [] {
+        QByteArray b;
+        for (const char c : utf8)
+            b += QByteArray(1, c) + QByteArray(1, '\0');
+        return b;
+    }();
+    static const QByteArray utf16be = QByteArray(1, '\0') + utf16le.chopped(1);
+    return part.contains(utf8) || part.contains(utf16le) || part.contains(utf16be);
+}
+
 } // namespace
 
 PptxPackage::PptxPackage(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
@@ -31,7 +46,8 @@ QByteArray PptxPackage::read(const QString &part)
         m_overBudget = true;
         return {};
     }
-    return m_zip.read(part, kMaxPartBytes, m_cancel);
+    const QByteArray bytes = m_zip.read(part, kMaxPartBytes, m_cancel);
+    return declaresDtd(bytes) ? QByteArray() : bytes;
 }
 
 QString PptxPackage::error() const

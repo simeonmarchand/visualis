@@ -13,7 +13,9 @@ namespace visualis {
 struct DeckNotesRead {
     QStringList notes;   // one per slide that shows, in order; empty for a slide with no notes
     QString error;       // empty when the deck could be read
-    QList<int> cut;      // the slides, counting from 1 among those shown, whose notes were cut
+    // The slides whose notes were cut, counting from 1 in deck order, hidden slides included, as
+    // PowerPoint numbers them, since that's where the notes get shortened.
+    QList<int> cut;
 };
 
 // Returns the speaker notes of each slide a .pptx shows (#346), for the stage display. Slides
