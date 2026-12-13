@@ -155,6 +155,7 @@ private slots:
         const QString worship = makeFoldedService();
         const QString service = m_services->openId();
         m_services->select(selected);
+        QCOMPARE(m_services->selectedIndex(), selected);
 
         // Text and blank slides always go after the selection. The other kinds go at `at`, as a
         // drop does.
