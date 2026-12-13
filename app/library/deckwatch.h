@@ -17,9 +17,9 @@ template <typename T> class QFutureWatcher;
 // state() instead of reading the files itself. It scans on its own thread, once at the start and
 // then every few seconds. It polls because an editor saving a deck replaces the file, and a file
 // system watch can miss the replacement. A tick waits for the scan in progress. New sources
-// abandon the scan in progress and start a new one, as MediaPreflight does. A scan that hangs on
-// a network volume that stopped answering is left behind. At most one thread is left per change
-// of sources, and a hung scan never stops the watch.
+// abandon the scan in progress and start a new one, as MediaPreflight does, leaving at most one
+// thread behind per change of sources. While a scan hangs on a network volume that stopped
+// answering, the marks and state() stop updating until the list of decks changes.
 class DeckWatch : public QObject
 {
     Q_OBJECT

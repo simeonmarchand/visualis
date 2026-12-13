@@ -528,6 +528,19 @@ private slots:
 
     // --- a PDF, with no converter (#344) ---
 
+    // A deck or PDF that's gone, such as one moved before a re-import (#347), is reported as not
+    // found, before LibreOffice or the PDF drawing runs.
+    void aMissingDeckIsReportedAsNotFound_data() { addSourceRows(); }
+    void aMissingDeckIsReportedAsNotFound()
+    {
+        const DeckRequest r = sourceRequest();
+        QVERIFY(QFile::remove(r.deck));
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::Unreadable);
+        QCOMPARE(result.error, QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(r.deck).fileName()));
+    }
+
     // The import stamps the deck before reading it (#347). A save while the slides are drawn then
     // shows as a change afterwards instead of going unnoticed.
     void theDeckIsStampedBeforeItsConverted_data() { addSourceRows(); }
@@ -573,13 +586,13 @@ private slots:
         QCOMPARE(result.notesProblem, QString());
     }
 
-    // The import reports a PDF that's damaged, missing or locked, and writes nothing.
+    // The import reports a PDF that's damaged or locked, and writes nothing. A missing one is
+    // aMissingDeckIsReportedAsNotFound.
     void aDamagedPdfFileIsReported_data()
     {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<QString>("error");
         QTest::newRow("truncated") << "truncated" << "";
-        QTest::newRow("missing") << "missing" << "";
 #ifdef Q_OS_MACOS
         QTest::newRow("password-protected") << "password" << "password";
 #endif

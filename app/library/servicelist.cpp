@@ -1,10 +1,10 @@
 #include "library/servicelist.h"
 
 #include "library/cclilicense.h"
+#include "library/deckwatch.h"
 #include "library/hexcolor.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
-#include "library/deckwatch.h"
 #include "library/mediapreflight.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"

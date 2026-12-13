@@ -5,6 +5,7 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QFileInfo>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -107,6 +108,9 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
     const DeckStamp source = stampOf(request.deck);
+    if (source.isNull())   // a deck moved or deleted since it was chosen, or before a re-import
+        return {{}, DeckFailure::Unreadable,
+                QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(request.deck).fileName())};
     DeckResult result = isPdfFile(request.deck) ? slidesFromPdf(request.deck, request, cancel, onPage)
                                                 : slidesThroughLibreOffice(request, cancel, onPage);
     result.source = source;
