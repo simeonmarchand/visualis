@@ -1,8 +1,7 @@
 #include "deck/deckfonts.h"
 
-#include "deck/zipreader.h"
+#include "deck/pptxpackage.h"
 
-#include <QDir>
 #include <QHash>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
@@ -21,70 +20,6 @@ bool isDrawingMl(QStringView uri)
     return uri == QLatin1String("http://schemas.openxmlformats.org/drawingml/2006/main")
            || uri == QLatin1String("http://purl.oclc.org/ooxml/drawingml/main");
 }
-const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
-
-// Larger than any slide's XML. Pictures and videos are parts too, but the reader never reads them.
-// The cap applies whatever size the zip states for a part. Inflating stops once a part passes
-// the cap, so a damaged or crafted deck can't make the import allocate more (#488).
-constexpr qint64 kMaxPartBytes = 16 * 1024 * 1024;
-
-// Reads a deck's parts and follows their relationships.
-class Package
-{
-public:
-    Package(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
-        : m_zip(path)
-        , m_cancel(cancel)
-        , m_maxBytesRead(maxBytesRead)
-    {
-    }
-
-    bool isReadable() const { return !m_zip.names().isEmpty(); }
-    bool isCancelled() const { return m_cancel && m_cancel->load(); }
-    bool isOverBudget() const { return m_overBudget; }
-    QStringList parts() const { return m_zip.names(); }
-
-    // Returns empty when the part is missing, damaged or over kMaxPartBytes, after a cancel, or
-    // once the parts read add up to `maxBytesRead`. The last part read may pass it by up to twice
-    // kMaxPartBytes: what it reads from the file plus what that inflates to.
-    QByteArray read(const QString &part)
-    {
-        if (m_zip.bytesRead() >= m_maxBytesRead) {
-            m_overBudget = true;
-            return {};
-        }
-        return m_zip.read(part, kMaxPartBytes, m_cancel);
-    }
-
-    // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
-    // "theme". Returns empty when there is none.
-    QString related(const QString &part, const QString &type)
-    {
-        const qsizetype slash = part.lastIndexOf('/');
-        if (slash < 0)
-            return {};
-        const QString folder = part.left(slash);
-        QXmlStreamReader xml(read(folder + QStringLiteral("/_rels/") + part.mid(slash + 1) + QStringLiteral(".rels")));
-        while (xml.readNextStartElement()) {
-            if (xml.name() == QLatin1String("Relationships") && xml.namespaceUri() == kRelationships)
-                continue;   // descend into the list
-            const QXmlStreamAttributes attributes = xml.attributes();
-            if (attributes.value(QLatin1String("Type")).endsWith(QLatin1Char('/') + type)
-                && attributes.value(QLatin1String("TargetMode")) != QLatin1String("External")) {
-                const QString target = attributes.value(QLatin1String("Target")).toString();
-                return target.startsWith('/') ? QDir::cleanPath(target.mid(1)) : QDir::cleanPath(folder + '/' + target);
-            }
-            xml.skipCurrentElement();
-        }
-        return {};
-    }
-
-private:
-    ZipReader m_zip;
-    const std::atomic_bool *m_cancel;
-    qint64 m_maxBytesRead;
-    bool m_overBudget = false;
-};
 
 // `<a:latin>`, `<a:ea>` and `<a:cs>` name a run's Latin, East Asian and complex-script fonts.
 bool isTypefaceElement(QStringView name)
@@ -141,7 +76,7 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
 
 DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
 {
-    Package package(pptx, cancel, maxBytesRead);
+    PptxPackage package(pptx, cancel, maxBytesRead);
     if (!package.isReadable())
         return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
 
