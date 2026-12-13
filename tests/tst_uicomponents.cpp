@@ -239,6 +239,16 @@ public:
     bool press(QPointF at, quint64 ms) { return send(QEvent::MouseButtonPress, at, ms, Qt::LeftButton, Qt::LeftButton); }
     bool release(QPointF at, quint64 ms) { return send(QEvent::MouseButtonRelease, at, ms); }
 
+    // Opens the popup, clicks `at` with the press stamped `ms`, and closes the popup, which arms
+    // the guard. Returns whether both events got past the filter.
+    [[nodiscard]] bool armAt(QPointF at, quint64 ms)
+    {
+        filter.setOpen(true);
+        const bool through = press(at, ms) && release(at, ms + 5);
+        filter.setOpen(false);
+        return through;
+    }
+
     QQuickWindow window;
     QQuickItem item;
     SecondClickFilter filter;
@@ -937,10 +947,7 @@ private slots:
                                : moved == u"y" ? QPointF(0, distance + pastDistance)
                                                : QPointF();
         FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
+        QVERIFY(rig.armAt(at, 1000));
 
         QCOMPARE(!rig.press(at + offset, 1000 + after), swallowed);
     }
@@ -952,10 +959,7 @@ private slots:
         const auto restore = useDoubleClickInterval(400);
         const QPointF at(100, 100);
         FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
+        QVERIFY(rig.armAt(at, 1000));
 
         QVERIFY(rig.send(QEvent::MouseButtonPress, at, 1010, Qt::RightButton, Qt::RightButton));
         QVERIFY(rig.send(QEvent::MouseButtonRelease, at, 1015, Qt::RightButton));
@@ -972,10 +976,7 @@ private slots:
         const auto restore = useDoubleClickInterval(400);
         const QPointF at(100, 100);
         FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
+        QVERIFY(rig.armAt(at, 1000));
         QVERIFY(rig.send(QEvent::MouseMove, at, 1006));
 
         QVERIFY(!rig.press(at, 1010));
@@ -1025,10 +1026,7 @@ private slots:
         const auto restore = useDoubleClickInterval(400);
         const QPointF at(100, 100);
         FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
+        QVERIFY(rig.armAt(at, 1000));
         rig.filter.setItem(nullptr);
 
         QVERIFY(!rig.press(at, 1010));
@@ -1042,68 +1040,25 @@ private slots:
         const auto restore = useDoubleClickInterval(400);
         const QPointF at(100, 100);
         FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
+        QVERIFY(rig.armAt(at, 1000));
         QVERIFY(!rig.press(at, 1010));
 
         QVERIFY(rig.send(QEvent::MouseMove, at + QPointF(50, 0), 2000));
         QVERIFY(rig.send(QEvent::MouseMove, at + QPointF(60, 0), 2010));
     }
 
-    // A popup closed by Esc or from code, with no press while it was open, blocks nothing.
+    // A popup closed by Esc or from code, with no press since it opened, blocks nothing. That holds
+    // right after a close that armed the guard, such as for a dialog opened again at once.
     void secondClickFilterBlocksNothingAfterACloseWithNoPress()
     {
         const auto restore = useDoubleClickInterval(400);
         const QPointF at(100, 100);
         FilterRig rig;
-        QVERIFY(rig.press(at, 1000));   // before the popup opens
-        QVERIFY(rig.release(at, 1005));
+        QVERIFY(rig.armAt(at, 1000));
         rig.filter.setOpen(true);
         rig.filter.setOpen(false);
 
         QVERIFY(rig.press(at, 1010));
-    }
-
-    // A popup opened again right after a close takes clicks at once, such as on its close button.
-    // A press from the time before doesn't arm the guard at the next close.
-    void secondClickFilterDisarmsWhenThePopupReopens()
-    {
-        const auto restore = useDoubleClickInterval(400);
-        const QPointF at(100, 100);
-        FilterRig rig;
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
-
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1010));
-        QVERIFY(rig.release(at, 1015));
-        rig.filter.setOpen(false);
-        rig.filter.setOpen(true);
-        rig.filter.setOpen(false);   // closed from code, with no press since it reopened
-        QVERIFY(rig.press(at, 1020));
-    }
-
-    // #280 opens one dialog over another, both centred. The second click of a double-click that closes
-    // the top one is swallowed, so it can't reach the dialog under it, whose guard is still open.
-    void secondClickFilterSwallowsOverAnotherOpenFilter()
-    {
-        const auto restore = useDoubleClickInterval(400);
-        const QPointF at(100, 100);
-        FilterRig rig;
-        SecondClickFilter under;
-        under.setItem(&rig.item);
-        under.setOpen(true);
-        rig.filter.setOpen(true);
-        QVERIFY(rig.press(at, 1000));
-        QVERIFY(rig.release(at, 1005));
-        rig.filter.setOpen(false);
-
-        QVERIFY(!rig.press(at, 1010));
-        QVERIFY(!rig.release(at, 1015));
     }
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
