@@ -9,8 +9,10 @@ namespace visualis {
 namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
-const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
-const QStringList kSourceLabels = {"Current slide", "Next slide", "Title", "Group", "Clock", "Notes", "Message"};
+const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes",
+                                  "message", "next_slide_notes", "next_slide_group", "next_arrangement_group"};
+const QStringList kSourceLabels = {"Current slide", "Next slide", "Title", "Group", "Clock", "Notes",
+                                   "Message", "Next slide notes", "Next slide group", "Next group in arrangement"};
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 
 // What StageView draws from LiveState. The message line isn't in LiveState yet
@@ -24,6 +26,9 @@ bool stageDraws(RegionSource source)
     case RegionSource::GroupName:
     case RegionSource::Clock:
     case RegionSource::Notes:
+    case RegionSource::NextSlideNotes:
+    case RegionSource::NextSlideGroup:
+    case RegionSource::NextArrangementGroup:
         return true;
     case RegionSource::Message:
     case RegionSource::Unknown:

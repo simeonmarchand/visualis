@@ -252,6 +252,27 @@ private slots:
         QCOMPARE(names(m_templates->titleEntries()), (QStringList{"Title", "Announcements"}));
     }
 
+    // The look-ahead boxes (#391) are in the source menu, and a next-group box starts styled
+    // like Default's group box, since it draws on the same pill.
+    void theLookAheadSourcesCanBeAdded()
+    {
+        QStringList names;
+        for (const QVariant &v : TemplateEditor::sources())
+            names << v.toMap().value("name").toString();
+        QVERIFY(names.contains("Next slide notes"));
+        QVERIFY(names.contains("Next slide group"));
+        QVERIFY(names.contains("Next group in arrangement"));
+
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("next_arrangement_group");
+        m_editor->flush();
+        const TextRegion *added = stored().region("next_arrangement_group");
+        QVERIFY(added);
+        QCOMPARE(added->name, QStringLiteral("Next group in arrangement"));
+        QCOMPARE(added->style.weight, builtInStageTemplate().region("group")->style.weight);
+        QCOMPARE(added->style.color, builtInStageTemplate().region("group")->style.color);
+    }
+
     // An added box shows its source, gets an id of its own, is selected, and is saved.
     void anAddedBoxIsSelectedAndSaved()
     {

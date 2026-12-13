@@ -170,6 +170,9 @@ private slots:
             {RegionSource::ItemTitle, "item_title"},       {RegionSource::GroupName, "group_name"},
             {RegionSource::Clock, "clock"},                {RegionSource::Notes, "notes"},
             {RegionSource::Message, "message"},
+            {RegionSource::NextSlideNotes, "next_slide_notes"},
+            {RegionSource::NextSlideGroup, "next_slide_group"},
+            {RegionSource::NextArrangementGroup, "next_arrangement_group"},
         };
         Template t;
         t.name = "Stage";
@@ -452,16 +455,25 @@ private slots:
         QVERIFY(drawable.problem.isEmpty());
     }
 
-    // #180: Notes is now wired into LiveState, so a stage template with a Notes region draws.
-    void aStageTemplateWithNotesRegionDraws()
+    // Sources LiveState carries draw on their own: Notes (#180) and the look-ahead ones (#391).
+    void aStageTemplateWithOneLiveSourceDraws_data()
     {
+        QTest::addColumn<RegionSource>("source");
+        QTest::newRow("notes") << RegionSource::Notes;
+        QTest::newRow("next slide notes") << RegionSource::NextSlideNotes;
+        QTest::newRow("next slide group") << RegionSource::NextSlideGroup;
+        QTest::newRow("next arrangement group") << RegionSource::NextArrangementGroup;
+    }
+    void aStageTemplateWithOneLiveSourceDraws()
+    {
+        QFETCH(RegionSource, source);
         Template t;
         t.id = QUuid::createUuid();
-        t.name = "Notes only";
+        t.name = "One box";
         t.kind = TemplateKind::Stage;
-        TextRegion notes{"notes", "Notes", RegionStyle{}, {}};
-        notes.source = RegionSource::Notes;
-        t.regions << notes;
+        TextRegion box{"box", "Box", RegionStyle{}, {}};
+        box.source = source;
+        t.regions << box;
         const TemplateChoice choice = chooseStageTemplate(templateSet({t}), t.id.toString());
         QCOMPARE(choice.tmpl, t);
         QVERIFY(choice.problem.isEmpty());

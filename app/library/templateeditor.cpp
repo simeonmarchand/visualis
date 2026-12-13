@@ -395,8 +395,11 @@ void TemplateEditor::addRegion(const QString &source)
     }
     TextRegion r;
     r.source = src;
+    // A next-group box draws on the same pill as the group box, so it starts styled like it.
+    const bool group = src == RegionSource::NextSlideGroup || src == RegionSource::NextArrangementGroup;
+    const RegionSource styleFrom = group ? RegionSource::GroupName : src;
     for (const TextRegion &d : builtInStageTemplate().regions) {
-        if (d.source == src) {
+        if (d.source == styleFrom) {
             r.style = d.style;
             break;
         }

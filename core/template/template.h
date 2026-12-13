@@ -124,10 +124,24 @@ public:
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
 // slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
-// position ("Amazing Grace   3 / 8"). A source Visualis doesn't know reads as Unknown, is
-// reported, and draws nothing, so later sources (countdown, service-item timer) don't break
-// older files.
-enum class RegionSource { CurrentSlide, NextSlide, ItemTitle, GroupName, Clock, Notes, Message, Unknown };
+// position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
+// the service, and NextArrangementGroup the group after the current one (#391). A source
+// Visualis doesn't know reads as Unknown, is reported, and draws nothing, so later sources
+// (countdown, service-item timer) don't break older files. Files store sources by name, so
+// add new ones before Unknown.
+enum class RegionSource {
+    CurrentSlide,
+    NextSlide,
+    ItemTitle,
+    GroupName,
+    Clock,
+    Notes,
+    Message,
+    NextSlideNotes,
+    NextSlideGroup,
+    NextArrangementGroup,
+    Unknown
+};
 
 QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unknown
 QString regionSourceLabel(RegionSource source);  // "Current slide", as the editor names a box
