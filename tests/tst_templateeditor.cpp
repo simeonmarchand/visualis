@@ -1,3 +1,4 @@
+#include "library/cclilicense.h"
 #include "library/library.h"
 #include "library/songlibrary.h"
 #include "library/templateeditor.h"
@@ -102,6 +103,73 @@ private slots:
         QCOMPARE(t.regions[0].style, builtInLyricsTemplate().regions[0].style);
         QVERIFY(m_editor->create("   ").isEmpty() == false);   // an empty name gets one
         QVERIFY(names(m_templates->entries()).contains("New template"));
+    }
+
+    // #362: turning the credit on gives a lyrics template its credit region, which the
+    // preview fills from a sample song's credits and the church's license.
+    void turningTheCreditOnAddsItsRegionAndShowsItInThePreview()
+    {
+        m_editor->create("Credited");
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+        QVERIFY(!m_editor->preview().regions.contains("credit"));
+
+        m_editor->setCreditSlides("last");
+        QVERIFY2(m_editor->error().isEmpty() && m_editor->warnings().isEmpty(), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("last"));
+        QVERIFY(m_editor->flush());
+        const Template t = stored();
+        QCOMPARE(t.creditSlides, CreditSlides::Last);
+        QCOMPARE(t.regions.size(), 2);
+        QCOMPARE(t.regions[1].id, QStringLiteral("credit"));
+        QCOMPARE(t.regions[1].style, creditRegion(builtInLyricsTemplate()).style);
+        const QString sample = "Sample — Author Name\n© Year Publisher\nCCLI Song # 1234567";
+        QCOMPARE(m_editor->preview().regions.value("credit").text, sample);
+
+        QSignalSpy preview(m_editor.get(), &TemplateEditor::previewChanged);
+        QVERIFY(m_songs->ccliLicenseSetting()->setNumber("7654321"));
+        QVERIFY(preview.count() >= 1);
+        QCOMPARE(m_editor->preview().regions.value("credit").text, sample + " · CCLI License # 7654321");
+    }
+
+    // Off keeps the region and its style, so turning it back on finds them as they were.
+    void turningTheCreditOffKeepsItsRegion()
+    {
+        m_editor->create("Credited");
+        m_editor->setCreditSlides("first");
+        m_editor->selectRegion("credit");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        m_editor->setCreditSlides("none");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().creditSlides, CreditSlides::None);
+        QCOMPARE(stored().region("credit")->style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(m_editor->preview().regions.value("credit").text, QString());
+
+        m_editor->setCreditSlides("first_and_last");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions.size(), 2);
+        QCOMPARE(stored().region("credit")->style.color, QStringLiteral("#ffcc00"));
+    }
+
+    void theCreditIsRefusedWhereItCantGo()
+    {
+        m_editor->setCreditSlides("first");   // the built-in
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(builtInLyricsTemplate().creditSlides, CreditSlides::None);
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+
+        m_editor->create("Band", "stage");   // the stage draws its own boxes
+        m_editor->setCreditSlides("first");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(!stored().region("credit"));
+
+        m_editor->create("Credited");
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setCreditSlides("every");
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+        QCOMPARE(changed.count(), 1);   // a control showing the refused value goes back
+        QVERIFY(m_editor->flush());
+        QVERIFY(!stored().region("credit"));
     }
 
     // #161: a new stage template starts as the built-in Default stage layout.
@@ -676,6 +744,24 @@ private slots:
         QCOMPARE(entries.count(), 0);
         m_editor->rename("Christmas");
         QCOMPARE(entries.count(), 1);
+    }
+
+    // #362: the Credit line choice reaches the editor.
+    void theCreditLineChoiceTurnsTheCreditOn()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        auto *combo = themeItem(window, "creditSlides");
+        QVERIFY(combo);
+        QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("none"));
+        combo->setProperty("currentIndex", 2);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 2)));
+        QCOMPARE(editor->creditSlides(), QStringLiteral("last"));
+        QVERIFY(editor->flush());
+        QVERIFY(m_templates->templates().value(QUuid::fromString(editor->templateId())).region("credit"));
     }
 
     void themeModeLoadsAndAFrameDragMovesTheRegion()
