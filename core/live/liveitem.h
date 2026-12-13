@@ -150,10 +150,10 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // `ccliLicense` is the church's CCLI license number (Settings), for the template's credit line
 // (#362).
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
-                  const QString &ccliLicense = {});
+                  const QString &ccliLicense);
 // A song taken live from the library, not from a service. Pass `includeDisabled = true` for
 // Edit mode previews so disabled slides remain visible to re-enable.
 LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
-                  bool includeDisabled = false, const QString &ccliLicense = {});
+                  const QString &ccliLicense, bool includeDisabled = false);
 
 } // namespace visualis

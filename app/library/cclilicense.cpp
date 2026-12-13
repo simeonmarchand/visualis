@@ -29,7 +29,7 @@ CcliLicense *CcliLicense::create(QQmlEngine *qml, QJSEngine *)
 
 void CcliLicense::reload()
 {
-    const Library *library = m_songs ? m_songs->library() : nullptr;
+    const Library *library = m_songs->library();
     const QString number = library ? library->setting(kSettingKey) : QString();
     setReport({});   // a reason belongs to the library it happened in
     if (number != m_number) {
@@ -45,7 +45,7 @@ bool CcliLicense::setNumber(const QString &number)
         setReport(tr("A license number can be at most %1 characters.").arg(kMaxLength));
         return false;
     }
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = m_songs->library();
     if (!library) {
         setReport(tr("The library isn't open, so the license number can't be changed."));
         return false;

@@ -111,7 +111,8 @@ public:
     // The church-wide group list (#429). This class owns it.
     GroupLibrary *groupLibrary() const { return m_groups; }
     // The church's CCLI license number (#362), which this owns, and the number itself, for
-    // the credit line liveItem() and liveSong() render.
+    // the credit line liveItem() and liveSong() render. What renders one listens to
+    // CcliLicense::numberChanged.
     CcliLicense *ccliLicenseSetting() const { return m_ccliLicense; }
     QString ccliLicense() const;
 
@@ -140,8 +141,6 @@ signals:
     void storedSongsChanged();
     void selectionChanged();
     void templatesChanged();
-    // The license number changed: whatever shows a credit line renders it again.
-    void ccliLicenseChanged();
     void reportChanged();
     void importingChanged();
     void importProgressChanged();
@@ -185,8 +184,9 @@ private:
     void finishImport();
     ImportSummary importSummary() const;
     void setReport(const QString &report);
-    // Re-renders a song taken live from the library after its template changed.
-    void refreshLive();
+    // Re-renders the grid's previews and a song taken live from the library after its
+    // template or the license changed.
+    void renderAgain();
 
     std::unique_ptr<visualis::Library> m_library;
     std::unique_ptr<visualis::SongStore> m_store;

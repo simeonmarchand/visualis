@@ -1,5 +1,6 @@
 #include "library/servicelist.h"
 
+#include "library/cclilicense.h"
 #include "library/hexcolor.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
@@ -147,7 +148,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
-        connect(m_songs, &SongLibrary::ccliLicenseChanged, this, [this] { refresh(true); });
+        connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
         connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             if (m_open || (m_live && !m_live->serviceId().isNull()))
@@ -194,7 +195,8 @@ void ServiceList::biblesChanged()
         // the item's warnings less those rendering it again gives.
         const std::optional<LiveItem> kept = keptLive(false);
         const LiveItem live = kept ? *kept : m_live->item();
-        const QStringList rendered = liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({})).warnings;
+        const QStringList rendered = liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}),
+                                              m_songs ? m_songs->ccliLicense() : QString()).warnings;
         m_keptWarnings.clear();
         for (const QString &w : live.warnings)
             if (!rendered.contains(w))
@@ -637,7 +639,7 @@ ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const T
     Reading r{item, {}, {}};
     if (m_scripture)
         r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
-    r.live = liveItem(item, r.expansion.song, templates);
+    r.live = liveItem(item, r.expansion.song, templates, m_songs ? m_songs->ccliLicense() : QString());
     r.live.warnings = r.expansion.warnings + r.live.warnings;
     return r;
 }
@@ -1314,7 +1316,8 @@ std::optional<LiveItem> ServiceList::keptLive(bool render) const
     // A reading frozen by a Bibles change renders again from the song it went live with:
     // expanded again, it would be in another translation, with other verses under the reader.
     if (live.id() == m_frozenReading)
-        return withKeptWarnings(liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({})));
+        return withKeptWarnings(liveItem(*live.source, live.song, m_songs ? m_songs->templates() : templateSet({}),
+                                         m_songs ? m_songs->ccliLicense() : QString()));
     Service one;   // the item as it was when it went live, with its song and template as now
     one.items = {*live.source};
     return buildLiveItems(one).value(0);

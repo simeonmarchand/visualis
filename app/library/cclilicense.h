@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QObject>
-#include <QPointer>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
@@ -47,7 +46,7 @@ private:
     void reload();
     void setReport(const QString &why);
 
-    QPointer<SongLibrary> m_songs;
+    SongLibrary *m_songs;   // the parent
     QString m_number;
     QString m_report;
 };

@@ -202,7 +202,7 @@ Content TemplateEditor::preview() const
     sample.defaultTemplate = m_tmpl.id;
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
     set.insert(m_tmpl.id, m_tmpl);
-    return liveSong(sample, {}, set, false, m_license ? m_license->number() : QString())
+    return liveSong(sample, {}, set, m_license ? m_license->number() : QString())
         .slides.value(0).content.value_or(Content());
 }
 
@@ -305,6 +305,7 @@ void TemplateEditor::setCreditSlides(const QString &slides)
         return;
     if (m_tmpl.kind != TemplateKind::Lyrics) {
         setProblems({}, QStringLiteral("Only lyrics templates have a credit line."));
+        emit templateChanged();   // a control showing the refused value goes back
         return;
     }
     const std::optional<CreditSlides> next = creditSlidesFromName(slides);

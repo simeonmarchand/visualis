@@ -50,7 +50,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 // Rendered again the way it was: the same expansion, with the journal's template.
                 const TemplateSet templates = templateSet(s.tmpl ? QList<Template>{*s.tmpl} : QList<Template>{});
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
-                                              : liveSong(*s.song, s.arrangement, templates, false, s.ccliLicense);
+                                              : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
                 if (!s.serviceItem && !s.item.isNull()) {   // a journal from before #93
                     item.source = ServiceItem{.id = s.item, .kind = ServiceItem::Kind::Song, .arrangement = s.arrangement};
                     // Its song, so the item renders again as shown (#176). Not for a "This

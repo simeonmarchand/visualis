@@ -397,6 +397,11 @@ Template builtInSideBySideScriptureTemplate()
     return t;
 }
 
+bool showsCredit(const Template &tmpl)
+{
+    return tmpl.kind == TemplateKind::Lyrics && tmpl.creditSlides != CreditSlides::None && tmpl.region(kCreditRegionId);
+}
+
 TextRegion creditRegion(const Template &tmpl)
 {
     const double height = 0.1;   // three lines at the largest size

@@ -427,6 +427,15 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         t.regions << region;
     }
 
+    // After the kind and regions: a credit that couldn't show reads as none, and says why.
+    if (t.creditSlides != CreditSlides::None && !showsCredit(t)) {
+        r.report(QStringLiteral("%1 is \"%2\", but %3; the credit doesn't show")
+                     .arg(r.where("creditSlides"), creditSlidesName(t.creditSlides),
+                          t.kind != TemplateKind::Lyrics ? QStringLiteral("only lyrics templates have a credit line")
+                                                         : QStringLiteral("the template has no credit region")));
+        t.creditSlides = CreditSlides::None;
+    }
+
     t.created = QDateTime::fromString(o.value("created").toString(), Qt::ISODateWithMs);
     t.updated = QDateTime::fromString(o.value("updated").toString(), Qt::ISODateWithMs);
     result.tmpl = t;

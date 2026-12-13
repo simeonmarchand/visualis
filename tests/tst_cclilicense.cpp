@@ -39,12 +39,10 @@ private slots:
     {
         QVERIFY(m_license->number().isEmpty());
         QSignalSpy changed(m_license, &CcliLicense::numberChanged);
-        QSignalSpy songsChanged(m_songs, &SongLibrary::ccliLicenseChanged);
         QVERIFY(m_license->setNumber("  7654321 "));
         QCOMPARE(m_license->number(), QStringLiteral("7654321"));
         QCOMPARE(m_songs->ccliLicense(), QStringLiteral("7654321"));
         QCOMPARE(changed.count(), 1);
-        QCOMPARE(songsChanged.count(), 1);
         QVERIFY(m_license->report().isEmpty());
 
         QVERIFY(m_license->setNumber("7654321"));   // the same: nothing to save or signal

@@ -197,6 +197,7 @@ private slots:
         for (const auto &[slides, name] : all) {
             Template t = builtInLyricsTemplate();
             t.creditSlides = slides;
+            t.regions << creditRegion(t);
             QCOMPARE(object(templateToJson(t))["creditSlides"].toString(), name);
             const TemplateJsonResult r = templateFromJson(templateToJson(t));
             QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
@@ -217,6 +218,29 @@ private slots:
         QCOMPARE(r.tmpl->creditSlides, CreditSlides::None);
         QCOMPARE(r.warnings.size(), 1);
         QVERIFY2(r.warnings[0].contains("creditSlides"), qPrintable(r.warnings[0]));
+    }
+
+    // A credit that couldn't show (another kind of template, or no credit region) is reported
+    // and reads as none, so a hand-edited or imported template doesn't silently drop it.
+    void aCreditThatCantShowIsReported()
+    {
+        const QJsonArray mainOnly{QJsonObject{{"id", "main"}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "lyrics"}, {"creditSlides", "first"}, {"regions", mainOnly}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.tmpl->creditSlides, CreditSlides::None);
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("no credit region"), qPrintable(r.warnings[0]));
+
+        const QJsonArray withCredit{QJsonObject{{"id", "main"}}, QJsonObject{{"id", "credit"}}};
+        r = templateFromJson(minimal({{"kind", "scripture"}, {"creditSlides", "last"}, {"regions", withCredit}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.tmpl->creditSlides, CreditSlides::None);
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("lyrics"), qPrintable(r.warnings[0]));
+
+        r = templateFromJson(minimal({{"kind", "lyrics"}, {"creditSlides", "last"}, {"regions", withCredit}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->creditSlides, CreditSlides::Last);
     }
 
     // The region a template gets when its credit is turned on: a strip along the bottom of the

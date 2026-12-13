@@ -472,7 +472,7 @@ private slots:
         const Song song = sample();
         LiveState live;
         QSignalSpy changed(&live, &LiveState::changed);
-        live.restore(liveSong(song, song.arrangements[0].id, templateSet({})), 2, true, BackgroundLayer{.cleared = true});
+        live.restore(liveSong(song, song.arrangements[0].id, templateSet({}), {}), 2, true, BackgroundLayer{.cleared = true});
         QCOMPARE(changed.count(), 1);
         QCOMPARE(live.slideIndex(), 2);
         QCOMPARE(live.groupLabel(), QStringLiteral("Chorus"));
@@ -484,7 +484,7 @@ private slots:
     {
         const Song song = sample();
         LiveState live;
-        live.restore(liveSong(song, song.arrangements[1].id, templateSet({})), 0, false);
+        live.restore(liveSong(song, song.arrangements[1].id, templateSet({}), {}), 0, false);
         QCOMPARE(live.slideCount(), 1);   // "Short": just the chorus
         QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
     }
@@ -493,7 +493,7 @@ private slots:
     {
         const Song song = sample();
         LiveState live;
-        live.restore(liveSong(song, {}, templateSet({})), 40, false);
+        live.restore(liveSong(song, {}, templateSet({}), {}), 40, false);
         QCOMPARE(live.songTitle(), song.title);
         QVERIFY(!live.hasSlide());
     }
@@ -522,7 +522,7 @@ private slots:
         song.title = deck.title;
         song.groups = {Group{deck.id, deck.title, {}, {QString(), QString()}}};
         song.groups[0].slideImages = {"/Library/media/ab/1.png", "/Library/media/cd/2.png"};
-        const LiveItem shown = liveItem(deck, song, templateSet({}));
+        const LiveItem shown = liveItem(deck, song, templateSet({}), {});
         LiveSnapshot onDeck;
         onDeck.serviceItem = deck;
         onDeck.song = shown.song;
@@ -530,7 +530,7 @@ private slots:
         onDeck.savedAt = QDateTime::currentDateTimeUtc();
         const SnapshotResult back = snapshotFromJson(snapshotToJson(onDeck));
         QVERIFY2(back.snapshot, qPrintable(back.error));
-        QCOMPARE(liveItem(*back.snapshot->serviceItem, back.snapshot->song, templateSet({})), shown);
+        QCOMPARE(liveItem(*back.snapshot->serviceItem, back.snapshot->song, templateSet({}), {}), shown);
         QCOMPARE(shown.slides[1].content->image, QStringLiteral("/Library/media/cd/2.png"));
 
         // Lyrics have no image, and their journal entry has no key for one.

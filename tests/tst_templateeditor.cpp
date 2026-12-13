@@ -158,8 +158,10 @@ private slots:
         QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
 
         m_editor->create("Band", "stage");   // the stage draws its own boxes
+        QSignalSpy refused(m_editor.get(), &TemplateEditor::templateChanged);
         m_editor->setCreditSlides("first");
         QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(refused.count(), 1);   // a control showing the refused value goes back
         QVERIFY(!stored().region("credit"));
 
         m_editor->create("Credited");
@@ -762,6 +764,9 @@ private slots:
         QCOMPARE(editor->creditSlides(), QStringLiteral("last"));
         QVERIFY(editor->flush());
         QVERIFY(m_templates->templates().value(QUuid::fromString(editor->templateId())).region("credit"));
+
+        editor->select(builtInScriptureTemplateId().toString(QUuid::WithoutBraces));   // not offered
+        QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
     }
 
     void themeModeLoadsAndAFrameDragMovesTheRegion()

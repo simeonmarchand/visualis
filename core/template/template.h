@@ -224,6 +224,9 @@ QUuid builtInSideBySideScriptureTemplateId();
 // The Scripture template in two columns: "main" and "main_2" side by side, with "attribution"
 // under the first, "attribution_2" under the second and "reference" between them.
 Template builtInSideBySideScriptureTemplate();
+// Whether `tmpl` shows a song's credit line (#362): only a lyrics template, with its credit
+// turned on and a region to put it in.
+bool showsCredit(const Template &tmpl);
 // The credit region a lyrics template gets when its credit is turned on (#362): a strip
 // along the bottom of `tmpl`'s safe area, in its main region's font, color and shadow,
 // smaller and at regular weight.

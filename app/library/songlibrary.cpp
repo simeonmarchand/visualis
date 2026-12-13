@@ -62,14 +62,9 @@ SongLibrary::SongLibrary(QObject *parent)
     m_ccliLicense = new CcliLicense(this);
     connect(m_templates, &TemplateLibrary::templatesChanged, this, [this] {
         emit templatesChanged();
-        emit selectionChanged();   // the grid's previews
-        refreshLive();
+        renderAgain();
     });
-    connect(m_ccliLicense, &CcliLicense::numberChanged, this, [this] {
-        emit ccliLicenseChanged();
-        emit selectionChanged();
-        refreshLive();
-    });
+    connect(m_ccliLicense, &CcliLicense::numberChanged, this, &SongLibrary::renderAgain);
 }
 
 const TemplateSet &SongLibrary::templates() const
@@ -84,13 +79,14 @@ QString SongLibrary::ccliLicense() const
 
 // Only for a template or license change: an edit to the song itself waits for the next
 // go-live (#44).
-void SongLibrary::refreshLive()
+void SongLibrary::renderAgain()
 {
+    emit selectionChanged();   // the grid's previews
     QQmlEngine *engine = qmlEngine(this);
     auto *live = engine ? engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState") : nullptr;
     if (!live || live->item().source || live->song().id.isNull())
         return;   // nothing from the library is live
-    live->update(liveSong(live->song(), live->arrangementId(), templates(), false, ccliLicense()));   // the song as it went live
+    live->update(liveSong(live->song(), live->arrangementId(), templates(), ccliLicense()));   // the song as it went live
 }
 
 SongLibrary::~SongLibrary()
@@ -213,7 +209,7 @@ QVariantList SongLibrary::selectedSlides() const
     if (!m_selected)
         return {};
     // What goLive() shows, so grid index n is live slide n and the tile matches the output.
-    return slideMaps(liveSong(*m_selected, {}, templates(), false, ccliLicense()).slides, /*songGroups=*/true);
+    return slideMaps(liveSong(*m_selected, {}, templates(), ccliLicense()).slides, /*songGroups=*/true);
 }
 
 bool SongLibrary::goLive(int index)
@@ -223,7 +219,7 @@ bool SongLibrary::goLive(int index)
     if (!m_selected || !engine)
         return false;
     auto *live = engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-    return live && live->show(liveSong(*m_selected, {}, templates(), false, ccliLicense()), index);
+    return live && live->show(liveSong(*m_selected, {}, templates(), ccliLicense()), index);
 }
 
 bool SongLibrary::importProPresenter(const QUrl &folder)

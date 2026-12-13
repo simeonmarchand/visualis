@@ -1891,7 +1891,7 @@ private slots:
         QVERIFY(m_editor->flush());
         const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QVERIFY(stored);
-        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}));
+        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}), {});
         QVERIFY(live.slides.size() < totalSlides);
 
         // Resetting slide style keeps enabled, background, and notes intact.

@@ -103,7 +103,7 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const QString &r
 // that shows them puts it where live does.
 void placeCredit(LiveItem &live, const Template &t)
 {
-    if (t.creditSlides == CreditSlides::None || !t.region(kCreditRegionId))
+    if (!showsCredit(t))
         return;
     const QString credit = creditLine(live.song.title, live.song.credits, live.ccliLicense);
     if (credit.isEmpty())
@@ -212,8 +212,8 @@ QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
     return list;
 }
 
-LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates, bool includeDisabled,
-                  const QString &ccliLicense)
+LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
+                  const QString &ccliLicense, bool includeDisabled)
 {
     LiveItem live;
     live.error = songLimitError(song);
