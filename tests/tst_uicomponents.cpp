@@ -509,6 +509,183 @@ private slots:
         QVERIFY2(badge, qPrintable(component.errorString()));
     }
 
+    // #320: each callout tone draws its tint, border and icon in its state color. Its message
+    // reaches a 4.5:1 contrast ratio on the tint over every surface color a callout sits on.
+    void calloutTonesDrawInTheirStateColor()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Column {\n"
+                          "    width: 300\n"
+                          "    VCallout { objectName: 'warning'; width: 300; tone: 'warning'; icon: 'alert-triangle'; text: 'Held back' }\n"
+                          "    VCallout { objectName: 'danger'; width: 300; tone: 'danger'; icon: 'alert-circle'; text: 'Missing' }\n"
+                          "    VCallout { objectName: 'live'; width: 300; tone: 'live'; icon: 'monitor'; text: 'Live: Sunday'; compact: true }\n"
+                          "    VCallout { objectName: 'neutral'; width: 300; tone: 'neutral'; text: 'Removed' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouts.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        const auto *theme = engine.singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QVERIFY(theme);
+        auto token = [&](const char *name) { return theme->property(name).value<QColor>(); };
+        struct Tone { const char *name, *fill, *border, *icon; };
+        const Tone tones[] = {{"warning", "warningMuted", "warningBorder", "warning"},
+                              {"danger", "dangerMuted", "dangerBorder", "danger"},
+                              {"live", "liveMuted", "liveBorder", "live"},
+                              {"neutral", "bgPanel", "borderSubtle", nullptr}};
+        for (const Tone &tone : tones) {
+            auto *callout = root->findChild<QQuickItem *>(tone.name);
+            QVERIFY(callout);
+            QCOMPARE(callout->property("color").value<QColor>(), token(tone.fill));
+            const QObject *border = callout->property("border").value<QObject *>();
+            QCOMPARE(border->property("color").value<QColor>(), token(tone.border));
+            QVERIFY2(callout->implicitHeight() > 0, qPrintable(QString::number(callout->implicitHeight())));
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QVERIFY(icon);
+            QCOMPARE(icon->isVisible(), tone.icon != nullptr);
+            if (tone.icon)
+                QCOMPARE(icon->property("color").value<QColor>(), token(tone.icon));
+
+            QQuickItem *label = findItem(callout, "calloutText");
+            QVERIFY(label);
+            QCOMPARE(label->property("text").toString(), callout->property("text").toString());
+            const QColor text = label->property("color").value<QColor>();
+            for (const char *surface : {"bgWindow", "bgPanel", "bgSurface"}) {
+                const QColor tint = over(callout->property("color").value<QColor>(), token(surface));
+                QVERIFY2(contrastRatio(text, tint) >= 4.5,
+                         qPrintable(QStringLiteral("%1 on %2: %3").arg(tone.name, surface).arg(contrastRatio(text, tint))));
+            }
+        }
+    }
+
+    // #320: a callout with an unknown tone logs a warning. Without the warning it would draw grey
+    // and nobody would know why.
+    void anUnknownCalloutToneWarns()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Visualis.Ui\nVCallout { text: 'Hi'; tone: 'info' }\n",
+                          QUrl("qrc:/tst_uicomponents/unknowncallouttone.qml"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("VCallout: unknown tone \"info\""));
+        std::unique_ptr<QObject> callout(component.create());
+        QVERIFY2(callout, qPrintable(component.errorString()));
+    }
+
+    // #320: buttons placed in a callout go after its message, inside the callout.
+    void calloutActionsFollowTheMessage()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "VCallout {\n"
+                          "    width: 400; compact: true; icon: 'alert-triangle'\n"
+                          "    text: 'Identical displays are told apart by position.'\n"
+                          "    VButton { objectName: 'ok'; text: 'OK'; compact: true }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutactions.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *callout = qobject_cast<QQuickItem *>(root.get());
+        callout->setHeight(callout->implicitHeight());
+        QQuickItem *label = findItem(callout, "calloutText");
+        QQuickItem *button = findItem(callout, "ok");
+        QVERIFY(label && button);
+        QTRY_VERIFY(button->width() > 0);
+        const QPointF labelEnd = label->mapToItem(callout, QPointF(label->width(), 0));
+        const QPointF buttonStart = button->mapToItem(callout, QPointF(0, 0));
+        QVERIFY2(buttonStart.x() >= labelEnd.x(), qPrintable(QString::number(buttonStart.x() - labelEnd.x())));
+        QVERIFY(buttonStart.x() + button->width() <= callout->width());
+    }
+
+    // #320: without buttons, the icon stays beside the first line of a message that wraps. The preflight
+    // card in the narrow sidebar has this layout. With buttons, the icon is centred on the row.
+    void aCalloutIconSitsByTheFirstLineUnlessThereAreButtons()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 400; height: 300; visible: true\n"
+                          "    Column {\n"
+                          "        VCallout {\n"
+                          "            objectName: 'plain'; width: 160; compact: true; icon: 'alert-circle'\n"
+                          "            text: '2 items have missing or damaged media: Cross.png, Default.png'\n"
+                          "        }\n"
+                          "        VCallout {\n"
+                          "            objectName: 'withButton'; width: 400; compact: true; icon: 'alert-circle'\n"
+                          "            text: 'Held back'\n"
+                          "            VButton { text: 'OK'; compact: true }\n"
+                          "        }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouticon.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
+        // The distance from the message's vertical middle down to the icon's vertical middle.
+        auto iconBelowMessage = [&](const char *name) {
+            auto *callout = root->findChild<QQuickItem *>(name);
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QQuickItem *label = findItem(callout, "calloutText");
+            return icon->mapToItem(callout, QPointF(0, icon->height() / 2)).y()
+                   - label->mapToItem(callout, QPointF(0, label->height() / 2)).y();
+        };
+        QTRY_VERIFY(findItem(root->findChild<QQuickItem *>("plain"), "calloutText")->property("lineCount").toInt() > 2);
+        QTRY_VERIFY2(iconBelowMessage("plain") < -10, qPrintable(QString::number(iconBelowMessage("plain"))));
+        QVERIFY2(std::abs(iconBelowMessage("withButton")) <= 1, qPrintable(QString::number(iconBelowMessage("withButton"))));
+    }
+
+    // #320: a callout whose message fits doesn't take wheel events. The pane it sits in, such as
+    // DisplaysPane's ScrollView, still scrolls when the pointer is over the callout.
+    void aCalloutThatFitsLeavesTheWheelToItsPane()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 300; height: 100; visible: true\n"
+                          "    Flickable {\n"
+                          "        objectName: 'pane'; anchors.fill: parent; contentHeight: 600\n"
+                          "        VCallout { width: 300; compact: true; icon: 'alert-triangle'; text: 'Displays are reconnecting' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutwheel.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *pane = root->findChild<QQuickItem *>("pane");
+        const QPoint over(150, 10);
+        QWheelEvent wheel(over, window->mapToGlobal(over), QPoint(0, -120), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        QTRY_VERIFY2(pane->property("contentY").toReal() > 0, qPrintable(pane->property("contentY").toString()));
+    }
+
+    // #320: screens draw the tinted, bordered callout shape with VCallout. A screen that draws its own
+    // copy stops matching the other screens when the style changes.
+    void calloutsUseVCallout()
+    {
+        const QRegularExpression border(QStringLiteral(R"(Theme\.(?:warning|danger|live)Border)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VCallout.qml") && name != QLatin1String("Theme.qml") && border.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ") + QStringLiteral(": use VCallout")));
+    }
+
     // #265: a text field inside a dialog is a step darker than the dialog, so it's clear where to type.
     void dialogFieldsAreRecessed()
     {

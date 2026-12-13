@@ -208,7 +208,7 @@ private slots:
         // #265: the summary's small text reaches 4.5:1 on the card's tint over the sidebar panel.
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         const QColor card = over(summary->property("color").value<QColor>(), theme->property("bgPanel").value<QColor>());
-        const QColor text = findItem(summary, "preflightText")->property("color").value<QColor>();
+        const QColor text = findItem(summary, "calloutText")->property("color").value<QColor>();
         QVERIFY2(contrastRatio(text, card) >= 4.5, qPrintable(QString::number(contrastRatio(text, card))));
         // The preflight rebuilds the rows, so each use looks up the badge again.
         QTRY_VERIFY(shown(window, "itemWarning1"));
