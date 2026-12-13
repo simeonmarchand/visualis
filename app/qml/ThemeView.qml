@@ -527,7 +527,6 @@ Item {
                 Layout.preferredWidth: editorArea.wide ? editorArea.propertiesWidth : -1
                 Layout.fillHeight: editorArea.wide
                 Layout.preferredHeight: editorArea.wide ? -1 : Math.round(view.height * 0.4)
-                enabled: !editor.builtIn
                 contentWidth: availableWidth
 
                 ColumnLayout {
@@ -537,6 +536,7 @@ Item {
                     // A stage template's boxes: what the selected one shows, and adding or removing one.
                     ColumnLayout {
                         visible: view.stageKind
+                        enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         RowLayout {
@@ -608,6 +608,8 @@ Item {
                         regions: view.regions
                         regionId: editor.regionId
                         hasCopiedStyle: editor.hasCopiedStyle
+                        // A built-in's look can still be copied.
+                        editable: !editor.builtIn
                         refHeight: view.refHeight
                         onRegionChosen: id => editor.regionId = id
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
@@ -621,6 +623,7 @@ Item {
                     BoxStylePanel {
                         id: boxPanel
                         Layout.fillWidth: true
+                        enabled: !editor.builtIn
                         Layout.topMargin: Theme.sm
                         style: view.shownStyle
                         refWidth: view.refWidth
@@ -635,6 +638,7 @@ Item {
                     // the whole screen, without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
+                        enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         Label { text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }

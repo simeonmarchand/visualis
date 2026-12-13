@@ -1110,6 +1110,25 @@ private slots:
         QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
     }
 
+    // A built-in template can't be edited, but its look can be copied for a template that can.
+    void aBuiltInsStyleCanBeCopiedInThemeMode()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        QVERIFY(editor->builtIn());   // Lyrics, at startup
+
+        QQuickItem *copy = themeItem(window, "copyStyleButton");
+        QVERIFY(copy && copy->isEnabled());
+        QVERIFY(!themeItem(window, "formatBoldButton")->isEnabled());
+        QVERIFY(!themeItem(window, "boxStepper_x")->isEnabled());
+        QVERIFY(!themeItem(window, "safeAreaX")->isEnabled());
+        click(window, copy);
+        QVERIFY(editor->hasCopiedStyle());
+        QVERIFY(!themeItem(window, "pasteStyleButton")->isEnabled());   // nothing can be pasted onto it
+    }
+
     void themeModesStyleChoicesReachTheEditor()
     {
         QQuickWindow *window = themeMode();

@@ -19,6 +19,8 @@ ColumnLayout {
     property var overridden: []
     property var mixed: []
     property bool hasCopiedStyle: false
+    // False for a template that can't be edited: only Copy Style and the region picker work.
+    property bool editable: true
     property int refHeight: 1080
 
     property bool outlineExpanded: false
@@ -131,7 +133,7 @@ ColumnLayout {
             text: "Paste Style"
             iconName: "layers"
             compact: true
-            enabled: panel.hasCopiedStyle
+            enabled: panel.editable && panel.hasCopiedStyle
             onClicked: panel.pasteStyleRequested()
         }
     }
@@ -149,6 +151,7 @@ ColumnLayout {
 
     // Font family
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Font"
         labelWidth: 74
@@ -169,6 +172,7 @@ ColumnLayout {
 
     // Weight
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Weight"
         labelWidth: 74
@@ -195,6 +199,7 @@ ColumnLayout {
 
     // Text Size (reference px at refHeight, mapped to maxSize).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Size"
         labelWidth: 74
@@ -220,6 +225,7 @@ ColumnLayout {
 
     // B / I / U / S format toggles + compact typography settings popover (Line Height & Letter Spacing).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Style"
         labelWidth: 74
@@ -363,6 +369,7 @@ ColumnLayout {
 
     // Capitalization (None, All Caps, Title Case).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Case"
         labelWidth: 74
@@ -388,6 +395,7 @@ ColumnLayout {
 
     // Text Color (preserves objectName "reset_color" for tst_songeditor).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Text Color"
         labelWidth: 74
@@ -416,6 +424,7 @@ ColumnLayout {
 
     // Scaling (Shrink to Fit vs Fixed).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Scaling"
         labelWidth: 74
@@ -439,6 +448,7 @@ ColumnLayout {
     }
 
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         visible: !panel.isFixedScaling
         label: "Min Size"
@@ -465,6 +475,7 @@ ColumnLayout {
 
     // Horizontal alignment segmented bar (Left | Center | Right | Justify).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Align"
         labelWidth: 74
@@ -491,6 +502,7 @@ ColumnLayout {
 
     // Vertical alignment segmented bar.
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Vertical"
         labelWidth: 74
@@ -524,6 +536,7 @@ ColumnLayout {
     }
 
     ColumnLayout {
+        enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
         visible: panel.outlineExpanded
@@ -585,6 +598,7 @@ ColumnLayout {
     }
 
     ColumnLayout {
+        enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
         visible: panel.shadowExpanded
