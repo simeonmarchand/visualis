@@ -28,9 +28,10 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
-// Covers `window` just under its popup overlay with a MouseArea that counts the presses reaching it
-// in its `presses` property. It shows that nothing under a closing popup got the second click of a
-// double-click (#493). The window owns it. Aborts the run if it can't be made.
+// Covers `window` with a MouseArea placed just under its popup overlay. The MouseArea counts the
+// presses that reach it in its `presses` property. Tests use the count to show that nothing under
+// a closing popup got the second click of a double-click (#493). The window owns the MouseArea.
+// Aborts the run if the MouseArea can't be created.
 inline QObject *coverWithPressCounter(QQuickWindow *window)
 {
     QQuickItem *overlay = nullptr;
@@ -78,7 +79,7 @@ inline QQuickItem *submenuItem(QObject *menu, QObject *submenu)
     return nullptr;
 }
 
-// The item named `name` in `popup`'s content, such as a menu's list.
+// Returns the item named `name` in the content of `popup`, such as a menu's list.
 inline QQuickItem *popupItem(QObject *popup, const QString &name)
 {
     auto *content = popup->property("contentItem").value<QQuickItem *>();
@@ -127,7 +128,7 @@ inline QPoint centreOf(const QQuickItem &item)
     return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
 }
 
-// Clicks the centre of `item` in `window`. Returns false, clicking nothing, if there's no item.
+// Clicks the centre of `item` in `window`. If `item` is null, clicks nothing and returns false.
 [[nodiscard]] inline bool clickCentre(QQuickWindow *window, QQuickItem *item)
 {
     if (!item)

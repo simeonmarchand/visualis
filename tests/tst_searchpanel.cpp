@@ -214,7 +214,7 @@ private slots:
     }
 
     // #493: Show closes the panel on the first click of a double-click. The second click must not
-    // reach what was under the panel, such as a slide tile in Show.
+    // reach the item under the panel, such as a slide tile in Show.
     void aDoubleClickOnShowDoesNothingUnderThePanel()
     {
         const QString grace = makeSongs({"Amazing Grace"}).value(0);
@@ -230,8 +230,8 @@ private slots:
         QCOMPARE(counter->property("presses").toInt(), 0);
     }
 
-    // #493: the panel isn't modal. A double-click outside it closes it and lands whole on what's
-    // under it, such as a text box that a double-click edits.
+    // #493: the panel isn't modal. A double-click outside the panel closes it, and both clicks land
+    // on the item under the panel, such as a text box that a double-click edits.
     void aDoubleClickOutsideThePanelLandsWhole()
     {
         makeSongs({"Amazing Grace"});

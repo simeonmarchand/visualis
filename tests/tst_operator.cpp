@@ -277,7 +277,7 @@ private slots:
     }
 
     // #493: the live background picker closes on the first click of a double-click on a background.
-    // The second click must not reach what was under the picker, such as a slide tile in Show.
+    // The second click must not reach the item under the picker, such as a slide tile in Show.
     void aDoubleClickThatClosesTheBackgroundPickerDoesNothingUnderIt()
     {
         const QString sunrise = importStill("Sunrise.png");
@@ -300,8 +300,9 @@ private slots:
         QCOMPARE(counter->property("presses").toInt(), 0);
     }
 
-    // #493: the plan picker's service-type list sets its own popup, so it declares the guard
-    // itself. No test can pick a service type without Planning Center, so this checks the wiring.
+    // #493: the plan picker's service-type list sets its own popup, so the list declares the guard
+    // itself. No test can pick a service type without Planning Center, so this test only checks that
+    // the list declares the guard.
     void thePlanPickersServiceTypeListIsGuarded()
     {
         QQuickWindow *window = loadOperatorWindow();

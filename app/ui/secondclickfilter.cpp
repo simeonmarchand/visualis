@@ -24,8 +24,8 @@ void SecondClickFilter::setItem(QQuickItem *item)
     m_item = item;
     if (m_item)
         connect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::setWindow);
-    // A submenu loses its overlay as it closes, just as its guard arms, so a null item keeps the
-    // window the guard was watching.
+    // A submenu loses its overlay as it closes, at the same moment its guard arms. A null item
+    // therefore keeps the window the guard was watching.
     if (m_item)
         setWindow(m_item->window());
     emit itemChanged();

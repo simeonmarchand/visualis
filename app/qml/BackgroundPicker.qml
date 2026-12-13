@@ -123,7 +123,7 @@ VDialog {
                                 sourceSize.width: 320
                             }
 
-                            // Video indicator badge (zero MultiEffect)
+                            // Badge that marks a video background. It uses no MultiEffect.
                             Rectangle {
                                 visible: tile.modelData.kind === "video"
                                 anchors {
@@ -158,7 +158,7 @@ VDialog {
                                 }
                             }
 
-                            // Active selection checkmark badge
+                            // Checkmark badge on the active background.
                             Rectangle {
                                 visible: tile.isSelected
                                 anchors {

@@ -879,8 +879,8 @@ private slots:
     }
 
     // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
-    // doesn't count that press, so the whole double-click lands there, such as on a text box that a
-    // double-click edits (#493).
+    // doesn't count that press. The whole double-click lands on the item under the popup, such as a
+    // text box that a double-click edits (#493).
     void aDoubleClickOutsideAnOpenMenuLandsWhole()
     {
         QQmlApplicationEngine engine;
@@ -995,8 +995,9 @@ private slots:
         QVERIFY(rig.send(QEvent::MouseButtonDblClick, at, 1017, Qt::LeftButton, Qt::LeftButton));
     }
 
-    // #493: with `within` set, only a press inside it counts while the popup is open. A press
-    // outside it, the last one before the close, lets the next press through.
+    // #493: with `within` set, only a press inside `within` counts while the popup is open. A press
+    // outside `within` is the last press before the popup closes, so the guard lets the next press
+    // through.
     void secondClickFilterCountsOnlyPressesWithin_data()
     {
         QTest::addColumn<QPointF>("at");

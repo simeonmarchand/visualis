@@ -17,8 +17,9 @@ class QQuickWindow;
 // and the close, such as a grid rebuilt before the close, can't let the second click through.
 // The guard installs the filter on the window only while the popup is open or armed, so an idle
 // guard filters no events.
-// When `within` is set, a press outside it while open doesn't count: it is a click on what's under
-// a non-modal popup, so the double-click it starts belongs to that target (#493).
+// When `within` is set, a press outside `within` while the popup is open doesn't count. That press
+// is a click on the item under a non-modal popup, so the double-click it starts belongs to that
+// item (#493).
 class SecondClickFilter : public QObject
 {
     Q_OBJECT

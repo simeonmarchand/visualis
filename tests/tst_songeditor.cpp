@@ -1928,7 +1928,8 @@ private slots:
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
-    // As a VMenu, the zoom menu also counts as open: Main's app-wide keys wait while it's up (#283).
+    // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act
+    // while the zoom menu is open (#283).
     void theCanvasZoomMenuSetsTheZoomAndHoldsTheKeys()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());

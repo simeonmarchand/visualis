@@ -38,8 +38,8 @@ protected:
                && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
     }
 
-    // Imports a synthetic 16:9 still named `fileName` into the media library. Returns its id, or
-    // an empty string if the import failed.
+    // Imports a synthetic 16:9 still image named `fileName` into the media library. Returns its
+    // id, or an empty string if the import failed.
     QString importStill(const QString &fileName, const QColor &colour = Qt::blue)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
