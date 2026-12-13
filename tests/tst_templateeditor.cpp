@@ -408,7 +408,7 @@ private slots:
         QTest::newRow("shadow") << QByteArray("{'shadow': {'enabled': false, 'color': '#102030', 'opacity': 0.5, 'blur': 0.2, 'offset': 0.01}}");
         QTest::newRow("outline") << QByteArray("{'outline': {'color': '#ff0000', 'width': 0.004}}");
         QTest::newRow("frame") << QByteArray("{'frame': {'x': 0.1, 'y': 0.6, 'w': 0.8, 'h': 0.3}}");
-        // What Theme mode's controls set since #390.
+        // The properties that Theme mode's controls have set since #390.
         QTest::newRow("italic") << QByteArray("{'italic': true}");
         QTest::newRow("underline") << QByteArray("{'underline': true}");
         QTest::newRow("strikeout") << QByteArray("{'strikeout': true}");
@@ -449,8 +449,8 @@ private slots:
         QVERIFY(storedStyle().shadow.enabled);
     }
 
-    // #390: Copy Style takes a box's look but not its place; Paste Style gives it to another
-    // box, in this template or another, which stays where it was.
+    // Copy Style takes a box's look but not its position (#390). Paste Style applies that look to
+    // another box, in this template or another one, and that box stays where it was.
     void aCopiedStyleIsPastedOntoAnotherBoxWhichKeepsItsFrame()
     {
         QVERIFY(!m_editor->hasCopiedStyle());
@@ -478,7 +478,7 @@ private slots:
                  QStringLiteral("#ffcc00"));
     }
 
-    // A built-in's look can be copied, but nothing can be pasted onto it.
+    // A built-in template's look can be copied, but nothing can be pasted onto a built-in template.
     void aBuiltInsStyleCopiesButTakesNoPaste()
     {
         m_editor->copyStyle();   // the built-in Lyrics is selected
@@ -495,8 +495,8 @@ private slots:
         QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
     }
 
-    // The text size control: a fixed size keeps the smallest equal to it, and shrink-to-fit
-    // keeps the smallest no larger than it.
+    // The text size control. A fixed size keeps minSize equal to maxSize, and shrink to fit keeps
+    // minSize no larger than maxSize.
     void theTextSizeMovesTheSmallestSizeWithIt()
     {
         m_editor->create("Ours");   // the built-in shrinks from 0.085 to 0.035
@@ -524,8 +524,8 @@ private slots:
         QCOMPARE(storedStyle().minSize, 0.015);
     }
 
-    // Box align puts a box against the safe area, or centers it. A stage template's safe area
-    // is Default's, which its boxes sit at.
+    // Box align puts a box against the safe area, or centers it. A stage template uses Default's
+    // safe area, and its boxes already sit at that safe area's edges.
     void boxAlignPutsTheBoxAgainstTheSafeArea_data()
     {
         QTest::addColumn<QString>("kind");
@@ -1076,8 +1076,8 @@ private slots:
         QVERIFY(f["x"].toDouble() != 0.3);
     }
 
-    // #390: Theme mode has Edit's text and box controls. Each reaches the editor; what each
-    // does is tested on TemplateEditor above.
+    // Theme mode has Edit mode's text and box controls (#390). This test checks that each control
+    // reaches the editor. The TemplateEditor tests above cover what each control does.
     void themeModesStyleButtonsReachTheEditor()
     {
         QQuickWindow *window = themeMode();
@@ -1145,7 +1145,7 @@ private slots:
         QMetaObject::invokeMethod(opacity, "moved");
         QCOMPARE(editor->style().value("opacity").toDouble(), 0.4);
 
-        // Letter spacing is in a popup, found in the window's overlay once open.
+        // The letter spacing control is in a popup. Once the popup opens, the test finds it in the window's overlay.
         click(window, themeItem(window, "typographySettingsButton"));
         QQuickItem *spacing = nullptr;
         QTRY_VERIFY((spacing = findItem(window->contentItem(), "letterSpacingStepper")));
@@ -1960,7 +1960,7 @@ private:
         return input->property("text").toString() == text ? input : nullptr;
     }
 
-    // Scrolls Theme mode's properties panel so `item` shows at its top, as far as it goes.
+    // Scrolls Theme mode's properties panel until `item` is at the top, or as far as the panel can scroll.
     static QQuickItem *scrolledTo(QQuickWindow *window, QQuickItem *item)
     {
         auto *scroll = themeItem(window, QStringLiteral("regionProperties"));

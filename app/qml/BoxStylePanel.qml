@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode Right Inspector -> Box tab (#179, #180), and Theme mode's box controls (#390):
+// The Box tab of Edit mode's Right Inspector (#179, #180), and Theme mode's box controls (#390):
 // Quick 6-way alignment bar, reference-pixel Position (X/Y) & Size (W/H) steppers,
 // region Opacity slider, and collapsible Box Fill controls with template-override highlights.
 ColumnLayout {
@@ -19,7 +19,7 @@ ColumnLayout {
     property int refWidth: 1920
     property int refHeight: 1080
     property bool fillExpanded: false
-    // False where there's nothing to reset to, as for a template: hides Reset box.
+    // False when there is nothing to reset to, as for a template. When false, the panel hides Reset box.
     property bool resettable: true
 
     signal alignRequested(string edge)

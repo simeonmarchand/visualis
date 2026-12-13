@@ -321,7 +321,7 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_notes"), QString());
     }
 
-    // #390: a stage box draws its template's fill and shadow, as the audience does.
+    // A stage box draws its template's fill and shadow, as the audience output does (#390).
     void aStageBoxDrawsItsFillAndShadow()
     {
         openLibrary();
@@ -348,7 +348,7 @@ private slots:
         QVERIFY(qAbs(fill->opacity() - 0.5 * 0.8) < 1e-4);
         QCOMPARE(qRound(fill->property("radius").toReal()), qRound(1080 * 0.03));
         QCOMPARE(fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())), QRectF(96, 108, 1728, 540));
-        // The text sits inside the fill's padding: 2% of 1080 is 22 px.
+        // The text sits inside the fill's padding, which is 2% of 1080, or 22 px.
         QQuickItem *label = findItem(stage, "stageText_current");
         QCOMPARE(label->mapRectToScene(QRectF(0, 0, label->width(), label->height())), QRectF(118, 130, 1684, 496));
         QQuickItem *shadow = findItem(stage, "stageShadow_current");
@@ -358,7 +358,7 @@ private slots:
         QVERIFY(!label->parentItem()->isVisible());   // drawn through the shadow instead
         snapshot(stage, "stage-fill-shadow");
 
-        // Cleared text stays on stage dimmed, its fill with it.
+        // Cleared text stays on the stage, dimmed, and its fill dims with it.
         m_live->clearText();
         QTRY_VERIFY(qAbs(fill->opacity() - 0.35 * 0.5 * 0.8) < 1e-4);
     }

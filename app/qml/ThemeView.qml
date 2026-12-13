@@ -171,20 +171,23 @@ Item {
 
     readonly property var style: editor.style
     readonly property bool stageKind: editor.kind === "stage"
-    // What the style controls show: mid-drag, the frame being dragged, as the canvas does.
+    // The values the style controls show. During a drag, they show the frame being dragged, as the
+    // canvas does.
     readonly property var shownStyle: {
         if (!regionFrame.dragging)
             return view.style
         const f = regionFrame.dragFrame
         return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
     }
-    // The canvas's width / height: the audience's, or the stage's, which is always 16:9.
+    // The canvas's width divided by its height. It matches the audience output, or the stage output,
+    // which is always 16:9.
     readonly property real shape: stageKind ? 16 / 9 : aspect
-    // The controls' pixels: the template at 1080 lines, at the canvas's shape.
+    // The pixel size the controls work in. It is the template at 1080 lines tall, in the canvas's
+    // aspect ratio.
     readonly property int refHeight: 1080
     readonly property int refWidth: Math.round(refHeight * shape)
 
-    // {"shadow": {"opacity": v}} for "shadow.opacity", as TemplateEditor.setStyle takes.
+    // Turns "shadow.opacity" into {"shadow": {"opacity": v}}, the shape TemplateEditor.setStyle takes.
     function nested(path: string, value: var): var {
         const keys = path.split(".")
         let o = value
@@ -595,8 +598,8 @@ Item {
                         }
                     }
 
-                    // Edit mode's text and box controls (#390). A template has nothing under it,
-                    // so nothing shows as overridden or mixed.
+                    // Edit mode's text and box controls (#390). A template has no layer beneath it,
+                    // so no control shows a value as overridden or mixed.
                     TextStylePanel {
                         id: textPanel
                         Layout.fillWidth: true

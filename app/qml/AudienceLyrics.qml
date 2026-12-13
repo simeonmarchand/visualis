@@ -126,7 +126,7 @@ Item {
         NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
     }
 
-    // One region's text in its frame and style, on its box fill and with its shadow.
+    // Draws one region's text in its frame and style, over its box fill and with its shadow.
     component RegionText: Item {
         id: slot
         required property string textName

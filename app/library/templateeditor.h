@@ -64,7 +64,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Why the last change was refused, each property once.
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY problemsChanged)
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
-    // Whether Copy Style has something for Paste Style (#390).
+    // True when Copy Style holds a look that Paste Style can apply (#390).
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
 
 public:
@@ -115,19 +115,19 @@ public:
     // If any value isn't valid (alone, or with the rest of the style), none applies and
     // `warnings` says why.
     Q_INVOKABLE void setStyle(const QVariantMap &properties);
-    // Copy Style and Paste Style (#390): the selected region's look, but not its frame, so a
-    // box pasted onto stays where it is. The copy outlasts switching templates, and a
-    // built-in's can be copied.
+    // Copy Style and Paste Style (#390) copy the selected region's look but not its frame, so the
+    // box that receives the paste stays where it is. The copy survives a switch to another
+    // template, and a built-in template's look can be copied.
     Q_INVOKABLE void copyStyle();
     Q_INVOKABLE void pasteStyle();
-    // The text size control (#390): sets maxSize, and minSize with it when `fixed` or when
-    // minSize would be the larger.
+    // The text size control (#390) sets maxSize. It also sets minSize to the same value when
+    // `fixed` is true or when minSize would otherwise be larger than maxSize.
     Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
-    // A fixed text size sets minSize to maxSize; shrink to fit takes it back to
-    // shrinkToFitMinSize. A size that's already that way stays as it is.
+    // Choosing a fixed text size sets minSize to maxSize. Choosing shrink to fit sets minSize back
+    // to shrinkToFitMinSize. A size already in the chosen mode is left unchanged.
     Q_INVOKABLE void setFixedScaling(bool fixed);
-    // The Box align buttons (#390), `edge` named as frameAlignFromName takes it: against the
-    // template's safe area, or centered. Another name changes nothing.
+    // The Box align buttons (#390) put the box against the template's safe area, or center it.
+    // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
     Q_INVOKABLE void alignFrame(const QString &edge);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming

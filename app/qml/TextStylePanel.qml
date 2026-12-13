@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode Right Inspector -> Text style controls (#179), and Theme mode's (#390):
+// The text style controls in Edit mode's Right Inspector (#179) and in Theme mode (#390):
 // Copy/Paste Style clipboard, Font/Weight/Size (reference px), Color, Scaling (Shrink to Fit vs Fixed),
 // Line Height, segmented H/V alignment bars, and collapsible Outline & Shadow sections.
 ColumnLayout {
@@ -36,7 +36,7 @@ ColumnLayout {
 
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
-    // The tolerance is kFixedSizeTolerance in core/template/template.h, which the editors use.
+    // This tolerance matches kFixedSizeTolerance in core/template/template.h, which the editors use.
     readonly property bool isFixedScaling: Math.abs(maxSizeVal - minSizeVal) < 0.0005
     readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
     readonly property bool isItalic: !!(style && style.italic)

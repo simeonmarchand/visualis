@@ -276,7 +276,7 @@ void TemplateEditor::pasteStyle()
 {
     if (!m_copiedStyle)
         return;
-    // Through setStyle, so a paste is checked as any other edit is.
+    // Pastes go through setStyle, so a paste gets the same checks as any other edit.
     QJsonObject style = regionStyleToJson(*m_copiedStyle);
     style.remove(QStringLiteral("frame"));
     setStyle(style.toVariantMap());

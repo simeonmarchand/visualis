@@ -4,9 +4,9 @@ import Visualis.Ui
 
 // Draws a stage template's regions (#140, plan 5.5) from what it's given, owning no state of
 // its own: each region shows its source in its frame and style, shrinking its text to fit
-// between minSize and maxSize, in a RegionBox with its fill and shadow, as the audience draws
-// them (#390). StageView feeds it LiveState; the template editor (#161) feeds it sample text.
-// Only the clock is its own.
+// between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
+// output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
+// it sample text. The clock is the only content StageRegions supplies itself.
 Item {
     id: root
 
@@ -70,7 +70,7 @@ Item {
                 anchors.fill: parent
                 textStyle: region.textStyle
                 outputHeight: root.height
-                // Cleared audience text dims here, its fill with it.
+                // Cleared audience text dims on the stage, and so does its fill.
                 dim: region.source === "current_slide" && root.textCleared ? 0.35 : 1
                 hasContent: label.text !== ""
                 fillName: "stageFill_" + region.regionId
@@ -100,7 +100,7 @@ Item {
                     verticalAlignment: region.textStyle.verticalAlignment
                     textFormat: Text.PlainText
                     wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
-                    // Shrink to fit the frame; at the smallest size, elide rather than overflow.
+                    // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
                     fontSizeMode: Text.Fit
                     font.pixelSize: region.targetPixelSize
                     minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
