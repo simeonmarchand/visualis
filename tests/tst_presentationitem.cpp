@@ -296,9 +296,8 @@ private slots:
         QVERIFY(m_services->report().contains("in use"));
     }
 
-    // Opening another library while a deck converts drops the deck, because its service is in the
-    // other library.
-    // A deck and a PDF. The PDF needs no converter (#344).
+    // Opening another library while a deck or PDF is imported drops it, because its service is in
+    // the other library. A PDF needs no converter (#344).
     void anotherLibraryDropsTheDeck_data()
     {
         QTest::addColumn<bool>("isPdf");
