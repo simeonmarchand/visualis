@@ -59,7 +59,11 @@ public:
     };
     // Replaces the clock, for tests. Set it before the first request, because a deadline that
     // is already set was measured on the old clock.
-    void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
+    void setClock(std::unique_ptr<Clock> clock)
+    {
+        Q_ASSERT(clock);
+        m_clock = std::move(clock);
+    }
 
     // Retries of one request after 429s before giving up, and the longest wait accepted
     // (for a 429, and for pacing from the rate-limit headers). A request that would have to
