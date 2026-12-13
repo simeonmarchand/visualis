@@ -122,6 +122,35 @@ private slots:
         QVERIFY(read.cut.isEmpty());
     }
 
+    // A page that stops being read early, here after 5000 spaces, counts as cut even though its
+    // trimmed text is short: the rest of its notes weren't read.
+    void aPageStoppedEarlyCountsAsCut()
+    {
+        const DeckNotesRead read = readDeckNotes(deck({{notesPage({QString(5000, QLatin1Char(' ')), "Notes"})}}));
+        QCOMPARE(read.cut, QList<int>{1});
+        QVERIFY(read.unreadable.isEmpty());
+    }
+
+    // Open Packaging Conventions allow UTF-8 and UTF-16, with or without a byte order mark.
+    void utf16AndUtf8PartsWithAByteOrderMarkAreRead_data()
+    {
+        QTest::addColumn<int>("encoding");
+        QTest::addColumn<QString>("declared");
+        QTest::newRow("UTF-16LE") << int(QStringConverter::Utf16LE) << "UTF-16";
+        QTest::newRow("UTF-16BE") << int(QStringConverter::Utf16BE) << "UTF-16";
+        QTest::newRow("UTF-8") << int(QStringConverter::Utf8) << "UTF-8";
+    }
+    void utf16AndUtf8PartsWithAByteOrderMarkAreRead()
+    {
+        QFETCH(int, encoding);
+        QFETCH(QString, declared);
+        QString page = QString::fromUtf8(notesPage({"Café notes"}));
+        page.replace("encoding=\"UTF-8\"", "encoding=\"" + declared + "\"");
+        const DeckNotesRead read = readDeckNotes(deck({{encoded(page, QStringConverter::Encoding(encoding))}}));
+        QCOMPARE(read.notes, QStringList{"Café notes"});
+        QVERIFY(read.unreadable.isEmpty());
+    }
+
     // --- damaged or crafted decks: each fails soft, slide by slide ---
     // A notes page that can't be read gives that slide no notes, and the slide is listed in
     // `unreadable`, counting in deck order as `cut` does, so the operator is told.

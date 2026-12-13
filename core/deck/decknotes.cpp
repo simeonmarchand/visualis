@@ -22,12 +22,18 @@ bool isNotesText(QStringView placeholder)
     return true;
 }
 
+// A notes page's text, and whether reading stopped before its end.
+struct PageNotes {
+    QString text;
+    bool stoppedEarly = false;
+};
+
 // The text of a notes page's shapes, one line per paragraph, or nothing when the page isn't
 // well-formed XML: part of a page's notes is never shown as all of them. It stops reading once the
-// notes' text is well past `maxLength`, so the caller can tell they were cut, while a large page
-// builds at most one text run more than that. Text outside the notes, such as a footer, isn't
-// counted.
-std::optional<QString> notesText(const QString &page, qsizetype maxLength)
+// notes' text passes twice `maxLength`, so a large page builds at most one text run more than
+// that, and says so, since the text it returns may be short once trimmed. Text outside the notes,
+// such as a footer, isn't counted.
+std::optional<PageNotes> notesText(const QString &page, qsizetype maxLength)
 {
     QStringList lines;
     QStringList shapeLines;   // the paragraphs of the shape being read
@@ -36,10 +42,10 @@ std::optional<QString> notesText(const QString &page, qsizetype maxLength)
     qsizetype length = 0;
     QXmlStreamReader xml(page);
     while (!xml.atEnd()) {
-        if (length > 2 * maxLength) {   // twice, so trimming the ends can't bring it under
+        if (length > 2 * maxLength) {
             if (isNotesText(placeholder))
                 lines << shapeLines;
-            return lines.join(QLatin1Char('\n')).trimmed();
+            return PageNotes{lines.join(QLatin1Char('\n')).trimmed(), true};
         }
         const QXmlStreamReader::TokenType token = xml.readNext();
         const QStringView name = xml.name();
@@ -68,7 +74,7 @@ std::optional<QString> notesText(const QString &page, qsizetype maxLength)
     }
     if (xml.hasError())   // an empty page, which PptxPackage::read gives for one it refused, too
         return std::nullopt;
-    return lines.join(QLatin1Char('\n')).trimmed();
+    return PageNotes{lines.join(QLatin1Char('\n')).trimmed()};
 }
 
 // Whether a slide is hidden: `<p:sld show="0">`.
@@ -98,15 +104,15 @@ DeckNotesRead notesIn(PptxPackage &package)
             read.notes << QString();
             continue;
         }
-        const std::optional<QString> text = notesText(package.read(page), overrides::kMaxNotesLength);
+        const std::optional<PageNotes> text = notesText(package.read(page), overrides::kMaxNotesLength);
         if (!text) {
             read.notes << QString();
             read.unreadable << int(i + 1);
             continue;
         }
         // Cut here, so a crafted deck's notes can't fill memory or the library.
-        read.notes << overrides::notesWithinLimit(*text);
-        if (text->size() > overrides::kMaxNotesLength)
+        read.notes << overrides::notesWithinLimit(text->text);
+        if (text->stoppedEarly || text->text.size() > overrides::kMaxNotesLength)
             read.cut << int(i + 1);
     }
     return read;
