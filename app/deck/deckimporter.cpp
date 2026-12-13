@@ -16,6 +16,90 @@ using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcDeckImporter, "visualis.deck")
 
+namespace {
+
+QString headline(const QString &title, ServiceList::PresentationSave save, bool saved)
+{
+    const bool add = save == ServiceList::PresentationSave::Add;
+    if (saved)
+        return add ? DeckImporter::tr("The presentation \"%1\" was added, with warnings.").arg(title)
+                   : DeckImporter::tr("The presentation \"%1\" was re-imported, with warnings.").arg(title);
+    return add ? DeckImporter::tr("The presentation \"%1\" wasn't added.").arg(title)
+               : DeckImporter::tr("The presentation \"%1\" wasn't re-imported.").arg(title);
+}
+
+// What the operator can do about a failure, or nothing when there's no more to say than the error.
+QString adviceFor(DeckFailure failure)
+{
+    switch (failure) {
+    case DeckFailure::NoConverter:
+        return DeckImporter::tr("Install LibreOffice from libreoffice.org, then add the deck again. File > Import "
+                                "PowerPoint… shows whether Visualis finds it. Or export the deck as a PDF and add the "
+                                "PDF, which needs no converter.");
+    case DeckFailure::Unreadable:
+        return DeckImporter::tr("Check that the file opens in PowerPoint or Keynote, and that it has finished "
+                                "downloading or syncing. Saving it again, or exporting it as a PDF and adding the PDF, "
+                                "often gets past a file LibreOffice can't open.");
+    case DeckFailure::ConverterFailed:
+        return DeckImporter::tr("Try again. If it fails again, export the deck as a PDF from PowerPoint or Keynote and "
+                                "add the PDF, which needs no converter.");
+    case DeckFailure::TimedOut:
+        return DeckImporter::tr("LibreOffice's first run after it's installed or updated can be slow. Try again. If it "
+                                "times out again, export the deck as a PDF from PowerPoint or Keynote and add the PDF, "
+                                "which needs no converter.");
+    case DeckFailure::TooManyPages:
+        return DeckImporter::tr("Split the deck, or remove the slides you won't show, then add it again.");
+    case DeckFailure::RenderFailed:
+        return DeckImporter::tr("Export the deck as a PDF again from PowerPoint or Keynote, without a password, and add "
+                                "the new file.");
+    case DeckFailure::StoreFailed:
+        return DeckImporter::tr("Check that the disk the library is on has free space and that Visualis can write to "
+                                "it, then try again.");
+    case DeckFailure::None:
+    case DeckFailure::NotADeck:   // its error already names the kinds Visualis takes
+    case DeckFailure::Cancelled:
+        return {};
+    }
+    return {};
+}
+
+QString sentence(const QString &text)
+{
+    return text.isEmpty() ? text : text.front().toUpper() + text.sliced(1);
+}
+
+} // namespace
+
+QString visualis::deckFailureReport(const QString &title, ServiceList::PresentationSave save, DeckFailure failure,
+                                    const QString &why)
+{
+    QStringList parts{headline(title, save, /*saved=*/false), sentence(why), adviceFor(failure)};
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral("\n\n"));
+}
+
+QString visualis::deckWarningsReport(const QString &title, ServiceList::PresentationSave save, const FontReport &fonts,
+                                     const QString &notesProblem)
+{
+    QStringList parts;
+    if (!fonts.missing.isEmpty()) {
+        QString list;
+        for (const QString &font : fonts.missing)
+            list += QStringLiteral("    ") + font + QLatin1Char('\n');
+        parts << DeckImporter::tr("These fonts in the deck aren't installed on this computer, so LibreOffice drew their "
+                                  "text in another font. Lines may wrap or sit differently than in the deck:\n")
+                     + list
+                     + DeckImporter::tr("Install them, then re-import the deck. Or export the deck as a PDF on the "
+                                        "computer that made it, and add the PDF.");
+    }
+    parts << fonts.error << notesProblem;
+    parts.removeAll(QString());
+    if (parts.isEmpty())
+        return {};
+    parts.prepend(headline(title, save, /*saved=*/true));
+    return parts.join(QStringLiteral("\n\n"));
+}
+
 DeckImporter::DeckImporter(ServiceList *services, SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_services(services)
@@ -31,6 +115,8 @@ DeckImporter::DeckImporter(ServiceList *services, SongLibrary *songs, QObject *p
     connect(this, &DeckImporter::busyChanged, this, &DeckImporter::progressChanged);
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &DeckImporter::libraryChanged);
+    if (m_services)
+        connect(m_services, &ServiceList::reportChanged, this, &DeckImporter::serviceReportChanged);
 }
 
 DeckImporter::~DeckImporter()
@@ -76,6 +162,7 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
         return false;
     const QString path = file.toLocalFile();
     m_job = Job{serviceId, *where, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
+    setReport({});
     start();
     return true;
 }
@@ -92,6 +179,7 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
         return false;
     }
     m_job = Job{serviceId, source->presentation, source->path, source->title, library->mediaPath()};
+    setReport({});
     start();
     return true;
 }
@@ -138,7 +226,7 @@ void DeckImporter::deckStatusChanged()
         return;
     case DeckImport::Failed:
         if (!dropIfStopped())
-            giveUp(m_deck.error());
+            giveUp(m_deck.error(), deckFailureReport(m_job->title, saveKind(), m_deck.failure(), m_deck.error()));
         return;
     case DeckImport::Cancelled:   // by a library change, or by the operator
         qCInfo(lcDeckImporter).noquote() << "deck not converted: cancelled" << m_job->deck;
@@ -173,11 +261,18 @@ void DeckImporter::save()
         },
         m_job->target);
     if (r.ok) {
+        const QString warnings = deckWarningsReport(m_job->title, saveKind(), {m_deck.missingFonts(), m_deck.fontCheckError()},
+                                                    m_deck.notesProblem());
+        if (!warnings.isEmpty()) {
+            m_services->reportPresentationWarnings(saveKind(), m_job->title);
+            setReport(warnings);
+        }
         drop();   // nothing left to remove: every copy was published
         return;
     }
     if (!r.busy) {
-        giveUp(r.error.isEmpty() ? tr("it couldn't be saved in the library.") : r.error);
+        const QString why = r.error.isEmpty() ? tr("it couldn't be saved in the library.") : r.error;
+        giveUp(why, deckFailureReport(m_job->title, saveKind(), DeckFailure::None, why));
         return;
     }
     if (!m_job->saveDeadline) {
@@ -185,7 +280,8 @@ void DeckImporter::save()
         emit progressChanged();
     }
     if (m_job->saveDeadline->hasExpired()) {
-        giveUp(tr("the library stayed in use by another program. Try again."));
+        const QString why = tr("the library stayed in use by another program. Try again.");
+        giveUp(why, deckFailureReport(m_job->title, saveKind(), DeckFailure::None, why));
         return;
     }
     m_retry.start();
@@ -212,14 +308,34 @@ void DeckImporter::libraryChanged()
     }
 }
 
-void DeckImporter::giveUp(const QString &why)
+ServiceList::PresentationSave DeckImporter::saveKind() const
+{
+    return std::holds_alternative<QUuid>(m_job->target) ? ServiceList::PresentationSave::Reimport
+                                                        : ServiceList::PresentationSave::Add;
+}
+
+void DeckImporter::giveUp(const QString &why, const QString &report)
 {
     if (m_services) {
-        const auto save = std::holds_alternative<QUuid>(m_job->target) ? ServiceList::PresentationSave::Reimport
-                                                                       : ServiceList::PresentationSave::Add;
-        m_services->reportPresentationNotSaved(save, m_job->title, why);
+        m_services->reportPresentationNotSaved(saveKind(), m_job->title, why);
+        setReport(report);
     }
     drop();
+}
+
+void DeckImporter::setReport(const QString &report)
+{
+    m_reportLine = m_services ? m_services->report() : QString();
+    if (report == m_report)
+        return;
+    m_report = report;
+    emit reportChanged();
+}
+
+void DeckImporter::serviceReportChanged()
+{
+    if (m_services->report() != m_reportLine)
+        setReport({});
 }
 
 void DeckImporter::drop()
@@ -260,7 +376,7 @@ bool DeckImporter::dropIfStopped()
         return true;
     }
     if (m_job->cancelled) {
-        giveUp(tr("the import was cancelled."));
+        giveUp(tr("the import was cancelled."), {});
         return true;
     }
     return false;

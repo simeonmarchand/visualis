@@ -507,6 +507,14 @@ void ServiceList::reportPresentationNotSaved(PresentationSave save, const QStrin
         setReport(tr("The presentation \"%1\" wasn't re-imported: %2").arg(title, why));
 }
 
+void ServiceList::reportPresentationWarnings(PresentationSave save, const QString &title)
+{
+    if (save == PresentationSave::Add)
+        setReport(tr("The presentation \"%1\" was added, with warnings: see Details.").arg(title));
+    else
+        setReport(tr("\"%1\" was re-imported from its deck, with warnings: see Details.").arg(title));
+}
+
 ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation, const QString &title,
                                                       Presentation fresh, const QStringList &partials)
 {

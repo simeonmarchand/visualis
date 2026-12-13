@@ -158,6 +158,8 @@ public:
     // Reports that a deck wasn't added or re-imported, and why. For a re-import, `title` is the
     // item's title, or "" when it isn't known.
     void reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why);
+    // Reports that a deck was added or re-imported with warnings, which the deck report lists (#348).
+    void reportPresentationWarnings(PresentationSave save, const QString &title);
     // Re-import (#347) replaces presentation `presentation`'s slides with a deck converted again
     // from its file, through PresentationStore::replaceSlides. Every item that shows the
     // presentation keeps its place and settings. Reports success in `report`, naming the item

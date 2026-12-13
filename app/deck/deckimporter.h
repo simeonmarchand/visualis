@@ -18,6 +18,20 @@
 #include <optional>
 #include <variant>
 
+namespace visualis {
+
+// The deck report (#348), the full text behind the service's report line. For a deck that
+// wasn't added or re-imported: what happened, why, and what to do about it, when the failure
+// has advice.
+QString deckFailureReport(const QString &title, ServiceList::PresentationSave save, DeckFailure failure,
+                          const QString &why);
+// For a deck that was: the fonts LibreOffice replaced, why they weren't checked, and why its notes
+// are missing or cut. Empty when there's nothing to say.
+QString deckWarningsReport(const QString &title, ServiceList::PresentationSave save, const FontReport &fonts,
+                           const QString &notesProblem);
+
+} // namespace visualis
+
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -39,6 +53,10 @@ class DeckImporter : public QObject
     Q_PROPERTY(DeckImport *deck READ deck CONSTANT)
     // Covers the time from importDeck until the item is added or the importer gives up the deck.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    // The full report behind the service's report line for the last deck, when it wasn't added
+    // or was added with warnings (#348). Cleared when the next deck starts, and when the report
+    // line changes to something else.
+    Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // What the deck in progress is doing now, for the operator (#348). Empty when not busy.
     Q_PROPERTY(QString progress READ progress NOTIFY progressChanged)
     // The kinds of deck the importer converts, and PDFs, for a file dialog.
@@ -80,6 +98,7 @@ public:
 signals:
     void busyChanged();
     void progressChanged();
+    void reportChanged();
 
 private:
     struct Job {
@@ -102,8 +121,13 @@ private:
     void deckStatusChanged();
     void save();
     void libraryChanged();
-    // Tells the operator the deck wasn't added and why, then drops it.
-    void giveUp(const QString &why);
+    ServiceList::PresentationSave saveKind() const;
+    // Tells the operator the deck wasn't added and why, keeps `report` as the full report, then
+    // drops the deck.
+    void giveUp(const QString &why, const QString &report);
+    // Sets the full report for the service's report line as it is now.
+    void setReport(const QString &report);
+    void serviceReportChanged();
     // Drops a job the library change abandoned, silently, or one the operator cancelled. Returns
     // whether the job was either.
     bool dropIfStopped();
@@ -120,6 +144,7 @@ private:
     int m_retryLimitMs = 10'000;
     std::atomic_bool m_cancel = false;
     QString m_report;
+    QString m_reportLine;   // the service's report line that m_report goes with
     // Declared last, so it's destroyed first. Its destructor waits for the converter search,
     // which still uses this object.
     QThreadPool m_pool;

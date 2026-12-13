@@ -522,6 +522,42 @@ private slots:
         QCOMPARE(m_services->items().size(), 0);
         QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't added: "),
                  qPrintable(m_services->report()));
+        // The full report says what to do (#348).
+        QVERIFY2(importer->report().startsWith("The presentation \"Sermon\" wasn't added.\n\nLibreOffice couldn't convert"),
+                 qPrintable(importer->report()));
+        QVERIFY2(importer->report().endsWith("which needs no converter."), qPrintable(importer->report()));
+
+        // The report goes with its line, so another report line clears it.
+        QSignalSpy cleared(importer, &DeckImporter::reportChanged);
+        QVERIFY(!m_services->addScripture(m_services->openId(), "not a reference"));
+        QCOMPARE(importer->report(), QString());
+        QCOMPARE(cleared.size(), 1);
+    }
+
+    // A deck that's added with warnings says so on the report line, and its report lists them
+    // (#348). An OpenDocument deck's fonts and notes aren't read.
+    void aDeckAddedWithWarningsSaysSo()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon\" was added, with warnings: see Details."));
+        QVERIFY2(importer->report().startsWith("The presentation \"Sermon\" was added, with warnings.\n\n"
+                                               "Couldn't check the deck's fonts: "),
+                 qPrintable(importer->report()));
+        QVERIFY2(importer->report().contains("Couldn't read the deck's notes: "), qPrintable(importer->report()));
+
+        // A PDF has no fonts or notes to check, so it's added with nothing to report.
+        QVERIFY(importer->importDeck(m_services->openId(), pdf(1), -1));
+        QCOMPARE(importer->report(), QString());   // cleared as the import starts
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(importer->report(), QString());
     }
 
     // The operator can cancel a deck while LibreOffice converts it (#348). Nothing is added,
@@ -944,7 +980,10 @@ private slots:
         m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
-        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
+        // An OpenDocument deck's fonts and notes aren't read, so it has warnings (#348).
+        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck, with warnings: see Details."));
+        QVERIFY2(importer->report().startsWith("The presentation \"Sermon\" was re-imported, with warnings."),
+                 qPrintable(importer->report()));
     }
 
     // A conversion that fails leaves the item's slides as they were and reports why.

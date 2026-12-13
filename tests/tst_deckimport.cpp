@@ -1,4 +1,5 @@
 #include "deck/deckimport.h"
+#include "deck/deckimporter.h"
 #include "deck/installedfonts.h"
 #include "deck/pdfpages.h"
 #include "deck/process.h"
@@ -775,6 +776,76 @@ private slots:
         import.start(m_deck, powerPointOnly, m_media, kOutput);
         QCOMPARE(import.failure(), DeckFailure::NoConverter);
         QVERIFY2(import.error().contains("Install LibreOffice"), qPrintable(import.error()));
+    }
+
+    // --- the deck report (#348) ---
+
+    // A deck that wasn't added gets a report that says why, then what to do about it.
+    void aFailedDecksReportSaysWhatToDo_data()
+    {
+        QTest::addColumn<DeckFailure>("failure");
+        QTest::addColumn<QString>("advice");
+        QTest::newRow("no converter") << DeckFailure::NoConverter << "libreoffice.org";
+        QTest::newRow("unreadable") << DeckFailure::Unreadable << "opens in PowerPoint or Keynote";
+        QTest::newRow("converter failed") << DeckFailure::ConverterFailed << "Try again.";
+        QTest::newRow("too many pages") << DeckFailure::TooManyPages << "Split the deck";
+        QTest::newRow("render failed") << DeckFailure::RenderFailed << "Export the deck";
+        QTest::newRow("store failed") << DeckFailure::StoreFailed << "free space";
+    }
+
+    void aFailedDecksReportSaysWhatToDo()
+    {
+        QFETCH(DeckFailure, failure);
+        QFETCH(QString, advice);
+        const QString report = deckFailureReport("Sermon", ServiceList::PresentationSave::Add, failure, "It went wrong.");
+        QVERIFY2(report.startsWith("The presentation \"Sermon\" wasn't added.\n\nIt went wrong.\n\n"), qPrintable(report));
+        QVERIFY2(report.contains(advice), qPrintable(report));
+    }
+
+    void aTimedOutDecksReportSaysToTryAgain()
+    {
+        QCOMPARE(deckFailureReport("Sermon", ServiceList::PresentationSave::Reimport, DeckFailure::TimedOut,
+                                   "LibreOffice took more than 300 seconds to convert \"Sermon.pptx\" and was stopped."),
+                 QStringLiteral("The presentation \"Sermon\" wasn't re-imported.\n\n"
+                                "LibreOffice took more than 300 seconds to convert \"Sermon.pptx\" and was stopped.\n\n"
+                                "LibreOffice's first run after it's installed or updated can be slow. Try again. If it "
+                                "times out again, export the deck as a PDF from PowerPoint or Keynote and add the PDF, "
+                                "which needs no converter."));
+    }
+
+    // A failure with no advice of its own, such as a library that stayed busy, gets only the why.
+    void aReportWithNoAdviceGivesTheReason()
+    {
+        QCOMPARE(deckFailureReport("Sermon", ServiceList::PresentationSave::Add, DeckFailure::None,
+                                   "the library stayed in use by another program. Try again."),
+                 QStringLiteral("The presentation \"Sermon\" wasn't added.\n\n"
+                                "The library stayed in use by another program. Try again."));
+    }
+
+    // An added deck's report lists the fonts LibreOffice replaced and says why the notes are
+    // missing or cut.
+    void anAddedDecksWarningsListTheMissingFontsAndNotes()
+    {
+        const FontReport fonts{{"Brand Sans", "Montserrat Bold"}, {}};
+        QCOMPARE(deckWarningsReport("Sermon", ServiceList::PresentationSave::Add, fonts,
+                                    "Slides 2 and 3 have notes over 2000 characters."),
+                 QStringLiteral("The presentation \"Sermon\" was added, with warnings.\n\n"
+                                "These fonts in the deck aren't installed on this computer, so LibreOffice drew their "
+                                "text in another font. Lines may wrap or sit differently than in the deck:\n"
+                                "    Brand Sans\n"
+                                "    Montserrat Bold\n"
+                                "Install them, then re-import the deck. Or export the deck as a PDF on the computer "
+                                "that made it, and add the PDF.\n\n"
+                                "Slides 2 and 3 have notes over 2000 characters."));
+        QCOMPARE(deckWarningsReport("Sermon", ServiceList::PresentationSave::Reimport,
+                                    {{}, "Couldn't check the deck's fonts: it's damaged."}, {}),
+                 QStringLiteral("The presentation \"Sermon\" was re-imported, with warnings.\n\n"
+                                "Couldn't check the deck's fonts: it's damaged."));
+    }
+
+    void aCleanDeckHasNoWarnings()
+    {
+        QCOMPARE(deckWarningsReport("Sermon", ServiceList::PresentationSave::Add, {}, {}), QString());
     }
 
     // With LibreOffice installed, a synthetic deck goes through the real converter. Set
