@@ -49,6 +49,7 @@ qt_add_qml_module(visualis_ui
         qml/OutputWindow.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
+        qml/RegionBox.qml
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
@@ -84,7 +85,6 @@ qt_add_qml_module(visualis_ui
         qml/SongDrag.qml
         qml/MediaPane.qml
         qml/PercentField.qml
-        qml/RegionStyleControls.qml
         qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
         qml/TextStylePanel.qml

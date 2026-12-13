@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode Right Inspector -> Text style controls (#179):
+// The text style controls in Edit mode's Right Inspector (#179) and in Theme mode (#390):
 // Copy/Paste Style clipboard, Font/Weight/Size (reference px), Color, Scaling (Shrink to Fit vs Fixed),
 // Line Height, segmented H/V alignment bars, and collapsible Outline & Shadow sections.
 ColumnLayout {
@@ -19,6 +19,8 @@ ColumnLayout {
     property var overridden: []
     property var mixed: []
     property bool hasCopiedStyle: false
+    // False for a template that can't be edited: only Copy Style and the region picker work.
+    property bool editable: true
     property int refHeight: 1080
 
     property bool outlineExpanded: false
@@ -36,6 +38,7 @@ ColumnLayout {
 
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
+    // This tolerance matches kFixedSizeTolerance in core/template/template.h, which the editors use.
     readonly property bool isFixedScaling: Math.abs(maxSizeVal - minSizeVal) < 0.0005
     readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
     readonly property bool isItalic: !!(style && style.italic)
@@ -57,6 +60,7 @@ ColumnLayout {
 
     VColorDialog {
         id: colorDialog
+        objectName: "styleColorDialog"
         options: ColorDialog.ShowAlphaChannel
         property var apply: function (c) {}
         onAccepted: apply(selectedColor.toString())
@@ -129,7 +133,7 @@ ColumnLayout {
             text: "Paste Style"
             iconName: "layers"
             compact: true
-            enabled: panel.hasCopiedStyle
+            enabled: panel.editable && panel.hasCopiedStyle
             onClicked: panel.pasteStyleRequested()
         }
     }
@@ -147,6 +151,7 @@ ColumnLayout {
 
     // Font family
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Font"
         labelWidth: 74
@@ -167,6 +172,7 @@ ColumnLayout {
 
     // Weight
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Weight"
         labelWidth: 74
@@ -193,6 +199,7 @@ ColumnLayout {
 
     // Text Size (reference px at refHeight, mapped to maxSize).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Size"
         labelWidth: 74
@@ -218,6 +225,7 @@ ColumnLayout {
 
     // B / I / U / S format toggles + compact typography settings popover (Line Height & Letter Spacing).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Style"
         labelWidth: 74
@@ -361,6 +369,7 @@ ColumnLayout {
 
     // Capitalization (None, All Caps, Title Case).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Case"
         labelWidth: 74
@@ -386,6 +395,7 @@ ColumnLayout {
 
     // Text Color (preserves objectName "reset_color" for tst_songeditor).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Text Color"
         labelWidth: 74
@@ -414,6 +424,7 @@ ColumnLayout {
 
     // Scaling (Shrink to Fit vs Fixed).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Scaling"
         labelWidth: 74
@@ -437,6 +448,7 @@ ColumnLayout {
     }
 
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         visible: !panel.isFixedScaling
         label: "Min Size"
@@ -463,6 +475,7 @@ ColumnLayout {
 
     // Horizontal alignment segmented bar (Left | Center | Right | Justify).
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Align"
         labelWidth: 74
@@ -489,6 +502,7 @@ ColumnLayout {
 
     // Vertical alignment segmented bar.
     VInspectorRow {
+        enabled: panel.editable
         Layout.fillWidth: true
         label: "Vertical"
         labelWidth: 74
@@ -522,6 +536,7 @@ ColumnLayout {
     }
 
     ColumnLayout {
+        enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
         visible: panel.outlineExpanded
@@ -583,6 +598,7 @@ ColumnLayout {
     }
 
     ColumnLayout {
+        enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
         visible: panel.shadowExpanded

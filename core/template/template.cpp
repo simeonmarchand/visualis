@@ -181,6 +181,59 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
     return res;
 }
 
+std::optional<FrameAlign> frameAlignFromName(const QString &name)
+{
+    static const QHash<QString, FrameAlign> names = {
+        {QStringLiteral("left"), FrameAlign::Left},       {QStringLiteral("centerH"), FrameAlign::CenterH},
+        {QStringLiteral("right"), FrameAlign::Right},     {QStringLiteral("top"), FrameAlign::Top},
+        {QStringLiteral("centerV"), FrameAlign::CenterV}, {QStringLiteral("bottom"), FrameAlign::Bottom},
+    };
+    const auto it = names.constFind(name);
+    return it == names.cend() ? std::nullopt : std::optional(*it);
+}
+
+bool isHorizontal(FrameAlign align)
+{
+    return align == FrameAlign::Left || align == FrameAlign::CenterH || align == FrameAlign::Right;
+}
+
+QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY)
+{
+    const bool horizontal = isHorizontal(align);
+    const double size = std::clamp(horizontal ? frame.width() : frame.height(), 0.0, 1.0);
+    const double safe = horizontal ? safeX : safeY;
+    const double margin = size <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
+    double next = 0.5 - size / 2.0;
+    if (align == FrameAlign::Left || align == FrameAlign::Top)
+        next = margin;
+    else if (align == FrameAlign::Right || align == FrameAlign::Bottom)
+        next = 1.0 - margin - size;
+    next = std::clamp(std::round(next * 10000.0) / 10000.0, 0.0, std::max(0.0, 1.0 - size));
+    QRectF out = frame;
+    if (horizontal)
+        out.moveLeft(next);
+    else
+        out.moveTop(next);
+    return out;
+}
+
+bool hasFixedSize(const RegionStyle &style)
+{
+    return std::abs(style.maxSize - style.minSize) < kFixedSizeTolerance;
+}
+
+std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSize, bool fixed)
+{
+    if (fixed || style.minSize > maxSize)
+        return maxSize;
+    return std::nullopt;
+}
+
+double shrinkToFitMinSize(double maxSize)
+{
+    return std::min(RegionStyle{}.minSize, std::max(0.01, maxSize - 0.005));
+}
+
 TextRegion *Template::region(const QString &id)
 {
     return const_cast<TextRegion *>(std::as_const(*this).region(id));

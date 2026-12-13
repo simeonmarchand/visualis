@@ -12,6 +12,8 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 class CcliLicense;
 class TemplateLibrary;
 
@@ -62,6 +64,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Why the last change was refused, each property once.
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY problemsChanged)
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
+    // True when Copy Style holds a look that Paste Style can apply (#390).
+    Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
 
 public:
     static constexpr int kSaveDelayMs = 150;
@@ -95,6 +99,7 @@ public:
     visualis::Content preview() const;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
+    bool hasCopiedStyle() const { return m_copiedStyle.has_value(); }
 
     // Creates a template that copies the built-in one of `kind`, then saves and selects it.
     // `kind` is "lyrics", "title", or "stage". "stage" copies the Default stage layout.
@@ -110,6 +115,20 @@ public:
     // If any value isn't valid (alone, or with the rest of the style), none applies and
     // `warnings` says why.
     Q_INVOKABLE void setStyle(const QVariantMap &properties);
+    // Copy Style and Paste Style (#390) copy the selected region's look but not its frame, so the
+    // box that receives the paste stays where it is. The copy survives a switch to another
+    // template, and a built-in template's look can be copied.
+    Q_INVOKABLE void copyStyle();
+    Q_INVOKABLE void pasteStyle();
+    // The text size control (#390) sets maxSize. It also sets minSize to the same value when
+    // `fixed` is true or when minSize would otherwise be larger than maxSize.
+    Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
+    // Choosing a fixed text size sets minSize to maxSize. Choosing shrink to fit sets minSize back
+    // to shrinkToFitMinSize. A size already in the chosen mode is left unchanged.
+    Q_INVOKABLE void setFixedScaling(bool fixed);
+    // The Box align buttons (#390) put the box against the template's safe area, or center it.
+    // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
+    Q_INVOKABLE void alignFrame(const QString &edge);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
@@ -145,6 +164,7 @@ signals:
     void sampleTextChanged();
     void previewChanged();
     void problemsChanged();
+    void styleClipboardChanged();
 
 private:
     void follow();                 // the library's templates changed
@@ -164,6 +184,7 @@ private:
     visualis::Template m_tmpl;
     QString m_regionId;
     QString m_sampleText;
+    std::optional<visualis::RegionStyle> m_copiedStyle;
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved
