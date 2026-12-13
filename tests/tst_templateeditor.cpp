@@ -122,6 +122,10 @@ private slots:
         QCOMPARE(t.regions.size(), 2);
         QCOMPARE(t.regions[1].id, QStringLiteral("credit"));
         QCOMPARE(t.regions[1].style, creditRegion(builtInLyricsTemplate()).style);
+        // The lyrics make room for it, so a long verse doesn't run into the credit.
+        const QRectF main = t.region("main")->style.frame;
+        QCOMPARE(main.top(), builtInLyricsTemplate().regions[0].style.frame.top());
+        QVERIFY(main.bottom() <= t.region("credit")->style.frame.top());
         const QString sample = "Sample — Author Name\n© Year Publisher\nCCLI Song # 1234567";
         QCOMPARE(m_editor->preview().regions.value("credit").text, sample);
 
@@ -129,6 +133,16 @@ private slots:
         QVERIFY(m_songs->ccliLicenseSetting()->setNumber("7654321"));
         QVERIFY(preview.count() >= 1);
         QCOMPARE(m_editor->preview().regions.value("credit").text, sample + " · CCLI License # 7654321");
+    }
+
+    // Lyrics already clear of the credit strip stay where the church put them.
+    void lyricsClearOfTheCreditStayWhereTheyAre()
+    {
+        m_editor->create("Credited");
+        m_editor->setStyle(map("{'frame': {'x': 0.1, 'y': 0.1, 'w': 0.8, 'h': 0.5}}"));
+        m_editor->setCreditSlides("first");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("main")->style.frame, QRectF(0.1, 0.1, 0.8, 0.5));
     }
 
     // Turning the credit off keeps the region and its style, which are unchanged when the

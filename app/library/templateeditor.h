@@ -52,7 +52,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // {content: {kind: "cut", ms: 300}, background: {kind: "fade", ms: 600}}.
     Q_PROPERTY(QVariantMap transitions READ transitions NOTIFY templateChanged)
     // Which of a song's slides show the credit line (#362). The values are "none", "first",
-    // "last" and "first_and_last". Only lyrics templates use it.
+    // "last" and "first_and_last". Only lyrics templates use it. Turning it on adds the Credit
+    // region if there's none, and ends the lyrics region where the strip starts.
     Q_PROPERTY(QString creditSlides READ creditSlides WRITE setCreditSlides NOTIFY templateChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     Q_PROPERTY(QString sampleText READ sampleText WRITE setSampleText NOTIFY sampleTextChanged)

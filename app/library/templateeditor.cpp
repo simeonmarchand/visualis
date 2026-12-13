@@ -315,8 +315,16 @@ void TemplateEditor::setCreditSlides(const QString &slides)
         return;
     }
     m_tmpl.creditSlides = *next;
-    if (*next != CreditSlides::None && !m_tmpl.region(kCreditRegionId))
-        m_tmpl.regions << creditRegion(m_tmpl);
+    if (*next != CreditSlides::None && !m_tmpl.region(kCreditRegionId)) {
+        const TextRegion credit = creditRegion(m_tmpl);
+        // The lyrics end where the strip starts, so a long verse doesn't run into the credit.
+        // Lyrics already clear of it, or too small to give up the room, stay as they are.
+        const double top = credit.style.frame.top();
+        if (TextRegion *main = m_tmpl.region(QStringLiteral("main"));
+            main && main->style.frame.bottom() > top && top - main->style.frame.top() >= kMinFrameSize)
+            main->style.frame.setBottom(top);
+        m_tmpl.regions << credit;
+    }
     edited();
 }
 

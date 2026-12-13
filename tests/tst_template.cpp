@@ -261,6 +261,9 @@ private slots:
         QCOMPARE(credit.style.frame.right(), 0.9);
         QCOMPARE(credit.style.frame.bottom(), 0.95);
         QVERIFY(credit.style.frame.height() > 0 && credit.style.frame.height() <= 0.12);
+        // Five lines fit at the smallest size (a line is about 1.2 times the font size), so a
+        // long list of writers and publishers doesn't push the license line off.
+        QVERIFY(credit.style.frame.height() >= 5 * 1.2 * credit.style.minSize);
         QCOMPARE(credit.style.fontFamily, QStringLiteral("Avenir Next"));
         QCOMPARE(credit.style.color, QStringLiteral("#ffeedd"));
         QCOMPARE(credit.style.vAlign, VAlign::Bottom);

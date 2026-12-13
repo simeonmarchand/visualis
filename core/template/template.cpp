@@ -404,12 +404,12 @@ bool showsCredit(const Template &tmpl)
 
 TextRegion creditRegion(const Template &tmpl)
 {
-    const double height = 0.1;   // three lines at the largest size
+    const double height = 0.12;   // three lines at the largest size, five at the smallest
     const TextRegion *main = tmpl.region(QStringLiteral("main"));
     RegionStyle s = main ? main->style : RegionStyle{};
     s.frame = QRectF(tmpl.safeAreaX, 1 - tmpl.safeAreaY - height, 1 - 2 * tmpl.safeAreaX, height);
     s.maxSize = 0.03;
-    s.minSize = 0.018;
+    s.minSize = 0.016;
     s.weight = 400;
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;

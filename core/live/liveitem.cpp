@@ -103,7 +103,8 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const QString &r
 // count, so an editor preview that shows them puts the credit on the same slides as live.
 void placeCredit(LiveItem &live, const Template &t)
 {
-    if (!showsCredit(t))
+    // Only songs have a credit line. A reading or deck item gets none, whatever its song carries.
+    if (!showsCredit(t) || (live.source && live.source->kind != ServiceItem::Kind::Song))
         return;
     const QString credit = creditLine(live.song.title, live.song.credits, live.ccliLicense);
     if (credit.isEmpty())

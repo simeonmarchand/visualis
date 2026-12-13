@@ -595,6 +595,23 @@ private slots:
         QCOMPARE(textItem.slides[0].content->regions.value("credit").text, QString());
     }
 
+    // A credit line is for songs. A reading or a deck shown in a lyrics template with its credit
+    // on gets none, even if its song were to carry credits.
+    void onlySongItemsGetACredit()
+    {
+        const Template t = credited(CreditSlides::FirstAndLast);
+        for (const ServiceItem::Kind kind : {ServiceItem::Kind::Scripture, ServiceItem::Kind::Presentation}) {
+            ServiceItem item = scriptureItem();
+            item.kind = kind;
+            item.overrides = pick(t);
+            const LiveItem live = liveItem(item, creditedSong(t), templateSet({t}), "7654321");
+            QCOMPARE(live.templateId(), t.id);
+            QVERIFY(!live.slides.isEmpty());
+            for (const LiveSlide &s : live.slides)
+                QCOMPARE(s.content->regions.value("credit").text, QString());
+        }
+    }
+
     // Only lyrics templates show a credit, even when another kind of template has its credit
     // settings turned on.
     void onlyALyricsTemplateShowsTheCredit()
