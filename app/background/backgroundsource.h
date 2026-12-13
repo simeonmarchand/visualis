@@ -68,6 +68,12 @@ public:
     void addTarget(QVideoSink *sink) override { m_engine.addTarget(sink); }
     QString status() const override { return m_engine.status(); }
     QString alert() const override { return m_engine.alert(); }
+    bool hasTransport() const override { return true; }
+    bool paused() const override { return m_engine.paused(); }
+    void setPaused(bool paused) override { m_engine.setPaused(paused); }
+    qint64 position() const override { return m_engine.position(); }
+    qint64 duration() const override { return m_engine.duration(); }
+    void seek(qint64 ms) override { m_engine.seek(ms); }
 
 private:
     VideoEngine m_engine;

@@ -40,6 +40,10 @@ class VideoEngine : public QObject
     // A problem the operator should know about, e.g. a restart after a stall; empty when fine.
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
     Q_PROPERTY(int restartCount READ restartCount NOTIFY statusChanged)
+    // The transport (#361), in milliseconds.
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY transportChanged)
+    Q_PROPERTY(qint64 position READ position NOTIFY transportChanged)
+    Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
 
 public:
     explicit VideoEngine(QObject *parent = nullptr);
@@ -54,12 +58,20 @@ public:
     QString alert() const { return m_alert; }
     int restartCount() const { return m_restartCount; }
 
+    bool paused() const { return m_paused; }
+    // Holds the frame showing; the watchdog doesn't count it as a stall. A new source plays.
+    void setPaused(bool paused);
+    qint64 position() const;
+    qint64 duration() const;
+    void seek(qint64 ms);
+
     // Follows DisplaySleepWatcher; public so tests can simulate sleep and wake.
     void setDisplaysAsleep(bool asleep);
 
 signals:
     void sourceChanged();
     void statusChanged();
+    void transportChanged();
     // The first frame after a start, or a restart, arrived.
     void playing();
 
@@ -87,6 +99,7 @@ private:
     QString m_status;
     QString m_alert;
     int m_restartCount = 0;
+    bool m_paused = false;
     int m_failuresInARow = 0;
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 

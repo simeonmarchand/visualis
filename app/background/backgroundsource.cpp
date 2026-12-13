@@ -23,6 +23,7 @@ VideoSource::VideoSource(QObject *parent)
             emit ready();
     });
     connect(&m_engine, &VideoEngine::statusChanged, this, &BackgroundSource::statusChanged);
+    connect(&m_engine, &VideoEngine::transportChanged, this, &BackgroundSource::transportChanged);
 }
 
 void VideoSource::load(const QString &path)

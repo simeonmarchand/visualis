@@ -203,6 +203,63 @@ private slots:
         QCOMPARE(engine.restartCount(), 0);   // stopping on purpose isn't a stall
     }
 
+    // #361: a paused background shows its frame and isn't a stall; play goes on from there.
+    void pausingHoldsTheFrameWithoutTrippingTheWatchdog()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+
+        engine.setPaused(true);
+        QVERIFY(engine.paused());
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        QTest::qWait(200);   // a frame already decoded may still land
+        const int held = *frames;
+        QTest::qWait(1500);   // past the watchdog's 1 s
+        QCOMPARE(*frames, held);
+        QCOMPARE(engine.restartCount(), 0);
+        QVERIFY(sink.videoFrame().isValid());   // the outputs keep the paused frame
+
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(*frames > held + 5, 5000);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+        QCOMPARE(engine.restartCount(), 0);
+    }
+
+    void seekingMovesThePosition()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.duration(), 2000, 5000);
+
+        engine.setPaused(true);
+        engine.seek(1500);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(engine.position() - 1500) < 100, 5000);
+        // Scrubbing while paused shows the frame there.
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 1500) < 100, 5000);
+    }
+
+    void aNewSourceStartsPlaying()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setPaused(true);
+
+        engine.setSource({});
+        QVERIFY(!engine.paused());
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+    }
+
     void aMissingFileIsReportedNotFatal()
     {
         VideoEngine engine;
