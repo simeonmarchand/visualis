@@ -1828,6 +1828,31 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
     }
 
+    // #363 review: an icon name the app's QML spells out is one Icons has, so no button or row
+    // shows a blank gap where its icon should be.
+    void everyIconTheQmlNamesExists()
+    {
+        QQmlApplicationEngine engine;
+        auto *icons = engine.singletonInstance<QObject *>("Visualis.Ui", "Icons");
+        QVERIFY(icons);
+        const QStringList known = icons->property("names").toStringList();
+        static const QRegularExpression named(QStringLiteral("iconName:\\s*\"([^\"]+)\""));
+        int files = 0;
+        QDirIterator it(QStringLiteral(":/qt/qml/Visualis/Ui"), {QStringLiteral("*.qml")}, QDir::Files,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            QFile file(it.next());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            ++files;
+            const QString source = QString::fromUtf8(file.readAll());
+            for (auto match = named.globalMatch(source); match.hasNext();) {
+                const QString name = match.next().captured(1);
+                QVERIFY2(known.contains(name), qPrintable(file.fileName() + ": no icon named " + name));
+            }
+        }
+        QVERIFY(files > 10);   // the QML sources are there to read
+    }
+
     void buttonIconButtonSegmentedAndSearchBehaveCleanly()
     {
         QQmlApplicationEngine engine;

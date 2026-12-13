@@ -91,8 +91,9 @@ Item {
 
     // One kind's templates: a header with New / Duplicate / Delete, clear of the sample text
     // however narrow the column is (#165), then the list. Stage objects are named
-    // "stageTemplate…" and "…StageTemplateButton", lyrics ones "template…" and "…TemplateButton".
-    // The lyrics list takes the column's height; the stage list is as tall as its rows.
+    // "stageTemplate…" and "…StageTemplateButton", title ones "titleTemplate…" and
+    // "…TitleTemplateButton", lyrics ones "template…" and "…TemplateButton". A list that
+    // sets `fills` takes the column's height. The other lists are as tall as their rows.
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind
@@ -100,9 +101,13 @@ Item {
         required property string iconName
         required property string newName
         required property var entries
-        readonly property bool isStage: kind === "stage"
+        // The text the delete confirmation shows about the items that use the template.
+        required property string deleteNote
+        property bool fills: false
+        readonly property bool isLyrics: kind === "lyrics"
         readonly property bool current: editor.kind === kind
-        readonly property string infix: isStage ? "Stage" : ""
+        readonly property string infix: isLyrics ? "" : kind.charAt(0).toUpperCase() + kind.slice(1)
+        readonly property string prefix: isLyrics ? "template" : kind + "Template"
 
         Layout.fillWidth: true
         spacing: Theme.sm
@@ -113,7 +118,7 @@ Item {
             iconName: templateSection.iconName
 
             RowLayout {
-                objectName: templateSection.isStage ? "stageTemplateActions" : "templateActions"
+                objectName: templateSection.prefix + "Actions"
                 spacing: Theme.xs
                 VIconButton {
                     objectName: "new" + templateSection.infix + "TemplateButton"
@@ -140,21 +145,21 @@ Item {
                     tooltipText: "Delete…"
                     danger: true
                     enabled: templateSection.current && !editor.builtIn
-                    onClicked: confirmDelete.ask()
+                    onClicked: confirmDelete.ask(templateSection.deleteNote)
                 }
             }
         }
         ListView {
-            objectName: templateSection.isStage ? "stageTemplateList" : "templateList"
+            objectName: templateSection.prefix + "List"
             Layout.fillWidth: true
-            Layout.fillHeight: !templateSection.isStage
-            Layout.preferredHeight: templateSection.isStage ? Math.min(contentHeight, 160) : -1
+            Layout.fillHeight: templateSection.fills
+            Layout.preferredHeight: templateSection.fills ? -1 : Math.min(contentHeight, 160)
             clip: true
-            interactive: !templateSection.isStage || contentHeight > height
+            interactive: templateSection.fills || contentHeight > height
             model: templateSection.entries
             delegate: TemplateRow {
                 required property var modelData
-                objectName: (templateSection.isStage ? "stageTemplate_" : "template_") + modelData.id
+                objectName: templateSection.prefix + "_" + modelData.id
                 width: ListView.view.width
                 iconName: templateSection.iconName
                 text: modelData.name + (modelData.builtIn ? " (built in)" : "")
@@ -174,9 +179,8 @@ Item {
         objectName: "confirmDeleteTemplate"
         title: "Delete \"" + editor.name + "\"?"
         // Set as it opens: a binding re-lays the closed dialog out on every template picked.
-        function ask() {
-            confirmDelete.message = view.stageKind ? "A stage display using it shows the built-in Default instead."
-                                                   : "Songs using it show with the built-in template instead."
+        function ask(note: string) {
+            confirmDelete.message = note
             open()
         }
         onAccepted: editor.remove()
@@ -202,7 +206,17 @@ Item {
                 iconName: "type"
                 newName: "New template"
                 entries: TemplateLibrary.entries
+                deleteNote: "Songs using it show with the built-in template instead."
+                fills: true
                 Layout.fillHeight: true
+            }
+            TemplateSection {
+                kind: "title"
+                title: "Titles"
+                iconName: "file-text"
+                newName: "New title template"
+                entries: TemplateLibrary.titleEntries
+                deleteNote: "Text items using it show with the built-in Title template instead."
             }
             TemplateSection {
                 kind: "stage"
@@ -210,6 +224,7 @@ Item {
                 iconName: "monitor"
                 newName: "New stage layout"
                 entries: TemplateLibrary.stageEntries
+                deleteNote: "A stage display using it shows the built-in Default instead."
             }
             TextField {
                 id: nameField

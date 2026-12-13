@@ -7,6 +7,7 @@
 #include "library/mediapreflight.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
+#include "live/liveitem.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "pco/songlink.h"
@@ -1588,6 +1589,7 @@ QVariantList ServiceList::items() const
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
+                                {"templateKind", templateKindName(templateKindFor(it.kind))},
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
                                 {"canHaveBackground", canHaveBackground(it)},
                                 {"duration", length > 0 ? durationText(length) : QString()},

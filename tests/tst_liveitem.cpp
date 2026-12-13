@@ -233,9 +233,12 @@ private slots:
         QCOMPARE(plain.slides[0].content->regions["main"].text, QStringLiteral("1 &lt; 2<br>KJV"));
     }
 
-    void aTextItemUsesItsOverrideElseTheBuiltIn()
+    // #363: a text item draws with the built-in Title template, which keeps the look it had
+    // before title templates existed. If the item picks a title template, it draws with that one.
+    void aTextItemUsesItsOverrideElseTheBuiltInTitle()
     {
-        const Template georgia = named("Georgia");
+        Template georgia = named("Georgia");
+        georgia.kind = TemplateKind::Title;
         const TemplateSet set = templateSet({georgia});
         ServiceItem text;
         text.id = QUuid::createUuid();
@@ -243,12 +246,42 @@ private slots:
         text.title = "Welcome";
         text.body = "Welcome!";
         LiveItem live = liveItem(text, std::nullopt, set, {});
-        QCOMPARE(live.templateId(), builtInLyricsTemplateId());
+        QCOMPARE(live.templateId(), builtInTitleTemplateId());
+        QVERIFY(live.warnings.isEmpty());
         QCOMPARE(live.slides[0].content->regions["main"].text, QStringLiteral("Welcome!"));
+        QCOMPARE(live.slides[0].content->regions["main"].style, builtInLyricsTemplate().regions[0].style);
         text.overrides = pick(georgia);
         live = liveItem(text, std::nullopt, set, {});
         QCOMPARE(live.templateId(), georgia.id);
         QCOMPARE(fontOf(live), QStringLiteral("Georgia"));
+
+        // After its template is deleted, the item uses the built-in Title and reports the fallback.
+        live = liveItem(text, std::nullopt, templateSet({}), {});
+        QCOMPARE(live.templateId(), builtInTitleTemplateId());
+        QVERIFY(live.templateFellBack);
+        QCOMPARE(live.warnings.size(), 1);
+        QVERIFY2(live.warnings[0].contains("\"Title\""), qPrintable(live.warnings[0]));
+    }
+
+    // #363: each item kind draws with its own kind of template, which its Template menu lists.
+    void eachItemKindHasItsKindOfTemplate()
+    {
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Song), TemplateKind::Lyrics);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Scripture), TemplateKind::Scripture);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Text), TemplateKind::Title);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Presentation), TemplateKind::Lyrics);
+        QCOMPARE(templateKindFor(ServiceItem::Kind::Media), TemplateKind::Lyrics);
+    }
+
+    // Decided in #363, still open in #498. A header stays a divider in the service and shows
+    // nothing on screen, so Next and Previous skip it.
+    void aHeaderHasNoSlides()
+    {
+        ServiceItem header;
+        header.id = QUuid::createUuid();
+        header.kind = ServiceItem::Kind::Header;
+        header.title = "Worship";
+        QVERIFY(liveItem(header, std::nullopt, templateSet({}), {}).slides.isEmpty());
     }
 
     // PR #123 review: a song stored before the override limits still goes live; the oversized

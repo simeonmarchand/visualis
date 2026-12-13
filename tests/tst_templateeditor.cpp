@@ -214,6 +214,44 @@ private slots:
         QCOMPARE(m_editor->templateId(), id);
     }
 
+    // #363: title templates have their own list, where the operator creates, duplicates and deletes
+    // them as with lyrics templates. Items that used a deleted one switch to the built-in Title.
+    void aTitleTemplateIsMadeCopiedAndDeletedInItsOwnList()
+    {
+        QCOMPARE(names(m_templates->titleEntries()), QStringList{"Title"});
+        QVERIFY(!names(m_templates->entries()).contains("Title"));
+
+        const QString id = m_editor->create("Announcements", "title");
+        QVERIFY2(!id.isEmpty(), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->templateId(), id);
+        QCOMPARE(m_editor->kind(), QStringLiteral("title"));
+        const Template t = m_templates->templates().value(QUuid::fromString(id));
+        QCOMPARE(t.kind, TemplateKind::Title);
+        QCOMPARE(t.regions.size(), 1);
+        QCOMPARE(t.regions[0].style, builtInTitleTemplate().regions[0].style);
+        m_editor->setStyle(map("{'fontFamily': 'Georgia'}"));
+        QVERIFY(m_editor->flush());
+
+        const QString copy = m_editor->duplicate();
+        QCOMPARE(m_editor->kind(), QStringLiteral("title"));
+        QCOMPARE(m_editor->style().value("fontFamily").toString(), QStringLiteral("Georgia"));
+        QCOMPARE(names(m_templates->titleEntries()), (QStringList{"Title", "Announcements", "Announcements copy"}));
+        QVERIFY(!names(m_templates->entries()).contains("Announcements"));
+        QVERIFY(!names(m_templates->stageEntries()).contains("Announcements"));
+
+        // Only songs have a credit line.
+        m_editor->setCreditSlides("first");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+
+        QVERIFY(m_editor->remove());
+        QCOMPARE(m_editor->templateId(), idText(builtInTitleTemplateId()));
+        QCOMPARE(m_editor->kind(), QStringLiteral("title"));
+        QVERIFY(m_editor->builtIn());
+        QVERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QCOMPARE(names(m_templates->titleEntries()), (QStringList{"Title", "Announcements"}));
+    }
+
     // An added box shows its source, gets an id of its own, is selected, and is saved.
     void anAddedBoxIsSelectedAndSaved()
     {
@@ -1090,6 +1128,48 @@ private slots:
         QVERIFY(!window->property("keysEnabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
         QTRY_VERIFY(window->property("keysEnabled").toBool());
+    }
+
+    // #363: the New, row, Duplicate and Delete controls in Theme mode's Title section call the editor.
+    void theTitleSectionMakesPicksCopiesAndDeletesTitleTemplates()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *create = themeItem(window, "newTitleTemplateButton");
+        auto *duplicate = themeItem(window, "duplicateTitleTemplateButton");
+        auto *remove = themeItem(window, "deleteTitleTemplateButton");
+        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
+        QVERIFY(editor && create && duplicate && remove && confirm);
+        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
+
+        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
+        QCOMPARE(editor->kind(), QStringLiteral("title"));
+        const QString made = editor->templateId();
+        QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
+
+        QQuickItem *builtIn = nullptr;
+        QTRY_VERIFY((builtIn = themeItem(window, "titleTemplate_" + idText(builtInTitleTemplateId()))));
+        QVERIFY(!themeItem(window, "template_" + idText(builtInTitleTemplateId())));   // not among the lyrics
+        click(window, builtIn);
+        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+        QVERIFY(!remove->isEnabled());   // a built-in
+
+        QTRY_VERIFY(duplicate->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
+        QCOMPARE(editor->name(), QStringLiteral("Title copy"));
+        QCOMPARE(editor->kind(), QStringLiteral("title"));
+        const QString copy = editor->templateId();
+
+        QTRY_VERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QVERIFY2(confirm->property("message").toString().contains("Text items"),
+                 qPrintable(confirm->property("message").toString()));
+        QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
+        QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
+        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
     }
 
     // While a Theme combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
