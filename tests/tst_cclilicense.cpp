@@ -95,7 +95,7 @@ private slots:
     void aNewNumberShowsOnTheLiveSong()
     {
         Template t = builtInLyricsTemplate();
-        t.id = {};
+        t.id = QUuid();
         t.name = "Credited";
         t.creditSlides = CreditSlides::First;
         t.regions << creditRegion(t);
