@@ -73,14 +73,36 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
         return false;
     const QString path = file.toLocalFile();
     m_job = Job{serviceId, *where, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
+    start();
+    return true;
+}
+
+bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
+{
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    if (m_job || !m_services || !library)
+        return false;
+    const std::optional<DeckSource> source = m_services->deckSource(serviceId, itemId);
+    if (!source) {
+        m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Reimport, {},
+                                               tr("Visualis doesn't know which deck file it came from."));
+        return false;
+    }
+    m_job = Job{serviceId, source->presentation, source->path, source->title, library->mediaPath()};
+    start();
+    return true;
+}
+
+void DeckImporter::start()
+{
     emit busyChanged();
-    if (isPdfFile(path)) {
+    if (isPdfFile(m_job->deck)) {
         convert({});   // drawn with no converter
-        return true;
+        return;
     }
     if (m_converters) {
         convert(*m_converters);
-        return true;
+        return;
     }
     // Running soffice --version can take seconds.
     m_cancel = false;
@@ -90,7 +112,6 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
         // this object still exists when the call runs.
         QMetaObject::invokeMethod(this, [this, found] { convert(found); }, Qt::QueuedConnection);
     });
-    return true;
 }
 
 void DeckImporter::convert(const Converters &converters)
@@ -140,13 +161,21 @@ void DeckImporter::save()
     Presentation presentation;
     presentation.title = m_job->title;
     presentation.sourcePath = m_job->deck;
+    presentation.sourceStamp = m_deck.sourceStamp();
     QStringList partials;
     for (const DeckSlide &s : m_deck.slides()) {
         presentation.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size,
                                                  s.notes};
         partials << s.partial;
     }
-    const ServiceStore::Result r = m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->where);
+    const ServiceStore::Result r = std::visit(
+        [&](const auto &target) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(target)>, ServiceList::Placement>)
+                return m_services->addPresentation(m_job->serviceId, presentation, partials, target);
+            else
+                return m_services->replacePresentation(target, m_job->title, presentation, partials);
+        },
+        m_job->target);
     if (r.ok) {
         drop();   // nothing left to remove: every copy was published
         return;
@@ -158,7 +187,7 @@ void DeckImporter::save()
     if (!m_job->saveDeadline)
         m_job->saveDeadline = QDeadlineTimer(m_retryLimitMs);
     if (m_job->saveDeadline->hasExpired()) {
-        giveUp(tr("the library stayed in use by another program. Add the deck again."));
+        giveUp(tr("the library stayed in use by another program. Try again."));
         return;
     }
     m_retry.start();
@@ -187,8 +216,11 @@ void DeckImporter::libraryChanged()
 
 void DeckImporter::giveUp(const QString &why)
 {
-    if (m_services)
-        m_services->reportPresentationNotAdded(m_job->title, why);
+    if (m_services) {
+        const auto save = std::holds_alternative<QUuid>(m_job->target) ? ServiceList::PresentationSave::Reimport
+                                                                       : ServiceList::PresentationSave::Add;
+        m_services->reportPresentationNotSaved(save, m_job->title, why);
+    }
     drop();
 }
 
