@@ -3,10 +3,13 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QNetworkAccessManager>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -111,6 +114,49 @@ public:
 };
 
 constexpr char kItems[] = "/services/v2/service_types/1001/plans/5001/items";
+
+// #486: rate-limit waits on a clock the test steps, so they don't depend on how fast a loaded
+// machine runs timers. A wait already due runs through the event loop, as a 0 ms timer would.
+class SteppedClock : public PcoClient::Clock
+{
+public:
+    qint64 nowMs() const override { return m_now; }
+    void after(qint64 ms, QObject *context, std::function<void()> fire) override
+    {
+        if (ms <= 0)
+            QTimer::singleShot(0, context, std::move(fire));
+        else
+            m_pending.push_back({m_now + ms, context, std::move(fire)});
+    }
+    // Moves time to `ms` and runs each wait that falls due, soonest first, including ones the
+    // fired waits arm on the way.
+    void advanceTo(qint64 ms)
+    {
+        for (;;) {
+            const auto due = std::min_element(m_pending.begin(), m_pending.end(),
+                                              [](const Wait &a, const Wait &b) { return a.at < b.at; });
+            if (due == m_pending.end() || due->at > ms)
+                break;
+            const Wait wait = std::move(*due);
+            m_pending.erase(due);
+            m_now = wait.at;
+            if (wait.context)
+                wait.fire();
+        }
+        m_now = ms;
+    }
+    qsizetype pending() const { return m_pending.size(); }
+
+private:
+    struct Wait
+    {
+        qint64 at;
+        QPointer<QObject> context;
+        std::function<void()> fire;
+    };
+    std::vector<Wait> m_pending;
+    qint64 m_now = 0;
+};
 
 // Waits for a callback's result without blocking the event loop (the client never does).
 template <typename T>
@@ -477,29 +523,40 @@ private slots:
     }
 
     // #79: a request already waiting honours a deadline that a later response pushed back.
+    // #486: on a stepped clock, so a loaded machine can't starve the retry past the test's wait.
     void aWaitingRequestHonoursALaterDeadline()
     {
         FakePlanningCenter server;
-        // Read A: a 429 asking for 1 s, so its retry is armed for 1 s. Read B, sent at the same
-        // time but answered 300 ms later, while A waits: the quota is used up for 2 s more.
         server.on("/services/v2/service_types",
                   {{429, "{}", {{"Retry-After", "1"}}}, {200, server.fixture("service_types.json"), {}}});
+        // Read A: a 429 asking for 1 s, so its retry is armed for 1 s. Read B, sent at the same
+        // time but answered 300 ms later, while A waits: the quota is used up for 2 s. (Were B
+        // answered first, A would arm for 2 s at once; the steps below hold either way.)
         Reply usedUp{200, server.fixture("plans.json"),
                      {{"X-PCO-API-Request-Rate-Count", "100"}, {"X-PCO-API-Request-Rate-Limit", "100"},
                       {"X-PCO-API-Request-Rate-Period", "2"}}};
         usedUp.delayMs = 300;
         server.on("/services/v2/service_types/1001/plans", {usedUp});
         auto pco = client(server);
+        auto *clock = new SteppedClock;
+        pco->setClock(std::unique_ptr<PcoClient::Clock>(clock));
         Waiter<QList<PcoServiceType>> a;
         Waiter<QList<PcoPlan>> b;
         pco->serviceTypes(a.done());
         pco->futurePlans("1001", b.done());
         QVERIFY(b.wait());
-        QVERIFY(a.wait(10000));
+        QTRY_COMPARE(clock->pending(), 1);   // A's retry
+        QCOMPARE(pco->requestCount(), 2);
+
+        clock->advanceTo(1000);   // when A's retry was armed for
+        QCOMPARE(pco->requestCount(), 2);
+        clock->advanceTo(1999);
+        QCOMPARE(pco->requestCount(), 2);
+        clock->advanceTo(2000);   // B's deadline
+        QCOMPARE(pco->requestCount(), 3);
+        QVERIFY(a.wait());
         QVERIFY2(a.result->ok(), qPrintable(a.result->error.message));
         QCOMPARE(server.requests.size(), 3);
-        const qint64 retryAt = server.requests[2].atMs - server.requests[0].atMs;
-        QVERIFY2(retryAt >= 2200, qPrintable(QString::number(retryAt)));   // 2.3 s, not the 1 s it was armed for
     }
 
     void aLaterDeadlinePastTheCapFailsTheWaitingRequest()

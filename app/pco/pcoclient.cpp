@@ -1,6 +1,7 @@
 #include "pco/pcoclient.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -20,13 +21,27 @@ PcoResult<T> failed(const PcoError &error)
 {
     return {T{}, error};
 }
+
+class SystemClock : public PcoClient::Clock
+{
+public:
+    SystemClock() { m_elapsed.start(); }
+    qint64 nowMs() const override { return m_elapsed.elapsed(); }
+    void after(qint64 ms, QObject *context, std::function<void()> fire) override
+    {
+        QTimer::singleShot(std::chrono::milliseconds(ms), context, std::move(fire));
+    }
+
+private:
+    QElapsedTimer m_elapsed;
+};
 } // namespace
 
 PcoClient::PcoClient(QNetworkAccessManager *network, const QUrl &baseUrl, AuthorizerSource authorizer,
                      QObject *parent)
-    : QObject(parent), m_network(network), m_baseUrl(baseUrl), m_authorizer(std::move(authorizer))
+    : QObject(parent), m_network(network), m_baseUrl(baseUrl), m_authorizer(std::move(authorizer)),
+      m_clock(std::make_unique<SystemClock>())
 {
-    m_clock.start();
 }
 
 void PcoClient::serviceTypes(Done<QList<PcoServiceType>> done)
@@ -101,7 +116,7 @@ QUrl PcoClient::endpoint(const QStringList &segments, const QList<QPair<QString,
 
 void PcoClient::holdUntil(qint64 delayMs)
 {
-    m_notBeforeMs = std::max(m_notBeforeMs, m_clock.elapsed() + delayMs);
+    m_notBeforeMs = std::max(m_notBeforeMs, m_clock->nowMs() + delayMs);
 }
 
 bool PcoClient::sameApi(const QUrl &url) const
@@ -154,7 +169,7 @@ void PcoClient::getDocument(const QUrl &url, Fetched done)
 
 void PcoClient::send(const QUrl &url, int attempt, std::function<void(Response)> done)
 {
-    const qint64 waitMs = std::max<qint64>(0, m_notBeforeMs - m_clock.elapsed());
+    const qint64 waitMs = std::max<qint64>(0, m_notBeforeMs - m_clock->nowMs());
     // Planning Center asked for a longer pause than the operator should wait: say it's busy
     // now rather than send inside its cooldown (it would only answer 429) or hang.
     if (waitMs > m_maxWaitMs) {
@@ -166,9 +181,9 @@ void PcoClient::send(const QUrl &url, int attempt, std::function<void(Response)>
         });
         return;
     }
-    QTimer::singleShot(waitMs, this, [this, url, attempt, done] {
+    m_clock->after(waitMs, this, [this, url, attempt, done] {
         // A response that came in meanwhile may have moved the deadline later.
-        if (m_notBeforeMs > m_clock.elapsed())
+        if (m_notBeforeMs > m_clock->nowMs())
             return send(url, attempt, done);
         const std::unique_ptr<PcoAuthorizer> auth = m_authorizer ? m_authorizer() : nullptr;
         if (!auth) {
