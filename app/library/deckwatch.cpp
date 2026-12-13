@@ -67,7 +67,7 @@ void DeckWatch::stop()
 {
     if (!m_watcher)
         return;
-    // Its result goes nowhere; the thread ends when its look does.
+    // Nothing reads this scan's result. The thread exits when the scan finishes.
     m_watcher->disconnect(this);
     m_watcher->deleteLater();
     m_watcher = nullptr;

@@ -203,7 +203,7 @@ class PresentationItemTest : public OperatorHarness
 
     QVariantMap row(int i) const { return m_services->items().value(i).toMap(); }
 
-    // A deck file in m_decks, for a presentation item to come from (#347).
+    // A deck file in m_decks that a presentation item can be imported from (#347).
     QString writeDeckFile(const QString &name)
     {
         const QString path = m_decks.filePath(name);
@@ -213,7 +213,7 @@ class PresentationItemTest : public OperatorHarness
         return path;
     }
 
-    // Saves the deck again, as an editor does: a minute later than it was.
+    // Saves the deck again as an editor does, with a modified time one minute later.
     static void saveAgain(const QString &deck)
     {
         QFile f(deck);
@@ -222,7 +222,7 @@ class PresentationItemTest : public OperatorHarness
             qFatal("couldn't change the deck's time");
     }
 
-    // A presentation of `slides` converted from `deck` as it is now, as DeckImporter makes it.
+    // A presentation of `slides` converted from `deck` as it is now, the way DeckImporter makes it.
     static std::pair<Presentation, QStringList> converted(const QString &deck, const QList<DeckSlide> &slides)
     {
         Presentation p;
@@ -237,7 +237,7 @@ class PresentationItemTest : public OperatorHarness
         return {p, partials};
     }
 
-    // Adds a presentation item converted from `deck`, at the end. Returns the item's id.
+    // Adds a presentation item converted from `deck` at the end of the service. Returns the item's id.
     QString addImportedDeck(const QString &serviceId, const QString &deck, const QList<DeckSlide> &slides)
     {
         ServiceList::Placement end;
@@ -774,8 +774,8 @@ private slots:
         QVERIFY2(m_services->report().contains("wasn't re-imported"), qPrintable(m_services->report()));
     }
 
-    // Re-importing replaces the item's slides, and keeps its place in the service, its title and
-    // its settings. The mark goes, because the new slides come from the deck as it is now.
+    // Re-importing replaces the item's slides and keeps its place in the service, its title and
+    // its settings. The marker goes away because the new slides come from the deck as it is now.
     void reimportingReplacesTheSlidesAndKeepsTheItem()
     {
         m_services->setDeckCheckInterval(20);
@@ -834,7 +834,7 @@ private slots:
         QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
     }
 
-    // A conversion that fails leaves the item's slides as they were and says why.
+    // A conversion that fails leaves the item's slides as they were and reports why.
     void aFailedReimportIsReported()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -852,9 +852,9 @@ private slots:
         QCOMPARE(m_services->selectedSlides().size(), 2);
     }
 
-    // Smoke test: a changed deck's item shows the warning marker, and the item menu's Re-import
-    // deck reaches DeckImporter::reimportDeck. The conversion fails, so this runs where PDF pages
-    // aren't drawn.
+    // A smoke test. A changed deck's item shows the warning marker, and the item menu's Re-import
+    // deck action reaches DeckImporter::reimportDeck. The conversion fails, so this test also runs
+    // where PDF pages aren't drawn.
     void reimportDeckInTheItemMenuReimportsTheDeck()
     {
         m_services->setDeckCheckInterval(20);
@@ -863,7 +863,7 @@ private slots:
         addImportedDeck(m_services->openId(), deck, convertedSlides({"one"}));
         importer();
         QQuickWindow *window = loadOperatorWindow();
-        // The rows are made again on each change, so the marker is looked up each time.
+        // The list rebuilds its rows on each change, so the test looks up the marker each time.
         QVERIFY(!item(window, "itemWarning0")->isVisible());
         saveAgain(deck);
         QTRY_VERIFY(item(window, "itemWarning0")->isVisible());

@@ -245,7 +245,7 @@ ColumnLayout {
                 // The item shows, but not as configured (#93), for example with a missing template or
                 // a bad override, or a presentation's deck changed since it was imported (#347). The
                 // marker is red when the preflight found the item's media missing or damaged (#100).
-                // Click it to fix that.
+                // Click it to fix the problem.
                 Rectangle {
                     id: warning
                     objectName: "itemWarning" + row.itemIndex
@@ -781,7 +781,7 @@ ColumnLayout {
             enabled: itemMenu.item?.canRelink ?? false
             onTriggered: ServiceList.removeMissingMedia(itemMenu.serviceId, itemMenu.itemId)
         }
-        // Converts the deck again from its file, keeping the item's place and settings (#347).
+        // Converts the deck again from its file. The item keeps its place and settings (#347).
         VMenuItem {
             objectName: "reimportDeck"
             text: "Re-import deck"

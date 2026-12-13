@@ -296,7 +296,7 @@ const std::vector<Migration> &Library::migrations()
         // Each slide's speaker notes (#346), read from the deck for the stage display.
         {14, {"ALTER TABLE presentation_slide ADD COLUMN notes TEXT NOT NULL DEFAULT ''"}},
         // The deck's size and modified time when it was converted (#347), so a change to the
-        // file shows. -1 and '' for a deck imported before: not known.
+        // file shows. A deck imported before #347 has -1 and '', meaning not known.
         {15, {"ALTER TABLE presentation ADD COLUMN source_size INTEGER NOT NULL DEFAULT -1",
               "ALTER TABLE presentation ADD COLUMN source_modified TEXT NOT NULL DEFAULT ''"}},
     };

@@ -528,8 +528,8 @@ private slots:
 
     // --- a PDF, with no converter (#344) ---
 
-    // The deck is stamped before it's read (#347). A save while the slides are drawn then shows
-    // as a change afterwards, rather than going unnoticed.
+    // The import stamps the deck before reading it (#347). A save while the slides are drawn then
+    // shows as a change afterwards instead of going unnoticed.
     void theDeckIsStampedBeforeItsConverted_data() { addSourceRows(); }
     void theDeckIsStampedBeforeItsConverted()
     {

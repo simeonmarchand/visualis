@@ -26,9 +26,9 @@ public:
     // never opens a file outside the media folder.
     std::optional<Presentation> load(const QUuid &id) const;
 
-    // Publishes each of `partials`, the slides' copies in media/.partial/ in order, to its
-    // slide's file, then writes `presentation` as write() does. Runs only inside a transaction
-    // the caller opened. Returns empty when done, otherwise the reason it wasn't.
+    // `partials` holds the slides' copies in media/.partial/, in slide order. Publishes each copy
+    // to its slide's file, then writes `presentation` as write() does. Runs only inside a
+    // transaction the caller opened. Returns empty on success, otherwise the reason it failed.
     QString publishAndWrite(Presentation &presentation, const QStringList &partials);
 
     struct Result {
@@ -36,7 +36,7 @@ public:
         QString error;
         bool busy = false;   // another program holds the write lock; nothing was published
     };
-    // Re-import (#347): replaces presentation `id`'s slides, deck file and stamp with `fresh`'s
+    // Re-import (#347) replaces presentation `id`'s slides, deck file and stamp with `fresh`'s,
     // in one transaction that doesn't wait for the write lock. The presentation keeps its id,
     // title and created time, so every item that shows it shows the new slides.
     Result replaceSlides(const QUuid &id, Presentation fresh, const QStringList &partials);

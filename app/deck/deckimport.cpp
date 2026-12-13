@@ -80,7 +80,7 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
     return notes.warning;
 }
 
-// LibreOffice makes a PDF of the deck, whose pages become the slides, with the deck's notes.
+// LibreOffice converts the deck to a PDF. Each PDF page becomes a slide, and the slides keep the deck's notes.
 DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomic_bool &cancel,
                                     const std::function<void(int done, int total)> &onPage)
 {
@@ -103,7 +103,7 @@ DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomi
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage)
 {
-    // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
+    // This is checked first, so a media folder that can't be written to fails before LibreOffice runs.
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
     const DeckStamp source = stampOf(request.deck);

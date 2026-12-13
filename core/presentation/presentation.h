@@ -8,8 +8,8 @@
 
 namespace visualis {
 
-// The deck file as it was when it was imported (#347): its size and last-modified time. A
-// presentation imported before #347 has a null stamp, so whether its deck changed isn't known.
+// The deck file's size and last-modified time when it was imported (#347). A presentation
+// imported before #347 has a null stamp, so whether its deck changed isn't known.
 struct DeckStamp {
     qint64 size = -1;
     QDateTime modified;   // UTC

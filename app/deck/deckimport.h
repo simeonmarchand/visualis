@@ -56,8 +56,8 @@ struct DeckResult {
 // notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
-// is written. The deck is stamped before it's read, so a save during the conversion
-// shows as a change later (#347). A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
+// is written. The import stamps the deck before reading it, so a save during the conversion
+// shows as a change later (#347). A failed or cancelled conversion removes the files it wrote. Blocks for seconds, so
 // call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage = {});
@@ -118,7 +118,7 @@ public:
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }
     QString notesProblem() const { return m_notesProblem; }
-    // Once Finished: the deck as it was before it was read (#347).
+    // The deck's stamp from before it was read (#347). Valid once Finished.
     visualis::DeckStamp sourceStamp() const { return m_source; }
 
     // How long LibreOffice may take. Only tests set it.

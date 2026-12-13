@@ -43,7 +43,7 @@ QString saveAlone(Library &library, Presentation &p)
     return tx.commit();
 }
 
-// Slides written to media/.partial/ as a conversion leaves them, and the presentation of them.
+// Slides written to media/.partial/ as a conversion leaves them, and a presentation made from them.
 std::pair<Presentation, QStringList> partialSlides(Library &library, const QList<QByteArray> &contents)
 {
     Presentation p;
@@ -124,8 +124,8 @@ private slots:
         QCOMPARE(loaded->slides.value(1).notes, QString());
     }
 
-    // The deck's size and modified time at import are kept, so a later change to the file
-    // shows (#347). A presentation imported before that has no stamp.
+    // The import keeps the deck's size and modified time, so a later change to the file shows
+    // (#347). A presentation imported before #347 has no stamp.
     void theDecksStampIsSavedWithIt()
     {
         QTemporaryDir lib;
@@ -167,7 +167,8 @@ private slots:
         QCOMPARE(deckState(source), DeckState::Missing);
     }
 
-    // With no stamp (imported before #347) or no file name, whether the deck changed isn't known.
+    // With no stamp or no file name, whether the deck changed isn't known. A presentation imported
+    // before #347 has no stamp.
     void aDeckWithNoStampOrPathIsUnknown()
     {
         QTemporaryDir dir;
@@ -209,8 +210,8 @@ private slots:
             QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(s.file)));
     }
 
-    // A presentation gone from the library, or a library another program holds, gets nothing
-    // published; the caller keeps the copies, to drop or try again.
+    // Nothing gets published for a presentation gone from the library, or for a library another
+    // program holds. The caller keeps the copies, to drop them or try again.
     void replacingSlidesPublishesNothingWhenItCant()
     {
         QTemporaryDir lib;
