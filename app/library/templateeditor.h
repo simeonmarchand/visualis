@@ -12,6 +12,8 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 class CcliLicense;
 class TemplateLibrary;
 
@@ -62,6 +64,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Why the last change was refused, each property once.
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY problemsChanged)
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
+    // Whether Copy Style has something for Paste Style (#390).
+    Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
 
 public:
     static constexpr int kSaveDelayMs = 150;
@@ -95,6 +99,7 @@ public:
     visualis::Content preview() const;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
+    bool hasCopiedStyle() const { return m_copiedStyle.has_value(); }
 
     // Creates a template that copies the built-in one of `kind`, then saves and selects it.
     // `kind` is "lyrics", "title", or "stage". "stage" copies the Default stage layout.
@@ -110,6 +115,20 @@ public:
     // If any value isn't valid (alone, or with the rest of the style), none applies and
     // `warnings` says why.
     Q_INVOKABLE void setStyle(const QVariantMap &properties);
+    // Copy Style and Paste Style (#390): the selected region's look, but not its frame, so a
+    // box pasted onto stays where it is. The copy outlasts switching templates, and a
+    // built-in's can be copied.
+    Q_INVOKABLE void copyStyle();
+    Q_INVOKABLE void pasteStyle();
+    // The text size control (#390): sets maxSize, and minSize with it when `fixed` or when
+    // minSize would be the larger.
+    Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
+    // A fixed text size sets minSize to maxSize; shrink to fit takes it back to
+    // shrinkToFitMinSize. A size that already shrinks stays as it is.
+    Q_INVOKABLE void setFixedScaling(bool fixed);
+    // The Box align buttons (#390), as alignedFrame takes `edge`: against the safe area, or
+    // against the screen's edge for a stage template, which has none.
+    Q_INVOKABLE void alignFrame(const QString &edge);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
@@ -145,6 +164,7 @@ signals:
     void sampleTextChanged();
     void previewChanged();
     void problemsChanged();
+    void styleClipboardChanged();
 
 private:
     void follow();                 // the library's templates changed
@@ -164,6 +184,7 @@ private:
     visualis::Template m_tmpl;
     QString m_regionId;
     QString m_sampleText;
+    std::optional<visualis::RegionStyle> m_copiedStyle;
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved

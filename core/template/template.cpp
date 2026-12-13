@@ -181,6 +181,35 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
     return res;
 }
 
+std::optional<QRectF> alignedFrame(const QRectF &frame, const QString &edge, double safeX, double safeY)
+{
+    const auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+    // Against the near side's margin, the far side's, or centered, on one axis.
+    const auto place = [&](double size, double margin, int side) {
+        size = std::clamp(size, 0.0, 1.0);
+        const bool fits = size <= 1.0 - 2 * margin + 1e-9;
+        const double m = fits ? margin : 0.0;
+        const double next = side < 0 ? m : side > 0 ? 1.0 - m - size : 0.5 - size / 2.0;
+        return std::clamp(round4(next), 0.0, std::max(0.0, 1.0 - size));
+    };
+    QRectF out = frame;
+    if (edge == QLatin1String("left") || edge == QLatin1String("centerH") || edge == QLatin1String("right")) {
+        const int side = edge == QLatin1String("left") ? -1 : edge == QLatin1String("right") ? 1 : 0;
+        out.moveLeft(place(frame.width(), safeX, side));
+    } else if (edge == QLatin1String("top") || edge == QLatin1String("centerV") || edge == QLatin1String("bottom")) {
+        const int side = edge == QLatin1String("top") ? -1 : edge == QLatin1String("bottom") ? 1 : 0;
+        out.moveTop(place(frame.height(), safeY, side));
+    } else {
+        return std::nullopt;
+    }
+    return out;
+}
+
+double shrinkToFitMinSize(double maxSize)
+{
+    return std::min(RegionStyle{}.minSize, std::max(0.01, maxSize - 0.005));
+}
+
 TextRegion *Template::region(const QString &id)
 {
     return const_cast<TextRegion *>(std::as_const(*this).region(id));

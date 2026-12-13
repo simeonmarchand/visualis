@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Edit mode Right Inspector -> Text style controls (#179):
+// Edit mode Right Inspector -> Text style controls (#179), and Theme mode's (#390):
 // Copy/Paste Style clipboard, Font/Weight/Size (reference px), Color, Scaling (Shrink to Fit vs Fixed),
 // Line Height, segmented H/V alignment bars, and collapsible Outline & Shadow sections.
 ColumnLayout {
@@ -57,6 +57,7 @@ ColumnLayout {
 
     VColorDialog {
         id: colorDialog
+        objectName: "styleColorDialog"
         options: ColorDialog.ShowAlphaChannel
         property var apply: function (c) {}
         onAccepted: apply(selectedColor.toString())

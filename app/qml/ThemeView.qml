@@ -171,6 +171,28 @@ Item {
 
     readonly property var style: editor.style
     readonly property bool stageKind: editor.kind === "stage"
+    // What the style controls show: mid-drag, the frame being dragged, as the canvas does.
+    readonly property var shownStyle: {
+        if (!regionFrame.dragging)
+            return view.style
+        const f = regionFrame.dragFrame
+        return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
+    }
+    // The controls' pixels: the template at 1080 lines, the audience's shape or the stage's.
+    readonly property int refHeight: 1080
+    readonly property int refWidth: Math.round(refHeight * (stageKind ? 16 / 9 : aspect))
+    property bool outlineExpanded: false
+    property bool shadowExpanded: false
+    property bool fillExpanded: false
+
+    // {"shadow": {"opacity": v}} for "shadow.opacity", as TemplateEditor.setStyle takes.
+    function nested(path: string, value: var): var {
+        const keys = path.split(".")
+        let o = value
+        for (let i = keys.length - 1; i >= 0; --i)
+            o = {[keys[i]]: o}
+        return o
+    }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 
@@ -575,20 +597,38 @@ Item {
                         }
                     }
 
-                    RegionStyleControls {
-                        id: regionControls
+                    // Edit mode's text and box controls (#390). A template has nothing under it,
+                    // so nothing shows as overridden or mixed.
+                    TextStylePanel {
                         Layout.fillWidth: true
                         // Mid-drag, the fields show the frame being dragged, as the canvas does.
-                        style: {
-                            if (!regionFrame.dragging)
-                                return view.style
-                            const f = regionFrame.dragFrame
-                            return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
-                        }
+                        style: view.shownStyle
                         regions: view.regions
                         regionId: editor.regionId
+                        hasCopiedStyle: editor.hasCopiedStyle
+                        refHeight: view.refHeight
+                        outlineExpanded: view.outlineExpanded
+                        shadowExpanded: view.shadowExpanded
                         onRegionChosen: id => editor.regionId = id
-                        onEdited: (path, value) => editor.setStyle(regionControls.nested(path, value))
+                        onEdited: (path, value) => editor.setStyle(view.nested(path, value))
+                        onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
+                        onFixedScalingToggled: fixed => editor.setFixedScaling(fixed)
+                        onCopyStyleRequested: editor.copyStyle()
+                        onPasteStyleRequested: editor.pasteStyle()
+                        onOutlineToggled: view.outlineExpanded = !view.outlineExpanded
+                        onShadowToggled: view.shadowExpanded = !view.shadowExpanded
+                    }
+                    BoxStylePanel {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Theme.sm
+                        style: view.shownStyle
+                        refWidth: view.refWidth
+                        refHeight: view.refHeight
+                        fillExpanded: view.fillExpanded
+                        resettable: false
+                        onAlignRequested: edge => editor.alignFrame(edge)
+                        onEdited: (path, value) => editor.setStyle(view.nested(path, value))
+                        onFillToggled: view.fillExpanded = !view.fillExpanded
                     }
 
                     // A lyrics template's safe area and transitions. The stage draws boxes on

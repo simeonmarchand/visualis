@@ -272,6 +272,15 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                                bool snap, double snapThresholdX, double snapThresholdY);
 
+// `frame` after the Box align button for `edge`: "left", "right", "top" and "bottom" put it
+// against the safe area (`safeX`, `safeY` of each side), or against the output's edge when it
+// doesn't fit inside the safe area; "centerH" and "centerV" center it on the output. The result
+// is rounded to 4 places and kept on the output. nullopt for any other edge.
+std::optional<QRectF> alignedFrame(const QRectF &frame, const QString &edge, double safeX, double safeY);
+// The smallest size a fixed text size of `maxSize` shrinks to once it's set to shrink to fit
+// again: the usual smallest, or a little under `maxSize` when that's smaller still.
+double shrinkToFitMinSize(double maxSize);
+
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).
 using TemplateSet = QHash<QUuid, Template>;
 // `stored` and the built-ins; a stored template can't replace a built-in.

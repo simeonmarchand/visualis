@@ -815,9 +815,6 @@ void SongEditor::alignSelectedFrame(const QString &edge)
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return;
     const Template t = songTemplate();
-    auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    const double sx = t.safeAreaX;
-    const double sy = t.safeAreaY;
     const bool isX = edge == QLatin1String("left") || edge == QLatin1String("centerH") || edge == QLatin1String("right");
     const bool isY = edge == QLatin1String("top") || edge == QLatin1String("centerV") || edge == QLatin1String("bottom");
     if (!isX && !isY)
@@ -826,29 +823,9 @@ void SongEditor::alignSelectedFrame(const QString &edge)
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
-        const QRectF f = style->frame;
-        if (isX) {
-            const double w = std::clamp(f.width(), 0.0, 1.0);
-            double nextX = f.x();
-            if (edge == QLatin1String("left"))
-                nextX = w <= 1.0 - 2 * sx + 1e-9 ? sx : 0.0;
-            else if (edge == QLatin1String("centerH"))
-                nextX = 0.5 - w / 2.0;
-            else
-                nextX = w <= 1.0 - 2 * sx + 1e-9 ? (1.0 - sx - w) : (1.0 - w);
-            nextX = std::clamp(round4(nextX), 0.0, std::max(0.0, 1.0 - w));
-            return overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), nextX);
-        }
-        const double h = std::clamp(f.height(), 0.0, 1.0);
-        double nextY = f.y();
-        if (edge == QLatin1String("top"))
-            nextY = h <= 1.0 - 2 * sy + 1e-9 ? sy : 0.0;
-        else if (edge == QLatin1String("centerV"))
-            nextY = 0.5 - h / 2.0;
-        else
-            nextY = h <= 1.0 - 2 * sy + 1e-9 ? (1.0 - sy - h) : (1.0 - h);
-        nextY = std::clamp(round4(nextY), 0.0, std::max(0.0, 1.0 - h));
-        return overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), nextY);
+        const QRectF f = *alignedFrame(style->frame, edge, t.safeAreaX, t.safeAreaY);
+        return isX ? overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), f.x())
+                   : overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), f.y());
     });
 }
 
@@ -946,8 +923,7 @@ void SongEditor::setSlideFixedScaling(bool fixed)
             overrides::resetProperty(o, m_regionId, QStringLiteral("minSize"));
             return {};
         }
-        const double nextMin = std::min(0.035, std::max(0.01, style->maxSize - 0.005));
-        return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), nextMin);
+        return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), shrinkToFitMinSize(style->maxSize));
     });
 }
 
