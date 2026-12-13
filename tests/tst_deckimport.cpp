@@ -456,7 +456,7 @@ private slots:
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
     }
 
-    // Each slide carries its speaker notes for the stage display (#346). The fixture PDF has 3 pages.
+    // Each slide has its speaker notes for the stage display (#346). The fixture PDF has 3 pages.
     void aConvertedDecksSlidesCarryTheirNotes()
     {
 #ifndef Q_OS_MACOS
@@ -474,8 +474,8 @@ private slots:
         QCOMPARE(result.notesError, QString());
     }
 
-    // Notes that don't match the slides one for one can't be placed, and wrong notes on the stage
-    // are worse than none. The slides still import, and the operator is told why there are no notes.
+    // Notes that don't match the slides one for one can't be placed. Wrong notes on the stage display
+    // are worse than none, so the slides import without notes and the import tells the operator why.
     void notesThatDontMatchTheSlidesAreLeftOut()
     {
 #ifndef Q_OS_MACOS
@@ -524,7 +524,7 @@ private slots:
         QCOMPARE(result.slides.size(), 3);
         QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
         QCOMPARE(result.fonts.missing, QStringList());
-        // A PDF has no notes, and that's no error.
+        // A PDF has no notes, and that isn't an error.
         QCOMPARE(result.slides[0].notes, QString());
         QCOMPARE(result.notesError, QString());
     }

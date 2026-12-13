@@ -256,7 +256,7 @@ private slots:
         QVERIFY(!importer->deck()->fontCheckError().isEmpty());
     }
 
-    // A .pptx's speaker notes come through the import and show in the stage display's notes
+    // A .pptx's speaker notes pass through the import and show in the stage display's notes
     // region while their slide is live (#346).
     void aDecksSpeakerNotesShowOnTheStage()
     {

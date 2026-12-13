@@ -203,7 +203,7 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     return {made, DeckFailure::None, QString()};
 }
 
-// What's read from a deck's .pptx before LibreOffice draws it.
+// What's read from a deck's .pptx before LibreOffice renders it.
 struct PptxRead {
     QStringList fonts;
     DeckNotesRead notes;

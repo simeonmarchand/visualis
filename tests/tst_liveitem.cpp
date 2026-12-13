@@ -604,7 +604,7 @@ private slots:
         QCOMPARE(liveItem(item, *recovered.song, templateSet({})).slides[0].notes, QStringLiteral("Tell the story"));
     }
 
-    // Deck notes longer than the slide-notes limit are cut there, as typed notes can't pass it.
+    // Deck notes longer than the slide-notes limit are cut to it, since typed notes can't exceed it either.
     void aPresentationSlidesLongNotesAreCutAtTheNotesLimit()
     {
         const QString one = QString(64, 'a');

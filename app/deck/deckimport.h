@@ -49,7 +49,7 @@ struct DeckResult {
 // checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
 // `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
 // speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
-// notes never land on the wrong slide. A PDF has no notes. For a PDF, DeckImport
+// notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
 // is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
@@ -75,7 +75,8 @@ class DeckImport : public QObject
     // or the reason they couldn't be checked.
     Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
     Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
-    // Set once Finished: why the slides have no speaker notes, when a deck's couldn't be read or placed (#346).
+    // Why the slides have no speaker notes, when a deck's notes couldn't be read or placed (#346).
+    // Set once Finished.
     Q_PROPERTY(QString notesError READ notesError NOTIFY statusChanged)
 
 public:
@@ -105,7 +106,8 @@ public:
     visualis::DeckFailure failure() const { return m_failure; }
     int slidesDone() const { return m_slidesDone; }
     int slideCount() const { return m_slideCount; }
-    // Once the status is Finished, holds one image per slide, in order, in media/.partial/, with its notes.
+    // Once the status is Finished, holds one image per slide, in order, in media/.partial/, each
+    // with its notes.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }

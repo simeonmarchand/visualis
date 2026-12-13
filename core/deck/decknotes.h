@@ -15,11 +15,11 @@ struct DeckNotesRead {
 };
 
 // Returns the speaker notes of each slide a .pptx shows (#346), for the stage display. Slides
-// come in the order of the deck's slide list. Hidden slides are skipped, because LibreOffice
-// leaves them out of the PDF, so the notes line up with the rendered slides. A slide's notes are
-// the text on its notes page, a line per paragraph, leaving out the slide's picture, its number,
-// and the header, footer and date. The error says when the deck's slide list can't be read.
-// Check `deck.error()` after too: the notes are only whole when it's empty.
+// come in the order of the deck's slide list. It skips hidden slides because LibreOffice leaves
+// them out of the PDF. That keeps the notes in line with the rendered slides. A slide's notes are
+// the text on its notes page, one line per paragraph, without the slide's picture, its number,
+// or the header, footer and date. The error says when the deck's slide list can't be read.
+// Check `deck.error()` afterward too. The notes are complete only when it's empty.
 DeckNotesRead notesIn(PptxPackage &deck);
 
 // notesIn on the deck at `pptx`, with the read's error. Setting `cancel` stops the read. It

@@ -462,7 +462,7 @@ private slots:
         QVERIFY(!QDir(m_work + "/pptx").exists());
         QVERIFY(pdf.fonts.missing.isEmpty());
         QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis reads the fonts and notes of PowerPoint decks only."));
-        // Nor are its notes read.
+        // Its notes aren't read either.
         QVERIFY(pdf.notes.notes.isEmpty());
         QVERIFY(!pdf.notes.error.isEmpty());
     }

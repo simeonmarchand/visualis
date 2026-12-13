@@ -19,7 +19,7 @@ bool isNotesText(QStringView placeholder)
     return true;
 }
 
-// The text of a notes page's shapes, a line per paragraph.
+// The text of a notes page's shapes, one line per paragraph.
 QString notesText(const QByteArray &page)
 {
     QStringList lines;

@@ -123,8 +123,8 @@ inline QMap<QString, QByteArray> oneSlide(const QStringList &slideFonts, const Q
 constexpr char kP[] = "http://schemas.openxmlformats.org/presentationml/2006/main";
 constexpr char kR[] = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-// A shape on a notes page holding `paragraphsXml`, `<a:p>` elements as they are. `placeholder` is
-// its `<p:ph type=…>`, or empty for a plain text box.
+// A shape on a notes page holding `paragraphsXml`, `<a:p>` elements inserted unchanged. `placeholder`
+// is its `<p:ph type=…>`, or empty for a plain text box.
 inline QString notesShape(const QString &placeholder, const QString &paragraphsXml)
 {
     const QString ph = placeholder.isEmpty() ? QString() : QStringLiteral("<p:ph type=\"%1\"/>").arg(placeholder);
@@ -163,7 +163,7 @@ struct NotesSlide {
 };
 
 // A deck whose slides show in the order given, each with its notes page. The slide files are
-// numbered in reverse, so only the order of presentation.xml's slide list gives the right order.
+// numbered in reverse, so only presentation.xml's slide list gives the right order.
 inline QMap<QString, QByteArray> deckWithNotes(const QList<NotesSlide> &slides)
 {
     QMap<QString, QByteArray> parts{

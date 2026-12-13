@@ -14,7 +14,7 @@ Song presentationSong(const ServiceItem &item, const Presentation &presentation,
         group.slides << QString();
         group.slideImages << (s.file.isEmpty() ? QString() : containedPath(mediaFolder, s.file));
         QJsonObject slideOverride;
-        // Cut to the slide-notes limit, which setSlideNotes would otherwise refuse.
+        // Cut to the slide-notes limit, because setSlideNotes refuses longer notes.
         overrides::setSlideNotes(slideOverride, s.notes.left(overrides::kMaxNotesLength));
         group.slideOverrides << slideOverride;
     }

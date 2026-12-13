@@ -75,7 +75,7 @@ private slots:
         QCOMPARE(PresentationStore(*library).load(p.id)->title, p.title);
     }
 
-    // Each slide's speaker notes are kept with it, for the stage display (#346).
+    // The presentation keeps each slide's speaker notes with it, for the stage display (#346).
     void eachSlidesNotesAreSavedWithIt()
     {
         QTemporaryDir lib;

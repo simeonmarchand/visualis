@@ -34,7 +34,7 @@ private slots:
         QCOMPARE(read.notes, (QStringList{"Welcome", "Point one", "Close in prayer"}));
     }
 
-    // LibreOffice leaves hidden slides out of the PDF, so their notes would land on the next slide.
+    // LibreOffice leaves hidden slides out of the PDF, so their notes would show with the next slide.
     void aHiddenSlideIsLeftOut()
     {
         const DeckNotesRead read = readDeckNotes(deck({{notesPage({"Shown"})}, {notesPage({"Hidden"}), true},
@@ -42,8 +42,8 @@ private slots:
         QCOMPARE(read.notes, (QStringList{"Shown", "After"}));
     }
 
-    // Each paragraph is a line, a line break inside one is a line too, and runs join up. The
-    // slide number on the notes page ("7") isn't part of the notes.
+    // Each paragraph is a line, a line break inside a paragraph starts a new line, and runs are joined.
+    // The slide number "7" on the notes page isn't part of the notes.
     void paragraphsAndLineBreaksBecomeLines()
     {
         const QString body = "<a:p><a:r><a:t>Read </a:t></a:r><a:r><a:rPr b=\"1\"/><a:t>John 3</a:t></a:r>"
@@ -73,7 +73,8 @@ private slots:
         QCOMPARE(read.notes, QStringList{"Notes"});
     }
 
-    // A slide with no notes page, or an empty one, keeps its place so later notes stay in line.
+    // A slide with no notes page, or an empty one, still takes a position, so later notes stay
+    // matched to their slides.
     void aSlideWithNoNotesKeepsItsPlace()
     {
         const DeckNotesRead read = readDeckNotes(deck({{}, {notesPage({})}, {notesPage({"Last"})}}));
@@ -92,7 +93,7 @@ private slots:
         QVERIFY(!read.error.isEmpty());
     }
 
-    // Without presentation.xml's slide list there's no telling which notes go with which slide.
+    // Without presentation.xml's slide list, nothing says which notes go with which slide.
     void aDeckWithNoSlideListIsReported()
     {
         QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Orphan"})}});
@@ -110,7 +111,7 @@ private slots:
         QCOMPARE(read.error, QStringLiteral("Cancelled."));
     }
 
-    // A deck whose parts add up to more than the budget stops being read (#488).
+    // The read stops once a deck's parts add up to more than the budget (#488).
     void aDeckOverTheReadBudgetIsReported()
     {
         QList<NotesSlide> slides;

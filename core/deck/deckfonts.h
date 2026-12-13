@@ -20,7 +20,7 @@ struct DeckFontsRead {
 // slide and of the layout, master and theme that slide uses. "+mj-lt", "+mn-ea" and similar
 // names refer to the theme's major and minor fonts, which come from the theme of that slide's
 // master. It skips layouts and masters that no slide uses, and it skips notes, charts and
-// SmartArt. Check `deck.error()` after: the fonts are only whole when it's empty.
+// SmartArt. Check `deck.error()` afterward. The fonts are complete only when it's empty.
 QStringList fontsIn(PptxPackage &deck);
 
 // fontsIn on the deck at `pptx`, with the read's error. Setting `cancel` stops the read. It

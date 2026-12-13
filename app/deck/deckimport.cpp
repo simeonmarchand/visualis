@@ -64,8 +64,8 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     return renderSlides(pages, request, cancel, onPage);
 }
 
-// Gives each slide its notes, when there's one set of notes per slide. Otherwise returns why the
-// slides have none: wrong notes on the stage are worse than none.
+// Gives each slide its notes when there's one set of notes per slide. Otherwise returns why the
+// slides have none. Wrong notes on the stage display are worse than none.
 QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
 {
     if (!notes.error.isEmpty())
