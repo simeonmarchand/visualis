@@ -3,20 +3,29 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Import PowerPoint… (#342). The dialog looks for the converter that deck import needs
-// (plan 5.7). When it finds none, it says what to install and where. #343 adds deck conversion.
+// File > Import PowerPoint… (#342). Says where decks are added and whether the converter that
+// PowerPoint, Keynote and OpenDocument decks need is installed (plan 5.7). A PDF needs none (#344).
 VDialog {
     id: dialog
 
     readonly property bool missing: ConverterCheck.status === ConverterCheck.Missing
     readonly property bool found: ConverterCheck.status === ConverterCheck.Found
 
-    title: missing ? "Install LibreOffice to import PowerPoint" : "Import PowerPoint"
+    title: "Import PowerPoint"
     onAboutToShow: ConverterCheck.search()   // again each time, so a converter installed since is found
 
     contentItem: ColumnLayout {
         spacing: Theme.sm
 
+        Label {
+            objectName: "converterHowToAdd"
+            Layout.fillWidth: true
+            text: "To add a deck to a service, choose Presentation… from the service's + menu, "
+                  + "or drop the file on the service."
+            font: Theme.fontBody
+            color: Theme.textPrimary
+            wrapMode: Text.WordWrap
+        }
         Label {
             objectName: "converterSearching"
             visible: ConverterCheck.status === ConverterCheck.Searching
@@ -29,8 +38,8 @@ VDialog {
             objectName: "converterMissing"
             visible: dialog.missing
             Layout.fillWidth: true
-            text: "Visualis converts PowerPoint decks with LibreOffice, which is free. Download it from "
-                  + "libreoffice.org and install it, then choose Import PowerPoint again."
+            text: "PowerPoint, Keynote and OpenDocument decks need LibreOffice, which is free. Download it "
+                  + "from libreoffice.org and install it. A PDF of the deck needs no converter."
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
@@ -39,9 +48,9 @@ VDialog {
             objectName: "converterFound"
             visible: dialog.found
             Layout.fillWidth: true
-            text: "Visualis will convert decks with " + ConverterCheck.name
+            text: ConverterCheck.name
                   + (ConverterCheck.version !== "" ? " " + ConverterCheck.version : "")
-                  + ". Converting decks isn't built yet."
+                  + " converts PowerPoint, Keynote and OpenDocument decks."
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
