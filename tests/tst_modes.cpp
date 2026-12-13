@@ -78,7 +78,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         QVERIFY(makeAvailable(window, {"themeView"}));
         QVERIFY(setMode(window, "theme"));
-        auto *dialog = window->findChild<QObject *>("regionColorDialog");
+        auto *dialog = item(window, "themeView")->findChild<QObject *>("styleColorDialog");
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(window->property("dialogOpen").toBool());

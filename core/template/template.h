@@ -272,6 +272,33 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                                bool snap, double snapThresholdX, double snapThresholdY);
 
+// The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
+// it on the output.
+enum class FrameAlign { Left, CenterH, Right, Top, CenterV, Bottom };
+
+// Parses "left", "centerH", "right", "top", "centerV" or "bottom". Returns nullopt for any other name.
+std::optional<FrameAlign> frameAlignFromName(const QString &name);
+// True when `align` moves a frame's x, left or right. False when it moves the frame's y, up or down.
+bool isHorizontal(FrameAlign align);
+// Returns `frame` moved by the Box align button `align`. For a side, the frame goes against that
+// side of the safe area, which is `safeX` in from the left and right edges and `safeY` in from the
+// top and bottom. A frame that doesn't fit inside the safe area goes against the output's edge
+// instead. CenterH and CenterV center the frame on the output. Only one axis moves. The result is
+// rounded to 4 decimal places and kept on the output.
+QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY);
+
+// The largest gap between minSize and maxSize at which a text size counts as fixed, with no
+// shrink to fit. TextStylePanel.qml's isFixedScaling uses the same tolerance.
+constexpr double kFixedSizeTolerance = 0.0005;
+bool hasFixedSize(const RegionStyle &style);
+// The new minSize when `style`'s text size changes to `maxSize`. Returns `maxSize` when `fixed` is
+// true or when `style`'s minSize would be larger than `maxSize`. Returns nullopt when minSize stays
+// the same.
+std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSize, bool fixed);
+// The minSize for a fixed text size of `maxSize` when it switches back to shrink to fit. It is the
+// usual minimum, or a little under `maxSize` when that value is smaller.
+double shrinkToFitMinSize(double maxSize);
+
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).
 using TemplateSet = QHash<QUuid, Template>;
 // `stored` and the built-ins; a stored template can't replace a built-in.

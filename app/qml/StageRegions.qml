@@ -4,8 +4,9 @@ import Visualis.Ui
 
 // Draws a stage template's regions (#140, plan 5.5) from what it's given, owning no state of
 // its own: each region shows its source in its frame and style, shrinking its text to fit
-// between minSize and maxSize. StageView feeds it LiveState; the template editor (#161) feeds
-// it sample text. Only the clock is its own.
+// between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
+// output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
+// it sample text. The clock is the only content StageRegions supplies itself.
 Item {
     id: root
 
@@ -64,46 +65,58 @@ Item {
             height: root.height * frame.height
             visible: source !== ""
 
-            Rectangle {
-                objectName: "stagePill_" + region.regionId
-                visible: region.onPill && label.text !== ""
-                color: Theme.groupFill(root.groupColor)
-                radius: root.height * 0.01
-                height: parent.height
-                width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
-                x: region.textStyle.horizontalAlignment === Text.AlignLeft ? 0
-                 : region.textStyle.horizontalAlignment === Text.AlignRight ? parent.width - width
-                 : (parent.width - width) / 2
-            }
-
-            Text {
-                id: label
-                objectName: "stageText_" + region.regionId
+            RegionBox {
+                id: box
                 anchors.fill: parent
-                anchors.leftMargin: region.pillPadding
-                anchors.rightMargin: region.pillPadding
-                text: root.textFor(region.source)
-                opacity: (region.source === "current_slide" && root.textCleared ? 0.35 : 1) * region.textStyle.opacity
-                horizontalAlignment: region.textStyle.horizontalAlignment
-                verticalAlignment: region.textStyle.verticalAlignment
-                textFormat: Text.PlainText
-                wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
-                // Shrink to fit the frame; at the smallest size, elide rather than overflow.
-                fontSizeMode: Text.Fit
-                font.pixelSize: region.targetPixelSize
-                minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
-                elide: Text.ElideRight
-                font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
-                font.weight: region.textStyle.weight
-                font.italic: region.textStyle.italic
-                font.underline: region.textStyle.underline
-                font.strikeout: region.textStyle.strikeout
-                font.capitalization: region.textStyle.capitalization
-                font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
-                lineHeight: region.textStyle.lineHeight
-                color: region.textStyle.color
-                style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
-                styleColor: region.textStyle.outline.color
+                textStyle: region.textStyle
+                outputHeight: root.height
+                // Cleared audience text dims on the stage, and so does its fill.
+                dim: region.source === "current_slide" && root.textCleared ? 0.35 : 1
+                hasContent: label.text !== ""
+                fillName: "stageFill_" + region.regionId
+                shadowName: "stageShadow_" + region.regionId
+
+                Rectangle {
+                    objectName: "stagePill_" + region.regionId
+                    visible: region.onPill && label.text !== ""
+                    color: Theme.groupFill(root.groupColor)
+                    radius: root.height * 0.01
+                    height: parent.height
+                    width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
+                    x: region.textStyle.horizontalAlignment === Text.AlignLeft ? 0
+                     : region.textStyle.horizontalAlignment === Text.AlignRight ? parent.width - width
+                     : (parent.width - width) / 2
+                }
+
+                Text {
+                    id: label
+                    objectName: "stageText_" + region.regionId
+                    anchors.fill: parent
+                    anchors.leftMargin: region.pillPadding
+                    anchors.rightMargin: region.pillPadding
+                    text: root.textFor(region.source)
+                    opacity: box.contentOpacity
+                    horizontalAlignment: region.textStyle.horizontalAlignment
+                    verticalAlignment: region.textStyle.verticalAlignment
+                    textFormat: Text.PlainText
+                    wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
+                    // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
+                    fontSizeMode: Text.Fit
+                    font.pixelSize: region.targetPixelSize
+                    minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
+                    elide: Text.ElideRight
+                    font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
+                    font.weight: region.textStyle.weight
+                    font.italic: region.textStyle.italic
+                    font.underline: region.textStyle.underline
+                    font.strikeout: region.textStyle.strikeout
+                    font.capitalization: region.textStyle.capitalization
+                    font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
+                    lineHeight: region.textStyle.lineHeight
+                    color: region.textStyle.color
+                    style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
+                    styleColor: region.textStyle.outline.color
+                }
             }
 
             Text {
