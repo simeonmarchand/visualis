@@ -43,6 +43,7 @@ qt_add_library(visualis_core STATIC
     media/mediastore.cpp
     media/mediastore.h
     presentation/presentation.h
+    presentation/decksource.h presentation/decksource.cpp
     presentation/presentationstore.h presentation/presentationstore.cpp
     presentation/presentationsong.h presentation/presentationsong.cpp
     service/service.h service/service.cpp

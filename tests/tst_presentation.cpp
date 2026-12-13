@@ -2,6 +2,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "live/liveitem.h"
+#include "presentation/decksource.h"
 #include "presentation/presentationstore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
@@ -12,6 +13,7 @@
 #include <QFile>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 using namespace visualis;
@@ -38,6 +40,20 @@ QString saveAlone(Library &library, Presentation &p)
     if (const QString error = PresentationStore(library).write(p); !error.isEmpty())
         return error;
     return tx.commit();
+}
+
+void writeFile(const QString &path, const QByteArray &bytes)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
+        qFatal("couldn't write %s", qPrintable(path));
+}
+
+void setModified(const QString &path, const QDateTime &time)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadWrite) || !f.setFileTime(time, QFileDevice::FileModificationTime))
+        qFatal("couldn't set the time of %s", qPrintable(path));
 }
 
 } // namespace
@@ -90,6 +106,109 @@ private slots:
         QVERIFY(loaded);
         QCOMPARE(loaded->slides.value(0).notes, QStringLiteral("Open with the story\nthen read John 3"));
         QCOMPARE(loaded->slides.value(1).notes, QString());
+    }
+
+    // The deck's size and modified time at import are kept, so a later change to the file
+    // shows (#347). A presentation imported before that has no stamp.
+    void theDecksStampIsSavedWithIt()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        QVERIFY(library);
+        Presentation p;
+        p.title = QStringLiteral("Sermon");
+        p.sourcePath = QStringLiteral("/Users/someone/Sermon.pptx");
+        p.sourceStamp = {123456, QDateTime(QDate(2026, 12, 13), QTime(9, 15, 30, 250), QTimeZone::UTC)};
+        QCOMPARE(saveAlone(*library, p), QString());
+        QCOMPARE(PresentationStore(*library).load(p.id)->sourceStamp, p.sourceStamp);
+
+        Presentation old;
+        old.title = QStringLiteral("Announcements");
+        QCOMPARE(saveAlone(*library, old), QString());
+        QVERIFY(PresentationStore(*library).load(old.id)->sourceStamp.isNull());
+    }
+
+    // An editor saving the deck changes its time, its size, or both (#347).
+    void aDeckChangesWhenItsSizeOrTimeDoes()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Sermon.pptx");
+        writeFile(path, "first draft");
+        const std::optional<DeckStamp> stamp = stampOf(path);
+        QVERIFY(stamp);
+        QCOMPARE(stamp->size, 11);
+        DeckSource source{QUuid::createUuid(), QStringLiteral("Sermon"), path, *stamp};
+        QCOMPARE(deckState(source), DeckState::Unchanged);
+
+        setModified(path, stamp->modified.addSecs(60));
+        QCOMPARE(deckState(source), DeckState::Changed);
+
+        writeFile(path, "second draft, longer");
+        setModified(path, stamp->modified);
+        QCOMPARE(deckState(source), DeckState::Changed);
+
+        QVERIFY(QFile::remove(path));
+        QVERIFY(!stampOf(path));
+        QCOMPARE(deckState(source), DeckState::Missing);
+    }
+
+    // With no stamp (imported before #347) or no file name, whether the deck changed isn't known.
+    void aDeckWithNoStampOrPathIsUnknown()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Sermon.pptx");
+        writeFile(path, "deck");
+        QCOMPARE(deckState(DeckSource{QUuid::createUuid(), QStringLiteral("Sermon"), path, {}}), DeckState::Unknown);
+        QCOMPARE(deckState(DeckSource{QUuid::createUuid(), QStringLiteral("Sermon"), {}, *stampOf(path)}),
+                 DeckState::Unknown);
+    }
+
+    // The query the pre-service check (#354) calls: the decks of a service's presentation
+    // items, and which of them changed since they were imported.
+    void changedDecksListsTheServicesChangedDecks()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        QVERIFY(library);
+        QTemporaryDir dir;
+        const auto imported = [&](const QString &name) {
+            Presentation p;
+            p.title = name;
+            p.sourcePath = name.isEmpty() ? QString() : dir.filePath(name + ".pptx");
+            if (!name.isEmpty()) {
+                writeFile(p.sourcePath, name.toUtf8());
+                p.sourceStamp = *stampOf(p.sourcePath);
+            }
+            if (!saveAlone(*library, p).isEmpty())
+                qFatal("couldn't save %s", qPrintable(name));
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            item.kind = ServiceItem::Kind::Presentation;
+            item.title = name + " (in the service)";
+            item.ref = p.id;
+            return item;
+        };
+        ServiceItem song;
+        song.id = QUuid::createUuid();
+        song.kind = ServiceItem::Kind::Song;
+        song.ref = QUuid::createUuid();
+        ServiceItem gone = imported(QStringLiteral("Gone"));
+        gone.ref = QUuid::createUuid();   // its presentation isn't in the library
+        const QList<ServiceItem> items{imported(QStringLiteral("Sermon")), song, imported(QStringLiteral("Welcome")),
+                                       imported(QString()), gone};
+
+        const QList<DeckSource> sources = deckSources(*library, items);
+        QCOMPARE(sources.size(), 2);   // the presentation items with a deck file
+        QCOMPARE(sources[0].item, items[0].id);
+        QCOMPARE(sources[0].title, QStringLiteral("Sermon (in the service)"));
+        QCOMPARE(sources[0].path, dir.filePath("Sermon.pptx"));
+        QCOMPARE(sources[1].item, items[2].id);
+        QCOMPARE(changedDecks(sources), QList<DeckSource>());
+
+        setModified(dir.filePath("Welcome.pptx"), QDateTime::currentDateTimeUtc().addSecs(60));
+        const QList<DeckSource> changed = changedDecks(sources);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(changed[0].item, items[2].id);
     }
 
     void aSlideWhoseFileIsntItsHashsIsRefused()

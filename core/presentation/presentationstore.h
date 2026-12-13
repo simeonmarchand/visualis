@@ -24,6 +24,13 @@ public:
     // never opens a file outside the media folder.
     std::optional<Presentation> load(const QUuid &id) const;
 
+    // The deck a presentation was converted from, without its slides (#347).
+    struct Source {
+        QString path;
+        DeckStamp stamp;
+    };
+    std::optional<Source> source(const QUuid &id) const;
+
 private:
     Library &m_library;
 };
