@@ -358,8 +358,8 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // #363: the built-in Title template draws text items as they looked before title templates
-    // (through the Lyrics template), so nothing moves on screen until the operator picks another.
+    // #363: the built-in Title template draws text items with the Lyrics template's look, as before
+    // title templates existed. Text items look the same until the operator picks another template.
     void theBuiltInTitleTemplateHasTheLyricsLook()
     {
         const Template t = builtInTitleTemplate();

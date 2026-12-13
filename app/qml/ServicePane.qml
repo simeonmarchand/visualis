@@ -712,7 +712,7 @@ ColumnLayout {
             title: "Template"
             minimumWidth: 200
             readonly property string chosen: itemMenu.item?.templateId ?? ""
-            // The kind of template the item draws with (templateKindFor).
+            // The kind of template the item draws with, from templateKindFor.
             readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
 
             VMenuItem {
@@ -725,9 +725,9 @@ ColumnLayout {
             }
             VMenuSeparator {}
             Instantiator {
-                // The item's kind of template, so a reading's attribution has a region to go in.
-                // A template of another kind that the item already uses is listed too, checked,
-                // so the operator sees it (a text item from before title templates, #363).
+                // Templates of the item's own kind, so a reading's attribution has a region to go in.
+                // The menu also lists and checks a template of another kind if the item already uses it,
+                // so the operator sees it. A text item made before title templates can use one (#363).
                 model: {
                     const kind = templateMenu.kind
                     const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)

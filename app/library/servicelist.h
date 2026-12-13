@@ -56,8 +56,8 @@ class ServiceList : public QObject
     // suggestions, pcoRemoved, templateId, templateKind, backgroundId, canHaveBackground} per item of the
     // open service, in order. `mediaWarnings`: what the preflight found wrong with the media
     // it shows (#100), one line each, or ""; `canRelink`: the broken one is the item's own. `templateId`:
-    // the template the item picks, or "". `templateKind`: the kind its Template menu lists, as
-    // templateKindFor (#363). `backgroundId`: its background override (#99), or
+    // the template the item picks, or "". `templateKind`: the kind of template its Template menu lists,
+    // from templateKindFor (#363). `backgroundId`: its background override (#99), or
     // ""; `canHaveBackground`: whether one shows (songs and text; a media item is its asset).
     // `songPlaceholder`: an imported song not linked to the library yet; `suggestions`:
     // [{id, title}] of library songs it may be (#55); `pcoRemoved`: taken out of the plan in

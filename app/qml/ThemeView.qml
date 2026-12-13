@@ -93,7 +93,7 @@ Item {
     // however narrow the column is (#165), then the list. Stage objects are named
     // "stageTemplate…" and "…StageTemplateButton", title ones "titleTemplate…" and
     // "…TitleTemplateButton", lyrics ones "template…" and "…TemplateButton". A list that
-    // `fills` takes the column's height; the others are as tall as their rows.
+    // sets `fills` takes the column's height. The other lists are as tall as their rows.
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind
@@ -101,7 +101,7 @@ Item {
         required property string iconName
         required property string newName
         required property var entries
-        // What the delete confirmation says happens to whatever uses the template.
+        // The text the delete confirmation shows about the items that use the template.
         required property string deleteNote
         property bool fills: false
         readonly property bool isLyrics: kind === "lyrics"

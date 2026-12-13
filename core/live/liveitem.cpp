@@ -42,7 +42,7 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
-    // A library song has no service item: lyrics.
+    // A library song has no service item, so it uses a lyrics template.
     const TemplateKind kind = live.source ? templateKindFor(live.source->kind) : TemplateKind::Lyrics;
     const TemplateChoice choice = chooseTemplate(templates, wanted, kind);
     if (!choice.problem.isEmpty()) {

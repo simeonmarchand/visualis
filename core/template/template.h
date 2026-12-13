@@ -225,10 +225,10 @@ QUuid builtInSideBySideScriptureTemplateId();
 // The Scripture template in two columns: "main" and "main_2" side by side, with "attribution"
 // under the first, "attribution_2" under the second and "reference" between them.
 Template builtInSideBySideScriptureTemplate();
-// The id of the built-in Title template (#363), the same in every library.
+// The id of the built-in Title template (#363). Every library uses the same id.
 QUuid builtInTitleTemplateId();
-// The Title template, for text items: the Lyrics template's look, which text items had
-// before there were title templates.
+// The built-in Title template, for text items. It copies the Lyrics template's look, which
+// text items had before title templates existed.
 Template builtInTitleTemplate();
 // Whether `tmpl` shows a song's credit line (#362). Only a lyrics template does, and only
 // with its credit turned on and a region to put it in.
@@ -241,7 +241,7 @@ QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
-// template, Scripture for a scripture one, Title for a title one, Lyrics for any other.
+// template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
 
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.

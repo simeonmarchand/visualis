@@ -1433,7 +1433,7 @@ private slots:
     }
 
     // #226 review: a reading's Template menu lists scripture templates, a song's lyrics ones,
-    // and a text item's title ones (#363), and names the item's own choice for what it is.
+    // and a text item's title ones (#363). It also lists the item's current choice under its real kind.
     void theTemplateMenuListsTemplatesOfTheItemsKind()
     {
         Service s;
@@ -1498,7 +1498,7 @@ private slots:
                      builtInTitleTemplateId().toString(QUuid::WithoutBraces));
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
 
-        // A text item that picked a lyrics template before title templates still shows it.
+        // A text item that picked a lyrics template before title templates existed still shows it.
         const QString textId = text.id.toString(QUuid::WithoutBraces);
         QVERIFY(m_services->setItemTemplate(m_services->openId(), textId, builtInLyricsTemplateId().toString(QUuid::WithoutBraces)));
         listed(2);

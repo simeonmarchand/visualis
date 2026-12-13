@@ -214,8 +214,8 @@ private slots:
         QCOMPARE(m_editor->templateId(), id);
     }
 
-    // #363: title templates are made, copied and deleted like lyrics ones, in a list of their
-    // own, and a deleted one goes back to the built-in Title.
+    // #363: title templates have their own list, where the operator creates, duplicates and deletes
+    // them as with lyrics templates. Items that used a deleted one switch to the built-in Title.
     void aTitleTemplateIsMadeCopiedAndDeletedInItsOwnList()
     {
         QCOMPARE(names(m_templates->titleEntries()), QStringList{"Title"});
@@ -1130,7 +1130,7 @@ private slots:
         QTRY_VERIFY(window->property("keysEnabled").toBool());
     }
 
-    // #363: Theme mode's Title section reaches the editor: New, a row, Duplicate and Delete.
+    // #363: the New, row, Duplicate and Delete controls in Theme mode's Title section call the editor.
     void theTitleSectionMakesPicksCopiesAndDeletesTitleTemplates()
     {
         QQuickWindow *window = themeMode();

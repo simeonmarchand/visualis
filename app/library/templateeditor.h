@@ -31,7 +31,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Its own signal, not templateChanged: a style edit mustn't rewrite a name field mid-typing.
     Q_PROPERTY(QString name READ name NOTIFY nameChanged)
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
-    // "lyrics", "title" or "stage" (#161, #363): which editor Theme mode shows.
+    // "lyrics", "title" or "stage" (#161, #363). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
     // {id, name, source, style} per region of the template. `source` is its name
     // ("current_slide"), "" for one this version doesn't know; `style` is the RegionStyle, as
@@ -96,9 +96,9 @@ public:
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
 
-    // A new template like the built-in of `kind` ("lyrics", "title", or "stage" for the Default
-    // stage layout), saved and selected. Returns its id, or "" if it couldn't be saved or
-    // `kind` isn't one of those.
+    // Creates a template that copies the built-in one of `kind`, then saves and selects it.
+    // `kind` is "lyrics", "title", or "stage". "stage" copies the Default stage layout.
+    // Returns the new id, or "" if the save failed or `kind` is none of those.
     Q_INVOKABLE QString create(const QString &name, const QString &kind = QStringLiteral("lyrics"));
     // A copy of the selected template, edits and all, saved and selected.
     Q_INVOKABLE QString duplicate();

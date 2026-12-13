@@ -25,11 +25,11 @@ class TemplateLibrary : public QObject
     // {id, name, kind, builtIn} for the editors' lists: built-ins first, then by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
-    // Stage and title templates are left out: they have lists of their own.
+    // This list leaves out stage and title templates, which have their own lists.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     // The same for stage templates, for the stage output's picker (#140): Default first.
     Q_PROPERTY(QVariantList stageEntries READ stageEntries NOTIFY entriesChanged)
-    // The same for title templates, which text items use (#363): Title first.
+    // The same list for title templates, which text items use (#363). The built-in Title comes first.
     Q_PROPERTY(QVariantList titleEntries READ titleEntries NOTIFY entriesChanged)
 
 public:

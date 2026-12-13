@@ -135,8 +135,8 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
 // skipped ones, so their group starts differ from the live ones.
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
-// The kind of template an item of `kind` draws with, and its Template menu lists: Scripture
-// for a reading, Title for a text item (#363), Lyrics for any other.
+// The kind of template an item of `kind` draws with and its Template menu lists. Scripture
+// for a reading, Title for a text item (#363), and Lyrics for any other kind.
 TemplateKind templateKindFor(ServiceItem::Kind kind);
 
 // The template an item with template `wanted` (null: the built-in for `kind`) renders with:

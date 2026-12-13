@@ -232,8 +232,8 @@ private slots:
         QCOMPARE(plain.slides[0].content->regions["main"].text, QStringLiteral("1 &lt; 2<br>KJV"));
     }
 
-    // #363: a text item draws through the built-in Title template, in the look it had before
-    // title templates, or through the title template the item picks.
+    // #363: a text item draws with the built-in Title template, which keeps the look it had
+    // before title templates existed. If the item picks a title template, it draws with that one.
     void aTextItemUsesItsOverrideElseTheBuiltInTitle()
     {
         Template georgia = named("Georgia");
@@ -254,7 +254,7 @@ private slots:
         QCOMPARE(live.templateId(), georgia.id);
         QCOMPARE(fontOf(live), QStringLiteral("Georgia"));
 
-        // Its template deleted, it falls back to the built-in Title and says so.
+        // After its template is deleted, the item uses the built-in Title and reports the fallback.
         live = liveItem(text, std::nullopt, templateSet({}), {});
         QCOMPARE(live.templateId(), builtInTitleTemplateId());
         QVERIFY(live.templateFellBack);
@@ -272,8 +272,8 @@ private slots:
         QCOMPARE(templateKindFor(ServiceItem::Kind::Media), TemplateKind::Lyrics);
     }
 
-    // Decided in #363, open in #498: a header stays a divider in the service and puts nothing
-    // on screen, so Next and Previous don't stop on it.
+    // Decided in #363, still open in #498. A header stays a divider in the service and shows
+    // nothing on screen, so Next and Previous skip it.
     void aHeaderHasNoSlides()
     {
         ServiceItem header;
