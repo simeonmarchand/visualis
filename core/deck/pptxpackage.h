@@ -30,12 +30,14 @@ public:
     // check this after reading. Empty when every read completed.
     QString error() const;
 
-    // Returns empty when the part is missing, damaged or over kMaxPartBytes, when it declares a
-    // DTD, after a cancel, or once the parts read add up to `maxBytesRead`. Package parts can't
-    // declare a DTD (Open Packaging Conventions), and a DTD's entities could expand a small part
-    // into gigabytes of text. The last part read may pass `maxBytesRead` by up to twice
-    // kMaxPartBytes, counting the bytes read from the file and the bytes they inflate to.
-    QByteArray read(const QString &part);
+    // Returns an XML part's text. Returns empty when the part is missing, damaged or over
+    // kMaxPartBytes, after a cancel, or once the parts read add up to `maxBytesRead`. Also returns
+    // empty when the part isn't UTF-8 or UTF-16 or declares a DTD, which Open Packaging
+    // Conventions forbid: a DTD's entities could expand a small part into gigabytes of text.
+    // The bytes decide the encoding, never the part's XML declaration, so parse the text this
+    // returns. The last part read may pass `maxBytesRead` by up to twice kMaxPartBytes, counting
+    // the bytes read from the file and the bytes they inflate to.
+    QString read(const QString &part);
 
     // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
     // "theme". Returns empty when there is none.

@@ -42,7 +42,7 @@ struct DeckResult {
     QString error;   // for the operator
     FontReport fonts;   // once ok()
     // Once ok(): why the slides have no notes, when a deck's couldn't be placed, or which slides'
-    // notes were cut at the slide-notes limit.
+    // notes were cut at the slide-notes limit or couldn't be read.
     QString notesProblem;
     bool ok() const { return failure == DeckFailure::None; }
 };
@@ -78,7 +78,8 @@ class DeckImport : public QObject
     Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
     Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
     // Why the slides have no speaker notes, when a deck's notes couldn't be read or placed, or
-    // which slides' notes were cut at the slide-notes limit (#346). Set once Finished.
+    // which slides' notes were cut at the slide-notes limit or couldn't be read (#346). Set once
+    // Finished.
     Q_PROPERTY(QString notesProblem READ notesProblem NOTIFY statusChanged)
 
 public:

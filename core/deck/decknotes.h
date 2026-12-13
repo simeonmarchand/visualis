@@ -16,6 +16,9 @@ struct DeckNotesRead {
     // The slides whose notes were cut, counting from 1 in deck order, hidden slides included, as
     // PowerPoint numbers them, since that's where the notes get shortened.
     QList<int> cut;
+    // The slides whose notes page couldn't be read, numbered as `cut` is: a page that's missing,
+    // damaged, refused by PptxPackage::read, or not well-formed XML. They get no notes.
+    QList<int> unreadable;
 };
 
 // Returns the speaker notes of each slide a .pptx shows (#346), for the stage display. Slides

@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QHash>
+#include <QStringDecoder>
 #include <QXmlStreamReader>
 
 namespace visualis {
@@ -16,19 +17,23 @@ bool isOfficeRelationships(QStringView uri)
     return uri == QLatin1String("http://schemas.openxmlformats.org/officeDocument/2006/relationships")
            || uri == QLatin1String("http://purl.oclc.org/ooxml/officeDocument/relationships");
 }
-// Whether an XML part declares a DTD, in UTF-8 or UTF-16, the encodings Open Packaging Conventions
-// allow. Markup is the only place "<!DOCTYPE" can appear unescaped.
-bool declaresDtd(const QByteArray &part)
+// An XML part's text, decoded as QXmlStreamReader would detect it from the bytes. Empty when it
+// isn't UTF-8 or UTF-16, the encodings Open Packaging Conventions allow, when it doesn't decode,
+// or when it declares a DTD, which the conventions forbid: a DTD's entities could expand a small
+// part into gigabytes of text. The readers parse this text, so they and the check read the same
+// characters whatever the part's XML declaration says.
+QString xmlText(const QByteArray &bytes)
 {
-    static const QByteArray utf8("<!DOCTYPE");
-    static const QByteArray utf16le = [] {
-        QByteArray b;
-        for (const char c : utf8)
-            b += QByteArray(1, c) + QByteArray(1, '\0');
-        return b;
-    }();
-    static const QByteArray utf16be = QByteArray(1, '\0') + utf16le.chopped(1);
-    return part.contains(utf8) || part.contains(utf16le) || part.contains(utf16be);
+    using Encoding = QStringConverter::Encoding;
+    const Encoding encoding = QStringConverter::encodingForData(bytes, u'<').value_or(Encoding::Utf8);
+    if (encoding != Encoding::Utf8 && encoding != Encoding::Utf16 && encoding != Encoding::Utf16LE
+        && encoding != Encoding::Utf16BE)
+        return {};
+    QStringDecoder decoder(encoding);
+    const QString text = decoder(bytes);
+    if (decoder.hasError() || text.contains(QLatin1String("<!DOCTYPE")))
+        return {};
+    return text;
 }
 
 } // namespace
@@ -40,14 +45,13 @@ PptxPackage::PptxPackage(const QString &path, const std::atomic_bool *cancel, qi
 {
 }
 
-QByteArray PptxPackage::read(const QString &part)
+QString PptxPackage::read(const QString &part)
 {
     if (m_zip.bytesRead() >= m_maxBytesRead) {
         m_overBudget = true;
         return {};
     }
-    const QByteArray bytes = m_zip.read(part, kMaxPartBytes, m_cancel);
-    return declaresDtd(bytes) ? QByteArray() : bytes;
+    return xmlText(m_zip.read(part, kMaxPartBytes, m_cancel));
 }
 
 QString PptxPackage::error() const

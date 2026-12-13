@@ -379,14 +379,33 @@ private slots:
         QCOMPARE(pdf.notes.notes, (QStringList{"Welcome", ""}));
     }
 
+    // Slides whose notes were cut, or couldn't be read, are named as PowerPoint numbers them, since
+    // that's where the notes get fixed.
     void aSlideWhoseNotesWereCutIsNamed()
     {
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes(
                                                  {{syntheticdeck::notesPage({QString(2500, QLatin1Char('m'))})}})));
         const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
-        QCOMPARE(pdf.notes.cut, QStringLiteral("Slide 1 has notes over 2000 characters. The stage display shows the "
-                                               "first 2000."));
+        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slide 1 has notes over 2000 characters. The stage display "
+                                                   "shows the first 2000."));
+    }
+
+    void slidesWhoseNotesWereCutOrCouldntBeReadAreNamed()
+    {
+        using syntheticdeck::notesPage;
+        const QString longNotes(2500, QLatin1Char('m'));
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes(
+            {{notesPage({longNotes})}, {notesPage({"Hidden"}), true}, {notesPage({longNotes})}, {notesPage({"Bad"})},
+             {notesPage({"Bad too"})}});
+        parts["ppt/notesSlides/notesSlide2.xml"].truncate(40);   // the 4th slide's, numbered in reverse
+        parts["ppt/notesSlides/notesSlide1.xml"].truncate(40);   // the 5th
+        QVERIFY(syntheticdeck::write(m_deck, parts));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slides 1 and 3 have notes over 2000 characters. The stage "
+                                                   "display shows the first 2000 of each. The notes of PowerPoint slides "
+                                                   "4 and 5 couldn't be read, so they have none."));
     }
 
     void anOldPptsNotesAreReadFromThePptxLibreOfficeMakes()

@@ -508,8 +508,8 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides[0].notes, QStringLiteral("One"));
         QCOMPARE(result.slides[1].notes.size(), 2000);
-        QCOMPARE(result.notesProblem, QStringLiteral("Slides 2 and 3 have notes over 2000 characters. The stage "
-                                                     "display shows the first 2000 of each."));
+        QCOMPARE(result.notesProblem, QStringLiteral("PowerPoint slides 2 and 3 have notes over 2000 characters. The "
+                                                     "stage display shows the first 2000 of each."));
     }
 
     // A deck whose notes can't be read still imports, and says why it has no notes.

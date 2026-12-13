@@ -1,6 +1,8 @@
 #include "deck/deckfonts.h"
 #include "syntheticdeck.h"
 
+#include <QElapsedTimer>
+#include <QStringEncoder>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
@@ -161,6 +163,23 @@ private slots:
         slide.insert(slide.indexOf("<p:sld"), "<!DOCTYPE p:sld [<!ENTITY f \"Declared Font\">]>");
         slide.replace("typeface=\"FONT\"", "typeface=\"&f;\"");
         QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{});
+    }
+
+    // The same in UTF-32, which Qt detects from the bytes. Open Packaging Conventions allow only
+    // UTF-8 and UTF-16, so the part is refused, here with 1M references to a 4000-character entity.
+    void aUtf32PartWithADtdIsntRead()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial", "FONT"});
+        QString slide = QString::fromUtf8(parts["ppt/slides/slide1.xml"]);
+        slide.insert(slide.indexOf("<p:sld"), "<!DOCTYPE p:sld [<!ENTITY f \"" + QString(4000, 'f') + "\">]>");
+        slide.replace("typeface=\"FONT\"", "typeface=\"" + QString("&f;").repeated(1000000) + "\"");
+        slide.replace("encoding=\"UTF-8\"", "encoding=\"UTF-32\"");
+        QStringEncoder encoder(QStringConverter::Utf32LE, QStringConverter::Flag::WriteBom);
+        parts["ppt/slides/slide1.xml"] = encoder(slide);
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{});
+        QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
     }
 
     // A deck whose parts add up to more than the budget is reported, not read for an hour (#488

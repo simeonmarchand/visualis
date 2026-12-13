@@ -33,7 +33,7 @@ QString typeface(const QXmlStreamReader &xml)
 }
 
 // The typefaces a slide, layout or master names, in `<a:latin|ea|cs typeface=…>`.
-QStringList typefaces(const QByteArray &part)
+QStringList typefaces(const QString &part)
 {
     QStringList faces;
     QXmlStreamReader xml(part);
@@ -50,7 +50,7 @@ QStringList typefaces(const QByteArray &part)
 // headings and the minor font is for body text. "+mj-lt" is the major Latin font, and "+mn-ea"
 // is the minor East Asian one. This leaves out per-script fallbacks, `<a:font script=…>`,
 // because PowerPoint uses them only for text in that script.
-QHash<QString, QString> themeFonts(const QByteArray &theme)
+QHash<QString, QString> themeFonts(const QString &theme)
 {
     QHash<QString, QString> fonts;
     QXmlStreamReader xml(theme);

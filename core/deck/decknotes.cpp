@@ -5,6 +5,8 @@
 
 #include <QXmlStreamReader>
 
+#include <optional>
+
 namespace visualis {
 
 namespace {
@@ -20,10 +22,12 @@ bool isNotesText(QStringView placeholder)
     return true;
 }
 
-// The text of a notes page's shapes, one line per paragraph. It stops reading once the text is
-// well past `maxLength`, so the caller can tell the notes were cut while a large page never
-// builds more than that. A page with an XML error gives no notes, rather than the shapes before it.
-QString notesText(const QByteArray &page, qsizetype maxLength)
+// The text of a notes page's shapes, one line per paragraph, or nothing when the page isn't
+// well-formed XML: part of a page's notes is never shown as all of them. It stops reading once the
+// notes' text is well past `maxLength`, so the caller can tell they were cut, while a large page
+// builds at most one text run more than that. Text outside the notes, such as a footer, isn't
+// counted.
+std::optional<QString> notesText(const QString &page, qsizetype maxLength)
 {
     QStringList lines;
     QStringList shapeLines;   // the paragraphs of the shape being read
@@ -39,7 +43,7 @@ QString notesText(const QByteArray &page, qsizetype maxLength)
         }
         const QXmlStreamReader::TokenType token = xml.readNext();
         const QStringView name = xml.name();
-        if (token == QXmlStreamReader::Characters && inText && !shapeLines.isEmpty()) {
+        if (token == QXmlStreamReader::Characters && inText && !shapeLines.isEmpty() && isNotesText(placeholder)) {
             shapeLines.last() += xml.text();
             length += xml.text().size();
         } else if (token == QXmlStreamReader::EndElement) {
@@ -62,13 +66,13 @@ QString notesText(const QByteArray &page, qsizetype maxLength)
                 shapeLines.last() += QLatin1Char('\n');
         }
     }
-    if (xml.hasError())
-        return {};
+    if (xml.hasError())   // an empty page, which PptxPackage::read gives for one it refused, too
+        return std::nullopt;
     return lines.join(QLatin1Char('\n')).trimmed();
 }
 
 // Whether a slide is hidden: `<p:sld show="0">`.
-bool isHidden(const QByteArray &slide)
+bool isHidden(const QString &slide)
 {
     QXmlStreamReader xml(slide);
     if (!xml.readNextStartElement())
@@ -90,10 +94,19 @@ DeckNotesRead notesIn(PptxPackage &package)
         if (isHidden(package.read(slide)))
             continue;
         const QString page = package.related(slide, QStringLiteral("notesSlide"));
-        const QString text = page.isEmpty() ? QString() : notesText(package.read(page), overrides::kMaxNotesLength);
+        if (page.isEmpty()) {   // no notes
+            read.notes << QString();
+            continue;
+        }
+        const std::optional<QString> text = notesText(package.read(page), overrides::kMaxNotesLength);
+        if (!text) {
+            read.notes << QString();
+            read.unreadable << int(i + 1);
+            continue;
+        }
         // Cut here, so a crafted deck's notes can't fill memory or the library.
-        read.notes << overrides::notesWithinLimit(text);
-        if (text.size() > overrides::kMaxNotesLength)
+        read.notes << overrides::notesWithinLimit(*text);
+        if (text->size() > overrides::kMaxNotesLength)
             read.cut << int(i + 1);
     }
     return read;

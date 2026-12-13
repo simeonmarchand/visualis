@@ -204,22 +204,35 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     return {made, DeckFailure::None, QString()};
 }
 
-// For the operator: the slides whose notes notesIn cut, or empty when it cut none.
-QString cutNotesMessage(const QList<int> &slides)
+// "4", "4 and 7", or "4, 7 and 9".
+QString numberList(const QList<int> &numbers)
+{
+    QStringList list;
+    for (const int n : numbers)
+        list << QString::number(n);
+    const QString last = list.takeLast();
+    return list.isEmpty() ? last : QStringLiteral("%1 and %2").arg(list.join(QStringLiteral(", ")), last);
+}
+
+// For the operator: the slides whose notes notesIn cut or couldn't read, as PowerPoint numbers
+// them, or empty when there are none.
+QString notesWarning(const DeckNotesRead &notes)
 {
     const int limit = overrides::kMaxNotesLength;
-    if (slides.isEmpty())
-        return {};
-    if (slides.size() == 1)
-        return QStringLiteral("Slide %1 has notes over %2 characters. The stage display shows the first %2.")
-            .arg(slides.first())
-            .arg(limit);
-    QStringList numbers;
-    for (const int slide : slides)
-        numbers << QString::number(slide);
-    const QString last = numbers.takeLast();
-    return QStringLiteral("Slides %1 and %2 have notes over %3 characters. The stage display shows the first %3 of "
-                          "each.").arg(numbers.join(QStringLiteral(", ")), last).arg(limit);
+    QStringList sentences;
+    if (notes.cut.size() == 1)
+        sentences << QStringLiteral("PowerPoint slide %1 has notes over %2 characters. The stage display shows the "
+                                    "first %2.").arg(numberList(notes.cut)).arg(limit);
+    else if (notes.cut.size() > 1)
+        sentences << QStringLiteral("PowerPoint slides %1 have notes over %2 characters. The stage display shows the "
+                                    "first %2 of each.").arg(numberList(notes.cut)).arg(limit);
+    if (notes.unreadable.size() == 1)
+        sentences << QStringLiteral("The notes of PowerPoint slide %1 couldn't be read, so it has none.")
+                         .arg(numberList(notes.unreadable));
+    else if (notes.unreadable.size() > 1)
+        sentences << QStringLiteral("The notes of PowerPoint slides %1 couldn't be read, so they have none.")
+                         .arg(numberList(notes.unreadable));
+    return sentences.join(QLatin1Char(' '));
 }
 
 // What's read from a deck's .pptx before LibreOffice renders it.
@@ -288,7 +301,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     return {pdf.file, DeckFailure::None, QString(),
             {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)},
             {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError),
-             cutNotesMessage(read.notes.cut)}};
+             notesWarning(read.notes)}};
 }
 
 } // namespace visualis

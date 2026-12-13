@@ -2,6 +2,7 @@
 #include "syntheticdeck.h"
 
 #include <QElapsedTimer>
+#include <QStringEncoder>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -24,6 +25,13 @@ class DeckNotesTest : public QObject
         return path;
     }
     QString deck(const QList<NotesSlide> &slides) { return deck(syntheticdeck::deckWithNotes(slides)); }
+
+    // `xml` in an encoding QXmlStreamReader detects from the bytes, with a byte order mark.
+    static QByteArray encoded(const QString &xml, QStringConverter::Encoding encoding)
+    {
+        QStringEncoder encoder(encoding, QStringConverter::Flag::WriteBom);
+        return encoder(xml);
+    }
     int m_decks = 0;
 
 private slots:
@@ -80,6 +88,7 @@ private slots:
     {
         const DeckNotesRead read = readDeckNotes(deck({{}, {notesPage({})}, {notesPage({"Last"})}}));
         QCOMPARE(read.notes, (QStringList{"", "", "Last"}));
+        QVERIFY(read.unreadable.isEmpty());
     }
 
     // Notes past the slide-notes limit are cut while reading, so a crafted deck can't fill memory
@@ -102,13 +111,28 @@ private slots:
         QCOMPARE(read.notes.value(0), QString(1999, QLatin1Char('x')));
     }
 
-    // --- damaged or crafted decks: each fails soft, slide by slide ---
+    // Only the notes' own text counts toward the limit: a long footer doesn't stop the read
+    // before the notes body, and doesn't make the slide's notes count as cut.
+    void aLongFooterDoesntCountTowardTheLimit()
+    {
+        const QString shapes = syntheticdeck::notesShape("ftr", syntheticdeck::paragraphs({QString(5000, QLatin1Char('f'))}))
+                               + syntheticdeck::notesShape("body", syntheticdeck::paragraphs({"Notes"}));
+        const DeckNotesRead read = readDeckNotes(deck({{syntheticdeck::notesPageWith(shapes)}}));
+        QCOMPARE(read.notes, QStringList{"Notes"});
+        QVERIFY(read.cut.isEmpty());
+    }
 
-    void notesPointingAtAMissingPartAreEmpty()
+    // --- damaged or crafted decks: each fails soft, slide by slide ---
+    // A notes page that can't be read gives that slide no notes, and the slide is listed in
+    // `unreadable`, counting in deck order as `cut` does, so the operator is told.
+
+    void notesPointingAtAMissingPartAreUnreadable()
     {
         QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Gone"})}, {notesPage({"Kept"})}});
         QVERIFY(parts.remove("ppt/notesSlides/notesSlide2.xml"));   // the first slide shown is slide2
-        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     // A target is only ever looked up inside the zip.
@@ -117,7 +141,9 @@ private slots:
         QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Inside"})}, {notesPage({"Kept"})}});
         parts["ppt/slides/_rels/slide2.xml.rels"] = syntheticdeck::rels({{"notesSlide", "../../../../notes.xml"}});
         parts["notes.xml"] = notesPage({"Outside"});
-        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     // An entry in the slide list whose r:id isn't in presentation.xml.rels names no slide.
@@ -133,7 +159,9 @@ private slots:
         QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Cut off"})}, {notesPage({"Kept"})}});
         QByteArray &page = parts["ppt/notesSlides/notesSlide2.xml"];
         page.truncate(page.indexOf("Cut off") + 3);
-        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     // A page that breaks off after one whole shape gives no notes rather than part of them.
@@ -145,7 +173,9 @@ private slots:
                                                                         {notesPage({"Kept"})}});
         QByteArray &page = parts["ppt/notesSlides/notesSlide2.xml"];
         page.truncate(page.indexOf("Broken off") + 6);
-        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     // Package parts can't declare a DTD (Open Packaging Conventions, ECMA-376 Part 2), so a part
@@ -166,6 +196,43 @@ private slots:
         QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
         QCOMPARE(read.notes, (QStringList{"", "Kept"}));
         QVERIFY(read.cut.isEmpty());
+        QCOMPARE(read.unreadable, QList<int>{1});
+    }
+
+    // Qt detects UTF-32 from the bytes too, where "<!DOCTYPE" has three zero bytes after each
+    // character. The part is refused, as Open Packaging Conventions allow only UTF-8 and UTF-16.
+    void aUtf32PartWithADtdIsRefused()
+    {
+        QString page = QString::fromUtf8(notesPage({"FLAT"}));
+        page.insert(page.indexOf("<p:notes"), "<!DOCTYPE p:notes [<!ENTITY e \"" + QString(4000, 'x') + "\">]>");
+        page.replace("FLAT", QString("&e;").repeated(50000));
+        page.replace("encoding=\"UTF-8\"", "encoding=\"UTF-32\"");
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes(
+            {{encoded(page, QStringConverter::Utf32LE)}, {notesPage({"Kept"})}});
+        QElapsedTimer timer;
+        timer.start();
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
+    }
+
+    void aUtf32PartIsRefusedEvenWithoutADtd()
+    {
+        QString page = QString::fromUtf8(notesPage({"Notes"}));
+        page.replace("encoding=\"UTF-8\"", "encoding=\"UTF-32\"");
+        const DeckNotesRead read = readDeckNotes(deck({{encoded(page, QStringConverter::Utf32BE)}}));
+        QCOMPARE(read.notes, QStringList{""});
+        QCOMPARE(read.unreadable, QList<int>{1});
+    }
+
+    // The bytes decide a part's encoding, never its XML declaration, so the DTD check and the
+    // parser always read the same text.
+    void aPartsDeclaredEncodingIsIgnored()
+    {
+        QByteArray page = notesPage({"Notes"});
+        page.replace("encoding=\"UTF-8\"", "encoding=\"UTF-32LE\"");
+        QCOMPARE(readDeckNotes(deck({{page}})).notes, QStringList{"Notes"});
     }
 
     // The same in a part encoded as UTF-16, which Open Packaging Conventions also allow.
@@ -178,7 +245,9 @@ private slots:
         QByteArray utf16("\xFF\xFE", 2);   // a little-endian byte order mark
         utf16 += QByteArray(reinterpret_cast<const char *>(page.utf16()), page.size() * 2);
         QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{utf16}});
-        QCOMPARE(readDeckNotes(deck(parts)).notes, QStringList{""});
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QCOMPARE(read.notes, QStringList{""});
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     // Entities that expand to a billion characters stop at QXmlStreamReader's expansion limit.
@@ -201,6 +270,7 @@ private slots:
         const DeckNotesRead read = readDeckNotes(deck(parts));
         QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
         QCOMPARE(read.notes, (QStringList{"", "Kept"}));
+        QCOMPARE(read.unreadable, QList<int>{1});
     }
 
     void aFileThatIsntAZipIsReported()

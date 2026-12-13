@@ -65,8 +65,8 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
 }
 
 // Gives each slide its notes when there's one set of notes per slide, and returns which slides'
-// notes were cut, if any. Otherwise returns why the slides have none. Wrong notes on the stage
-// display are worse than none.
+// notes were cut or couldn't be read, if any. Otherwise returns why the slides have none. Wrong
+// notes on the stage display are worse than none.
 QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
 {
     if (!notes.error.isEmpty())
@@ -77,7 +77,7 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
             .arg(slides.size());
     for (qsizetype i = 0; i < slides.size(); ++i)
         slides[i].notes = notes.notes[i];
-    return notes.cut;
+    return notes.warning;
 }
 
 } // namespace
