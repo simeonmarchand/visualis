@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <optional>
+#include <variant>
 
 class QJSEngine;
 class QQmlEngine;
@@ -53,6 +54,11 @@ public:
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
     // while another deck is in progress, or when the file isn't a deck or a PDF.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
+    // Converts presentation item `itemId`'s deck again from its file and replaces the item's
+    // slides (#347). The item keeps its place and its settings. The service's report line
+    // says whether the re-import succeeded. Refuses while another deck is converting, or when the
+    // item's deck file isn't known.
+    Q_INVOKABLE bool reimportDeck(const QString &serviceId, const QString &itemId);
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
@@ -71,7 +77,8 @@ private:
     struct Job {
         enum class Stage { FindingConverter, Converting, Saving };
         QString serviceId;
-        ServiceList::Placement where;
+        // Where a new item goes. For a re-import (#347), the presentation whose slides it replaces.
+        std::variant<ServiceList::Placement, QUuid> target;
         QString deck;
         QString title;
         QString mediaFolder;
@@ -80,6 +87,8 @@ private:
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
     };
 
+    // Finds a converter for the job, then converts. A PDF needs no converter, and tests can set their own.
+    void start();
     void convert(const visualis::Converters &converters);
     void deckStatusChanged();
     void save();

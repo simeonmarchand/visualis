@@ -5,6 +5,7 @@
 
 #include <QBuffer>
 #include <QFile>
+#include <QFileInfo>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -80,16 +81,10 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
     return notes.warning;
 }
 
-} // namespace
-
-DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
-                       const std::function<void(int done, int total)> &onPage)
+// LibreOffice converts the deck to a PDF. Each PDF page becomes a slide, and the slides keep the deck's notes.
+DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomic_bool &cancel,
+                                    const std::function<void(int done, int total)> &onPage)
 {
-    // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
-    if (partialFolder(request.mediaFolder, true).isEmpty())
-        return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
-    if (isPdfFile(request.deck))
-        return slidesFromPdf(request.deck, request, cancel, onPage);
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
@@ -101,6 +96,24 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
         return result;
     result.fonts = pdf.fonts;
     result.notesProblem = placeNotes(result.slides, pdf.notes);
+    return result;
+}
+
+} // namespace
+
+DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
+                       const std::function<void(int done, int total)> &onPage)
+{
+    // This is checked first, so a media folder that can't be written to fails before LibreOffice runs.
+    if (partialFolder(request.mediaFolder, true).isEmpty())
+        return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
+    const DeckStamp source = stampOf(request.deck);
+    if (source.isNull())   // a deck moved or deleted since it was chosen, or before a re-import
+        return {{}, DeckFailure::Unreadable,
+                QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(request.deck).fileName())};
+    DeckResult result = isPdfFile(request.deck) ? slidesFromPdf(request.deck, request, cancel, onPage)
+                                                : slidesThroughLibreOffice(request, cancel, onPage);
+    result.source = source;
     return result;
 }
 
@@ -125,6 +138,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_slides.clear();
     m_fonts = {};
     m_notesProblem.clear();
+    m_source = {};
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -176,6 +190,7 @@ void DeckImport::finish(DeckResult result)
     m_slides = std::move(result.slides);
     m_fonts = std::move(result.fonts);
     m_notesProblem = std::move(result.notesProblem);
+    m_source = result.source;
     setStatus(Finished);
 }
 

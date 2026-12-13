@@ -3,6 +3,7 @@
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "media/mediaresolve.h"
+#include "presentation/decksource.h"
 #include "presentation/presentation.h"
 #include "scripture/expansion.h"
 #include "service/service.h"
@@ -21,6 +22,7 @@
 #include <optional>
 
 class BibleLibrary;
+class DeckWatch;
 class MediaLibrary;
 class MediaPreflight;
 class ServiceMediaCheck;
@@ -64,6 +66,8 @@ class ServiceList : public QObject
     // Planning Center (#56). `songId`: a song item's library song, for Edit…; "" for others.
     // `duration` is a media item's video length, such as "5:05" (#409). It is "" when the item
     // has no video or the length isn't known.
+    // `canReimport` is true for a presentation item whose deck file is known (#347). `deckWarning`
+    // tells the operator that this file changed since it was imported, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
     // The open service's item count and media time (servicetotals.h), or "" when no service is open.
     Q_PROPERTY(QString totals READ totals NOTIFY serviceChanged)
@@ -146,11 +150,22 @@ public:
     // Each copy is published to its slide's file, and the presentation, its slides and the item are
     // saved. This function reports nothing. When the library is busy, it sets `busy` and publishes
     // nothing, so the caller can retry with the same copies. The caller reports a failure with
-    // reportPresentationNotAdded. A failure may leave published slides with no row, and the next
+    // reportPresentationNotSaved. A failure may leave published slides with no row, and the next
     // sweep removes them (#114).
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
                                                    const QStringList &partials, const Placement &where);
-    void reportPresentationNotAdded(const QString &title, const QString &why);
+    enum class PresentationSave { Add, Reimport };
+    // Reports that a deck wasn't added or re-imported, and why. For a re-import, `title` is the
+    // item's title, or "" when it isn't known.
+    void reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why);
+    // Re-import (#347) replaces presentation `presentation`'s slides with a deck converted again
+    // from its file, through PresentationStore::replaceSlides. Every item that shows the
+    // presentation keeps its place and settings. Reports success in `report`, naming the item
+    // `title`. The caller reports a failure.
+    visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, const QString &title,
+                                                       visualis::Presentation fresh, const QStringList &partials);
+    // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
+    std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
     // The title is trimmed and must not be empty. Each setter saves at once and never waits on
@@ -285,6 +300,8 @@ public:
 
     // For tests: how the preflight decodes a file (probeMedia otherwise).
     void setMediaDecode(visualis::MediaDecode decode);
+    // How often to scan the open service's decks for a change (#347). For tests.
+    void setDeckCheckInterval(int ms);
 
     QVariantList services() const;
     QString openId() const;
@@ -356,7 +373,8 @@ private:
                         const std::function<QString(visualis::ServiceItem &)> &edit, const QString &busy);
     // Reads from the library what a song or presentation item shows. Returns none for other kinds
     // of item, or when the song or presentation is gone. Readings expand through expandReading.
-    std::optional<visualis::Song> songFor(const visualis::ServiceItem &item) const;
+    // A presentation item's deck goes in `decks` when the item names one (#347).
+    std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
@@ -390,7 +408,8 @@ private:
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
-    QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service) const;
+    QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
+                                             QList<visualis::DeckSource> *decks = nullptr) const;
     void startPreflight();
     // The open service's Check media won't report: takes down its "Checking…" line.
     void dropReportedCheck();
@@ -438,6 +457,7 @@ private:
     QUuid m_reportedCheck;   // the open service whose runPreflight result goes in `report`
     QString m_reportedLine;   // its "Checking…" line as set, though the service may be renamed since
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
+    DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
     bool m_libraryShown = false;
     QUuid m_lastLiveItem;
