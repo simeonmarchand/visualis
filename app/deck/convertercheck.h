@@ -22,7 +22,8 @@ class ConverterCheck : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(Status status READ status NOTIFY changed)
-    // "LibreOffice" or "PowerPoint", or empty when no converter was found.
+    // "LibreOffice", or empty when it wasn't found. PowerPoint isn't reported until import can
+    // drive it (#485).
     Q_PROPERTY(QString name READ name NOTIFY changed)
     // Empty when the version couldn't be read.
     Q_PROPERTY(QString version READ version NOTIFY changed)

@@ -31,6 +31,15 @@ ConverterProbe libreOfficeInstalled(QSemaphore *release = nullptr, std::atomic_i
     return p;
 }
 
+// `p` with PowerPoint for Mac installed in its standard location.
+ConverterProbe withPowerPoint(ConverterProbe p)
+{
+    const QString bundle = powerPointLocations().constFirst();
+    p.isDirectory = [bundle](const QString &path) { return path == bundle; };
+    p.bundleVersion = [](const QString &) { return QStringLiteral("16.80"); };
+    return p;
+}
+
 } // namespace
 
 // Tests ConverterCheck (#342), which runs the converter search for QML off the GUI thread.
@@ -125,6 +134,28 @@ private slots:
         release.release(2);
         QTRY_COMPARE(check.status(), ConverterCheck::Found);
         QCOMPARE(runs.load(), 1);
+    }
+
+    // Deck import drives only LibreOffice until #485, so PowerPoint alone isn't a converter yet.
+    void powerPointAloneIsMissing()
+    {
+        if (powerPointLocations().isEmpty())
+            QSKIP("PowerPoint is searched for only on macOS");
+        ConverterCheck check(withPowerPoint(ConverterProbe{}));
+        check.search();
+        QTRY_COMPARE(check.status(), ConverterCheck::Missing);
+        QVERIFY(check.name().isEmpty());
+    }
+
+    void withPowerPointAndLibreOfficeItNamesLibreOffice()
+    {
+        if (powerPointLocations().isEmpty())
+            QSKIP("PowerPoint is searched for only on macOS");
+        ConverterCheck check(withPowerPoint(libreOfficeInstalled()));
+        check.search();
+        QTRY_COMPARE(check.status(), ConverterCheck::Found);
+        QCOMPARE(check.name(), QStringLiteral("LibreOffice"));
+        QCOMPARE(check.path(), libreOfficeLocations().constFirst());
     }
 
     void nothingInstalledIsMissing()

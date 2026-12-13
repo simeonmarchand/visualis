@@ -39,7 +39,8 @@ void ConverterCheck::search()
     m_status = Searching;
     emit changed();
     m_pool.start([this] {
-        const Converter found = findConverters(m_probe, m_cancel).preferred();
+        // Import drives only LibreOffice until #485; then this goes back to preferred().
+        const Converter found = findConverters(m_probe, m_cancel).libreOffice;
         // Qt queues this call to this object's thread. The pool is destroyed first, so this object still exists.
         QMetaObject::invokeMethod(this, [this, found] {
             m_found = found;
