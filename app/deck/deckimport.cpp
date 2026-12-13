@@ -88,8 +88,12 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
-    if (isPdfFile(request.deck))
-        return slidesFromPdf(request.deck, request, cancel, onPage);
+    const DeckStamp source = stampOf(request.deck).value_or(DeckStamp{});
+    if (isPdfFile(request.deck)) {
+        DeckResult result = slidesFromPdf(request.deck, request, cancel, onPage);
+        result.source = source;
+        return result;
+    }
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
@@ -101,6 +105,7 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
         return result;
     result.fonts = pdf.fonts;
     result.notesProblem = placeNotes(result.slides, pdf.notes);
+    result.source = source;
     return result;
 }
 
@@ -125,6 +130,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_slides.clear();
     m_fonts = {};
     m_notesProblem.clear();
+    m_source = {};
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -176,6 +182,7 @@ void DeckImport::finish(DeckResult result)
     m_slides = std::move(result.slides);
     m_fonts = std::move(result.fonts);
     m_notesProblem = std::move(result.notesProblem);
+    m_source = result.source;
     setStatus(Finished);
 }
 

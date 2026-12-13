@@ -528,6 +528,30 @@ private slots:
 
     // --- a PDF, with no converter (#344) ---
 
+    // The deck is stamped before it's read (#347). A save while the slides are drawn then shows
+    // as a change afterwards, rather than going unnoticed.
+    void theDeckIsStampedBeforeItsConverted_data() { addSourceRows(); }
+    void theDeckIsStampedBeforeItsConverted()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        const DeckRequest r = sourceRequest();
+        const std::optional<DeckStamp> before = stampOf(r.deck);
+        QVERIFY(before);
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
+            if (done != 0)
+                return;
+            QFile deck(r.deck);
+            QVERIFY(deck.open(QIODevice::Append));
+            deck.write("saved again");
+        });
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.source, *before);
+        QVERIFY(stampOf(r.deck) != before);
+    }
+
     // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
     // soffice fails, so any successful result means LibreOffice never ran.
     void aPdfBecomesSlidesWithoutLibreOffice()

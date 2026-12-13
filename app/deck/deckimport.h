@@ -2,6 +2,7 @@
 
 #include "deck/converterfinder.h"
 #include "deck/deckconvert.h"
+#include "presentation/decksource.h"
 
 #include <QList>
 #include <QObject>
@@ -44,6 +45,7 @@ struct DeckResult {
     // Once ok(): why the slides have no notes, when a deck's couldn't be placed, or which slides'
     // notes were cut at the slide-notes limit or couldn't be read.
     QString notesProblem;
+    DeckStamp source;   // the deck as it was before it was read (#347)
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -54,7 +56,8 @@ struct DeckResult {
 // notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
-// is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
+// is written. The deck is stamped before it's read, so a save during the conversion
+// shows as a change later (#347). A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
 // call it off the GUI thread.
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
                        const std::function<void(int done, int total)> &onPage = {});
@@ -115,6 +118,8 @@ public:
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }
     QString notesProblem() const { return m_notesProblem; }
+    // Once Finished: the deck as it was before it was read (#347).
+    visualis::DeckStamp sourceStamp() const { return m_source; }
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
@@ -136,6 +141,7 @@ private:
     QList<visualis::DeckSlide> m_slides;
     visualis::FontReport m_fonts;
     QString m_notesProblem;
+    visualis::DeckStamp m_source;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.
