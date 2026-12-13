@@ -147,10 +147,11 @@ struct MenusOverClicks
                 return {};
             auto *list = popup->property("contentItem").value<QQuickItem *>();
             QQuickItem *entry = nullptr;
-            QTest::qWaitFor([&] {
-                QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 1));
-                return entry != nullptr;
-            });
+            if (!QTest::qWaitFor([&] {
+                    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 1));
+                    return entry != nullptr;
+                }))
+                return {};
             return {entry, popup};
         }
         if (!openMenu())
