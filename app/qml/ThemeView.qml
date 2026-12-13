@@ -545,35 +545,15 @@ Item {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
-                        Menu {
+                        VMenu {
                             id: addBoxMenu
-                            padding: Theme.xs
-                            background: Rectangle {
-                                implicitWidth: 180
-                                radius: Theme.radiusMd
-                                color: Theme.bgElevated
-                                border.width: 1
-                                border.color: Theme.borderDefault
-                            }
+                            minimumWidth: 180
                             Repeater {
                                 model: editor.sources
-                                delegate: MenuItem {
-                                    id: sourceItem
+                                delegate: VMenuItem {
                                     required property var modelData
                                     objectName: "addStageBox_" + modelData.source
-                                    implicitHeight: 28
                                     text: modelData.name
-                                    font: Theme.fontBody
-                                    contentItem: Text {
-                                        text: sourceItem.text
-                                        font: sourceItem.font
-                                        color: sourceItem.highlighted ? Theme.textPrimary : Theme.textSecondary
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    background: Rectangle {
-                                        radius: Theme.radiusSm
-                                        color: sourceItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-                                    }
                                     onTriggered: editor.addRegion(modelData.source)
                                 }
                             }
