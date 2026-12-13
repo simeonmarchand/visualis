@@ -147,6 +147,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
+        connect(m_songs, &SongLibrary::ccliLicenseChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
         connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
             if (m_open || (m_live && !m_live->serviceId().isNull()))
@@ -1368,13 +1369,14 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service) const
 {
     QList<LiveItem> built;
     const TemplateSet templates = m_songs ? m_songs->templates() : templateSet({});
+    const QString license = m_songs ? m_songs->ccliLicense() : QString();
     for (const ServiceItem &item : std::as_const(service.items)) {
         if (item.kind == ServiceItem::Kind::Scripture) {
             // Expanded here, so the song is what the journal saves and recovery renders again.
             built << expandReading(item, templates).live;
             continue;
         }
-        built << liveItem(item, songFor(item), templates);
+        built << liveItem(item, songFor(item), templates, license);
     }
     return built;
 }

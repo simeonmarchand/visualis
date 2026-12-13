@@ -106,6 +106,7 @@ void SongEditor::setSongId(const QString &id)
             fitRegion();
             emit changed();
         });
+        connect(lib, &SongLibrary::ccliLicenseChanged, this, &SongEditor::changed);   // the preview's credit
         m_followsTemplates = true;
         m_library = lib;
     }
@@ -427,7 +428,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
     // Through the song's template, as it will show (#93), keeping disabled slides visible for Edit mode (#180).
     SongLibrary *songs = library();
     const QList<LiveSlide> slides = liveSong(song, arrangement, songs ? songs->templates() : templateSet({}),
-                                             /*includeDisabled=*/true).slides;
+                                             /*includeDisabled=*/true, songs ? songs->ccliLicense() : QString()).slides;
     QVariantList list = slideMaps(slides, /*songGroups=*/false);
     for (int i = 0; i < list.size(); ++i) {
         const SongSlide &s = slides[i].slide;

@@ -16,6 +16,7 @@
 #include <optional>
 
 class QThread;
+class CcliLicense;
 class GroupLibrary;
 class TemplateLibrary;
 
@@ -109,6 +110,10 @@ public:
     const visualis::TemplateSet &templates() const;
     // The church-wide group list (#429). This class owns it.
     GroupLibrary *groupLibrary() const { return m_groups; }
+    // The church's CCLI license number (#362), which this owns, and the number itself, for
+    // the credit line liveItem() and liveSong() render.
+    CcliLicense *ccliLicenseSetting() const { return m_ccliLicense; }
+    QString ccliLicense() const;
 
     QString folder() const;
     QString error() const { return m_error; }
@@ -135,6 +140,8 @@ signals:
     void storedSongsChanged();
     void selectionChanged();
     void templatesChanged();
+    // The license number changed: whatever shows a credit line renders it again.
+    void ccliLicenseChanged();
     void reportChanged();
     void importingChanged();
     void importProgressChanged();
@@ -193,4 +200,5 @@ private:
     QTimer m_importSave;   // saves what the worker has read, a batch at a time
     TemplateLibrary *m_templates = nullptr;   // a child; follows m_library
     GroupLibrary *m_groups = nullptr;          // a child; follows m_library
+    CcliLicense *m_ccliLicense = nullptr;      // a child; follows m_library
 };
