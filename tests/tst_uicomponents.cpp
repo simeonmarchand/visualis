@@ -56,8 +56,7 @@ QList<QmlSource> appQmlSources()
 }
 
 // A shown window with the VDialog `dialog`, which has a Cancel button named `cancel`. The dialog
-// covers a MouseArea that counts its clicks in `clicks`. Cancel keeps the GUI thread busy for
-// `stall` ms before it closes the dialog.
+// covers a MouseArea that counts its clicks in `clicks`.
 struct DialogOverClicks
 {
     std::unique_ptr<QObject> root;
@@ -78,7 +77,6 @@ bool openDialogOverClicks(QQmlApplicationEngine &engine, DialogOverClicks &out)
                       "    id: win\n"
                       "    width: 800; height: 600; visible: true\n"
                       "    property int clicks: 0\n"
-                      "    property int stall: 0\n"
                       "    MouseArea { anchors.fill: parent; onClicked: win.clicks++ }\n"
                       "    VDialog {\n"
                       "        id: dialog\n"
@@ -87,10 +85,7 @@ bool openDialogOverClicks(QQmlApplicationEngine &engine, DialogOverClicks &out)
                       "        footer: VDialogFooter {\n"
                       "            VButton {\n"
                       "                objectName: 'cancel'; text: 'Cancel'\n"
-                      "                onClicked: {\n"
-                      "                    for (const end = Date.now() + win.stall; Date.now() < end;) {}\n"
-                      "                    dialog.reject()\n"
-                      "                }\n"
+                      "                onClicked: dialog.reject()\n"
                       "            }\n"
                       "        }\n"
                       "    }\n"
@@ -867,133 +862,6 @@ private slots:
         QCOMPARE(d.clicks(), 0);
     }
 
-    // The guard blocks only the second click of a double-click. The first click lands normally
-    // after a close by key or from code, or when it is away from the closing click.
-    void aClickThatIsNotASecondClickLandsAfterADialogCloses_data()
-    {
-        QTest::addColumn<QString>("closeBy");
-        QTest::newRow("Esc") << "escape";
-        QTest::newRow("accept()") << "accept";
-        QTest::newRow("away from the closing click") << "cancel";
-    }
-
-    void aClickThatIsNotASecondClickLandsAfterADialogCloses()
-    {
-        QFETCH(QString, closeBy);
-        QQmlApplicationEngine engine;
-        DialogOverClicks d;
-        QVERIFY(openDialogOverClicks(engine, d));
-        // A point under the dialog that is off its buttons.
-        auto *title = d.root->findChild<QQuickItem *>("dialogTitle");
-        QVERIFY(title);
-        const QPoint next = centreOf(*title);
-
-        if (closeBy == u"escape") {
-            QTest::keyClick(d.window, Qt::Key_Escape);
-        } else if (closeBy == u"accept") {
-            QVERIFY(QMetaObject::invokeMethod(d.dialog, "accept"));
-        } else {
-            auto *button = d.root->findChild<QQuickItem *>(closeBy);
-            QVERIFY(button);
-            // A short delay keeps both clicks within the interval, so only the distance distinguishes them.
-            QTest::mouseClick(d.window, Qt::LeftButton, {}, centreOf(*button), 10);
-        }
-        QTRY_VERIFY(!d.dialog->property("visible").toBool());
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, next, 10);
-        QCOMPARE(d.clicks(), 1);
-    }
-
-    // At the position of the closing click, the guard blocks a click within the double-click
-    // interval of the closing click, and a click after the interval lands. QTest stamps each event
-    // with a simulated clock that each click's delay advances, and the guard uses those timestamps.
-    void aClickOnTheClosingSpotLandsAfterTheInterval()
-    {
-        const auto restore = useDoubleClickInterval(100);
-        QQmlApplicationEngine engine;
-        DialogOverClicks d;
-        QVERIFY(openDialogOverClicks(engine, d));
-        auto *cancel = d.root->findChild<QQuickItem *>("cancel");
-        QVERIFY(cancel);
-        const QPoint at = centreOf(*cancel);
-
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, at, 10);   // pressed at t, released at t + 10
-        QTRY_VERIFY(!d.dialog->property("visible").toBool());
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, at, 30);   // pressed at t + 40
-        QCOMPARE(d.clicks(), 0);
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, at, 60);   // pressed at t + 130
-        QCOMPARE(d.clicks(), 1);
-    }
-
-    // The GUI thread can be busy between the click and the close. For example, the song picker's
-    // Add rebuilds the grid before it closes the picker. The second click waits in the queue for
-    // longer than the interval, but it happened within the interval, so the guard still blocks it.
-    void aBusyCloseStillSwallowsTheSecondClick()
-    {
-        const auto restore = useDoubleClickInterval(100);
-        QQmlApplicationEngine engine;
-        DialogOverClicks d;
-        QVERIFY(openDialogOverClicks(engine, d));
-        d.window->setProperty("stall", 300);
-        auto *cancel = d.root->findChild<QQuickItem *>("cancel");
-        QVERIFY(cancel);
-
-        QTest::mouseDClick(d.window, Qt::LeftButton, {}, centreOf(*cancel));
-        QTRY_VERIFY(!d.dialog->property("visible").toBool());
-        QCOMPARE(d.clicks(), 0);
-    }
-
-    // A dialog opened again within the interval receives clicks immediately, for example on its
-    // close button.
-    void aDialogReopenedRightAwayTakesClicks()
-    {
-        QQmlApplicationEngine engine;
-        DialogOverClicks d;
-        QVERIFY(openDialogOverClicks(engine, d));
-        auto *closeButton = d.root->findChild<QQuickItem *>("dialogClose");
-        QVERIFY(closeButton);
-        const QPoint close = centreOf(*closeButton);
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, close, 10);
-        QTRY_VERIFY(!d.dialog->property("visible").toBool());
-
-        QVERIFY(QMetaObject::invokeMethod(d.dialog, "open"));
-        QTRY_VERIFY(d.dialog->property("opened").toBool());
-        QTest::mouseClick(d.window, Qt::LeftButton, {}, close, 10);   // within the interval
-        QTRY_VERIFY(!d.dialog->property("visible").toBool());
-    }
-
-    // #280 puts one dialog over another, for example Update over the plan picker. Both dialogs are
-    // centred, so a double-click on the top dialog's close button would land its second click on
-    // the close button of the dialog underneath.
-    void aClickRightAfterADialogClosesLeavesTheDialogUnderItOpen()
-    {
-        QQmlApplicationEngine engine;
-        QQmlComponent component(&engine);
-        component.setData("import QtQuick\n"
-                          "import Visualis.Ui\n"
-                          "Window {\n"
-                          "    width: 800; height: 600; visible: true\n"
-                          "    VDialog { objectName: 'under'; title: 'Under' }\n"
-                          "    VDialog { objectName: 'over'; title: 'Over' }\n"
-                          "}\n",
-                          QUrl("qrc:/tst_uicomponents/dialogoverdialog.qml"));
-        std::unique_ptr<QObject> root(component.create());
-        QVERIFY2(root, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
-        auto *under = root->findChild<QObject *>("under");
-        auto *over = root->findChild<QObject *>("over");
-        QVERIFY(window && under && over);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        QVERIFY(QMetaObject::invokeMethod(under, "open"));
-        QVERIFY(QMetaObject::invokeMethod(over, "open"));
-        QTRY_VERIFY(over->property("opened").toBool());
-        auto *close = over->findChild<QQuickItem *>("dialogClose");
-        QVERIFY(close);
-        QTest::mouseDClick(window, Qt::LeftButton, {}, centreOf(*close));
-        QTRY_VERIFY(!over->property("visible").toBool());
-        QTest::qWait(50);   // nothing to wait for: show that the dialog under it stays open
-        QVERIFY(under->property("visible").toBool());
-    }
-
     // #490: a menu or a combo box's popup closes on the first click of a double-click on one of its
     // items. The second click lands where the popup was, for example on a slide tile, which would go
     // live. The item must trigger once, and the second click must have no effect.
@@ -1021,40 +889,6 @@ private slots:
         QCOMPARE(m.doubleClicks(), 0);
     }
 
-    // The guard blocks only the second click of a double-click. After a menu item closes the menu,
-    // a click away from the item lands. A click on the item after the interval lands, and so does a
-    // click after Esc.
-    void aClickThatIsNotASecondClickLandsAfterAMenuCloses_data()
-    {
-        QTest::addColumn<QString>("closeBy");
-        QTest::addColumn<QPoint>("moved");   // from the item the menu closed on
-        QTest::addColumn<int>("after");      // ms after the closing click's release
-        QTest::newRow("away from the item") << "item" << QPoint(0, 300) << 10;
-        QTest::newRow("on the item after the interval") << "item" << QPoint() << 150;
-        QTest::newRow("Esc") << "escape" << QPoint() << 10;
-    }
-
-    void aClickThatIsNotASecondClickLandsAfterAMenuCloses()
-    {
-        QFETCH(QString, closeBy);
-        QFETCH(QPoint, moved);
-        QFETCH(int, after);
-        const auto restore = useDoubleClickInterval(100);
-        QQmlApplicationEngine engine;
-        MenusOverClicks m;
-        QVERIFY(loadMenusOverClicks(engine, m));
-        QVERIFY(m.openMenu());
-        const QPoint at = centreOf(*m.item("item"));
-
-        if (closeBy == u"escape")
-            QTest::keyClick(m.window, Qt::Key_Escape);
-        else
-            QTest::mouseClick(m.window, Qt::LeftButton, {}, at, 10);
-        QTRY_VERIFY(!m.menu->property("visible").toBool());
-        QTest::mouseClick(m.window, Qt::LeftButton, {}, at + moved, after);
-        QCOMPARE(m.clicks(), 1);
-    }
-
     // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
     // doesn't count that press. The whole double-click lands on the item under the popup, such as a
     // text box that a double-click edits (#493).
@@ -1069,25 +903,6 @@ private slots:
         QTRY_VERIFY(!m.menu->property("visible").toBool());
         QCOMPARE(m.clicks(), 1);
         QCOMPARE(m.doubleClicks(), 1);
-    }
-
-    // A parent menu stays open while its submenu opens, so the click that opens a submenu doesn't
-    // arm the guard. The submenu's items accept clicks immediately.
-    void aClickThatOpensASubmenuIsNotEaten()
-    {
-        QQmlApplicationEngine engine;
-        MenusOverClicks m;
-        QVERIFY(loadMenusOverClicks(engine, m));
-        QVERIFY(m.openMenu());
-
-        QQuickItem *title = submenuItem(m.menu, m.submenu);
-        QVERIFY(title);
-        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*title), 10);
-        QTRY_VERIFY(m.submenu->property("opened").toBool());
-        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.item("subItem")), 10);
-        QTRY_VERIFY(!m.menu->property("visible").toBool());
-        QCOMPARE(m.picks(), 1);
-        QCOMPARE(m.clicks(), 0);
     }
 
     // #464, SecondClickFilter on its own. Qt's double-click rule: within the interval of the
@@ -1234,6 +1049,60 @@ private slots:
 
         QVERIFY(rig.send(QEvent::MouseMove, at + QPointF(50, 0), 2000));
         QVERIFY(rig.send(QEvent::MouseMove, at + QPointF(60, 0), 2010));
+    }
+
+    // A popup closed by Esc or from code, with no press while it was open, blocks nothing.
+    void secondClickFilterBlocksNothingAfterACloseWithNoPress()
+    {
+        const auto restore = useDoubleClickInterval(400);
+        const QPointF at(100, 100);
+        FilterRig rig;
+        QVERIFY(rig.press(at, 1000));   // before the popup opens
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(true);
+        rig.filter.setOpen(false);
+
+        QVERIFY(rig.press(at, 1010));
+    }
+
+    // A popup opened again right after a close takes clicks at once, such as on its close button.
+    // A press from the time before doesn't arm the guard at the next close.
+    void secondClickFilterDisarmsWhenThePopupReopens()
+    {
+        const auto restore = useDoubleClickInterval(400);
+        const QPointF at(100, 100);
+        FilterRig rig;
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(at, 1000));
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(false);
+
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(at, 1010));
+        QVERIFY(rig.release(at, 1015));
+        rig.filter.setOpen(false);
+        rig.filter.setOpen(true);
+        rig.filter.setOpen(false);   // closed from code, with no press since it reopened
+        QVERIFY(rig.press(at, 1020));
+    }
+
+    // #280 opens one dialog over another, both centred. The second click of a double-click that closes
+    // the top one is swallowed, so it can't reach the dialog under it, whose guard is still open.
+    void secondClickFilterSwallowsOverAnotherOpenFilter()
+    {
+        const auto restore = useDoubleClickInterval(400);
+        const QPointF at(100, 100);
+        FilterRig rig;
+        SecondClickFilter under;
+        under.setItem(&rig.item);
+        under.setOpen(true);
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(at, 1000));
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(false);
+
+        QVERIFY(!rig.press(at, 1010));
+        QVERIFY(!rig.release(at, 1015));
     }
 
     // #280: this test scans the source, so a new dialog can't skip the count that blocks the output keys.
