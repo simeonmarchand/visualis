@@ -230,6 +230,21 @@ private slots:
         QCOMPARE(counter->property("presses").toInt(), 0);
     }
 
+    // #493: the panel isn't modal. A double-click outside it closes it and lands whole on what's
+    // under it, such as a text box that a double-click edits.
+    void aDoubleClickOutsideThePanelLandsWhole()
+    {
+        makeSongs({"Amazing Grace"});
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "amazing");
+        QTRY_VERIFY(panel(window)->property("opened").toBool());
+        QObject *counter = coverWithPressCounter(window);
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, QPoint(20, window->height() - 20));
+        QTRY_VERIFY(!panel(window)->property("visible").toBool());
+        QCOMPARE(counter->property("presses").toInt(), 2);
+    }
+
 private:
     QQuickWindow *activeOperatorWindow()
     {

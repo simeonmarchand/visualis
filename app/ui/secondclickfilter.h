@@ -17,12 +17,15 @@ class QQuickWindow;
 // and the close, such as a grid rebuilt before the close, can't let the second click through.
 // The guard installs the filter on the window only while the popup is open or armed, so an idle
 // guard filters no events.
+// When `within` is set, a press outside it while open doesn't count: it is a click on what's under
+// a non-modal popup, so the double-click it starts belongs to that target (#493).
 class SecondClickFilter : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QQuickItem *item READ item WRITE setItem NOTIFY itemChanged)
     Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY openChanged)
+    Q_PROPERTY(QQuickItem *within READ within WRITE setWithin NOTIFY withinChanged)
 
 public:
     using QObject::QObject;
@@ -32,10 +35,13 @@ public:
     void setItem(QQuickItem *item);
     bool open() const { return m_open; }
     void setOpen(bool open);
+    QQuickItem *within() const;
+    void setWithin(QQuickItem *within);
 
 signals:
     void itemChanged();
     void openChanged();
+    void withinChanged();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -47,9 +53,10 @@ private:
 
     QPointer<QQuickItem> m_item;
     QPointer<QQuickWindow> m_window;
+    QPointer<QQuickItem> m_within;
     bool m_watching = false;   // the filter is installed on m_window
     bool m_open = false;
-    bool m_pressed = false;   // a left press was recorded while open
+    bool m_pressed = false;   // the last left press while open counted
     QPointF m_pressAt;        // in the window
     quint64 m_pressTime = 0;
     bool m_armed = false;       // closed after a recorded press, and no other press since
