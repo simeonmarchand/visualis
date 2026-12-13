@@ -76,6 +76,9 @@ void setSlideEnabled(QJsonObject &overrides, bool enabled);
 // mutating `overrides` when `notes` exceeds kMaxNotesLength.
 QString slideNotes(const QJsonObject &overrides);
 QString setSlideNotes(QJsonObject &overrides, const QString &notes);
+// `notes` cut to kMaxNotesLength, never between the two halves of a surrogate pair, for notes
+// that come from elsewhere, such as a deck's (#346).
+QString notesWithinLimit(const QString &notes);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either
 // alone). Empty when set; otherwise why not (a kind this version doesn't know, a length out of

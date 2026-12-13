@@ -1,6 +1,7 @@
 #include "deck/decknotes.h"
 #include "syntheticdeck.h"
 
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -79,6 +80,81 @@ private slots:
     {
         const DeckNotesRead read = readDeckNotes(deck({{}, {notesPage({})}, {notesPage({"Last"})}}));
         QCOMPARE(read.notes, (QStringList{"", "", "Last"}));
+    }
+
+    // Notes past the slide-notes limit are cut while reading, so a crafted deck can't fill memory
+    // or the library with them (#346 review), and the slides cut are listed for the operator.
+    // Slides count from 1 among those shown.
+    void longNotesAreCutAtTheLimitAndListed()
+    {
+        const DeckNotesRead read = readDeckNotes(deck({{notesPage({"Short"})}, {notesPage({"Hidden"}), true},
+                                                       {notesPage({QString(5000, QLatin1Char('x'))})}}));
+        QCOMPARE(read.notes.value(1), QString(2000, QLatin1Char('x')));
+        QCOMPARE(read.cut, QList<int>{2});
+    }
+
+    // A cut never leaves half of a character that takes two UTF-16 units, such as an emoji.
+    void aCutDoesntSplitACharacter()
+    {
+        const QString notes = QString(1999, QLatin1Char('x')) + QString::fromUtf8("\xF0\x9F\x98\x80") + "after";
+        const DeckNotesRead read = readDeckNotes(deck({{notesPage({notes})}}));
+        QCOMPARE(read.notes.value(0), QString(1999, QLatin1Char('x')));
+    }
+
+    // --- damaged or crafted decks: each fails soft, slide by slide ---
+
+    void notesPointingAtAMissingPartAreEmpty()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Gone"})}, {notesPage({"Kept"})}});
+        QVERIFY(parts.remove("ppt/notesSlides/notesSlide2.xml"));   // the first slide shown is slide2
+        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+    }
+
+    // A target is only ever looked up inside the zip.
+    void aTargetOutsideThePackageIsntFollowed()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Inside"})}, {notesPage({"Kept"})}});
+        parts["ppt/slides/_rels/slide2.xml.rels"] = syntheticdeck::rels({{"notesSlide", "../../../../notes.xml"}});
+        parts["notes.xml"] = notesPage({"Outside"});
+        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+    }
+
+    // An entry in the slide list whose r:id isn't in presentation.xml.rels names no slide.
+    void aSlideListEntryWithNoRelationshipIsLeftOut()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"One"})}});
+        parts["ppt/presentation.xml"].replace("</p:sldIdLst>", "<p:sldId id=\"999\" r:id=\"rId99\"/></p:sldIdLst>");
+        QCOMPARE(readDeckNotes(deck(parts)).notes, QStringList{"One"});
+    }
+
+    void aNotesPageCutOffMidElementIsEmpty()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{notesPage({"Cut off"})}, {notesPage({"Kept"})}});
+        QByteArray &page = parts["ppt/notesSlides/notesSlide2.xml"];
+        page.truncate(page.indexOf("Cut off") + 3);
+        QCOMPARE(readDeckNotes(deck(parts)).notes, (QStringList{"", "Kept"}));
+    }
+
+    // Entities that expand to a billion characters stop at QXmlStreamReader's expansion limit.
+    void anEntityExpansionBombIsntExpanded()
+    {
+        QByteArray dtd = "<!DOCTYPE p:notes [<!ENTITY e0 \"xxxxxxxxxx\">";
+        for (int i = 1; i <= 9; ++i) {
+            dtd += QStringLiteral("<!ENTITY e%1 \"").arg(i).toUtf8();
+            for (int j = 0; j < 10; ++j)
+                dtd += QStringLiteral("&e%1;").arg(i - 1).toUtf8();
+            dtd += "\">";
+        }
+        dtd += "]>";
+        QByteArray page = notesPage({"BOMB"});
+        page.insert(page.indexOf("<p:notes"), dtd);
+        page.replace("BOMB", "&e9;");
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes({{page}, {notesPage({"Kept"})}});
+        QElapsedTimer timer;
+        timer.start();
+        const DeckNotesRead read = readDeckNotes(deck(parts));
+        QVERIFY2(timer.elapsed() < 5000, QByteArray::number(timer.elapsed()));
+        QCOMPARE(read.notes, (QStringList{"", "Kept"}));
     }
 
     void aFileThatIsntAZipIsReported()

@@ -379,6 +379,16 @@ private slots:
         QCOMPARE(pdf.notes.notes, (QStringList{"Welcome", ""}));
     }
 
+    void aSlideWhoseNotesWereCutIsNamed()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes(
+                                                 {{syntheticdeck::notesPage({QString(2500, QLatin1Char('m'))})}})));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.cut, QStringLiteral("Slide 1 has notes over 2000 characters. The stage display shows the "
+                                               "first 2000."));
+    }
+
     void anOldPptsNotesAreReadFromThePptxLibreOfficeMakes()
     {
         const QString ppt = m_dir.filePath("source/Old Sermon.ppt");

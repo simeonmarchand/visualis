@@ -1,6 +1,7 @@
 #include "deck/decknotes.h"
 
 #include "deck/pptxpackage.h"
+#include "template/overrides.h"
 
 #include <QXmlStreamReader>
 
@@ -66,14 +67,18 @@ DeckNotesRead notesIn(PptxPackage &package)
     const QStringList slides = package.slides();
     if (slides.isEmpty())
         return {{}, QStringLiteral("The deck's list of slides couldn't be read.")};
-    QStringList notes;
+    DeckNotesRead read;
     for (const QString &slide : slides) {
         if (isHidden(package.read(slide)))
             continue;
         const QString page = package.related(slide, QStringLiteral("notesSlide"));
-        notes << (page.isEmpty() ? QString() : notesText(package.read(page)));
+        const QString text = page.isEmpty() ? QString() : notesText(package.read(page));
+        // Cut here, so a crafted deck's notes can't fill memory or the library.
+        read.notes << overrides::notesWithinLimit(text);
+        if (text.size() > overrides::kMaxNotesLength)
+            read.cut << read.notes.size();
     }
-    return {notes, QString()};
+    return read;
 }
 
 DeckNotesRead readDeckNotes(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)

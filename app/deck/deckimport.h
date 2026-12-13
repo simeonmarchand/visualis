@@ -41,7 +41,9 @@ struct DeckResult {
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
     FontReport fonts;   // once ok()
-    QString notesError;   // once ok(): why the slides have no notes, when a deck's couldn't be placed
+    // Once ok(): why the slides have no notes, when a deck's couldn't be placed, or which slides'
+    // notes were cut at the slide-notes limit.
+    QString notesProblem;
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -75,9 +77,9 @@ class DeckImport : public QObject
     // or the reason they couldn't be checked.
     Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
     Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
-    // Why the slides have no speaker notes, when a deck's notes couldn't be read or placed (#346).
-    // Set once Finished.
-    Q_PROPERTY(QString notesError READ notesError NOTIFY statusChanged)
+    // Why the slides have no speaker notes, when a deck's notes couldn't be read or placed, or
+    // which slides' notes were cut at the slide-notes limit (#346). Set once Finished.
+    Q_PROPERTY(QString notesProblem READ notesProblem NOTIFY statusChanged)
 
 public:
     enum Status {
@@ -111,7 +113,7 @@ public:
     QList<visualis::DeckSlide> slides() const { return m_slides; }
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }
-    QString notesError() const { return m_notesError; }
+    QString notesProblem() const { return m_notesProblem; }
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
@@ -132,7 +134,7 @@ private:
     int m_slideCount = 0;
     QList<visualis::DeckSlide> m_slides;
     visualis::FontReport m_fonts;
-    QString m_notesError;
+    QString m_notesProblem;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.

@@ -2,6 +2,7 @@
 
 #include "deck/pptxpackage.h"
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -12,13 +13,15 @@ namespace visualis {
 struct DeckNotesRead {
     QStringList notes;   // one per slide that shows, in order; empty for a slide with no notes
     QString error;       // empty when the deck could be read
+    QList<int> cut;      // the slides, counting from 1 among those shown, whose notes were cut
 };
 
 // Returns the speaker notes of each slide a .pptx shows (#346), for the stage display. Slides
 // come in the order of the deck's slide list. It skips hidden slides because LibreOffice leaves
 // them out of the PDF. That keeps the notes in line with the rendered slides. A slide's notes are
 // the text on its notes page, one line per paragraph, without the slide's picture, its number,
-// or the header, footer and date. The error says when the deck's slide list can't be read.
+// or the header, footer and date. Notes longer than overrides::kMaxNotesLength are cut to it, and
+// `cut` lists those slides. The error says when the deck's slide list can't be read.
 // Check `deck.error()` afterward too. The notes are complete only when it's empty.
 DeckNotesRead notesIn(PptxPackage &deck);
 

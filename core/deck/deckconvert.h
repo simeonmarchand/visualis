@@ -74,6 +74,7 @@ struct FontReport {
 struct NotesReport {
     QStringList notes;   // one per slide the deck shows, as notesIn reads them
     QString error;       // why they weren't read, when they weren't
+    QString cut;         // which slides' notes were cut at the slide-notes limit, when any were
 };
 
 struct PdfConversion {

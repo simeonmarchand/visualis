@@ -471,7 +471,7 @@ private slots:
         QCOMPARE(result.slides[0].notes, QStringLiteral("One"));
         QCOMPARE(result.slides[1].notes, QString());
         QCOMPARE(result.slides[2].notes, QStringLiteral("Three"));
-        QCOMPARE(result.notesError, QString());
+        QCOMPARE(result.notesProblem, QString());
     }
 
     // Notes that don't match the slides one for one can't be placed. Wrong notes on the stage display
@@ -489,7 +489,27 @@ private slots:
         QCOMPARE(result.slides.size(), 3);
         for (const DeckSlide &slide : result.slides)
             QCOMPARE(slide.notes, QString());
-        QVERIFY2(result.notesError.contains("2 slides") && result.notesError.contains("3"), qPrintable(result.notesError));
+        QVERIFY2(result.notesProblem.contains("2 slides") && result.notesProblem.contains("3"), qPrintable(result.notesProblem));
+    }
+
+    // Notes over the slide-notes limit are cut, and the import names those slides, so the
+    // operator knows before the service that the stage shows only the start of them.
+    void slidesWhoseNotesWereCutAreNamed()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        using syntheticdeck::notesPage;
+        const QString manuscript(3000, QLatin1Char('m'));
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {notesPage({manuscript})},
+                                                                            {notesPage({manuscript})}})));
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides[0].notes, QStringLiteral("One"));
+        QCOMPARE(result.slides[1].notes.size(), 2000);
+        QCOMPARE(result.notesProblem, QStringLiteral("Slides 2 and 3 have notes over 2000 characters. The stage "
+                                                     "display shows the first 2000 of each."));
     }
 
     // A deck whose notes can't be read still imports, and says why it has no notes.
@@ -503,7 +523,7 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), 3);
         QVERIFY(result.slides[0].notes.isEmpty());
-        QVERIFY(result.notesError.startsWith("Couldn't read the deck's notes: "));
+        QVERIFY(result.notesProblem.startsWith("Couldn't read the deck's notes: "));
     }
 
     // --- a PDF, with no converter (#344) ---
@@ -526,7 +546,7 @@ private slots:
         QCOMPARE(result.fonts.missing, QStringList());
         // A PDF has no notes, and that isn't an error.
         QCOMPARE(result.slides[0].notes, QString());
-        QCOMPARE(result.notesError, QString());
+        QCOMPARE(result.notesProblem, QString());
     }
 
     // The import reports a PDF that's damaged, missing or locked, and writes nothing.
@@ -635,13 +655,13 @@ private slots:
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QStringLiteral("One"));
-        QCOMPARE(import.notesError(), QString());
+        QCOMPARE(import.notesProblem(), QString());
 
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}})));
         import.start(m_deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QString());
-        QVERIFY(!import.property("notesError").toString().isEmpty());
+        QVERIFY(!import.property("notesProblem").toString().isEmpty());
     }
 
     // The operator window and outputs never wait on LibreOffice.

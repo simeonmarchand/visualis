@@ -64,8 +64,9 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     return renderSlides(pages, request, cancel, onPage);
 }
 
-// Gives each slide its notes when there's one set of notes per slide. Otherwise returns why the
-// slides have none. Wrong notes on the stage display are worse than none.
+// Gives each slide its notes when there's one set of notes per slide, and returns which slides'
+// notes were cut, if any. Otherwise returns why the slides have none. Wrong notes on the stage
+// display are worse than none.
 QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
 {
     if (!notes.error.isEmpty())
@@ -76,7 +77,7 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
             .arg(slides.size());
     for (qsizetype i = 0; i < slides.size(); ++i)
         slides[i].notes = notes.notes[i];
-    return {};
+    return notes.cut;
 }
 
 } // namespace
@@ -99,7 +100,7 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (!result.ok())
         return result;
     result.fonts = pdf.fonts;
-    result.notesError = placeNotes(result.slides, pdf.notes);
+    result.notesProblem = placeNotes(result.slides, pdf.notes);
     return result;
 }
 
@@ -123,7 +124,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_cancel = false;
     m_slides.clear();
     m_fonts = {};
-    m_notesError.clear();
+    m_notesProblem.clear();
     m_slidesDone = 0;
     m_slideCount = 0;
     emit progressChanged();
@@ -174,7 +175,7 @@ void DeckImport::finish(DeckResult result)
     }
     m_slides = std::move(result.slides);
     m_fonts = std::move(result.fonts);
-    m_notesError = std::move(result.notesError);
+    m_notesProblem = std::move(result.notesProblem);
     setStatus(Finished);
 }
 

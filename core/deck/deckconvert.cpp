@@ -1,6 +1,7 @@
 #include "deck/deckconvert.h"
 #include "deck/process.h"
 #include "media/mediafiles.h"
+#include "template/overrides.h"
 
 #include <QDeadlineTimer>
 #include <QDir>
@@ -203,6 +204,24 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     return {made, DeckFailure::None, QString()};
 }
 
+// For the operator: the slides whose notes notesIn cut, or empty when it cut none.
+QString cutNotesMessage(const QList<int> &slides)
+{
+    const int limit = overrides::kMaxNotesLength;
+    if (slides.isEmpty())
+        return {};
+    if (slides.size() == 1)
+        return QStringLiteral("Slide %1 has notes over %2 characters. The stage display shows the first %2.")
+            .arg(slides.first())
+            .arg(limit);
+    QStringList numbers;
+    for (const int slide : slides)
+        numbers << QString::number(slide);
+    const QString last = numbers.takeLast();
+    return QStringLiteral("Slides %1 and %2 have notes over %3 characters. The stage display shows the first %3 of "
+                          "each.").arg(numbers.join(QStringLiteral(", ")), last).arg(limit);
+}
+
 // What's read from a deck's .pptx before LibreOffice renders it.
 struct PptxRead {
     QStringList fonts;
@@ -268,7 +287,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     const QString notesError = read.error.isEmpty() ? read.notes.error : read.error;
     return {pdf.file, DeckFailure::None, QString(),
             {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)},
-            {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError)}};
+            {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError),
+             cutNotesMessage(read.notes.cut)}};
 }
 
 } // namespace visualis
