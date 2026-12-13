@@ -42,9 +42,9 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
-    // A reading whose template is gone keeps its reference and attribution regions.
-    const bool scripture = live.source && live.source->kind == ServiceItem::Kind::Scripture;
-    const TemplateChoice choice = chooseTemplate(templates, wanted, scripture ? TemplateKind::Scripture : TemplateKind::Lyrics);
+    // A library song has no service item, so it uses a lyrics template.
+    const TemplateKind kind = live.source ? templateKindFor(live.source->kind) : TemplateKind::Lyrics;
+    const TemplateChoice choice = chooseTemplate(templates, wanted, kind);
     if (!choice.problem.isEmpty()) {
         live.templateFellBack = true;
         warnings << choice.problem;
@@ -168,6 +168,18 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
 }
 
 } // namespace
+
+TemplateKind templateKindFor(ServiceItem::Kind kind)
+{
+    switch (kind) {
+    case ServiceItem::Kind::Scripture:
+        return TemplateKind::Scripture;   // a reading whose template is gone keeps its reference and attribution
+    case ServiceItem::Kind::Text:
+        return TemplateKind::Title;
+    default:
+        return TemplateKind::Lyrics;
+    }
+}
 
 TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted, TemplateKind kind)
 {

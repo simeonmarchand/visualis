@@ -712,10 +712,12 @@ ColumnLayout {
             title: "Template"
             minimumWidth: 200
             readonly property string chosen: itemMenu.item?.templateId ?? ""
+            // The kind of template the item draws with, from templateKindFor.
+            readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
 
             VMenuItem {
                 objectName: "itemTemplateOwn"
-                text: itemMenu.item?.kind === "scripture" ? "The reading's default" : "The song's own"
+                text: ({ scripture: "The reading's default", title: "The built-in Title" })[templateMenu.kind] ?? "The song's own"
                 inChoiceList: true
                 chosen: templateMenu.chosen === ""
                 enabled: itemMenu.itemId !== ""
@@ -723,10 +725,16 @@ ColumnLayout {
             }
             VMenuSeparator {}
             Instantiator {
-                // A reading's own kind, so its attribution has a region to go in.
+                // Templates of the item's own kind, so a reading's attribution has a region to go in.
+                // The menu also lists and checks a template of another kind if the item already uses it,
+                // so the operator sees it. A text item made before title templates can use one (#363).
                 model: {
-                    const kind = itemMenu.item?.kind === "scripture" ? "scripture" : "lyrics"
-                    return TemplateLibrary.entries.filter(t => t.kind === kind)
+                    const kind = templateMenu.kind
+                    const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
+                    // "The built-in Title" above is that template already.
+                    const list = all.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
+                    const chosen = all.find(t => t.id === templateMenu.chosen)
+                    return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
                 }
                 delegate: VMenuItem {
                     required property var modelData

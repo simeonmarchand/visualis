@@ -469,7 +469,7 @@ bool TemplateEditor::saveNew(Template &tmpl)
 QString TemplateEditor::create(const QString &name, const QString &kind)
 {
     const std::optional<TemplateKind> k = templateKindFromName(kind);
-    if (k != TemplateKind::Lyrics && k != TemplateKind::Stage) {
+    if (k != TemplateKind::Lyrics && k != TemplateKind::Title && k != TemplateKind::Stage) {
         setProblems({}, QStringLiteral("\"%1\" templates can't be made here.").arg(kind.left(40)));
         return {};
     }

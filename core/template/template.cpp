@@ -397,6 +397,20 @@ Template builtInSideBySideScriptureTemplate()
     return t;
 }
 
+QUuid builtInTitleTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("3a8d5e21-6b4f-4c9e-8d17-b2f0c64e9a53"));
+}
+
+Template builtInTitleTemplate()
+{
+    Template t = builtInLyricsTemplate();
+    t.id = builtInTitleTemplateId();
+    t.name = QStringLiteral("Title");
+    t.kind = TemplateKind::Title;
+    return t;
+}
+
 bool showsCredit(const Template &tmpl)
 {
     return tmpl.kind == TemplateKind::Lyrics && tmpl.creditSlides != CreditSlides::None && tmpl.region(kCreditRegionId);
@@ -420,7 +434,7 @@ TextRegion creditRegion(const Template &tmpl)
 QList<Template> builtInTemplates()
 {
     return {builtInLyricsTemplate(), builtInScriptureTemplate(), builtInSideBySideScriptureTemplate(),
-            builtInStageTemplate()};
+            builtInTitleTemplate(), builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)
@@ -444,6 +458,8 @@ Template builtInTemplateFor(TemplateKind kind)
         return builtInStageTemplate();
     case TemplateKind::Scripture:
         return builtInScriptureTemplate();
+    case TemplateKind::Title:
+        return builtInTitleTemplate();
     default:
         return builtInLyricsTemplate();
     }

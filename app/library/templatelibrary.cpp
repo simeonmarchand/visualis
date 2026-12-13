@@ -80,15 +80,18 @@ void TemplateLibrary::reload()
         const int byName = a.name.compare(b.name, Qt::CaseInsensitive);
         return byName != 0 ? byName < 0 : a.id < b.id;
     });
-    QVariantList entries, stageEntries;
+    QVariantList entries, stageEntries, titleEntries;
     for (const Template &t : builtInTemplates() + stored) {
-        (t.kind == TemplateKind::Stage ? stageEntries : entries)
-            .append(QVariantMap{{"id", t.id.toString(QUuid::WithoutBraces)}, {"name", t.name},
+        QVariantList &list = t.kind == TemplateKind::Stage   ? stageEntries
+                             : t.kind == TemplateKind::Title ? titleEntries
+                                                             : entries;
+        list.append(QVariantMap{{"id", t.id.toString(QUuid::WithoutBraces)}, {"name", t.name},
                                 {"kind", templateKindName(t.kind)}, {"builtIn", isBuiltInTemplate(t.id)}});
     }
-    const bool listChanged = entries != m_entries || stageEntries != m_stageEntries;
+    const bool listChanged = entries != m_entries || stageEntries != m_stageEntries || titleEntries != m_titleEntries;
     m_entries = entries;
     m_stageEntries = stageEntries;
+    m_titleEntries = titleEntries;
     emit templatesChanged();
     if (listChanged)
         emit entriesChanged();
