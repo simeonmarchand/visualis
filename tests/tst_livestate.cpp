@@ -782,6 +782,96 @@ private slots:
         QCOMPARE(live.nextSlideIndex(), -1);   // the song's end
     }
 
+    // The stage's next slide is where Next goes (#391): past the item's end into the next
+    // item with slides, skipping headers and placeholders, as the item's title when that
+    // slide has no text.
+    void nextTextLooksAheadAcrossTheService()
+    {
+        const QUuid asset = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{asset}}.fn());
+        QList<LiveItem> items = service();
+        items.insert(4, mediaItem(asset, "Announcements"));   // between arranged() and Welcome
+        live.setService(QUuid::createUuid(), items);
+        QVERIFY(live.nextText().isEmpty());   // no slide showing
+
+        QVERIFY(live.goToItem(1, 3));
+        QCOMPARE(live.nextText(), QStringLiteral("And heaven and nature sing"));   // within the song
+        QVERIFY(live.next());
+        QCOMPARE(live.nextText(), QStringLiteral("v1a"));   // past the placeholder
+        QVERIFY(live.goToItem(3, 6));
+        QCOMPARE(live.nextText(), QStringLiteral("Announcements"));   // no text: its title
+        QVERIFY(live.next());
+        QCOMPARE(live.nextText(), QStringLiteral("Welcome!"));
+        QVERIFY(live.next());
+        QVERIFY(live.nextText().isEmpty());   // the end of the service
+
+        // The service's first song starts with a blank intro: its title stands in.
+        items.prepend(liveItem(textItem("Call to worship", "Come, let us sing"), std::nullopt, templateSet({}), {}));
+        live.setService(QUuid::createUuid(), items);
+        QVERIFY(live.goToItem(0));
+        QCOMPARE(live.nextText(), QStringLiteral("Joy to the World"));
+    }
+
+    // The next slide's notes and group follow Next across the service too (#391).
+    void nextNotesAndGroupLookAheadAcrossTheService()
+    {
+        Song a = sample();
+        a.groups[2].fitSlideOverrides();
+        a.groups[2].slideOverrides[0]["notes"] = QStringLiteral("Big finish");
+        Song b = arranged();
+        b.groups[0].color = QStringLiteral("#00a060");
+        b.groups[0].fitSlideOverrides();
+        b.groups[0].slideOverrides[0]["notes"] = QStringLiteral("Soft start");
+        LiveState live;
+        live.setService(QUuid::createUuid(), {songItemOf(a), liveItem(header("Response"), std::nullopt, templateSet({}), {}),
+                                              songItemOf(b)});
+        QVERIFY(live.nextNotes().isEmpty());   // no slide showing
+        QVERIFY(live.nextGroupLabel().isEmpty());
+
+        QVERIFY(live.goToItem(0, 2));
+        QCOMPARE(live.nextNotes(), QStringLiteral("Big finish"));
+        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Chorus"));
+        QCOMPARE(live.nextGroupColor(), QStringLiteral("#cc004f"));
+        QVERIFY(live.goToItem(0, 4));
+        QCOMPARE(live.nextNotes(), QStringLiteral("Soft start"));   // past the header
+        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Verse 1"));
+        QCOMPARE(live.nextGroupColor(), QStringLiteral("#00a060"));
+        QVERIFY(live.goToItem(2, 6));
+        QVERIFY(live.nextNotes().isEmpty());   // the end of the service
+        QVERIFY(live.nextGroupLabel().isEmpty());
+        QVERIFY(live.nextGroupColor().isEmpty());
+    }
+
+    // The next group in the arrangement starts after the current group, not at the next slide
+    // (#391); a repeat of the same group counts, and past the item's last group it's the next
+    // item's first.
+    void nextArrangementGroupLooksPastTheCurrentGroup()
+    {
+        Song a = arranged();   // V1a V1b C V2 C B C
+        a.groups[1].color = QStringLiteral("#cc004f");
+        LiveState live;
+        live.setService(QUuid::createUuid(), {songItemOf(a), liveItem(header("Response"), std::nullopt, templateSet({}), {}),
+                                              songItemOf(sample())});
+        QVERIFY(live.nextArrangementGroupLabel().isEmpty());   // no slide showing
+
+        QVERIFY(live.goToItem(0, 0));
+        QCOMPARE(live.nextGroupLabel(), QStringLiteral("Verse 1"));   // the next slide's group
+        QCOMPARE(live.nextArrangementGroupLabel(), QStringLiteral("Chorus"));
+        QCOMPARE(live.nextArrangementGroupColor(), QStringLiteral("#cc004f"));
+        QVERIFY(live.goToSlide(2));
+        QCOMPARE(live.nextArrangementGroupLabel(), QStringLiteral("Verse 2"));
+        QVERIFY(live.goToSlide(6));
+        QCOMPARE(live.nextArrangementGroupLabel(), QStringLiteral("Intro"));   // past the header
+        QCOMPARE(live.nextArrangementGroupColor(), QStringLiteral("#b3a624"));
+
+        QVERIFY(live.goToItem(2, 3));   // the first of two choruses in a row
+        QCOMPARE(live.nextArrangementGroupLabel(), QStringLiteral("Chorus"));
+        QVERIFY(live.next());
+        QVERIFY(live.nextArrangementGroupLabel().isEmpty());   // the end of the service
+        QVERIFY(live.nextArrangementGroupColor().isEmpty());
+    }
+
     // The service the live item came from, which another service opened afterwards doesn't
     // change while that item is still on screen (#156).
     void theLiveItemKeepsItsService()
