@@ -1,9 +1,5 @@
 #include "operatorharness.h"
 
-#include "otherprogram.h"
-
-#include <QSqlError>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -316,32 +312,6 @@ private slots:
     }
 
 private:
-    QString itemField(int index, const char *field) const
-    {
-        return m_services->items().value(index).toMap().value(field).toString();
-    }
-
-    // Runs `sql` on a second connection to the library, as another program writing to it
-    // would: the app hears nothing about it.
-    void writeOutside(const QString &sql, const QVariantList &values)
-    {
-        OtherProgram other(m_songs->library()->folder());
-        QSqlQuery q(other.database());
-        q.prepare(sql);
-        for (const QVariant &v : values)
-            q.addBindValue(v);
-        if (!q.exec() || q.numRowsAffected() < 1)
-            qFatal("the outside write failed: %s", qPrintable(q.lastError().text()));
-    }
-
-    // The operator browses to another service and back to the open one, which reloads it.
-    void reopen()
-    {
-        const QString id = m_services->openId();
-        if (!m_services->createService("Elsewhere") || !m_services->openService(id))
-            qFatal("couldn't reopen the service");
-    }
-
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.
     static int tileCount(QQuickItem *grid)

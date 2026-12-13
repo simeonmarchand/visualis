@@ -4,11 +4,8 @@
 #include "library/songeditor.h"
 #include "live/livejournal.h"
 #include "live/recovery.h"
-#include "otherprogram.h"
 
 #include <QQmlComponent>
-#include <QSqlError>
-#include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -17,10 +14,11 @@ using namespace visualis;
 
 // What's live while the operator views, reloads and edits services, with no window: another
 // service open for viewing (#163), and the live item kept as on screen after another program
-// changed it (#176). A tile click is ServiceList::goLive, or LiveState::goToSlide in the live
-// item; the Space, Left and Return keys are LiveState::next, previous and
-// ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
-class ServiceLiveTest : public OperatorHarness
+// changed it (#176). The tests call what Show's entry points reach. A tile click is
+// ServiceList::goLive, or the goto_slide command (LiveState::goToSlide) when the tile is in the
+// live item. Space and Left run next_slide and prev_slide (LiveState::next and previous), and
+// Return is ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
+class ServiceLiveTest : public LibraryHarness
 {
     Q_OBJECT
 
@@ -76,7 +74,7 @@ private slots:
     // Opening a service only views it: Next has nothing to step through until an item goes live.
     void viewingAServiceDoesNotArmNext()
     {
-        sundayService();
+        makeSundayService();
         QCOMPARE(m_live->nextItemIdString(), QString());
         QVERIFY(!m_live->next());
         QVERIFY(!m_live->hasSlide());
@@ -216,7 +214,7 @@ private slots:
     // Reopened, the list has the new item, and going live there takes exactly it (#176).
     void anItemChangedOutsideGoesLiveAsShown()
     {
-        sundayService();
+        makeSundayService();
         QVERIFY(m_services->goLive(0, 0));
         const QString replaced = itemField(1, "id");
         const QString added = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -239,7 +237,7 @@ private slots:
     // item stays at its slide, and Next goes where the stored order says (#176).
     void nextFollowsAnOutsideReorder()
     {
-        sundayService();
+        makeSundayService();
         QVERIFY(m_services->goLive(1, 2));
         writeOutside("UPDATE service_item SET position = 1 - position WHERE id IN (?, ?)",
                      {itemField(0, "id"), itemField(1, "id")});
@@ -258,7 +256,7 @@ private slots:
     // nothing on screen; Next then skips to Song 3 (#176).
     void nextSkipsAnItemRemovedOutside()
     {
-        sundayService();
+        makeSundayService();
         QVERIFY(m_services->goLive(0, 2));
         const QString text = m_live->currentText();
         writeOutside("DELETE FROM service_item WHERE id = ?", {itemField(1, "id")});
@@ -279,8 +277,8 @@ private slots:
     // the stored item shows once the service is reopened with another item live (#176).
     void reloadingTheLiveServiceLeavesTheScreenAlone()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         QVERIFY(m_services->goLive(0, 1));
         const QString text = m_live->currentText();
         const QString background = m_live->backgroundId();
@@ -311,8 +309,8 @@ private slots:
     // stored (#176 review).
     void unrelatedEditsKeepTheLiveItemAsShown()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         const QString sunday = m_services->openId();
         QVERIFY(m_services->goLive(0, 1));
         const QString text = m_live->currentText();
@@ -344,8 +342,8 @@ private slots:
     // live item takes its new rendering at once, as before #176.
     void anAddedServiceUpdatesTheLiveItem()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         QVERIFY(m_services->goLive(0, 1));
         writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
         QVERIFY(m_services->openAdded(m_services->openId()));
@@ -358,8 +356,8 @@ private slots:
     // service's slides take the new song at once (#176 review).
     void relinkingTheKeptLiveItemShowsTheNewSong()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         QVERIFY(m_services->goLive(0, 1));
         reopen();
 
@@ -373,8 +371,8 @@ private slots:
     // under its id, an unrelated edit shows that item as stored (#176 review).
     void removingTheKeptLiveItemStopsKeepingIt()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         const QString sunday = m_services->openId();
         QVERIFY(m_services->goLive(0, 1));
         reopen();
@@ -395,8 +393,8 @@ private slots:
     // live, not as another program has stored it since; also while another service is open.
     void editsToTheKeptLiveItemsSongReachLive()
     {
-        sundayService();
-        const QString other = otherSong();
+        makeSundayService();
+        const QString other = otherSong(*m_songs);
         const QString song1 = itemField(0, "songId");
         QVERIFY(m_services->goLive(0, 0));
         writeOutside("UPDATE service_item SET ref_id = ?, title = 'Other' WHERE id = ?", {other, itemField(0, "id")});
@@ -427,8 +425,7 @@ private slots:
                 QVERIFY(songs.createFromPaste(title, kLyrics));
                 ids << songs.selectedId();
             }
-            QVERIFY(songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
-            other = songs.selectedId();
+            other = otherSong(songs);
 
             LiveState live;
             Recovery recovery;
@@ -493,8 +490,7 @@ private slots:
             QVERIFY(songs.openLibrary(folder));
             QVERIFY(songs.createFromPaste("Song 1", kLyrics));
             const QString song1 = songs.selectedId();
-            QVERIFY(songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"));
-            other = songs.selectedId();
+            other = otherSong(songs);
             LiveState live;
             ServiceList services(&songs, &live);
             QVERIFY(services.createService("Sunday"));
@@ -607,59 +603,18 @@ private slots:
     }
 
 private:
-    // Song 1, Song 2, an Offering header, Song 3, Song 4 (3 slides each), the first song
-    // selected, nothing live: serviceOperatorWindow's service, with no window.
-    void sundayService()
+    // Adds a two-slide song, "Other" (Uno, then Dos), to `songs` and returns its id.
+    static QString otherSong(SongLibrary &songs)
     {
-        const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
-        if (!m_services->createService("Sunday"))
-            qFatal("couldn't create the test service");
-        for (int i = 0; i < 4; ++i) {
-            m_services->addSong(songs[i]);
-            if (i == 1)
-                m_services->addHeader(m_services->openId(), "Offering");
-        }
-        m_services->select(0);
-    }
-
-    // A two-slide song, "Other": Uno, then Dos.
-    QString otherSong()
-    {
-        if (!m_songs->createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"))
+        if (!songs.createFromPaste("Other", "Verse 1\nUno\n\nChorus\nDos\n"))
             qFatal("couldn't create the test song");
-        return m_songs->selectedId();
-    }
-
-    QString itemField(int index, const char *field) const
-    {
-        return m_services->items().value(index).toMap().value(field).toString();
+        return songs.selectedId();
     }
 
     // The text of item `index`'s slide `slide` as Show's grid shows it.
     QString slideText(int index, int slide) const
     {
         return m_services->slidesFor(index).value(slide).toMap().value("text").toString();
-    }
-
-    // Runs `sql` on a second connection to the library, as another program writing to it
-    // would: the app hears nothing about it.
-    void writeOutside(const QString &sql, const QVariantList &values)
-    {
-        OtherProgram other(m_songs->library()->folder());
-        QSqlQuery q(other.database());
-        q.prepare(sql);
-        for (const QVariant &v : values)
-            q.addBindValue(v);
-        if (!q.exec() || q.numRowsAffected() < 1)
-            qFatal("the outside write failed: %s", qPrintable(q.lastError().text()));
-    }
-
-    // The operator browses to another service and back to the open one, which reloads it.
-    void reopen()
-    {
-        const QString id = m_services->openId();
-        if (!m_services->createService("Elsewhere") || !m_services->openService(id))
-            qFatal("couldn't reopen the service");
     }
 
     // Saves `lyrics` for song `songId` as the song editor does.
