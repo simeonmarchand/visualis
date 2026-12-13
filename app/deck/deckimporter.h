@@ -24,7 +24,8 @@ class SongLibrary;
 // Turns a deck into a presentation item (#345). The deck can be dropped on a service or
 // chosen from the service's + menu. The importer finds LibreOffice and converts the deck off
 // the GUI thread with DeckImport. It then passes the slides to ServiceList::addPresentation,
-// which publishes them and saves the item in one step. When the library is busy, the importer
+// which publishes them and saves the item in one step. The importer handles a PDF the same way,
+// with no converter. DeckImport draws its pages (#344). When the library is busy, the importer
 // retries for a limited time and doesn't block. It imports one deck at a time. When a deck
 // isn't added, the service's report line says so.
 class DeckImporter : public QObject
@@ -37,7 +38,7 @@ class DeckImporter : public QObject
     Q_PROPERTY(DeckImport *deck READ deck CONSTANT)
     // Covers the time from importDeck until the item is added or the importer gives up the deck.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
-    // The kinds of deck the importer converts, for a file dialog.
+    // The kinds of deck the importer converts, and PDFs, for a file dialog.
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
 
 public:
@@ -45,12 +46,12 @@ public:
     ~DeckImporter() override;
     static DeckImporter *create(QQmlEngine *qml, QJSEngine *);
 
-    // Whether `file` is a local deck the importer converts, for drop targets.
+    // Whether `file` is a local deck or PDF the importer takes, for drop targets.
     Q_INVOKABLE bool canImport(const QUrl &file) const;
     // Converts `file` and adds it to service `serviceId` at position `at`, named for the file.
     // An `at` of -1 means after the item selected now. The place is kept by the item it
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
-    // while another deck is in progress, or when the file isn't a deck.
+    // while another deck is in progress, or when the file isn't a deck or a PDF.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
 
     DeckImport *deck() { return &m_deck; }

@@ -25,6 +25,9 @@
 #ifdef Q_OS_UNIX
 #include <stdlib.h>   // getloadavg
 #endif
+#ifdef Q_OS_MACOS
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 
 using namespace visualis;
 using fakesoffice::self;
@@ -53,6 +56,72 @@ void writeFixturePdf(const QString &path, int blank = 1)
         painter.fillRect(QRect(0, 0, 960, 540), Qt::white);
     }
 }
+
+// A 4:3 page with only a small black square in its middle and no background of its own, as in
+// many PDFs printed from a word processor.
+void writePdfWithNoBackground(const QString &path)
+{
+    QPdfWriter pdf(path);
+    pdf.setResolution(72);
+    pdf.setPageMargins({});
+    pdf.setPageSize(QPageSize(QSizeF(720, 540), QPageSize::Point));
+    QPainter painter(&pdf);
+    painter.fillRect(QRect(340, 250, 40, 40), Qt::black);
+}
+
+// A 200 by 100 point page, red on the left and blue on the right, whose /Rotate of 90 turns it a
+// quarter turn clockwise. Upright, it's red on top and blue below. QPdfWriter can't write /Rotate.
+void writeRotatedPdf(const QString &path)
+{
+    const QByteArray content = "1 0 0 rg 0 0 100 100 re f 0 0 1 rg 100 0 100 100 re f";
+    const QList<QByteArray> objects{
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate 90 /Contents 4 0 R >>",
+        "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream",
+    };
+    QByteArray pdf = "%PDF-1.4\n";
+    QList<qsizetype> offsets;
+    for (qsizetype i = 0; i < objects.size(); ++i) {
+        offsets << pdf.size();
+        pdf += QByteArray::number(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+    }
+    const qsizetype xref = pdf.size();
+    pdf += "xref\n0 " + QByteArray::number(objects.size() + 1) + "\n0000000000 65535 f \n";
+    for (const qsizetype offset : std::as_const(offsets))
+        pdf += QByteArray::number(offset).rightJustified(10, '0') + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + QByteArray::number(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n"
+         + QByteArray::number(xref) + "\n%%EOF\n";
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(pdf) != pdf.size())
+        qFatal("couldn't write the rotated PDF");
+}
+
+#ifdef Q_OS_MACOS
+// A one-page PDF that opens only with a user password.
+void writePasswordProtectedPdf(const QString &path)
+{
+    const QByteArray file = QFile::encodeName(path);
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8 *>(file.constData()),
+                                                           file.size(), false);
+    CFMutableDictionaryRef info = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                            &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(info, kCGPDFContextUserPassword, CFSTR("user"));
+    CFDictionarySetValue(info, kCGPDFContextOwnerPassword, CFSTR("owner"));
+    const CGRect box = CGRectMake(0, 0, 960, 540);
+    CGContextRef context = CGPDFContextCreateWithURL(url, &box, info);
+    if (!context)
+        qFatal("couldn't write the password-protected PDF");
+    CGPDFContextBeginPage(context, nullptr);
+    CGContextSetRGBFillColor(context, 1, 0, 0, 1);
+    CGContextFillRect(context, box);
+    CGPDFContextEndPage(context);
+    CGPDFContextClose(context);
+    CGContextRelease(context);
+    CFRelease(info);
+    CFRelease(url);
+}
+#endif
 
 bool near(QRgb actual, QColor expected)
 {
@@ -93,6 +162,24 @@ class DeckImportTest : public QObject
     DeckRequest request() const
     {
         return {m_deck, self(), m_media, kOutput, {}};
+    }
+
+    // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
+    // m_pdf given directly (#344). Both rows run the same page drawing code.
+    static void addSourceRows()
+    {
+        QTest::addColumn<bool>("pdf");
+        QTest::newRow("deck") << false;
+        QTest::newRow("pdf") << true;
+    }
+
+    DeckRequest sourceRequest() const
+    {
+        QFETCH(bool, pdf);
+        DeckRequest r = request();
+        if (pdf)
+            r.deck = m_pdf;
+        return r;
     }
 
     static Converters libreOffice(const QString &soffice)
@@ -194,6 +281,38 @@ private slots:
         QVERIFY(near(image.pixel(160, 2), Qt::green));   // full height: no bars above or below
     }
 
+    // CoreGraphics draws only the page's content, so the import fills the page white first, as
+    // PDF viewers do. The bars outside the page stay black.
+    void aPageWithNoBackgroundIsDrawnOnWhite()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        writePdfWithNoBackground(m_pdf);
+        const QImage image = PdfPages(m_pdf).render(0, kOutput);
+        QVERIFY(near(image.pixel(60, 20), Qt::white));
+        QVERIFY(near(image.pixel(160, 90), Qt::black));   // the square
+        QVERIFY(near(image.pixel(10, 90), Qt::black));    // a bar
+    }
+
+    // The import applies a page's /Rotate, so a portrait page stored sideways is drawn upright.
+    void aRotatedPageIsDrawnUpright()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        writeRotatedPdf(m_pdf);
+        const PdfPages pages(m_pdf);
+        QVERIFY2(pages.error().isEmpty(), qPrintable(pages.error()));
+        // Upright, the page is 100 by 200 points, which fills 90 by 180 pixels in the middle of
+        // the output.
+        const QImage image = pages.render(0, kOutput);
+        QVERIFY(near(image.pixel(160, 45), Qt::red));
+        QVERIFY(near(image.pixel(160, 135), Qt::blue));
+        QVERIFY(near(image.pixel(20, 90), Qt::black));
+        QVERIFY(near(image.pixel(300, 90), Qt::black));
+    }
+
     void aPageOutOfRangeIsANullImage()
     {
         const PdfPages pages(m_pdf);
@@ -254,6 +373,7 @@ private slots:
         QVERIFY(!result.error.isEmpty());
     }
 
+    void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn_data() { addSourceRows(); }
     void aDeckWithTooManySlidesIsRefusedBeforeAnyIsDrawn()
     {
 #ifndef Q_OS_MACOS
@@ -261,19 +381,20 @@ private slots:
 #endif
         writeFixturePdf(m_pdf, kMaxDeckSlides - 1);   // two more pages make kMaxDeckSlides + 1
         const std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel);
+        const DeckResult result = convertDeck(sourceRequest(), cancel);
         QCOMPARE(result.failure, DeckFailure::TooManyPages);
         QVERIFY2(result.error.contains(QString::number(kMaxDeckSlides + 1)), qPrintable(result.error));
         QVERIFY(partials(m_media).isEmpty());
     }
 
+    void cancellingWhileDrawingRemovesTheSlidesWritten_data() { addSourceRows(); }
     void cancellingWhileDrawingRemovesTheSlidesWritten()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         std::atomic_bool cancel = false;
-        const DeckResult result = convertDeck(request(), cancel, [&](int done, int) {
+        const DeckResult result = convertDeck(sourceRequest(), cancel, [&](int done, int) {
             if (done == 1)
                 cancel = true;
         });
@@ -333,6 +454,60 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.fonts.missing, QStringList{"No Such Font"});
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
+    }
+
+    // --- a PDF, with no converter (#344) ---
+
+    // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
+    // soffice fails, so any successful result means LibreOffice never ran.
+    void aPdfBecomesSlidesWithoutLibreOffice()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        qputenv(fakesoffice::kMode, "fail");
+        DeckRequest r = request();
+        r.deck = m_pdf;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
+        QCOMPARE(result.fonts.missing, QStringList());
+    }
+
+    // The import reports a PDF that's damaged, missing or locked, and writes nothing.
+    void aDamagedPdfFileIsReported_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("truncated") << "truncated" << "";
+        QTest::newRow("missing") << "missing" << "";
+#ifdef Q_OS_MACOS
+        QTest::newRow("password-protected") << "password" << "password";
+#endif
+    }
+
+    void aDamagedPdfFileIsReported()
+    {
+        QFETCH(QString, kind);
+        QFETCH(QString, error);
+        DeckRequest r = request();
+        r.deck = m_dir.filePath("Broken.pdf");
+        if (kind == "truncated") {
+            QFile f(r.deck);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("%PDF-1.4 truncated");
+        }
+#ifdef Q_OS_MACOS
+        if (kind == "password")
+            writePasswordProtectedPdf(r.deck);
+#endif
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::RenderFailed);
+        QVERIFY2(!result.error.isEmpty() && result.error.contains(error), qPrintable(result.error));
+        QVERIFY(partials(m_media).isEmpty());
     }
 
     // --- DeckImport ---
@@ -433,6 +608,26 @@ private slots:
         t.start();
         delete import;
         QVERIFY2(t.elapsed() < 5000, QByteArray::number(t.elapsed()));
+    }
+
+    // A PDF needs no converter, so its import goes straight to drawing slides. No font check runs,
+    // because a PDF embeds its own fonts.
+    void aPdfImportsWithNoConverterInstalled()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        DeckImport import;
+        QList<DeckImport::Status> statuses;
+        connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
+        import.start(m_pdf, {}, m_media, kOutput);
+        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Rendering, 60000);
+        QCOMPARE(import.status(), DeckImport::Finished);
+        QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Rendering, DeckImport::Finished}));
+        QCOMPARE(import.slides().size(), 3);
+        QCOMPARE(import.slidesDone(), 3);
+        QCOMPARE(import.missingFonts(), QStringList());
+        QCOMPARE(import.fontCheckError(), QString());
     }
 
     void withoutLibreOfficeTheImportFailsAndSaysWhatToInstall()
