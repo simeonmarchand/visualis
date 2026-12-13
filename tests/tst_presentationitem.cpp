@@ -2,11 +2,14 @@
 #include "deck/deckimporter.h"
 #include "fakesoffice.h"
 #include "library/library.h"
+#include "library/templatelibrary.h"
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "output/stagelayout.h"
+#include "syntheticdeck.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -251,6 +254,54 @@ private slots:
         // The import's progress and the fonts it couldn't check or find, which the #348 UI shows.
         QCOMPARE(importer->property("deck").value<DeckImport *>(), importer->deck());
         QVERIFY(!importer->deck()->fontCheckError().isEmpty());
+    }
+
+    // A .pptx's speaker notes pass through the import and show in the stage display's notes
+    // region while their slide is live (#346).
+    void aDecksSpeakerNotesShowOnTheStage()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        Template stage;
+        stage.name = "Notes stage";
+        stage.kind = TemplateKind::Stage;
+        RegionStyle style;
+        style.frame = QRectF(0.05, 0.5, 0.9, 0.4);
+        TextRegion notes{"notes", "Notes", style, {}};
+        notes.source = RegionSource::Notes;
+        stage.regions << notes;
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(stage).ok);
+        auto *layout = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        layout->choose(stage.id.toString(QUuid::WithoutBraces));
+        QVERIFY(layout->problem().isEmpty());
+
+        using syntheticdeck::notesPage;
+        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf("notes.pdf", 2)));
+        const QString pptx = m_decks.filePath("Sermon.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{notesPage({"Tell the story"})}, {}})));
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QVERIFY(importer->importDeck(m_services->openId(), QUrl::fromLocalFile(pptx), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(importer->deck()->status(), DeckImport::Finished);
+
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
+        m_output.reset(component.createWithInitialProperties({{"role", "stage"}}));
+        auto *w = qobject_cast<QQuickWindow *>(m_output.get());
+        QVERIFY2(w, qPrintable(component.errorString()));
+        w->setGeometry(0, 0, 640, 360);
+        w->show();
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        const auto shownNotes = [w] {
+            QQuickItem *text = findItem(w->contentItem(), QStringLiteral("stageText_notes"));
+            return text ? text->property("text").toString() : QStringLiteral("<no notes region>");
+        };
+
+        QVERIFY(m_services->goLive(0));
+        QTRY_COMPARE(shownNotes(), QStringLiteral("Tell the story"));
+        QVERIFY(m_live->next());
+        QTRY_COMPARE(shownNotes(), QString());
     }
 
     // The importer retries a busy library instead of blocking on it, and adds the slides once the

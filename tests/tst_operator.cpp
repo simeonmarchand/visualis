@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "library/cclilicense.h"
 #include "library/churchlogo.h"
 #include "library/grouplibrary.h"
 #include "library/medialibrary.h"
@@ -487,6 +488,19 @@ private slots:
         QCOMPARE(m_live->logoId(), logo);
     }
 
+    // #362: the General pane in Settings sets the CCLI license number.
+    void settingsSetsTheLicenseNumber()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QQuickItem *field = findItem(settings->contentItem(), "ccliLicense");
+        QVERIFY(field);
+        field->setProperty("text", " 7654321 ");
+        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
+        QCOMPARE(m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense")->number(), QStringLiteral("7654321"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("7654321"));   // as saved
+    }
+
     void shiftLetterJumpsToAGroup()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -712,6 +726,37 @@ private slots:
         QVERIFY(templates->remove(t.id).ok);   // gone: never a blank output
         QCOMPARE(mainFont(), builtInLyricsTemplate().regions[0].style.fontFamily);
         QVERIFY(!m_services->items()[0].toMap()["warnings"].toString().isEmpty());
+    }
+
+    // #362: a service song's credit line shows the church's license, and a new number shows at once.
+    void theLicenseNumberReachesTheServicesCredit()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = "Credited";
+        t.creditSlides = CreditSlides::Last;
+        t.regions << creditRegion(t);
+        QVERIFY(templates->save(t).ok);
+        auto *license = m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense");
+        QVERIFY(license->setNumber("7654321"));
+
+        const QStringList ids = makeSongs({"Amazing Grace"});
+        Song song = *m_songs->loadSong(QUuid::fromString(ids[0]));
+        song.defaultTemplate = t.id;
+        song.credits.copyright = "Public Domain";
+        song.credits.ccliNumber = "22025";
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        const int last = 2;   // kLyrics has three slides
+        QVERIFY(m_services->goLive(0, last));
+        auto credit = [this] { return m_live->content().regions.value("credit").text; };
+        QCOMPARE(credit(), QStringLiteral("Amazing Grace\nPublic Domain\nCCLI Song # 22025 · CCLI License # 7654321"));
+
+        QVERIFY(license->setNumber("1111111"));
+        QCOMPARE(credit(), QStringLiteral("Amazing Grace\nPublic Domain\nCCLI Song # 22025 · CCLI License # 1111111"));
+        QCOMPARE(m_live->slideIndex(), last);
     }
 
     // #93 with #44: a template change re-renders a library song as it went live, so an edit

@@ -13,6 +13,7 @@ struct PresentationSlide {
     QString contentHash;
     QString file;   // relative to media/: mediaFileFor(contentHash, "png")
     QSize size;
+    QString notes;   // the deck's speaker notes for this slide, for the stage display (#346)
     bool operator==(const PresentationSlide &) const = default;
 };
 

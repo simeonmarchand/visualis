@@ -456,6 +456,76 @@ private slots:
         QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
     }
 
+    // Each slide has its speaker notes for the stage display (#346). The fixture PDF has 3 pages.
+    void aConvertedDecksSlidesCarryTheirNotes()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        using syntheticdeck::notesPage;
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {notesPage({"Three"})}})));
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        QCOMPARE(result.slides[0].notes, QStringLiteral("One"));
+        QCOMPARE(result.slides[1].notes, QString());
+        QCOMPARE(result.slides[2].notes, QStringLiteral("Three"));
+        QCOMPARE(result.notesProblem, QString());
+    }
+
+    // Notes that don't match the slides one for one can't be placed. Wrong notes on the stage display
+    // are worse than none, so the slides import without notes and the import tells the operator why.
+    void notesThatDontMatchTheSlidesAreLeftOut()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        using syntheticdeck::notesPage;
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {notesPage({"Two"})}})));
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        for (const DeckSlide &slide : result.slides)
+            QCOMPARE(slide.notes, QString());
+        QVERIFY2(result.notesProblem.contains("2 slides") && result.notesProblem.contains("3"), qPrintable(result.notesProblem));
+    }
+
+    // Notes over the slide-notes limit are cut, and the import names those slides, so the
+    // operator knows before the service that the stage shows only the start of them.
+    void slidesWhoseNotesWereCutAreNamed()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        using syntheticdeck::notesPage;
+        const QString manuscript(3000, QLatin1Char('m'));
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {notesPage({manuscript})},
+                                                                            {notesPage({manuscript})}})));
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides[0].notes, QStringLiteral("One"));
+        QCOMPARE(result.slides[1].notes.size(), 2000);
+        QCOMPARE(result.notesProblem, QStringLiteral("PowerPoint slides 2 and 3 have notes over 2000 characters. The "
+                                                     "stage display shows the first 2000 of each."));
+    }
+
+    // A deck whose notes can't be read still imports, and says why it has no notes.
+    void aDeckWhoseNotesCantBeReadStillImports()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);   // init's deck isn't a real zip
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.slides.size(), 3);
+        QVERIFY(result.slides[0].notes.isEmpty());
+        QVERIFY(result.notesProblem.startsWith("Couldn't read the deck's notes: "));
+    }
+
     // --- a PDF, with no converter (#344) ---
 
     // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
@@ -474,6 +544,9 @@ private slots:
         QCOMPARE(result.slides.size(), 3);
         QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
         QCOMPARE(result.fonts.missing, QStringList());
+        // A PDF has no notes, and that isn't an error.
+        QCOMPARE(result.slides[0].notes, QString());
+        QCOMPARE(result.notesProblem, QString());
     }
 
     // The import reports a PDF that's damaged, missing or locked, and writes nothing.
@@ -568,6 +641,27 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QVERIFY(import.missingFonts().isEmpty());
         QVERIFY(!import.property("fontCheckError").toString().isEmpty());
+    }
+
+    // The slides keep their notes, and the import says why a deck has none (#346), for #348's UI.
+    void anImportKeepsTheNotesAndSaysWhyThereAreNone()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        using syntheticdeck::notesPage;
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
+        DeckImport import;
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
+        QCOMPARE(import.slides().value(0).notes, QStringLiteral("One"));
+        QCOMPARE(import.notesProblem(), QString());
+
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}})));
+        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
+        QCOMPARE(import.slides().value(0).notes, QString());
+        QVERIFY(!import.property("notesProblem").toString().isEmpty());
     }
 
     // The operator window and outputs never wait on LibreOffice.

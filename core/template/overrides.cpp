@@ -154,6 +154,14 @@ QString slideNotes(const QJsonObject &overrides)
     return v.isString() ? v.toString().left(kMaxNotesLength) : QString();
 }
 
+QString notesWithinLimit(const QString &notes)
+{
+    if (notes.size() <= kMaxNotesLength)
+        return notes;
+    const bool splitsAPair = notes.at(kMaxNotesLength - 1).isHighSurrogate();
+    return notes.left(kMaxNotesLength - (splitsAPair ? 1 : 0));
+}
+
 QString setSlideNotes(QJsonObject &overrides, const QString &notes)
 {
     if (notes.size() > kMaxNotesLength)

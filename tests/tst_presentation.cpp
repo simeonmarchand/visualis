@@ -75,6 +75,23 @@ private slots:
         QCOMPARE(PresentationStore(*library).load(p.id)->title, p.title);
     }
 
+    // The presentation keeps each slide's speaker notes with it, for the stage display (#346).
+    void eachSlidesNotesAreSavedWithIt()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        QVERIFY(library);
+        Presentation p;
+        p.title = QStringLiteral("Sermon");
+        p.slides = {slide("one"), slide("two")};
+        p.slides[0].notes = QStringLiteral("Open with the story\nthen read John 3");
+        QCOMPARE(saveAlone(*library, p), QString());
+        const std::optional<Presentation> loaded = PresentationStore(*library).load(p.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->slides.value(0).notes, QStringLiteral("Open with the story\nthen read John 3"));
+        QCOMPARE(loaded->slides.value(1).notes, QString());
+    }
+
     void aSlideWhoseFileIsntItsHashsIsRefused()
     {
         QTemporaryDir lib;
@@ -170,7 +187,7 @@ private slots:
         const std::optional<Song> stored = store.load(song.id);
         QVERIFY(stored);
         QCOMPARE(stored->groups[0].slideImages, QStringList());
-        const LiveItem live = liveSong(*stored, {}, templateSet({}));
+        const LiveItem live = liveSong(*stored, {}, templateSet({}), {});
         QCOMPARE(live.slides[0].content->image, QString());
     }
 };

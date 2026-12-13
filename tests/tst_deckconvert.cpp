@@ -368,6 +368,58 @@ private slots:
         QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
     }
 
+    // The stage display shows each slide's notes (#346). They're read from the same .pptx as the fonts.
+    void theNotesOfAPptxAreRead()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{syntheticdeck::notesPage({"Welcome"})},
+                                                                            {}})));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.error, QString());
+        QCOMPARE(pdf.notes.notes, (QStringList{"Welcome", ""}));
+    }
+
+    // Slides whose notes were cut, or couldn't be read, are named as PowerPoint numbers them, since
+    // that's where the notes get fixed.
+    void aSlideWhoseNotesWereCutIsNamed()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes(
+                                                 {{syntheticdeck::notesPage({QString(2500, QLatin1Char('m'))})}})));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slide 1 has notes over 2000 characters. The stage display "
+                                                   "shows the first 2000."));
+    }
+
+    void slidesWhoseNotesWereCutOrCouldntBeReadAreNamed()
+    {
+        using syntheticdeck::notesPage;
+        const QString longNotes(2500, QLatin1Char('m'));
+        QMap<QString, QByteArray> parts = syntheticdeck::deckWithNotes(
+            {{notesPage({longNotes})}, {notesPage({"Hidden"}), true}, {notesPage({longNotes})}, {notesPage({"Bad"})},
+             {notesPage({"Bad too"})}});
+        parts["ppt/notesSlides/notesSlide2.xml"].truncate(40);   // the 4th slide's, numbered in reverse
+        parts["ppt/notesSlides/notesSlide1.xml"].truncate(40);   // the 5th
+        QVERIFY(syntheticdeck::write(m_deck, parts));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.warning, QStringLiteral("PowerPoint slides 1 and 3 have notes over 2000 characters. The stage "
+                                                   "display shows the first 2000 of each. The notes of PowerPoint slides "
+                                                   "4 and 5 couldn't be read, so they have none."));
+    }
+
+    void anOldPptsNotesAreReadFromThePptxLibreOfficeMakes()
+    {
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const QString pptx = m_dir.filePath("converted.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{syntheticdeck::notesPage({"From the ppt"})}})));
+        qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.notes.notes, QStringList{"From the ppt"});
+    }
+
     // The slides matter more than the warning. A failed font check reports the failure and the
     // import continues.
     void aDeckWhoseFontsCantBeReadIsStillConverted()
@@ -438,7 +490,10 @@ private slots:
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
         QVERIFY(!QDir(m_work + "/pptx").exists());
         QVERIFY(pdf.fonts.missing.isEmpty());
-        QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis checks the fonts of PowerPoint decks only."));
+        QCOMPARE(pdf.fonts.error, QString("Couldn't check the deck's fonts: Visualis reads the fonts and notes of PowerPoint decks only."));
+        // Its notes aren't read either.
+        QVERIFY(pdf.notes.notes.isEmpty());
+        QVERIFY(!pdf.notes.error.isEmpty());
     }
 };
 

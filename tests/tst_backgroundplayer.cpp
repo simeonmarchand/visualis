@@ -247,7 +247,7 @@ private slots:
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
-        m_live->show(liveSong(song(), {}, templateSet({})), 0);
+        m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         for (int i = 0; i < 3; ++i) {
             QVERIFY(m_live->setBackground(a, kFade));
             m_live->next();
@@ -262,11 +262,11 @@ private slots:
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
-        m_live->show(liveSong(song(), {}, templateSet({})), 0);
+        m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         Song own = song();
         own.defaultBackground = a;
-        m_live->show(liveSong(own, {}, templateSet({})), 0);
+        m_live->show(liveSong(own, {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         QCOMPARE(sourceFor("/media/a")->loads, 1);
         QCOMPARE(running(), QStringList{"/media/a"});

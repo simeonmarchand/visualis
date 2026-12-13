@@ -614,6 +614,31 @@ Item {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
+
+                        // Only a lyrics template has a credit line (#362).
+                        ColumnLayout {
+                            objectName: "creditLine"
+                            visible: editor.kind === "lyrics"
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Credit line"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                            VComboBox {
+                                objectName: "creditSlides"
+                                Layout.fillWidth: true
+                                model: [{ text: "Off", value: "none" }, { text: "First slide", value: "first" },
+                                        { text: "Last slide", value: "last" }, { text: "First and last slides", value: "first_and_last" }]
+                                textRole: "text"
+                                valueRole: "value"
+                                currentIndex: indexOfValue(editor.creditSlides)
+                                onActivated: editor.creditSlides = currentValue
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Shows a song's authors, copyright, and CCLI song number, with the CCLI license number from Settings. Style and place it as the Credit region."
+                                wrapMode: Text.WordWrap
+                                color: Theme.textSecondary
+                            }
+                        }
                     }
                 }
             }

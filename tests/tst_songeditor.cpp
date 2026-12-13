@@ -1,4 +1,5 @@
 #include "library/songeditor.h"
+#include "library/cclilicense.h"
 #include "library/medialibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -700,6 +701,35 @@ private slots:
         QVERIFY(templates->remove(t.id).ok);
         QCOMPARE(previewFont(), builtInLyricsTemplate().regions[0].style.fontFamily);
         QVERIFY(changed.count() >= 2);
+    }
+
+    // #362: the preview puts the credit line on the slides where it will show live, with the
+    // current license.
+    void thePreviewShowsTheCreditWithTheLicense()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = "Credited";
+        t.creditSlides = CreditSlides::First;
+        t.regions << creditRegion(t);
+        QVERIFY(templates->save(t).ok);
+        Song song = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        song.defaultTemplate = t.id;
+        song.credits.ccliNumber = "1234567";
+        QVERIFY(m_songs->saveSong(song).ok);
+        m_editor->setSongId(m_editor->songId());
+        auto credit = [this](int slide) {
+            return m_editor->previewSlides().value(slide).toMap()["content"].value<Content>().regions.value("credit").text;
+        };
+        const QString title = song.title;
+        QCOMPARE(credit(0), title + "\nCCLI Song # 1234567");
+        QCOMPARE(credit(1), QString());
+
+        QSignalSpy changed(m_editor.get(), &SongEditor::changed);
+        QVERIFY(m_songs->ccliLicenseSetting()->setNumber("7654321"));
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(credit(0), title + "\nCCLI Song # 1234567 · CCLI License # 7654321");
     }
 
     // #94: a template made in the template editor gets onto the screen through the song.
@@ -1861,7 +1891,7 @@ private slots:
         QVERIFY(m_editor->flush());
         const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QVERIFY(stored);
-        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}));
+        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}), {});
         QVERIFY(live.slides.size() < totalSlides);
 
         // Resetting slide style keeps enabled, background, and notes intact.

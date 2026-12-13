@@ -47,7 +47,7 @@ ServiceItem mediaItem(const QUuid &asset, const QString &title)
 
 LiveItem live(const ServiceItem &item, const std::optional<Song> &song = std::nullopt)
 {
-    return liveItem(item, song, templateSet({}));
+    return liveItem(item, song, templateSet({}), {});
 }
 
 } // namespace

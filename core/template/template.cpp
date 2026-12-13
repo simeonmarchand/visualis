@@ -11,6 +11,7 @@ namespace {
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 const QStringList kSourceNames = {"current_slide", "next_slide", "item_title", "group_name", "clock", "notes", "message"};
 const QStringList kSourceLabels = {"Current slide", "Next slide", "Title", "Group", "Clock", "Notes", "Message"};
+const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 
 // What StageView draws from LiveState. The message line isn't in LiveState yet
 // (plan 3.3), so a region showing it draws nothing for now, like an unknown source.
@@ -206,6 +207,19 @@ RegionSource regionSourceFromName(const QString &name)
     return i < 0 ? RegionSource::Unknown : RegionSource(i);
 }
 
+QString creditSlidesName(CreditSlides slides)
+{
+    return kCreditSlidesNames.value(int(slides));
+}
+
+std::optional<CreditSlides> creditSlidesFromName(const QString &name)
+{
+    const qsizetype i = kCreditSlidesNames.indexOf(name);
+    if (i < 0)
+        return std::nullopt;
+    return CreditSlides(i);
+}
+
 std::optional<TemplateKind> templateKindFromName(const QString &name)
 {
     const qsizetype i = kKindNames.indexOf(name);
@@ -381,6 +395,26 @@ Template builtInSideBySideScriptureTemplate()
     secondAttribution.style.hAlign = HAlign::Right;
     t.regions << second << secondAttribution;
     return t;
+}
+
+bool showsCredit(const Template &tmpl)
+{
+    return tmpl.kind == TemplateKind::Lyrics && tmpl.creditSlides != CreditSlides::None && tmpl.region(kCreditRegionId);
+}
+
+TextRegion creditRegion(const Template &tmpl)
+{
+    const double height = 0.12;   // three lines at the largest size, five at the smallest
+    const TextRegion *main = tmpl.region(QStringLiteral("main"));
+    RegionStyle s = main ? main->style : RegionStyle{};
+    s.frame = QRectF(tmpl.safeAreaX, 1 - tmpl.safeAreaY - height, 1 - 2 * tmpl.safeAreaX, height);
+    s.maxSize = 0.03;
+    s.minSize = 0.016;
+    s.weight = 400;
+    s.vAlign = VAlign::Bottom;
+    s.lineHeight = 1.0;
+    s.fill = {};
+    return {kCreditRegionId, QStringLiteral("Credit"), s, {}};
 }
 
 QList<Template> builtInTemplates()

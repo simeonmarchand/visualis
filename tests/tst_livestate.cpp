@@ -13,7 +13,7 @@ namespace {
 // A song taken live from the library, through the built-in template.
 LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
 {
-    return liveSong(song, arrangement, templateSet({}));
+    return liveSong(song, arrangement, templateSet({}), {});
 }
 
 // Intro (blank), a two-slide verse, and a chorus the arrangement repeats:
@@ -76,8 +76,8 @@ QList<LiveItem> service()
     b.id = QUuid::createUuid();
     ServiceItem missing = songItem(b);
     missing.kind = ServiceItem::Kind::Placeholder;
-    return {liveItem(header("Worship"), std::nullopt, templateSet({})), liveItem(songItem(a), a, templateSet({})), liveItem(missing, std::nullopt, templateSet({})),
-            liveItem(songItem(b), b, templateSet({})), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}))};
+    return {liveItem(header("Worship"), std::nullopt, templateSet({}), {}), liveItem(songItem(a), a, templateSet({}), {}), liveItem(missing, std::nullopt, templateSet({}), {}),
+            liveItem(songItem(b), b, templateSet({}), {}), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {})};
 }
 
 
@@ -117,7 +117,7 @@ const Transition kFade{TransitionKind::Fade, 800};
 LiveItem mediaItem(const QUuid &asset, const QString &title = QStringLiteral("Countdown"))
 {
     ServiceItem item{QUuid::createUuid(), ServiceItem::Kind::Media, title, asset, {}, {}, {}, {}, {}, {}, {}};
-    return liveItem(item, std::nullopt, templateSet({}));
+    return liveItem(item, std::nullopt, templateSet({}), {});
 }
 
 // sample() with its own background, as a service item.
@@ -126,13 +126,13 @@ LiveItem songWithBackground(const QUuid &asset)
     Song song = sample();
     song.id = QUuid::createUuid();
     song.defaultBackground = asset;
-    return liveItem(songItem(song), song, templateSet({}));
+    return liveItem(songItem(song), song, templateSet({}), {});
 }
 
 LiveItem songItemOf(Song song)
 {
     song.id = QUuid::createUuid();
-    return liveItem(songItem(song), song, templateSet({}));
+    return liveItem(songItem(song), song, templateSet({}), {});
 }
 
 } // namespace
@@ -181,7 +181,7 @@ private slots:
         t.regions[0].style.fontFamily = "Georgia";
         song.defaultTemplate = t.id;
         QSignalSpy spy(&live, &LiveState::changed);
-        QVERIFY(live.update(liveSong(song, {}, templateSet({t}))));
+        QVERIFY(live.update(liveSong(song, {}, templateSet({t}), {})));
         QCOMPARE(spy.count(), 1);
         QCOMPARE(live.slideIndex(), 3);
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
@@ -311,7 +311,7 @@ private slots:
     {
         const Song song = arranged();
         LiveState live;
-        live.setService(QUuid::createUuid(), {liveItem(songItem(song), song, templateSet({}))});
+        live.setService(QUuid::createUuid(), {liveItem(songItem(song), song, templateSet({}), {})});
         const QList<std::pair<const char *, std::function<bool()>>> takes{
             {"previous", [&] { return live.previous(); }},
             {"the current slide again", [&] { return live.goToSlide(live.slideIndex()); }},
@@ -883,7 +883,7 @@ private slots:
         const Content content = live.content();
         QVERIFY(live.heldBack().isEmpty());
 
-        LiveItem gone = liveItem(*items[3].source, std::nullopt, templateSet({}));   // song deleted
+        LiveItem gone = liveItem(*items[3].source, std::nullopt, templateSet({}), {});   // song deleted
         items[3] = gone;
         live.setService(id, items);
         QCOMPARE(live.currentText(), shown);
@@ -932,7 +932,7 @@ private slots:
                        Group{QUuid::createUuid(), "Chorus 1", "", {"c1", "c2"}}};
         ServiceItem item = songItem(song);
         item.customSequence = {"Intro", "Verse 1", "Pre Chorus 1", "Chorus", "Turnaround", "Bridge 2", "Chorus", "Ending"};
-        const LiveItem live = liveItem(item, song, templateSet({}));
+        const LiveItem live = liveItem(item, song, templateSet({}), {});
         QStringList texts;
         QStringList labels;
         QList<SongSlide> liveSlides;
@@ -946,17 +946,17 @@ private slots:
         QCOMPARE(labels, (QStringList{"Intro", "Verse 1", "PreChorus", "Chorus 1", "Chorus 1", "Turnaround", "Chorus 1",
                                       "Chorus 1", "Ending"}));
         QCOMPARE(songSlides(live.song, live.arrangement), liveSlides);    // what recovery does
-        QCOMPARE(liveItem(item, song, templateSet({})), live);                              // same ids every load
+        QCOMPARE(liveItem(item, song, templateSet({}), {}), live);                              // same ids every load
         QCOMPARE(live.song.groups.size(), 6);                              // three blanks added to the live copy
         QCOMPARE(song.groups.size(), 3);                                   // never to the library's song
 
         // A repeated lyric-less label reuses its one blank group.
         item.customSequence = {"Intro", "Verse 1", "Intro"};
-        QCOMPARE(liveItem(item, song, templateSet({})).song.groups.size(), 4);
+        QCOMPARE(liveItem(item, song, templateSet({}), {}).song.groups.size(), 4);
 
         // Only lyric-less labels: nothing names the song's own groups, so its arrangement stands.
         item.customSequence = {"Intro", "Ending"};
-        QCOMPARE(liveItem(item, song, templateSet({})).song.groups.size(), 3);
+        QCOMPARE(liveItem(item, song, templateSet({}), {}).song.groups.size(), 3);
     }
 
     void liveItemsForEachKind()
@@ -964,17 +964,17 @@ private slots:
         Song song = arranged();
         song.id = QUuid::createUuid();
         ServiceItem item = songItem(song);
-        QCOMPARE(liveItem(item, song, templateSet({})).slides.size(), 7);
-        QVERIFY(liveItem(item, std::nullopt, templateSet({})).slides.isEmpty());   // the song couldn't load
+        QCOMPARE(liveItem(item, song, templateSet({}), {}).slides.size(), 7);
+        QVERIFY(liveItem(item, std::nullopt, templateSet({}), {}).slides.isEmpty());   // the song couldn't load
 
         song.arrangements << Arrangement{QUuid::createUuid(), "Short", {song.groups[3].id}, {}};
         item.arrangement = song.arrangements[1].id;
-        QCOMPARE(liveItem(item, song, templateSet({})).slides.size(), 1);
+        QCOMPARE(liveItem(item, song, templateSet({}), {}).slides.size(), 1);
 
         // Planning Center's order for the day, by label. A lyric-less label with no group
         // ("Outro") is a blank slide (#55); another label naming no group is left out.
         item.customSequence = {"chorus", "Verse 2", "Outro", "Vamp", "Chorus"};
-        const LiveItem custom = liveItem(item, song, templateSet({}));
+        const LiveItem custom = liveItem(item, song, templateSet({}), {});
         QStringList labels;
         QList<SongSlide> customSlides;
         for (const LiveSlide &l : custom.slides) {
@@ -987,16 +987,16 @@ private slots:
         QCOMPARE(songSlides(custom.song, custom.arrangement), customSlides);   // the journal can rebuild it
 
         item.customSequence = {"Outro"};   // nothing matches: the arrangement stands
-        QCOMPARE(liveItem(item, song, templateSet({})).slides.size(), 1);
+        QCOMPARE(liveItem(item, song, templateSet({}), {}).slides.size(), 1);
 
-        const LiveItem text = liveItem(textItem("Welcome", "Welcome!\nSit anywhere"), std::nullopt, templateSet({}));
+        const LiveItem text = liveItem(textItem("Welcome", "Welcome!\nSit anywhere"), std::nullopt, templateSet({}), {});
         QCOMPARE(text.slides.size(), 1);
         QCOMPARE(text.slides[0].slide.text, QStringLiteral("Welcome!\nSit anywhere"));
         QCOMPARE(text.song.title, QStringLiteral("Welcome"));
-        const LiveItem blank = liveItem(textItem("Blank", ""), std::nullopt, templateSet({}));
+        const LiveItem blank = liveItem(textItem("Blank", ""), std::nullopt, templateSet({}), {});
         QCOMPARE(blank.slides.size(), 1);
         QVERIFY(blank.slides[0].slide.isBlank());
-        QVERIFY(liveItem(header("Worship"), std::nullopt, templateSet({})).slides.isEmpty());
+        QVERIFY(liveItem(header("Worship"), std::nullopt, templateSet({}), {}).slides.isEmpty());
     }
 
     // Outputs bind to properties by name (QML); check they're readable through the meta-object.
@@ -1185,7 +1185,7 @@ private slots:
         live.setMediaCheck(FakeMedia{{still}}.fn());
         QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
         QCOMPARE(live.background().transition, Transitions{}.background);   // nothing live: the default
-        live.show(liveSong(song, {}, templateSet({t})), 0);
+        live.show(liveSong(song, {}, templateSet({t}), {}), 0);
         QVERIFY(live.pickBackground(""));
         QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
         QCOMPARE(live.background(), (BackgroundLayer{still, false, kFade}));
@@ -1373,7 +1373,7 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
         live.setService(QUuid::createUuid(), {mediaItem(a, "Countdown"), songItemOf(sample()), mediaItem(b, "Announcements"),
-                                              liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}))});
+                                              liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {})});
         QStringList order;
         QVERIFY(live.next());   // nothing live: Next starts the service
         do {
@@ -1519,7 +1519,7 @@ private slots:
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Song;
-        const LiveItem l = liveItem(item, repeated(500, 1000), templateSet({}));
+        const LiveItem l = liveItem(item, repeated(500, 1000), templateSet({}), {});
         QVERIFY(l.slides.isEmpty());
         QVERIFY(l.error.contains("too many slides to play"));
     }
@@ -1530,7 +1530,7 @@ private slots:
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Song;
         item.customSequence = QStringList(100'000, "Verse");
-        const LiveItem l = liveItem(item, repeated(1, 1), templateSet({}));
+        const LiveItem l = liveItem(item, repeated(1, 1), templateSet({}), {});
         QVERIFY(l.slides.isEmpty());
         QCOMPARE(l.error, QStringLiteral("too many steps in the sequence: 100,000; the limit is 1,000"));
     }
