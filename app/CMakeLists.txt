@@ -130,7 +130,6 @@ qt_add_qml_module(visualis_ui
         deck/convertercheck.h deck/convertercheck.cpp
         deck/deckimport.h deck/deckimport.cpp
         deck/deckimporter.h deck/deckimporter.cpp
-        deck/deckwatch.h deck/deckwatch.cpp
         deck/installedfonts.h
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
@@ -142,6 +141,7 @@ qt_add_qml_module(visualis_ui
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/cclilicense.h library/cclilicense.cpp
         library/churchlogo.h library/churchlogo.cpp
+        library/deckwatch.h library/deckwatch.cpp
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp

@@ -13,7 +13,7 @@ namespace visualis {
 struct DeckStamp {
     qint64 size = -1;
     QDateTime modified;   // UTC
-    bool isNull() const { return size < 0; }
+    bool isNull() const { return size < 0 || !modified.isValid(); }
     bool operator==(const DeckStamp &) const = default;
 };
 

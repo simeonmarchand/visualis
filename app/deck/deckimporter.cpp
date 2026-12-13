@@ -84,10 +84,11 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
         return false;
     const std::optional<DeckSource> source = m_services->deckSource(serviceId, itemId);
     if (!source) {
-        m_services->reportPresentationNotReimported({}, tr("Visualis doesn't know which deck file it came from."));
+        m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Reimport, {},
+                                               tr("Visualis doesn't know which deck file it came from."));
         return false;
     }
-    m_job = Job{serviceId, {}, source->path, source->title, library->mediaPath(), itemId};
+    m_job = Job{serviceId, source->presentation, source->path, source->title, library->mediaPath()};
     start();
     return true;
 }
@@ -167,10 +168,14 @@ void DeckImporter::save()
                                                  s.notes};
         partials << s.partial;
     }
-    const ServiceStore::Result r =
-        m_job->replaceItem.isEmpty()
-            ? m_services->addPresentation(m_job->serviceId, presentation, partials, m_job->where)
-            : m_services->replacePresentation(m_job->serviceId, m_job->replaceItem, presentation, partials);
+    const ServiceStore::Result r = std::visit(
+        [&](const auto &target) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(target)>, ServiceList::Placement>)
+                return m_services->addPresentation(m_job->serviceId, presentation, partials, target);
+            else
+                return m_services->replacePresentation(target, m_job->title, presentation, partials);
+        },
+        m_job->target);
     if (r.ok) {
         drop();   // nothing left to remove: every copy was published
         return;
@@ -182,8 +187,7 @@ void DeckImporter::save()
     if (!m_job->saveDeadline)
         m_job->saveDeadline = QDeadlineTimer(m_retryLimitMs);
     if (m_job->saveDeadline->hasExpired()) {
-        giveUp(m_job->replaceItem.isEmpty() ? tr("the library stayed in use by another program. Add the deck again.")
-                                            : tr("the library stayed in use by another program. Re-import it again."));
+        giveUp(tr("the library stayed in use by another program. Try again."));
         return;
     }
     m_retry.start();
@@ -212,10 +216,11 @@ void DeckImporter::libraryChanged()
 
 void DeckImporter::giveUp(const QString &why)
 {
-    if (m_services && m_job->replaceItem.isEmpty())
-        m_services->reportPresentationNotAdded(m_job->title, why);
-    else if (m_services)
-        m_services->reportPresentationNotReimported(m_job->title, why);
+    if (m_services) {
+        const auto save = std::holds_alternative<QUuid>(m_job->target) ? ServiceList::PresentationSave::Reimport
+                                                                       : ServiceList::PresentationSave::Add;
+        m_services->reportPresentationNotSaved(save, m_job->title, why);
+    }
     drop();
 }
 

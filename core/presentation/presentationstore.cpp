@@ -14,13 +14,11 @@ QString key(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
-// A stamp with no valid time is no stamp: a row from before #347, or one written by hand.
+// A row from before #347 reads as a null stamp.
 DeckStamp stampFrom(const QVariant &size, const QVariant &modified)
 {
-    const QDateTime time = QDateTime::fromString(modified.toString(), Qt::ISODateWithMs);
-    if (size.toLongLong() < 0 || !time.isValid())
-        return {};
-    return {size.toLongLong(), time.toUTC()};
+    const DeckStamp stamp{size.toLongLong(), QDateTime::fromString(modified.toString(), Qt::ISODateWithMs).toUTC()};
+    return stamp.isNull() ? DeckStamp{} : stamp;
 }
 
 QString run(QSqlQuery &q)
@@ -112,14 +110,34 @@ std::optional<Presentation> PresentationStore::load(const QUuid &id) const
     return p;
 }
 
-std::optional<PresentationStore::Source> PresentationStore::source(const QUuid &id) const
+QString PresentationStore::publishAndWrite(Presentation &presentation, const QStringList &partials)
 {
-    QSqlQuery q(m_library.database());
-    q.prepare("SELECT source_path, source_size, source_modified FROM presentation WHERE id = ?");
-    q.addBindValue(key(id));
-    if (!q.exec() || !q.next())
-        return std::nullopt;
-    return Source{q.value(0).toString(), stampFrom(q.value(1), q.value(2))};
+    if (partials.size() != presentation.slides.size())
+        return QStringLiteral("The slides and their copies don't match.");
+    const QString mediaFolder = m_library.mediaPath();
+    for (qsizetype n = 0; n < partials.size(); ++n) {
+        if (const Publish p = publishPartial(partials[n], mediaFolder, presentation.slides[n].file); !p.ok())
+            return QStringLiteral("slide %1 couldn't be stored in the library: %2").arg(n + 1).arg(p.error);
+    }
+    return write(presentation);
+}
+
+PresentationStore::Result PresentationStore::replaceSlides(const QUuid &id, Presentation fresh, const QStringList &partials)
+{
+    Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+    if (!tx.ok())
+        return {false, tx.error(), tx.busy()};
+    const std::optional<Presentation> stored = load(id);
+    if (!stored)
+        return {false, QStringLiteral("its slides aren't in the library any more.")};
+    fresh.id = stored->id;
+    fresh.title = stored->title;
+    fresh.created = stored->created;
+    if (const QString error = publishAndWrite(fresh, partials); !error.isEmpty())
+        return {false, error};
+    if (const QString error = tx.commit(); !error.isEmpty())
+        return {false, error};
+    return {};
 }
 
 } // namespace visualis

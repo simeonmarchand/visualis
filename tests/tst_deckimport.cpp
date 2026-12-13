@@ -537,8 +537,8 @@ private slots:
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         const DeckRequest r = sourceRequest();
-        const std::optional<DeckStamp> before = stampOf(r.deck);
-        QVERIFY(before);
+        const DeckStamp before = stampOf(r.deck);
+        QVERIFY(!before.isNull());
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
             if (done != 0)
@@ -548,7 +548,7 @@ private slots:
             deck.write("saved again");
         });
         QVERIFY2(result.ok(), qPrintable(result.error));
-        QCOMPARE(result.source, *before);
+        QCOMPARE(result.source, before);
         QVERIFY(stampOf(r.deck) != before);
     }
 

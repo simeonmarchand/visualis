@@ -16,6 +16,7 @@
 
 #include <atomic>
 #include <optional>
+#include <variant>
 
 class QJSEngine;
 class QQmlEngine;
@@ -76,11 +77,11 @@ private:
     struct Job {
         enum class Stage { FindingConverter, Converting, Saving };
         QString serviceId;
-        ServiceList::Placement where;
+        // Where a new item goes, or for a re-import (#347), the presentation whose slides it replaces.
+        std::variant<ServiceList::Placement, QUuid> target;
         QString deck;
         QString title;
         QString mediaFolder;
-        QString replaceItem;   // a re-import (#347): the presentation item whose slides it replaces
         Stage stage = Stage::FindingConverter;
         bool abandoned = false;   // the library changed: nothing is added or reported
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt

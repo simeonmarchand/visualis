@@ -80,20 +80,10 @@ QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
     return notes.warning;
 }
 
-} // namespace
-
-DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
-                       const std::function<void(int done, int total)> &onPage)
+// LibreOffice makes a PDF of the deck, whose pages become the slides, with the deck's notes.
+DeckResult slidesThroughLibreOffice(const DeckRequest &request, const std::atomic_bool &cancel,
+                                    const std::function<void(int done, int total)> &onPage)
 {
-    // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
-    if (partialFolder(request.mediaFolder, true).isEmpty())
-        return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
-    const DeckStamp source = stampOf(request.deck).value_or(DeckStamp{});
-    if (isPdfFile(request.deck)) {
-        DeckResult result = slidesFromPdf(request.deck, request, cancel, onPage);
-        result.source = source;
-        return result;
-    }
     const QTemporaryDir work;
     if (!work.isValid())
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("No temporary folder for LibreOffice: %1").arg(work.errorString())};
@@ -105,6 +95,20 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
         return result;
     result.fonts = pdf.fonts;
     result.notesProblem = placeNotes(result.slides, pdf.notes);
+    return result;
+}
+
+} // namespace
+
+DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
+                       const std::function<void(int done, int total)> &onPage)
+{
+    // Checked first, so a media folder that can't be written to fails before LibreOffice runs.
+    if (partialFolder(request.mediaFolder, true).isEmpty())
+        return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
+    const DeckStamp source = stampOf(request.deck);
+    DeckResult result = isPdfFile(request.deck) ? slidesFromPdf(request.deck, request, cancel, onPage)
+                                                : slidesThroughLibreOffice(request, cancel, onPage);
     result.source = source;
     return result;
 }

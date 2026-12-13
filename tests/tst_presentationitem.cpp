@@ -228,7 +228,7 @@ class PresentationItemTest : public OperatorHarness
         Presentation p;
         p.title = QFileInfo(deck).completeBaseName();
         p.sourcePath = deck;
-        p.sourceStamp = stampOf(deck).value();
+        p.sourceStamp = stampOf(deck);
         QStringList partials;
         for (const DeckSlide &s : slides) {
             p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
@@ -758,12 +758,10 @@ private slots:
         addImportedDeck(m_services->openId(), deck, convertedSlides({"one"}));
         QVERIFY(row(0).value("canReimport").toBool());
         QTest::qWait(100);   // shows an unchanged deck isn't marked
-        QVERIFY(!row(0).value("deckChanged").toBool());
         QCOMPARE(row(0).value("deckWarning").toString(), QString());
 
         saveAgain(deck);
-        QTRY_VERIFY(row(0).value("deckChanged").toBool());
-        QVERIFY2(row(0).value("deckWarning").toString().contains("changed"), qPrintable(row(0).value("deckWarning").toString()));
+        QTRY_VERIFY(row(0).value("deckWarning").toString().contains("changed"));
     }
 
     // A presentation that names no deck file can't be imported again.
@@ -793,10 +791,11 @@ private slots:
         const QVariantList before = m_services->items();
 
         saveAgain(deck);
-        QTRY_VERIFY(row(1).value("deckChanged").toBool());
+        QTRY_VERIFY(row(1).value("deckWarning").toString() != "");
         const QList<DeckSlide> slides = pngSlides({Qt::green, Qt::yellow, Qt::white});
         const auto [fresh, partials] = converted(deck, slides);
-        const ServiceStore::Result r = m_services->replacePresentation(sunday, itemId, fresh, partials);
+        const QUuid presentation = m_services->deckSource(sunday, itemId).value().presentation;
+        const ServiceStore::Result r = m_services->replacePresentation(presentation, "Sermon", fresh, partials);
         QVERIFY2(r.ok, qPrintable(r.error));
 
         QTRY_COMPARE(m_services->items(), before);
@@ -804,21 +803,6 @@ private slots:
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QCOMPARE(imageOf(m_services->selectedSlides()[0]), published(slides[0]));
         QCOMPARE(this->partials(), QStringList());
-    }
-
-    // A deck converted again for an item removed meanwhile changes nothing.
-    void aReimportForARemovedItemChangesNothing()
-    {
-        QVERIFY(m_services->createService("Sunday"));
-        const QString sunday = m_services->openId();
-        const QString deck = writeDeckFile("Sermon.pptx");
-        const QString itemId = addImportedDeck(sunday, deck, convertedSlides({"one"}));
-        QVERIFY(m_services->removeItem(sunday, itemId));
-        const auto [fresh, partials] = converted(deck, convertedSlides({"two"}));
-        const ServiceStore::Result r = m_services->replacePresentation(sunday, itemId, fresh, partials);
-        QVERIFY(!r.ok);
-        QVERIFY2(r.error.contains("no longer in the service"), qPrintable(r.error));
-        QCOMPARE(this->partials().size(), 1);   // the importer removes it
     }
 
     // The importer converts the item's deck again from its file and replaces the slides.
@@ -838,7 +822,7 @@ private slots:
 
         deck(3);   // the pastor adds a slide
         saveAgain(file.toLocalFile());
-        QTRY_VERIFY(row(0).value("deckChanged").toBool());
+        QTRY_VERIFY(row(0).value("deckWarning").toString() != "");
         QVERIFY(importer->reimportDeck(sunday, itemId));
         QVERIFY(importer->busy());
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
@@ -846,7 +830,7 @@ private slots:
         QCOMPARE(row(0).value("id").toString(), itemId);
         m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 3);
-        QTRY_VERIFY(!row(0).value("deckChanged").toBool());
+        QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
         QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
     }
 

@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
+#include "otherprogram.h"
 #include "live/liveitem.h"
 #include "presentation/decksource.h"
 #include "presentation/presentationstore.h"
@@ -40,6 +41,21 @@ QString saveAlone(Library &library, Presentation &p)
     if (const QString error = PresentationStore(library).write(p); !error.isEmpty())
         return error;
     return tx.commit();
+}
+
+// Slides written to media/.partial/ as a conversion leaves them, and the presentation of them.
+std::pair<Presentation, QStringList> partialSlides(Library &library, const QList<QByteArray> &contents)
+{
+    Presentation p;
+    QStringList partials;
+    for (const QByteArray &bytes : contents) {
+        const PartialCopy c = writeToPartial(bytes, library.mediaPath(), QStringLiteral("png"));
+        if (!c.ok())
+            qFatal("couldn't write a partial slide");
+        p.slides << slide(bytes);
+        partials << c.path;
+    }
+    return {p, partials};
 }
 
 void writeFile(const QString &path, const QByteArray &bytes)
@@ -134,21 +150,20 @@ private slots:
         QTemporaryDir dir;
         const QString path = dir.filePath("Sermon.pptx");
         writeFile(path, "first draft");
-        const std::optional<DeckStamp> stamp = stampOf(path);
-        QVERIFY(stamp);
-        QCOMPARE(stamp->size, 11);
-        DeckSource source{QUuid::createUuid(), QStringLiteral("Sermon"), path, *stamp};
+        const DeckStamp stamp = stampOf(path);
+        QCOMPARE(stamp.size, 11);
+        DeckSource source{QUuid::createUuid(), QUuid::createUuid(), QStringLiteral("Sermon"), path, stamp};
         QCOMPARE(deckState(source), DeckState::Unchanged);
 
-        setModified(path, stamp->modified.addSecs(60));
+        setModified(path, stamp.modified.addSecs(60));
         QCOMPARE(deckState(source), DeckState::Changed);
 
         writeFile(path, "second draft, longer");
-        setModified(path, stamp->modified);
+        setModified(path, stamp.modified);
         QCOMPARE(deckState(source), DeckState::Changed);
 
         QVERIFY(QFile::remove(path));
-        QVERIFY(!stampOf(path));
+        QVERIFY(stampOf(path).isNull());
         QCOMPARE(deckState(source), DeckState::Missing);
     }
 
@@ -158,57 +173,64 @@ private slots:
         QTemporaryDir dir;
         const QString path = dir.filePath("Sermon.pptx");
         writeFile(path, "deck");
-        QCOMPARE(deckState(DeckSource{QUuid::createUuid(), QStringLiteral("Sermon"), path, {}}), DeckState::Unknown);
-        QCOMPARE(deckState(DeckSource{QUuid::createUuid(), QStringLiteral("Sermon"), {}, *stampOf(path)}),
-                 DeckState::Unknown);
+        QCOMPARE(deckState(DeckSource{{}, {}, QStringLiteral("Sermon"), path, {}}), DeckState::Unknown);
+        QCOMPARE(deckState(DeckSource{{}, {}, QStringLiteral("Sermon"), {}, stampOf(path)}), DeckState::Unknown);
     }
 
-    // The query the pre-service check (#354) calls: the decks of a service's presentation
-    // items, and which of them changed since they were imported.
-    void changedDecksListsTheServicesChangedDecks()
+    // Re-import (#347) replaces a presentation's slides, deck file and stamp, and keeps its id,
+    // title and created time, so the items that show it show the new slides.
+    void replacingSlidesKeepsThePresentation()
     {
         QTemporaryDir lib;
         auto library = Library::open(lib.path()).library;
         QVERIFY(library);
-        QTemporaryDir dir;
-        const auto imported = [&](const QString &name) {
-            Presentation p;
-            p.title = name;
-            p.sourcePath = name.isEmpty() ? QString() : dir.filePath(name + ".pptx");
-            if (!name.isEmpty()) {
-                writeFile(p.sourcePath, name.toUtf8());
-                p.sourceStamp = *stampOf(p.sourcePath);
-            }
-            if (!saveAlone(*library, p).isEmpty())
-                qFatal("couldn't save %s", qPrintable(name));
-            ServiceItem item;
-            item.id = QUuid::createUuid();
-            item.kind = ServiceItem::Kind::Presentation;
-            item.title = name + " (in the service)";
-            item.ref = p.id;
-            return item;
-        };
-        ServiceItem song;
-        song.id = QUuid::createUuid();
-        song.kind = ServiceItem::Kind::Song;
-        song.ref = QUuid::createUuid();
-        ServiceItem gone = imported(QStringLiteral("Gone"));
-        gone.ref = QUuid::createUuid();   // its presentation isn't in the library
-        const QList<ServiceItem> items{imported(QStringLiteral("Sermon")), song, imported(QStringLiteral("Welcome")),
-                                       imported(QString()), gone};
+        Presentation p;
+        p.title = QStringLiteral("Sermon");
+        p.sourcePath = QStringLiteral("/Users/someone/Sermon.pptx");
+        p.slides = {slide("one")};
+        QCOMPARE(saveAlone(*library, p), QString());
 
-        const QList<DeckSource> sources = deckSources(*library, items);
-        QCOMPARE(sources.size(), 2);   // the presentation items with a deck file
-        QCOMPARE(sources[0].item, items[0].id);
-        QCOMPARE(sources[0].title, QStringLiteral("Sermon (in the service)"));
-        QCOMPARE(sources[0].path, dir.filePath("Sermon.pptx"));
-        QCOMPARE(sources[1].item, items[2].id);
-        QCOMPARE(changedDecks(sources), QList<DeckSource>());
+        const auto [fresh, partials] = partialSlides(*library, {"two", "three"});
+        Presentation again = fresh;
+        again.title = QStringLiteral("Sermon (2)");
+        again.sourcePath = QStringLiteral("/Users/someone/Sermon v2.pptx");
+        again.sourceStamp = {42, QDateTime(QDate(2026, 12, 13), QTime(10, 0), QTimeZone::UTC)};
+        const PresentationStore::Result r = PresentationStore(*library).replaceSlides(p.id, again, partials);
+        QVERIFY2(r.ok, qPrintable(r.error));
 
-        setModified(dir.filePath("Welcome.pptx"), QDateTime::currentDateTimeUtc().addSecs(60));
-        const QList<DeckSource> changed = changedDecks(sources);
-        QCOMPARE(changed.size(), 1);
-        QCOMPARE(changed[0].item, items[2].id);
+        const std::optional<Presentation> loaded = PresentationStore(*library).load(p.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->title, QStringLiteral("Sermon"));
+        QCOMPARE(loaded->created, p.created);
+        QCOMPARE(loaded->sourcePath, again.sourcePath);
+        QCOMPARE(loaded->sourceStamp, again.sourceStamp);
+        QCOMPARE(loaded->slides, fresh.slides);
+        for (const PresentationSlide &s : loaded->slides)
+            QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(s.file)));
+    }
+
+    // A presentation gone from the library, or a library another program holds, gets nothing
+    // published; the caller keeps the copies, to drop or try again.
+    void replacingSlidesPublishesNothingWhenItCant()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        QVERIFY(library);
+        const auto [fresh, partials] = partialSlides(*library, {"two"});
+        PresentationStore::Result r = PresentationStore(*library).replaceSlides(QUuid::createUuid(), fresh, partials);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("aren't in the library"), qPrintable(r.error));
+        QVERIFY(QFile::exists(partials[0]));
+
+        Presentation p;
+        p.title = QStringLiteral("Sermon");
+        QCOMPARE(saveAlone(*library, p), QString());
+        OtherProgram other(lib.path());
+        QVERIFY(other.holdWriteLock());
+        r = PresentationStore(*library).replaceSlides(p.id, fresh, partials);
+        QVERIFY(!r.ok);
+        QVERIFY(r.busy);
+        QVERIFY(QFile::exists(partials[0]));
     }
 
     void aSlideWhoseFileIsntItsHashsIsRefused()
