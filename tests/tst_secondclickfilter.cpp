@@ -61,15 +61,15 @@ protected:
 
 } // namespace
 
-// SecondClickFilter on its own, the event filter behind SecondClickGuard (#464). tst_uicomponents
-// double-clicks the popups that declare the guard.
+// Tests SecondClickFilter alone. SecondClickGuard (#464) uses it as its event filter.
+// tst_uicomponents double-clicks the popups that declare the guard.
 class SecondClickFilterTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // Qt's double-click rule: within the interval of the press recorded while the popup was open,
-    // and within the distance of it on each axis.
+    // A press is a second click under Qt's double-click rule. It comes within the interval of the
+    // press recorded while the popup was open, and within the distance of it on each axis.
     void secondClickFilterFollowsQtsDoubleClickRule_data()
     {
         QTest::addColumn<QString>("moved");   // the axis the second press moves along, if any
@@ -104,8 +104,8 @@ private slots:
         QCOMPARE(!rig.press(at + offset, 1000 + after), swallowed);
     }
 
-    // Right-clicks pass, and they don't disarm the guard: a left second click after one is still
-    // swallowed. So is a triple-click's third press.
+    // Right-clicks pass, and they don't disarm the guard. A left second click after a right-click
+    // is still swallowed, and so is the third press of a triple-click.
     void secondClickFilterPassesRightClicksAndSwallowsATripleClick()
     {
         const auto restore = useDoubleClickInterval(400);
@@ -122,7 +122,7 @@ private slots:
     }
 
     // The double-click, moves and left release of a swallowed press are swallowed with it. A right
-    // release passes. Outside that, moves and double-clicks pass.
+    // release passes. Moves and double-clicks pass when no press is swallowed.
     void secondClickFilterSwallowsOnlyWhatFollowsASwallowedPress()
     {
         const auto restore = useDoubleClickInterval(400);
@@ -142,8 +142,8 @@ private slots:
     }
 
     // #493: with `within` set, only a press inside `within` counts while the popup is open. A press
-    // outside `within` is the last press before the popup closes, so the guard lets the next press
-    // through.
+    // outside `within` is the last press before the popup closes, so the guard passes the next
+    // press.
     void secondClickFilterCountsOnlyPressesWithin_data()
     {
         QTest::addColumn<QPointF>("at");
@@ -171,8 +171,8 @@ private slots:
         QCOMPARE(!rig.press(at, 1010), swallowed);
     }
 
-    // #493: a submenu loses its overlay as it closes, so the guard's item turns null just as the
-    // guard arms. The guard keeps watching the window and still swallows the second click.
+    // #493: a submenu loses its overlay as it closes, so the guard's item becomes null at the moment
+    // the guard arms. The guard still filters the window's events and swallows the second click.
     void secondClickFilterKeepsItsWindowWhenItsItemGoes()
     {
         const auto restore = useDoubleClickInterval(400);
@@ -184,9 +184,9 @@ private slots:
         QVERIFY(!rig.press(at, 1010));
     }
 
-    // The window can miss the release of a swallowed press, such as when the operator switches
-    // apps with the button down. The next move without the button ends the swallow, so hover
-    // effects and tooltips keep working.
+    // The window can miss the release of a swallowed press, for example when the operator switches
+    // apps with the button held. The next move with no button pressed ends the swallow, so hover
+    // effects and tooltips still work.
     void secondClickFilterStopsSwallowingAtAMoveWithoutTheButton()
     {
         const auto restore = useDoubleClickInterval(400);
@@ -199,8 +199,8 @@ private slots:
         QVERIFY(rig.send(QEvent::MouseMove, at + QPointF(60, 0), 2010));
     }
 
-    // A popup closed by Esc or from code, with no press since it opened, blocks nothing. That holds
-    // right after a close that armed the guard, such as for a dialog opened again at once.
+    // A popup that closes on Esc or from code, with no press since it opened, blocks nothing. This
+    // holds even right after a close that armed the guard, for example when a dialog reopens at once.
     void secondClickFilterBlocksNothingAfterACloseWithNoPress()
     {
         const auto restore = useDoubleClickInterval(400);
