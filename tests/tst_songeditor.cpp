@@ -1882,6 +1882,71 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
+    // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
+    // canvas zoom menu are VMenus. A click on their items still reaches the editor.
+    void theSlideStripAddMenuReachesTheEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        auto *menu = strip->findChild<QObject *>("slideStripAddMenu");
+        auto *groupMenu = strip->findChild<QObject *>("slideStripAddGroupMenu");
+        QVERIFY(menu && groupMenu);
+        const auto openMenu = [&] {
+            return clickCentre(main, findItem(strip, "slideStripMenuButton"))
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+
+        const qsizetype slides = windowEditor->previewSlides().size();
+        QVERIFY(openMenu());
+        QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
+        QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
+
+        QVERIFY(openMenu());
+        QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Bridge")));
+        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Bridge"));
+    }
+
+    void aSlidesContextMenuReachesTheEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        QVERIFY(menu);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = slideTile(strip, 1)));
+
+        QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*tile));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(windowEditor->slideEnabled());
+        QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
+        QTRY_VERIFY(!windowEditor->slideEnabled());
+    }
+
+    // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act
+    // while the zoom menu is open (#283).
+    void theCanvasZoomMenuSetsTheZoomAndHoldsTheKeys()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *stage = findItem(view(main, "editView"), "editStagePreview");
+        QVERIFY(stage);
+        auto *menu = stage->findChild<QObject *>("canvasZoomMenu");
+        QVERIFY(menu);
+
+        QVERIFY(clickCentre(main, findItem(stage, "canvasZoomButton")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(main, popupItem(menu, "canvasZoom50")));
+        QTRY_COMPARE(stage->property("zoomScale").toDouble(), 0.5);
+
+        const QString failure = popupHoldsModeKeys(main, menu, "edit");
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+    }
+
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
     // & Fill, inline editor typography, Slide Enabled, Slide Background, and Slide Notes drawer.
     void editModeTypographyBoxFillAndSlideMetadataUi()

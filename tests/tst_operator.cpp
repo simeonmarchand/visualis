@@ -17,6 +17,7 @@
 #include "live/livestate.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
+#include "ui/secondclickfilter.h"
 
 #include <QFont>
 #include <QQmlApplicationEngine>
@@ -273,6 +274,43 @@ private slots:
         auto *alert = window->findChild<QQuickItem *>("backgroundAlert");
         QTRY_VERIFY(alert->isVisible());
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
+    }
+
+    // #493: the live background picker closes on the first click of a double-click on a background.
+    // The second click must not reach the item under the picker, such as a slide tile in Show.
+    void aDoubleClickThatClosesTheBackgroundPickerDoesNothingUnderIt()
+    {
+        const QString sunrise = importStill("Sunrise.png");
+        QVERIFY(!sunrise.isEmpty());
+
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QQuickItem *choices = popupItem(picker, "backgroundChoices");
+        QVERIFY(choices);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = placedItem(choices, 0)));
+        QObject *counter = coverWithPressCounter(window);
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, centreOf(*tile));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(m_live->backgroundId(), sunrise);
+        QCOMPARE(counter->property("presses").toInt(), 0);
+    }
+
+    // #493: the plan picker's service-type list sets its own popup, so the list declares the guard
+    // itself. No test can pick a service type without Planning Center, so this test only checks that
+    // the list declares the guard.
+    void thePlanPickersServiceTypeListIsGuarded()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *types = window->findChild<QObject *>("serviceTypes");
+        QVERIFY(types);
+        auto *popup = types->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(popup->findChild<SecondClickFilter *>());
     }
 
     void goLiveShowsTheSelectedSongsSlide()

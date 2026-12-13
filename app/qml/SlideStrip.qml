@@ -76,23 +76,19 @@ Rectangle {
     // Group labels offered under the '+' menu's Add Group; the adapter's (EditView: song sections).
     property var groupPresets: []
 
-    Menu {
+    VMenu {
         id: addMenu
-        background: Rectangle {
-            implicitWidth: 180
-            radius: Theme.radiusMd
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-        MenuItem {
+        objectName: "slideStripAddMenu"
+        minimumWidth: 180
+        VMenuItem {
+            objectName: "addSlideMenuItem"
             text: "Add Slide"
             onTriggered: {
                 strip.beforeMutate()
                 strip.session.addSlide()
             }
         }
-        MenuItem {
+        VMenuItem {
             text: "Duplicate Selected Slide"
             enabled: strip.session.activeSlideKey !== ""
             onTriggered: {
@@ -100,21 +96,17 @@ Rectangle {
                 strip.session.duplicateSlide(strip.session.activeSlideKey)
             }
         }
-        MenuSeparator {}
-        Menu {
+        VMenuSeparator {}
+        VMenu {
+            objectName: "slideStripAddGroupMenu"
             title: "Add Group"
             enabled: strip.groupPresets.length > 0
-            background: Rectangle {
-                implicitWidth: 160
-                radius: Theme.radiusMd
-                color: Theme.bgElevated
-                border.width: 1
-                border.color: Theme.borderDefault
-            }
+            minimumWidth: 160
             Repeater {
                 model: strip.groupPresets
-                delegate: MenuItem {
+                delegate: VMenuItem {
                     required property string modelData
+                    objectName: "addGroup_" + modelData
                     text: modelData
                     onTriggered: {
                         strip.beforeMutate()
@@ -125,34 +117,29 @@ Rectangle {
         }
     }
 
-    Menu {
+    VMenu {
         id: slideContextMenu
+        objectName: "slideContextMenu"
         property string targetKey: ""
         property string targetGroupId: ""
         property int targetIndexInGroup: -1
         property bool targetEnabled: true
-        background: Rectangle {
-            implicitWidth: 170
-            radius: Theme.radiusMd
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-        MenuItem {
+        minimumWidth: 170
+        VMenuItem {
             text: "Insert Slide After"
             onTriggered: {
                 strip.beforeMutate()
                 strip.session.addSlide(slideContextMenu.targetGroupId, slideContextMenu.targetIndexInGroup)
             }
         }
-        MenuItem {
+        VMenuItem {
             text: "Duplicate Slide"
             onTriggered: {
                 strip.beforeMutate()
                 strip.session.duplicateSlide(slideContextMenu.targetKey)
             }
         }
-        MenuItem {
+        VMenuItem {
             objectName: "toggleSlideEnabledItem"
             text: slideContextMenu.targetEnabled ? "Disable Slide" : "Enable Slide"
             onTriggered: {
@@ -160,18 +147,18 @@ Rectangle {
                 strip.session.setSlideEnabled(!slideContextMenu.targetEnabled)
             }
         }
-        MenuSeparator {}
-        MenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             text: "Copy Style"
             onTriggered: strip.session.copySlideStyle(slideContextMenu.targetKey)
         }
-        MenuItem {
+        VMenuItem {
             text: "Paste Style"
             enabled: strip.session.hasCopiedStyle
             onTriggered: strip.session.pasteSlideStyle()
         }
-        MenuSeparator {}
-        MenuItem {
+        VMenuSeparator {}
+        VMenuItem {
             text: "Delete Slide"
             onTriggered: {
                 strip.beforeMutate()
