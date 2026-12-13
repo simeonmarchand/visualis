@@ -56,7 +56,8 @@ public:
 
     // The transport (#361), in milliseconds.
     bool paused() const { return m_paused; }
-    // Holds the frame showing; the watchdog doesn't count it as a stall. A new source plays.
+    // Holds the current frame on the outputs. The watchdog doesn't count a pause as a stall. A new
+    // source starts playing.
     void setPaused(bool paused);
     qint64 position() const;
     qint64 duration() const;
@@ -68,7 +69,7 @@ public:
 signals:
     void sourceChanged();
     void statusChanged();
-    // Paused or duration changed.
+    // Emitted when the paused state or the duration changes.
     void transportChanged();
     void positionChanged();
     // The first frame after a start, or a restart, arrived.
@@ -78,7 +79,7 @@ private:
     QRhi *hubRhi();
     void startPlayer();
     void stopPlayer();
-    // Plays or pauses the player as m_paused says, with the watchdog and status to match.
+    // Plays or pauses the player to match m_paused, and updates the watchdog and status.
     void applyPlayState();
     void onFrame(const QVideoFrame &frame);   // decoder thread
     void onStalled(std::chrono::milliseconds silence);

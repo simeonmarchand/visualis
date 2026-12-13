@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Play or pause and scrub the live background video (#361). The buttons keep focus off
-// themselves, as the rail's other controls do, so the arrow keys and Space stay with the slides.
+// Plays, pauses, and scrubs the live background video (#361). The buttons don't take focus,
+// like the rail's other controls, so the arrow keys and Space still control the slides.
 RowLayout {
     id: transport
     objectName: "backgroundTransport"
@@ -30,15 +30,16 @@ RowLayout {
         focusPolicy: Qt.NoFocus
         from: 0
         to: Math.max(1, transport.player.duration)
-        // Seeks once, on release: each seek is a decoder seek, on a 4K file during a service.
-        // The handle follows the drag meanwhile (position), and value stays the video's.
+        // Seeks once, on release. Each seek is a decoder seek, which is expensive on a 4K file
+        // during a service. During the drag, the handle tracks `position`, and `value` keeps the
+        // video's position.
         live: false
         onPressedChanged: {
             if (!pressed)
                 transport.player.seek(Math.round(valueAt(position)))
         }
 
-        // Follows the video, except while the operator drags it.
+        // Tracks the video's position, except while the operator drags the handle.
         Binding on value {
             when: !scrubber.pressed
             value: transport.player.position

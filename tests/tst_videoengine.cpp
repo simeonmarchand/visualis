@@ -203,7 +203,8 @@ private slots:
         QCOMPARE(engine.restartCount(), 0);   // stopping on purpose isn't a stall
     }
 
-    // #361: a paused background shows its frame and isn't a stall; play goes on from there.
+    // #361: a paused background keeps its frame on the outputs and doesn't count as a stall. Play
+    // resumes from that frame.
     void pausingHoldsTheFrameWithoutTrippingTheWatchdog()
     {
         VideoEngine engine;
@@ -241,7 +242,7 @@ private slots:
         engine.setPaused(true);
         engine.seek(1500);
         QTRY_VERIFY_WITH_TIMEOUT(qAbs(engine.position() - 1500) < 100, 5000);
-        // Scrubbing while paused shows the frame there.
+        // Scrubbing while paused shows the frame at the new position.
         QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 1500) < 100, 5000);
     }
 

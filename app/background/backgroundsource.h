@@ -36,7 +36,7 @@ public:
     virtual QString status() const { return {}; }
     virtual QString alert() const { return {}; }
 
-    // A video's transport (#361), in milliseconds; a still has none and ignores these.
+    // A video's transport (#361), in milliseconds. A still has no transport and ignores these calls.
     virtual bool paused() const { return false; }
     virtual void setPaused(bool) {}
     virtual qint64 position() const { return 0; }
@@ -47,7 +47,7 @@ signals:
     void ready();
     void failed(const QString &why);
     void statusChanged();
-    // Paused or duration changed.
+    // Emitted when the paused state or the duration changes.
     void transportChanged();
     void positionChanged();
 };

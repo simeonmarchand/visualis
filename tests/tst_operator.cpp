@@ -3416,8 +3416,8 @@ private slots:
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
-    // #361: the rail's play/pause button runs play_pause_background. The row shows only once a
-    // video is showing, and videos don't decode offscreen, so the test shows it over a still.
+    // #361: the rail's play/pause button runs play_pause_background. The row appears only while a
+    // video is showing. Videos don't decode offscreen, so the test shows the row over a still.
     void thePlayPauseButtonPausesTheBackground()
     {
         const QString sunrise = importImage("Sunrise");

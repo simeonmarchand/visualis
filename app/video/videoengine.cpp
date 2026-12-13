@@ -117,7 +117,8 @@ void VideoEngine::startPlayer()
     m_player->setSource(m_source);   // no audio output: backgrounds are silent
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
-    // Paused while a restart was pending, the new player starts over, paused on its first frame.
+    // If the engine was paused while a restart was pending, the new player starts from the
+    // beginning and pauses on its first frame.
     applyPlayState();
     emit transportChanged();
 }
@@ -197,7 +198,8 @@ void VideoEngine::setPaused(bool paused)
         return;
     m_paused = paused;
     qCInfo(lcVideo) << (paused ? "paused" : "resumed");
-    // With no player (a restart pending, or nothing to play), startPlayer() applies it.
+    // When there is no player, because a restart is pending or there is nothing to play,
+    // startPlayer() applies the paused state.
     if (m_player)
         applyPlayState();
     emit transportChanged();
@@ -230,7 +232,7 @@ void VideoEngine::setDisplaysAsleep(bool asleep)
     // Don't wait out a backoff timer: whatever stalled while asleep wasn't the file's fault.
     // Restarting also covers a player that stopped without the watchdog noticing yet.
     m_failuresInARow = 0;
-    // A paused player's frame is still on the outputs, and its position is worth keeping.
+    // A paused player's frame is still on the outputs, so keep its position.
     if (!m_source.isEmpty() && !(m_paused && m_player)) {
         stopPlayer();
         startPlayer();

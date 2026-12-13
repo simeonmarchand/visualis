@@ -66,13 +66,14 @@ class BackgroundPlayer : public QObject
     // fine. Why a background was refused is LiveState.backgroundAlert.
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
-    // The transport of the background showing (#361): only a video has one. Milliseconds.
-    // Pausing is LiveState's (play_pause_background); `paused` is the video's, which follows it.
+    // The transport of the showing background (#361), in milliseconds. Only a video has a transport.
+    // LiveState owns pausing through play_pause_background. `paused` is the video's state, which
+    // follows LiveState.
     Q_PROPERTY(bool hasTransport READ hasTransport NOTIFY transportChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY transportChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
-    // "0:05 / 0:30"; empty with no transport.
+    // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
 
 public:
@@ -101,7 +102,7 @@ public:
     qint64 position() const;
     qint64 duration() const;
     QString timeText() const;
-    // Scrubs the background showing; a still or no background ignores it.
+    // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
@@ -149,9 +150,10 @@ private:
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
-    // The front slot's video source, or null.
+    // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;
-    // Pauses or plays the front video as the layer says, if it's the layer's.
+    // Pauses or plays the front video to match the layer's paused state, if the video belongs to
+    // the layer.
     void applyPaused();
     Slot &back() { return *m_slots[1 - m_front]; }
 

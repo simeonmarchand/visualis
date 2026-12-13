@@ -411,7 +411,7 @@ private slots:
         QCOMPARE(m_player->opacity(), 0.0);   // a cut clears at once
     }
 
-    // #361: the transport is the front background's, and only a video has one.
+    // #361: the transport belongs to the front background, and only a video has a transport.
     void aVideoHasATransportAndAStillHasNone()
     {
         const QUuid video = add(true, "/media/a"), still = add(false, "/media/still");
@@ -445,7 +445,7 @@ private slots:
         QCOMPARE(sourceFor("/media/b")->at, 0);
     }
 
-    // Pausing is the layer's (play_pause_background): the front video follows it.
+    // The layer owns pausing through play_pause_background, and the front video follows the layer.
     void theFrontVideoFollowsTheLayersPause()
     {
         const QUuid a = add(true, "/media/a");
@@ -485,7 +485,7 @@ private slots:
     }
 
     // #361: fade_background clears and shows the layer with a fade as long as the layer's
-    // transition, even when that's a cut.
+    // transition, and fades even when the transition is a cut.
     void fadeBackgroundFadesEvenACut()
     {
         const QUuid a = add(true, "/media/a");
@@ -513,8 +513,8 @@ private slots:
         QTRY_COMPARE(m_player->opacity(), 0.0);
     }
 
-    // #361's scrubber entry point reaches the player. (Play/pause and Fade run commands; their
-    // smoke tests are in tst_operator.)
+    // #361: the scrubber's entry point reaches the player. Play/pause and Fade run commands, so
+    // their smoke tests are in tst_operator.
     void theScrubberSeeksTheBackground()
     {
         const QUuid a = add(true, "/media/a");

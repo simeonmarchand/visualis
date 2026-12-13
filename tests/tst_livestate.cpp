@@ -1060,8 +1060,8 @@ private slots:
         QVERIFY(live.backgroundAlert().isEmpty());   // a background that shows ends the alert
     }
 
-    // #361: fade_background clears or shows the layer as a fade, whatever its transition. Clear
-    // and Show go back to the transition.
+    // #361: fade_background clears or shows the layer with a fade, whatever its transition. Clear
+    // and Show use the layer's transition again.
     void fadeBackgroundFadesWhateverTheTransition()
     {
         const QUuid still = QUuid::createUuid();

@@ -27,7 +27,7 @@ struct BackgroundPlayer::Slot {
 namespace {
 
 const QString kFillModeKey = QStringLiteral("background/fillMode");
-// The shortest fade_background, for a layer whose transition is 0 ms long.
+// The minimum fade_background duration, used when the layer's transition is 0 ms.
 constexpr int kMinFadeMs = 300;
 
 // Serves each slot's still to the outputs' Image items: "image://background/<slot>/<n>". The
@@ -173,7 +173,7 @@ void BackgroundPlayer::layerChanged()
         }
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
-        // fade_background fades even a layer whose transition cuts, and never in no time.
+        // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
         const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
         if ((layer.forceFade || layer.transition.kind == TransitionKind::Fade) && ms > 0) {
             m_clearFade.setStartValue(m_opacity);
