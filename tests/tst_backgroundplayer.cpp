@@ -6,8 +6,17 @@
 #include <QFile>
 #include <QImage>
 #include <QPainter>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
+
+#include "quickitems.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
@@ -429,8 +438,11 @@ private slots:
         m_player->seek(5'000);
         QCOMPARE(sourceFor("/media/b")->at, 5'000);
 
+        QCOMPARE(m_player->timeText(), QStringLiteral("0:05 / 0:30"));
+
         show(still, kCut);
         QVERIFY(!m_player->hasTransport());
+        QCOMPARE(m_player->timeText(), QString());
         QVERIFY(!m_player->paused());
         QCOMPARE(m_player->duration(), 0);
         m_player->setPaused(true);   // nothing to pause: ignored
@@ -464,6 +476,41 @@ private slots:
     {
         m_player->fade();
         QVERIFY(!m_live->backgroundCleared());
+    }
+
+    // #361's entry points: the rail's play/pause button and scrubber reach the player.
+    void theTransportControlsDriveThePlayer()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: win\n"
+                          "    width: 400; height: 60; visible: true\n"
+                          "    required property BackgroundPlayer player\n"
+                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
+                          "}\n",
+                          {});
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        FakeSource *video = sourceFor("/media/a");
+
+        QQuickItem *playPause = findItem(window->contentItem(), "backgroundPlayPause");
+        QVERIFY(playPause);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*playPause));
+        QVERIFY(video->isPaused);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*playPause));
+        QVERIFY(!video->isPaused);
+
+        QQuickItem *scrubber = findItem(window->contentItem(), "backgroundScrubber");
+        QVERIFY(scrubber);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*scrubber));
+        QVERIFY2(qAbs(video->at - 15'000) < 3'000, qPrintable(QString::number(video->at)));   // about halfway
     }
 
     void aPlayerMadeLaterShowsWhatsLive()

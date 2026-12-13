@@ -3415,6 +3415,22 @@ private slots:
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
+    // #361: the rail's Fade Out clears the background layer, and Fade In shows it again.
+    void theFadeButtonClearsAndShowsTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QQuickItem *fade = item(window, "backgroundFade");
+        QCOMPARE(fade->property("text").toString(), QStringLiteral("Fade Out"));
+
+        click(window, fade);
+        QVERIFY(m_live->backgroundCleared());
+        QTRY_COMPARE(fade->property("text").toString(), QStringLiteral("Fade In"));
+        click(window, fade);
+        QVERIFY(!m_live->backgroundCleared());
+    }
+
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.
     // #261: the toolbar's displays button opens the Displays page in Settings.
     void rightRailTogglesAndDisplaysButtonOpensDisplaySettings()

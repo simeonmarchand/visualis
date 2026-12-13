@@ -71,6 +71,8 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(bool paused READ paused NOTIFY transportChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY transportChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
+    // "0:05 / 0:30"; empty with no transport.
+    Q_PROPERTY(QString timeText READ timeText NOTIFY transportChanged)
 
 public:
     using SourceFactory = std::function<std::unique_ptr<BackgroundSource>(visualis::MediaAsset::Kind)>;
@@ -97,6 +99,7 @@ public:
     bool paused() const;
     qint64 position() const;
     qint64 duration() const;
+    QString timeText() const;
     // Drive the background showing; a still or no background ignores them. A background that
     // replaces it starts playing.
     Q_INVOKABLE void setPaused(bool paused);

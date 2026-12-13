@@ -363,6 +363,13 @@ qint64 BackgroundPlayer::duration() const
     return t ? t->duration() : 0;
 }
 
+QString BackgroundPlayer::timeText() const
+{
+    if (!transport())
+        return {};
+    return durationText(position()) + QStringLiteral(" / ") + durationText(duration());
+}
+
 void BackgroundPlayer::setPaused(bool paused)
 {
     if (BackgroundSource *t = transport())
