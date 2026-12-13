@@ -173,6 +173,9 @@ private slots:
             {RegionSource::NextSlideNotes, "next_slide_notes"},
             {RegionSource::NextSlideGroup, "next_slide_group"},
             {RegionSource::NextArrangementGroup, "next_arrangement_group"},
+            {RegionSource::CurrentSlideImage, "current_slide_image"},
+            {RegionSource::NextSlideImage, "next_slide_image"},
+            {RegionSource::AudienceOutput, "audience_output"},
         };
         Template t;
         t.name = "Stage";
@@ -201,6 +204,9 @@ private slots:
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
         for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::Unknown})
             QCOMPARE(regionSourceLook(line), SourceLook::Line);
+        // The slide images and the audience mirror draw a picture, not text (#392).
+        for (RegionSource image : {RegionSource::CurrentSlideImage, RegionSource::NextSlideImage, RegionSource::AudienceOutput})
+            QCOMPARE(regionSourceLook(image), SourceLook::Image);
     }
 
     // #362: which of a song's slides show the credit region.
@@ -468,7 +474,8 @@ private slots:
         QVERIFY(drawable.problem.isEmpty());
     }
 
-    // StageView draws the sources LiveState carries: Notes (#180) and the look-ahead sources (#391).
+    // StageView draws the sources LiveState carries: Notes (#180), the look-ahead sources (#391), and
+    // the slide images and audience mirror (#392).
     void aStageTemplateWithOneLiveSourceDraws_data()
     {
         QTest::addColumn<RegionSource>("source");
@@ -476,6 +483,9 @@ private slots:
         QTest::newRow("next slide notes") << RegionSource::NextSlideNotes;
         QTest::newRow("next slide group") << RegionSource::NextSlideGroup;
         QTest::newRow("next arrangement group") << RegionSource::NextArrangementGroup;
+        QTest::newRow("current slide image") << RegionSource::CurrentSlideImage;
+        QTest::newRow("next slide image") << RegionSource::NextSlideImage;
+        QTest::newRow("audience output") << RegionSource::AudienceOutput;
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

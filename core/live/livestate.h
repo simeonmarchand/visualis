@@ -42,6 +42,10 @@ class LiveState : public QObject
     // Arrangement" (#391).
     Q_PROPERTY(QString nextArrangementGroupLabel READ nextArrangementGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextArrangementGroupColor READ nextArrangementGroupColor NOTIFY changed)
+    // What the stage's next slide image draws (#392): the text layer and background asset Next
+    // would show.
+    Q_PROPERTY(visualis::Content nextContent READ nextContent NOTIFY changed)
+    Q_PROPERTY(QString nextBackgroundId READ nextBackgroundId NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
     Q_PROPERTY(bool backgroundCleared READ backgroundCleared NOTIFY changed)
     // The background layer's asset id without braces, empty for none.
@@ -254,6 +258,14 @@ public:
     // the next service item with slides. Empty with no slide showing or at the end.
     QString nextArrangementGroupLabel() const;
     QString nextArrangementGroupColor() const;
+    // The text layer the slide next() goes to shows, across the service like nextText(). A slide
+    // carrying none (a media item) leaves the text up now, or nothing when it's cleared. Empty
+    // with no slide showing or at the end.
+    Content nextContent() const;
+    // The background asset that slide asks for, without braces, as enterSlide() picks it: its own,
+    // else the service default when the layer is empty, else the one up now unless it's cleared.
+    // It isn't checked against the media folder. Empty for none, with no slide showing, or at the end.
+    QString nextBackgroundId() const;
     bool textCleared() const { return m_textCleared; }
     bool backgroundCleared() const { return m_background.cleared; }
     QString backgroundId() const { return m_background.assetId(); }

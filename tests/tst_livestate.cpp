@@ -887,6 +887,73 @@ private slots:
         QVERIFY(live.nextArrangementGroupColor().isEmpty());
     }
 
+    // The stage's next slide image draws the text layer Next would show (#392), across the
+    // service like nextText(). A media item carries no text, so the text up now stays, unless it's
+    // cleared: Next doesn't bring cleared text back.
+    void nextContentIsTheTextLayerNextShows()
+    {
+        const QUuid asset = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{asset}}.fn());
+        QList<LiveItem> items = service();
+        items.insert(4, mediaItem(asset, "Announcements"));   // between arranged() and Welcome
+        live.setService(QUuid::createUuid(), items);
+        QVERIFY(live.nextContent().regions.isEmpty());   // no slide showing
+
+        QVERIFY(live.goToItem(1, 3));
+        QCOMPARE(live.nextContent().regions.value("main").text, QStringLiteral("And heaven and nature sing"));
+        QVERIFY(live.next());
+        QCOMPARE(live.nextContent().regions.value("main").text, QStringLiteral("v1a"));   // past the placeholder
+        QVERIFY(live.goToItem(3, 6));
+        QCOMPARE(live.nextContent(), live.content());   // the media item leaves the chorus up
+        live.clearText();
+        QVERIFY(live.nextContent().regions.isEmpty());
+        QVERIFY(live.next());
+        QCOMPARE(live.nextContent().regions.value("main").text, QStringLiteral("Welcome!"));
+        QVERIFY(live.next());
+        QVERIFY(live.nextContent().regions.isEmpty());   // the end of the service
+    }
+
+    // The background the next slide image draws is the one Next asks for (#392): the slide's own,
+    // else the service default when the layer is empty, else the one up now unless it's cleared.
+    void nextBackgroundIsTheOneNextAsksFor()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), fallback = QUuid::createUuid();
+        const QString aId = a.toString(QUuid::WithoutBraces), bId = b.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b, fallback}}.fn());
+        live.setService(QUuid::createUuid(), {songWithBackground(a), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {}),
+                                              songWithBackground(b)}, fallback);
+        QVERIFY(live.nextBackgroundId().isEmpty());   // no slide showing
+
+        QVERIFY(live.goToItem(0, 0));
+        QCOMPARE(live.nextBackgroundId(), aId);
+        QVERIFY(live.goToItem(0, -1));
+        QCOMPARE(live.nextBackgroundId(), aId);   // the text slide carries none, so a stays
+        live.clearBackground();
+        QVERIFY(live.nextBackgroundId().isEmpty());   // and stays cleared
+        QVERIFY(live.next());
+        QCOMPARE(live.nextBackgroundId(), bId);
+        QVERIFY(live.setBackground(QUuid(), Transition{}));   // the operator's "None"
+        QCOMPARE(live.nextBackgroundId(), bId);   // the slide's own wins over the default
+        QVERIFY(live.goToItem(2, -1));
+        QVERIFY(live.nextBackgroundId().isEmpty());   // the end of the service
+
+        live.setService(QUuid::createUuid(), {liveItem(textItem("One", "1"), std::nullopt, templateSet({}), {}),
+                                              liveItem(textItem("Two", "2"), std::nullopt, templateSet({}), {})}, fallback);
+        QVERIFY(live.goToItem(0));
+        QVERIFY(live.setBackground(QUuid(), Transition{}));
+        QCOMPARE(live.nextBackgroundId(), fallback.toString(QUuid::WithoutBraces));   // fills the empty layer
+
+        // A default the player couldn't show isn't asked for again until the next item.
+        live.setService(QUuid::createUuid(), {songItemOf(sample()), songItemOf(sample())}, fallback);
+        QVERIFY(live.goToItem(0, 0));
+        live.backgroundFailed(fallback, BackgroundLayer{}, QStringLiteral("It won't decode."));
+        QVERIFY(live.nextBackgroundId().isEmpty());
+        QVERIFY(live.goToSlide(4));
+        QCOMPARE(live.nextBackgroundId(), fallback.toString(QUuid::WithoutBraces));
+    }
+
     // The service the live item came from, which another service opened afterwards doesn't
     // change while that item is still on screen (#156).
     void theLiveItemKeepsItsService()

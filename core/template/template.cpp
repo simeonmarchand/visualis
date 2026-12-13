@@ -23,7 +23,10 @@ struct SourceInfo {
 };
 constexpr SourceInfo kSources[] = {
     {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped},
+    {RegionSource::CurrentSlideImage, "current_slide_image", "Current slide image", true, SourceLook::Image},
     {RegionSource::NextSlide, "next_slide", "Next slide", true, SourceLook::Wrapped},
+    {RegionSource::NextSlideImage, "next_slide_image", "Next slide image", true, SourceLook::Image},
+    {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Image},
     {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
     {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
     {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill},

@@ -584,6 +584,31 @@ QString LiveState::nextSlideGroupColor() const
     return s ? s->slide.groupColor : QString();
 }
 
+Content LiveState::nextContent() const
+{
+    const LiveSlide *s = lookAhead(nextStep());
+    if (!s)
+        return {};
+    if (s->content)
+        return *s->content;
+    return m_textCleared ? Content{} : m_content;
+}
+
+QString LiveState::nextBackgroundId() const
+{
+    const std::optional<Step> step = nextStep();
+    const LiveSlide *s = lookAhead(step);
+    if (!s)
+        return {};
+    if (s->background)
+        return braceless(s->background->asset);
+    // A default that failed gets another try in the next item (enterItem()).
+    const bool triesDefault = m_serviceDefault != m_failedDefault || !step->inLiveItem;
+    if (m_background.asset.isNull() && !m_serviceDefault.isNull() && triesDefault)
+        return braceless(m_serviceDefault);
+    return m_background.cleared ? QString() : braceless(m_background.asset);
+}
+
 QString LiveState::nextArrangementGroupLabel() const
 {
     const LiveSlide *s = lookAhead(nextArrangementGroupStep());
