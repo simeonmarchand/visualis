@@ -1,13 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Visualis.Ui
 
 // Draws a stage template's regions (#140, plan 5.5) from what it's given, owning no state of
 // its own: each region shows its source in its frame and style, shrinking its text to fit
-// between minSize and maxSize, on its box fill and with its shadow (#390), as the audience
-// draws them. StageView feeds it LiveState; the template editor (#161) feeds
-// it sample text. Only the clock is its own.
+// between minSize and maxSize, in a RegionBox with its fill and shadow, as the audience draws
+// them (#390). StageView feeds it LiveState; the template editor (#161) feeds it sample text.
+// Only the clock is its own.
 Item {
     id: root
 
@@ -56,12 +55,6 @@ Item {
             readonly property bool onPill: source === "group_name"
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
-            // Cleared audience text dims here, its fill with it.
-            readonly property real dim: source === "current_slide" && root.textCleared ? 0.35 : 1
-            // The fill's padding, kept small enough to leave the text some room.
-            readonly property real padPx: textStyle.fill.enabled
-                ? Math.min(Math.round(root.height * textStyle.fill.padding), Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
-                : 0
             readonly property rect frame: regionId === root.frameOverrideRegionId
                                           && root.frameOverride.width > 0 && root.frameOverride.height > 0
                                           ? root.frameOverride : textStyle.frame
@@ -72,21 +65,16 @@ Item {
             height: root.height * frame.height
             visible: source !== ""
 
-            Rectangle {
-                objectName: "stageFill_" + region.regionId
+            RegionBox {
+                id: box
                 anchors.fill: parent
-                visible: region.textStyle.fill.enabled && label.text !== ""
-                color: region.textStyle.fill.color
-                opacity: region.dim * region.textStyle.opacity * region.textStyle.fill.opacity
-                radius: Math.round(root.height * region.textStyle.fill.radius)
-            }
-
-            // The pill and the text, drawn through the shadow when there is one.
-            Item {
-                id: content
-                anchors.fill: parent
-                anchors.margins: region.padPx
-                visible: !region.textStyle.shadow.enabled
+                textStyle: region.textStyle
+                outputHeight: root.height
+                // Cleared audience text dims here, its fill with it.
+                dim: region.source === "current_slide" && root.textCleared ? 0.35 : 1
+                hasContent: label.text !== ""
+                fillName: "stageFill_" + region.regionId
+                shadowName: "stageShadow_" + region.regionId
 
                 Rectangle {
                     objectName: "stagePill_" + region.regionId
@@ -107,7 +95,7 @@ Item {
                     anchors.leftMargin: region.pillPadding
                     anchors.rightMargin: region.pillPadding
                     text: root.textFor(region.source)
-                    opacity: region.dim * region.textStyle.opacity
+                    opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment
                     verticalAlignment: region.textStyle.verticalAlignment
                     textFormat: Text.PlainText
@@ -129,20 +117,6 @@ Item {
                     style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color
                 }
-            }
-
-            MultiEffect {
-                objectName: "stageShadow_" + region.regionId
-                visible: region.textStyle.shadow.enabled
-                source: content
-                anchors.fill: content
-                shadowEnabled: true
-                shadowColor: region.textStyle.shadow.color
-                shadowOpacity: region.textStyle.shadow.opacity
-                shadowBlur: region.textStyle.shadow.blur
-                shadowHorizontalOffset: root.height * region.textStyle.shadow.offset
-                shadowVerticalOffset: root.height * region.textStyle.shadow.offset
-                autoPaddingEnabled: true
             }
 
             Text {

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Visualis.Ui
 
 // The text layer of a slide, drawn from its content (#93): every text region of the template
@@ -127,7 +126,7 @@ Item {
         NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
     }
 
-    // One region's text in its frame and style, with optional box fill and shadow.
+    // One region's text in its frame and style, on its box fill and with its shadow.
     component RegionText: Item {
         id: slot
         required property string textName
@@ -139,38 +138,25 @@ Item {
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
-        readonly property real padPx: textStyle.fill.enabled
-            ? Math.min(Math.round(height * textStyle.fill.padding),
-                       Math.floor(Math.max(0, Math.min(width * activeFrame.width, height * activeFrame.height) - 2) / 2))
-            : 0
         anchors.fill: parent
 
-        Rectangle {
-            objectName: slot.textName + "Fill"
+        RegionBox {
+            id: box
             x: slot.width * slot.activeFrame.x
             y: slot.height * slot.activeFrame.y
             width: slot.width * slot.activeFrame.width
             height: slot.height * slot.activeFrame.height
-            visible: slot.textStyle.fill.enabled && slot.text !== ""
-            color: slot.textStyle.fill.color
-            opacity: slot.textOpacity * slot.textStyle.opacity * slot.textStyle.fill.opacity
-            radius: Math.round(slot.height * slot.textStyle.fill.radius)
-        }
-
-        Item {
-            id: frame
-            x: slot.width * slot.activeFrame.x
-            y: slot.height * slot.activeFrame.y
-            width: slot.width * slot.activeFrame.width
-            height: slot.height * slot.activeFrame.height
-            visible: !slot.textStyle.shadow.enabled   // drawn through the shadow effect instead
+            textStyle: slot.textStyle
+            outputHeight: slot.height
+            dim: slot.textOpacity
+            hasContent: slot.text !== ""
+            fillName: slot.textName + "Fill"
 
             Text {
                 objectName: slot.textName
                 anchors.fill: parent
-                anchors.margins: slot.padPx
                 text: slot.text
-                opacity: slot.textOpacity * slot.textStyle.opacity
+                opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
                 // Lyrics are never markup; scripture's comes styled from its expansion.
@@ -194,19 +180,6 @@ Item {
                 style: slot.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                 styleColor: slot.textStyle.outline.color
             }
-        }
-
-        MultiEffect {
-            visible: slot.textStyle.shadow.enabled
-            source: frame
-            anchors.fill: frame
-            shadowEnabled: true
-            shadowColor: slot.textStyle.shadow.color
-            shadowOpacity: slot.textStyle.shadow.opacity
-            shadowBlur: slot.textStyle.shadow.blur
-            shadowHorizontalOffset: slot.height * slot.textStyle.shadow.offset
-            shadowVerticalOffset: slot.height * slot.textStyle.shadow.offset
-            autoPaddingEnabled: true
         }
     }
 

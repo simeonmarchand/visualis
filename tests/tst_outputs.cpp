@@ -263,7 +263,7 @@ private slots:
         QCOMPARE(reference->property("text").toString(), QStringLiteral("John 3:16"));
         QCOMPARE(attribution->property("text").toString(), QStringLiteral("KJV"));
         const RegionStyle style = builtInScriptureTemplate().region("attribution")->style;
-        QCOMPARE(attribution->parentItem()->y(), 1080 * style.frame.y());
+        QCOMPARE(attribution->mapToScene(QPointF(0, 0)).y(), 1080 * style.frame.y());
         QCOMPARE(attribution->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
         snapshot(w, "audience-scripture");
 

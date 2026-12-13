@@ -866,8 +866,8 @@ private slots:
         QTRY_VERIFY((text = lyricsA()) && !text->property("text").toString().isEmpty());
         QCOMPARE(text->property("font").value<QFont>().family(), QStringLiteral("Georgia"));
         // The frame sits where the template puts it, at the tile's scale.
-        auto *lyrics = text->parentItem()->parentItem();   // the frame's AudienceLyrics
-        QCOMPARE(text->parentItem()->y(), lyrics->height() * 0.6);
+        auto *box = text->parentItem()->parentItem();   // the region's RegionBox
+        QCOMPARE(box->y(), box->parentItem()->height() * 0.6);
 
         QVERIFY(m_songs->goLive(1));   // the output gets the same content
         QCOMPARE(m_live->content(), m_songs->selectedSlides()[1].toMap()["content"].value<Content>());
