@@ -205,26 +205,30 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
 
 // What's read from a deck's .pptx before LibreOffice draws it.
 struct PptxRead {
-    DeckFontsRead fonts;
+    QStringList fonts;
     DeckNotesRead notes;
+    QString error;   // why neither was read
 };
 
-// Returns the fonts `copy` uses and its speaker notes. LibreOffice first converts an old binary
-// PowerPoint deck to .pptx (spike P4, Finding 6).
+// Returns the fonts `copy` uses and its speaker notes, read in one pass under one read budget.
+// LibreOffice first converts an old binary PowerPoint deck to .pptx (spike P4, Finding 6).
 PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
                     const PdfOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
-        return {{{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")},
-                {{}, QStringLiteral("Visualis reads the notes of PowerPoint decks only.")}};
+        return {{}, {}, QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
     QString pptx = copy;
     if (!kOfficeOpenXml.contains(QFileInfo(copy).suffix())) {
         const Converted converted = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
         if (converted.failure != DeckFailure::None)
-            return {{{}, converted.error}, {{}, converted.error}};
+            return {{}, {}, converted.error};
         pptx = converted.file;
     }
-    return {readDeckFonts(pptx, cancel), readDeckNotes(pptx, cancel)};
+    PptxPackage package(pptx, cancel);
+    PptxRead read{fontsIn(package), notesIn(package), package.error()};
+    if (!read.error.isEmpty())
+        return {{}, {}, read.error};
+    return read;
 }
 
 } // namespace
@@ -253,7 +257,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     const PptxRead read = readPptxOf(soffice, copy, name, options.timeoutMs / 2, options, cancel);
     if (cancel && cancel->load())
         return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
-    const FontCheck check = checkFonts(read.fonts.fonts, options.installedFonts);
+    const FontCheck check = checkFonts(read.fonts, options.installedFonts);
 
     const Converted pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules,
                                          int(deadline.remainingTime()), options, cancel);
@@ -261,9 +265,10 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));
     if (pdf.failure != DeckFailure::None)
         return failed(pdf.failure, pdf.error);
+    const QString notesError = read.error.isEmpty() ? read.notes.error : read.error;
     return {pdf.file, DeckFailure::None, QString(),
-            {check.missing, read.fonts.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.fonts.error)},
-            read.notes};
+            {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)},
+            {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError)}};
 }
 
 } // namespace visualis

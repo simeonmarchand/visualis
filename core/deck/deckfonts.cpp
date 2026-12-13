@@ -74,12 +74,8 @@ QHash<QString, QString> themeFonts(const QByteArray &theme)
 
 } // namespace
 
-DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
+QStringList fontsIn(PptxPackage &package)
 {
-    PptxPackage package(pptx, cancel, maxBytesRead);
-    if (!package.isReadable())
-        return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
-
     // Each slide, layout and master, with the theme that its "+mj-lt" and similar names refer to.
     static const QRegularExpression slidePart(QStringLiteral(R"(^ppt/slides/slide\d+\.xml$)"));
     QMap<QString, QString> themeOf;
@@ -108,11 +104,16 @@ DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel,
                 fonts.insert(face.toLower(), face);
         }
     }
-    if (package.isCancelled())   // a part read after the cancel came back empty
-        return {{}, QStringLiteral("Cancelled.")};
-    if (package.isOverBudget())
-        return {{}, QStringLiteral("The deck is too large to check its fonts.")};
-    return {fonts.values(), QString()};
+    return fonts.values();
+}
+
+DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
+{
+    PptxPackage package(pptx, cancel, maxBytesRead);
+    const QStringList fonts = fontsIn(package);
+    if (const QString error = package.error(); !error.isEmpty())
+        return {{}, error};
+    return {fonts, QString()};
 }
 
 namespace {

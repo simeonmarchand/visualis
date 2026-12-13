@@ -160,7 +160,7 @@ private slots:
         QCOMPARE(readDeckFonts(path, nullptr, 100000).fonts, QStringList{"Arial"});
         const DeckFontsRead read = readDeckFonts(path, nullptr, 1);
         QVERIFY(read.fonts.isEmpty());
-        QCOMPARE(read.error, QString("The deck is too large to check its fonts."));
+        QCOMPARE(read.error, QString("The deck is too large to read."));
     }
 
     void aFileThatIsntAZipIsReported()

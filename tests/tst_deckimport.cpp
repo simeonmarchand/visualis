@@ -523,7 +523,8 @@ private slots:
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.slides.size(), 3);
         QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 45), Qt::red));
-        QCOMPARE(result.fonts.missing, QStringList());        // A PDF has no notes, and that's no error.
+        QCOMPARE(result.fonts.missing, QStringList());
+        // A PDF has no notes, and that's no error.
         QCOMPARE(result.slides[0].notes, QString());
         QCOMPARE(result.notesError, QString());
     }

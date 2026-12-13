@@ -1,7 +1,6 @@
 #include "deck/decknotes.h"
 
 #include "deck/pptxpackage.h"
-#include "template/overrides.h"
 
 #include <QXmlStreamReader>
 
@@ -47,7 +46,7 @@ QString notesText(const QByteArray &page)
         else if (name == QLatin1String("br") && !shapeLines.isEmpty())
             shapeLines.last() += QLatin1Char('\n');
     }
-    return lines.join(QLatin1Char('\n')).trimmed().left(overrides::kMaxNotesLength);
+    return lines.join(QLatin1Char('\n')).trimmed();
 }
 
 // Whether a slide is hidden: `<p:sld show="0">`.
@@ -62,13 +61,11 @@ bool isHidden(const QByteArray &slide)
 
 } // namespace
 
-DeckNotesRead readDeckNotes(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
+DeckNotesRead notesIn(PptxPackage &package)
 {
-    PptxPackage package(pptx, cancel, maxBytesRead);
-    if (!package.isReadable())
-        return {{}, QStringLiteral("The deck isn't a PowerPoint file Visualis can read.")};
-
     const QStringList slides = package.slides();
+    if (slides.isEmpty())
+        return {{}, QStringLiteral("The deck's list of slides couldn't be read.")};
     QStringList notes;
     for (const QString &slide : slides) {
         if (isHidden(package.read(slide)))
@@ -76,13 +73,16 @@ DeckNotesRead readDeckNotes(const QString &pptx, const std::atomic_bool *cancel,
         const QString page = package.related(slide, QStringLiteral("notesSlide"));
         notes << (page.isEmpty() ? QString() : notesText(package.read(page)));
     }
-    if (package.isCancelled())   // a part read after the cancel came back empty
-        return {{}, QStringLiteral("Cancelled.")};
-    if (package.isOverBudget())
-        return {{}, QStringLiteral("The deck is too large to read its notes.")};
-    if (slides.isEmpty())
-        return {{}, QStringLiteral("The deck's list of slides couldn't be read.")};
     return {notes, QString()};
+}
+
+DeckNotesRead readDeckNotes(const QString &pptx, const std::atomic_bool *cancel, qint64 maxBytesRead)
+{
+    PptxPackage package(pptx, cancel, maxBytesRead);
+    const DeckNotesRead read = notesIn(package);
+    if (const QString error = package.error(); !error.isEmpty())
+        return {{}, error};
+    return read;
 }
 
 } // namespace visualis

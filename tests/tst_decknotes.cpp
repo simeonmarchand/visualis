@@ -80,14 +80,6 @@ private slots:
         QCOMPARE(read.notes, (QStringList{"", "", "Last"}));
     }
 
-    // Notes longer than the slide notes' limit are cut there, as a typed note can't pass it.
-    void longNotesAreCutAtTheNotesLimit()
-    {
-        const QString longNotes(5000, QLatin1Char('x'));
-        const DeckNotesRead read = readDeckNotes(deck({{notesPage({longNotes})}}));
-        QCOMPARE(read.notes.value(0), QString(2000, QLatin1Char('x')));
-    }
-
     void aFileThatIsntAZipIsReported()
     {
         const QString path = m_dir.filePath("not-a-deck.pptx");

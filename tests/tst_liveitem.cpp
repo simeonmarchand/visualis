@@ -604,6 +604,19 @@ private slots:
         QCOMPARE(liveItem(item, *recovered.song, templateSet({})).slides[0].notes, QStringLiteral("Tell the story"));
     }
 
+    // Deck notes longer than the slide-notes limit are cut there, as typed notes can't pass it.
+    void aPresentationSlidesLongNotesAreCutAtTheNotesLimit()
+    {
+        const QString one = QString(64, 'a');
+        Presentation deck;
+        deck.slides = {{one, mediaFileFor(one, "png"), {1920, 1080}, QString(5000, 'x')}};
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        const LiveItem live = liveItem(item, presentationSong(item, deck, QDir::tempPath()), templateSet({}));
+        QCOMPARE(live.slides.value(0).notes, QString(2000, 'x'));
+    }
+
     // Lyrics never have an image, so a song slide's content has none.
     void aSongSlideHasNoImage()
     {

@@ -64,6 +64,21 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     return renderSlides(pages, request, cancel, onPage);
 }
 
+// Gives each slide its notes, when there's one set of notes per slide. Otherwise returns why the
+// slides have none: wrong notes on the stage are worse than none.
+QString placeNotes(QList<DeckSlide> &slides, const NotesReport &notes)
+{
+    if (!notes.error.isEmpty())
+        return notes.error;
+    if (notes.notes.size() != slides.size())
+        return QStringLiteral("The deck shows %1 slides but LibreOffice made %2, so its notes were left out.")
+            .arg(notes.notes.size())
+            .arg(slides.size());
+    for (qsizetype i = 0; i < slides.size(); ++i)
+        slides[i].notes = notes.notes[i];
+    return {};
+}
+
 } // namespace
 
 DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cancel,
@@ -84,15 +99,7 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (!result.ok())
         return result;
     result.fonts = pdf.fonts;
-    if (!pdf.notes.error.isEmpty()) {
-        result.notesError = QStringLiteral("Couldn't read the deck's notes: %1").arg(pdf.notes.error);
-    } else if (pdf.notes.notes.size() != result.slides.size()) {
-        result.notesError = QStringLiteral("The deck has notes for %1 slides but LibreOffice made %2, so no notes "
-                                           "were kept.").arg(pdf.notes.notes.size()).arg(result.slides.size());
-    } else {
-        for (qsizetype i = 0; i < result.slides.size(); ++i)
-            result.slides[i].notes = pdf.notes.notes[i];
-    }
+    result.notesError = placeNotes(result.slides, pdf.notes);
     return result;
 }
 

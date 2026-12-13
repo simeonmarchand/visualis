@@ -1,15 +1,15 @@
 #include "deck/deckimport.h"
 #include "deck/deckimporter.h"
-#include "syntheticdeck.h"
 #include "fakesoffice.h"
 #include "library/library.h"
+#include "library/templatelibrary.h"
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "output/stagelayout.h"
-#include "library/templatelibrary.h"
+#include "syntheticdeck.h"
 
 #include <QBuffer>
 #include <QDir>
