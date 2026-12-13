@@ -17,6 +17,7 @@
 #include "live/livestate.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
+#include "ui/secondclickfilter.h"
 
 #include <QFont>
 #include <QQmlApplicationEngine>
@@ -305,6 +306,18 @@ private slots:
         QTRY_VERIFY(!picker->property("visible").toBool());
         QCOMPARE(m_live->backgroundId(), sunrise);
         QCOMPARE(counter->property("presses").toInt(), 0);
+    }
+
+    // #493: the plan picker's service-type list sets its own popup, so it declares the guard
+    // itself. No test can pick a service type without Planning Center, so this checks the wiring.
+    void thePlanPickersServiceTypeListIsGuarded()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *types = window->findChild<QObject *>("serviceTypes");
+        QVERIFY(types);
+        auto *popup = types->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(popup->findChild<SecondClickFilter *>());
     }
 
     void goLiveShowsTheSelectedSongsSlide()
