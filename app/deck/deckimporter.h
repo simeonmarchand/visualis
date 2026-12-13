@@ -41,8 +41,10 @@ class SongLibrary;
 // the GUI thread with DeckImport. It then passes the slides to ServiceList::addPresentation,
 // which publishes them and saves the item in one step. The importer handles a PDF the same way,
 // with no converter. DeckImport draws its pages (#344). When the library is busy, the importer
-// retries for a limited time and doesn't block. It imports one deck at a time. When a deck
-// isn't added, the service's report line says so.
+// retries for a limited time and doesn't block. It imports one deck at a time. While a deck
+// converts, `progress` says what it's doing and the operator can cancel it (#348). When a deck
+// isn't added, or is added with warnings, the service's report line says so and `report` holds
+// the full text.
 class DeckImporter : public QObject
 {
     Q_OBJECT

@@ -9,6 +9,7 @@
 #include <QSize>
 #include <QString>
 #include <QThreadPool>
+#include <QtQml/qqmlregistration.h>
 
 #include <atomic>
 #include <functional>
@@ -71,6 +72,8 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
 class DeckImport : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("DeckImporter.deck is the one the service pane shows")
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)

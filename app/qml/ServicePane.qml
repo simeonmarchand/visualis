@@ -436,7 +436,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
-        Layout.bottomMargin: serviceReportLabel.visible ? 0 : Theme.sm
+        Layout.bottomMargin: serviceReportRow.visible || deckProgress.visible ? 0 : Theme.sm
         spacing: Theme.xs + 2
 
         VButton {
@@ -472,18 +472,91 @@ ColumnLayout {
         }
     }
 
-    Label {
-        id: serviceReportLabel
-        objectName: "serviceReport"
+    // A deck being converted (#348): what it's doing, how many slides are drawn, and a way to stop it.
+    ColumnLayout {
+        id: deckProgress
+        objectName: "deckProgress"
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         Layout.bottomMargin: Theme.sm
-        visible: text !== ""
-        text: ServiceList.report
-        wrapMode: Text.WordWrap
-        font: Theme.fontCaption
-        color: Theme.textSecondary
+        spacing: Theme.xs
+        visible: DeckImporter.busy
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.xs + 2
+
+            Label {
+                objectName: "deckProgressText"
+                Layout.fillWidth: true
+                text: DeckImporter.progress
+                wrapMode: Text.WordWrap
+                font: Theme.fontCaption
+                color: Theme.textSecondary
+            }
+            VButton {
+                objectName: "cancelDeckImport"
+                text: "Cancel"
+                iconName: "x"
+                variant: "danger"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: DeckImporter.cancel()
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 3
+            radius: height / 2
+            color: Theme.borderSubtle
+            visible: DeckImporter.deck.slideCount > 0
+
+            Rectangle {
+                width: parent.width * DeckImporter.deck.slidesDone / Math.max(1, DeckImporter.deck.slideCount)
+                height: parent.height
+                radius: parent.radius
+                color: Theme.accent
+            }
+        }
+    }
+
+    RowLayout {
+        id: serviceReportRow
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.bottomMargin: Theme.sm
+        spacing: Theme.xs + 2
+        visible: ServiceList.report !== ""
+
+        Label {
+            objectName: "serviceReport"
+            Layout.fillWidth: true
+            text: ServiceList.report
+            wrapMode: Text.WordWrap
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+        }
+        // The deck report behind the line, when there is one (#348).
+        VButton {
+            objectName: "deckReportDetails"
+            Layout.alignment: Qt.AlignTop
+            text: "Details…"
+            variant: "ghost"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            visible: DeckImporter.report !== ""
+            onClicked: deckReportDialog.open()
+        }
+    }
+
+    ImportReportDialog {
+        id: deckReportDialog
+        objectName: "deckReportDialog"
+        title: "Presentation report"
+        report: DeckImporter.report
     }
 
     // The sidebar's service rows (#157) open this menu for their service.

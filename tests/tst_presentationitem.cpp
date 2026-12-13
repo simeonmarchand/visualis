@@ -608,6 +608,47 @@ private slots:
 #endif
     }
 
+    // A smoke test. While a deck converts, the service pane shows its progress, and its Cancel
+    // button reaches DeckImporter::cancel (#348).
+    void theCancelButtonCancelsTheDeck()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(!item(window, "deckProgress")->isVisible());
+        qputenv(fakesoffice::kMode, "hang");
+        const bool started = importer->importDeck(m_services->openId(), deck(1), -1);
+        QTRY_VERIFY(item(window, "deckProgress")->isVisible());
+        QCOMPARE(item(window, "deckProgressText")->property("text").toString(), importer->progress());
+        click(window, "cancelDeckImport");
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 30000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QVERIFY(m_services->report().endsWith("the import was cancelled."));
+        QTRY_VERIFY(!item(window, "deckProgress")->isVisible());
+    }
+
+    // A smoke test. A deck that wasn't added shows Details… beside the report line, which opens
+    // the deck's full report (#348).
+    void detailsOpensTheDeckReport()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(!item(window, "deckReportDetails")->isVisible());
+        qputenv(fakesoffice::kMode, "fail");
+        const bool started = importer->importDeck(m_services->openId(), deck(1), -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QTRY_VERIFY(item(window, "deckReportDetails")->isVisible());
+        click(window, "deckReportDetails");
+        QObject *dialog = window->findChild<QObject *>("deckReportDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->property("report").toString(), importer->report());
+    }
+
     // Cancelling while the slides are drawn removes the ones written, even when the drawing
     // finishes before it sees the cancel.
     void cancellingWhileDrawingRemovesTheSlides()
