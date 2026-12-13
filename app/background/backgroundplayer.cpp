@@ -27,6 +27,8 @@ struct BackgroundPlayer::Slot {
 namespace {
 
 const QString kFillModeKey = QStringLiteral("background/fillMode");
+// The minimum fade_background duration, used when the layer's transition is 0 ms.
+constexpr int kMinFadeMs = 300;
 
 // Serves each slot's still to the outputs' Image items: "image://background/<slot>/<n>". The
 // image is decoded already (StillSource), so a request only hands it over.
@@ -67,6 +69,14 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             connect(source, &BackgroundSource::failed, this,
                     [this, n, source](const QString &why) { sourceFailed(n, source, why); });
             connect(source, &BackgroundSource::statusChanged, this, &BackgroundPlayer::statusChanged);
+            connect(source, &BackgroundSource::transportChanged, this, [this, n, source] {
+                if (n == m_front && m_slots[n]->source() == source)
+                    emit transportChanged();
+            });
+            connect(source, &BackgroundSource::positionChanged, this, [this, n, source] {
+                if (n == m_front && m_slots[n]->source() == source)
+                    emit positionChanged();
+            });
         }
         m_slots[n] = std::move(slot);
     }
@@ -163,10 +173,12 @@ void BackgroundPlayer::layerChanged()
         }
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
-        if (layer.transition.kind == TransitionKind::Fade && layer.transition.ms > 0) {
+        // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
+        const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
+        if ((layer.forceFade || layer.transition.kind == TransitionKind::Fade) && ms > 0) {
             m_clearFade.setStartValue(m_opacity);
             m_clearFade.setEndValue(target);
-            m_clearFade.setDuration(layer.transition.ms);
+            m_clearFade.setDuration(ms);
             m_clearFade.start();
         } else {
             m_opacity = target;
@@ -180,6 +192,11 @@ void BackgroundPlayer::layerChanged()
     }
     if (!m_pending)
         m_frontCleared = m_cleared;
+    applyPaused();
+    if (layer.paused != m_paused) {
+        m_paused = layer.paused;
+        emit transportChanged();
+    }
 }
 
 void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
@@ -217,8 +234,10 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
 
 void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
 {
-    if (m_live)
-        m_live->backgroundFailed(asset, {showing(), m_frontCleared, m_slots[m_front]->transition}, why);
+    if (!m_live)
+        return;
+    const BackgroundSource *t = transport();   // still the old background, paused or not
+    m_live->backgroundFailed(asset, {showing(), m_frontCleared, m_slots[m_front]->transition, t && t->paused()}, why);
 }
 
 void BackgroundPlayer::giveUp(const QString &why)
@@ -275,8 +294,11 @@ void BackgroundPlayer::swapIn()
         in.opacity = 1;
         retire(old);
     }
+    applyPaused();
     emit slotsChanged();
     emit statusChanged();
+    emit transportChanged();
+    emit positionChanged();
 }
 
 void BackgroundPlayer::finishFade()
@@ -327,6 +349,54 @@ QString BackgroundPlayer::alert() const
             return source->alert();
     }
     return {};
+}
+
+BackgroundSource *BackgroundPlayer::transport() const
+{
+    const Slot &front = *m_slots[m_front];
+    return !front.asset.isNull() && front.kind == MediaAsset::Kind::Video ? front.video.get() : nullptr;
+}
+
+void BackgroundPlayer::applyPaused()
+{
+    BackgroundSource *t = transport();
+    if (t && m_live && m_slots[m_front]->asset == m_live->background().asset)
+        t->setPaused(m_live->background().paused);
+}
+
+bool BackgroundPlayer::hasTransport() const
+{
+    return transport();
+}
+
+bool BackgroundPlayer::paused() const
+{
+    return m_paused;
+}
+
+qint64 BackgroundPlayer::position() const
+{
+    const BackgroundSource *t = transport();
+    return t ? t->position() : 0;
+}
+
+qint64 BackgroundPlayer::duration() const
+{
+    const BackgroundSource *t = transport();
+    return t ? t->duration() : 0;
+}
+
+QString BackgroundPlayer::timeText() const
+{
+    if (!transport())
+        return {};
+    return durationText(position()) + QStringLiteral(" / ") + durationText(duration());
+}
+
+void BackgroundPlayer::seek(qint64 ms)
+{
+    if (BackgroundSource *t = transport())
+        t->seek(ms);
 }
 
 QImage BackgroundPlayer::image(int n) const

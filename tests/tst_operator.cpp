@@ -21,6 +21,7 @@
 
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include <QQmlProperty>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -3451,6 +3452,37 @@ private slots:
         QTRY_VERIFY(m_live->backgroundCleared());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
+    }
+
+    // #361: the rail's play/pause button runs play_pause_background. The row appears only while a
+    // video is showing. Videos don't decode offscreen, so the test shows the row over a still.
+    void thePlayPauseButtonPausesTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+
+        click(window, "backgroundPlayPause");
+        QVERIFY(m_live->background().paused);
+        click(window, "backgroundPlayPause");
+        QVERIFY(!m_live->background().paused);
+    }
+
+    // #361: the rail's Fade Out clears the background layer, and Fade In shows it again.
+    void theFadeButtonClearsAndShowsTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QQuickItem *fade = item(window, "backgroundFade");
+        QCOMPARE(fade->property("text").toString(), QStringLiteral("Fade Out"));
+
+        click(window, fade);
+        QVERIFY(m_live->backgroundCleared());
+        QTRY_COMPARE(fade->property("text").toString(), QStringLiteral("Fade In"));
+        click(window, fade);
+        QVERIFY(!m_live->backgroundCleared());
     }
 
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.

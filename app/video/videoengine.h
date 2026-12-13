@@ -54,12 +54,24 @@ public:
     QString alert() const { return m_alert; }
     int restartCount() const { return m_restartCount; }
 
+    // The transport (#361), in milliseconds.
+    bool paused() const { return m_paused; }
+    // Holds the current frame on the outputs. The watchdog doesn't count a pause as a stall. A new
+    // source starts playing.
+    void setPaused(bool paused);
+    qint64 position() const;
+    qint64 duration() const;
+    void seek(qint64 ms);
+
     // Follows DisplaySleepWatcher; public so tests can simulate sleep and wake.
     void setDisplaysAsleep(bool asleep);
 
 signals:
     void sourceChanged();
     void statusChanged();
+    // Emitted when the paused state or the duration changes.
+    void transportChanged();
+    void positionChanged();
     // The first frame after a start, or a restart, arrived.
     void playing();
 
@@ -67,6 +79,8 @@ private:
     QRhi *hubRhi();
     void startPlayer();
     void stopPlayer();
+    // Plays or pauses the player to match m_paused, and updates the watchdog and status.
+    void applyPlayState();
     void onFrame(const QVideoFrame &frame);   // decoder thread
     void onStalled(std::chrono::milliseconds silence);
     void setStatus(const QString &status, const QString &alert);
@@ -87,6 +101,7 @@ private:
     QString m_status;
     QString m_alert;
     int m_restartCount = 0;
+    bool m_paused = false;
     int m_failuresInARow = 0;
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 

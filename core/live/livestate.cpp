@@ -315,7 +315,27 @@ void LiveState::showBackground()
     if (!m_background.cleared)
         return;
     m_background.cleared = false;
+    m_background.forceFade = false;
     emit changed();
+}
+
+bool LiveState::fadeBackground()
+{
+    if (m_background.asset.isNull())
+        return false;
+    m_background.cleared = !m_background.cleared;
+    m_background.forceFade = true;
+    emit changed();
+    return true;
+}
+
+bool LiveState::toggleBackgroundPaused()
+{
+    if (m_background.asset.isNull())
+        return false;
+    m_background.paused = !m_background.paused;
+    emit changed();
+    return true;
 }
 
 MediaCheck LiveState::checkMedia(const QUuid &asset) const
@@ -347,6 +367,7 @@ bool LiveState::takeBackground(const QUuid &asset, const Transition &transition)
     if (asset == m_background.asset) {
         // Already live: no restart and no new transition, but a cleared one comes back.
         m_background.cleared = false;
+        m_background.forceFade = false;
         m_backgroundAlert.clear();
         return true;
     }
@@ -399,6 +420,7 @@ void LiveState::clearBackground()
     if (m_background.cleared)
         return;
     m_background.cleared = true;
+    m_background.forceFade = false;
     emit changed();
 }
 
@@ -408,6 +430,8 @@ void LiveState::clearAll()
         return;
     m_cover = Cover::None;
     m_textCleared = true;
+    if (!m_background.cleared)
+        m_background.forceFade = false;
     m_background.cleared = true;
     emit changed();
 }
