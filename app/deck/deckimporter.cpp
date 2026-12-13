@@ -26,6 +26,9 @@ DeckImporter::DeckImporter(ServiceList *services, SongLibrary *songs, QObject *p
     m_retry.setInterval(250);
     connect(&m_retry, &QTimer::timeout, this, &DeckImporter::save);
     connect(&m_deck, &DeckImport::statusChanged, this, &DeckImporter::deckStatusChanged);
+    connect(&m_deck, &DeckImport::statusChanged, this, &DeckImporter::progressChanged);
+    connect(&m_deck, &DeckImport::progressChanged, this, &DeckImporter::progressChanged);
+    connect(this, &DeckImporter::busyChanged, this, &DeckImporter::progressChanged);
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &DeckImporter::libraryChanged);
 }
@@ -177,8 +180,10 @@ void DeckImporter::save()
         giveUp(r.error.isEmpty() ? tr("it couldn't be saved in the library.") : r.error);
         return;
     }
-    if (!m_job->saveDeadline)
+    if (!m_job->saveDeadline) {
         m_job->saveDeadline = QDeadlineTimer(m_retryLimitMs);
+        emit progressChanged();
+    }
     if (m_job->saveDeadline->hasExpired()) {
         giveUp(tr("the library stayed in use by another program. Try again."));
         return;
@@ -234,6 +239,7 @@ void DeckImporter::cancel()
     if (!m_job || m_job->cancelled)
         return;
     m_job->cancelled = true;
+    emit progressChanged();
     switch (m_job->stage) {
     case Job::Stage::FindingConverter:
         m_cancel = true;   // convert() then drops it
@@ -258,4 +264,26 @@ bool DeckImporter::dropIfStopped()
         return true;
     }
     return false;
+}
+
+QString DeckImporter::progress() const
+{
+    if (!m_job)
+        return {};
+    if (m_job->cancelled)
+        return tr("Cancelling…");
+    switch (m_job->stage) {
+    case Job::Stage::FindingConverter:
+        return tr("Looking for LibreOffice…");
+    case Job::Stage::Converting:
+        if (m_deck.status() == DeckImport::Converting)
+            return tr("Converting \"%1\" with LibreOffice…").arg(m_job->title);
+        if (const int total = m_deck.slideCount(); total > 0)
+            return tr("Drawing \"%1\": slide %2 of %3…").arg(m_job->title).arg(qMin(m_deck.slidesDone() + 1, total)).arg(total);
+        return tr("Opening \"%1\"…").arg(m_job->title);
+    case Job::Stage::Saving:
+        return m_job->saveDeadline ? tr("Waiting for the library: another program is using it…")
+                                   : tr("Saving \"%1\"…").arg(m_job->title);
+    }
+    return {};
 }

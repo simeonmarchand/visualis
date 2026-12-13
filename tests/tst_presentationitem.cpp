@@ -544,6 +544,34 @@ private slots:
         QCOMPARE(importer->report(), QString());
     }
 
+    // While a deck converts, the importer says which stage it's at, and while it draws, which
+    // slide (#348).
+    void theProgressSaysWhatTheImportIsDoing()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        QCOMPARE(importer->progress(), QString());
+        qputenv(fakesoffice::kMode, "hang");
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QCOMPARE(importer->progress(), QStringLiteral("Converting \"Sermon\" with LibreOffice…"));
+        QSignalSpy changed(importer, &DeckImporter::progressChanged);
+        importer->cancel();
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(importer->progress(), QStringLiteral("Cancelling…"));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 30000);
+        qputenv(fakesoffice::kMode, "convert");
+        QCOMPARE(importer->progress(), QString());
+#ifdef Q_OS_MACOS   // PDF pages are drawn on macOS only (pdfpages.h)
+        QStringList shown;
+        connect(importer, &DeckImporter::progressChanged, this, [&] { shown << importer->progress(); });
+        QVERIFY(importer->importDeck(m_services->openId(), pdf(3), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        importer->disconnect(this);
+        QVERIFY2(shown.contains(QStringLiteral("Drawing \"Announcements\": slide 1 of 3…")), qPrintable(shown.join('|')));
+        QVERIFY2(shown.contains(QStringLiteral("Drawing \"Announcements\": slide 3 of 3…")), qPrintable(shown.join('|')));
+#endif
+    }
+
     // Cancelling while the slides are drawn removes the ones written, even when the drawing
     // finishes before it sees the cancel.
     void cancellingWhileDrawingRemovesTheSlides()
@@ -579,7 +607,7 @@ private slots:
         QVERIFY(other->holdWriteLock());
         QVERIFY(importer->importDeck(m_services->openId(), pdf(2), -1));
         QTRY_COMPARE_WITH_TIMEOUT(importer->deck()->status(), DeckImport::Finished, 60000);
-        QVERIFY(importer->busy());
+        QTRY_COMPARE(importer->progress(), QStringLiteral("Waiting for the library: another program is using it…"));
         importer->cancel();
         QVERIFY(!importer->busy());
         other.reset();

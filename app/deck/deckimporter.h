@@ -39,6 +39,8 @@ class DeckImporter : public QObject
     Q_PROPERTY(DeckImport *deck READ deck CONSTANT)
     // Covers the time from importDeck until the item is added or the importer gives up the deck.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    // What the deck in progress is doing now, for the operator (#348). Empty when not busy.
+    Q_PROPERTY(QString progress READ progress NOTIFY progressChanged)
     // The kinds of deck the importer converts, and PDFs, for a file dialog.
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
 
@@ -65,6 +67,7 @@ public:
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
+    QString progress() const;
     QString report() const { return m_report; }
     QStringList nameFilters() const;
 
@@ -76,6 +79,7 @@ public:
 
 signals:
     void busyChanged();
+    void progressChanged();
 
 private:
     struct Job {
