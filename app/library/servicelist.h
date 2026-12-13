@@ -86,6 +86,10 @@ class ServiceList : public QObject
     Q_PROPERTY(bool showsLibrarySong READ showsLibrarySong NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // The full text behind `report`, when its line doesn't say it all (#348): what to do about a
+    // deck that wasn't added, or the warnings of one that was. It starts with the line. Each new
+    // line replaces it, so it's empty unless the line it goes with is showing.
+    Q_PROPERTY(QString reportDetails READ reportDetails NOTIFY reportChanged)
     // The missing-media preflight (#100): whether it's checking, and what it found for the
     // whole service ("" when nothing's wrong). Each item's lines are its `mediaWarnings`.
     Q_PROPERTY(bool preflightChecking READ preflightChecking NOTIFY preflightChanged)
@@ -156,16 +160,19 @@ public:
                                                    const QStringList &partials, const Placement &where);
     enum class PresentationSave { Add, Reimport };
     // Reports that a deck wasn't added or re-imported, and why. For a re-import, `title` is the
-    // item's title, or "" when it isn't known.
-    void reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why);
-    // Reports that a deck was added or re-imported with warnings, which the deck report lists (#348).
-    void reportPresentationWarnings(PresentationSave save, const QString &title);
+    // item's title, or "" when it isn't known. `advice`, what the operator can do about it, goes
+    // in `reportDetails` (#348).
+    void reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why,
+                                    const QString &advice = {});
+    // Reports that a deck was added or re-imported. `warnings`, from deckWarnings, go in
+    // `reportDetails` (#348).
+    void reportPresentationSaved(PresentationSave save, const QString &title, const QString &warnings);
     // Re-import (#347) replaces presentation `presentation`'s slides with a deck converted again
     // from its file, through PresentationStore::replaceSlides. Every item that shows the
-    // presentation keeps its place and settings. Reports success in `report`, naming the item
-    // `title`. The caller reports a failure.
-    visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, const QString &title,
-                                                       visualis::Presentation fresh, const QStringList &partials);
+    // presentation keeps its place and settings. Like addPresentation, it reports nothing: the
+    // caller reports with reportPresentationSaved or reportPresentationNotSaved.
+    visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, visualis::Presentation fresh,
+                                                       const QStringList &partials);
     // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
     std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
@@ -319,6 +326,7 @@ public:
     bool inGrid() const { return m_selected >= 0 && !m_libraryShown; }
     bool showsLibrarySong() const { return m_libraryShown; }
     QString report() const { return m_report; }
+    QString reportDetails() const { return m_reportDetails; }
     bool preflightChecking() const;
     QString preflightSummary() const;
     QStringList collapsed() const;
@@ -426,7 +434,7 @@ private:
     void biblesChanged();
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
-    void setReport(const QString &report);
+    void setReport(const QString &report, const QString &details = {});
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
     // What opening the live service does with its live item. Keep: the operator came back to
@@ -474,4 +482,5 @@ private:
     // copy on screen doesn't carry: after a Bibles change or a crash. keptLive adds them.
     QStringList m_keptWarnings;
     QString m_report;
+    QString m_reportDetails;
 };

@@ -43,6 +43,12 @@ QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toStrin
 constexpr auto kLastServiceSetting = "operator.lastService";
 constexpr auto kServiceSuffix = ".visualis-service.json";
 
+// The details behind a report line: the line, then `more`. None when there's no more to say.
+QString detailsFor(const QString &line, const QString &more)
+{
+    return more.isEmpty() ? QString() : line + QStringLiteral("\n\n") + more;
+}
+
 qsizetype findItem(const QList<ServiceItem> &items, const QUuid &id)
 {
     if (id.isNull())
@@ -121,7 +127,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             }
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
-        connect(m_otherCheck, &ServiceMediaCheck::reported, this, &ServiceList::setReport);
+        connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
         // An asset imported or deleted may be one the service shows. An import says so about
         // every 100 ms, so wait for it to go quiet rather than start over each time.
         m_recheck = new QTimer(this);
@@ -497,26 +503,33 @@ ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Pres
     }, /*selectIt=*/false);
 }
 
-void ServiceList::reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why)
+void ServiceList::reportPresentationNotSaved(PresentationSave save, const QString &title, const QString &why,
+                                             const QString &advice)
 {
+    QString line;
     if (save == PresentationSave::Add)
-        setReport(tr("The presentation \"%1\" wasn't added: %2").arg(title, why));
+        line = tr("The presentation \"%1\" wasn't added: %2").arg(title, why);
     else if (title.isEmpty())
-        setReport(tr("The presentation wasn't re-imported: %1").arg(why));
+        line = tr("The presentation wasn't re-imported: %1").arg(why);
     else
-        setReport(tr("The presentation \"%1\" wasn't re-imported: %2").arg(title, why));
+        line = tr("The presentation \"%1\" wasn't re-imported: %2").arg(title, why);
+    setReport(line, detailsFor(line, advice));
 }
 
-void ServiceList::reportPresentationWarnings(PresentationSave save, const QString &title)
+void ServiceList::reportPresentationSaved(PresentationSave save, const QString &title, const QString &warnings)
 {
+    QString line;
     if (save == PresentationSave::Add)
-        setReport(tr("The presentation \"%1\" was added, with warnings: see Details.").arg(title));
+        line = warnings.isEmpty() ? tr("The presentation \"%1\" was added.").arg(title)
+                                  : tr("The presentation \"%1\" was added, with warnings.").arg(title);
     else
-        setReport(tr("\"%1\" was re-imported from its deck, with warnings: see Details.").arg(title));
+        line = warnings.isEmpty() ? tr("\"%1\" was re-imported from its deck.").arg(title)
+                                  : tr("\"%1\" was re-imported from its deck, with warnings.").arg(title);
+    setReport(line, detailsFor(line, warnings));
 }
 
-ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation, const QString &title,
-                                                      Presentation fresh, const QStringList &partials)
+ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation, Presentation fresh,
+                                                      const QStringList &partials)
 {
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
@@ -525,7 +538,6 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
     if (!r.ok)
         return {false, r.error, r.busy};
     refresh(/*contentChanged=*/true);   // the items are the same, but their slides aren't
-    setReport(tr("\"%1\" was re-imported from its deck.").arg(title));
     return {};
 }
 
@@ -1776,9 +1788,10 @@ QString ServiceList::preflightSummary() const
                   : QString();
 }
 
-void ServiceList::setReport(const QString &report)
+void ServiceList::setReport(const QString &report, const QString &details)
 {
     m_report = report;
+    m_reportDetails = details;
     if (!report.isEmpty())
         qCInfo(lcServices).noquote() << report;
     emit reportChanged();
