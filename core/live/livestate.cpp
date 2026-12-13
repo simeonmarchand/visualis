@@ -524,8 +524,8 @@ QString LiveState::currentText() const
 
 const LiveSlide *LiveState::lookAhead(const std::optional<Step> &step) const
 {
-    // Before a slide shows, the stage has nothing to look ahead from, though Next would start
-    // the service.
+    // With no slide showing, the stage shows no look-ahead, even though Next would start the
+    // service.
     if (!step || !hasSlide())
         return nullptr;
     const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];

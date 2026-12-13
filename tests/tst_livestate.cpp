@@ -782,9 +782,9 @@ private slots:
         QCOMPARE(live.nextSlideIndex(), -1);   // the song's end
     }
 
-    // The stage's next slide is where Next goes (#391): past the item's end into the next
-    // item with slides, skipping headers and placeholders, as the item's title when that
-    // slide has no text.
+    // The stage's next slide is where Next goes (#391). Past the item's end, it's in the next item
+    // with slides, skipping headers and placeholders. When that slide has no text, the stage shows
+    // the item's title.
     void nextTextLooksAheadAcrossTheService()
     {
         const QUuid asset = QUuid::createUuid();
@@ -806,7 +806,7 @@ private slots:
         QVERIFY(live.next());
         QVERIFY(live.nextText().isEmpty());   // the end of the service
 
-        // The service's first song starts with a blank intro: its title stands in.
+        // The service's first song starts with a blank intro, so the stage shows the song's title.
         items.prepend(liveItem(textItem("Call to worship", "Come, let us sing"), std::nullopt, templateSet({}), {}));
         live.setService(QUuid::createUuid(), items);
         QVERIFY(live.goToItem(0));
@@ -828,7 +828,7 @@ private slots:
         QVERIFY(!live.nextIsEndOfService());   // a library song's end isn't the service's
     }
 
-    // The next slide's notes and group follow Next across the service too (#391).
+    // The next slide's notes and group also cross into the next service item, as Next does (#391).
     void nextSlideNotesAndGroupLookAheadAcrossTheService()
     {
         Song a = sample();
@@ -859,8 +859,8 @@ private slots:
     }
 
     // The next group in the arrangement starts after the current group, not at the next slide
-    // (#391); a repeat of the same group counts, and past the item's last group it's the next
-    // item's first.
+    // (#391). A repeat of the same group counts. Past the item's last group, it's the next item's
+    // first group.
     void nextArrangementGroupLooksPastTheCurrentGroup()
     {
         Song a = arranged();   // V1a V1b C V2 C B C

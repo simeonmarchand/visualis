@@ -190,8 +190,8 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // How the stage draws each source (#391): group names on pills, slide text and notes
-    // wrapped, the rest on one line.
+    // How the stage draws each source (#391). Group names draw on pills, slide text and notes wrap,
+    // and the rest stay on one line.
     void eachSourceHasALook()
     {
         for (RegionSource pill : {RegionSource::GroupName, RegionSource::NextSlideGroup, RegionSource::NextArrangementGroup})
@@ -468,7 +468,7 @@ private slots:
         QVERIFY(drawable.problem.isEmpty());
     }
 
-    // Sources LiveState carries draw on their own: Notes (#180) and the look-ahead ones (#391).
+    // StageView draws the sources LiveState carries: Notes (#180) and the look-ahead sources (#391).
     void aStageTemplateWithOneLiveSourceDraws_data()
     {
         QTest::addColumn<RegionSource>("source");

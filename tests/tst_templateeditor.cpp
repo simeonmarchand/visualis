@@ -252,8 +252,8 @@ private slots:
         QCOMPARE(names(m_templates->titleEntries()), (QStringList{"Title", "Announcements"}));
     }
 
-    // The look-ahead boxes (#391) are in the source menu, and a next-group box starts styled
-    // like Default's group box, since it draws on the same pill.
+    // The look-ahead boxes (#391) are in the source menu. A next-group box starts styled like
+    // Default's group box, since both draw on a pill.
     void theLookAheadSourcesCanBeAdded()
     {
         QStringList names;

@@ -395,7 +395,7 @@ void TemplateEditor::addRegion(const QString &source)
     }
     TextRegion r;
     r.source = src;
-    // A box on a pill (a next-group box) starts styled like Default's group box.
+    // A next-group box draws on a pill, so it starts styled like Default's group box.
     const RegionSource styleFrom = regionSourceLook(src) == SourceLook::Pill ? RegionSource::GroupName : src;
     for (const TextRegion &d : builtInStageTemplate().regions) {
         if (d.source == styleFrom) {

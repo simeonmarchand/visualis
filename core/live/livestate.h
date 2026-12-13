@@ -32,13 +32,13 @@ class LiveState : public QObject
     Q_PROPERTY(QString currentNotes READ currentNotes NOTIFY changed)
     Q_PROPERTY(QString groupLabel READ groupLabel NOTIFY changed)
     Q_PROPERTY(QString groupColor READ groupColor NOTIFY changed)
-    // A slide is showing, from the service being run, and Next has nowhere to go.
+    // A slide from the service being run is showing, and Next has nowhere to go.
     Q_PROPERTY(bool nextIsEndOfService READ nextIsEndOfService NOTIFY changed)
-    // The slide next() goes to (#391): its notes and its group.
+    // The notes and group of the slide next() goes to (#391).
     Q_PROPERTY(QString nextSlideNotes READ nextSlideNotes NOTIFY changed)
     Q_PROPERTY(QString nextSlideGroupLabel READ nextSlideGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextSlideGroupColor READ nextSlideGroupColor NOTIFY changed)
-    // The group after the current one in the arrangement, as ProPresenter's "Next in
+    // The group after the current one in the arrangement, like ProPresenter's "Next in
     // Arrangement" (#391).
     Q_PROPERTY(QString nextArrangementGroupLabel READ nextArrangementGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextArrangementGroupColor READ nextArrangementGroupColor NOTIFY changed)
@@ -234,24 +234,24 @@ public:
     // (the audience shows nothing; a stage display may keep it). After a media slide it's
     // the lyric still up, so the stage display shows what the audience sees.
     QString currentText() const;
-    // The text of the slide next() goes to, or, when that slide is in another item and has no
-    // text (a media item, a blank intro), that item's title. Empty with no slide showing or
-    // at the end.
+    // The text of the slide next() goes to. When that slide is in another item and has no text,
+    // such as a media item or a blank intro, it's that item's title. Empty with no slide showing
+    // or at the end.
     QString nextText() const;
     QString currentNotes() const;
     QString groupLabel() const;
     QString groupColor() const;
-    // True at the last slide of the service being run, so the stage can say the service is
-    // over; false for a library song's end (or another service's item), and with no slide.
+    // True at the last slide of the service being run, so the stage can say the service is over.
+    // False at the end of a library song or of another service's item, and with no slide showing.
     bool nextIsEndOfService() const;
-    // The notes and group of the slide next() goes to, across the service as nextText();
-    // empty with no slide showing or at the end.
+    // The notes and group of the slide next() goes to, across the service like nextText().
+    // Empty with no slide showing or at the end.
     QString nextSlideNotes() const;
     QString nextSlideGroupLabel() const;
     QString nextSlideGroupColor() const;
-    // The group after the current one: the next slide in the live item that starts a group
-    // (startsGroup, so a repeat of the same group counts), else the first slide of the next
-    // service item with slides. Empty with no slide showing or at the end.
+    // The group after the current one. It's the next slide in the live item with startsGroup set,
+    // so a repeat of the same group counts. Past the item's last group, it's the first slide of
+    // the next service item with slides. Empty with no slide showing or at the end.
     QString nextArrangementGroupLabel() const;
     QString nextArrangementGroupColor() const;
     bool textCleared() const { return m_textCleared; }
@@ -288,13 +288,14 @@ private:
     };
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
-    // The first slide of the next service item with slides, or of the service's first with
-    // nothing live; none at the end, or when the live item isn't in the service.
+    // The first slide of the next service item with slides. With nothing live, it's the first
+    // slide of the service's first item with slides. None at the end, or when the live item isn't
+    // in the service.
     std::optional<Step> firstOfNextItem() const;
-    // Where the group after the current one starts; none at the end.
+    // Where the group after the current one starts. None at the end.
     std::optional<Step> nextArrangementGroupStep() const;
-    // The slide `step` goes to, for the stage's look-ahead sources: null for none, and null
-    // whenever no slide is showing.
+    // The slide `step` goes to, for the stage's look-ahead sources. Null when there is none or
+    // when no slide is showing.
     const LiveSlide *lookAhead(const std::optional<Step> &step) const;
     bool moveTo(int n);
     // Makes `id` the service being run, with `items`, without touching what's live.

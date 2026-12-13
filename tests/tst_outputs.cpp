@@ -542,8 +542,8 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
-    // #391: at an item's last slide the stage shows the next service item's first slide, and
-    // says when the service is over.
+    // At an item's last slide, the stage shows the next service item's first slide and says when
+    // the service is over (#391).
     void stageNextLooksAheadAcrossTheService()
     {
         Song song = sample();
@@ -561,8 +561,8 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
     }
 
-    // #391: the look-ahead boxes show the next slide's notes and the next groups, the groups
-    // on pills in their colors.
+    // The look-ahead boxes show the next slide's notes and the next groups, with the groups on
+    // pills in their colors (#391).
     void stageDrawsTheLookAheadSources()
     {
         openLibrary();
