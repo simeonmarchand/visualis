@@ -20,6 +20,8 @@ qt_add_library(visualis_core STATIC
     deck/converterfinder.h deck/converterfinder.cpp
     deck/deckconvert.h deck/deckconvert.cpp
     deck/deckfonts.h deck/deckfonts.cpp
+    deck/decknotes.h deck/decknotes.cpp
+    deck/pptxpackage.h deck/pptxpackage.cpp
     deck/process.h deck/process.cpp
     deck/zipreader.h deck/zipreader.cpp
     song/songstore.h song/songstore.cpp

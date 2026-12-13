@@ -1,5 +1,7 @@
 #pragma once
 
+#include "deck/pptxpackage.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -18,10 +20,14 @@ struct DeckFontsRead {
 // slide and of the layout, master and theme that slide uses. "+mj-lt", "+mn-ea" and similar
 // names refer to the theme's major and minor fonts, which come from the theme of that slide's
 // master. It skips layouts and masters that no slide uses, and it skips notes, charts and
-// SmartArt. Setting `cancel` stops the read. It reports a deck whose parts add up to more than
-// `maxBytesRead` as too large, so a crafted deck can't keep the import busy for long (#488).
+// SmartArt. Check `deck.error()` afterward. The fonts are complete only when it's empty.
+QStringList fontsIn(PptxPackage &deck);
+
+// fontsIn on the deck at `pptx`, with the read's error. Setting `cancel` stops the read. It
+// reports a deck whose parts add up to more than `maxBytesRead` as too large, so a crafted deck
+// can't keep the import busy for long (#488).
 DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel = nullptr,
-                            qint64 maxBytesRead = 256 * 1024 * 1024);
+                            qint64 maxBytesRead = PptxPackage::kMaxBytesRead);
 
 // One installed face: a family and one of its styles, as the font file names them.
 struct FontFace {

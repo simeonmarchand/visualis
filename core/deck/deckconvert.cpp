@@ -1,6 +1,7 @@
 #include "deck/deckconvert.h"
 #include "deck/process.h"
 #include "media/mediafiles.h"
+#include "template/overrides.h"
 
 #include <QDeadlineTimer>
 #include <QDir>
@@ -203,17 +204,63 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     return {made, DeckFailure::None, QString()};
 }
 
-// Returns the fonts `copy` uses. LibreOffice first converts an old binary PowerPoint deck to
-// .pptx (spike P4, Finding 6).
-DeckFontsRead readFontsOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
-                          const PdfOptions &options, const std::atomic_bool *cancel)
+// "4", "4 and 7", or "4, 7 and 9".
+QString numberList(const QList<int> &numbers)
+{
+    QStringList list;
+    for (const int n : numbers)
+        list << QString::number(n);
+    const QString last = list.takeLast();
+    return list.isEmpty() ? last : QStringLiteral("%1 and %2").arg(list.join(QStringLiteral(", ")), last);
+}
+
+// For the operator: the slides whose notes notesIn cut or couldn't read, as PowerPoint numbers
+// them, or empty when there are none.
+QString notesWarning(const DeckNotesRead &notes)
+{
+    const int limit = overrides::kMaxNotesLength;
+    QStringList sentences;
+    if (notes.cut.size() == 1)
+        sentences << QStringLiteral("PowerPoint slide %1 has notes over %2 characters. The stage display shows the "
+                                    "first %2.").arg(numberList(notes.cut)).arg(limit);
+    else if (notes.cut.size() > 1)
+        sentences << QStringLiteral("PowerPoint slides %1 have notes over %2 characters. The stage display shows the "
+                                    "first %2 of each.").arg(numberList(notes.cut)).arg(limit);
+    if (notes.unreadable.size() == 1)
+        sentences << QStringLiteral("The notes of PowerPoint slide %1 couldn't be read, so it has none.")
+                         .arg(numberList(notes.unreadable));
+    else if (notes.unreadable.size() > 1)
+        sentences << QStringLiteral("The notes of PowerPoint slides %1 couldn't be read, so they have none.")
+                         .arg(numberList(notes.unreadable));
+    return sentences.join(QLatin1Char(' '));
+}
+
+// What's read from a deck's .pptx before LibreOffice renders it.
+struct PptxRead {
+    QStringList fonts;
+    DeckNotesRead notes;
+    QString error;   // why neither was read
+};
+
+// Returns the fonts `copy` uses and its speaker notes, read in one pass under one read budget.
+// LibreOffice first converts an old binary PowerPoint deck to .pptx (spike P4, Finding 6).
+PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &name, int timeoutMs,
+                    const PdfOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
-        return {{}, QStringLiteral("Visualis checks the fonts of PowerPoint decks only.")};
-    if (kOfficeOpenXml.contains(QFileInfo(copy).suffix()))
-        return readDeckFonts(copy, cancel);
-    const Converted pptx = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
-    return pptx.failure == DeckFailure::None ? readDeckFonts(pptx.file, cancel) : DeckFontsRead{{}, pptx.error};
+        return {{}, {}, QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
+    QString pptx = copy;
+    if (!kOfficeOpenXml.contains(QFileInfo(copy).suffix())) {
+        const Converted converted = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
+        if (converted.failure != DeckFailure::None)
+            return {{}, {}, converted.error};
+        pptx = converted.file;
+    }
+    PptxPackage package(pptx, cancel);
+    PptxRead read{fontsIn(package), notesIn(package), package.error()};
+    if (!read.error.isEmpty())
+        return {{}, {}, read.error};
+    return read;
 }
 
 } // namespace
@@ -239,7 +286,7 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
-    const DeckFontsRead read = readFontsOf(soffice, copy, name, options.timeoutMs / 2, options, cancel);
+    const PptxRead read = readPptxOf(soffice, copy, name, options.timeoutMs / 2, options, cancel);
     if (cancel && cancel->load())
         return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
     const FontCheck check = checkFonts(read.fonts, options.installedFonts);
@@ -250,8 +297,11 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));
     if (pdf.failure != DeckFailure::None)
         return failed(pdf.failure, pdf.error);
+    const QString notesError = read.error.isEmpty() ? read.notes.error : read.error;
     return {pdf.file, DeckFailure::None, QString(),
-            {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)}};
+            {check.missing, read.error.isEmpty() ? QString() : QStringLiteral("Couldn't check the deck's fonts: %1").arg(read.error)},
+            {read.notes.notes, notesError.isEmpty() ? QString() : QStringLiteral("Couldn't read the deck's notes: %1").arg(notesError),
+             notesWarning(read.notes)}};
 }
 
 } // namespace visualis

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "deck/deckfonts.h"
+#include "deck/decknotes.h"
 
 #include <QByteArray>
 #include <QList>
@@ -69,11 +70,19 @@ struct FontReport {
     QString error;         // why the fonts weren't checked, when they weren't
 };
 
+// The deck's speaker notes (#346), for the stage display.
+struct NotesReport {
+    QStringList notes;   // one per slide the deck shows, as notesIn reads them
+    QString error;       // why they weren't read, when they weren't
+    QString warning;     // which slides' notes were cut at the slide-notes limit or couldn't be read
+};
+
 struct PdfConversion {
     QString pdf;   // absolute, inside the work folder; empty unless ok()
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
     FontReport fonts;   // once ok()
+    NotesReport notes;   // once ok()
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -83,8 +92,9 @@ struct PdfConversion {
 // with an open LibreOffice. It also writes the fonts config and the PDF.
 //
 // Before it writes the PDF, it checks the deck's fonts against `options.installedFonts` with
-// checkFonts. LibreOffice first converts an old .ppt or .pps to .pptx, so the check can read
-// its fonts. It doesn't check Keynote or OpenDocument decks. The check only warns, so it never
+// checkFonts, and it reads each slide's speaker notes with notesIn. LibreOffice first
+// converts an old .ppt or .pps to .pptx, so both can read it. It doesn't check Keynote or
+// OpenDocument decks, or read their notes. The check only warns, so it never
 // fails the conversion. When the check can't run, `fonts.error` says why. Both LibreOffice runs
 // share `options.timeoutMs`. The .pptx run gets at most half of it, which still covers a cold
 // start.

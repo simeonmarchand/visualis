@@ -23,6 +23,7 @@ struct DeckSlide {
     QString contentHash;   // SHA-256 of the PNG, lower-case hex
     QString partial;       // absolute, in media/.partial/
     QSize size;
+    QString notes;         // its speaker notes, for the stage display (#346)
 };
 
 inline const QString kDeckSlideExtension = QStringLiteral("png");
@@ -40,12 +41,17 @@ struct DeckResult {
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
     FontReport fonts;   // once ok()
+    // Once ok(): why the slides have no notes, when a deck's couldn't be placed, or which slides'
+    // notes were cut at the slide-notes limit or couldn't be read.
+    QString notesProblem;
     bool ok() const { return failure == DeckFailure::None; }
 };
 
 // Turns a deck into one PNG per slide (#343). LibreOffice converts the deck to PDF, after
 // checking its fonts against `request.pdf.installedFonts` (#484). PdfPages draws each page at
-// `outputSize`, and writeToPartial writes each image to media/.partial/. For a PDF, DeckImport
+// `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
+// speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
+// notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
 // is written. A failed or cancelled conversion removes what it wrote. Blocks for seconds, so
@@ -71,6 +77,10 @@ class DeckImport : public QObject
     // or the reason they couldn't be checked.
     Q_PROPERTY(QStringList missingFonts READ missingFonts NOTIFY statusChanged)
     Q_PROPERTY(QString fontCheckError READ fontCheckError NOTIFY statusChanged)
+    // Why the slides have no speaker notes, when a deck's notes couldn't be read or placed, or
+    // which slides' notes were cut at the slide-notes limit or couldn't be read (#346). Set once
+    // Finished.
+    Q_PROPERTY(QString notesProblem READ notesProblem NOTIFY statusChanged)
 
 public:
     enum Status {
@@ -99,10 +109,12 @@ public:
     visualis::DeckFailure failure() const { return m_failure; }
     int slidesDone() const { return m_slidesDone; }
     int slideCount() const { return m_slideCount; }
-    // Once the status is Finished, holds one image per slide, in order, in media/.partial/.
+    // Once the status is Finished, holds one image per slide, in order, in media/.partial/, each
+    // with its notes.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }
+    QString notesProblem() const { return m_notesProblem; }
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
@@ -123,6 +135,7 @@ private:
     int m_slideCount = 0;
     QList<visualis::DeckSlide> m_slides;
     visualis::FontReport m_fonts;
+    QString m_notesProblem;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.
