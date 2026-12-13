@@ -1,6 +1,7 @@
 #pragma once
 
 #include "deck/deckfonts.h"
+#include "deck/decknotes.h"
 
 #include <QByteArray>
 #include <QList>
@@ -74,6 +75,7 @@ struct PdfConversion {
     DeckFailure failure = DeckFailure::None;
     QString error;   // for the operator
     FontReport fonts;   // once ok()
+    DeckNotesRead notes;   // once ok(): each shown slide's speaker notes (#346), or why they weren't read
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -83,8 +85,9 @@ struct PdfConversion {
 // with an open LibreOffice. It also writes the fonts config and the PDF.
 //
 // Before it writes the PDF, it checks the deck's fonts against `options.installedFonts` with
-// checkFonts. LibreOffice first converts an old .ppt or .pps to .pptx, so the check can read
-// its fonts. It doesn't check Keynote or OpenDocument decks. The check only warns, so it never
+// checkFonts, and it reads each slide's speaker notes with readDeckNotes. LibreOffice first
+// converts an old .ppt or .pps to .pptx, so both can read it. It doesn't check Keynote or
+// OpenDocument decks, or read their notes. The check only warns, so it never
 // fails the conversion. When the check can't run, `fonts.error` says why. Both LibreOffice runs
 // share `options.timeoutMs`. The .pptx run gets at most half of it, which still covers a cold
 // start.
