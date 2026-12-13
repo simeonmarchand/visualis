@@ -203,6 +203,76 @@ private slots:
         QCOMPARE(engine.restartCount(), 0);   // stopping on purpose isn't a stall
     }
 
+    // #361: a paused background keeps its frame on the outputs and doesn't count as a stall. Play
+    // resumes from that frame.
+    void pausingHoldsTheFrameWithoutTrippingTheWatchdog()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+
+        engine.setPaused(true);
+        QVERIFY(engine.paused());
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        QTest::qWait(200);   // a frame already decoded may still land
+        const qint64 heldUs = sink.videoFrame().startTime();
+        QTest::qWait(1500);   // past the watchdog's 1 s
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        // The outputs keep the paused frame. A late or repeated frame may arrive, but no later
+        // than the next one.
+        QVERIFY(sink.videoFrame().isValid());
+        QVERIFY2(qAbs(sink.videoFrame().startTime() - heldUs) <= 40'000,
+                 qPrintable(QStringLiteral("%1 then %2").arg(heldUs).arg(sink.videoFrame().startTime())));
+
+        const int before = *frames;
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(*frames > before + 5, 5000);
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+        QCOMPARE(engine.restartCount(), 0);
+    }
+
+    void seekingMovesThePosition()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.duration(), 2000, 5000);
+
+        engine.setPaused(true);
+        engine.seek(1500);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(engine.position() - 1500) < 100, 5000);
+        // Scrubbing while paused shows the frame at the new position.
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 1500) < 100, 5000);
+
+        // Waking the displays leaves a paused player alone: a restart would start over at 0.
+        engine.setDisplaysAsleep(true);
+        engine.setDisplaysAsleep(false);
+        QVERIFY(engine.paused());
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        QVERIFY2(qAbs(engine.position() - 1500) < 100, qPrintable(QString::number(engine.position())));
+    }
+
+    void aNewSourceStartsPlaying()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setPaused(true);
+
+        engine.setSource({});
+        QVERIFY(!engine.paused());
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+    }
+
     void aMissingFileIsReportedNotFatal()
     {
         VideoEngine engine;

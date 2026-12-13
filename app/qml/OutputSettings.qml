@@ -130,6 +130,22 @@ ColumnLayout {
                 visible: LiveState.backgroundCleared
                 onClicked: Commands.run("show_background")
             }
+            // Fades even when the template's background transition is a cut (#361).
+            VButton {
+                objectName: "backgroundFade"
+                text: LiveState.backgroundCleared ? "Fade In" : "Fade Out"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                enabled: LiveState.backgroundId !== ""
+                onClicked: Commands.run("fade_background")
+            }
+        }
+
+        BackgroundTransport {
+            Layout.fillWidth: true
+            visible: BackgroundPlayer.hasTransport
+            player: BackgroundPlayer
         }
 
         Rectangle {

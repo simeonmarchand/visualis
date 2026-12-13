@@ -50,6 +50,7 @@ qt_add_qml_module(visualis_ui
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BackgroundPicker.qml
+        qml/BackgroundTransport.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
         qml/StageRegions.qml

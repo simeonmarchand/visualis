@@ -74,6 +74,8 @@ struct BackgroundLayer {
     QUuid asset;   // null: no background
     bool cleared = false;
     Transition transition = Transitions{}.background;
+    bool paused = false;      // its video holds its frame (#361); a new background plays
+    bool forceFade = false;   // the last clear or show was fade_background: it fades even if the transition cuts
 
     bool operator==(const BackgroundLayer &) const = default;
 
