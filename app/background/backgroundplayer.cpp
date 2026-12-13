@@ -67,6 +67,10 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             connect(source, &BackgroundSource::failed, this,
                     [this, n, source](const QString &why) { sourceFailed(n, source, why); });
             connect(source, &BackgroundSource::statusChanged, this, &BackgroundPlayer::statusChanged);
+            connect(source, &BackgroundSource::transportChanged, this, [this, n, source] {
+                if (n == m_front && m_slots[n]->source() == source)
+                    emit transportChanged();
+            });
         }
         m_slots[n] = std::move(slot);
     }
@@ -163,7 +167,7 @@ void BackgroundPlayer::layerChanged()
         }
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
-        if (layer.transition.kind == TransitionKind::Fade && layer.transition.ms > 0) {
+        if ((m_fadeClear || layer.transition.kind == TransitionKind::Fade) && layer.transition.ms > 0) {
             m_clearFade.setStartValue(m_opacity);
             m_clearFade.setEndValue(target);
             m_clearFade.setDuration(layer.transition.ms);
@@ -277,6 +281,7 @@ void BackgroundPlayer::swapIn()
     }
     emit slotsChanged();
     emit statusChanged();
+    emit transportChanged();
 }
 
 void BackgroundPlayer::finishFade()
@@ -327,6 +332,60 @@ QString BackgroundPlayer::alert() const
             return source->alert();
     }
     return {};
+}
+
+BackgroundSource *BackgroundPlayer::transport() const
+{
+    BackgroundSource *front = m_slots[m_front]->source();
+    return front && front->hasTransport() ? front : nullptr;
+}
+
+bool BackgroundPlayer::hasTransport() const
+{
+    return transport();
+}
+
+bool BackgroundPlayer::paused() const
+{
+    const BackgroundSource *t = transport();
+    return t && t->paused();
+}
+
+qint64 BackgroundPlayer::position() const
+{
+    const BackgroundSource *t = transport();
+    return t ? t->position() : 0;
+}
+
+qint64 BackgroundPlayer::duration() const
+{
+    const BackgroundSource *t = transport();
+    return t ? t->duration() : 0;
+}
+
+void BackgroundPlayer::setPaused(bool paused)
+{
+    if (BackgroundSource *t = transport())
+        t->setPaused(paused);
+}
+
+void BackgroundPlayer::seek(qint64 ms)
+{
+    if (BackgroundSource *t = transport())
+        t->seek(ms);
+}
+
+void BackgroundPlayer::fade()
+{
+    if (!m_live || m_live->background().asset.isNull())
+        return;
+    // LiveState emits changed() at once, so layerChanged() below reads this before it's reset.
+    m_fadeClear = true;
+    if (m_live->background().cleared)
+        m_live->showBackground();
+    else
+        m_live->clearBackground();
+    m_fadeClear = false;
 }
 
 QImage BackgroundPlayer::image(int n) const

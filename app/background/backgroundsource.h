@@ -36,10 +36,20 @@ public:
     virtual QString status() const { return {}; }
     virtual QString alert() const { return {}; }
 
+    // A video's transport (#361), in milliseconds; a still has none and ignores these.
+    virtual bool hasTransport() const { return false; }
+    virtual bool paused() const { return false; }
+    virtual void setPaused(bool) {}
+    virtual qint64 position() const { return 0; }
+    virtual qint64 duration() const { return 0; }
+    virtual void seek(qint64) {}
+
 signals:
     void ready();
     void failed(const QString &why);
     void statusChanged();
+    // Paused, position or duration changed.
+    void transportChanged();
 };
 
 // A looping video through its own VideoEngine (ADR 0001: one decoder per background). It's

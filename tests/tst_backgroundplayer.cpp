@@ -32,6 +32,20 @@ public:
         path.clear();
     }
     QImage image() const override { return running && kind == MediaAsset::Kind::Image ? QImage(4, 4, QImage::Format_RGB32) : QImage(); }
+    bool hasTransport() const override { return kind == MediaAsset::Kind::Video; }
+    bool paused() const override { return isPaused; }
+    void setPaused(bool p) override
+    {
+        isPaused = p;
+        emit transportChanged();
+    }
+    qint64 position() const override { return at; }
+    qint64 duration() const override { return length; }
+    void seek(qint64 ms) override
+    {
+        at = ms;
+        emit transportChanged();
+    }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
 
@@ -39,6 +53,9 @@ public:
     QString path;
     bool running = false;
     int loads = 0;
+    bool isPaused = false;
+    qint64 at = 0;
+    qint64 length = 30'000;
 };
 
 const Transition kCut{TransitionKind::Cut, 600};
@@ -384,6 +401,69 @@ private slots:
         show(b, kCut);
         m_live->clearBackground();
         QCOMPARE(m_player->opacity(), 0.0);   // a cut clears at once
+    }
+
+    // #361: the transport is the front background's, and only a video has one.
+    void theTransportIsTheFrontVideos()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), still = add(false, "/media/still");
+        QVERIFY(!m_player->hasTransport());
+        show(a, kCut);
+        QVERIFY(m_player->hasTransport());
+        QCOMPARE(m_player->duration(), 30'000);
+
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
+        m_player->setPaused(true);
+        QVERIFY(sourceFor("/media/a")->isPaused);
+        QVERIFY(m_player->paused());
+        m_player->seek(12'000);
+        QCOMPARE(m_player->position(), 12'000);
+        QVERIFY(changed.count() >= 2);
+
+        // A video loading behind it isn't touched; once it's in, it's the one the transport drives.
+        QVERIFY(m_live->setBackground(b, kCut));
+        m_player->setPaused(false);
+        QVERIFY(!sourceFor("/media/a")->isPaused);
+        QVERIFY(!sourceFor("/media/b")->isPaused);
+        sourceFor("/media/b")->becomeReady();
+        m_player->seek(5'000);
+        QCOMPARE(sourceFor("/media/b")->at, 5'000);
+
+        show(still, kCut);
+        QVERIFY(!m_player->hasTransport());
+        QVERIFY(!m_player->paused());
+        QCOMPARE(m_player->duration(), 0);
+        m_player->setPaused(true);   // nothing to pause: ignored
+        QVERIFY(!m_player->paused());
+    }
+
+    // #361: Fade Out and Fade In clear and show the layer, as Clear Bg and Show Bg do, but always
+    // with a fade as long as the layer's transition, even when that's a cut.
+    void fadeClearsAndShowsTheLayerWithAFade()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, Transition{TransitionKind::Cut, 300});
+        m_player->fade();
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(m_player->opacity() > 0);   // not cut
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+        QCOMPARE(running(), QStringList{"/media/a"});   // cleared, not stopped
+
+        m_player->fade();
+        QVERIFY(!m_live->backgroundCleared());
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 1.0);
+
+        // The layer's own clear still cuts.
+        m_live->clearBackground();
+        QCOMPARE(m_player->opacity(), 0.0);
+    }
+
+    void fadeWithNoBackgroundDoesNothing()
+    {
+        m_player->fade();
+        QVERIFY(!m_live->backgroundCleared());
     }
 
     void aPlayerMadeLaterShowsWhatsLive()
