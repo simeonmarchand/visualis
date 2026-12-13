@@ -509,8 +509,8 @@ private slots:
         QVERIFY2(badge, qPrintable(component.errorString()));
     }
 
-    // #320: each callout tone draws its tint, border and icon in its state color, and its message
-    // reaches 4.5:1 on the tint over every surface a callout sits on.
+    // #320: each callout tone draws its tint, border and icon in its state color. Its message
+    // reaches a 4.5:1 contrast ratio on the tint over every surface color a callout sits on.
     void calloutTonesDrawInTheirStateColor()
     {
         QQmlApplicationEngine engine;
@@ -564,7 +564,8 @@ private slots:
         }
     }
 
-    // #320: a callout with a tone it doesn't know warns instead of drawing grey without a trace.
+    // #320: a callout with an unknown tone logs a warning. Without the warning it would draw grey
+    // and nobody would know why.
     void anUnknownCalloutToneWarns()
     {
         QQmlApplicationEngine engine;
@@ -576,7 +577,7 @@ private slots:
         QVERIFY2(callout, qPrintable(component.errorString()));
     }
 
-    // #320: buttons placed in a callout sit after its message, inside the callout.
+    // #320: buttons placed in a callout go after its message, inside the callout.
     void calloutActionsFollowTheMessage()
     {
         QQmlApplicationEngine engine;
@@ -603,8 +604,8 @@ private slots:
         QVERIFY(buttonStart.x() + button->width() <= callout->width());
     }
 
-    // #320: without buttons the icon stays by the first line of a message that wraps (the
-    // preflight card in the narrow sidebar); beside buttons it's centred on the row.
+    // #320: without buttons, the icon stays beside the first line of a message that wraps. The preflight
+    // card in the narrow sidebar has this layout. With buttons, the icon is centred on the row.
     void aCalloutIconSitsByTheFirstLineUnlessThereAreButtons()
     {
         QQmlApplicationEngine engine;
@@ -629,7 +630,7 @@ private slots:
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
-        // How far below the message's middle the icon's middle sits.
+        // The distance from the message's vertical middle down to the icon's vertical middle.
         auto iconBelowMessage = [&](const char *name) {
             auto *callout = root->findChild<QQuickItem *>(name);
             QQuickItem *icon = findItem(callout, "calloutIcon");
@@ -642,8 +643,8 @@ private slots:
         QVERIFY2(std::abs(iconBelowMessage("withButton")) <= 1, qPrintable(QString::number(iconBelowMessage("withButton"))));
     }
 
-    // #320: a callout that fits doesn't take the wheel, so the pane it sits in (DisplaysPane's
-    // ScrollView) still scrolls with the pointer over it.
+    // #320: a callout whose message fits doesn't take wheel events. The pane it sits in, such as
+    // DisplaysPane's ScrollView, still scrolls when the pointer is over the callout.
     void aCalloutThatFitsLeavesTheWheelToItsPane()
     {
         QQmlApplicationEngine engine;
@@ -670,8 +671,8 @@ private slots:
         QTRY_VERIFY2(pane->property("contentY").toReal() > 0, qPrintable(pane->property("contentY").toString()));
     }
 
-    // #320: the tinted, bordered callout shape lives in VCallout; a screen that draws its own
-    // drifts from the others.
+    // #320: screens draw the tinted, bordered callout shape with VCallout. A screen that draws its own
+    // copy stops matching the other screens when the style changes.
     void calloutsUseVCallout()
     {
         const QRegularExpression border(QStringLiteral(R"(Theme\.(?:warning|danger|live)Border)"));

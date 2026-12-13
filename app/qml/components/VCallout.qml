@@ -3,17 +3,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A tinted, bordered box with an icon and a message: the banners above the panes and the warnings
-// in dialogs. Cap its height (for example with Layout.maximumHeight) and a long message scrolls.
+// A tinted, bordered box with an icon and a message. The banners above the panes and the warnings
+// in dialogs use it. If you cap its height, for example with Layout.maximumHeight, a long message scrolls.
 // Items declared inside it, such as buttons, go after the message.
 Rectangle {
     id: root
 
-    // "warning" | "danger" | "live" | "neutral"
+    // One of "warning", "danger", "live" or "neutral".
     property string tone: "warning"
     property string icon: ""   // a VIcon name; none when empty
     property string text: ""
-    // Banner padding and a smaller icon; otherwise it's sized for a dialog.
+    // When true, the callout uses banner padding and a smaller icon. When false, it's sized for a dialog.
     property bool compact: false
     property font font: Theme.fontBody
     property bool singleLine: false   // elides the message instead of wrapping it
@@ -44,7 +44,8 @@ Rectangle {
         anchors.rightMargin: anchors.leftMargin
         anchors.topMargin: root.compact ? Theme.xs : Theme.md
         anchors.bottomMargin: anchors.topMargin
-        // A callout that fits leaves the wheel to whatever it sits in, such as a scrolling pane.
+        // A callout whose message fits doesn't take wheel events. They reach the item it sits in,
+        // such as a scrolling pane.
         wheelEnabled: flick.interactive
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ScrollBar.vertical: VScrollBar {}
@@ -67,8 +68,8 @@ Rectangle {
                     name: root.icon
                     size: root.compact ? 14 : 16
                     color: root.colors.accent
-                    // Buttons make the row taller than a line of text; without them the icon
-                    // stays by the first line of a message that wraps.
+                    // Buttons make the row taller than a line of text. Without buttons, the icon
+                    // stays beside the first line of a message that wraps.
                     Layout.alignment: actionRow.children.length > 0 ? Qt.AlignVCenter : Qt.AlignTop
                     Layout.topMargin: actionRow.children.length > 0 ? 0 : 1
                 }
