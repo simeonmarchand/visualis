@@ -306,6 +306,7 @@ QByteArray templateToJson(const Template &t)
         {"safeArea", QJsonObject{{"x", t.safeAreaX}, {"y", t.safeAreaY}}},
         {"transitions", QJsonObject{{"content", transitionToJson(t.transitions.content)},
                                     {"background", transitionToJson(t.transitions.background)}}},
+        {"creditSlides", creditSlidesName(t.creditSlides)},
         {"regions", regions},
     });
     o.remove("created");
@@ -378,6 +379,13 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         t.transitions.content = applyTransition(t.transitions.content, trr.object("content"), trr.where("content"), warnings);
         t.transitions.background =
             applyTransition(t.transitions.background, trr.object("background"), trr.where("background"), warnings);
+    }
+
+    if (const QJsonValue credit = o.value("creditSlides"); !credit.isUndefined()) {
+        if (const auto slides = creditSlidesFromName(credit.toString()))
+            t.creditSlides = *slides;
+        else
+            r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
     }
 
     const QJsonValue regionsValue = o.value("regions");

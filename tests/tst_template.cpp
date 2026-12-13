@@ -187,6 +187,61 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
+    // #362: which of a song's slides show the credit region.
+    void theCreditSlidesRoundTrip()
+    {
+        const QList<std::pair<CreditSlides, QString>> all = {
+            {CreditSlides::None, "none"}, {CreditSlides::First, "first"},
+            {CreditSlides::Last, "last"}, {CreditSlides::FirstAndLast, "first_and_last"},
+        };
+        for (const auto &[slides, name] : all) {
+            Template t = builtInLyricsTemplate();
+            t.creditSlides = slides;
+            QCOMPARE(object(templateToJson(t))["creditSlides"].toString(), name);
+            const TemplateJsonResult r = templateFromJson(templateToJson(t));
+            QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+            QCOMPARE(r.tmpl->creditSlides, slides);
+        }
+    }
+
+    // Older templates have no credit; a value this version doesn't know shows none, and says so.
+    void aMissingOrUnknownCreditShowsNone()
+    {
+        TemplateJsonResult r = templateFromJson(minimal());
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->creditSlides, CreditSlides::None);
+        QCOMPARE(builtInLyricsTemplate().creditSlides, CreditSlides::None);
+
+        r = templateFromJson(minimal({{"creditSlides", "every"}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.tmpl->creditSlides, CreditSlides::None);
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("creditSlides"), qPrintable(r.warnings[0]));
+    }
+
+    // The region a template gets when its credit is turned on: a strip along the bottom of the
+    // safe area, in the lyrics' font and color, smaller and lighter.
+    void theCreditRegionSitsAlongTheBottomOfTheSafeArea()
+    {
+        Template t = builtInLyricsTemplate();
+        t.safeAreaX = 0.1;
+        t.safeAreaY = 0.05;
+        t.regions[0].style.fontFamily = "Avenir Next";
+        t.regions[0].style.color = "#ffeedd";
+        const TextRegion credit = creditRegion(t);
+        QCOMPARE(credit.id, QStringLiteral("credit"));
+        QCOMPARE(credit.name, QStringLiteral("Credit"));
+        QCOMPARE(credit.style.frame.left(), 0.1);
+        QCOMPARE(credit.style.frame.right(), 0.9);
+        QCOMPARE(credit.style.frame.bottom(), 0.95);
+        QVERIFY(credit.style.frame.height() > 0 && credit.style.frame.height() <= 0.12);
+        QCOMPARE(credit.style.fontFamily, QStringLiteral("Avenir Next"));
+        QCOMPARE(credit.style.color, QStringLiteral("#ffeedd"));
+        QCOMPARE(credit.style.vAlign, VAlign::Bottom);
+        QVERIFY(credit.style.maxSize < t.regions[0].style.minSize);
+        QCOMPARE(credit.style.weight, 400);
+    }
+
     void aRegionWithoutASourceShowsTheSlide()
     {
         const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{{"id", "main"}}}}}));

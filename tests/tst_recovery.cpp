@@ -338,6 +338,31 @@ private slots:
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Avenir"));
     }
 
+    // #362: the credit comes back with the license it showed, from the journal alone.
+    void theCreditComesBackWithItsLicense()
+    {
+        Template t = stored("Avenir");
+        t.creditSlides = CreditSlides::First;
+        t.regions << creditRegion(t);
+        t = *templateFromJson(templateToJson(t)).tmpl;   // as TemplateLibrary loads it
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        song.credits.ccliNumber = "1234567";
+        const LiveItem shown = liveSong(song, {}, templateSet({t}), false, "7654321");
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.show(shown, 0);
+        }
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions["credit"].text,
+                 QStringLiteral("Joy to the World\nCCLI Song # 1234567 · CCLI License # 7654321"));
+    }
+
     // A ServiceItem::Kind::Text item carries its own content slide: its body text and style
     // come back from the journal alone, and the journal writes no heldContent.
     void aTextItemComesBackWithItsBodyAndStyleAndNoHeldContent()

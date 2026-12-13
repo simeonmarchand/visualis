@@ -83,6 +83,24 @@ Song scriptureSong()
     return s;
 }
 
+// A stored lyrics template with a credit region on `slides`.
+Template credited(CreditSlides slides)
+{
+    Template t = named("Credited");
+    t.creditSlides = slides;
+    t.regions << creditRegion(t);
+    return t;
+}
+
+// sample() with credits, in template `t`.
+Song creditedSong(const Template &t)
+{
+    Song s = sample();
+    s.credits = {.ccliNumber = "1234567", .authors = "Isaac Watts"};
+    s.defaultTemplate = t.id;
+    return s;
+}
+
 QString fontOf(const LiveItem &live) { return live.slides.value(0).content->regions.value("main").style.fontFamily; }
 
 } // namespace
@@ -447,6 +465,132 @@ private slots:
         QCOMPARE(live.source, std::optional(item));
         QCOMPARE(live.slides.size(), 5);
         QCOMPARE(liveItem(item, live.song, templateSet({})), live);
+    }
+
+    // #362: the credit names the song, its authors and copyright as stored, and its CCLI song
+    // number with the church's license, each part only when it's there.
+    void theCreditLineShowsWhatTheSongHas_data()
+    {
+        QTest::addColumn<Credits>("credits");
+        QTest::addColumn<QString>("license");
+        QTest::addColumn<QString>("expected");
+        const Credits full{.ccliNumber = "1234567", .authors = "Isaac Watts, Lowell Mason", .copyright = "Public Domain"};
+        QTest::newRow("everything") << full << "7654321"
+                                    << "Joy — Isaac Watts, Lowell Mason\nPublic Domain\nCCLI Song # 1234567 · CCLI License # 7654321";
+        QTest::newRow("no license set") << full << ""
+                                        << "Joy — Isaac Watts, Lowell Mason\nPublic Domain\nCCLI Song # 1234567";
+        QTest::newRow("no song number: the license isn't for it")
+            << Credits{.authors = "Isaac Watts"} << "7654321" << "Joy — Isaac Watts";
+        QTest::newRow("only a copyright") << Credits{.copyright = "© 2020 Sample Music"} << "" << "Joy\n© 2020 Sample Music";
+        QTest::newRow("only a song number") << Credits{.ccliNumber = "1234567"} << "7654321"
+                                            << "Joy\nCCLI Song # 1234567 · CCLI License # 7654321";
+        // A church that doesn't use CCLI, or a text item: a title alone isn't a credit.
+        QTest::newRow("none") << Credits{} << "7654321" << "";
+        QTest::newRow("only blanks") << Credits{.ccliNumber = " ", .authors = "\t", .copyright = "\n"} << "7654321" << "";
+        // Imported copyrights can span lines; each part keeps to its own.
+        QTest::newRow("spaces and line breaks") << Credits{.authors = "  Isaac\nWatts ", .copyright = "© 2020\r\nSample  Music"}
+                                                << "  7654321 " << "Joy — Isaac Watts\n© 2020 Sample Music";
+        QTest::newRow("artist and album aren't credits") << Credits{.artist = "Band", .album = "Live"} << "" << "";
+    }
+
+    void theCreditLineShowsWhatTheSongHas()
+    {
+        QFETCH(Credits, credits);
+        QFETCH(QString, license);
+        QFETCH(QString, expected);
+        QCOMPARE(creditLine(QStringLiteral("Joy"), credits, license), expected);
+    }
+
+    // #362: the template sets which of a song's slides carry the credit; the rest leave it empty.
+    void theCreditShowsOnTheSlidesTheTemplateSets_data()
+    {
+        QTest::addColumn<CreditSlides>("slides");
+        QTest::addColumn<QList<bool>>("shown");   // per slide of sample(): three slides
+        QTest::newRow("none") << CreditSlides::None << QList<bool>{false, false, false};
+        QTest::newRow("first") << CreditSlides::First << QList<bool>{true, false, false};
+        QTest::newRow("last") << CreditSlides::Last << QList<bool>{false, false, true};
+        QTest::newRow("first and last") << CreditSlides::FirstAndLast << QList<bool>{true, false, true};
+    }
+
+    void theCreditShowsOnTheSlidesTheTemplateSets()
+    {
+        QFETCH(CreditSlides, slides);
+        QFETCH(QList<bool>, shown);
+        const Template t = credited(slides);
+        const QString credit = "Joy — Isaac Watts\nCCLI Song # 1234567 · CCLI License # 7654321";
+        for (const LiveItem &live : {liveItem(songItem(creditedSong(t)), creditedSong(t), templateSet({t}), "7654321"),
+                                     liveSong(creditedSong(t), {}, templateSet({t}), false, "7654321")}) {
+            QCOMPARE(live.slides.size(), shown.size());
+            for (qsizetype i = 0; i < shown.size(); ++i) {
+                const ContentRegion r = live.slides[i].content->regions.value("credit");
+                QCOMPARE(r.text, shown[i] ? credit : QString());
+                QVERIFY(!r.styled);   // plain text: a "<" in a copyright is drawn, not read as markup
+                QCOMPARE(r.style, t.region("credit")->style);
+            }
+            QCOMPARE(live.ccliLicense, QStringLiteral("7654321"));
+        }
+    }
+
+    // Skipped slides don't count: the credit goes on the first and last that show, in the
+    // editor's preview (which shows the skipped ones) as live.
+    void theCreditSkipsDisabledSlides()
+    {
+        const Template t = credited(CreditSlides::FirstAndLast);
+        Song song = creditedSong(t);
+        song.groups[0].fitSlideOverrides();
+        song.groups[1].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
+
+        const LiveItem live = liveSong(song, {}, templateSet({t}), false, {});
+        QCOMPARE(live.slides.size(), 1);   // one slide is both first and last
+        QCOMPARE(live.slides[0].content->regions.value("credit").text, QStringLiteral("Joy — Isaac Watts\nCCLI Song # 1234567"));
+
+        const LiveItem forEdit = liveSong(song, {}, templateSet({t}), true, {});
+        QCOMPARE(forEdit.slides.size(), 3);
+        QCOMPARE(forEdit.slides[0].content->regions.value("credit").text, QString());
+        QVERIFY(!forEdit.slides[1].content->regions.value("credit").text.isEmpty());
+        QCOMPARE(forEdit.slides[2].content->regions.value("credit").text, QString());
+    }
+
+    // A song in a custom order for the day: the credit follows the order played.
+    void theCreditFollowsTheServicesOrder()
+    {
+        const Template t = credited(CreditSlides::First);
+        const Song song = creditedSong(t);
+        ServiceItem item = songItem(song);
+        item.customSequence = {"Chorus", "Verse 1"};
+        const LiveItem live = liveItem(item, song, templateSet({t}), {});
+        QCOMPARE(live.slides[0].slide.text, QStringLiteral("And heaven and nature sing"));
+        QVERIFY(!live.slides[0].content->regions.value("credit").text.isEmpty());
+        QCOMPARE(live.slides[1].content->regions.value("credit").text, QString());
+    }
+
+    // No credit without a region to put it in, and none for a song without credits: a text
+    // item, or a song from a church that doesn't use CCLI.
+    void theCreditNeedsARegionAndCredits()
+    {
+        Template noRegion = credited(CreditSlides::First);
+        noRegion.regions.removeIf([](const TextRegion &r) { return r.id == "credit"; });
+        const LiveItem withoutRegion = liveSong(creditedSong(noRegion), {}, templateSet({noRegion}), false, "7654321");
+        QVERIFY(!withoutRegion.slides[0].content->regions.contains("credit"));
+        QVERIFY(withoutRegion.warnings.isEmpty());
+
+        const Template t = credited(CreditSlides::First);
+        Song plain = creditedSong(t);
+        plain.credits = {};
+        const LiveItem withoutCredits = liveSong(plain, {}, templateSet({t}), false, "7654321");
+        QCOMPARE(withoutCredits.slides[0].content->regions.value("credit").text, QString());
+
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = "Welcome";
+        text.body = "Welcome!";
+        text.overrides = pick(t);
+        const LiveItem textItem = liveItem(text, std::nullopt, templateSet({t}), "7654321");
+        QCOMPARE(textItem.slides.size(), 1);
+        QCOMPARE(textItem.slides[0].content->regions.value("credit").text, QString());
     }
 
     // #180: Disabled slides are skipped in live playback, but kept when includeDisabled is true.

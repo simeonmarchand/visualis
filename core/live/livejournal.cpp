@@ -162,6 +162,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["serviceItem"] = serviceItemToJson(*s.serviceItem);
     if (s.tmpl)
         o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
+    if (!s.ccliLicense.isEmpty())
+        o["ccliLicense"] = s.ccliLicense;
     if (s.heldContent && !s.heldContent->regions.isEmpty())
         o["heldContent"] = contentToJson(*s.heldContent);
     if (s.cover == LiveState::Cover::Black)
@@ -220,6 +222,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             }
         }
     }
+    s.ccliLicense = o.value("ccliLicense").toString();
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
     if (o.contains("cover")) {
