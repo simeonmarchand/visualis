@@ -57,7 +57,8 @@ public:
         // Runs `fire` after `ms`, unless `context` is destroyed first.
         virtual void after(qint64 ms, QObject *context, std::function<void()> fire) = 0;
     };
-    // For tests: another clock.
+    // For tests: another clock. Set it before the first request: a deadline already set was
+    // measured on the old one.
     void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
 
     // Retries of one request after 429s before giving up, and the longest wait accepted

@@ -10,6 +10,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <vector>
 
 using namespace visualis;
 
@@ -22,7 +23,7 @@ struct Reply
     QList<QPair<QByteArray, QByteArray>> headers;
     bool hang = false;   // accept the request and never answer
     bool cutOff = false; // promise more body than is sent, then close
-    int delayMs = 0;     // answer this long after the request arrives
+    bool held = false;   // answer only when the test calls release()
 };
 
 // A stand-in for Planning Center on localhost. Answers each path (query ignored) from a
@@ -52,6 +53,12 @@ public:
     QString base() const { return QStringLiteral("http://127.0.0.1:%1/services/v2/").arg(m_server.serverPort()); }
 
     void on(const QByteArray &path, QList<Reply> replies) { m_routes[path] = std::move(replies); }
+    // Sends the held replies to the requests that have come in.
+    void release()
+    {
+        for (const auto &send : std::exchange(m_held, {}))
+            send();
+    }
     void onFixture(const QByteArray &path, const QString &fixtureName, QList<QPair<QByteArray, QByteArray>> headers = {})
     {
         on(path, {{200, fixture(fixtureName), std::move(headers)}});
@@ -96,14 +103,21 @@ private:
         const qsizetype length = reply.body.size() + (reply.cutOff ? 1000 : 0);
         head += "Content-Length: " + QByteArray::number(length) + "\r\nConnection: close\r\n\r\n";
         const QByteArray response = head + reply.body;
-        QTimer::singleShot(reply.delayMs, s, [s, response] {
+        const auto send = [s = QPointer<QTcpSocket>(s), response] {
+            if (!s)
+                return;
             s->write(response);
             s->disconnectFromHost();
-        });
+        };
+        if (reply.held)
+            m_held << send;
+        else
+            QTimer::singleShot(0, s, send);
     }
 
     QTcpServer m_server;
     QHash<QByteArray, QList<Reply>> m_routes;
+    QList<std::function<void()>> m_held;
     QElapsedTimer m_clock;
 };
 
@@ -132,11 +146,8 @@ public:
     // fired waits arm on the way.
     void advanceTo(qint64 ms)
     {
-        for (;;) {
-            const auto due = std::min_element(m_pending.begin(), m_pending.end(),
-                                              [](const Wait &a, const Wait &b) { return a.at < b.at; });
-            if (due == m_pending.end() || due->at > ms)
-                break;
+        Q_ASSERT(ms >= m_now);
+        for (auto due = soonest(); due != m_pending.end() && due->at <= ms; due = soonest()) {
             const Wait wait = std::move(*due);
             m_pending.erase(due);
             m_now = wait.at;
@@ -145,7 +156,12 @@ public:
         }
         m_now = ms;
     }
-    qsizetype pending() const { return m_pending.size(); }
+    // When the soonest wait falls due, or -1 when none is armed.
+    qint64 nextDueMs() const
+    {
+        const auto due = soonest();
+        return due == m_pending.end() ? -1 : due->at;
+    }
 
 private:
     struct Wait
@@ -154,6 +170,9 @@ private:
         QPointer<QObject> context;
         std::function<void()> fire;
     };
+    std::vector<Wait>::iterator soonest() { return std::ranges::min_element(m_pending, {}, &Wait::at); }
+    std::vector<Wait>::const_iterator soonest() const { return std::ranges::min_element(m_pending, {}, &Wait::at); }
+
     std::vector<Wait> m_pending;
     qint64 m_now = 0;
 };
@@ -183,6 +202,15 @@ class PcoClientTest : public QObject
     std::unique_ptr<PcoClient> client(const FakePlanningCenter &server)
     {
         return std::make_unique<PcoClient>(&m_network, server.url(), [] { return std::make_unique<FixedToken>(); });
+    }
+
+    // #486: puts the client's rate-limit waits on a clock the test steps.
+    static SteppedClock *useSteppedClock(PcoClient &pco)
+    {
+        auto clock = std::make_unique<SteppedClock>();
+        SteppedClock *stepped = clock.get();
+        pco.setClock(std::move(clock));
+        return stepped;
     }
 
 private slots:
@@ -497,9 +525,8 @@ private slots:
                            {200, server.fixture("items_page2.json"), {}}});
         server.onFixture("/services/v2/service_types", "service_types.json");
         auto pco = client(server);
-        // The clock never moves, so a read that waited for the cap or the cooldown would never finish.
-        pco->setClock(std::make_unique<SteppedClock>());
-        pco->setMaxWaitMs(2000);
+        // The clock never moves, so a read that waited for the cooldown would never finish.
+        useSteppedClock(*pco);
         Waiter<PcoPlanItems> w;
         pco->planItems("1001", "5001", w.done());
         QVERIFY(w.wait());
@@ -524,22 +551,22 @@ private slots:
         server.on("/services/v2/service_types",
                   {{429, "{}", {{"Retry-After", "1"}}}, {200, server.fixture("service_types.json"), {}}});
         // Read A: a 429 asking for 1 s, so its retry is armed for 1 s. Read B, sent at the same
-        // time but answered 300 ms later, while A waits: the quota is used up for 2 s. (Were B
-        // answered first, A would arm for 2 s at once; the steps below hold either way.)
+        // time but answered only once A waits: the quota is used up for 2 s.
         Reply usedUp{200, server.fixture("plans.json"),
                      {{"X-PCO-API-Request-Rate-Count", "100"}, {"X-PCO-API-Request-Rate-Limit", "100"},
                       {"X-PCO-API-Request-Rate-Period", "2"}}};
-        usedUp.delayMs = 300;
+        usedUp.held = true;
         server.on("/services/v2/service_types/1001/plans", {usedUp});
         auto pco = client(server);
-        auto *clock = new SteppedClock;
-        pco->setClock(std::unique_ptr<PcoClient::Clock>(clock));
+        SteppedClock *clock = useSteppedClock(*pco);
         Waiter<QList<PcoServiceType>> a;
         Waiter<QList<PcoPlan>> b;
         pco->serviceTypes(a.done());
         pco->futurePlans("1001", b.done());
+        QTRY_COMPARE(server.requests.size(), 2);
+        QTRY_COMPARE(clock->nextDueMs(), 1000);   // A's retry
+        server.release();
         QVERIFY(b.wait());
-        QTRY_COMPARE(clock->pending(), 1);   // A's retry
         QCOMPARE(pco->requestCount(), 2);
 
         clock->advanceTo(1000);   // when A's retry was armed for
@@ -561,18 +588,20 @@ private slots:
         Reply usedUp{200, server.fixture("plans.json"),
                      {{"X-PCO-API-Request-Rate-Count", "100"}, {"X-PCO-API-Request-Rate-Limit", "100"},
                       {"X-PCO-API-Request-Rate-Period", "20"}}};
-        usedUp.delayMs = 300;   // arrives while A's 1 s retry is armed
+        usedUp.held = true;   // answered once A's 1 s retry is armed
         server.on("/services/v2/service_types/1001/plans", {usedUp});
         auto pco = client(server);
-        auto *clock = new SteppedClock;
-        pco->setClock(std::unique_ptr<PcoClient::Clock>(clock));
+        SteppedClock *clock = useSteppedClock(*pco);
         pco->setMaxWaitMs(5000);
         Waiter<QList<PcoServiceType>> a;
         Waiter<QList<PcoPlan>> b;
         pco->serviceTypes(a.done());
         pco->futurePlans("1001", b.done());
+        QTRY_COMPARE(server.requests.size(), 2);
+        QTRY_COMPARE(clock->nextDueMs(), 1000);   // A's retry
+        server.release();
         QVERIFY(b.wait());
-        QTRY_VERIFY(clock->pending() == 1 || a.result);   // A's retry is armed, or A already failed
+        QVERIFY(!a.result);
 
         // By 1 s, A has found that its wait is now 20 s, past the 5 s cap, and failed as busy.
         clock->advanceTo(1000);
