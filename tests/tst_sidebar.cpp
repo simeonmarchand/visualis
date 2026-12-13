@@ -449,9 +449,9 @@ private slots:
         QTRY_VERIFY(serviceRow(window, m_services->openId())->property("isOpen").toBool());
     }
 
-    // The row of the service whose item is on screen is badged LIVE, even while another service
-    // is open. LiveState::liveServiceId decides which service that is (tst_livestate's
-    // theLiveItemKeepsItsService).
+    // The sidebar badges LIVE on the row of the service whose item is on screen, even while
+    // another service is open. LiveState::liveServiceId decides which service that is.
+    // The test theLiveItemKeepsItsService in tst_livestate covers that decision.
     void theLiveServicesRowIsBadged()
     {
         const QStringList songs = makeSongs({"Amazing Grace"});

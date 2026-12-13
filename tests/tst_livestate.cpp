@@ -1265,8 +1265,9 @@ private slots:
         QCOMPARE(live.background().transition, layer.transition);
     }
 
-    // #164: a background picked from the media library stays through slides that carry none,
-    // until a slide that carries one replaces it. Once cleared, picking it again shows it again.
+    // Issue #164. A background picked from the media library stays on screen through slides
+    // that carry no background, until a slide that carries one replaces it. After the user
+    // clears the background, picking it again shows it again.
     void aPickedBackgroundStaysUntilASlideCarriesOne()
     {
         const QUuid picked = QUuid::createUuid(), own = QUuid::createUuid();

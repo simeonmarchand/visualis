@@ -295,7 +295,8 @@ private slots:
         QCOMPARE(changed.count(), 1);
     }
 
-    // The library's song count (#409): all songs, or how many of them the sidebar's filter shows.
+    // Issue #409. The library's song count counts all songs, or only the songs the sidebar's
+    // filter shows.
     void theSongCountFollowsTheLibraryAndTheFilter()
     {
         QCOMPARE(m_songs->countText(), QStringLiteral("0 songs"));
