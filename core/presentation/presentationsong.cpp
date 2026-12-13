@@ -1,6 +1,7 @@
 #include "presentation/presentationsong.h"
 
 #include "media/mediafiles.h"
+#include "template/overrides.h"
 
 namespace visualis {
 
@@ -12,6 +13,9 @@ Song presentationSong(const ServiceItem &item, const Presentation &presentation,
     for (const PresentationSlide &s : presentation.slides) {
         group.slides << QString();
         group.slideImages << (s.file.isEmpty() ? QString() : containedPath(mediaFolder, s.file));
+        QJsonObject slideOverride;
+        overrides::setSlideNotes(slideOverride, s.notes.left(overrides::kMaxNotesLength));
+        group.slideOverrides << slideOverride;
     }
     song.groups = {group};
     return song;

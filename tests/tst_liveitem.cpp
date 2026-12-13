@@ -1,6 +1,7 @@
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
 #include "presentation/presentationsong.h"
+#include "song/songjson.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
@@ -574,6 +575,33 @@ private slots:
 
         // Once its presentation is gone from the library, the item shows nothing.
         QVERIFY(liveItem(item, std::nullopt, templateSet({})).slides.isEmpty());
+    }
+
+    // A presentation slide's speaker notes reach its live slide (#346), so the stage display's
+    // notes region shows them as it shows a song slide's notes. Recovery's copy of the song,
+    // which the journal saves as song JSON, keeps them.
+    void aPresentationSlidesNotesGoLiveWithIt()
+    {
+        QTemporaryDir media;
+        const QString one = QString(64, 'a'), two = QString(64, 'b');
+        Presentation deck;
+        deck.id = QUuid::createUuid();
+        deck.slides = {{one, mediaFileFor(one, "png"), {1920, 1080}, "Tell the story"},
+                       {two, mediaFileFor(two, "png"), {1920, 1080}, {}}};
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        item.title = "Sermon";
+        item.ref = deck.id;
+
+        const LiveItem live = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}));
+        QCOMPARE(live.slides.size(), 2);
+        QCOMPARE(live.slides[0].notes, QStringLiteral("Tell the story"));
+        QCOMPARE(live.slides[1].notes, QString());
+
+        const SongJsonResult recovered = songFromJson(songToJson(live.song));
+        QVERIFY(recovered.song);
+        QCOMPARE(liveItem(item, *recovered.song, templateSet({})).slides[0].notes, QStringLiteral("Tell the story"));
     }
 
     // Lyrics never have an image, so a song slide's content has none.
