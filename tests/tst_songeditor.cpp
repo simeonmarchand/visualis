@@ -1894,19 +1894,19 @@ private slots:
         auto *groupMenu = strip->findChild<QObject *>("slideStripAddGroupMenu");
         QVERIFY(menu && groupMenu);
         const auto openMenu = [&] {
-            clickCentre(main, findItem(strip, "slideStripMenuButton"));
-            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+            return clickCentre(main, findItem(strip, "slideStripMenuButton"))
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
         };
 
         const qsizetype slides = windowEditor->previewSlides().size();
         QVERIFY(openMenu());
-        clickCentre(main, menuItem(menu, "addSlideMenuItem"));
+        QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
         QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
 
         QVERIFY(openMenu());
-        clickCentre(main, submenuItem(menu, groupMenu));
+        QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
         QTRY_VERIFY(groupMenu->property("opened").toBool());
-        clickCentre(main, menuItem(groupMenu, "addGroup_Bridge"));
+        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Bridge")));
         QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Bridge"));
     }
 
@@ -1924,11 +1924,12 @@ private slots:
         QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*tile));
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(windowEditor->slideEnabled());
-        clickCentre(main, menuItem(menu, "toggleSlideEnabledItem"));
+        QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
-    void theCanvasZoomMenuSetsTheZoom()
+    // As a VMenu, the zoom menu also counts as open: Main's app-wide keys wait while it's up (#283).
+    void theCanvasZoomMenuSetsTheZoomAndHoldsTheKeys()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
         QQuickItem *stage = findItem(view(main, "editView"), "editStagePreview");
@@ -1936,10 +1937,13 @@ private slots:
         auto *menu = stage->findChild<QObject *>("canvasZoomMenu");
         QVERIFY(menu);
 
-        clickCentre(main, findItem(stage, "canvasZoomButton"));
+        QVERIFY(clickCentre(main, findItem(stage, "canvasZoomButton")));
         QTRY_VERIFY(menu->property("opened").toBool());
-        clickCentre(main, menuItem(menu, "canvasZoom50"));
+        QVERIFY(clickCentre(main, popupItem(menu, "canvasZoom50")));
         QTRY_COMPARE(stage->property("zoomScale").toDouble(), 0.5);
+
+        const QString failure = popupHoldsModeKeys(main, menu, "edit");
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
@@ -2090,20 +2094,6 @@ private:
     }
 
     static QQuickItem *view(QQuickWindow *main, const char *name) { return findItem(main->contentItem(), name); }
-
-    // Clicks the centre of `item`. Aborts the run if there is no item.
-    static void clickCentre(QQuickWindow *main, QQuickItem *item)
-    {
-        if (!item)
-            qFatal("nothing to click");
-        QTest::mouseClick(main, Qt::LeftButton, {}, centreOf(*item));
-    }
-
-    // The item named `name` in `menu`'s list.
-    static QQuickItem *menuItem(QObject *menu, const QString &name)
-    {
-        return findItem(menu->property("contentItem").value<QQuickItem *>(), name);
-    }
 
     // The song editing session Main's Edit and Reflow views share.
     static SongEditor *session(QQuickWindow *main)

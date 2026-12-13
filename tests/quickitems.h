@@ -78,6 +78,13 @@ inline QQuickItem *submenuItem(QObject *menu, QObject *submenu)
     return nullptr;
 }
 
+// The item named `name` in `popup`'s content, such as a menu's list.
+inline QQuickItem *popupItem(QObject *popup, const QString &name)
+{
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    return content ? findItem(content, name) : nullptr;
+}
+
 // Returns `item`'s objectName, or its class name if it has none, to label a failure.
 inline QString itemName(const QObject *item)
 {
@@ -118,6 +125,15 @@ inline QQuickItem *placedItem(QQuickItem *view, int index)
 inline QPoint centreOf(const QQuickItem &item)
 {
     return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
+}
+
+// Clicks the centre of `item` in `window`. Returns false, clicking nothing, if there's no item.
+[[nodiscard]] inline bool clickCentre(QQuickWindow *window, QQuickItem *item)
+{
+    if (!item)
+        return false;
+    QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*item));
+    return true;
 }
 
 // Sets the double-click interval until the returned guard goes out of scope.

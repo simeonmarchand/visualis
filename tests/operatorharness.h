@@ -1,10 +1,12 @@
 #pragma once
 
+#include "library/medialibrary.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "quickitems.h"
 
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -34,6 +36,26 @@ protected:
         m_services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
         return m_songs && m_live && m_services
                && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
+    }
+
+    // Imports a synthetic 16:9 still named `fileName` into the media library. Returns its id, or
+    // an empty string if the import failed.
+    QString importStill(const QString &fileName, const QColor &colour = Qt::blue)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(colour);
+        if (!media || !image.save(in.filePath(fileName)))
+            return {};
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(in.filePath(fileName))}) || !finished.wait(10'000))
+            return {};
+        for (const QVariant &asset : media->assets()) {
+            if (asset.toMap().value("name").toString() == fileName)
+                return asset.toMap().value("id").toString();
+        }
+        return {};
     }
 
     QStringList makeSongs(const QStringList &names)
