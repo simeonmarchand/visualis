@@ -437,7 +437,9 @@ private slots:
     }
 
     // Leaving a song applies what's typed in each of its fields and not yet applied: the Song
-    // tab's details in Edit, the lyrics in Reflow before the typing pause.
+    // tab's details in Edit, the lyrics in Reflow. Until then, a changed (a busy save's retry)
+    // leaves the typing in place. The lyrics must be left inside the typing pause (600 ms), or
+    // the pause applies them first and leavingDocument isn't what saved them.
     void leavingASongAppliesEveryFieldTypedInIt()
     {
         const QString first = m_songs->selectedId();
@@ -453,6 +455,9 @@ private slots:
             QVERIFY2(field, qPrintable(name));
             field->setProperty("text", QStringLiteral("Typed %1").arg(name));   // no editingFinished
         }
+        emit windowEditor->changed();
+        for (const QString &name : details)
+            QCOMPARE(findItem(editView, name)->property("text").toString(), QStringLiteral("Typed %1").arg(name));
         windowEditor->setSongId(other);
         QCOMPARE(windowEditor->songId(), other);
         Song saved = *m_songs->loadSong(QUuid::fromString(first));
@@ -461,8 +466,8 @@ private slots:
         for (qsizetype i = 0; i < details.size(); ++i)
             QCOMPARE(kept[i], QStringLiteral("Typed %1").arg(details[i]));
 
-        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));   // opens the sidebar's pick
-        const QString typedIn = windowEditor->songId();
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));
+        QCOMPARE(windowEditor->songId(), first);   // Reflow opens the song picked in the sidebar
         QQuickItem *lyrics = findItem(view(main, "reflowView"), "lyricsText");
         QVERIFY(lyrics);
         lyrics->forceActiveFocus();
@@ -470,8 +475,10 @@ private slots:
         lyrics->setProperty("cursorPosition", lyrics->property("length"));
         for (const char key : {'T', 'y', 'p', 'e', 'd'})
             QTest::keyClick(main, key);
-        windowEditor->setSongId(typedIn == first ? other : first);
-        saved = *m_songs->loadSong(QUuid::fromString(typedIn));
+        emit windowEditor->changed();
+        QVERIFY(lyrics->property("text").toString().endsWith("Typed"));
+        windowEditor->setSongId(other);
+        saved = *m_songs->loadSong(QUuid::fromString(first));
         QVERIFY2(lyricsText(saved).contains("Typed"), qPrintable(lyricsText(saved)));
     }
 
@@ -1642,7 +1649,7 @@ private slots:
     // #178: interactive WYSIWYG canvas selects the region box with 8 handles, nudges via arrows,
     // and edits slide text inline on double-click while keeping slideOverrides intact. The
     // shell's own tests (tst_slideeditorshell) cover snapping, handle drags and Escape.
-    void editModeCanvasDragSnapAndInlineTextEdit()
+    void editModeCanvasSelectsNudgesDragsAndEditsInline()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
         QQuickItem *editView = view(main, "editView");
