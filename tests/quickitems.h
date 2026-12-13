@@ -2,6 +2,8 @@
 
 #include <QGuiApplication>
 #include <QPoint>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -24,6 +26,31 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
             return found;
     }
     return nullptr;
+}
+
+// Covers `window` just under its popup overlay with a MouseArea that counts the presses reaching it
+// in its `presses` property. It shows that nothing under a closing popup got the second click of a
+// double-click (#493). The window owns it. Aborts the run if it can't be made.
+inline QObject *coverWithPressCounter(QQuickWindow *window)
+{
+    QQuickItem *overlay = nullptr;
+    for (QQuickItem *child : window->contentItem()->childItems()) {
+        if (child->inherits("QQuickOverlay"))
+            overlay = child;
+    }
+    QQmlEngine *engine = qmlEngine(window);
+    if (!overlay || !engine)
+        qFatal("the window has no popup overlay or no QML engine");
+    QQmlComponent component(engine);
+    component.setData("import QtQuick\nMouseArea { property int presses: 0; onPressed: presses++ }", QUrl());
+    auto *counter = qobject_cast<QQuickItem *>(component.create());
+    if (!counter)
+        qFatal("couldn't make the press counter: %s", qPrintable(component.errorString()));
+    counter->setParent(window->contentItem());
+    counter->setParentItem(window->contentItem());
+    counter->setSize(window->contentItem()->size());
+    counter->setZ(overlay->z() - 1);
+    return counter;
 }
 
 // Returns the combo boxes on screen under `root`. It searches the tree instead of using a fixed

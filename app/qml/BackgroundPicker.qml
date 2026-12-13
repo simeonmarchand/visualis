@@ -30,6 +30,9 @@ Popup {
 
     // It's a modal choice like a dialog, so it also blocks Main's output keys (#145, #280).
     CountsAsOpen { open: picker.visible }
+    // A click on a tile or None closes the picker, so the second click of a double-click would
+    // land on what's under it, such as a slide tile in Show (#493).
+    SecondClickGuard { popup: picker }
 
     // Opens with `current` highlighted; `then(id)` gets the choice.
     function pick(current, then) {

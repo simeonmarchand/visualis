@@ -275,6 +275,38 @@ private slots:
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
     }
 
+    // #493: the live background picker closes on the first click of a double-click on a background.
+    // The second click must not reach what was under the picker, such as a slide tile in Show.
+    void aDoubleClickThatClosesTheBackgroundPickerDoesNothingUnderIt()
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QVERIFY(media);
+        QTemporaryDir in;
+        QImage image(64, 36, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(in.filePath("Sunrise.png")));
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        QVERIFY(media->importFiles({QUrl::fromLocalFile(in.path())}));
+        QVERIFY(finished.wait(10'000));
+        const QString sunrise = media->assets().value(0).toMap().value("id").toString();
+
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QQuickItem *choices = findItem(picker->property("contentItem").value<QQuickItem *>(), "backgroundChoices");
+        QVERIFY(choices);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = placedItem(choices, 0)));
+        QObject *counter = coverWithPressCounter(window);
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, centreOf(*tile));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(m_live->backgroundId(), sunrise);
+        QCOMPARE(counter->property("presses").toInt(), 0);
+    }
+
     void goLiveShowsTheSelectedSongsSlide()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));

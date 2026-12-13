@@ -213,6 +213,23 @@ private slots:
         QVERIFY(!item(window, "showView")->property("showsService").toBool());
     }
 
+    // #493: Show closes the panel on the first click of a double-click. The second click must not
+    // reach what was under the panel, such as a slide tile in Show.
+    void aDoubleClickOnShowDoesNothingUnderThePanel()
+    {
+        const QString grace = makeSongs({"Amazing Grace"}).value(0);
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "amazing");
+        QQuickItem *show = action(window, "searchSong0", "searchShow");
+        QObject *counter = coverWithPressCounter(window);
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, centreOf(*show));
+        QTRY_VERIFY(!panel(window)->property("visible").toBool());
+        QCOMPARE(m_live->songId(), grace);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(counter->property("presses").toInt(), 0);
+    }
+
 private:
     QQuickWindow *activeOperatorWindow()
     {
