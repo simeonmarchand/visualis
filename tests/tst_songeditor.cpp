@@ -436,10 +436,11 @@ private slots:
         QVERIFY2(lyricsText(saved).contains("Typed"), qPrintable(lyricsText(saved)));
     }
 
-    // Leaving a song applies what's typed in each of its fields and not yet applied: the Song
-    // tab's details in Edit, the lyrics in Reflow. Until then, a changed (a busy save's retry)
-    // leaves the typing in place. The lyrics must be left inside the typing pause (600 ms), or
-    // the pause applies them first and leavingDocument isn't what saved them.
+    // Leaving a song applies the typed text that each field hasn't applied yet: the Song tab's
+    // details in Edit and the lyrics in Reflow. Until then, a changed signal, such as a busy
+    // save's retry, leaves the typed text in place. The test must leave the lyrics before the
+    // 600 ms typing pause ends. Otherwise the pause applies them first, and leavingDocument
+    // isn't what saved them.
     void leavingASongAppliesEveryFieldTypedInIt()
     {
         const QString first = m_songs->selectedId();
@@ -1384,8 +1385,8 @@ private slots:
         m_editor->selectSlide(key, false);
         QCOMPARE(changedSpy.count(), 0);
 
-        // Drag from an off-center box close to center -> snaps to exact center (0.5, 0.5). The
-        // commit, on release, signals once.
+        // Dragging an off-center box close to the center snaps it to the exact center (0.5, 0.5).
+        // The commit on release emits the signal once.
         const QVariantMap snapped = m_editor->dragSlideFrame(start, kAll, 0.195, 0.205, true);
         QCOMPARE(changedSpy.count(), 1);
         QVERIFY(snapped["snapX"].toBool());
@@ -1646,9 +1647,9 @@ private slots:
         QTRY_VERIFY(toggleRightRail->isVisible());
     }
 
-    // #178: interactive WYSIWYG canvas selects the region box with 8 handles, nudges via arrows,
-    // and edits slide text inline on double-click while keeping slideOverrides intact. The
-    // shell's own tests (tst_slideeditorshell) cover snapping, handle drags and Escape.
+    // #178: the WYSIWYG canvas selects the region box and shows 8 handles, the arrow keys nudge
+    // the box, and a double-click edits slide text inline. slideOverrides stays intact.
+    // tst_slideeditorshell covers the shell's snapping, handle drags and Escape.
     void editModeCanvasSelectsNudgesDragsAndEditsInline()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -1681,8 +1682,8 @@ private slots:
         QQuickItem *artboard = findItem(stage, "editSlideArtboard");
         QVERIFY(artboard);
 
-        // Keyboard Arrow nudge moves off-center cleanly: from the centre, Shift+Right drops to
-        // "Centered V", then Shift+Down moves off vertical center too and hides the badge.
+        // Arrow-key nudges move the box off center. From the center, Shift+Right drops the badge to
+        // "Centered V". Shift+Down then moves the box off the vertical center and hides the badge.
         windowEditor->alignSelectedFrame("centerH");
         windowEditor->alignSelectedFrame("centerV");
         const double xBeforeNudge = windowEditor->slideStyle()["frame"].toMap()["x"].toDouble();
