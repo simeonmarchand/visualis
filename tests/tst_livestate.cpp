@@ -1265,6 +1265,31 @@ private slots:
         QCOMPARE(live.background().transition, layer.transition);
     }
 
+    // Issue #164. A background picked from the media library stays on screen through slides
+    // that carry no background, until a slide that carries one replaces it. After the user
+    // clears the background, picking it again shows it again.
+    void aPickedBackgroundStaysUntilASlideCarriesOne()
+    {
+        const QUuid picked = QUuid::createUuid(), own = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{picked, own}}.fn());
+        live.setService(QUuid::createUuid(), {songItemOf(sample()), songWithBackground(own)});
+        QVERIFY(live.goToItem(0));
+        QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces)));
+        QVERIFY(live.next());
+        QCOMPARE(live.background().asset, picked);
+
+        live.clearBackground();
+        QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces)));
+        QVERIFY(!live.backgroundCleared());
+
+        while (live.itemIndex() == 0) {
+            QCOMPARE(live.background().asset, picked);
+            QVERIFY(live.next());
+        }
+        QCOMPARE(live.background().asset, own);
+    }
+
     // A media slide carries no text, so the lyrics on screen stay, cleared or not.
     void aMediaItemLeavesTheTextAlone()
     {

@@ -141,6 +141,7 @@ private slots:
                 QTest::newRow(k + " before the next header") << kind << 0 << 4 << 4 << true;
             QTest::newRow(k + " above the section") << kind << 0 << -1 << 1 << false;
             QTest::newRow(k + " in the next section") << kind << 4 << -1 << 5 << false;
+            QTest::newRow(k + " with nothing selected") << kind << -1 << -1 << 5 << false;   // at the end
         }
     }
 
@@ -154,6 +155,7 @@ private slots:
         const QString worship = makeFoldedService();
         const QString service = m_services->openId();
         m_services->select(selected);
+        QCOMPARE(m_services->selectedIndex(), selected);
 
         // Text and blank slides always go after the selection. The other kinds go at `at`, as a
         // drop does.
@@ -214,14 +216,18 @@ private slots:
     void aFailedAddLeavesItsSectionFolded()
     {
         const QString worship = makeFoldedService();
+        const QString grace = makeSong("Amazing Grace", {"Amazing grace"});
         m_services->select(3);
         QVERIFY(!m_services->addSong(QUuid::createUuid().toString(QUuid::WithoutBraces)));   // no such song
         QCOMPARE(m_services->collapsed(), QStringList{worship});
 
         OtherProgram other(libraryFolder());
         QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_services->addSong(grace, -1));   // as a song dropped on the Services tab
+        QVERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
+        QCOMPARE(m_services->collapsed(), QStringList{worship});
         QVERIFY(!m_services->addText(m_services->openId(), "Notices", "Welcome, everyone"));
-        QVERIFY(!m_services->report().isEmpty());   // it says it's busy
+        QVERIFY2(m_services->report().contains("in use"), qPrintable(m_services->report()));
         QCOMPARE(m_services->items().size(), 5);
         QCOMPARE(m_services->collapsed(), QStringList{worship});
         QVERIFY(other.releaseLock());

@@ -295,6 +295,22 @@ private slots:
         QCOMPARE(changed.count(), 1);
     }
 
+    // Issue #409. The library's song count counts all songs, or only the songs the sidebar's
+    // filter shows.
+    void theSongCountFollowsTheLibraryAndTheFilter()
+    {
+        QCOMPARE(m_songs->countText(), QStringLiteral("0 songs"));
+        addSong("Song 1", {{"Sing to the Lord"}});
+        QCOMPARE(m_songs->countText(), QStringLiteral("1 song"));
+        addSong("Song 2", {{"Sing to the Lord"}});
+        addSong("Song 3", {{"Sing to the Lord"}});
+        QCOMPARE(m_songs->countText(), QStringLiteral("3 songs"));
+        m_songs->setSearch("2");
+        QCOMPARE(m_songs->countText(), QStringLiteral("1 of 3 songs"));
+        m_songs->setSearch("hymn");
+        QCOMPARE(m_songs->countText(), QStringLiteral("0 of 3 songs"));
+    }
+
     // Typing runs one search, after the operator pauses; clearing the field clears at once,
     // and a search still waiting doesn't bring results back.
     void typingSearchesOnceAfterAPauseAndClearingIsImmediate()
