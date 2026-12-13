@@ -47,8 +47,8 @@ public:
     // For tests: a shorter longest wait than kMaxRetryWaitMs.
     void setMaxWaitMs(int ms) { m_maxWaitMs = ms; }
 
-    // What the rate-limit waits are measured and timed on: a monotonic clock and QTimer, or
-    // in tests one they step by hand (#486).
+    // The clock that measures and times the rate-limit waits. The app uses a monotonic clock
+    // and QTimer. Tests use a clock they step by hand (#486).
     class Clock
     {
     public:
@@ -57,8 +57,8 @@ public:
         // Runs `fire` after `ms`, unless `context` is destroyed first.
         virtual void after(qint64 ms, QObject *context, std::function<void()> fire) = 0;
     };
-    // For tests: another clock. Set it before the first request: a deadline already set was
-    // measured on the old one.
+    // Replaces the clock, for tests. Set it before the first request, because a deadline that
+    // is already set was measured on the old clock.
     void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
 
     // Retries of one request after 429s before giving up, and the longest wait accepted
@@ -103,6 +103,6 @@ private:
     int m_maxWaitMs = kMaxRetryWaitMs;
     int m_requests = 0;
     std::unique_ptr<Clock> m_clock;
-    // When the next request may go, per the rate-limit headers, on m_clock.
+    // The time on m_clock when the next request may be sent, from the rate-limit headers.
     qint64 m_notBeforeMs = 0;
 };

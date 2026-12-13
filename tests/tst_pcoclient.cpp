@@ -129,8 +129,9 @@ public:
 
 constexpr char kItems[] = "/services/v2/service_types/1001/plans/5001/items";
 
-// #486: rate-limit waits on a clock the test steps, so they don't depend on how fast a loaded
-// machine runs timers. A wait already due runs through the event loop, as a 0 ms timer would.
+// #486: the test steps the clock that times the rate-limit waits, so the waits don't depend
+// on how fast a loaded machine runs timers. A wait that is already due runs through the
+// event loop, as a 0 ms timer would.
 class SteppedClock : public PcoClient::Clock
 {
 public:
@@ -142,8 +143,8 @@ public:
         else
             m_pending.push_back({m_now + ms, context, std::move(fire)});
     }
-    // Moves time to `ms` and runs each wait that falls due, soonest first, including ones the
-    // fired waits arm on the way.
+    // Moves the clock to `ms` and runs each wait that falls due, soonest first. This includes
+    // waits that the fired waits arm along the way.
     void advanceTo(qint64 ms)
     {
         Q_ASSERT(ms >= m_now);
@@ -156,7 +157,7 @@ public:
         }
         m_now = ms;
     }
-    // When the soonest wait falls due, or -1 when none is armed.
+    // Returns the time the soonest wait falls due, or -1 when no wait is armed.
     qint64 nextDueMs() const
     {
         const auto due = soonest();
@@ -544,14 +545,16 @@ private slots:
     }
 
     // #79: a request already waiting honours a deadline that a later response pushed back.
-    // #486: on a stepped clock, so a loaded machine can't starve the retry past the test's wait.
+    // #486: uses a stepped clock, so a loaded machine can't delay the retry past the time the
+    // test waits.
     void aWaitingRequestHonoursALaterDeadline()
     {
         FakePlanningCenter server;
         server.on("/services/v2/service_types",
                   {{429, "{}", {{"Retry-After", "1"}}}, {200, server.fixture("service_types.json"), {}}});
-        // Read A: a 429 asking for 1 s, so its retry is armed for 1 s. Read B, sent at the same
-        // time but answered only once A waits: the quota is used up for 2 s.
+        // Read A gets a 429 that asks for 1 s, so its retry is armed for 1 s. Read B is sent at
+        // the same time but answered only after A starts waiting. That answer uses up the
+        // quota for 2 s.
         Reply usedUp{200, server.fixture("plans.json"),
                      {{"X-PCO-API-Request-Rate-Count", "100"}, {"X-PCO-API-Request-Rate-Limit", "100"},
                       {"X-PCO-API-Request-Rate-Period", "2"}}};
@@ -603,7 +606,7 @@ private slots:
         QVERIFY(b.wait());
         QVERIFY(!a.result);
 
-        // By 1 s, A has found that its wait is now 20 s, past the 5 s cap, and failed as busy.
+        // By 1 s, A's wait has grown to 20 s, past the 5 s cap, so A has failed as busy.
         clock->advanceTo(1000);
         QVERIFY(a.wait());
         QCOMPARE(a.result->error.kind, PcoError::RateLimited);
