@@ -570,17 +570,21 @@ private slots:
         usedUp.delayMs = 300;   // arrives while A's 1 s retry is armed
         server.on("/services/v2/service_types/1001/plans", {usedUp});
         auto pco = client(server);
+        auto *clock = new SteppedClock;
+        pco->setClock(std::unique_ptr<PcoClient::Clock>(clock));
         pco->setMaxWaitMs(5000);
-        QElapsedTimer took;
-        took.start();
         Waiter<QList<PcoServiceType>> a;
         Waiter<QList<PcoPlan>> b;
         pco->serviceTypes(a.done());
         pco->futurePlans("1001", b.done());
-        QVERIFY(a.wait(10000));
+        QVERIFY(b.wait());
+        QTRY_VERIFY(clock->pending() == 1 || a.result);   // A's retry is armed, or A already failed
+
+        // By 1 s, A has found that its wait is now 20 s, past the 5 s cap, and failed as busy.
+        clock->advanceTo(1000);
+        QVERIFY(a.wait());
         QCOMPARE(a.result->error.kind, PcoError::RateLimited);
         QCOMPARE(server.requests.size(), 2);   // the retry never went out
-        QVERIFY2(took.elapsed() < 4000, qPrintable(QString::number(took.elapsed())));
     }
 
     void anUnreadableRetryAfterGivesUpWithoutBlockingLaterReads()
