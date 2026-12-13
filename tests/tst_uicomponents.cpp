@@ -1056,10 +1056,9 @@ private slots:
     }
 
     // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
-    // records that press like any other while the menu is open, so a double-click there lands only
-    // its first click. Over Show's grid, the first click puts the tile live and the second click has
-    // no further effect.
-    void aDoubleClickOutsideAnOpenMenuLandsItsFirstClickOnly()
+    // doesn't count that press. The whole double-click lands on the item under the popup, such as a
+    // text box that a double-click edits (#493).
+    void aDoubleClickOutsideAnOpenMenuLandsWhole()
     {
         QQmlApplicationEngine engine;
         MenusOverClicks m;
@@ -1069,7 +1068,7 @@ private slots:
         QTest::mouseDClick(m.window, Qt::LeftButton, {}, QPoint(400, 500));
         QTRY_VERIFY(!m.menu->property("visible").toBool());
         QCOMPARE(m.clicks(), 1);
-        QCOMPARE(m.doubleClicks(), 0);
+        QCOMPARE(m.doubleClicks(), 1);
     }
 
     // A parent menu stays open while its submenu opens, so the click that opens a submenu doesn't
@@ -1171,6 +1170,52 @@ private slots:
 
         QVERIFY(rig.send(QEvent::MouseMove, at, 1016));
         QVERIFY(rig.send(QEvent::MouseButtonDblClick, at, 1017, Qt::LeftButton, Qt::LeftButton));
+    }
+
+    // #493: with `within` set, only a press inside `within` counts while the popup is open. A press
+    // outside `within` is the last press before the popup closes, so the guard lets the next press
+    // through.
+    void secondClickFilterCountsOnlyPressesWithin_data()
+    {
+        QTest::addColumn<QPointF>("at");
+        QTest::addColumn<bool>("swallowed");
+        QTest::newRow("inside") << QPointF(100, 100) << true;
+        QTest::newRow("outside") << QPointF(300, 100) << false;
+    }
+
+    void secondClickFilterCountsOnlyPressesWithin()
+    {
+        QFETCH(QPointF, at);
+        QFETCH(bool, swallowed);
+        const auto restore = useDoubleClickInterval(400);
+        FilterRig rig;
+        QQuickItem popupItem(rig.window.contentItem());
+        popupItem.setSize({200, 200});
+        rig.filter.setWithin(&popupItem);
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(QPointF(100, 100), 900));   // inside, then the press under test
+        QVERIFY(rig.release(QPointF(100, 100), 905));
+        QVERIFY(rig.press(at, 1000));
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(false);
+
+        QCOMPARE(!rig.press(at, 1010), swallowed);
+    }
+
+    // #493: a submenu loses its overlay as it closes, so the guard's item turns null just as the
+    // guard arms. The guard keeps watching the window and still swallows the second click.
+    void secondClickFilterKeepsItsWindowWhenItsItemGoes()
+    {
+        const auto restore = useDoubleClickInterval(400);
+        const QPointF at(100, 100);
+        FilterRig rig;
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(at, 1000));
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(false);
+        rig.filter.setItem(nullptr);
+
+        QVERIFY(!rig.press(at, 1010));
     }
 
     // The window can miss the release of a swallowed press, such as when the operator switches

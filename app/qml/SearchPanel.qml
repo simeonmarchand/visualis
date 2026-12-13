@@ -30,6 +30,10 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
+    // Show closes the panel on the first click of a double-click. The second click would then
+    // land on the item under the panel, such as a slide tile (#493).
+    SecondClickGuard { popup: panel }
+
     // A query that reads as a reference comes first (#206): it's what the operator meant,
     // unless a song has exactly that title ("Psalm 23"), so Return opens the song.
     // Sermons join as rows here once GlobalSearch has them.

@@ -104,6 +104,28 @@ private slots:
         QCOMPARE(isDeckFile(name), deck);
     }
 
+    // A PDF needs no converter (#344).
+    void pdfFilesAreRecognisedByExtension()
+    {
+        QVERIFY(isPdfFile("Sermon.pdf"));
+        QVERIFY(isPdfFile("/slides/SERMON.PDF"));
+        QVERIFY(!isPdfFile("Sermon.pptx"));
+        QVERIFY(!isPdfFile("pdf"));
+        QVERIFY(!isPdfFile("Sermon.pdf.key"));
+    }
+
+    // A presentation item is made from a deck or a PDF.
+    void presentationFilesAreDecksAndPdfs()
+    {
+        QVERIFY(isPresentationFile("Sermon.pptx"));
+        QVERIFY(isPresentationFile("talk.KEY"));
+        QVERIFY(isPresentationFile("Announcements.pdf"));
+        QVERIFY(!isPresentationFile("notes.docx"));
+        QVERIFY(!isPresentationFile("Sermon.mp4"));
+        QVERIFY(presentationExtensions().contains("pdf"));
+        QVERIFY(presentationExtensions().contains("odp"));
+    }
+
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
     void onlyPowerPointDecksHaveTheirFontsChecked()
     {
