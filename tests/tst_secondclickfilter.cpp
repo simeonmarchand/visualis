@@ -207,10 +207,11 @@ private slots:
         const QPointF at(100, 100);
         FilterRig rig;
         QVERIFY(rig.armAt(at, 1000));
+        QVERIFY(rig.armAt(at, 1010));   // a popup reopened at once takes a second click
         rig.filter.setOpen(true);
         rig.filter.setOpen(false);
 
-        QVERIFY(rig.press(at, 1010));
+        QVERIFY(rig.press(at, 1020));
     }
 };
 
