@@ -124,10 +124,10 @@ public:
     // minSize would be the larger.
     Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
     // A fixed text size sets minSize to maxSize; shrink to fit takes it back to
-    // shrinkToFitMinSize. A size that already shrinks stays as it is.
+    // shrinkToFitMinSize. A size that's already that way stays as it is.
     Q_INVOKABLE void setFixedScaling(bool fixed);
-    // The Box align buttons (#390), as alignedFrame takes `edge`: against the safe area, or
-    // against the screen's edge for a stage template, which has none.
+    // The Box align buttons (#390), `edge` named as frameAlignFromName takes it: against the
+    // template's safe area, or centered. Another name changes nothing.
     Q_INVOKABLE void alignFrame(const QString &edge);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming

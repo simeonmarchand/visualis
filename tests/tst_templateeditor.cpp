@@ -524,8 +524,8 @@ private slots:
         QCOMPARE(storedStyle().minSize, 0.015);
     }
 
-    // Box align puts a box against the safe area, or centers it; a stage box, which has no
-    // safe area, goes against the screen's edge.
+    // Box align puts a box against the safe area, or centers it. A stage template's safe area
+    // is Default's, which its boxes sit at.
     void boxAlignPutsTheBoxAgainstTheSafeArea_data()
     {
         QTest::addColumn<QString>("kind");
@@ -538,8 +538,8 @@ private slots:
         QTest::newRow("top") << "lyrics" << "top" << QRectF(0.2, 0.08, 0.4, 0.3);
         QTest::newRow("bottom") << "lyrics" << "bottom" << QRectF(0.2, 0.62, 0.4, 0.3);
         QTest::newRow("centerV") << "lyrics" << "centerV" << QRectF(0.2, 0.35, 0.4, 0.3);
-        QTest::newRow("stage left") << "stage" << "left" << QRectF(0, 0.2, 0.4, 0.3);
-        QTest::newRow("stage bottom") << "stage" << "bottom" << QRectF(0.2, 0.7, 0.4, 0.3);
+        QTest::newRow("stage left") << "stage" << "left" << QRectF(0.0169, 0.2, 0.4, 0.3);   // 0.016875, rounded
+        QTest::newRow("stage bottom") << "stage" << "bottom" << QRectF(0.2, 0.67, 0.4, 0.3);
         QTest::newRow("unknown") << "lyrics" << "middle" << start;
     }
 

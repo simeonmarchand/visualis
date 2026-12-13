@@ -181,28 +181,52 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
     return res;
 }
 
-std::optional<QRectF> alignedFrame(const QRectF &frame, const QString &edge, double safeX, double safeY)
+std::optional<FrameAlign> frameAlignFromName(const QString &name)
 {
-    const auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    // Against the near side's margin, the far side's, or centered, on one axis.
-    const auto place = [&](double size, double margin, int side) {
-        size = std::clamp(size, 0.0, 1.0);
-        const bool fits = size <= 1.0 - 2 * margin + 1e-9;
-        const double m = fits ? margin : 0.0;
-        const double next = side < 0 ? m : side > 0 ? 1.0 - m - size : 0.5 - size / 2.0;
-        return std::clamp(round4(next), 0.0, std::max(0.0, 1.0 - size));
+    static const QHash<QString, FrameAlign> names = {
+        {QStringLiteral("left"), FrameAlign::Left},       {QStringLiteral("centerH"), FrameAlign::CenterH},
+        {QStringLiteral("right"), FrameAlign::Right},     {QStringLiteral("top"), FrameAlign::Top},
+        {QStringLiteral("centerV"), FrameAlign::CenterV}, {QStringLiteral("bottom"), FrameAlign::Bottom},
     };
+    const auto it = names.constFind(name);
+    return it == names.cend() ? std::nullopt : std::optional(*it);
+}
+
+bool isHorizontal(FrameAlign align)
+{
+    return align == FrameAlign::Left || align == FrameAlign::CenterH || align == FrameAlign::Right;
+}
+
+QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY)
+{
+    const bool horizontal = isHorizontal(align);
+    const double size = std::clamp(horizontal ? frame.width() : frame.height(), 0.0, 1.0);
+    const double safe = horizontal ? safeX : safeY;
+    const double margin = size <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
+    double next = 0.5 - size / 2.0;
+    if (align == FrameAlign::Left || align == FrameAlign::Top)
+        next = margin;
+    else if (align == FrameAlign::Right || align == FrameAlign::Bottom)
+        next = 1.0 - margin - size;
+    next = std::clamp(std::round(next * 10000.0) / 10000.0, 0.0, std::max(0.0, 1.0 - size));
     QRectF out = frame;
-    if (edge == QLatin1String("left") || edge == QLatin1String("centerH") || edge == QLatin1String("right")) {
-        const int side = edge == QLatin1String("left") ? -1 : edge == QLatin1String("right") ? 1 : 0;
-        out.moveLeft(place(frame.width(), safeX, side));
-    } else if (edge == QLatin1String("top") || edge == QLatin1String("centerV") || edge == QLatin1String("bottom")) {
-        const int side = edge == QLatin1String("top") ? -1 : edge == QLatin1String("bottom") ? 1 : 0;
-        out.moveTop(place(frame.height(), safeY, side));
-    } else {
-        return std::nullopt;
-    }
+    if (horizontal)
+        out.moveLeft(next);
+    else
+        out.moveTop(next);
     return out;
+}
+
+bool hasFixedSize(const RegionStyle &style)
+{
+    return std::abs(style.maxSize - style.minSize) < kFixedSizeTolerance;
+}
+
+std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSize, bool fixed)
+{
+    if (fixed || style.minSize > maxSize)
+        return maxSize;
+    return std::nullopt;
 }
 
 double shrinkToFitMinSize(double maxSize)

@@ -274,13 +274,12 @@ void TemplateEditor::copyStyle()
 
 void TemplateEditor::pasteStyle()
 {
-    TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r || !m_copiedStyle || !requireEditable())
+    if (!m_copiedStyle)
         return;
-    RegionStyle style = *m_copiedStyle;
-    style.frame = r->style.frame;
-    r->style = style;
-    edited();
+    // Through setStyle, so a paste is checked as any other edit is.
+    QJsonObject style = regionStyleToJson(*m_copiedStyle);
+    style.remove(QStringLiteral("frame"));
+    setStyle(style.toVariantMap());
 }
 
 void TemplateEditor::setTextSize(double maxSize, bool fixed)
@@ -289,34 +288,28 @@ void TemplateEditor::setTextSize(double maxSize, bool fixed)
     if (!r)
         return;
     QVariantMap change{{QStringLiteral("maxSize"), maxSize}};
-    if (fixed || r->style.minSize > maxSize)
-        change.insert(QStringLiteral("minSize"), maxSize);
+    if (const std::optional<double> minSize = minSizeForTextSize(r->style, maxSize, fixed))
+        change.insert(QStringLiteral("minSize"), *minSize);
     setStyle(change);
 }
 
 void TemplateEditor::setFixedScaling(bool fixed)
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r)
+    if (!r || fixed == hasFixedSize(r->style))
         return;
-    const RegionStyle &s = r->style;
-    if (fixed)
-        setStyle({{QStringLiteral("minSize"), s.maxSize}});
-    else if (s.minSize >= s.maxSize - 0.0005)
-        setStyle({{QStringLiteral("minSize"), shrinkToFitMinSize(s.maxSize)}});
+    const double maxSize = r->style.maxSize;
+    setStyle({{QStringLiteral("minSize"), fixed ? maxSize : shrinkToFitMinSize(maxSize)}});
 }
 
 void TemplateEditor::alignFrame(const QString &edge)
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r)
+    const std::optional<FrameAlign> align = frameAlignFromName(edge);
+    if (!r || !align)
         return;
-    const bool stage = m_tmpl.kind == TemplateKind::Stage;
-    const std::optional<QRectF> f = alignedFrame(r->style.frame, edge, stage ? 0.0 : m_tmpl.safeAreaX,
-                                                 stage ? 0.0 : m_tmpl.safeAreaY);
-    if (!f)
-        return;
-    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f->x()}, {QStringLiteral("y"), f->y()}}}});
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY);
+    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
 void TemplateEditor::setSafeArea(double x, double y)

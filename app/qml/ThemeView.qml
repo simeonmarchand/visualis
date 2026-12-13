@@ -178,12 +178,11 @@ Item {
         const f = regionFrame.dragFrame
         return Object.assign({}, view.style, {frame: {x: f.x, y: f.y, w: f.width, h: f.height}})
     }
-    // The controls' pixels: the template at 1080 lines, the audience's shape or the stage's.
+    // The canvas's width / height: the audience's, or the stage's, which is always 16:9.
+    readonly property real shape: stageKind ? 16 / 9 : aspect
+    // The controls' pixels: the template at 1080 lines, at the canvas's shape.
     readonly property int refHeight: 1080
-    readonly property int refWidth: Math.round(refHeight * (stageKind ? 16 / 9 : aspect))
-    property bool outlineExpanded: false
-    property bool shadowExpanded: false
-    property bool fillExpanded: false
+    readonly property int refWidth: Math.round(refHeight * shape)
 
     // {"shadow": {"opacity": v}} for "shadow.opacity", as TemplateEditor.setStyle takes.
     function nested(path: string, value: var): var {
@@ -306,10 +305,9 @@ Item {
                         id: stage
                         objectName: "templatePreview"
                         // A stage template is drawn on the 16:9 canvas the stage output scales.
-                        readonly property real shape: view.stageKind ? 16 / 9 : view.aspect
-                        readonly property real fit: Math.min(stageArea.width, stageArea.height * shape)
+                        readonly property real fit: Math.min(stageArea.width, stageArea.height * view.shape)
                         width: fit
-                        height: fit / shape
+                        height: fit / view.shape
                         anchors.centerIn: parent
                         color: Theme.canvasBlack
                         clip: true
@@ -600,6 +598,7 @@ Item {
                     // Edit mode's text and box controls (#390). A template has nothing under it,
                     // so nothing shows as overridden or mixed.
                     TextStylePanel {
+                        id: textPanel
                         Layout.fillWidth: true
                         // Mid-drag, the fields show the frame being dragged, as the canvas does.
                         style: view.shownStyle
@@ -607,28 +606,26 @@ Item {
                         regionId: editor.regionId
                         hasCopiedStyle: editor.hasCopiedStyle
                         refHeight: view.refHeight
-                        outlineExpanded: view.outlineExpanded
-                        shadowExpanded: view.shadowExpanded
                         onRegionChosen: id => editor.regionId = id
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
                         onFixedScalingToggled: fixed => editor.setFixedScaling(fixed)
                         onCopyStyleRequested: editor.copyStyle()
                         onPasteStyleRequested: editor.pasteStyle()
-                        onOutlineToggled: view.outlineExpanded = !view.outlineExpanded
-                        onShadowToggled: view.shadowExpanded = !view.shadowExpanded
+                        onOutlineToggled: textPanel.outlineExpanded = !textPanel.outlineExpanded
+                        onShadowToggled: textPanel.shadowExpanded = !textPanel.shadowExpanded
                     }
                     BoxStylePanel {
+                        id: boxPanel
                         Layout.fillWidth: true
                         Layout.topMargin: Theme.sm
                         style: view.shownStyle
                         refWidth: view.refWidth
                         refHeight: view.refHeight
-                        fillExpanded: view.fillExpanded
                         resettable: false
                         onAlignRequested: edge => editor.alignFrame(edge)
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
-                        onFillToggled: view.fillExpanded = !view.fillExpanded
+                        onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
                     }
 
                     // A lyrics template's safe area and transitions. The stage draws boxes on

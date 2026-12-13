@@ -814,18 +814,17 @@ void SongEditor::alignSelectedFrame(const QString &edge)
 {
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return;
-    const Template t = songTemplate();
-    const bool isX = edge == QLatin1String("left") || edge == QLatin1String("centerH") || edge == QLatin1String("right");
-    const bool isY = edge == QLatin1String("top") || edge == QLatin1String("centerV") || edge == QLatin1String("bottom");
-    if (!isX && !isY)
+    const std::optional<FrameAlign> align = frameAlignFromName(edge);
+    if (!align)
         return;
+    const Template t = songTemplate();
+    const QString path = isHorizontal(*align) ? QStringLiteral("frame.x") : QStringLiteral("frame.y");
     editSelected([&](QJsonObject &o) -> QString {
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
-        const QRectF f = *alignedFrame(style->frame, edge, t.safeAreaX, t.safeAreaY);
-        return isX ? overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), f.x())
-                   : overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), f.y());
+        const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY);
+        return overrides::setProperty(o, m_regionId, path, isHorizontal(*align) ? f.x() : f.y());
     });
 }
 
@@ -899,8 +898,8 @@ void SongEditor::setSlideTextSize(double maxSize, bool fixed)
             return {};
         if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("maxSize"), maxSize); !err.isEmpty())
             return err;
-        if (fixed || style->minSize > maxSize) {
-            if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), maxSize); !err.isEmpty())
+        if (const std::optional<double> minSize = minSizeForTextSize(*style, maxSize, fixed)) {
+            if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), *minSize); !err.isEmpty())
                 return err;
         }
         return {};
@@ -919,7 +918,7 @@ void SongEditor::setSlideFixedScaling(bool fixed)
             return {};
         if (fixed)
             return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), style->maxSize);
-        if (baseStyle.minSize < style->maxSize - 0.0005) {
+        if (baseStyle.minSize < style->maxSize - kFixedSizeTolerance) {
             overrides::resetProperty(o, m_regionId, QStringLiteral("minSize"));
             return {};
         }

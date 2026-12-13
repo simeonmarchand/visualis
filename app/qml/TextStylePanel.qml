@@ -36,6 +36,7 @@ ColumnLayout {
 
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
+    // The tolerance is kFixedSizeTolerance in core/template/template.h, which the editors use.
     readonly property bool isFixedScaling: Math.abs(maxSizeVal - minSizeVal) < 0.0005
     readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
     readonly property bool isItalic: !!(style && style.italic)

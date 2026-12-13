@@ -272,11 +272,26 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                                bool snap, double snapThresholdX, double snapThresholdY);
 
-// `frame` after the Box align button for `edge`: "left", "right", "top" and "bottom" put it
-// against the safe area (`safeX`, `safeY` of each side), or against the output's edge when it
-// doesn't fit inside the safe area; "centerH" and "centerV" center it on the output. The result
-// is rounded to 4 places and kept on the output. nullopt for any other edge.
-std::optional<QRectF> alignedFrame(const QRectF &frame, const QString &edge, double safeX, double safeY);
+// The Box align buttons (#390): against a side of the safe area, or centered on the output.
+enum class FrameAlign { Left, CenterH, Right, Top, CenterV, Bottom };
+
+// "left", "centerH", "right", "top", "centerV" or "bottom"; nullopt for anything else.
+std::optional<FrameAlign> frameAlignFromName(const QString &name);
+// Whether `align` moves a frame left or right (its x), rather than up or down (its y).
+bool isHorizontal(FrameAlign align);
+// `frame` after the Box align button `align`: against that side of the safe area (`safeX`,
+// `safeY` of each side), or against the output's edge when it doesn't fit inside the safe
+// area; centered on the output for CenterH and CenterV. Only the one axis moves. The result is
+// rounded to 4 places and kept on the output.
+QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY);
+
+// How close minSize and maxSize are for a text size to count as fixed, with no shrink to fit.
+// TextStylePanel.qml's isFixedScaling uses the same tolerance.
+constexpr double kFixedSizeTolerance = 0.0005;
+bool hasFixedSize(const RegionStyle &style);
+// The minSize that changing `style`'s text size to `maxSize` brings with it: `maxSize` when
+// `fixed`, or when `style`'s minSize would be the larger; nullopt when minSize stays.
+std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSize, bool fixed);
 // The smallest size a fixed text size of `maxSize` shrinks to once it's set to shrink to fit
 // again: the usual smallest, or a little under `maxSize` when that's smaller still.
 double shrinkToFitMinSize(double maxSize);
