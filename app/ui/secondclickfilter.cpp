@@ -24,7 +24,10 @@ void SecondClickFilter::setItem(QQuickItem *item)
     m_item = item;
     if (m_item)
         connect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::setWindow);
-    setWindow(m_item ? m_item->window() : nullptr);
+    // A submenu loses its overlay as it closes, at the same moment its guard arms. A null item
+    // therefore keeps the window the guard was watching.
+    if (m_item)
+        setWindow(m_item->window());
     emit itemChanged();
 }
 
@@ -41,6 +44,19 @@ void SecondClickFilter::setOpen(bool open)
     }
     updateWatching();
     emit openChanged();
+}
+
+QQuickItem *SecondClickFilter::within() const
+{
+    return m_within;
+}
+
+void SecondClickFilter::setWithin(QQuickItem *within)
+{
+    if (within == m_within)
+        return;
+    m_within = within;
+    emit withinChanged();
 }
 
 void SecondClickFilter::setWindow(QQuickWindow *window)
@@ -88,7 +104,7 @@ bool SecondClickFilter::eventFilter(QObject *watched, QEvent *event)
         if (press.button() != Qt::LeftButton)
             return false;
         if (m_open) {
-            m_pressed = true;
+            m_pressed = !m_within || m_within->contains(m_within->mapFromScene(press.scenePosition()));
             m_pressAt = press.scenePosition();
             m_pressTime = press.timestamp();
             return false;

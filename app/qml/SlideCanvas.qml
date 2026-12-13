@@ -179,21 +179,16 @@ FocusScope {
         }
     }
 
-    Menu {
+    VMenu {
         id: zoomMenu
-        background: Rectangle {
-            implicitWidth: 130
-            radius: Theme.radiusMd
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-        MenuItem { text: "Fit"; onTriggered: canvas.zoomScale = 0 }
-        MenuSeparator {}
-        MenuItem { text: "50%"; onTriggered: canvas.zoomScale = 0.5 }
-        MenuItem { text: "75%"; onTriggered: canvas.zoomScale = 0.75 }
-        MenuItem { text: "100%"; onTriggered: canvas.zoomScale = 1.0 }
-        MenuItem { text: "125%"; onTriggered: canvas.zoomScale = 1.25 }
+        objectName: "canvasZoomMenu"
+        minimumWidth: 130
+        VMenuItem { text: "Fit"; onTriggered: canvas.zoomScale = 0 }
+        VMenuSeparator {}
+        VMenuItem { objectName: "canvasZoom50"; text: "50%"; onTriggered: canvas.zoomScale = 0.5 }
+        VMenuItem { text: "75%"; onTriggered: canvas.zoomScale = 0.75 }
+        VMenuItem { text: "100%"; onTriggered: canvas.zoomScale = 1.0 }
+        VMenuItem { text: "125%"; onTriggered: canvas.zoomScale = 1.25 }
     }
 
     ColumnLayout {

@@ -111,6 +111,54 @@ ScrollView {
             color: Theme.textTertiary
             wrapMode: Text.WordWrap
         }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Song credits"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.md
+
+            Label {
+                text: "CCLI license number"
+                font: Theme.fontBody
+                color: Theme.textSecondary
+            }
+            TextField {
+                objectName: "ccliLicense"
+                Layout.fillWidth: true
+                text: CcliLicense.number
+                placeholderText: "None"
+                maximumLength: CcliLicense.maxLength
+                // The field always ends up showing the stored number. When a number is refused,
+                // the report holds the reason.
+                onEditingFinished: {
+                    if (text !== CcliLicense.number)
+                        CcliLicense.setNumber(text)
+                    text = Qt.binding(() => CcliLicense.number)
+                }
+            }
+        }
+
+        Label {
+            objectName: "ccliLicenseReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: CcliLicense.report
+            font: Theme.fontCaption
+            color: Theme.danger
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "A lyrics template with its credit line on shows it after each song's CCLI song number. Turn the credit line on in Templates."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
     }
 
     BackgroundPicker {

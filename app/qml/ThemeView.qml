@@ -545,35 +545,15 @@ Item {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
-                        Menu {
+                        VMenu {
                             id: addBoxMenu
-                            padding: Theme.xs
-                            background: Rectangle {
-                                implicitWidth: 180
-                                radius: Theme.radiusMd
-                                color: Theme.bgElevated
-                                border.width: 1
-                                border.color: Theme.borderDefault
-                            }
+                            minimumWidth: 180
                             Repeater {
                                 model: editor.sources
-                                delegate: MenuItem {
-                                    id: sourceItem
+                                delegate: VMenuItem {
                                     required property var modelData
                                     objectName: "addStageBox_" + modelData.source
-                                    implicitHeight: 28
                                     text: modelData.name
-                                    font: Theme.fontBody
-                                    contentItem: Text {
-                                        text: sourceItem.text
-                                        font: sourceItem.font
-                                        color: sourceItem.highlighted ? Theme.textPrimary : Theme.textSecondary
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    background: Rectangle {
-                                        radius: Theme.radiusSm
-                                        color: sourceItem.highlighted ? Theme.bgSurfaceHover : "transparent"
-                                    }
                                     onTriggered: editor.addRegion(modelData.source)
                                 }
                             }
@@ -633,6 +613,31 @@ Item {
                             text: "Saved with the template. The background transition is used when the background is picked, cleared, or shown again."
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
+                        }
+
+                        // Only a lyrics template has a credit line (#362).
+                        ColumnLayout {
+                            objectName: "creditLine"
+                            visible: editor.kind === "lyrics"
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Credit line"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                            VComboBox {
+                                objectName: "creditSlides"
+                                Layout.fillWidth: true
+                                model: [{ text: "Off", value: "none" }, { text: "First slide", value: "first" },
+                                        { text: "Last slide", value: "last" }, { text: "First and last slides", value: "first_and_last" }]
+                                textRole: "text"
+                                valueRole: "value"
+                                currentIndex: indexOfValue(editor.creditSlides)
+                                onActivated: editor.creditSlides = currentValue
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Shows a song's authors, copyright, and CCLI song number, with the CCLI license number from Settings. Style and place it as the Credit region."
+                                wrapMode: Text.WordWrap
+                                color: Theme.textSecondary
+                            }
                         }
                     }
                 }

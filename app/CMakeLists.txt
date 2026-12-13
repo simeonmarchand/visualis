@@ -50,6 +50,7 @@ qt_add_qml_module(visualis_ui
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BackgroundPicker.qml
+        qml/BackgroundTransport.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
         qml/StageRegions.qml
@@ -138,6 +139,7 @@ qt_add_qml_module(visualis_ui
         scripture/passagepastepreview.h scripture/passagepastepreview.cpp
         scripture/passageeditor.h scripture/passageeditor.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
+        library/cclilicense.h library/cclilicense.cpp
         library/churchlogo.h library/churchlogo.cpp
         library/globalsearch.cpp
         library/globalsearch.h

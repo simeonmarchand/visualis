@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "library/cclilicense.h"
 #include "library/churchlogo.h"
 #include "library/grouplibrary.h"
 #include "library/medialibrary.h"
@@ -17,9 +18,11 @@
 #include "live/livestate.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
+#include "ui/secondclickfilter.h"
 
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include <QQmlProperty>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -275,6 +278,43 @@ private slots:
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
     }
 
+    // #493: the live background picker closes on the first click of a double-click on a background.
+    // The second click must not reach the item under the picker, such as a slide tile in Show.
+    void aDoubleClickThatClosesTheBackgroundPickerDoesNothingUnderIt()
+    {
+        const QString sunrise = importStill("Sunrise.png");
+        QVERIFY(!sunrise.isEmpty());
+
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QQuickItem *choices = popupItem(picker, "backgroundChoices");
+        QVERIFY(choices);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = placedItem(choices, 0)));
+        QObject *counter = coverWithPressCounter(window);
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, centreOf(*tile));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QCOMPARE(m_live->backgroundId(), sunrise);
+        QCOMPARE(counter->property("presses").toInt(), 0);
+    }
+
+    // #493: the plan picker's service-type list sets its own popup, so the list declares the guard
+    // itself. No test can pick a service type without Planning Center, so this test only checks that
+    // the list declares the guard.
+    void thePlanPickersServiceTypeListIsGuarded()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *types = window->findChild<QObject *>("serviceTypes");
+        QVERIFY(types);
+        auto *popup = types->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(popup->findChild<SecondClickFilter *>());
+    }
+
     void goLiveShowsTheSelectedSongsSlide()
     {
         QVERIFY(m_songs->createFromPaste("Amazing Grace", kLyrics));
@@ -446,6 +486,19 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, logo)));
         QCOMPARE(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->assetId(), logo);
         QCOMPARE(m_live->logoId(), logo);
+    }
+
+    // #362: the General pane in Settings sets the CCLI license number.
+    void settingsSetsTheLicenseNumber()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QQuickItem *field = findItem(settings->contentItem(), "ccliLicense");
+        QVERIFY(field);
+        field->setProperty("text", " 7654321 ");
+        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
+        QCOMPARE(m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense")->number(), QStringLiteral("7654321"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("7654321"));   // as saved
     }
 
     void shiftLetterJumpsToAGroup()
@@ -673,6 +726,37 @@ private slots:
         QVERIFY(templates->remove(t.id).ok);   // gone: never a blank output
         QCOMPARE(mainFont(), builtInLyricsTemplate().regions[0].style.fontFamily);
         QVERIFY(!m_services->items()[0].toMap()["warnings"].toString().isEmpty());
+    }
+
+    // #362: a service song's credit line shows the church's license, and a new number shows at once.
+    void theLicenseNumberReachesTheServicesCredit()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = "Credited";
+        t.creditSlides = CreditSlides::Last;
+        t.regions << creditRegion(t);
+        QVERIFY(templates->save(t).ok);
+        auto *license = m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense");
+        QVERIFY(license->setNumber("7654321"));
+
+        const QStringList ids = makeSongs({"Amazing Grace"});
+        Song song = *m_songs->loadSong(QUuid::fromString(ids[0]));
+        song.defaultTemplate = t.id;
+        song.credits.copyright = "Public Domain";
+        song.credits.ccliNumber = "22025";
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        const int last = 2;   // kLyrics has three slides
+        QVERIFY(m_services->goLive(0, last));
+        auto credit = [this] { return m_live->content().regions.value("credit").text; };
+        QCOMPARE(credit(), QStringLiteral("Amazing Grace\nPublic Domain\nCCLI Song # 22025 · CCLI License # 7654321"));
+
+        QVERIFY(license->setNumber("1111111"));
+        QCOMPARE(credit(), QStringLiteral("Amazing Grace\nPublic Domain\nCCLI Song # 22025 · CCLI License # 1111111"));
+        QCOMPARE(m_live->slideIndex(), last);
     }
 
     // #93 with #44: a template change re-renders a library song as it went live, so an edit
@@ -3413,6 +3497,37 @@ private slots:
         QTRY_VERIFY(m_live->backgroundCleared());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
+    }
+
+    // #361: the rail's play/pause button runs play_pause_background. The row appears only while a
+    // video is showing. Videos don't decode offscreen, so the test shows the row over a still.
+    void thePlayPauseButtonPausesTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+
+        click(window, "backgroundPlayPause");
+        QVERIFY(m_live->background().paused);
+        click(window, "backgroundPlayPause");
+        QVERIFY(!m_live->background().paused);
+    }
+
+    // #361: the rail's Fade Out clears the background layer, and Fade In shows it again.
+    void theFadeButtonClearsAndShowsTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QQuickItem *fade = item(window, "backgroundFade");
+        QCOMPARE(fade->property("text").toString(), QStringLiteral("Fade Out"));
+
+        click(window, fade);
+        QVERIFY(m_live->backgroundCleared());
+        QTRY_COMPARE(fade->property("text").toString(), QStringLiteral("Fade In"));
+        click(window, fade);
+        QVERIFY(!m_live->backgroundCleared());
     }
 
     // #145: toggling the right rail collapses and restores it without stealing keyboard focus.

@@ -1,5 +1,6 @@
 #include "library/templateeditor.h"
 
+#include "library/cclilicense.h"
 #include "library/templatelibrary.h"
 #include "output/stagelayout.h"
 #include "template/templatejson.h"
@@ -68,6 +69,9 @@ void TemplateEditor::componentComplete()
 {
     QQmlEngine *engine = qmlEngine(this);
     m_library = engine ? engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary") : nullptr;
+    m_license = engine ? engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense") : nullptr;
+    if (m_license)
+        connect(m_license, &CcliLicense::numberChanged, this, &TemplateEditor::previewChanged);
     if (m_library) {
         // Before the new library's templates are read: an edit made in the old one stays there,
         // even if the new one has a template with the same id (a copy).
@@ -192,11 +196,14 @@ Content TemplateEditor::preview() const
     // Through liveSong, as the outputs render it.
     Song sample;
     sample.title = QStringLiteral("Sample");
+    sample.credits = {.ccliNumber = QStringLiteral("1234567"), .authors = QStringLiteral("Author Name"),
+                      .copyright = QStringLiteral("© Year Publisher")};
     sample.groups = {Group{kSampleGroup, {}, {}, {m_sampleText}}};
     sample.defaultTemplate = m_tmpl.id;
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
     set.insert(m_tmpl.id, m_tmpl);
-    return liveSong(sample, {}, set).slides.value(0).content.value_or(Content());
+    return liveSong(sample, {}, set, m_license ? m_license->number() : QString())
+        .slides.value(0).content.value_or(Content());
 }
 
 bool TemplateEditor::requireStage()
@@ -289,6 +296,35 @@ void TemplateEditor::setTransition(const QString &layer, const QVariantMap &chan
         return;
     }
     *t = next;
+    edited();
+}
+
+void TemplateEditor::setCreditSlides(const QString &slides)
+{
+    if (!requireEditable())
+        return;
+    if (m_tmpl.kind != TemplateKind::Lyrics) {
+        setProblems({}, QStringLiteral("Only lyrics templates have a credit line."));
+        emit templateChanged();   // a control showing the refused value goes back
+        return;
+    }
+    const std::optional<CreditSlides> next = creditSlidesFromName(slides);
+    if (!next) {
+        setProblems({QStringLiteral("\"%1\" isn't a choice for the credit line.").arg(slides.left(40))}, {});
+        emit templateChanged();   // a control showing the refused value goes back
+        return;
+    }
+    m_tmpl.creditSlides = *next;
+    if (*next != CreditSlides::None && !m_tmpl.region(kCreditRegionId)) {
+        const TextRegion credit = creditRegion(m_tmpl);
+        // The lyrics end where the strip starts, so a long verse doesn't run into the credit.
+        // Lyrics already clear of it, or too small to give up the room, stay as they are.
+        const double top = credit.style.frame.top();
+        if (TextRegion *main = m_tmpl.region(QStringLiteral("main"));
+            main && main->style.frame.bottom() > top && top - main->style.frame.top() >= kMinFrameSize)
+            main->style.frame.setBottom(top);
+        m_tmpl.regions << credit;
+    }
     edited();
 }
 

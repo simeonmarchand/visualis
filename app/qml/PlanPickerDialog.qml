@@ -108,10 +108,14 @@ VDialog {
                 }
 
                 popup: Popup {
+                    id: typesPopup
                     y: types.height + Theme.xs
                     width: types.width
                     padding: Theme.xs
                     implicitHeight: Math.min(contentItem.implicitHeight + padding * 2, 260)
+                    // Picking a service type closes the list, which sits over the plan rows.
+                    // A plan row imports on a double-click (#493).
+                    SecondClickGuard { popup: typesPopup }
 
                     contentItem: ListView {
                         clip: true

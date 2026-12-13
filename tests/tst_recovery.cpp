@@ -19,14 +19,14 @@ namespace {
 // A song taken live from the library, through the built-in template.
 LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
 {
-    return liveSong(song, arrangement, templateSet({}));
+    return liveSong(song, arrangement, templateSet({}), {});
 }
 
 LiveItem mediaItem(const QUuid &asset, const QString &title = QStringLiteral("Countdown"),
                    const TemplateSet &templates = templateSet({}), const QJsonObject &overrides = {})
 {
     ServiceItem item{QUuid::createUuid(), ServiceItem::Kind::Media, title, asset, {}, {}, {}, {}, {}, overrides, {}};
-    return liveItem(item, std::nullopt, templates);
+    return liveItem(item, std::nullopt, templates, {});
 }
 
 Song sample()
@@ -168,7 +168,7 @@ private slots:
         second.title = "O Come All Ye Faithful";
         const ServiceItem a{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
         const ServiceItem b{QUuid::createUuid(), ServiceItem::Kind::Song, "O Come", {}, {}, {}, {}, {}, {}, {}, {}};
-        const QList<LiveItem> items{liveItem(a, sample(), templateSet({})), liveItem(b, second, templateSet({}))};
+        const QList<LiveItem> items{liveItem(a, sample(), templateSet({}), {}), liveItem(b, second, templateSet({}), {})};
         const QUuid service = QUuid::createUuid();
         {
             LiveState live;
@@ -201,12 +201,12 @@ private slots:
         const ServiceItem other{QUuid::createUuid(), ServiceItem::Kind::Song, "Other", {}, {}, {}, {}, {}, {}, {}, {}};
         const QUuid sunday = QUuid::createUuid();
         const QUuid evening = QUuid::createUuid();
-        const QList<LiveItem> eveningItems{liveItem(other, sample(), templateSet({}))};
+        const QList<LiveItem> eveningItems{liveItem(other, sample(), templateSet({}), {})};
         {
             LiveState live;
             Recovery recovery;
             recovery.start(m_path, &live);
-            live.setService(sunday, {liveItem(a, sample(), templateSet({}))});
+            live.setService(sunday, {liveItem(a, sample(), templateSet({}), {})});
             QVERIFY(live.goToItem(0, 1));
             live.setService(evening, eveningItems);   // the operator opens Evening
             QVERIFY(live.goToSlide(2));   // and steps Sunday's song on
@@ -256,7 +256,7 @@ private slots:
         item.customSequence = {"Intro", "Verse 1", "Chorus"};
         Song song = sample();
         song.groups[1].slideOverrides = {QJsonObject{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#ffcc00"}}}}}}};
-        const LiveItem shown = liveItem(item, song, templateSet({t}));
+        const LiveItem shown = liveItem(item, song, templateSet({t}), {});
         const QUuid service = QUuid::createUuid();
         {
             LiveState live;
@@ -300,7 +300,7 @@ private slots:
         const ScriptureExpansion expanded = expandScripture(item, source, {{"KJV", "KJV"}}, {}, style,
                                                             BudgetTextMeasure(30, 1, 0.1));
         QVERIFY(expanded.song && expanded.song->groups.size() == 2);
-        const LiveItem shown = liveItem(item, expanded.song, templateSet({}));
+        const LiveItem shown = liveItem(item, expanded.song, templateSet({}), {});
         {
             LiveState live;
             Recovery recovery;
@@ -324,7 +324,7 @@ private slots:
         const Template t = stored("Avenir");
         Song song = sample();
         song.defaultTemplate = t.id;
-        const LiveItem shown = liveSong(song, {}, templateSet({t}));
+        const LiveItem shown = liveSong(song, {}, templateSet({t}), {});
         {
             LiveState live;
             Recovery recovery;
@@ -338,6 +338,31 @@ private slots:
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Avenir"));
     }
 
+    // #362: recovery restores the credit with the license it showed, using only the journal.
+    void theCreditComesBackWithItsLicense()
+    {
+        Template t = stored("Avenir");
+        t.creditSlides = CreditSlides::First;
+        t.regions << creditRegion(t);
+        t = *templateFromJson(templateToJson(t)).tmpl;   // as TemplateLibrary loads it
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        song.credits.ccliNumber = "1234567";
+        const LiveItem shown = liveSong(song, {}, templateSet({t}), "7654321");
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.show(shown, 0);
+        }
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions["credit"].text,
+                 QStringLiteral("Joy to the World\nCCLI Song # 1234567 · CCLI License # 7654321"));
+    }
+
     // A ServiceItem::Kind::Text item carries its own content slide: its body text and style
     // come back from the journal alone, and the journal writes no heldContent.
     void aTextItemComesBackWithItsBodyAndStyleAndNoHeldContent()
@@ -347,7 +372,7 @@ private slots:
                          QStringLiteral("Welcome to church!\nGlad you're here."), {}, {}, {}, {}};
         item.overrides = {{"template", t.id.toString(QUuid::WithoutBraces)},
                           {"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}, {"color", "#ffcc00"}}}}}};
-        const LiveItem shown = liveItem(item, std::nullopt, templateSet({t}));
+        const LiveItem shown = liveItem(item, std::nullopt, templateSet({t}), {});
         const QUuid service = QUuid::createUuid();
 
         {
@@ -427,7 +452,7 @@ private slots:
                                      {"regions", QJsonObject{{"main", QJsonObject{{"weight", 800}}}}}};
         Song song = sample();
         song.groups[1].slideOverrides = {QJsonObject{{"regions", QJsonObject{{"main", QJsonObject{{"color", "#ffcc00"}}}}}}};
-        const LiveItem songLive = liveItem(songServiceItem, song, templateSet({t}));
+        const LiveItem songLive = liveItem(songServiceItem, song, templateSet({t}), {});
 
         const QUuid asset1 = QUuid::createUuid();
         const QUuid asset2 = QUuid::createUuid();
@@ -521,7 +546,7 @@ private slots:
         const Template t = stored("Georgia");
         ServiceItem songServiceItem{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
         songServiceItem.overrides = {{"template", t.id.toString(QUuid::WithoutBraces)}};
-        const LiveItem songLive = liveItem(songServiceItem, sample(), templateSet({t}));
+        const LiveItem songLive = liveItem(songServiceItem, sample(), templateSet({t}), {});
         const QUuid asset = QUuid::createUuid();
         const LiveItem media = mediaItem(asset, QStringLiteral("Motion"));
         const QUuid service = QUuid::createUuid();
@@ -540,7 +565,7 @@ private slots:
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
         // Reopen the service after the song was deleted and the custom template removed.
-        live.setService(service, {liveItem(songServiceItem, std::nullopt, templateSet({})), media});
+        live.setService(service, {liveItem(songServiceItem, std::nullopt, templateSet({}), {}), media});
         QCOMPARE(live.itemId(), media.id());
         QCOMPARE(live.background().asset, asset);
         QCOMPARE(live.content(), expected);
@@ -640,7 +665,7 @@ private slots:
         t.regions[0].style.color = QStringLiteral("#ffcc00");
         Song song = sample();
         song.defaultTemplate = t.id;
-        const LiveItem shown = liveSong(song, {}, templateSet({t}));
+        const LiveItem shown = liveSong(song, {}, templateSet({t}), {});
 
         {
             LiveState live;
@@ -748,7 +773,7 @@ private slots:
     {
         ServiceItem item{QUuid::createUuid(), ServiceItem::Kind::Song, "Joy", {}, {}, {}, {}, {}, {}, {}, {}};
         item.customSequence = {"Intro", "Chorus", "Verse 1", "Chorus"};
-        const LiveItem shown = liveItem(item, sample(), templateSet({}));
+        const LiveItem shown = liveItem(item, sample(), templateSet({}), {});
         QCOMPARE(shown.arrangement, item.id);
         LiveSnapshot old;
         old.song = shown.song;

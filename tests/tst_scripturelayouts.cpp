@@ -373,7 +373,7 @@ private slots:
 
         ServiceItem reading = item("John 3:16-17");
         e.song->defaultTemplate = t.id;
-        const LiveItem live = liveItem(reading, e.song, templateSet({t}));
+        const LiveItem live = liveItem(reading, e.song, templateSet({t}), {});
         QCOMPARE(live.slides.size(), 2);
         const Content content = live.slides[1].content.value_or(Content{});
         QCOMPARE(content.regions.value("main_2").text, numbered({{17, "B seventeen"}}) + "<br>W &amp; B");
@@ -661,7 +661,7 @@ private slots:
                                                PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(), wide);
         QVERIFY(e.song);
         e.song->defaultTemplate = builtInScriptureTemplateId();   // its template lost main_2
-        const LiveItem live = liveItem(item("John 3:16"), e.song, templateSet({}));
+        const LiveItem live = liveItem(item("John 3:16"), e.song, templateSet({}), {});
         QVERIFY2(live.warnings.join(' ').contains("main_2"), qPrintable(live.warnings.join('\n')));
     }
 

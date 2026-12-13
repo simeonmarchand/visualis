@@ -4,7 +4,6 @@
 #include "pco/pcojson.h"
 #include "pco/pcotypes.h"
 
-#include <QElapsedTimer>
 #include <QObject>
 #include <QSet>
 #include <QUrl>
@@ -48,6 +47,24 @@ public:
     // For tests: a shorter longest wait than kMaxRetryWaitMs.
     void setMaxWaitMs(int ms) { m_maxWaitMs = ms; }
 
+    // The clock that measures and times the rate-limit waits. The app uses a monotonic clock
+    // and QTimer. Tests use a clock they step by hand (#486).
+    class Clock
+    {
+    public:
+        virtual ~Clock() = default;
+        virtual qint64 nowMs() const = 0;
+        // Runs `fire` after `ms`, unless `context` is destroyed first.
+        virtual void after(qint64 ms, QObject *context, std::function<void()> fire) = 0;
+    };
+    // Replaces the clock, for tests. Set it before the first request, because a deadline that
+    // is already set was measured on the old clock.
+    void setClock(std::unique_ptr<Clock> clock)
+    {
+        Q_ASSERT(clock);
+        m_clock = std::move(clock);
+    }
+
     // Retries of one request after 429s before giving up, and the longest wait accepted
     // (for a 429, and for pacing from the rate-limit headers). A request that would have to
     // wait longer fails at once as RateLimited; the deadline itself is kept, so nothing is
@@ -89,7 +106,7 @@ private:
     int m_timeoutMs = 15000;
     int m_maxWaitMs = kMaxRetryWaitMs;
     int m_requests = 0;
-    // When the next request may go, per the rate-limit headers.
-    QElapsedTimer m_clock;
+    std::unique_ptr<Clock> m_clock;
+    // The time on m_clock when the next request may be sent, from the rate-limit headers.
     qint64 m_notBeforeMs = 0;
 };

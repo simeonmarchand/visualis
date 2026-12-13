@@ -187,7 +187,7 @@ private slots:
         const std::optional<Song> stored = store.load(song.id);
         QVERIFY(stored);
         QCOMPARE(stored->groups[0].slideImages, QStringList());
-        const LiveItem live = liveSong(*stored, {}, templateSet({}));
+        const LiveItem live = liveSong(*stored, {}, templateSet({}), {});
         QCOMPARE(live.slides[0].content->image, QString());
     }
 };

@@ -306,6 +306,7 @@ QByteArray templateToJson(const Template &t)
         {"safeArea", QJsonObject{{"x", t.safeAreaX}, {"y", t.safeAreaY}}},
         {"transitions", QJsonObject{{"content", transitionToJson(t.transitions.content)},
                                     {"background", transitionToJson(t.transitions.background)}}},
+        {"creditSlides", creditSlidesName(t.creditSlides)},
         {"regions", regions},
     });
     o.remove("created");
@@ -380,6 +381,13 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
             applyTransition(t.transitions.background, trr.object("background"), trr.where("background"), warnings);
     }
 
+    if (const QJsonValue credit = o.value("creditSlides"); !credit.isUndefined()) {
+        if (const auto slides = creditSlidesFromName(credit.toString()))
+            t.creditSlides = *slides;
+        else
+            r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
+    }
+
     const QJsonValue regionsValue = o.value("regions");
     if (!regionsValue.isUndefined() && !regionsValue.isArray())
         r.report(QStringLiteral("template.regions is %1, which isn't a list; the template has no regions").arg(show(regionsValue)));
@@ -417,6 +425,16 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         region.extra = ro;
         t.regions << region;
+    }
+
+    // Read after the kind and regions. A credit that couldn't show reads as none, and the
+    // reader reports why.
+    if (t.creditSlides != CreditSlides::None && !showsCredit(t)) {
+        r.report(QStringLiteral("%1 is \"%2\", but %3; the credit doesn't show")
+                     .arg(r.where("creditSlides"), creditSlidesName(t.creditSlides),
+                          t.kind != TemplateKind::Lyrics ? QStringLiteral("only lyrics templates have a credit line")
+                                                         : QStringLiteral("the template has no credit region")));
+        t.creditSlides = CreditSlides::None;
     }
 
     t.created = QDateTime::fromString(o.value("created").toString(), Qt::ISODateWithMs);

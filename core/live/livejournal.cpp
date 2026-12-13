@@ -142,6 +142,7 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         {"slideIndex", s.slideIndex},
         {"textCleared", s.textCleared},
         {"backgroundCleared", s.background.cleared},
+        {"backgroundPaused", s.background.paused},
         {"backgroundTransition", transitionToJson(s.background.transition)},
         {"savedAt", s.savedAt.toUTC().toString(Qt::ISODateWithMs)},
     };
@@ -161,6 +162,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["serviceItem"] = serviceItemToJson(*s.serviceItem);
     if (s.tmpl)
         o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
+    if (!s.ccliLicense.isEmpty())
+        o["ccliLicense"] = s.ccliLicense;
     if (s.heldContent && !s.heldContent->regions.isEmpty())
         o["heldContent"] = contentToJson(*s.heldContent);
     if (s.cover == LiveState::Cover::Black)
@@ -194,6 +197,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     s.textCleared = o.value("textCleared").toBool();
     s.background.asset = QUuid::fromString(o.value("backgroundAsset").toString());
     s.background.cleared = o.value("backgroundCleared").toBool();
+    s.background.paused = o.value("backgroundPaused").toBool();   // older journals: playing
     if (o.contains("backgroundTransition"))
         s.background.transition = applyTransition(s.background.transition, o.value("backgroundTransition").toObject(),
                                                   QStringLiteral("backgroundTransition"), nullptr);
@@ -218,6 +222,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             }
         }
     }
+    s.ccliLicense = o.value("ccliLicense").toString();
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
     if (o.contains("cover")) {

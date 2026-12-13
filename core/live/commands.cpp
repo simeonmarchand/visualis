@@ -36,6 +36,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.showBackground();
         return true;
     }
+    if (name == "fade_background")
+        return live.fadeBackground();
+    if (name == "play_pause_background")
+        return live.toggleBackgroundPaused();
     if (name == "clear_all") {
         live.clearAll();
         return true;
@@ -50,7 +54,8 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
 QStringList commandNames()
 {
     return {"next_slide", "prev_slide", "goto_slide", "goto_group", "goto_item",
-            "clear_text", "clear_background", "show_background", "clear_all", "black", "logo"};
+            "clear_text", "clear_background", "show_background", "fade_background", "play_pause_background",
+            "clear_all", "black", "logo"};
 }
 
 } // namespace visualis

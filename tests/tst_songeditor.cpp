@@ -1,4 +1,5 @@
 #include "library/songeditor.h"
+#include "library/cclilicense.h"
 #include "library/medialibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -700,6 +701,35 @@ private slots:
         QVERIFY(templates->remove(t.id).ok);
         QCOMPARE(previewFont(), builtInLyricsTemplate().regions[0].style.fontFamily);
         QVERIFY(changed.count() >= 2);
+    }
+
+    // #362: the preview puts the credit line on the slides where it will show live, with the
+    // current license.
+    void thePreviewShowsTheCreditWithTheLicense()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid();
+        t.name = "Credited";
+        t.creditSlides = CreditSlides::First;
+        t.regions << creditRegion(t);
+        QVERIFY(templates->save(t).ok);
+        Song song = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        song.defaultTemplate = t.id;
+        song.credits.ccliNumber = "1234567";
+        QVERIFY(m_songs->saveSong(song).ok);
+        m_editor->setSongId(m_editor->songId());
+        auto credit = [this](int slide) {
+            return m_editor->previewSlides().value(slide).toMap()["content"].value<Content>().regions.value("credit").text;
+        };
+        const QString title = song.title;
+        QCOMPARE(credit(0), title + "\nCCLI Song # 1234567");
+        QCOMPARE(credit(1), QString());
+
+        QSignalSpy changed(m_editor.get(), &SongEditor::changed);
+        QVERIFY(m_songs->ccliLicenseSetting()->setNumber("7654321"));
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(credit(0), title + "\nCCLI Song # 1234567 · CCLI License # 7654321");
     }
 
     // #94: a template made in the template editor gets onto the screen through the song.
@@ -1861,7 +1891,7 @@ private slots:
         QVERIFY(m_editor->flush());
         const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
         QVERIFY(stored);
-        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}));
+        const LiveItem live = liveSong(*stored, QUuid::fromString(m_editor->arrangementId()), templateSet({}), {});
         QVERIFY(live.slides.size() < totalSlides);
 
         // Resetting slide style keeps enabled, background, and notes intact.
@@ -1880,6 +1910,71 @@ private slots:
         m_editor->setSlideNotes(QString());
         QVERIFY(m_editor->flush());
         QCOMPARE(storedOverride(1), QJsonObject());
+    }
+
+    // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
+    // canvas zoom menu are VMenus. A click on their items still reaches the editor.
+    void theSlideStripAddMenuReachesTheEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        auto *menu = strip->findChild<QObject *>("slideStripAddMenu");
+        auto *groupMenu = strip->findChild<QObject *>("slideStripAddGroupMenu");
+        QVERIFY(menu && groupMenu);
+        const auto openMenu = [&] {
+            return clickCentre(main, findItem(strip, "slideStripMenuButton"))
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+
+        const qsizetype slides = windowEditor->previewSlides().size();
+        QVERIFY(openMenu());
+        QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
+        QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
+
+        QVERIFY(openMenu());
+        QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Bridge")));
+        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Bridge"));
+    }
+
+    void aSlidesContextMenuReachesTheEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        QVERIFY(menu);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = slideTile(strip, 1)));
+
+        QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*tile));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(windowEditor->slideEnabled());
+        QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
+        QTRY_VERIFY(!windowEditor->slideEnabled());
+    }
+
+    // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act
+    // while the zoom menu is open (#283).
+    void theCanvasZoomMenuSetsTheZoomAndHoldsTheKeys()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        QQuickItem *stage = findItem(view(main, "editView"), "editStagePreview");
+        QVERIFY(stage);
+        auto *menu = stage->findChild<QObject *>("canvasZoomMenu");
+        QVERIFY(menu);
+
+        QVERIFY(clickCentre(main, findItem(stage, "canvasZoomButton")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(main, popupItem(menu, "canvasZoom50")));
+        QTRY_COMPARE(stage->property("zoomScale").toDouble(), 0.5);
+
+        const QString failure = popupHoldsModeKeys(main, menu, "edit");
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity

@@ -54,7 +54,7 @@ QList<LiveItem> service(const Template &t, const QList<Song> &songs, const QList
 {
     QList<LiveItem> out;
     for (int i = 0; i < items.size(); ++i)
-        out << liveItem(items[i], songs[i], templateSet({t}));
+        out << liveItem(items[i], songs[i], templateSet({t}), {});
     return out;
 }
 
@@ -84,6 +84,24 @@ Song scriptureSong()
     return s;
 }
 
+// A stored lyrics template that shows a credit region on `slides`.
+Template credited(CreditSlides slides)
+{
+    Template t = named("Credited");
+    t.creditSlides = slides;
+    t.regions << creditRegion(t);
+    return t;
+}
+
+// Returns sample() with credits, in template `t`.
+Song creditedSong(const Template &t)
+{
+    Song s = sample();
+    s.credits = {.ccliNumber = "1234567", .authors = "Isaac Watts"};
+    s.defaultTemplate = t.id;
+    return s;
+}
+
 QString fontOf(const LiveItem &live) { return live.slides.value(0).content->regions.value("main").style.fontFamily; }
 
 } // namespace
@@ -95,7 +113,7 @@ class LiveItemTest : public QObject
 private slots:
     void aLibrarySongRendersThroughTheBuiltInTemplate()
     {
-        const LiveItem live = liveSong(sample(), {}, templateSet({}));
+        const LiveItem live = liveSong(sample(), {}, templateSet({}), {});
         QCOMPARE(live.slides.size(), 3);
         QCOMPARE(live.templateId(), builtInLyricsTemplateId());
         QVERIFY(!live.templateFellBack);
@@ -114,15 +132,15 @@ private slots:
         const Template avenir = named("Avenir"), georgia = named("Georgia");
         const TemplateSet set = templateSet({avenir, georgia});
         Song song = sample();
-        QCOMPARE(fontOf(liveItem(songItem(song), song, set)), builtInLyricsTemplate().regions[0].style.fontFamily);
+        QCOMPARE(fontOf(liveItem(songItem(song), song, set, {})), builtInLyricsTemplate().regions[0].style.fontFamily);
 
         song.defaultTemplate = avenir.id;
-        LiveItem live = liveItem(songItem(song), song, set);
+        LiveItem live = liveItem(songItem(song), song, set, {});
         QCOMPARE(live.templateId(), avenir.id);
         QCOMPARE(fontOf(live), QStringLiteral("Avenir"));
-        QCOMPARE(fontOf(liveSong(song, {}, set)), QStringLiteral("Avenir"));   // from the library too
+        QCOMPARE(fontOf(liveSong(song, {}, set, {})), QStringLiteral("Avenir"));   // from the library too
 
-        live = liveItem(songItem(song, pick(georgia)), song, set);
+        live = liveItem(songItem(song, pick(georgia)), song, set, {});
         QCOMPARE(live.templateId(), georgia.id);
         QCOMPARE(fontOf(live), QStringLiteral("Georgia"));
         QVERIFY(!live.templateFellBack);
@@ -146,7 +164,7 @@ private slots:
     // the song's template: the built-in scripture one. Every region gets its text.
     void aScriptureItemRendersItsSongInEveryRegion()
     {
-        const LiveItem live = liveItem(scriptureItem(), scriptureSong(), templateSet({}));
+        const LiveItem live = liveItem(scriptureItem(), scriptureSong(), templateSet({}), {});
         QCOMPARE(live.templateId(), builtInScriptureTemplateId());
         QVERIFY(live.warnings.isEmpty());
         QCOMPARE(live.slides.size(), 2);
@@ -159,7 +177,7 @@ private slots:
         QCOMPARE(live.slides[1].slide.text, QStringLiteral("17 For God sent"));   // the stage's, plain
         QCOMPARE(live.slides[1].slide.groupLabel, QStringLiteral("John 3:17"));
 
-        QVERIFY(liveItem(scriptureItem(), std::nullopt, templateSet({})).slides.isEmpty());
+        QVERIFY(liveItem(scriptureItem(), std::nullopt, templateSet({}), {}).slides.isEmpty());
     }
 
     // A reading whose template is gone falls back to the built-in scripture template, not
@@ -168,7 +186,7 @@ private slots:
     {
         Song song = scriptureSong();
         song.defaultTemplate = QUuid::createUuid();
-        const LiveItem live = liveItem(scriptureItem(), song, templateSet({}));
+        const LiveItem live = liveItem(scriptureItem(), song, templateSet({}), {});
         QVERIFY(live.templateFellBack);
         QCOMPARE(live.templateId(), builtInScriptureTemplateId());
         QCOMPARE(live.slides[0].content->regions["attribution"].text, QStringLiteral("KJV"));
@@ -188,7 +206,7 @@ private slots:
     // A lyric's text is plain.
     void aSongsTextIsPlain()
     {
-        const LiveItem live = liveItem(songItem(sample()), sample(), templateSet({}));
+        const LiveItem live = liveItem(songItem(sample()), sample(), templateSet({}), {});
         QVERIFY(!live.slides[0].content->regions["main"].styled);
     }
 
@@ -199,7 +217,7 @@ private slots:
         const Template georgia = named("Georgia");   // a lyrics template: "main" only
         ServiceItem item = scriptureItem();
         item.overrides = pick(georgia);
-        const LiveItem live = liveItem(item, scriptureSong(), templateSet({georgia}));
+        const LiveItem live = liveItem(item, scriptureSong(), templateSet({georgia}), {});
         QCOMPARE(live.templateId(), georgia.id);
         const ContentRegion main = live.slides[0].content->regions["main"];
         QCOMPARE(main.text, QStringLiteral("<font size=\"1\">16</font> For God so loved<br>KJV"));
@@ -211,7 +229,7 @@ private slots:
         Song song = scriptureSong();
         song.groups[0].regionText.remove("main");
         song.groups[0].slides = {"1 < 2"};
-        const LiveItem plain = liveItem(item, song, templateSet({georgia}));
+        const LiveItem plain = liveItem(item, song, templateSet({georgia}), {});
         QCOMPARE(plain.slides[0].content->regions["main"].text, QStringLiteral("1 &lt; 2<br>KJV"));
     }
 
@@ -224,11 +242,11 @@ private slots:
         text.kind = ServiceItem::Kind::Text;
         text.title = "Welcome";
         text.body = "Welcome!";
-        LiveItem live = liveItem(text, std::nullopt, set);
+        LiveItem live = liveItem(text, std::nullopt, set, {});
         QCOMPARE(live.templateId(), builtInLyricsTemplateId());
         QCOMPARE(live.slides[0].content->regions["main"].text, QStringLiteral("Welcome!"));
         text.overrides = pick(georgia);
-        live = liveItem(text, std::nullopt, set);
+        live = liveItem(text, std::nullopt, set, {});
         QCOMPARE(live.templateId(), georgia.id);
         QCOMPARE(fontOf(live), QStringLiteral("Georgia"));
     }
@@ -239,7 +257,7 @@ private slots:
     {
         Song song = sample();
         song.groups[0].slideOverrides = {mainStyle({{"color", "#ff0000"}, {"later", QString(20 * 1024, 'x')}}), {}};
-        const LiveItem live = liveSong(song, {}, templateSet({}));
+        const LiveItem live = liveSong(song, {}, templateSet({}), {});
         QVERIFY2(live.error.isEmpty(), qPrintable(live.error));
         QCOMPARE(live.slides.size(), 3);
         QCOMPARE(live.slides[0].content->regions["main"].style.color, builtInLyricsTemplate().regions[0].style.color);
@@ -287,18 +305,18 @@ private slots:
         const ServiceItem item = songItem(song, mainStyle({{"weight", 800}}));
         const QRectF lowerThird(0.05, 0.7, 0.9, 0.25);
         t.regions[0].style.frame = lowerThird;
-        const LiveItem live = liveItem(item, song, templateSet({t}));
+        const LiveItem live = liveItem(item, song, templateSet({t}), {});
         QCOMPARE(live.slides.size(), 3);
         for (const LiveSlide &s : live.slides)
             QCOMPARE(s.content->regions["main"].style.frame, lowerThird);
-        QCOMPARE(liveSong(song, {}, templateSet({t})).slides[1].content->regions["main"].style.frame, lowerThird);
+        QCOMPARE(liveSong(song, {}, templateSet({t}), {}).slides[1].content->regions["main"].style.frame, lowerThird);
     }
 
     void aMissingTemplateFallsBackToTheBuiltInWithOneWarning()
     {
         Song song = sample();
         song.defaultTemplate = QUuid::createUuid();   // deleted, or never loaded
-        const LiveItem live = liveItem(songItem(song), song, templateSet({}));
+        const LiveItem live = liveItem(songItem(song), song, templateSet({}), {});
         QCOMPARE(live.slides.size(), 3);   // never a blank output
         QCOMPARE(live.templateId(), builtInLyricsTemplateId());
         QVERIFY(live.templateFellBack);
@@ -306,7 +324,7 @@ private slots:
         QCOMPARE(live.warnings.size(), 1);   // one for the item, not one per slide
         QVERIFY(live.warnings[0].contains("built-in"));
 
-        const LiveItem fine = liveItem(songItem(sample()), sample(), templateSet({}));
+        const LiveItem fine = liveItem(songItem(sample()), sample(), templateSet({}), {});
         QVERIFY(!fine.templateFellBack);
         QVERIFY(fine.warnings.isEmpty());
     }
@@ -322,7 +340,7 @@ private slots:
         for (const Template &t : {renamed, empty}) {
             Song song = sample();
             song.defaultTemplate = t.id;
-            const LiveItem live = liveItem(songItem(song), song, templateSet({t}));
+            const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
             QCOMPARE(live.templateId(), builtInLyricsTemplateId());
             QVERIFY(live.templateFellBack);
             QCOMPARE(live.slides[0].content->regions.value("main").text, song.groups[0].slides[0]);
@@ -335,7 +353,7 @@ private slots:
     {
         Song song = sample();
         song.groups[0].slideOverrides = {mainStyle({{"weight", 2.5}}), mainStyle({{"weight", 2.5}})};
-        const LiveItem live = liveItem(songItem(song, mainStyle({{"color", "gold"}})), song, templateSet({}));
+        const LiveItem live = liveItem(songItem(song, mainStyle({{"color", "gold"}})), song, templateSet({}), {});
         QCOMPARE(live.warnings.size(), 2);   // the item's bad color on all 3 slides, the slides' weight on 2
         QCOMPARE(live.slides[0].content->regions["main"].style.color, builtInLyricsTemplate().regions[0].style.color);
     }
@@ -344,14 +362,14 @@ private slots:
     void theTransitionIsTheTemplatesThenTheItemsThenTheSlides()
     {
         const Song plain = sample();
-        const LiveItem builtIn = liveItem(songItem(plain), plain, templateSet({}));
+        const LiveItem builtIn = liveItem(songItem(plain), plain, templateSet({}), {});
         for (const LiveSlide &s : builtIn.slides)
             QCOMPARE(s.content->transition.kind, TransitionKind::Cut);
 
         Song song = sample();
         song.groups[1].slideOverrides = {{{"transition", QJsonObject{{"kind", "cut"}}}}};
         const QJsonObject itemFade{{"transition", QJsonObject{{"kind", "fade"}, {"ms", 250}}}};
-        const LiveItem live = liveItem(songItem(song, itemFade), song, templateSet({}));
+        const LiveItem live = liveItem(songItem(song, itemFade), song, templateSet({}), {});
         QCOMPARE(live.slides[0].content->transition, (Transition{TransitionKind::Fade, 250}));
         QCOMPARE(live.slides[1].content->transition, (Transition{TransitionKind::Fade, 250}));
         QCOMPARE(live.slides[2].content->transition, (Transition{TransitionKind::Cut, 250}));
@@ -376,24 +394,24 @@ private slots:
             return out;
         };
 
-        const LiveItem live = liveItem(songItem(song), song, templateSet({t}));
+        const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
         QCOMPARE(backgrounds(live), (QList<QUuid>{songBg, songBg, groupBg}));
         for (const LiveSlide &s : live.slides)
             QCOMPARE(s.background->transition, (Transition{TransitionKind::Fade, 700}));
-        QCOMPARE(backgrounds(liveSong(song, {}, templateSet({t}))), (QList<QUuid>{songBg, songBg, groupBg}));
+        QCOMPARE(backgrounds(liveSong(song, {}, templateSet({t}), {})), (QList<QUuid>{songBg, songBg, groupBg}));
 
         QJsonObject overrides;
         overrides::setBackground(overrides, itemBg);
-        QCOMPARE(backgrounds(liveItem(songItem(song, overrides), song, templateSet({t}))), (QList<QUuid>{itemBg, itemBg, itemBg}));
+        QCOMPARE(backgrounds(liveItem(songItem(song, overrides), song, templateSet({t}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
 
         // A blank step the song has no group for (Planning Center's Intro) takes the song's.
         ServiceItem custom = songItem(song);
         custom.customSequence = {"Intro", "Chorus"};
-        QCOMPARE(backgrounds(liveItem(custom, song, templateSet({t}))), (QList<QUuid>{songBg, groupBg}));
+        QCOMPARE(backgrounds(liveItem(custom, song, templateSet({t}), {})), (QList<QUuid>{songBg, groupBg}));
 
         // With none set anywhere the slides carry no background, so the live one stays.
         const Song plain = sample();
-        QCOMPARE(backgrounds(liveItem(songItem(plain), plain, templateSet({}))), (QList<QUuid>{{}, {}, {}}));
+        QCOMPARE(backgrounds(liveItem(songItem(plain), plain, templateSet({}), {})), (QList<QUuid>{{}, {}, {}}));
     }
 
     void aTextItemCarriesOnlyItsOwnBackground()
@@ -402,10 +420,10 @@ private slots:
         text.id = QUuid::createUuid();
         text.kind = ServiceItem::Kind::Text;
         text.body = "Welcome!";
-        QVERIFY(!liveItem(text, std::nullopt, templateSet({})).slides[0].background);
+        QVERIFY(!liveItem(text, std::nullopt, templateSet({}), {}).slides[0].background);
         const QUuid asset = QUuid::createUuid();
         overrides::setBackground(text.overrides, asset);
-        QCOMPARE(liveItem(text, std::nullopt, templateSet({})).slides[0].background->asset, asset);
+        QCOMPARE(liveItem(text, std::nullopt, templateSet({}), {}).slides[0].background->asset, asset);
     }
 
     // A media item is one slide carrying its asset as the background and no text, so the
@@ -417,25 +435,25 @@ private slots:
         media.kind = ServiceItem::Kind::Media;
         media.title = "Countdown";
         media.ref = QUuid::createUuid();
-        const LiveItem live = liveItem(media, std::nullopt, templateSet({}));
+        const LiveItem live = liveItem(media, std::nullopt, templateSet({}), {});
         QVERIFY(live.error.isEmpty());
         QCOMPARE(live.slides.size(), 1);
         QVERIFY(!live.slides[0].content);
         QCOMPARE(live.slides[0].background, (SlideBackground{media.ref, builtInLyricsTemplate().transitions.background}));
         QCOMPARE(live.slides[0].slide.groupLabel, QStringLiteral("Countdown"));
         QCOMPARE(live.song.title, QStringLiteral("Countdown"));   // the journal keeps it
-        QCOMPARE(liveItem(media, live.song, templateSet({})), live);   // recovery renders it the same
+        QCOMPARE(liveItem(media, live.song, templateSet({}), {}), live);   // recovery renders it the same
 
         // Its template's background transition, when the item picks one.
         Template t = named("Avenir");
         t.transitions.background = {TransitionKind::Fade, 900};
         media.overrides = pick(t);
-        QCOMPARE(liveItem(media, std::nullopt, templateSet({t})).slides[0].background->transition,
+        QCOMPARE(liveItem(media, std::nullopt, templateSet({t}), {}).slides[0].background->transition,
                  (Transition{TransitionKind::Fade, 900}));
 
         // A Planning Center media item with no file in the library yet has nothing to show.
         media.ref = QUuid();
-        QVERIFY(liveItem(media, std::nullopt, templateSet({})).slides.isEmpty());
+        QVERIFY(liveItem(media, std::nullopt, templateSet({}), {}).slides.isEmpty());
     }
 
     // Recovery re-renders from the journal, which keeps the live item's own song.
@@ -444,10 +462,167 @@ private slots:
         const Song song = sample();
         ServiceItem item = songItem(song, mainStyle({{"weight", 800}}));
         item.customSequence = {"Intro", "Verse 1", "Chorus", "Ending"};   // adds blank groups and an arrangement
-        const LiveItem live = liveItem(item, song, templateSet({}));
+        const LiveItem live = liveItem(item, song, templateSet({}), {});
         QCOMPARE(live.source, std::optional(item));
         QCOMPARE(live.slides.size(), 5);
-        QCOMPARE(liveItem(item, live.song, templateSet({})), live);
+        QCOMPARE(liveItem(item, live.song, templateSet({}), {}), live);
+    }
+
+    // #362: the credit names the song, its authors and copyright as stored, and its CCLI song
+    // number with the church's license. Each part appears only when it's there.
+    void theCreditLineShowsWhatTheSongHas_data()
+    {
+        QTest::addColumn<Credits>("credits");
+        QTest::addColumn<QString>("license");
+        QTest::addColumn<QString>("expected");
+        const Credits full{.ccliNumber = "1234567", .authors = "Isaac Watts, Lowell Mason", .copyright = "Public Domain"};
+        QTest::newRow("everything") << full << "7654321"
+                                    << "Joy — Isaac Watts, Lowell Mason\nPublic Domain\nCCLI Song # 1234567 · CCLI License # 7654321";
+        QTest::newRow("no license set") << full << ""
+                                        << "Joy — Isaac Watts, Lowell Mason\nPublic Domain\nCCLI Song # 1234567";
+        QTest::newRow("no song number: the license isn't for it")
+            << Credits{.authors = "Isaac Watts"} << "7654321" << "Joy — Isaac Watts";
+        QTest::newRow("only a copyright") << Credits{.copyright = "© 2020 Sample Music"} << "" << "Joy\n© 2020 Sample Music";
+        QTest::newRow("only a song number") << Credits{.ccliNumber = "1234567"} << "7654321"
+                                            << "Joy\nCCLI Song # 1234567 · CCLI License # 7654321";
+        // A title alone isn't a credit. This covers a church that doesn't use CCLI and a
+        // text item.
+        QTest::newRow("none") << Credits{} << "7654321" << "";
+        QTest::newRow("only blanks") << Credits{.ccliNumber = " ", .authors = "\t", .copyright = "\n"} << "7654321" << "";
+        // Imported copyrights can span several lines. Each part still starts on its own line.
+        QTest::newRow("spaces and line breaks") << Credits{.authors = "  Isaac\nWatts ", .copyright = "© 2020\r\nSample  Music"}
+                                                << "  7654321 " << "Joy — Isaac Watts\n© 2020 Sample Music";
+        QTest::newRow("artist and album aren't credits") << Credits{.artist = "Band", .album = "Live"} << "" << "";
+    }
+
+    void theCreditLineShowsWhatTheSongHas()
+    {
+        QFETCH(Credits, credits);
+        QFETCH(QString, license);
+        QFETCH(QString, expected);
+        QCOMPARE(creditLine(QStringLiteral("Joy"), credits, license), expected);
+    }
+
+    // #362: the template sets which of a song's slides carry the credit. The other slides
+    // leave the credit region empty.
+    void theCreditShowsOnTheSlidesTheTemplateSets_data()
+    {
+        QTest::addColumn<CreditSlides>("slides");
+        QTest::addColumn<QList<bool>>("shown");   // per slide of sample(): three slides
+        QTest::newRow("none") << CreditSlides::None << QList<bool>{false, false, false};
+        QTest::newRow("first") << CreditSlides::First << QList<bool>{true, false, false};
+        QTest::newRow("last") << CreditSlides::Last << QList<bool>{false, false, true};
+        QTest::newRow("first and last") << CreditSlides::FirstAndLast << QList<bool>{true, false, true};
+    }
+
+    void theCreditShowsOnTheSlidesTheTemplateSets()
+    {
+        QFETCH(CreditSlides, slides);
+        QFETCH(QList<bool>, shown);
+        const Template t = credited(slides);
+        const QString credit = "Joy — Isaac Watts\nCCLI Song # 1234567 · CCLI License # 7654321";
+        for (const LiveItem &live : {liveItem(songItem(creditedSong(t)), creditedSong(t), templateSet({t}), "7654321"),
+                                     liveSong(creditedSong(t), {}, templateSet({t}), "7654321")}) {
+            QCOMPARE(live.slides.size(), shown.size());
+            for (qsizetype i = 0; i < shown.size(); ++i) {
+                const ContentRegion r = live.slides[i].content->regions.value("credit");
+                QCOMPARE(r.text, shown[i] ? credit : QString());
+                QVERIFY(!r.styled);   // plain text: a "<" in a copyright is drawn, not read as markup
+                QCOMPARE(r.style, t.region("credit")->style);
+            }
+            QCOMPARE(live.ccliLicense, QStringLiteral("7654321"));
+        }
+    }
+
+    // Skipped slides don't count. The credit goes on the first and last slides that show,
+    // both live and in the editor's preview, which also shows the skipped slides.
+    void theCreditSkipsDisabledSlides()
+    {
+        const Template t = credited(CreditSlides::FirstAndLast);
+        Song song = creditedSong(t);
+        song.groups[0].fitSlideOverrides();
+        song.groups[1].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
+
+        const LiveItem live = liveSong(song, {}, templateSet({t}), {});
+        QCOMPARE(live.slides.size(), 1);   // one slide is both first and last
+        QCOMPARE(live.slides[0].content->regions.value("credit").text, QStringLiteral("Joy — Isaac Watts\nCCLI Song # 1234567"));
+
+        const LiveItem forEdit = liveSong(song, {}, templateSet({t}), {}, /*includeDisabled=*/true);
+        QCOMPARE(forEdit.slides.size(), 3);
+        QCOMPARE(forEdit.slides[0].content->regions.value("credit").text, QString());
+        QVERIFY(!forEdit.slides[1].content->regions.value("credit").text.isEmpty());
+        QCOMPARE(forEdit.slides[2].content->regions.value("credit").text, QString());
+    }
+
+    // In a song with a custom order for the day, the credit follows the order played.
+    void theCreditFollowsTheServicesOrder()
+    {
+        const Template t = credited(CreditSlides::First);
+        const Song song = creditedSong(t);
+        ServiceItem item = songItem(song);
+        item.customSequence = {"Chorus", "Verse 1"};
+        const LiveItem live = liveItem(item, song, templateSet({t}), {});
+        QCOMPARE(live.slides[0].slide.text, QStringLiteral("And heaven and nature sing"));
+        QVERIFY(!live.slides[0].content->regions.value("credit").text.isEmpty());
+        QCOMPARE(live.slides[1].content->regions.value("credit").text, QString());
+    }
+
+    // There is no credit without a region to put it in. There is also none for a song
+    // without credits, such as a text item or a song from a church that doesn't use CCLI.
+    void theCreditNeedsARegionAndCredits()
+    {
+        Template noRegion = credited(CreditSlides::First);
+        noRegion.regions.removeIf([](const TextRegion &r) { return r.id == "credit"; });
+        const LiveItem withoutRegion = liveSong(creditedSong(noRegion), {}, templateSet({noRegion}), "7654321");
+        QVERIFY(!withoutRegion.slides[0].content->regions.contains("credit"));
+        QVERIFY(withoutRegion.warnings.isEmpty());
+
+        const Template t = credited(CreditSlides::First);
+        Song plain = creditedSong(t);
+        plain.credits = {};
+        const LiveItem withoutCredits = liveSong(plain, {}, templateSet({t}), "7654321");
+        QCOMPARE(withoutCredits.slides[0].content->regions.value("credit").text, QString());
+
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = "Welcome";
+        text.body = "Welcome!";
+        text.overrides = pick(t);
+        const LiveItem textItem = liveItem(text, std::nullopt, templateSet({t}), "7654321");
+        QCOMPARE(textItem.slides.size(), 1);
+        QCOMPARE(textItem.slides[0].content->regions.value("credit").text, QString());
+    }
+
+    // A credit line is for songs. A reading or a deck shown in a lyrics template with its credit
+    // on gets none, even if its song were to carry credits.
+    void onlySongItemsGetACredit()
+    {
+        const Template t = credited(CreditSlides::FirstAndLast);
+        for (const ServiceItem::Kind kind : {ServiceItem::Kind::Scripture, ServiceItem::Kind::Presentation}) {
+            ServiceItem item = scriptureItem();
+            item.kind = kind;
+            item.overrides = pick(t);
+            const LiveItem live = liveItem(item, creditedSong(t), templateSet({t}), "7654321");
+            QCOMPARE(live.templateId(), t.id);
+            QVERIFY(!live.slides.isEmpty());
+            for (const LiveSlide &s : live.slides)
+                QCOMPARE(s.content->regions.value("credit").text, QString());
+        }
+    }
+
+    // Only lyrics templates show a credit, even when another kind of template has its credit
+    // settings turned on.
+    void onlyALyricsTemplateShowsTheCredit()
+    {
+        Template t = credited(CreditSlides::First);
+        QVERIFY(showsCredit(t));
+        t.kind = TemplateKind::Title;
+        QVERIFY(!showsCredit(t));
+        const LiveItem live = liveSong(creditedSong(t), {}, templateSet({t}), "7654321");
+        QCOMPARE(live.slides[0].content->regions.value("credit").text, QString());
     }
 
     // #180: Disabled slides are skipped in live playback, but kept when includeDisabled is true.
@@ -457,16 +632,16 @@ private slots:
         song.groups[0].fitSlideOverrides();
         overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
 
-        const LiveItem fromItem = liveItem(songItem(song), song, templateSet({}));
+        const LiveItem fromItem = liveItem(songItem(song), song, templateSet({}), {});
         QCOMPARE(fromItem.slides.size(), 2);
         QCOMPARE(fromItem.slides[0].slide.text, QStringLiteral("Let earth receive"));
         QCOMPARE(fromItem.slides[1].slide.text, QStringLiteral("And heaven and nature sing"));
 
-        const LiveItem fromLib = liveSong(song, {}, templateSet({}));
+        const LiveItem fromLib = liveSong(song, {}, templateSet({}), {});
         QCOMPARE(fromLib.slides.size(), 2);
         QCOMPARE(fromLib.slides[0].slide.text, QStringLiteral("Let earth receive"));
 
-        const LiveItem forEdit = liveSong(song, {}, templateSet({}), /*includeDisabled=*/true);
+        const LiveItem forEdit = liveSong(song, {}, templateSet({}), {}, /*includeDisabled=*/true);
         QCOMPARE(forEdit.slides.size(), 3);
         QVERIFY(!forEdit.slides[0].enabled);
         QVERIFY(forEdit.slides[1].enabled);
@@ -497,13 +672,13 @@ private slots:
         };
 
         // Without an item background override, slide > group > song.
-        QCOMPARE(backgrounds(liveSong(song, {}, templateSet({}))), (QList<QUuid>{songBg, slideBg, slideBg}));
-        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}))), (QList<QUuid>{songBg, slideBg, slideBg}));
+        QCOMPARE(backgrounds(liveSong(song, {}, templateSet({}), {})), (QList<QUuid>{songBg, slideBg, slideBg}));
+        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}), {})), (QList<QUuid>{songBg, slideBg, slideBg}));
 
         // Service item override still wins on every slide of the item.
         QJsonObject itemOv;
         overrides::setBackground(itemOv, itemBg);
-        QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}))), (QList<QUuid>{itemBg, itemBg, itemBg}));
+        QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
     }
 
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.
@@ -513,7 +688,7 @@ private slots:
         song.groups[0].fitSlideOverrides();
         QCOMPARE(overrides::setSlideNotes(song.groups[0].slideOverrides[0], QStringLiteral("Soft pads only")), QString());
 
-        const LiveItem live = liveItem(songItem(song), song, templateSet({}));
+        const LiveItem live = liveItem(songItem(song), song, templateSet({}), {});
         QCOMPARE(live.slides[0].notes, QStringLiteral("Soft pads only"));
         QCOMPARE(live.slides[1].notes, QString());
     }
@@ -555,7 +730,7 @@ private slots:
         item.ref = deck.id;
 
         const Song song = presentationSong(item, deck, media.path());
-        const LiveItem live = liveItem(item, song, templateSet({}));
+        const LiveItem live = liveItem(item, song, templateSet({}), {});
         QVERIFY(live.error.isEmpty());
         QCOMPARE(live.slides.size(), 2);
         const QString root = QFileInfo(media.path()).canonicalFilePath();
@@ -565,16 +740,16 @@ private slots:
         QVERIFY(!live.slides[0].background);
         QCOMPARE(live.slides[1].slide.groupLabel, QStringLiteral("Sermon"));
         QCOMPARE(live.song.title, QStringLiteral("Sermon"));
-        QCOMPARE(liveItem(item, live.song, templateSet({})), live);   // recovery renders it the same
+        QCOMPARE(liveItem(item, live.song, templateSet({}), {}), live);   // recovery renders it the same
 
         // A slide whose row has no valid file keeps its place and shows nothing.
         deck.slides[0].file.clear();
-        const LiveItem blank = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}));
+        const LiveItem blank = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}), {});
         QCOMPARE(blank.slides.size(), 2);
         QCOMPARE(blank.slides[0].content->image, QString());
 
         // Once its presentation is gone from the library, the item shows nothing.
-        QVERIFY(liveItem(item, std::nullopt, templateSet({})).slides.isEmpty());
+        QVERIFY(liveItem(item, std::nullopt, templateSet({}), {}).slides.isEmpty());
     }
 
     // A presentation slide's speaker notes reach its live slide (#346), so the stage display's
@@ -594,14 +769,14 @@ private slots:
         item.title = "Sermon";
         item.ref = deck.id;
 
-        const LiveItem live = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}));
+        const LiveItem live = liveItem(item, presentationSong(item, deck, media.path()), templateSet({}), {});
         QCOMPARE(live.slides.size(), 2);
         QCOMPARE(live.slides[0].notes, QStringLiteral("Tell the story"));
         QCOMPARE(live.slides[1].notes, QString());
 
         const SongJsonResult recovered = songFromJson(songToJson(live.song));
         QVERIFY(recovered.song);
-        QCOMPARE(liveItem(item, *recovered.song, templateSet({})).slides[0].notes, QStringLiteral("Tell the story"));
+        QCOMPARE(liveItem(item, *recovered.song, templateSet({}), {}).slides[0].notes, QStringLiteral("Tell the story"));
     }
 
     // Deck notes longer than the slide-notes limit are cut to it, since typed notes can't exceed it either.
@@ -613,14 +788,14 @@ private slots:
         ServiceItem item;
         item.id = QUuid::createUuid();
         item.kind = ServiceItem::Kind::Presentation;
-        const LiveItem live = liveItem(item, presentationSong(item, deck, QDir::tempPath()), templateSet({}));
+        const LiveItem live = liveItem(item, presentationSong(item, deck, QDir::tempPath()), templateSet({}), {});
         QCOMPARE(live.slides.value(0).notes, QString(2000, 'x'));
     }
 
     // Lyrics never have an image, so a song slide's content has none.
     void aSongSlideHasNoImage()
     {
-        const LiveItem live = liveSong(sample(), {}, templateSet({}));
+        const LiveItem live = liveSong(sample(), {}, templateSet({}), {});
         QCOMPARE(live.slides[0].content->image, QString());
         QVERIFY(live.slides[0].content->imageUrl().isEmpty());
     }

@@ -2,6 +2,8 @@
 
 #include <QGuiApplication>
 #include <QPoint>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -24,6 +26,32 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
             return found;
     }
     return nullptr;
+}
+
+// Covers `window` with a MouseArea placed just under its popup overlay. The MouseArea counts the
+// presses that reach it in its `presses` property. Tests use the count to show that nothing under
+// a closing popup got the second click of a double-click (#493). The window owns the MouseArea.
+// Aborts the run if the MouseArea can't be created.
+inline QObject *coverWithPressCounter(QQuickWindow *window)
+{
+    QQuickItem *overlay = nullptr;
+    for (QQuickItem *child : window->contentItem()->childItems()) {
+        if (child->inherits("QQuickOverlay"))
+            overlay = child;
+    }
+    QQmlEngine *engine = qmlEngine(window);
+    if (!overlay || !engine)
+        qFatal("the window has no popup overlay or no QML engine");
+    QQmlComponent component(engine);
+    component.setData("import QtQuick\nMouseArea { property int presses: 0; onPressed: presses++ }", QUrl());
+    auto *counter = qobject_cast<QQuickItem *>(component.create());
+    if (!counter)
+        qFatal("couldn't make the press counter: %s", qPrintable(component.errorString()));
+    counter->setParent(window->contentItem());
+    counter->setParentItem(window->contentItem());
+    counter->setSize(window->contentItem()->size());
+    counter->setZ(overlay->z() - 1);
+    return counter;
 }
 
 // Returns the combo boxes on screen under `root`. It searches the tree instead of using a fixed
@@ -49,6 +77,13 @@ inline QQuickItem *submenuItem(QObject *menu, QObject *submenu)
             return item;
     }
     return nullptr;
+}
+
+// Returns the item named `name` in the content of `popup`, such as a menu's list.
+inline QQuickItem *popupItem(QObject *popup, const QString &name)
+{
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    return content ? findItem(content, name) : nullptr;
 }
 
 // Returns `item`'s objectName, or its class name if it has none, to label a failure.
@@ -91,6 +126,15 @@ inline QQuickItem *placedItem(QQuickItem *view, int index)
 inline QPoint centreOf(const QQuickItem &item)
 {
     return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
+}
+
+// Clicks the centre of `item` in `window`. If `item` is null, clicks nothing and returns false.
+[[nodiscard]] inline bool clickCentre(QQuickWindow *window, QQuickItem *item)
+{
+    if (!item)
+        return false;
+    QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*item));
+    return true;
 }
 
 // Sets the double-click interval until the returned guard goes out of scope.

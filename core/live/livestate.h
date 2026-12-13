@@ -155,6 +155,12 @@ public:
     Q_INVOKABLE void clearAll();
     // Brings a cleared background back (plan 5.8 show_background).
     Q_INVOKABLE void showBackground();
+    // Clears the background, or shows it again if it's cleared. Always fades, even when the
+    // layer's transition is a cut (#361 fade_background). Returns false when there is no background.
+    bool fadeBackground();
+    // Pauses the background's video, or plays it again (#361 play_pause_background). A still
+    // ignores it. A new background starts playing. Returns false when there is no background.
+    bool toggleBackgroundPaused();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
     // keep changing underneath. A second press or any slide taken live uncovers it.

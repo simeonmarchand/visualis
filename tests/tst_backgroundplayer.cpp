@@ -6,8 +6,17 @@
 #include <QFile>
 #include <QImage>
 #include <QPainter>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
+
+#include "quickitems.h"
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
@@ -32,6 +41,19 @@ public:
         path.clear();
     }
     QImage image() const override { return running && kind == MediaAsset::Kind::Image ? QImage(4, 4, QImage::Format_RGB32) : QImage(); }
+    bool paused() const override { return isPaused; }
+    void setPaused(bool p) override
+    {
+        isPaused = p;
+        emit transportChanged();
+    }
+    qint64 position() const override { return at; }
+    qint64 duration() const override { return length; }
+    void seek(qint64 ms) override
+    {
+        at = ms;
+        emit positionChanged();
+    }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
 
@@ -39,6 +61,9 @@ public:
     QString path;
     bool running = false;
     int loads = 0;
+    bool isPaused = false;
+    qint64 at = 0;
+    qint64 length = 30'000;
 };
 
 const Transition kCut{TransitionKind::Cut, 600};
@@ -222,7 +247,7 @@ private slots:
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
-        m_live->show(liveSong(song(), {}, templateSet({})), 0);
+        m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         for (int i = 0; i < 3; ++i) {
             QVERIFY(m_live->setBackground(a, kFade));
             m_live->next();
@@ -237,11 +262,11 @@ private slots:
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
-        m_live->show(liveSong(song(), {}, templateSet({})), 0);
+        m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         Song own = song();
         own.defaultBackground = a;
-        m_live->show(liveSong(own, {}, templateSet({})), 0);
+        m_live->show(liveSong(own, {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         QCOMPARE(sourceFor("/media/a")->loads, 1);
         QCOMPARE(running(), QStringList{"/media/a"});
@@ -384,6 +409,146 @@ private slots:
         show(b, kCut);
         m_live->clearBackground();
         QCOMPARE(m_player->opacity(), 0.0);   // a cut clears at once
+    }
+
+    // #361: the transport belongs to the front background, and only a video has a transport.
+    void aVideoHasATransportAndAStillHasNone()
+    {
+        const QUuid video = add(true, "/media/a"), still = add(false, "/media/still");
+        QVERIFY(!m_player->hasTransport());
+        show(video, kCut);
+        QVERIFY(m_player->hasTransport());
+        QCOMPARE(m_player->duration(), 30'000);
+        m_player->seek(5'000);
+        QCOMPARE(m_player->timeText(), QStringLiteral("0:05 / 0:30"));
+
+        show(still, kCut);
+        QVERIFY(!m_player->hasTransport());
+        QCOMPARE(m_player->duration(), 0);
+        QCOMPARE(m_player->timeText(), QString());
+        m_player->seek(5'000);   // nothing to scrub: ignored
+    }
+
+    void seekingScrubsTheFrontVideo()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QSignalSpy moved(m_player.get(), &BackgroundPlayer::positionChanged);
+        m_player->seek(12'000);
+        QCOMPARE(sourceFor("/media/a")->at, 12'000);
+        QCOMPARE(m_player->position(), 12'000);
+        QCOMPARE(moved.count(), 1);
+
+        QVERIFY(m_live->setBackground(b, kCut));   // loading behind it
+        m_player->seek(3'000);
+        QCOMPARE(sourceFor("/media/a")->at, 3'000);
+        QCOMPARE(sourceFor("/media/b")->at, 0);
+    }
+
+    // The layer owns pausing through play_pause_background, and the front video follows the layer.
+    void theFrontVideoFollowsTheLayersPause()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(sourceFor("/media/a")->isPaused);
+        QVERIFY(m_player->paused());
+        QVERIFY(changed.count() >= 1);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(!sourceFor("/media/a")->isPaused);
+    }
+
+    void aPauseWhileTheNextLoadsAppliesWhenItShows()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, kCut));
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(!sourceFor("/media/a")->isPaused);   // the one showing isn't the layer's any more
+        QVERIFY(!sourceFor("/media/b")->isPaused);
+        // The play/pause button shows the state it changes: the layer's, not the old video's.
+        QVERIFY(m_player->paused());
+        QCOMPARE(changed.count(), 1);
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(sourceFor("/media/b")->isPaused);
+    }
+
+    void aFailedPickKeepsTheOldOnePaused()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(!m_live->background().paused);   // a new background plays
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(m_live->background().asset, a);
+        QVERIFY(m_live->background().paused);
+        QVERIFY(sourceFor("/media/a")->isPaused);
+    }
+
+    // #361: fade_background clears and shows the layer with a fade as long as the layer's
+    // transition, and fades even when the transition is a cut.
+    void fadeBackgroundFadesEvenACut()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, Transition{TransitionKind::Cut, 300});
+        QVERIFY(m_live->fadeBackground());
+        QVERIFY(m_player->opacity() > 0);   // not cut
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+        QCOMPARE(running(), QStringList{"/media/a"});   // cleared, not stopped
+
+        QVERIFY(m_live->fadeBackground());
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 1.0);
+
+        m_live->clearBackground();   // the layer's own clear still cuts
+        QCOMPARE(m_player->opacity(), 0.0);
+    }
+
+    void fadeBackgroundNeverCutsAZeroLengthTransition()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, Transition{TransitionKind::Fade, 0});
+        QVERIFY(m_live->fadeBackground());
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+    }
+
+    // #361: the scrubber's entry point reaches the player. Play/pause and Fade run commands, so
+    // their smoke tests are in tst_operator.
+    void theScrubberSeeksTheBackground()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: win\n"
+                          "    width: 400; height: 60; visible: true\n"
+                          "    required property BackgroundPlayer player\n"
+                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
+                          "}\n",
+                          {});
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        QQuickItem *scrubber = findItem(window->contentItem(), "backgroundScrubber");
+        QVERIFY(scrubber);
+        m_player->seek(20'000);
+        QTRY_COMPARE(scrubber->property("value").toDouble(), 20'000.0);
+        // While pressed, the slider keeps the video's position rather than jumping to 0:00.
+        QTest::mousePress(window, Qt::LeftButton, {}, centreOf(*scrubber));
+        QCOMPARE(scrubber->property("value").toDouble(), 20'000.0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, centreOf(*scrubber));
+        const qint64 at = sourceFor("/media/a")->at;
+        QVERIFY2(qAbs(at - 15'000) < 3'000, qPrintable(QString::number(at)));   // about halfway
     }
 
     void aPlayerMadeLaterShowsWhatsLive()

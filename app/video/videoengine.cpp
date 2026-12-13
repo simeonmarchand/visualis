@@ -54,6 +54,7 @@ void VideoEngine::setSource(const QUrl &source)
     if (source == m_source)
         return;
     m_source = source;
+    m_paused = false;   // a new background plays
     qCInfo(lcVideo).noquote() << "background" << (source.isEmpty() ? QStringLiteral("none") : source.toString());
     m_failuresInARow = 0;
     m_alert.clear();
@@ -109,13 +110,29 @@ void VideoEngine::startPlayer()
         qCWarning(lcVideo).noquote() << "player error:" << message;
         setStatus(QStringLiteral("Can't play: %1").arg(message), QStringLiteral("Background video can't play: %1").arg(message));
     });
+    connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::positionChanged);
+    connect(m_player, &QMediaPlayer::durationChanged, this, &VideoEngine::transportChanged);
     m_player->setLoops(QMediaPlayer::Infinite);
     m_player->setVideoSink(m_hub.get());
     m_player->setSource(m_source);   // no audio output: backgrounds are silent
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
+    // If the engine was paused while a restart was pending, the new player starts from the
+    // beginning and pauses on its first frame.
+    applyPlayState();
+    emit transportChanged();
+}
+
+void VideoEngine::applyPlayState()
+{
+    if (m_paused) {
+        m_watchdog.stop();   // no frames now is on purpose
+        m_player->pause();
+        setStatus(QStringLiteral("Paused"), m_alert);
+        return;
+    }
     m_player->play();
-    m_watchdog.start();
+    m_watchdog.start();   // says "Playing" at the first frame
     if (m_failuresInARow == 0)
         setStatus(QStringLiteral("Loading"), m_alert);
 }
@@ -128,6 +145,7 @@ void VideoEngine::stopPlayer()
         m_player->stop();
         delete m_player;   // before the hub it renders into
         m_player = nullptr;
+        emit transportChanged();
     }
     m_hub.reset();
 }
@@ -174,6 +192,35 @@ void VideoEngine::onFrame(const QVideoFrame &frame)
     m_lastFrameNs = now;
 }
 
+void VideoEngine::setPaused(bool paused)
+{
+    if (paused == m_paused)
+        return;
+    m_paused = paused;
+    qCInfo(lcVideo) << (paused ? "paused" : "resumed");
+    // When there is no player, because a restart is pending or there is nothing to play,
+    // startPlayer() applies the paused state.
+    if (m_player)
+        applyPlayState();
+    emit transportChanged();
+}
+
+qint64 VideoEngine::position() const
+{
+    return m_player ? m_player->position() : 0;
+}
+
+qint64 VideoEngine::duration() const
+{
+    return m_player ? m_player->duration() : 0;
+}
+
+void VideoEngine::seek(qint64 ms)
+{
+    if (m_player)
+        m_player->setPosition(ms);
+}
+
 void VideoEngine::setDisplaysAsleep(bool asleep)
 {
     if (asleep == m_displaysAsleep)
@@ -185,7 +232,8 @@ void VideoEngine::setDisplaysAsleep(bool asleep)
     // Don't wait out a backoff timer: whatever stalled while asleep wasn't the file's fault.
     // Restarting also covers a player that stopped without the watchdog noticing yet.
     m_failuresInARow = 0;
-    if (!m_source.isEmpty()) {
+    // A paused player's frame is still on the outputs, so keep its position.
+    if (!m_source.isEmpty() && !(m_paused && m_player)) {
         stopPlayer();
         startPlayer();
     }

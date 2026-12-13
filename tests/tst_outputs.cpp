@@ -37,7 +37,7 @@ namespace {
 // A song taken live from the library, through the built-in template.
 LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
 {
-    return liveSong(song, arrangement, templateSet({}));
+    return liveSong(song, arrangement, templateSet({}), {});
 }
 
 // Joy to the World (public domain): a blank intro, a two-slide verse, and a chorus.
@@ -73,7 +73,7 @@ LiveItem throughTemplate(Song song, Edit edit)
     t.name = "Test";
     edit(t);
     song.defaultTemplate = t.id;
-    return liveSong(song, {}, templateSet({t}));
+    return liveSong(song, {}, templateSet({t}), {});
 }
 
 // A scripture item through `tmpl` (#205), as its expansion makes it: each slide's passage
@@ -94,7 +94,7 @@ LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
     item.kind = ServiceItem::Kind::Scripture;
     item.title = s.title;
     item.body = s.title;
-    return liveItem(item, s, templateSet({tmpl}));
+    return liveItem(item, s, templateSet({tmpl}), {});
 }
 
 int pixelSize(const QObject *text)

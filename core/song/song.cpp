@@ -17,6 +17,24 @@ bool Group::operator==(const Group &other) const
     return true;
 }
 
+QString creditLine(const QString &title, const Credits &credits, const QString &ccliLicense)
+{
+    const QString authors = credits.authors.simplified();
+    const QString copyright = credits.copyright.simplified();
+    const QString number = credits.ccliNumber.simplified();
+    if (authors.isEmpty() && copyright.isEmpty() && number.isEmpty())
+        return {};
+    QStringList lines{authors.isEmpty() ? title.simplified() : title.simplified() + QStringLiteral(" — ") + authors};
+    if (!copyright.isEmpty())
+        lines << copyright;
+    if (!number.isEmpty()) {
+        const QString license = ccliLicense.simplified();
+        lines << QStringLiteral("CCLI Song # ") + number
+                     + (license.isEmpty() ? QString() : QStringLiteral(" · CCLI License # ") + license);
+    }
+    return lines.join(u'\n');
+}
+
 const Group *Song::group(const QUuid &id) const
 {
     auto it = std::find_if(groups.cbegin(), groups.cend(), [&](const Group &g) { return g.id == id; });
