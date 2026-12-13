@@ -81,6 +81,13 @@ inline constexpr std::array<std::pair<const char *, QString Credits::*>, 7> kCre
     {"year", &Credits::year},
 }};
 
+// The credit line that a lyrics template's credit region shows (#362, plan 7.1). It lists the
+// title and authors, the copyright, then the CCLI song number with the church's CCLI license
+// number. Each part appears only when the song has it, and each takes one line. The license
+// appears only with a song number, since it covers CCLI's songs. The line is empty when the
+// song has no authors, copyright or number.
+QString creditLine(const QString &title, const Credits &credits, const QString &ccliLicense);
+
 struct Song {
     QUuid id;                       // null until first saved
     QString title;

@@ -35,6 +35,7 @@ struct LiveSnapshot
     // and the template, unless it's a built-in. Older journals have neither.
     std::optional<ServiceItem> serviceItem;
     std::optional<Template> tmpl;
+    QString ccliLicense;        // what its credit line showed (#362); older journals: none
     // The text layer held on screen under a slide that carries none (a media item, #128).
     // Older journals don't have it.
     std::optional<Content> heldContent;

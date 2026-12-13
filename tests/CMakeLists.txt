@@ -145,6 +145,8 @@ visualis_add_test(tst_grouplibrary Qt6::Quick visualis_ui visualis_uiplugin visu
 target_include_directories(tst_grouplibrary PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_churchlogo Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_churchlogo PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_cclilicense Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_cclilicense PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_convertercheck Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_convertercheck PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_deckimport Qt6::Gui Qt6::CorePrivate visualis_ui visualis_core)

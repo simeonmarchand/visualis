@@ -19,6 +19,8 @@ namespace visualis {
 //   "revision": 1,
 //   "safeArea": {"x": 0.06, "y": 0.08},
 //   "transitions": {"content": {"kind": "cut", "ms": 300}, "background": {"kind": "cut", "ms": 600}},
+//   "creditSlides": "none",      // which of a song's slides show the "credit" region (#362):
+//                                // none, first, last or first_and_last. Absent means none.
 //   "regions": [{
 //     "id": "main", "name": "Lyrics",
 //     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|

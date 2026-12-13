@@ -12,6 +12,7 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+class CcliLicense;
 class TemplateLibrary;
 
 // Edits the library's templates for the template editor window (#94, plan 5.4): the list,
@@ -50,6 +51,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Each layer's transition (#96), as in the template JSON:
     // {content: {kind: "cut", ms: 300}, background: {kind: "fade", ms: 600}}.
     Q_PROPERTY(QVariantMap transitions READ transitions NOTIFY templateChanged)
+    // Which of a song's slides show the credit line (#362). The values are "none", "first",
+    // "last" and "first_and_last". Only lyrics templates use it. Turning it on adds the Credit
+    // region if there's none, and ends the lyrics region where the strip starts.
+    Q_PROPERTY(QString creditSlides READ creditSlides WRITE setCreditSlides NOTIFY templateChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     Q_PROPERTY(QString sampleText READ sampleText WRITE setSampleText NOTIFY sampleTextChanged)
     // The sample text through the template as edited, saved or not, as the output draws it.
@@ -83,6 +88,8 @@ public:
     static double maxSafeArea();
     QVariantMap transitions() const;
     static int maxTransitionMs();
+    QString creditSlides() const { return visualis::creditSlidesName(m_tmpl.creditSlides); }
+    void setCreditSlides(const QString &slides);
     QString sampleText() const { return m_sampleText; }
     void setSampleText(const QString &text);
     visualis::Content preview() const;
@@ -153,6 +160,7 @@ private:
     void setProblems(const QStringList &warnings, const QString &error);
 
     QPointer<TemplateLibrary> m_library;
+    QPointer<CcliLicense> m_license;   // the preview's credit line shows its number
     visualis::Template m_tmpl;
     QString m_regionId;
     QString m_sampleText;

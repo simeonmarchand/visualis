@@ -168,6 +168,15 @@ struct Transitions {
     bool operator==(const Transitions &) const = default;
 };
 
+// Which of a song's slides show a lyrics template's credit region (#362, plan 5.4).
+enum class CreditSlides { None, First, Last, FirstAndLast };
+
+QString creditSlidesName(CreditSlides slides);   // "first_and_last"
+std::optional<CreditSlides> creditSlidesFromName(const QString &name);
+
+// The id of the region that holds a song's credit line, which creditLine in song.h builds.
+inline const QString kCreditRegionId = QStringLiteral("credit");
+
 struct Template {
     QUuid id;                       // null until first saved
     QString name;
@@ -176,6 +185,9 @@ struct Template {
     double safeAreaX = 0.06;        // the share of each edge kept clear, for the editor's guide
     double safeAreaY = 0.08;
     Transitions transitions;
+    // The credit shows only when the template has a region with id kCreditRegionId. Turning
+    // it off keeps the region, so its style isn't lost.
+    CreditSlides creditSlides = CreditSlides::None;
     int revision = 0;               // bumped by every save, so a renderer can tell it changed
     QDateTime created;              // set by TemplateStore, UTC
     QDateTime updated;
@@ -213,6 +225,13 @@ QUuid builtInSideBySideScriptureTemplateId();
 // The Scripture template in two columns: "main" and "main_2" side by side, with "attribution"
 // under the first, "attribution_2" under the second and "reference" between them.
 Template builtInSideBySideScriptureTemplate();
+// Whether `tmpl` shows a song's credit line (#362). Only a lyrics template does, and only
+// with its credit turned on and a region to put it in.
+bool showsCredit(const Template &tmpl);
+// The credit region a lyrics template gets when its credit is turned on (#362). It is a
+// strip along the bottom of `tmpl`'s safe area, in the main region's font, color and shadow,
+// but smaller and at regular weight.
+TextRegion creditRegion(const Template &tmpl);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

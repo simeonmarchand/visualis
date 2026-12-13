@@ -98,12 +98,35 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const QString &r
     return out;
 }
 
+// The song's credit line goes in the template's credit region (#362). The template sets
+// whether it goes on the first slide that shows, the last, or both. Skipped slides don't
+// count, so an editor preview that shows them puts the credit on the same slides as live.
+void placeCredit(LiveItem &live, const Template &t)
+{
+    // Only songs have a credit line. A reading or deck item gets none, whatever its song carries.
+    if (!showsCredit(t) || (live.source && live.source->kind != ServiceItem::Kind::Song))
+        return;
+    const QString credit = creditLine(live.song.title, live.song.credits, live.ccliLicense);
+    if (credit.isEmpty())
+        return;
+    auto isShown = [](const LiveSlide &s) { return s.enabled; };
+    const auto first = std::find_if(live.slides.begin(), live.slides.end(), isShown);
+    if (first == live.slides.end())
+        return;
+    const auto last = std::find_if(live.slides.rbegin(), live.slides.rend(), isShown);
+    if (t.creditSlides != CreditSlides::Last)
+        first->content->regions[kCreditRegionId].text = credit;
+    if (t.creditSlides != CreditSlides::First)
+        last->content->regions[kCreditRegionId].text = credit;
+}
+
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
-// and the background.
+// the background, and the credit.
 void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
-            bool includeDisabled = false)
+            const QString &ccliLicense, bool includeDisabled = false)
 {
+    live.ccliLicense = ccliLicense;
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
@@ -139,6 +162,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
                                  overrides::slideNotes(slideOverride), enabled};
     }
+    placeCredit(live, t);
     warnings.removeDuplicates();   // an item's bad override reads the same on every slide
     live.warnings << warnings;
 }
@@ -189,7 +213,8 @@ QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
     return list;
 }
 
-LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates, bool includeDisabled)
+LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
+                  const QString &ccliLicense, bool includeDisabled)
 {
     LiveItem live;
     live.error = songLimitError(song);
@@ -199,11 +224,12 @@ LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet 
     }
     live.song = song;
     live.arrangement = arrangement;
-    render(live, templates, song.defaultTemplate, {}, includeDisabled);
+    render(live, templates, song.defaultTemplate, {}, ccliLicense, includeDisabled);
     return live;
 }
 
-LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates)
+LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
+                  const QString &ccliLicense)
 {
     LiveItem live;
     live.source = item;
@@ -267,7 +293,7 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     QUuid wanted = overrideTemplateId(item.overrides);
     if (wanted.isNull() && item.kind != ServiceItem::Kind::Text)
         wanted = live.song.defaultTemplate;
-    render(live, templates, wanted, item.overrides);
+    render(live, templates, wanted, item.overrides, ccliLicense);
     return live;
 }
 

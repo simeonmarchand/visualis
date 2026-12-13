@@ -145,7 +145,7 @@ private slots:
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("KJV"));
         QCOMPARE(live.item().song, shown.song);
 
-        live.show(liveSong(song, {}, templateSet({})), 0);
+        live.show(liveSong(song, {}, templateSet({}), {}), 0);
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("BSB"));
         QVERIFY(services.goLive(0));
         QCOMPARE(live.content().regions.value("attribution").text, QStringLiteral("BSB"));
@@ -1270,7 +1270,7 @@ private slots:
         QVERIFY2(columns(e, "main").contains("27</font> Std doxology three."), qPrintable(columns(e, "main")));
 
         // liveItem draws both columns and both attributions.
-        const LiveItem live = liveItem(item, e.song, templates);
+        const LiveItem live = liveItem(item, e.song, templates, {});
         QVERIFY(!live.slides.isEmpty());
         const Content content = live.slides[0].content.value_or(Content{});
         QCOMPARE(content.regions.value("main_2").text, e.song->groups[0].regionText.value("main_2"));

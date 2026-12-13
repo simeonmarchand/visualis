@@ -111,6 +111,7 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
+    QString ccliLicense;           // the license its credit line shows (#362), kept for the journal
     bool templateFellBack = false; // the one it asked for wasn't available
     // What went wrong rendering it (a missing template, bad override values), each once,
     // for the operator. The item still shows.
@@ -146,10 +147,13 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // override, else the slide's override, else its group's default, else the song's, else none,
 // with the template's background transition. A media item's comes from its template choice,
 // else the built-in. Disabled slides are skipped during live playback.
-LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates);
+// `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
+// line (#362).
+LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
+                  const QString &ccliLicense);
 // A song taken live from the library, not from a service. Pass `includeDisabled = true` for
 // Edit mode previews so disabled slides remain visible to re-enable.
 LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
-                  bool includeDisabled = false);
+                  const QString &ccliLicense, bool includeDisabled = false);
 
 } // namespace visualis
