@@ -62,14 +62,11 @@ private slots:
         const QString missing = item(window, "converterMissing")->property("text").toString();
         QVERIFY(missing.contains("LibreOffice"));
         QVERIFY(missing.contains("PDF"));   // a PDF of the deck imports without it (#494)
-        QVERIFY(!dialog->property("title").toString().contains("Install"));
-        QQuickItem *howToAdd = item(window, "converterHowToAdd");
-        QVERIFY(howToAdd && howToAdd->isVisible());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Import PowerPoint"));
         QVERIFY(item(window, "downloadLibreOffice")->isVisible());
     }
 
-    // With LibreOffice found, the dialog names it and says where decks are added, not that converting
-    // isn't built (#494).
+    // With LibreOffice found, the dialog names it and says where decks are added (#494).
     void importPowerPointWithLibreOfficeSaysWhereToAddDecks()
     {
         ConverterCheck::setQmlProbe(libreOfficeInstalled());
@@ -84,12 +81,14 @@ private slots:
         QTRY_VERIFY(item(window, "converterFound")->isVisible());
         const QString found = item(window, "converterFound")->property("text").toString();
         QVERIFY2(found.contains("LibreOffice 24.8.2.1") && found.contains("Keynote"), qPrintable(found));
-        QVERIFY(!found.contains("isn't built"));
         QVERIFY(!item(window, "converterMissing")->isVisible());
         QVERIFY(!item(window, "downloadLibreOffice")->isVisible());
+        // Names the + menu's real item, so renaming that item fails here.
+        QObject *addPresentation = window->findChild<QObject *>("addPresentation");
+        QVERIFY(addPresentation);
         QQuickItem *howToAdd = item(window, "converterHowToAdd");
         QVERIFY(howToAdd && howToAdd->isVisible());
-        QVERIFY(howToAdd->property("text").toString().contains("Presentation…"));
+        QVERIFY(howToAdd->property("text").toString().contains(addPresentation->property("text").toString()));
     }
 
     // soffice may take seconds, so search() returns at once and the result arrives later.
