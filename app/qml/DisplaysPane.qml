@@ -27,36 +27,21 @@ ScrollView {
 
         // The banners' warnings again, next to the choices that fix them: Settings may cover
         // the operator window's banners.
-        Rectangle {
+        VCallout {
             Layout.fillWidth: true
             visible: OutputController.identicalDisplays.length > 0
-            implicitHeight: identicalCol.implicitHeight + Theme.sm * 2
-            radius: Theme.radiusSm
-            color: Theme.warningMuted
-            border.width: 1
-            border.color: Theme.warningBorder
+            compact: true
+            icon: "alert-triangle"
+            text: "Identical displays (" + OutputController.identicalDisplays.join(", ")
+                  + ") are told apart by position. Check each output is on the right one."
+            font: Theme.fontCaption
 
-            ColumnLayout {
-                id: identicalCol
-                anchors.fill: parent
-                anchors.margins: Theme.sm
-                spacing: Theme.xs + 2
-
-                Label {
-                    Layout.fillWidth: true
-                    text: "Identical displays (" + OutputController.identicalDisplays.join(", ")
-                          + ") are told apart by position. Check each output is on the right one."
-                    font: Theme.fontCaption
-                    color: Theme.warning
-                    wrapMode: Text.WordWrap
-                }
-                VButton {
-                    text: "They're right"
-                    variant: "secondary"
-                    compact: true
-                    focusPolicy: Qt.NoFocus
-                    onClicked: OutputController.confirmIdenticalDisplays()
-                }
+            VButton {
+                text: "They're right"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: OutputController.confirmIdenticalDisplays()
             }
         }
 

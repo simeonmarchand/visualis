@@ -109,6 +109,116 @@ bool openDialogOverClicks(QQmlApplicationEngine &engine, DialogOverClicks &out)
     return QTest::qWaitFor([&out] { return out.dialog->property("opened").toBool(); });
 }
 
+// A shown window with the VMenu `menu`, which holds the item `item` and the submenu `submenu` with
+// the item `subItem`, and the VComboBox `combo`. They cover a MouseArea that counts its clicks in
+// `clicks` and its double-clicks in `doubleClicks`. `picks` counts the menu items triggered and the
+// combo entries activated.
+struct MenusOverClicks
+{
+    std::unique_ptr<QObject> root;
+    QQuickWindow *window = nullptr;
+    QObject *menu = nullptr;
+    QObject *submenu = nullptr;
+    QObject *combo = nullptr;
+
+    int clicks() const { return window->property("clicks").toInt(); }
+    int doubleClicks() const { return window->property("doubleClicks").toInt(); }
+    int picks() const { return window->property("picks").toInt(); }
+
+    // Returns the item `name` in the open menus.
+    QQuickItem *item(const QString &name) const { return findItem(window->contentItem(), name); }
+
+    // Opens `menu` near the window's top-left corner. Returns whether it opened.
+    bool openMenu() const
+    {
+        QMetaObject::invokeMethod(menu, "popup", Q_ARG(QPointF, QPointF(20, 20)));
+        return QTest::qWaitFor([this] { return menu->property("opened").toBool(); });
+    }
+
+    // Opens the menus or combo box popup that show `on`: "item", "subItem", or "entry" for the
+    // combo box's second entry. Returns `on`'s item and the outermost popup it opened, or nulls if
+    // a popup didn't open.
+    struct Opened
+    {
+        QQuickItem *target = nullptr;
+        QObject *popup = nullptr;
+    };
+    Opened openTo(const QString &on) const
+    {
+        if (on == u"entry") {
+            auto *popup = combo->property("popup").value<QObject *>();
+            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*qobject_cast<QQuickItem *>(combo)));
+            if (!popup || !QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }))
+                return {};
+            auto *list = popup->property("contentItem").value<QQuickItem *>();
+            QQuickItem *entry = nullptr;
+            QTest::qWaitFor([&] {
+                QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 1));
+                return entry != nullptr;
+            });
+            return {entry, popup};
+        }
+        if (!openMenu())
+            return {};
+        if (on == u"subItem") {
+            QQuickItem *title = submenuItem(menu, submenu);
+            if (!title)
+                return {};
+            QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*title));
+            if (!QTest::qWaitFor([this] { return submenu->property("opened").toBool(); }))
+                return {};
+        }
+        return {item(on), menu};
+    }
+};
+
+// Loads a MenusOverClicks into `out`. Returns false and logs a warning if the window doesn't load
+// or show.
+bool loadMenusOverClicks(QQmlApplicationEngine &engine, MenusOverClicks &out)
+{
+    QQmlComponent component(&engine);
+    component.setData("import QtQuick\n"
+                      "import QtQuick.Controls\n"
+                      "import Visualis.Ui\n"
+                      "Window {\n"
+                      "    id: win\n"
+                      "    width: 800; height: 600; visible: true\n"
+                      "    property int clicks: 0\n"
+                      "    property int doubleClicks: 0\n"
+                      "    property int picks: 0\n"
+                      "    MouseArea {\n"
+                      "        anchors.fill: parent\n"
+                      "        onClicked: win.clicks++\n"
+                      "        onDoubleClicked: win.doubleClicks++\n"
+                      "    }\n"
+                      "    VMenu {\n"
+                      "        objectName: 'menu'\n"
+                      "        VMenuItem { objectName: 'item'; text: 'Item'; onTriggered: win.picks++ }\n"
+                      "        VMenu {\n"
+                      "            objectName: 'submenu'; title: 'More'\n"
+                      "            VMenuItem { objectName: 'subItem'; text: 'Sub item'; onTriggered: win.picks++ }\n"
+                      "        }\n"
+                      "    }\n"
+                      "    VComboBox {\n"
+                      "        objectName: 'combo'\n"
+                      "        x: 500; y: 20; width: 160\n"
+                      "        model: ['One', 'Two', 'Three']\n"
+                      "        onActivated: win.picks++\n"
+                      "    }\n"
+                      "}\n",
+                      QUrl("qrc:/tst_uicomponents/menusoverclicks.qml"));
+    out.root.reset(component.create());
+    if (!out.root) {
+        qWarning("%s", qPrintable(component.errorString()));
+        return false;
+    }
+    out.window = qobject_cast<QQuickWindow *>(out.root.get());
+    out.menu = out.root->findChild<QObject *>("menu");
+    out.submenu = out.root->findChild<QObject *>("submenu");
+    out.combo = out.root->findChild<QObject *>("combo");
+    return out.window && out.menu && out.submenu && out.combo && QTest::qWaitForWindowExposed(out.window);
+}
+
 // A SecondClickFilter on an unshown window, and a record of the mouse events that get past it.
 class FilterRig : public QObject
 {
@@ -397,6 +507,183 @@ private slots:
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("VBadge: unknown tone \"cued\""));
         std::unique_ptr<QObject> badge(component.create());
         QVERIFY2(badge, qPrintable(component.errorString()));
+    }
+
+    // #320: each callout tone draws its tint, border and icon in its state color. Its message
+    // reaches a 4.5:1 contrast ratio on the tint over every surface color a callout sits on.
+    void calloutTonesDrawInTheirStateColor()
+    {
+        QQmlApplicationEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Column {\n"
+                          "    width: 300\n"
+                          "    VCallout { objectName: 'warning'; width: 300; tone: 'warning'; icon: 'alert-triangle'; text: 'Held back' }\n"
+                          "    VCallout { objectName: 'danger'; width: 300; tone: 'danger'; icon: 'alert-circle'; text: 'Missing' }\n"
+                          "    VCallout { objectName: 'live'; width: 300; tone: 'live'; icon: 'monitor'; text: 'Live: Sunday'; compact: true }\n"
+                          "    VCallout { objectName: 'neutral'; width: 300; tone: 'neutral'; text: 'Removed' }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouts.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.value(0).toString()));
+
+        const auto *theme = engine.singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QVERIFY(theme);
+        auto token = [&](const char *name) { return theme->property(name).value<QColor>(); };
+        struct Tone { const char *name, *fill, *border, *icon; };
+        const Tone tones[] = {{"warning", "warningMuted", "warningBorder", "warning"},
+                              {"danger", "dangerMuted", "dangerBorder", "danger"},
+                              {"live", "liveMuted", "liveBorder", "live"},
+                              {"neutral", "bgPanel", "borderSubtle", nullptr}};
+        for (const Tone &tone : tones) {
+            auto *callout = root->findChild<QQuickItem *>(tone.name);
+            QVERIFY(callout);
+            QCOMPARE(callout->property("color").value<QColor>(), token(tone.fill));
+            const QObject *border = callout->property("border").value<QObject *>();
+            QCOMPARE(border->property("color").value<QColor>(), token(tone.border));
+            QVERIFY2(callout->implicitHeight() > 0, qPrintable(QString::number(callout->implicitHeight())));
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QVERIFY(icon);
+            QCOMPARE(icon->isVisible(), tone.icon != nullptr);
+            if (tone.icon)
+                QCOMPARE(icon->property("color").value<QColor>(), token(tone.icon));
+
+            QQuickItem *label = findItem(callout, "calloutText");
+            QVERIFY(label);
+            QCOMPARE(label->property("text").toString(), callout->property("text").toString());
+            const QColor text = label->property("color").value<QColor>();
+            for (const char *surface : {"bgWindow", "bgPanel", "bgSurface"}) {
+                const QColor tint = over(callout->property("color").value<QColor>(), token(surface));
+                QVERIFY2(contrastRatio(text, tint) >= 4.5,
+                         qPrintable(QStringLiteral("%1 on %2: %3").arg(tone.name, surface).arg(contrastRatio(text, tint))));
+            }
+        }
+    }
+
+    // #320: a callout with an unknown tone logs a warning. Without the warning it would draw grey
+    // and nobody would know why.
+    void anUnknownCalloutToneWarns()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Visualis.Ui\nVCallout { text: 'Hi'; tone: 'info' }\n",
+                          QUrl("qrc:/tst_uicomponents/unknowncallouttone.qml"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("VCallout: unknown tone \"info\""));
+        std::unique_ptr<QObject> callout(component.create());
+        QVERIFY2(callout, qPrintable(component.errorString()));
+    }
+
+    // #320: buttons placed in a callout go after its message, inside the callout.
+    void calloutActionsFollowTheMessage()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "VCallout {\n"
+                          "    width: 400; compact: true; icon: 'alert-triangle'\n"
+                          "    text: 'Identical displays are told apart by position.'\n"
+                          "    VButton { objectName: 'ok'; text: 'OK'; compact: true }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutactions.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *callout = qobject_cast<QQuickItem *>(root.get());
+        callout->setHeight(callout->implicitHeight());
+        QQuickItem *label = findItem(callout, "calloutText");
+        QQuickItem *button = findItem(callout, "ok");
+        QVERIFY(label && button);
+        QTRY_VERIFY(button->width() > 0);
+        const QPointF labelEnd = label->mapToItem(callout, QPointF(label->width(), 0));
+        const QPointF buttonStart = button->mapToItem(callout, QPointF(0, 0));
+        QVERIFY2(buttonStart.x() >= labelEnd.x(), qPrintable(QString::number(buttonStart.x() - labelEnd.x())));
+        QVERIFY(buttonStart.x() + button->width() <= callout->width());
+    }
+
+    // #320: without buttons, the icon stays beside the first line of a message that wraps. The preflight
+    // card in the narrow sidebar has this layout. With buttons, the icon is centred on the row.
+    void aCalloutIconSitsByTheFirstLineUnlessThereAreButtons()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 400; height: 300; visible: true\n"
+                          "    Column {\n"
+                          "        VCallout {\n"
+                          "            objectName: 'plain'; width: 160; compact: true; icon: 'alert-circle'\n"
+                          "            text: '2 items have missing or damaged media: Cross.png, Default.png'\n"
+                          "        }\n"
+                          "        VCallout {\n"
+                          "            objectName: 'withButton'; width: 400; compact: true; icon: 'alert-circle'\n"
+                          "            text: 'Held back'\n"
+                          "            VButton { text: 'OK'; compact: true }\n"
+                          "        }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/callouticon.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
+        // The distance from the message's vertical middle down to the icon's vertical middle.
+        auto iconBelowMessage = [&](const char *name) {
+            auto *callout = root->findChild<QQuickItem *>(name);
+            QQuickItem *icon = findItem(callout, "calloutIcon");
+            QQuickItem *label = findItem(callout, "calloutText");
+            return icon->mapToItem(callout, QPointF(0, icon->height() / 2)).y()
+                   - label->mapToItem(callout, QPointF(0, label->height() / 2)).y();
+        };
+        QTRY_VERIFY(findItem(root->findChild<QQuickItem *>("plain"), "calloutText")->property("lineCount").toInt() > 2);
+        QTRY_VERIFY2(iconBelowMessage("plain") < -10, qPrintable(QString::number(iconBelowMessage("plain"))));
+        QVERIFY2(std::abs(iconBelowMessage("withButton")) <= 1, qPrintable(QString::number(iconBelowMessage("withButton"))));
+    }
+
+    // #320: a callout whose message fits doesn't take wheel events. The pane it sits in, such as
+    // DisplaysPane's ScrollView, still scrolls when the pointer is over the callout.
+    void aCalloutThatFitsLeavesTheWheelToItsPane()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    width: 300; height: 100; visible: true\n"
+                          "    Flickable {\n"
+                          "        objectName: 'pane'; anchors.fill: parent; contentHeight: 600\n"
+                          "        VCallout { width: 300; compact: true; icon: 'alert-triangle'; text: 'Displays are reconnecting' }\n"
+                          "    }\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutwheel.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *pane = root->findChild<QQuickItem *>("pane");
+        const QPoint over(150, 10);
+        QWheelEvent wheel(over, window->mapToGlobal(over), QPoint(0, -120), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        QTRY_VERIFY2(pane->property("contentY").toReal() > 0, qPrintable(pane->property("contentY").toString()));
+    }
+
+    // #320: screens draw the tinted, bordered callout shape with VCallout. A screen that draws its own
+    // copy stops matching the other screens when the style changes.
+    void calloutsUseVCallout()
+    {
+        const QRegularExpression border(QStringLiteral(R"(Theme\.(?:warning|danger|live)Border)"));
+        const QList<QmlSource> sources = appQmlSources();
+        QVERIFY(sources.size() > 20);
+        QStringList offenders;
+        for (const auto &[name, source] : sources) {
+            if (name != QLatin1String("VCallout.qml") && name != QLatin1String("Theme.qml") && border.match(source).hasMatch())
+                offenders << name;
+        }
+        QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(", ") + QStringLiteral(": use VCallout")));
     }
 
     // #265: a text field inside a dialog is a step darker than the dialog, so it's clear where to type.
@@ -705,6 +992,103 @@ private slots:
         QTRY_VERIFY(!over->property("visible").toBool());
         QTest::qWait(50);   // nothing to wait for: show that the dialog under it stays open
         QVERIFY(under->property("visible").toBool());
+    }
+
+    // #490: a menu or a combo box's popup closes on the first click of a double-click on one of its
+    // items. The second click lands where the popup was, for example on a slide tile, which would go
+    // live. The item must trigger once, and the second click must have no effect.
+    void aDoubleClickThatClosesAMenuDoesNothingUnderIt_data()
+    {
+        QTest::addColumn<QString>("on");
+        QTest::newRow("menu item") << "item";
+        QTest::newRow("submenu item") << "subItem";
+        QTest::newRow("combo box entry") << "entry";
+    }
+
+    void aDoubleClickThatClosesAMenuDoesNothingUnderIt()
+    {
+        QFETCH(QString, on);
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        const MenusOverClicks::Opened opened = m.openTo(on);
+        QVERIFY(opened.target && opened.popup);
+
+        QTest::mouseDClick(m.window, Qt::LeftButton, {}, centreOf(*opened.target));
+        QTRY_VERIFY(!opened.popup->property("visible").toBool());
+        QCOMPARE(m.picks(), 1);
+        QCOMPARE(m.clicks(), 0);
+        QCOMPARE(m.doubleClicks(), 0);
+    }
+
+    // The guard blocks only the second click of a double-click. After a menu item closes the menu,
+    // a click away from the item lands. A click on the item after the interval lands, and so does a
+    // click after Esc.
+    void aClickThatIsNotASecondClickLandsAfterAMenuCloses_data()
+    {
+        QTest::addColumn<QString>("closeBy");
+        QTest::addColumn<QPoint>("moved");   // from the item the menu closed on
+        QTest::addColumn<int>("after");      // ms after the closing click's release
+        QTest::newRow("away from the item") << "item" << QPoint(0, 300) << 10;
+        QTest::newRow("on the item after the interval") << "item" << QPoint() << 150;
+        QTest::newRow("Esc") << "escape" << QPoint() << 10;
+    }
+
+    void aClickThatIsNotASecondClickLandsAfterAMenuCloses()
+    {
+        QFETCH(QString, closeBy);
+        QFETCH(QPoint, moved);
+        QFETCH(int, after);
+        const auto restore = useDoubleClickInterval(100);
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        QVERIFY(m.openMenu());
+        const QPoint at = centreOf(*m.item("item"));
+
+        if (closeBy == u"escape")
+            QTest::keyClick(m.window, Qt::Key_Escape);
+        else
+            QTest::mouseClick(m.window, Qt::LeftButton, {}, at, 10);
+        QTRY_VERIFY(!m.menu->property("visible").toBool());
+        QTest::mouseClick(m.window, Qt::LeftButton, {}, at + moved, after);
+        QCOMPARE(m.clicks(), 1);
+    }
+
+    // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
+    // records that press like any other while the menu is open, so a double-click there lands only
+    // its first click. Over Show's grid, the first click puts the tile live and the second click has
+    // no further effect.
+    void aDoubleClickOutsideAnOpenMenuLandsItsFirstClickOnly()
+    {
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        QVERIFY(m.openMenu());
+
+        QTest::mouseDClick(m.window, Qt::LeftButton, {}, QPoint(400, 500));
+        QTRY_VERIFY(!m.menu->property("visible").toBool());
+        QCOMPARE(m.clicks(), 1);
+        QCOMPARE(m.doubleClicks(), 0);
+    }
+
+    // A parent menu stays open while its submenu opens, so the click that opens a submenu doesn't
+    // arm the guard. The submenu's items accept clicks immediately.
+    void aClickThatOpensASubmenuIsNotEaten()
+    {
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        QVERIFY(m.openMenu());
+
+        QQuickItem *title = submenuItem(m.menu, m.submenu);
+        QVERIFY(title);
+        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*title), 10);
+        QTRY_VERIFY(m.submenu->property("opened").toBool());
+        QTest::mouseClick(m.window, Qt::LeftButton, {}, centreOf(*m.item("subItem")), 10);
+        QTRY_VERIFY(!m.menu->property("visible").toBool());
+        QCOMPARE(m.picks(), 1);
+        QCOMPARE(m.clicks(), 0);
     }
 
     // #464, SecondClickFilter on its own. Qt's double-click rule: within the interval of the

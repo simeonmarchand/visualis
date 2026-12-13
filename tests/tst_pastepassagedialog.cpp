@@ -194,7 +194,7 @@ private slots:
         openFor(QStringLiteral("Gen 1-50"));
         child("passageText")->setProperty("text", QStringLiteral("1 In the beginning God created the heaven and the earth."));
         QTRY_VERIFY(child("passageMismatches")->property("text").toString().count('\n') > 20);
-        auto *banner = qobject_cast<QQuickItem *>(child("passageMismatchBanner"));
+        auto *banner = qobject_cast<QQuickItem *>(child("passageMismatches"));
         QTRY_VERIFY(banner->height() > 0);
         QVERIFY2(banner->height() <= 110, qPrintable(QString::number(banner->height())));
     }

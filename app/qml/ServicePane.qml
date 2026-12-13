@@ -101,48 +101,19 @@ ColumnLayout {
     }
 
     // The preflight (#100): what's missing or damaged, before the service.
-    Rectangle {
-        id: preflightCard
+    VCallout {
         objectName: "preflightSummary"
-        readonly property string text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
-                                       .filter(t => t !== "").join(" ")
         readonly property bool hasProblems: ServiceList.preflightSummary !== ""
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         visible: text !== ""
-        implicitHeight: preflightRow.implicitHeight + Theme.sm + 2
-        radius: Theme.radiusSm
-        color: hasProblems ? Theme.dangerMuted : Theme.warningMuted
-        border.width: 1
-        border.color: hasProblems ? Theme.dangerBorder : Theme.warningBorder
-
-        RowLayout {
-            id: preflightRow
-            anchors.fill: parent
-            anchors.leftMargin: Theme.sm
-            anchors.rightMargin: Theme.sm
-            anchors.topMargin: Theme.xs + 1
-            anchors.bottomMargin: Theme.xs + 1
-            spacing: Theme.xs + 2
-
-            VIcon {
-                name: preflightCard.hasProblems ? "alert-circle" : "refresh-cw"
-                size: 13
-                color: preflightCard.hasProblems ? Theme.danger : Theme.warning
-                Layout.alignment: Qt.AlignTop
-                Layout.topMargin: 1
-            }
-
-            Label {
-                objectName: "preflightText"
-                Layout.fillWidth: true
-                text: preflightCard.text
-                wrapMode: Text.WordWrap
-                font: Theme.fontCaption
-                color: Theme.textPrimary
-            }
-        }
+        compact: true
+        tone: hasProblems ? "danger" : "warning"
+        icon: hasProblems ? "alert-circle" : "refresh-cw"
+        text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
+              .filter(t => t !== "").join(" ")
+        font: Theme.fontCaption
     }
 
     ListView {

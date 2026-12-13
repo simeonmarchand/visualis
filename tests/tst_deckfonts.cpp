@@ -2,6 +2,7 @@
 #include "syntheticdeck.h"
 
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
 
 using namespace visualis;
@@ -21,6 +22,23 @@ class DeckFontsTest : public QObject
         return path;
     }
     int m_decks = 0;
+
+    // Rewrites the uncompressed size that the zip at `path` states for `part`, in both its local
+    // and its central header, as a damaged or crafted deck would.
+    static void stateSize(const QString &path, const QByteArray &part, quint32 size)
+    {
+        namespace zf = zipformat;
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QByteArray zip = file.readAll();
+        const qsizetype local = syntheticdeck::headerOf(zip, part, true);
+        const qsizetype central = syntheticdeck::headerOf(zip, part, false);
+        QVERIFY(local >= 0 && central >= 0);
+        qToLittleEndian(size, zip.data() + local + zf::local::kUncompressedSize);
+        qToLittleEndian(size, zip.data() + central + zf::central::kUncompressedSize);
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(zip), zip.size());
+    }
 
     // Faces a Mac might have installed.
     const QList<FontFace> m_installed{
@@ -111,6 +129,38 @@ private slots:
         parts.insert("ppt/slides/slide2.xml", big);
         parts.insert("ppt/slides/_rels/slide2.xml.rels", parts.value("ppt/slides/_rels/slide1.xml.rels"));
         QCOMPARE(readDeckFonts(deck(parts)).fonts, QStringList{"Arial"});
+    }
+
+    // A part whose headers say it's small is still skipped once it inflates past the cap (#488).
+    void aPartThatUnderstatesItsSizeIsSkipped()
+    {
+        QMap<QString, QByteArray> parts = syntheticdeck::oneSlide({"Arial"});
+        QByteArray big = syntheticdeck::slide({"Too Big Font"});
+        big.append(QByteArray(17 * 1024 * 1024, ' '));
+        parts.insert("ppt/slides/slide2.xml", big);
+        parts.insert("ppt/slides/_rels/slide2.xml.rels", parts.value("ppt/slides/_rels/slide1.xml.rels"));
+        const QString path = deck(parts);
+        stateSize(path, "ppt/slides/slide2.xml", 100);
+        QCOMPARE(readDeckFonts(path).fonts, QStringList{"Arial"});
+    }
+
+    void aCancelledReadReturnsNoFonts()
+    {
+        const std::atomic_bool cancel = true;
+        const DeckFontsRead read = readDeckFonts(deck(syntheticdeck::oneSlide({"Arial"})), &cancel);
+        QVERIFY(read.fonts.isEmpty());
+        QCOMPARE(read.error, QString("Cancelled."));
+    }
+
+    // A deck whose parts add up to more than the budget is reported, not read for an hour (#488
+    // review): many entries can point at one part that inflates to the 16 MB cap.
+    void aDeckOverTheReadBudgetIsReported()
+    {
+        const QString path = deck(syntheticdeck::oneSlide({"Arial"}));
+        QCOMPARE(readDeckFonts(path, nullptr, 100000).fonts, QStringList{"Arial"});
+        const DeckFontsRead read = readDeckFonts(path, nullptr, 1);
+        QVERIFY(read.fonts.isEmpty());
+        QCOMPARE(read.error, QString("The deck is too large to check its fonts."));
     }
 
     void aFileThatIsntAZipIsReported()

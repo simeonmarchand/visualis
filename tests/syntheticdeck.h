@@ -1,11 +1,14 @@
 #pragma once
 
+#include "deck/zipreader.h"
+
 #include <QBuffer>
 #include <QByteArray>
 #include <QFile>
 #include <QMap>
 #include <QString>
 #include <QtCore/private/qzipwriter_p.h>
+#include <QtEndian>
 
 // Builds small .pptx files for tests (#484). Each file has only the parts its test names, so
 // each test shows which parts the reader follows. The files never contain church content.
@@ -67,17 +70,36 @@ inline QByteArray rels(const QList<QPair<QString, QString>> &typeAndTarget)
         .toUtf8();
 }
 
-inline bool write(const QString &path, const QMap<QString, QByteArray> &parts)
+// Deflates each part, or stores it uncompressed when `compress` is false.
+inline bool write(const QString &path, const QMap<QString, QByteArray> &parts, bool compress = true)
 {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     QZipWriter zip(&file);
-    zip.setCompressionPolicy(QZipWriter::AlwaysCompress);
+    zip.setCompressionPolicy(compress ? QZipWriter::AlwaysCompress : QZipWriter::NeverCompress);
     for (auto it = parts.cbegin(); it != parts.cend(); ++it)
         zip.addFile(it.key(), it.value());
     zip.close();
     return zip.status() == QZipWriter::NoError;
+}
+
+// Returns the offset in `zip` where `part`'s local header starts, or where its central directory
+// entry starts when `local` is false. Returns -1 when there is none. Tests use it to damage a zip.
+inline qsizetype headerOf(const QByteArray &zip, const QByteArray &part, bool local)
+{
+    namespace zf = visualis::zipformat;
+    char signature[4];
+    qToLittleEndian(local ? zf::local::kSignature : zf::central::kSignature, signature);
+    const int nameLengthAt = local ? zf::local::kNameLength : zf::central::kNameLength;
+    const int nameAt = local ? zf::local::kSize : zf::central::kSize;
+    for (qsizetype at = zip.indexOf(QByteArrayView(signature, 4)); at >= 0; at = zip.indexOf(QByteArrayView(signature, 4), at + 1)) {
+        if (at + nameAt > zip.size())
+            continue;
+        if (zip.mid(at + nameAt, qFromLittleEndian<quint16>(zip.constData() + at + nameLengthAt)) == part)
+            return at;
+    }
+    return -1;
 }
 
 // One slide on one layout on one master with one theme, the usual structure of a deck.

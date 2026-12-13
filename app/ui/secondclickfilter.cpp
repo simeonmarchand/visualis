@@ -7,7 +7,7 @@
 
 SecondClickFilter::~SecondClickFilter()
 {
-    watch(nullptr);
+    setWindow(nullptr);
 }
 
 QQuickItem *SecondClickFilter::item() const
@@ -20,11 +20,11 @@ void SecondClickFilter::setItem(QQuickItem *item)
     if (item == m_item)
         return;
     if (m_item)
-        disconnect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::watch);
+        disconnect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::setWindow);
     m_item = item;
     if (m_item)
-        connect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::watch);
-    watch(m_item ? m_item->window() : nullptr);
+        connect(m_item, &QQuickItem::windowChanged, this, &SecondClickFilter::setWindow);
+    setWindow(m_item ? m_item->window() : nullptr);
     emit itemChanged();
 }
 
@@ -39,18 +39,31 @@ void SecondClickFilter::setOpen(bool open)
     } else {
         m_armed = m_pressed;
     }
+    updateWatching();
     emit openChanged();
 }
 
-void SecondClickFilter::watch(QQuickWindow *window)
+void SecondClickFilter::setWindow(QQuickWindow *window)
 {
     if (window == m_window)
         return;
-    if (m_window)
+    if (m_window && m_watching)
         m_window->removeEventFilter(this);
+    m_watching = false;
     m_window = window;
-    if (m_window)
+    updateWatching();
+}
+
+void SecondClickFilter::updateWatching()
+{
+    const bool watch = m_window && (m_open || m_armed || m_swallowing);
+    if (watch == m_watching)
+        return;
+    m_watching = watch;
+    if (watch)
         m_window->installEventFilter(this);
+    else if (m_window)
+        m_window->removeEventFilter(this);
 }
 
 // Qt counts a press as the second click of a double-click when it comes within the interval of
@@ -82,6 +95,7 @@ bool SecondClickFilter::eventFilter(QObject *watched, QEvent *event)
         }
         m_swallowing = m_armed && isSecondClick(press);
         m_armed = m_swallowing;   // a triple-click's third press is eaten too
+        updateWatching();
         return m_swallowing;
     }
     case QEvent::MouseButtonDblClick:
