@@ -375,6 +375,19 @@ private slots:
         QVERIFY(LiveSnapshot{}.isEmpty());
     }
 
+    // #361: a journal from before the pause was saved comes back playing.
+    void anOlderJournalComesBackPlaying()
+    {
+        const QUuid asset = QUuid::createUuid();
+        const QByteArray json = QByteArrayLiteral(
+            "{\"format\":\"visualis-live\",\"version\":1,\"slideIndex\":0,\"backgroundCleared\":false,"
+            "\"backgroundAsset\":\"") + asset.toString(QUuid::WithoutBraces).toUtf8() + "\"}";
+        const SnapshotResult r = snapshotFromJson(json);
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->background.asset, asset);
+        QVERIFY(!r.snapshot->background.paused);
+    }
+
     // #98: before the background layer, a journal held the background video's file URL. It
     // can't be turned into an asset, so it's dropped (and recovery says so in the log).
     void aJournalWithABackgroundUrlDropsIt()
