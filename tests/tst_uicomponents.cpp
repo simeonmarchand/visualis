@@ -1025,6 +1025,22 @@ private slots:
         QCOMPARE(!rig.press(at, 1010), swallowed);
     }
 
+    // #493: a submenu loses its overlay as it closes, so the guard's item turns null just as the
+    // guard arms. The guard keeps watching the window and still swallows the second click.
+    void secondClickFilterKeepsItsWindowWhenItsItemGoes()
+    {
+        const auto restore = useDoubleClickInterval(400);
+        const QPointF at(100, 100);
+        FilterRig rig;
+        rig.filter.setOpen(true);
+        QVERIFY(rig.press(at, 1000));
+        QVERIFY(rig.release(at, 1005));
+        rig.filter.setOpen(false);
+        rig.filter.setItem(nullptr);
+
+        QVERIFY(!rig.press(at, 1010));
+    }
+
     // The window can miss the release of a swallowed press, such as when the operator switches
     // apps with the button down. The next move without the button ends the swallow, so hover
     // effects and tooltips keep working.
