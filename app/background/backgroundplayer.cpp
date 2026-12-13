@@ -193,6 +193,10 @@ void BackgroundPlayer::layerChanged()
     if (!m_pending)
         m_frontCleared = m_cleared;
     applyPaused();
+    if (layer.paused != m_paused) {
+        m_paused = layer.paused;
+        emit transportChanged();
+    }
 }
 
 void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
@@ -230,8 +234,10 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
 
 void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
 {
-    if (m_live)
-        m_live->backgroundFailed(asset, {showing(), m_frontCleared, m_slots[m_front]->transition, paused()}, why);
+    if (!m_live)
+        return;
+    const BackgroundSource *t = transport();   // still the old background, paused or not
+    m_live->backgroundFailed(asset, {showing(), m_frontCleared, m_slots[m_front]->transition, t && t->paused()}, why);
 }
 
 void BackgroundPlayer::giveUp(const QString &why)
@@ -365,8 +371,7 @@ bool BackgroundPlayer::hasTransport() const
 
 bool BackgroundPlayer::paused() const
 {
-    const BackgroundSource *t = transport();
-    return t && t->paused();
+    return m_paused;
 }
 
 qint64 BackgroundPlayer::position() const

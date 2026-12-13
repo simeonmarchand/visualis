@@ -67,8 +67,8 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
     // The transport of the showing background (#361), in milliseconds. Only a video has a transport.
-    // LiveState owns pausing through play_pause_background. `paused` is the video's state, which
-    // follows LiveState.
+    // LiveState owns pausing through play_pause_background, and `paused` is the layer's flag: what
+    // the play/pause button changes, even while the layer's next video is still loading.
     Q_PROPERTY(bool hasTransport READ hasTransport NOTIFY transportChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY transportChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
@@ -162,6 +162,7 @@ private:
     int m_front = 0;
     QUuid m_wanted;   // the layer's asset last seen
     bool m_cleared = false;
+    bool m_paused = false;   // the layer's, last seen
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
     std::optional<Pending> m_pending;   // loading in the back slot
     QTimer m_loadTimer;

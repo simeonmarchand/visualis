@@ -464,9 +464,13 @@ private slots:
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
         QVERIFY(m_live->setBackground(b, kCut));
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
         QVERIFY(m_live->toggleBackgroundPaused());
         QVERIFY(!sourceFor("/media/a")->isPaused);   // the one showing isn't the layer's any more
         QVERIFY(!sourceFor("/media/b")->isPaused);
+        // The play/pause button shows the state it changes: the layer's, not the old video's.
+        QVERIFY(m_player->paused());
+        QCOMPARE(changed.count(), 1);
         sourceFor("/media/b")->becomeReady();
         QVERIFY(sourceFor("/media/b")->isPaused);
     }
@@ -537,7 +541,12 @@ private slots:
 
         QQuickItem *scrubber = findItem(window->contentItem(), "backgroundScrubber");
         QVERIFY(scrubber);
-        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*scrubber));
+        m_player->seek(20'000);
+        QTRY_COMPARE(scrubber->property("value").toDouble(), 20'000.0);
+        // While pressed, the slider keeps the video's position rather than jumping to 0:00.
+        QTest::mousePress(window, Qt::LeftButton, {}, centreOf(*scrubber));
+        QCOMPARE(scrubber->property("value").toDouble(), 20'000.0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, centreOf(*scrubber));
         const qint64 at = sourceFor("/media/a")->at;
         QVERIFY2(qAbs(at - 15'000) < 3'000, qPrintable(QString::number(at)));   // about halfway
     }

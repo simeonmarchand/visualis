@@ -306,7 +306,8 @@ private slots:
         s.arrangement = s.song->arrangements[0].id;
         s.slideIndex = 2;
         s.textCleared = true;
-        s.background = {QUuid::createUuid(), false, Transition{TransitionKind::Fade, 900}};
+        // Paused (#361): a crash during a held frame comes back held.
+        s.background = {QUuid::createUuid(), false, Transition{TransitionKind::Fade, 900}, true};
         s.savedAt = QDateTime::currentDateTimeUtc();
 
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));

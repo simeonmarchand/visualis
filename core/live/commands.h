@@ -17,7 +17,8 @@ class LiveState;
 //              on a slide other than the first, as a slide tile click does),
 //   clear_text, clear_background, show_background, clear_all,
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
-//              LiveState::toggleBackgroundPaused),
+//              LiveState::toggleBackgroundPaused; on a still, play_pause_background returns
+//              true and flips a flag that has no effect there),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do

@@ -43,6 +43,7 @@ RowLayout {
         Binding on value {
             when: !scrubber.pressed
             value: transport.player.position
+            restoreMode: Binding.RestoreNone   // pressing keeps the position, not the slider's first 0
         }
     }
 
