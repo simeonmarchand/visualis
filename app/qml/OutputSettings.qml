@@ -138,7 +138,7 @@ ColumnLayout {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 enabled: LiveState.backgroundId !== ""
-                onClicked: BackgroundPlayer.fade()
+                onClicked: Commands.run("fade_background")
             }
         }
 

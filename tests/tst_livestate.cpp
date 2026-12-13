@@ -507,7 +507,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 11);
+        QCOMPARE(commandNames().size(), 13);
     }
 
     void songIdNamesTheLiveSong()
@@ -1058,6 +1058,64 @@ private slots:
         live.showBackground();
         QVERIFY(live.setBackground(shown, Transition{}));
         QVERIFY(live.backgroundAlert().isEmpty());   // a background that shows ends the alert
+    }
+
+    // #361: fade_background clears or shows the layer as a fade, whatever its transition. Clear
+    // and Show go back to the transition.
+    void fadeBackgroundFadesWhateverTheTransition()
+    {
+        const QUuid still = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{still}}.fn());
+        QVERIFY(!runCommand(live, "fade_background"));   // no background
+        live.setBackground(still, Transition{});
+        QSignalSpy changed(&live, &LiveState::changed);
+
+        QVERIFY(runCommand(live, "fade_background"));
+        QVERIFY(live.background().cleared);
+        QVERIFY(live.background().forceFade);
+        QCOMPARE(live.background().transition, Transition{});   // kept for the next Clear
+        QVERIFY(runCommand(live, "fade_background"));
+        QVERIFY(!live.background().cleared);
+        QVERIFY(live.background().forceFade);
+        QCOMPARE(changed.count(), 2);
+
+        live.clearBackground();
+        QVERIFY(!live.background().forceFade);
+        QVERIFY(runCommand(live, "fade_background"));   // shows it
+        QVERIFY(runCommand(live, "fade_background"));   // clears it
+        live.showBackground();
+        QVERIFY(!live.background().forceFade);
+        QVERIFY(runCommand(live, "fade_background"));
+        QVERIFY(live.setBackground(still, Transition{}));   // the same one again shows it
+        QVERIFY(!live.background().cleared);
+        QVERIFY(!live.background().forceFade);
+    }
+
+    // #361: play_pause_background pauses the layer's video until it plays again or another
+    // background replaces it.
+    void aPausedBackgroundStaysPausedUntilReplaced()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b}}.fn());
+        QVERIFY(!runCommand(live, "play_pause_background"));   // no background
+        live.setBackground(a, Transition{});
+        QSignalSpy changed(&live, &LiveState::changed);
+
+        QVERIFY(runCommand(live, "play_pause_background"));
+        QVERIFY(live.background().paused);
+        QCOMPARE(changed.count(), 1);
+        live.clearBackground();
+        live.showBackground();
+        QVERIFY(live.setBackground(a, Transition{}));
+        QVERIFY(live.background().paused);   // clearing, showing and picking it again keep it
+
+        QVERIFY(live.setBackground(b, Transition{}));
+        QVERIFY(!live.background().paused);
+        QVERIFY(runCommand(live, "play_pause_background"));
+        QVERIFY(runCommand(live, "play_pause_background"));
+        QVERIFY(!live.background().paused);
     }
 
     void clearingAndShowingKeepTheTransition()

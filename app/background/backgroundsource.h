@@ -37,7 +37,6 @@ public:
     virtual QString alert() const { return {}; }
 
     // A video's transport (#361), in milliseconds; a still has none and ignores these.
-    virtual bool hasTransport() const { return false; }
     virtual bool paused() const { return false; }
     virtual void setPaused(bool) {}
     virtual qint64 position() const { return 0; }
@@ -48,8 +47,9 @@ signals:
     void ready();
     void failed(const QString &why);
     void statusChanged();
-    // Paused, position or duration changed.
+    // Paused or duration changed.
     void transportChanged();
+    void positionChanged();
 };
 
 // A looping video through its own VideoEngine (ADR 0001: one decoder per background). It's
@@ -68,7 +68,6 @@ public:
     void addTarget(QVideoSink *sink) override { m_engine.addTarget(sink); }
     QString status() const override { return m_engine.status(); }
     QString alert() const override { return m_engine.alert(); }
-    bool hasTransport() const override { return true; }
     bool paused() const override { return m_engine.paused(); }
     void setPaused(bool paused) override { m_engine.setPaused(paused); }
     qint64 position() const override { return m_engine.position(); }

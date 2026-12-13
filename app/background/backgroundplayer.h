@@ -67,12 +67,13 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
     // The transport of the background showing (#361): only a video has one. Milliseconds.
+    // Pausing is LiveState's (play_pause_background); `paused` is the video's, which follows it.
     Q_PROPERTY(bool hasTransport READ hasTransport NOTIFY transportChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY transportChanged)
-    Q_PROPERTY(qint64 position READ position NOTIFY transportChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
+    Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // "0:05 / 0:30"; empty with no transport.
-    Q_PROPERTY(QString timeText READ timeText NOTIFY transportChanged)
+    Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
 
 public:
     using SourceFactory = std::function<std::unique_ptr<BackgroundSource>(visualis::MediaAsset::Kind)>;
@@ -100,14 +101,8 @@ public:
     qint64 position() const;
     qint64 duration() const;
     QString timeText() const;
-    // Drive the background showing; a still or no background ignores them. A background that
-    // replaces it starts playing.
-    Q_INVOKABLE void setPaused(bool paused);
+    // Scrubs the background showing; a still or no background ignores it.
     Q_INVOKABLE void seek(qint64 ms);
-    // Clears the layer, or shows it again when it's cleared, as LiveState's clearBackground and
-    // showBackground do, but with a fade as long as the layer's transition even when that's a
-    // cut. Does nothing with no background.
-    Q_INVOKABLE void fade();
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.
@@ -128,6 +123,7 @@ signals:
     void fillModeChanged();
     void statusChanged();
     void transportChanged();
+    void positionChanged();
 
 private:
     struct Slot;
@@ -155,6 +151,8 @@ private:
     BackgroundSlot slot(int n) const;
     // The front slot's video source, or null.
     BackgroundSource *transport() const;
+    // Pauses or plays the front video as the layer says, if it's the layer's.
+    void applyPaused();
     Slot &back() { return *m_slots[1 - m_front]; }
 
     QPointer<visualis::LiveState> m_live;
@@ -168,6 +166,5 @@ private:
     QVariantAnimation m_fade;           // the front slot fading in
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
-    bool m_fadeClear = false;   // fade() is clearing or showing the layer
     QString m_fillMode;
 };

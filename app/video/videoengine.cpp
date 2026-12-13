@@ -110,25 +110,30 @@ void VideoEngine::startPlayer()
         qCWarning(lcVideo).noquote() << "player error:" << message;
         setStatus(QStringLiteral("Can't play: %1").arg(message), QStringLiteral("Background video can't play: %1").arg(message));
     });
-    connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::transportChanged);
+    connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::positionChanged);
     connect(m_player, &QMediaPlayer::durationChanged, this, &VideoEngine::transportChanged);
     m_player->setLoops(QMediaPlayer::Infinite);
     m_player->setVideoSink(m_hub.get());
     m_player->setSource(m_source);   // no audio output: backgrounds are silent
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
+    // Paused while a restart was pending, the new player starts over, paused on its first frame.
+    applyPlayState();
+    emit transportChanged();
+}
+
+void VideoEngine::applyPlayState()
+{
     if (m_paused) {
-        // Paused while a restart was pending: the outputs keep the frame they have.
+        m_watchdog.stop();   // no frames now is on purpose
         m_player->pause();
         setStatus(QStringLiteral("Paused"), m_alert);
-        emit transportChanged();
         return;
     }
     m_player->play();
-    m_watchdog.start();
+    m_watchdog.start();   // says "Playing" at the first frame
     if (m_failuresInARow == 0)
         setStatus(QStringLiteral("Loading"), m_alert);
-    emit transportChanged();
 }
 
 void VideoEngine::stopPlayer()
@@ -192,18 +197,9 @@ void VideoEngine::setPaused(bool paused)
         return;
     m_paused = paused;
     qCInfo(lcVideo) << (paused ? "paused" : "resumed");
-    if (paused) {
-        m_watchdog.stop();   // no frames now is on purpose
-        if (m_player)
-            m_player->pause();
-        setStatus(QStringLiteral("Paused"), m_alert);
-    } else if (m_player) {
-        m_player->play();
-        m_watchdog.start();   // says "Playing" at the next frame
-    } else {
-        // A restart is pending, or there's nothing to play; startPlayer() says which.
-        setStatus(m_source.isEmpty() ? QStringLiteral("No background") : QStringLiteral("Loading"), m_alert);
-    }
+    // With no player (a restart pending, or nothing to play), startPlayer() applies it.
+    if (m_player)
+        applyPlayState();
     emit transportChanged();
 }
 

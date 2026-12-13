@@ -19,7 +19,7 @@ RowLayout {
         tooltipText: transport.player.paused ? "Play" : "Pause"
         focusPolicy: Qt.NoFocus
         Layout.alignment: Qt.AlignVCenter
-        onClicked: transport.player.setPaused(!transport.player.paused)
+        onClicked: Commands.run("play_pause_background")
     }
 
     VSlider {
@@ -30,7 +30,13 @@ RowLayout {
         focusPolicy: Qt.NoFocus
         from: 0
         to: Math.max(1, transport.player.duration)
-        onMoved: transport.player.seek(Math.round(value))
+        // Seeks once, on release: each seek is a decoder seek, on a 4K file during a service.
+        // The handle follows the drag meanwhile (position), and value stays the video's.
+        live: false
+        onPressedChanged: {
+            if (!pressed)
+                transport.player.seek(Math.round(valueAt(position)))
+        }
 
         // Follows the video, except while the operator drags it.
         Binding on value {

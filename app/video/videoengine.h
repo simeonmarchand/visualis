@@ -40,10 +40,6 @@ class VideoEngine : public QObject
     // A problem the operator should know about, e.g. a restart after a stall; empty when fine.
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
     Q_PROPERTY(int restartCount READ restartCount NOTIFY statusChanged)
-    // The transport (#361), in milliseconds.
-    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY transportChanged)
-    Q_PROPERTY(qint64 position READ position NOTIFY transportChanged)
-    Q_PROPERTY(qint64 duration READ duration NOTIFY transportChanged)
 
 public:
     explicit VideoEngine(QObject *parent = nullptr);
@@ -58,6 +54,7 @@ public:
     QString alert() const { return m_alert; }
     int restartCount() const { return m_restartCount; }
 
+    // The transport (#361), in milliseconds.
     bool paused() const { return m_paused; }
     // Holds the frame showing; the watchdog doesn't count it as a stall. A new source plays.
     void setPaused(bool paused);
@@ -71,7 +68,9 @@ public:
 signals:
     void sourceChanged();
     void statusChanged();
+    // Paused or duration changed.
     void transportChanged();
+    void positionChanged();
     // The first frame after a start, or a restart, arrived.
     void playing();
 
@@ -79,6 +78,8 @@ private:
     QRhi *hubRhi();
     void startPlayer();
     void stopPlayer();
+    // Plays or pauses the player as m_paused says, with the watchdog and status to match.
+    void applyPlayState();
     void onFrame(const QVideoFrame &frame);   // decoder thread
     void onStalled(std::chrono::milliseconds silence);
     void setStatus(const QString &status, const QString &alert);

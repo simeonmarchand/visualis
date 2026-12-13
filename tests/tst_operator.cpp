@@ -20,6 +20,7 @@
 
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include <QQmlProperty>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -3413,6 +3414,21 @@ private slots:
         QTRY_VERIFY(m_live->backgroundCleared());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
+    }
+
+    // #361: the rail's play/pause button runs play_pause_background. The row shows only once a
+    // video is showing, and videos don't decode offscreen, so the test shows it over a still.
+    void thePlayPauseButtonPausesTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+
+        click(window, "backgroundPlayPause");
+        QVERIFY(m_live->background().paused);
+        click(window, "backgroundPlayPause");
+        QVERIFY(!m_live->background().paused);
     }
 
     // #361: the rail's Fade Out clears the background layer, and Fade In shows it again.
