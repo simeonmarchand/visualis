@@ -59,9 +59,13 @@ public:
     // says whether the re-import succeeded. Refuses while another deck is converting, or when the
     // item's deck file isn't known.
     Q_INVOKABLE bool reimportDeck(const QString &serviceId, const QString &itemId);
+    // Stops the deck in progress (#348), at any stage. Nothing is added or replaced, its partial
+    // copies are removed, and the service's report line says it was cancelled.
+    Q_INVOKABLE void cancel();
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
+    QString report() const { return m_report; }
     QStringList nameFilters() const;
 
     // For tests, these set the converters to use instead of searching, the slides' size, and
@@ -84,6 +88,7 @@ private:
         QString mediaFolder;
         Stage stage = Stage::FindingConverter;
         bool abandoned = false;   // the library changed: nothing is added or reported
+        bool cancelled = false;   // by the operator: nothing is added, and the report line says so
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
     };
 
@@ -95,6 +100,9 @@ private:
     void libraryChanged();
     // Tells the operator the deck wasn't added and why, then drops it.
     void giveUp(const QString &why);
+    // Drops a job the library change abandoned, silently, or one the operator cancelled. Returns
+    // whether the job was either.
+    bool dropIfStopped();
     // Removes the slides' remaining partial copies and ends the job.
     void drop();
 
@@ -107,6 +115,7 @@ private:
     QTimer m_retry;
     int m_retryLimitMs = 10'000;
     std::atomic_bool m_cancel = false;
+    QString m_report;
     // Declared last, so it's destroyed first. Its destructor waits for the converter search,
     // which still uses this object.
     QThreadPool m_pool;

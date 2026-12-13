@@ -524,6 +524,91 @@ private slots:
                  qPrintable(m_services->report()));
     }
 
+    // The operator can cancel a deck while LibreOffice converts it (#348). Nothing is added,
+    // nothing is left in media/.partial/, and the report line says it was cancelled.
+    void cancellingWhileLibreOfficeRunsAddsNothing()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QUrl file = deck(2);
+        qputenv(fakesoffice::kMode, "hang");
+        const bool started = importer->importDeck(m_services->openId(), file, -1);
+        QTest::qWait(200);   // LibreOffice starts off the GUI thread
+        importer->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 30000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(partials(), QStringList());
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon\" wasn't added: the import was cancelled."));
+        QCOMPARE(importer->report(), QString());
+    }
+
+    // Cancelling while the slides are drawn removes the ones written, even when the drawing
+    // finishes before it sees the cancel.
+    void cancellingWhileDrawingRemovesTheSlides()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        connect(importer->deck(), &DeckImport::progressChanged, importer, [importer] {
+            if (importer->deck()->slidesDone() == 1)
+                importer->cancel();
+        });
+        QVERIFY(importer->importDeck(m_services->openId(), pdf(6), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        importer->deck()->disconnect(importer);
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(partials(), QStringList());
+        QVERIFY2(m_services->report().endsWith("the import was cancelled."), qPrintable(m_services->report()));
+    }
+
+    // Cancelling while the importer waits for a busy library publishes nothing, and nothing is
+    // added once the library is free.
+    void cancellingWhileTheLibraryIsBusyAddsNothing()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        importer->setRetry(20, 10'000);
+        auto other = std::make_unique<OtherProgram>(libraryFolder());
+        QVERIFY(other->holdWriteLock());
+        QVERIFY(importer->importDeck(m_services->openId(), pdf(2), -1));
+        QTRY_COMPARE_WITH_TIMEOUT(importer->deck()->status(), DeckImport::Finished, 60000);
+        QVERIFY(importer->busy());
+        importer->cancel();
+        QVERIFY(!importer->busy());
+        other.reset();
+        QTest::qWait(100);   // shows no retry adds it later
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(partials(), QStringList());
+        QCOMPARE(QDir(mediaFolder()).entryList({"*.png"}, QDir::Files), QStringList());
+    }
+
+    // A cancelled re-import leaves the item's slides as they were.
+    void cancellingAReimportKeepsTheSlides()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        const QString itemId = addImportedDeck(sunday, deck(1).toLocalFile(), convertedSlides({"one", "two"}));
+        DeckImporter *importer = this->importer();
+        qputenv(fakesoffice::kMode, "hang");
+        const bool started = importer->reimportDeck(sunday, itemId);
+        QTest::qWait(200);   // LibreOffice starts off the GUI thread
+        importer->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 30000);
+        qputenv(fakesoffice::kMode, "convert");
+        QVERIFY(started);
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon\" wasn't re-imported: the import was cancelled."));
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 2);
+        QCOMPARE(partials(), QStringList());
+    }
+
     // A drop below the last item records that index. If the list gets shorter while the deck
     // converts, the item still goes in, at the end.
     void aDropPastTheEndAfterTheListShrinksStillAdds()

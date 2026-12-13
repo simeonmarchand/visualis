@@ -116,12 +116,8 @@ void DeckImporter::start()
 
 void DeckImporter::convert(const Converters &converters)
 {
-    if (!m_job)
+    if (!m_job || dropIfStopped())
         return;
-    if (m_job->abandoned) {
-        drop();
-        return;
-    }
     m_job->stage = Job::Stage::Converting;
     m_deck.start(m_job->deck, converters, m_job->mediaFolder, m_outputSize);
 }
@@ -132,22 +128,19 @@ void DeckImporter::deckStatusChanged()
         return;
     switch (m_deck.status()) {
     case DeckImport::Finished:
-        if (m_job->abandoned) {
-            drop();
+        if (dropIfStopped())   // it finished before it saw the cancel
             return;
-        }
         m_job->stage = Job::Stage::Saving;
         save();
         return;
     case DeckImport::Failed:
-        if (m_job->abandoned)
-            drop();
-        else
+        if (!dropIfStopped())
             giveUp(m_deck.error());
         return;
-    case DeckImport::Cancelled:   // by a library change, or by the operator (#348)
+    case DeckImport::Cancelled:   // by a library change, or by the operator
         qCInfo(lcDeckImporter).noquote() << "deck not converted: cancelled" << m_job->deck;
-        drop();
+        if (!dropIfStopped())
+            drop();
         return;
     default:
         return;
@@ -234,4 +227,35 @@ void DeckImporter::drop()
     m_retry.stop();
     m_job.reset();
     emit busyChanged();
+}
+
+void DeckImporter::cancel()
+{
+    if (!m_job || m_job->cancelled)
+        return;
+    m_job->cancelled = true;
+    switch (m_job->stage) {
+    case Job::Stage::FindingConverter:
+        m_cancel = true;   // convert() then drops it
+        return;
+    case Job::Stage::Converting:
+        m_deck.cancel();   // it removes what it wrote, then deckStatusChanged drops the job
+        return;
+    case Job::Stage::Saving:   // waiting for a busy library, so nothing has been published
+        dropIfStopped();
+        return;
+    }
+}
+
+bool DeckImporter::dropIfStopped()
+{
+    if (m_job->abandoned) {
+        drop();
+        return true;
+    }
+    if (m_job->cancelled) {
+        giveUp(tr("the import was cancelled."));
+        return true;
+    }
+    return false;
 }
