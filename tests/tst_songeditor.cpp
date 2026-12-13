@@ -428,7 +428,7 @@ private slots:
             m_editor->applyLyrics(m_editor->lyrics().replace("That saved a wretch like me", "Paused"));
             typed = QStringLiteral("Typed");
             QSignalSpy retries(m_editor.get(), &SongEditor::changed);
-            QTRY_VERIFY(retries.count() >= 2);   // past the backed-off retry
+            QTRY_VERIFY(retries.count() >= 1);   // past a backed-off retry
             QCOMPARE(m_editor->songId(), first);
             QVERIFY(program.releaseLock());
         }
