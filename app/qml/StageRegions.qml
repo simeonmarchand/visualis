@@ -15,7 +15,8 @@ Item {
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
     property var texts: ({})
-    property string groupColor
+    // Group color by source name, for the sources drawn on a group pill.
+    property var groupColors: ({})
     property bool hasSlide
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
     property bool textCleared
@@ -50,9 +51,9 @@ Item {
             readonly property string source: modelData.source
             readonly property regionStyle textStyle: modelData.style
             // Slide text wraps; a title, group or clock stays on one line.
-            readonly property bool wraps: ["current_slide", "next_slide", "notes", "message"].includes(source)
-            // The group name sits on a pill in the group's color, as the operator's slides show it.
-            readonly property bool onPill: source === "group_name"
+            readonly property bool wraps: ["current_slide", "next_slide", "notes", "next_slide_notes", "message"].includes(source)
+            // A group name sits on a pill in the group's color, as the operator's slides show it.
+            readonly property bool onPill: ["group_name", "next_slide_group", "next_arrangement_group"].includes(source)
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId
@@ -79,7 +80,7 @@ Item {
                 Rectangle {
                     objectName: "stagePill_" + region.regionId
                     visible: region.onPill && label.text !== ""
-                    color: Theme.groupFill(root.groupColor)
+                    color: Theme.groupFill(root.groupColors[region.source] ?? "")
                     radius: root.height * 0.01
                     height: parent.height
                     width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
