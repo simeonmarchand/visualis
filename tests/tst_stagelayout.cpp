@@ -92,7 +92,7 @@ private slots:
     }
 
     // #161: an edit to the chosen template in the library redraws the stage. Removing the template
-    // puts Default back, and the app says why.
+    // puts Default back, and the app says why. Saving it again draws it again.
     void followsTheLibrary()
     {
         Template band = saveStageTemplate();
@@ -113,6 +113,11 @@ private slots:
         QVERIFY(!regionIds(layout).contains("big"));
         QCOMPARE(layout.templateId(), idText(band.id));
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
+
+        // The choice was kept, so the template draws again once it's back in the library.
+        QVERIFY(m_templates->save(band).ok);
+        QCOMPARE(layout.drawnId(), idText(band.id));
+        QVERIFY(layout.problem().isEmpty());
     }
 
 private:
