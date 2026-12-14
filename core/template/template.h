@@ -4,10 +4,12 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QLocale>
 #include <QObject>
 #include <QRectF>
 #include <QString>
 #include <QStringList>
+#include <QTime>
 #include <QUuid>
 
 #include <optional>
@@ -162,12 +164,37 @@ SourceLook regionSourceLook(RegionSource source);
 // while the audience's text is cleared (#392).
 bool regionSourceDimsWhenCleared(RegionSource source);
 
+// How a stage clock box shows the time (#394). The default is the stage's clock from before
+// #394: 24-hour, the hour without a leading zero, with seconds ("9:05:09").
+struct ClockFormat {
+    Q_GADGET
+    Q_PROPERTY(bool twelveHour MEMBER twelveHour)
+    Q_PROPERTY(bool amPm MEMBER amPm)
+    Q_PROPERTY(bool seconds MEMBER seconds)
+
+public:
+    bool twelveHour = false;
+    bool amPm = true;               // only a 12-hour clock shows it
+    bool seconds = true;
+
+    bool operator==(const ClockFormat &) const = default;
+
+    // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
+    Q_INVOKABLE QString format(const QDateTime &now) const;
+};
+
+// `time` in `format`, with ':' between the parts. A 12-hour clock shows midnight and noon as 12.
+// The AM/PM text is `locale`'s, before the time when the locale's short time format puts it
+// there (Korean, Chinese) and after it otherwise. An invalid time is "".
+QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale);
+
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
     QString name;                   // for the editor
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
+    ClockFormat clock;              // used when `source` is Clock
 
     bool operator==(const TextRegion &) const = default;
 };

@@ -12,7 +12,8 @@ class QJSEngine;
 class QQmlEngine;
 class TemplateLibrary;
 
-// `tmpl`'s regions in drawing order, as {id, name, source, style, wraps, onPill, dimsWhenCleared}.
+// `tmpl`'s regions in drawing order, as {id, name, source, style, clockFormat, wraps, onPill,
+// dimsWhenCleared}.
 // StageView draws these. `wraps` and `onPill` come from the source's look in regionSourceLook.
 QVariantList stageRegionMaps(const visualis::Template &tmpl);
 

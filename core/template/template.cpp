@@ -305,6 +305,47 @@ SourceLook regionSourceLook(RegionSource source)
     return info ? info->look : SourceLook::Line;
 }
 
+namespace {
+
+// Whether `locale`'s short time format puts its AM/PM marker before the hour ("AP h:mm").
+// Quoted text in the format isn't a marker.
+bool amPmFirst(const QLocale &locale)
+{
+    bool quoted = false;
+    for (const QChar c : locale.timeFormat(QLocale::ShortFormat)) {
+        if (c == u'\'')
+            quoted = !quoted;
+        else if (!quoted && (c == u'a' || c == u'A'))
+            return true;
+        else if (!quoted && (c == u'h' || c == u'H'))
+            return false;
+    }
+    return false;
+}
+
+} // namespace
+
+QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale)
+{
+    if (!time.isValid())
+        return {};
+    const QString pattern = format.seconds ? QStringLiteral("H:mm:ss") : QStringLiteral("H:mm");
+    if (!format.twelveHour)
+        return locale.toString(time, pattern);
+    // "H" on the 12-hour hour, since Qt's "h" is 12-hour only with an AP marker in the pattern.
+    const int hour = time.hour() % 12 == 0 ? 12 : time.hour() % 12;
+    const QString clock = locale.toString(QTime(hour, time.minute(), time.second()), pattern);
+    if (!format.amPm)
+        return clock;
+    const QString marker = time.hour() < 12 ? locale.amText() : locale.pmText();
+    return amPmFirst(locale) ? marker + u' ' + clock : clock + u' ' + marker;
+}
+
+QString ClockFormat::format(const QDateTime &now) const
+{
+    return formatClock(now.time(), *this, QLocale());
+}
+
 QString creditSlidesName(CreditSlides slides)
 {
     return kCreditSlidesNames.value(int(slides));

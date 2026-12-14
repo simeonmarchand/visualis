@@ -179,6 +179,29 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
     return t;
 }
 
+QJsonObject clockFormatToJson(const ClockFormat &format)
+{
+    return {{"hours", format.twelveHour ? 12 : 24}, {"amPm", format.amPm}, {"seconds", format.seconds}};
+}
+
+ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
+                             QStringList *warnings)
+{
+    ClockFormat f = base;
+    Reader r(json, where, warnings);
+    if (const QJsonValue hours = json.value("hours"); !hours.isUndefined()) {
+        const double h = hours.toDouble(std::nan(""));
+        if (hours.isDouble() && (h == 12 || h == 24))
+            f.twelveHour = h == 12;
+        else
+            r.report(QStringLiteral("%1 is %2, which isn't valid; using %3")
+                         .arg(r.where("hours"), show(hours), QString::number(f.twelveHour ? 12 : 24)));
+    }
+    r.boolean("amPm", f.amPm);
+    r.boolean("seconds", f.seconds);
+    return f;
+}
+
 QJsonObject regionStyleToJson(const RegionStyle &s)
 {
     return {
@@ -294,6 +317,9 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
+        // A format read from the file is written back even when it's the default again.
+        if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
+            known["clock"] = clockFormatToJson(region.clock);
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -423,6 +449,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
                                    .arg(rr.where("source"), show(source));
         }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
+        region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
         region.extra = ro;
         t.regions << region;
     }

@@ -33,7 +33,9 @@ namespace visualis {
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},
 //     "outline": {"color": "#000000", "width": 0},
-//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0}
+//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0},
+//     "clock": {"hours": 24, "amPm": true, "seconds": true}   // how a clock box shows the time
+//                                  // (#394); absent is the default, written for clock boxes
 //   }],
 //   "created": "…", "updated": "…"
 // }
@@ -73,6 +75,13 @@ RegionStyle enforceRegionConstraints(RegionStyle style, const RegionStyle &fallb
                                      QStringList *warnings);
 // Both, for one layer over `base`, as reading a template does.
 RegionStyle applyRegionStyle(const RegionStyle &base, const QJsonObject &json, const QString &where,
+                             QStringList *warnings);
+
+// One clock format as JSON: {"hours": 12, "amPm": true, "seconds": false}.
+QJsonObject clockFormatToJson(const ClockFormat &format);
+// `base` with the valid keys of `json` applied. "hours" is 12 or 24. Problems are reported in
+// `warnings`, prefixed with `where`.
+ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
                              QStringList *warnings);
 
 // One transition as JSON: {"kind": "fade", "ms": 600}.

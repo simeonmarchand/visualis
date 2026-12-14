@@ -590,6 +590,41 @@ Item {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
+                        // How a clock box shows the time (#394).
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "clock"
+                            spacing: Theme.sm
+                            Label { text: "Clock"; color: Theme.textPrimary }
+                            VComboBox {
+                                objectName: "clockHoursChoice"
+                                Layout.fillWidth: true
+                                model: [{text: "12-hour", hours: 12}, {text: "24-hour", hours: 24}]
+                                textRole: "text"
+                                valueRole: "hours"
+                                currentIndex: indexOfValue(editor.clockFormat.hours)
+                                onActivated: index => editor.setClockFormat({hours: model[index].hours})
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "clock"
+                            spacing: Theme.md
+                            VCheckBox {
+                                objectName: "clockAmPm"
+                                text: "AM/PM"
+                                enabled: editor.clockFormat.hours === 12
+                                checked: editor.clockFormat.amPm ?? true
+                                onClicked: editor.setClockFormat({amPm: checked})
+                            }
+                            VCheckBox {
+                                objectName: "clockSeconds"
+                                text: "Seconds"
+                                checked: editor.clockFormat.seconds ?? true
+                                onClicked: editor.setClockFormat({seconds: checked})
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
                         VMenu {
                             id: addBoxMenu
                             minimumWidth: 180
