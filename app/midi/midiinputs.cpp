@@ -4,6 +4,8 @@
 #include <QSet>
 #include <QSettings>
 
+#include <algorithm>
+
 Q_LOGGING_CATEGORY(lcMidi, "visualis.midi")
 
 namespace {

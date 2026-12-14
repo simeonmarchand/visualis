@@ -46,4 +46,4 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **MIDI input**: a MIDI source that Visualis can listen to for cues, such as Playback, a USB MIDI interface or an IAC bus, or the Visualis virtual destination (#380). Its key is its name, so a picked input is found again after it disconnects or its app restarts. Users pick inputs on the MIDI page in Settings, and the pick is saved per computer. `MidiInputs` in `app/midi/midiinputs.h` keeps the pick and emits each message from a picked input as a `MidiMessage` (`core/midi/midimessage.h`), stamped with the time it arrived.
 
-**Virtual destination**: the MIDI destination named "Visualis" that Visualis creates while it runs, so Playback or Ableton can send cues to it by name without an IAC bus. It is listed as a MIDI input, and is on until the operator picks inputs.
+**Virtual destination**: the MIDI destination named "Visualis" that Visualis creates while it runs, so Playback or Ableton can send cues to it by name without an IAC bus. It is listed as a MIDI input and, like the IAC bus, is on until the operator turns it off.
