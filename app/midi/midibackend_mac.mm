@@ -276,11 +276,16 @@ private:
             m_sink->keys = m_connected;
         }
 
+        // Listed when any endpoint with its key is connected: of two identical interfaces, one
+        // that failed doesn't hide the one that's working. `failed` only decides the retry.
+        QSet<QString> connectedKeys;
+        for (const QString &key : std::as_const(m_connected))
+            connectedKeys.insert(key);
         QList<MidiInputInfo> inputs;
         if (m_destination)
             inputs.append({kVirtualKey, m_virtualName, true});
         for (const MidiInputInfo &source : std::as_const(sources))
-            if (!failed.contains(source.key))
+            if (connectedKeys.contains(source.key))
                 inputs.append(source);
         toBackend([&](MidiBackend *backend) { emit backend->inputsChanged(inputs); });
 
