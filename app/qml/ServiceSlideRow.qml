@@ -27,7 +27,8 @@ Rectangle {
 
     readonly property bool blank: text.trim() === ""
     // The text a media slide's row shows in place of slide text: the media's kind, length, and trouble.
-    readonly property string mediaText: [background.video ? "Video" : "Image", background.duration ?? "",
+    readonly property string mediaText: [background.kind === "video" ? "Video" : background.kind === "image" ? "Image" : "",
+                                         background.duration ?? "",
                                          background.trouble ?? ""].filter(part => part !== "").join(" · ")
     readonly property bool marked: !thumbnail && (isCurrent || isNext)
     readonly property int textLeft: thumbnail ? Theme.sm + thumbnailWidth + Theme.md : Theme.md + 4

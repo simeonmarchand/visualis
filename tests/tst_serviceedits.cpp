@@ -260,7 +260,7 @@ private slots:
         QCOMPARE(durations(), (QStringList{"0:02", "", ""}));
         // A media item's tile also shows the media's length (#407).
         QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("duration").toString(), QStringLiteral("0:02"));
-        QVERIFY(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("video").toBool());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("kind").toString(), QStringLiteral("video"));
         QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("background").toMap().value("duration").toString(), QString());
         QTRY_VERIFY(!m_services->preflightChecking());
 
@@ -274,6 +274,7 @@ private slots:
         QCOMPARE(m_services->totals(), QStringLiteral("2 items · media length unknown"));
         QCOMPARE(durations(), (QStringList{"", "", ""}));
         QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("duration").toString(), QString());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("kind").toString(), QString());
 
         QVERIFY(m_services->removeItem(sunday, m_services->items().value(0).toMap().value("id").toString()));
         QCOMPARE(m_services->totals(), QStringLiteral("1 item"));

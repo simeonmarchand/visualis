@@ -823,7 +823,7 @@ private slots:
         QCOMPARE(background(0).value("still").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
         QVERIFY(!background(0).value("still").toUrl().isEmpty());
         QCOMPARE(background(0).value("trouble").toString(), QString());
-        QVERIFY(!background(0).value("video").toBool());   // a still
+        QCOMPARE(background(0).value("kind").toString(), QStringLiteral("image"));
         QVERIFY(!m_services->slidesFor(1).value(0).toMap().value("media").toBool());
         QCOMPARE(background(1).value("id").toString(), ids[1]);
         QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
@@ -851,6 +851,12 @@ private slots:
         QVERIFY(m_services->setItemBackground(service, text, QString()));
         QCOMPARE(background(1).value("id").toString(), QString());
         QCOMPARE(background(1).value("still").toUrl(), QUrl());
+
+        // A deleted asset's thumbnail goes with it; the tile no longer knows its kind.
+        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QVERIFY(m_media->removeAsset(ids[0]));
+        QTRY_COMPARE(background(0).value("still").toUrl(), QUrl());
+        QCOMPARE(background(0).value("kind").toString(), QString());
     }
 
 private:

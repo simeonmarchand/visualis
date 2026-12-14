@@ -11,7 +11,7 @@ Item {
     property slideContent content
     // True for a media item's slide, which has no text.
     property bool media: false
-    // The background the slide shows, as the {id, still, trouble, video, duration} map from
+    // The background the slide shows, as the {id, still, trouble, kind, duration} map from
     // ServiceList.slidesFor. It is {} when the slide has no background.
     property var background: ({})
     readonly property url backgroundStill: background.still ?? ""
@@ -30,7 +30,7 @@ Item {
     property bool groupStart: false
     readonly property string hotKey: labelRow.hotKey
     // True when this media tile's video is the background on screen, playing or paused on a frame.
-    readonly property bool videoShowing: background.video === true && LiveState.backgroundId === background.id
+    readonly property bool videoShowing: background.kind === "video" && LiveState.backgroundId === background.id
                                          && !LiveState.backgroundCleared
 
     signal clicked(int modifiers)
@@ -151,15 +151,33 @@ Item {
                 anchors.fill: parent
                 content: tile.content
                 backgroundStill: tile.backgroundStill
+                backdrop: false   // the preview's own black has the tile's rounded corners
+            }
+
+            // Rounds the still's bottom corners to the tile's without MultiEffect. This is the
+            // border of a rectangle one radius larger all round, in the card's color: clipped to the
+            // preview, all that's left of it covers the corners outside the tile's curve.
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -Theme.radiusMd
+                color: "transparent"
+                border.width: Theme.radiusMd
+                border.color: card.color
+                topLeftRadius: Theme.radiusMd
+                topRightRadius: Theme.radiusMd
+                bottomLeftRadius: Theme.radiusMd * 2
+                bottomRightRadius: Theme.radiusMd * 2
             }
 
             // A media slide with no thumbnail shows text naming its media instead.
             Text {
                 objectName: "blankCaption"
                 anchors.centerIn: parent
-                visible: tile.media ? tile.backgroundStill.toString() === ""
-                                    : picture.text.trim() === "" && tile.content.image.toString() === ""
-                                      && tile.backgroundStill.toString() === ""
+                // The trouble badge takes its place.
+                visible: tile.backgroundTrouble === ""
+                         && (tile.media ? tile.backgroundStill.toString() === ""
+                                        : picture.text.trim() === "" && tile.content.image.toString() === ""
+                                          && tile.backgroundStill.toString() === "")
                 text: tile.media ? "Media" : "Blank"
                 font: Theme.fontCaption
                 color: Theme.textTertiary

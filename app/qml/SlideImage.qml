@@ -20,6 +20,9 @@ Item {
     // True draws the background as the player plays it. False draws `backgroundStill`, if set.
     property bool liveBackground: false
     property url backgroundStill
+    // False leaves out the black under the picture, for a view that draws its own (a tile's
+    // rounded preview).
+    property bool backdrop: true
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
@@ -27,6 +30,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.backdrop
         color: "black"   // the audience window's color
     }
 
