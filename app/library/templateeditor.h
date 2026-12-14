@@ -161,9 +161,9 @@ public:
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
-    // Sets the selected box's fixed text. Text too long to save is refused with a warning.
+    // Sets the selected box's fixed text. Refuses text too long to save, with a warning.
     Q_INVOKABLE void setFixedText(const QString &text);
-    // Sets a stage template's background. Anything but "#rrggbb" is refused with a warning.
+    // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as

@@ -392,7 +392,7 @@ private slots:
         QCOMPARE(stored().regions[0].clock, ClockFormat{});
     }
 
-    // A fixed-text box (#395) can be added with the text it starts with. Its text changes and saves.
+    // The editor can add a fixed-text box (#395) with starting text. Its text changes and saves.
     void aFixedTextBoxsTextChangesAndPersists()
     {
         m_editor->create("Band", "stage");
@@ -409,7 +409,7 @@ private slots:
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Fixed text"));
         QCOMPARE(added->text, QStringLiteral("NEXT"));
-        // Cleared, it saves as empty: the box shows nothing.
+        // Cleared text saves as empty, and the box shows nothing.
         m_editor->setFixedText("");
         m_editor->flush();
         QCOMPARE(stored().region("fixed_text")->text, QString());
@@ -1928,8 +1928,8 @@ private slots:
         QTRY_VERIFY(!amPm->isEnabled());   // a 24-hour clock has no AM/PM
     }
 
-    // The background swatch and the fixed-text field reach the editor, the text field shows only
-    // for a fixed-text box, and the preview draws both (#395).
+    // Edits in the background swatch and the fixed-text field update the editor. The text field shows
+    // only for a fixed-text box, and the preview draws both (#395).
     void theBackgroundAndFixedTextControlsReachTheEditor()
     {
         QQuickWindow *window = themeMode();

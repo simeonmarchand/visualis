@@ -18,7 +18,7 @@ const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
 // draws nothing for now, the same as an unknown source. `dimsWhenCleared` is as in
 // regionSourceDimsWhenCleared. A new box starts in the style of Default's box for `styleFrom`,
-// or for its own source when that's Unknown (newStageRegion).
+// or for its own source when `styleFrom` is Unknown (newStageRegion).
 struct SourceInfo {
     RegionSource source;
     const char *name;

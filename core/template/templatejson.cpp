@@ -98,7 +98,7 @@ public:
         out = s;
     }
 
-    // Text shown as typed: not trimmed, and it may be empty.
+    // Text is shown as typed. It isn't trimmed, and it may be empty.
     void textAsTyped(const char *key, QString &out)
     {
         const QJsonValue v = m_o.value(QLatin1String(key));

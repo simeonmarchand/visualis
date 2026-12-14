@@ -540,8 +540,8 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
-                    // A stage template's background (#395) and boxes: what the selected one shows, and
-                    // adding or removing one.
+                    // A stage template's background (#395) and boxes: what the selected box shows, and
+                    // adding or removing a box.
                     ColumnLayout {
                         visible: view.stageKind
                         enabled: !editor.builtIn
@@ -560,7 +560,7 @@ Item {
                                     stageBackgroundDialog.open()
                                 }
                             }
-                            // No alpha: the stage output mustn't show through.
+                            // No alpha, so the stage output can't show through.
                             VColorDialog {
                                 id: stageBackgroundDialog
                                 objectName: "stageBackgroundDialog"

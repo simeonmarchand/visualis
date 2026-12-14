@@ -319,8 +319,8 @@ private:
         return m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
     }
 
-    // A stage template in the test's library: the current slide on top, the next large in the lower
-    // right, on a dark blue background.
+    // A stage template in the test's library: the current slide on top, and the next slide large in
+    // the lower right, on a dark blue background.
     QString saveStageTemplate(const QString &name)
     {
         Template t;

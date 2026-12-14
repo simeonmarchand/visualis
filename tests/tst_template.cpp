@@ -194,7 +194,7 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // How the stage draws each source (#391). Group names draw on pills, slide text, notes and fixed
+    // How the stage draws each source (#391). Group names draw on pills. Slide text, notes and fixed
     // text (#395) wrap, and the rest stay on one line.
     void eachSourceHasALook()
     {
@@ -350,7 +350,7 @@ private slots:
 
     // A new box starts in the middle of the output, named for its source, in the style of
     // Default's box for that source. A box on a pill starts like Default's group box, and a
-    // fixed-text box like its title, with text so it shows on the canvas (#395).
+    // fixed-text box starts like Default's title, with text so it shows on the canvas (#395).
     void aNewStageBoxStartsLikeDefaults()
     {
         const Template stage = builtInStageTemplate();
@@ -372,7 +372,7 @@ private slots:
         QCOMPARE(label.style.color, stage.region("title")->style.color);
         QCOMPARE(label.text, QStringLiteral("Text"));
 
-        // A source Default has no box for starts in the plain style.
+        // A source that Default has no box for starts in the plain style.
         QCOMPARE(newStageRegion(RegionSource::Notes).style.color, RegionStyle{}.color);
     }
 
@@ -427,7 +427,7 @@ private slots:
         QCOMPARE(r.tmpl->regions[0].text, QString());
     }
 
-    // Fixed text saves and loads exactly as typed, spaces included. Text the reader would refuse
+    // Fixed text saves and loads as typed, spaces included. Text the reader would refuse
     // isn't saved.
     void fixedTextLoadsAsSaved()
     {
@@ -448,7 +448,7 @@ private slots:
         QCOMPARE(store.load(t.id)->region("label")->text, QStringLiteral("  NEXT  "));
     }
 
-    // Text cleared in the editor replaces the text read, rather than the file keeping it.
+    // Clearing the text in the editor saves empty text, not the text read from the file.
     void aClearedFixedTextReplacesTheOneRead()
     {
         const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"}, {"text", "NEXT"}}};
@@ -460,7 +460,7 @@ private slots:
         QCOMPARE(out["text"], QJsonValue(""));
     }
 
-    // A stage template's background color (#395), kept in the template's "backgroundColor" key.
+    // A stage template keeps its background color (#395) in the template's "backgroundColor" key.
     void theStageBackgroundRoundTrips()
     {
         Template t;
@@ -491,7 +491,7 @@ private slots:
         QTest::newRow("a name") << QJsonValue("red");
         QTest::newRow("a number") << QJsonValue(0);
         QTest::newRow("short hex") << QJsonValue("#fff");
-        // An output must not show through its background.
+        // A background color must be opaque, so nothing shows through the output.
         QTest::newRow("with alpha") << QJsonValue("#80ff0000");
     }
     void aBadBackgroundIsReported()
