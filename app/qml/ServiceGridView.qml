@@ -4,9 +4,10 @@ import QtQuick.Controls
 import Qt.labs.qmlmodels
 import Visualis.Ui
 
-// Show mode's whole service (#156): each item's header, then its slides in rows of tiles, or one
-// slide a row in the list and text views (#410). Rows are recycled (reuseItems), so a long
-// service makes only a screenful of tiles. Click a tile or row to take it live.
+// Show mode's whole service (#156). Each item's header comes first, then the item's slides in rows
+// of tiles. The list and text views show one slide per row instead (#410). The ListView recycles
+// rows through reuseItems, so a long service creates only a screenful of tiles. Clicking a tile or
+// row takes its slide live.
 ListView {
     id: list
     objectName: "serviceGrid"
@@ -46,7 +47,8 @@ ListView {
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
-    // The list view: a row a slide, with its tile as a thumbnail. The text view has none.
+    // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
+    // has no thumbnail.
     readonly property bool thumbnails: ServiceGridSettings.view === ServiceGridSettings.List
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: ServiceGridSettings.tileWidth
@@ -87,9 +89,9 @@ ListView {
     // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
-    // Rows move when the operator picks another view or tile size; once they're remade, find the
-    // live slide again. Not on any change of columns: a resize, or the window opening, would
-    // then cut a scroll short.
+    // Rows move when the operator picks another view or tile size. Once the rows are remade, scroll
+    // to the live slide again. This doesn't run on every change of columns, because a resize or the
+    // window opening would then cut a scroll short.
     Connections {
         target: ServiceGridSettings
         function onViewChanged() { Qt.callLater(list.scrollToLive) }
@@ -229,8 +231,8 @@ ListView {
 
     delegate: gridView ? gridRows : slideRows
 
-    // Each item's header row, the same in every view. A service header is this row alone: it
-    // has no slides, so it never goes on screen (#410).
+    // Each item's header row, the same in every view. A service header has only this row. It has no
+    // slides, so it never goes on screen (#410).
     Component {
         id: headerRow
         ItemHeaderRow {
@@ -303,7 +305,7 @@ ListView {
         }
     }
 
-    // The list and text views: one slide a row.
+    // The list and text views show one slide per row.
     property Component slideRows: DelegateChooser {
         role: "rowType"
 
@@ -319,7 +321,7 @@ ListView {
                 required property int itemIndex
                 required property int firstSlide
                 required property var slides
-                // One slide a row: the model makes a row only for a slide.
+                // One slide per row. The model makes a row only for a slide.
                 readonly property var slideData: slides[0]
                 width: list.width - list.leftMargin - list.rightMargin
                 height: slideCard.height + Theme.sm

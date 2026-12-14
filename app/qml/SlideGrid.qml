@@ -19,7 +19,8 @@ Rectangle {
     // Whether what's shown here is what's live, so the live slide is outlined.
     property bool showingLive: false
     property bool arrangementsOpen: false
-    // The grid's least tile width, from the size control. Not kept: it starts at the default.
+    // The grid's minimum tile width, set by the size control. It isn't saved, so it starts at the
+    // default each time.
     property int tileWidth: ServiceGridSettings.defaultTileWidth
 
     signal tileClicked(int index)
@@ -77,7 +78,7 @@ Rectangle {
                     namePrefix: "slide"
                     visible: pane.slides.length > 0 && headerBar.width >= 290
                     Layout.alignment: Qt.AlignVCenter
-                    // The service grid's range, so both grids size alike.
+                    // Uses the service grid's range, so both grids size their tiles the same way.
                     from: ServiceGridSettings.minTileWidth
                     to: ServiceGridSettings.maxTileWidth
                     value: pane.tileWidth

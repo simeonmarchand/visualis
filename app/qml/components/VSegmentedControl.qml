@@ -4,7 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Apple-style recessed segmented control with sliding active indicator (spec §5).
-// Accepts a list of strings or objects ({ text/label, icon/iconName, value, tooltip, objectName }).
+// Accepts a list of strings or of objects with these keys: text or label, icon or iconName, value,
+// tooltip, objectName.
 Item {
     id: root
 

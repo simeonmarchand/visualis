@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Smaller and larger buttons around a slider, for a slide grid's least tile width. It shows
-// `value` and reports the operator's changes through `moved`; the owner keeps the value.
+// Smaller and larger buttons around a slider, for a slide grid's minimum tile width. It shows
+// `value` and reports the operator's changes through `moved`. The owner stores the value.
 RowLayout {
     id: control
     spacing: 2

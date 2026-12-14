@@ -2,9 +2,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// One slide in Show mode's list and text views (#410). The list view puts the slide's tile on
-// the left as a thumbnail; the tile names the slide and marks it live or next. The text view has
-// no tile: a SlideLabelRow names the slide above its text, and the row's border marks it.
+// One slide in Show mode's list and text views (#410). The list view puts the slide's tile on the
+// left as a thumbnail, and the tile shows the slide's label and marks it live or next. The text
+// view has no tile. A SlideLabelRow shows the slide's label above its text, and the row's border
+// marks it live or next.
 Rectangle {
     id: row
 
@@ -25,8 +26,8 @@ Rectangle {
     readonly property bool marked: !thumbnail && (isCurrent || isNext)
     readonly property int textLeft: thumbnail ? Theme.sm + thumbnailWidth + Theme.md : Theme.md + 4
 
-    // From the parts' own heights, not a Layout's: those settle only at the next polish, after
-    // the list has already placed the row to show the live slide.
+    // Computed from the parts' own heights, not from a Layout's. A Layout's heights settle only at
+    // the next polish, after the list has already placed the row to show the live slide.
     implicitHeight: thumbnail ? tile.height + Theme.sm * 2 : body.y + body.height + Theme.sm
     radius: Theme.radiusMd
     color: mouseArea.pressed ? Theme.bgSurfacePressed
@@ -45,7 +46,7 @@ Rectangle {
         onClicked: row.clicked()
     }
 
-    // The text view's group accent, where the list view has the tile's.
+    // The text view's group accent. The list view uses the tile's accent instead.
     Rectangle {
         visible: !row.thumbnail
         x: row.border.width

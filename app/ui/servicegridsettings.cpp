@@ -7,7 +7,8 @@
 
 namespace {
 
-// The view is stored by name, so the file reads plainly and a renumbered enum keeps it.
+// The settings file stores the view by name, so a person can read it and renumbering the enum
+// doesn't change the saved view.
 constexpr auto kViewKey = "show/service-view";
 constexpr auto kTileWidthKey = "show/service-tile-width";
 constexpr int kSaveDelayMs = 500;

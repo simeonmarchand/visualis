@@ -4,7 +4,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-// How Show mode's service grid is shown (#410): which view and how wide its tiles are, kept
+// How Show mode's service grid is shown (#410). The app keeps the view and the minimum tile width
 // from one run to the next.
 class ServiceGridSettingsTest : public QObject
 {
@@ -32,8 +32,8 @@ private slots:
         QCOMPARE(next.tileWidth(), 300);
     }
 
-    // A drag sets the width many times a second; it's saved once the operator settles on one,
-    // without waiting for quit.
+    // A drag sets the width many times a second. The width is saved once the operator stops
+    // dragging, without waiting for quit.
     void aDraggedWidthIsSavedOnceItSettles()
     {
         ServiceGridSettings settings;
@@ -44,7 +44,7 @@ private slots:
         QTRY_COMPARE(QSettings().value("show/service-tile-width").toInt(), 300);
     }
 
-    // The slider's range is the only range: a width from outside it is held to the nearest end.
+    // The slider's range is the only valid range. A width outside it is clamped to the nearest end.
     void aWidthOutsideTheRangeIsHeldToIt()
     {
         ServiceGridSettings settings;

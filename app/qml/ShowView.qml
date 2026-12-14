@@ -74,11 +74,13 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
-    // Under the service, as in ProPresenter: the view, and how big the grid's tiles are (#410).
+    // The view buttons and the grid's tile size control go under the service, as in ProPresenter
+    // (#410).
     Rectangle {
         id: serviceBar
         objectName: "serviceBar"
-        // Opaque and above the grid, so nothing the grid draws past its edge shows here.
+        // The bar is opaque and stacked above the grid, so nothing the grid draws past its edge
+        // shows here.
         z: 1
         color: Theme.bgPanel
         visible: view.showsService
@@ -114,7 +116,7 @@ Rectangle {
                 id: viewPicker
                 objectName: "serviceViewPicker"
                 compact: true
-                // Not focusable, so the arrows keep stepping slides after a click here.
+                // Not focusable, so the arrow keys keep stepping through slides after a click here.
                 segmentFocusPolicy: Qt.NoFocus
                 model: [
                     { icon: "show", tooltip: "Grid", value: ServiceGridSettings.Grid, objectName: "serviceViewGrid" },

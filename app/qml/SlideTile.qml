@@ -17,7 +17,7 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
-    // Whether this tile shows its group's hot key: see SlideLabelRow.
+    // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
     readonly property string hotKey: labelRow.hotKey
 

@@ -3,19 +3,20 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A slide's label: its number, its group's hot key and name, and a LIVE or NEXT badge. SlideTile
-// shows it above the slide, and Show mode's text view above the slide's text (#410).
+// A slide's label shows its number, its group's hot key and name, and a LIVE or NEXT badge.
+// SlideTile shows the label above the slide, and Show mode's text view shows it above the slide's
+// text (#410).
 RowLayout {
     id: label
     spacing: Theme.xs + 2
 
     property string groupLabel
     property string groupColor
-    // 1-based; hidden when 0.
+    // 1-based. Hidden when 0.
     property int slideNumber: 0
     // The first slide of a song's group, where slideMaps sets groupStart, shows the letter that
-    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit
-    // in the Groups pane in Settings.
+    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit in
+    // the Groups pane in Settings.
     property bool groupStart: false
     property bool isCurrent: false
     property bool isNext: false

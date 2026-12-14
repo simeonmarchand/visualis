@@ -250,7 +250,7 @@ private slots:
         QTRY_VERIFY(serviceGrid->isVisible());
     }
 
-    // A library song's grid has the same size control (#410): its buttons resize the tiles.
+    // A library song's grid has the same size control (#410). Its buttons resize the tiles.
     void theLibraryGridsSizeControlResizesItsTiles()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -318,7 +318,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
     }
 
-    // The size control under the service resizes the grid's tiles and keeps the size (#410).
+    // The size control under the service resizes the grid's tiles and saves the size (#410).
     void theSizeControlResizesTheTiles()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -336,7 +336,7 @@ private slots:
         QVERIFY(serviceTile(window, 0, 0)->width() >= gridSettings()->maxTileWidth());
     }
 
-    // The view buttons under the service switch between grid, list and text, and keep the choice.
+    // The view buttons under the service switch between grid, list and text, and save the choice.
     void theViewButtonsSwitchTheView()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -356,8 +356,8 @@ private slots:
     }
 
     void clickingARowGoesLive_data() { rowViews(); }
-    // A row in the list or text view does what its tile does: another item's goes live at that
-    // slide, one in the live item moves within it.
+    // A row in the list or text view does what its tile does. A row from another item takes that
+    // item live at the row's slide. A row in the live item moves to its slide within the item.
     void clickingARowGoesLive()
     {
         QFETCH(int, view);
@@ -385,11 +385,11 @@ private slots:
         click(window, serviceTile(window, 1, 2, row));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0, row)->property("isNext").toBool());   // Song 3, past Offering
-        // The first slide of a group shows the letter Shift jumps to (#429).
+        // The first slide of a group shows the letter that Shift jumps to (#429).
         QVERIFY(findItem(serviceTile(window, 1, 0, row), "hotKeyBadge")->isVisible());
         QVERIFY(!findItem(serviceTile(window, 1, 1, row), "hotKeyBadge")->isVisible());
 
-        // The click gave the list focus; the arrows still step slides.
+        // The click gave the list focus, and the arrow keys still step through slides.
         QTest::keyClick(window, Qt::Key_Down);
         QCOMPARE(m_live->itemIndex(), 3);
         QCOMPARE(m_live->slideIndex(), 0);
@@ -401,8 +401,8 @@ private slots:
     }
 
     void headersStayDividers_data() { rowViews(); }
-    // Headers are dividers in every view: a header row, never a slide row, and collapsing one
-    // hides its item's rows.
+    // Headers are dividers in every view. Each header gets a header row, never a slide row, and
+    // collapsing a header hides its item's rows.
     void headersStayDividers()
     {
         QFETCH(int, view);
@@ -416,7 +416,7 @@ private slots:
         QTRY_COMPARE(shownTiles(window, 1, row), 0);
     }
 
-    // Switching the view or the tile size brings the live slide back into view, wherever its row
+    // Switching the view or the tile size scrolls the live slide back into view, wherever its row
     // now is.
     void switchingTheViewKeepsTheLiveSlideInView()
     {
@@ -429,7 +429,7 @@ private slots:
         gridSettings()->setView(ServiceGridSettings::List);
         QTRY_VERIFY(shownIn(grid, "serviceListRow10_3"));
 
-        // So does a tile size that changes the grid's columns.
+        // A tile size that changes the grid's columns does too.
         gridSettings()->setView(ServiceGridSettings::Grid);
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
         const int columns = grid->property("columns").toInt();
@@ -550,9 +550,9 @@ private:
         return found && inView(list, found);
     }
 
-    // How many of item `itemIndex`'s tiles (or rows named `name`) are on show. Only rows the list
-    // has placed count: a row taken out waits to be reused with its old names, and a recycled
-    // row hides the tiles it doesn't need.
+    // Counts how many of item `itemIndex`'s tiles are visible, or how many of its rows named
+    // `name`. Only rows the list has placed count. The list keeps a removed row with its old names
+    // until it reuses the row, and a recycled row hides the tiles it doesn't need.
     static int shownTiles(QQuickWindow *window, int itemIndex, const QString &name = QStringLiteral("serviceTile"))
     {
         QQuickItem *grid = item(window, "serviceGrid");
