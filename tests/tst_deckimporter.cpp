@@ -172,6 +172,23 @@ private slots:
         QCOMPARE(m_services->reportDetails(), QString());
     }
 
+    // Each new report line replaces the details, so Details… never opens another line's report.
+    void aNewReportLineClearsTheDetails()
+    {
+        const auto failedDeck = [this] {
+            m_services->reportPresentationNotSaved(ServiceList::PresentationSave::Add, "Sermon",
+                                                   "LibreOffice stopped.", "Try again.");
+            QVERIFY(!m_services->reportDetails().isEmpty());
+        };
+        failedDeck();
+        m_services->reportUnsavedReference("John 3:16");
+        QCOMPARE(m_services->reportDetails(), QString());
+
+        failedDeck();
+        m_services->reportLiveReferenceNotSaved("John 3:16");
+        QCOMPARE(m_services->reportDetails(), QString());
+    }
+
     // Smoke test. While a deck converts, the service pane shows the progress, and the pane's
     // Cancel button calls DeckImporter::cancel.
     void theCancelButtonCancelsTheDeck()

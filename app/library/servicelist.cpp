@@ -591,6 +591,7 @@ void ServiceList::reportLiveReferenceNotSaved(const QString &typed)
     // Logged as a warning, not setReport's info line: at quit, the log is all that's left of it.
     m_report = tr("The reference \"%1\" wasn't saved: its reading is live. Type it again and press Return to show it.")
                    .arg(typed.trimmed());
+    m_reportDetails.clear();
     qCWarning(lcServices).noquote() << m_report;
     emit reportChanged();
 }
