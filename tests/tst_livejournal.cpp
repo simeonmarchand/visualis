@@ -125,7 +125,8 @@ private slots:
         mainStyle.lineHeight = 1.25;
         mainStyle.shadow = {true, QStringLiteral("#112233"), 0.75, 0.4, 0.005};
         mainStyle.outline = {QStringLiteral("#445566"), 0.002};
-        held.regions.insert(QStringLiteral("main"), {QStringLiteral("Joy to the world\nLet earth receive"), mainStyle});
+        // Drawn over the footer, as in a template that lists the footer first (#397).
+        held.regions.insert(QStringLiteral("main"), {QStringLiteral("Joy to the world\nLet earth receive"), mainStyle, false, 1});
 
         RegionStyle footerStyle;
         footerStyle.frame = QRectF(0.1, 0.85, 0.8, 0.1);
@@ -224,6 +225,12 @@ private slots:
             << 1;
         QTest::newRow("bad style falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello","style":{"color":"not-a-color"}}}})")
+            << 1;
+        QTest::newRow("bad order draws first")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello","order":"top"}}})")
+            << 1;
+        QTest::newRow("order past the region limit draws first")
+            << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello","order":99}}})")
             << 1;
         QTest::newRow("bad transition falls back")
             << QByteArrayLiteral(R"(,"heldContent":{"regions":{"main":{"text":"Hello"}},"transition":{"kind":"starwipe"}})")
