@@ -24,7 +24,7 @@ const QString kFoldersKey = QStringLiteral("media/searchFolders");
 
 } // namespace
 
-// What the worker found for one missing asset. Its copies are in media/.partial/ until the GUI
+// The worker's result for one missing asset. Its copies stay in media/.partial/ until the GUI
 // thread publishes or removes them.
 struct MissingMediaSearch::Found {
     MediaAsset asset;
@@ -55,7 +55,7 @@ MissingMediaSearch::MissingMediaSearch(MediaLibrary *media, QObject *parent)
     connect(this, &MissingMediaSearch::searchingChanged, this, &MissingMediaSearch::canSearchChanged);
     if (m_media) {
         connect(m_media, &MediaLibrary::snapshotChanged, this, [this] {
-            // Another library opened: what the search copies would be thrown away.
+            // Another library was opened, so anything the search copies would be discarded.
             if (m_run && m_media->snapshot().folder != m_run->mediaFolder)
                 m_run->state->stop = true;
             emit canSearchChanged();
@@ -67,8 +67,9 @@ MissingMediaSearch::~MissingMediaSearch()
 {
     if (!m_run)
         return;
-    // Left to finish on its own: a folder on a network share can take a while to answer.
-    // What it copies is removed, by it or here.
+    // The worker is left to finish on its own, because a folder on a network share can be slow
+    // to respond.
+    // Either the worker or this code removes the copies the worker made.
     m_run->state->stop = true;
     {
         QMutexLocker lock(&m_run->state->mutex);
@@ -176,7 +177,8 @@ bool MissingMediaSearch::start(const std::optional<QList<QUuid>> &assets)
             state->results = std::move(found);
     });
     connect(m_run->thread, &QThread::finished, this, &MissingMediaSearch::finish);
-    // Behind the outputs and the operator window, as the preflight's: it may run during a service.
+    // Runs at a lower priority than the outputs and the operator window, as the preflight does,
+    // because it may run during a service.
     m_run->thread->start(QThread::LowPriority);
     emit searchingChanged();
     return true;
@@ -193,8 +195,8 @@ void MissingMediaSearch::finish()
         found = std::exchange(run->state->results, {});
     }
     emit searchingChanged();
-    // Another library opened since (the search was stopped): these copies are in the old
-    // one's media folder.
+    // Another library was opened after the search started, which stopped the search. These
+    // copies are in the old library's media folder.
     if (!m_media || m_media->snapshot().folder != run->mediaFolder || run->state->stop) {
         removeCopies(found);
         startQueued();
@@ -207,7 +209,8 @@ void MissingMediaSearch::finish()
             copies << MediaLibrary::RestoreCopy{f.asset, f.copy.partial, f.thumbnailPartial};
     }
     const QStringList errors = m_media->restoreFiles(copies);
-    // Not found in other folders than the list has now says nothing about those.
+    // If the search ran on a different folder list than the current one, a file it didn't find
+    // may still be in the current folders.
     const bool sameFolders = run->folders == m_folders;
     QList<SearchOutcome> outcomes;
     qsizetype nextError = 0;   // errors are in the order of `copies`
@@ -221,7 +224,8 @@ void MissingMediaSearch::finish()
         }
         outcomes << o;
     }
-    // After the preflight, a file that came back on its own since needs no word.
+    // When the search follows the preflight, a file that reappeared on its own since then needs
+    // no report line.
     if (found.isEmpty() && run->assets) {
         startQueued();
         return;

@@ -7,8 +7,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The General pane of Settings (#261) holds defaults that are set once and left alone: how
-// stills fill the outputs, the church logo that go to logo shows (#360), and the folders a
-// missing media file is looked for in (#421).
+// stills fill the outputs, the church logo that go to logo shows (#360), and the folders
+// searched for missing media files (#421).
 ScrollView {
     id: pane
     objectName: "generalPane"

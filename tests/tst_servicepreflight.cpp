@@ -56,8 +56,8 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
-    // #421: a file the preflight finds missing is put back from a search folder that has it,
-    // and the item's warning goes, without the operator doing anything.
+    // #421. When the preflight finds a file missing, the search restores it from a search
+    // folder that has it, and the item's warning clears. The operator does nothing.
     void aMissingFileInASearchFolderIsRestoredAfterThePreflight()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
@@ -81,8 +81,8 @@ private slots:
         QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
     }
 
-    // Not in the folders: said once. Checking again doesn't search again until the folders
-    // change.
+    // A file the folders don't have is reported once. Rerunning the check doesn't search
+    // again until the folders change.
     void aMissingFileNotInTheSearchFoldersIsSaidOnce()
     {
         const QStringList ids = importImages({"Cross.png"});

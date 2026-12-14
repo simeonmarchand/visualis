@@ -16,25 +16,28 @@ class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
 
-// Puts back library files that went missing, from folders the operator chose (#421), as
-// ProPresenter's missing media search paths do. A file is found by its name and used only
-// when its content is what was imported (the same SHA-256), so restoring never changes what a
-// service shows: it can run on its own after the preflight, even during a service.
+// Restores library files that went missing by looking in folders the operator chose (#421),
+// like ProPresenter's missing media search paths. The search matches a file by name and uses
+// it only when its SHA-256 equals the hash of the imported file. Restoring therefore never
+// changes what a service shows, so the search can run automatically after the preflight,
+// even during a service.
 //
-// The folders are walked and the files copied on a low-priority worker thread of its own, into
-// media/.partial/; MediaLibrary publishes the copies on the GUI thread. One search at a time.
+// A dedicated low-priority worker thread walks the folders and copies matching files into
+// media/.partial/. MediaLibrary publishes the copies on the GUI thread. Only one search runs
+// at a time.
 class MissingMediaSearch : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The search folders, absolute, in the order they were added. Kept in QSettings: they're
-    // this Mac's folders, not the library's.
+    // The search folders as absolute paths, in the order they were added. They're stored in
+    // QSettings because they belong to this Mac, not to the library.
     Q_PROPERTY(QStringList folders READ folders NOTIFY foldersChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
-    // Whether searchLibrary would start: there are folders, a library is open, and no search runs.
+    // Whether searchLibrary would start. It starts when there are folders, a library is open,
+    // and no search is running.
     Q_PROPERTY(bool canSearch READ canSearch NOTIFY canSearchChanged)
-    // The last search's result, one line, and a line per file for the details.
+    // The last search's result as a one-line summary, plus one detail line per file.
     Q_PROPERTY(QString report READ report NOTIFY finished)
     Q_PROPERTY(QString details READ details NOTIFY finished)
 
@@ -43,16 +46,16 @@ public:
     ~MissingMediaSearch() override;
     static MissingMediaSearch *create(QQmlEngine *qml, QJSEngine *);
 
-    // Adds a folder: false when it isn't one, or is already in the list.
+    // Adds a folder. Returns false when the path isn't a folder or is already in the list.
     Q_INVOKABLE bool addFolder(const QUrl &folder);
-    // Removes a folder: false when it isn't in the list.
+    // Removes a folder. Returns false when it isn't in the list.
     Q_INVOKABLE bool removeFolder(const QString &folder);
-    // Searches for every library file that's missing: false, with nothing started, unless
-    // canSearch.
+    // Searches for every missing library file. Returns false and starts nothing unless
+    // canSearch is true.
     Q_INVOKABLE bool searchLibrary();
-    // Searches for those of `assets` whose file is missing, as the preflight found them. An
-    // asset a search didn't find since the folders last changed is left out, so a preflight
-    // that runs again doesn't search again. Asked during a search, they're searched next.
+    // Searches for the files of `assets` that the preflight found missing. Skips an asset that
+    // a search failed to find since the folders last changed, so a repeated preflight doesn't
+    // search again. If called during a search, searches for these assets after it ends.
     void searchFor(const QList<QUuid> &assets);
 
     QStringList folders() const { return m_folders; }
@@ -70,7 +73,7 @@ signals:
 private:
     struct Run;
     struct Found;
-    // Starts a search for `assets`, or for the whole library when there are none.
+    // Starts a search for `assets`, or for the whole library when `assets` is nullopt.
     bool start(const std::optional<QList<QUuid>> &assets);
     void startQueued();
     void finish();

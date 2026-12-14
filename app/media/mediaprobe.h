@@ -26,8 +26,8 @@ struct MediaProbe {
 // videos through the platform's media framework. Safe on any thread; never touches a library.
 MediaProbe probeMedia(const QString &path, MediaAsset::Kind kind);
 
-// Saves `thumbnail` as a JPEG in media/.partial/, to be published with its file. Returns its
-// path, or empty when it couldn't be saved (nothing is left behind then).
+// Saves `thumbnail` as a JPEG in media/.partial/, to be published with its file. Returns the
+// JPEG's path. Returns empty when the save fails, and leaves no file behind.
 QString saveThumbnailPartial(const QImage &thumbnail, const QString &mediaFolder);
 
 // The video half, per platform (mediaprobe_mac.mm, mediaprobe_other.cpp).

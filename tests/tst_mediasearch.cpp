@@ -30,7 +30,7 @@ QStringList partials(const QString &mediaFolder)
 
 } // namespace
 
-// Looking in the operator's search folders for a library file that went missing (#421).
+// Tests for searching the operator's search folders for missing library files (#421).
 class MediaSearchTest : public QObject
 {
     Q_OBJECT
@@ -47,7 +47,8 @@ private slots:
         QCOMPARE(found.size(), 1);
     }
 
-    // macOS may give a name decomposed (e + combining accent) where the library kept it composed.
+    // macOS may return a name in decomposed form, as e plus a combining accent, where the
+    // library stored it composed.
     void aNameMatchesWhicheverWayItsAccentsAreWritten()
     {
         QTemporaryDir dir;
@@ -59,8 +60,8 @@ private slots:
         QCOMPARE(found.value(fileNameKey(composed)).size(), 1);
     }
 
-    // Two library files whose names differ only in case look up the same files; each takes the
-    // one with its own content.
+    // Two library files whose names differ only in case match the same candidates. Each one
+    // takes the candidate with its own content.
     void namesThatDifferOnlyInCaseShareTheirFiles()
     {
         QTemporaryDir a;
@@ -75,8 +76,8 @@ private slots:
         QCOMPARE(found.value(fileNameKey("intro.mp4")), both);
     }
 
-    // Every match is kept, in a fixed order, for the content check to choose from; a folder
-    // given twice, or inside another given folder, doesn't list a file twice.
+    // The search keeps every match in a fixed order for the content check to choose from. A
+    // folder given twice, or nested inside another given folder, doesn't list a file twice.
     void everyFileWithTheNameIsListedOnce()
     {
         QTemporaryDir dir;
@@ -87,8 +88,8 @@ private slots:
         QCOMPARE(found.value(fileNameKey("Cross.png")), (QStringList{dir.filePath("a/Cross.png"), dir.filePath("b/Cross.png")}));
     }
 
-    // A link could lead anywhere, even back up into the folder being walked; hidden folders
-    // are the system's and apps' own.
+    // The search skips links because a link can point anywhere, even back up into the folder
+    // being walked. It skips hidden folders because they belong to the system and to apps.
     void linksAndHiddenFoldersAreNotSearched()
     {
         QTemporaryDir dir;
@@ -118,8 +119,8 @@ private slots:
         QVERIFY(filesNamed({dir.path()}, {"Cross.png"}, &stop).isEmpty());
     }
 
-    // Only the file that is what was imported may take the library's place for it: the library
-    // keeps a file under its content's hash.
+    // Only a file identical to the imported one may replace the library's copy, because the
+    // library stores each file under its content's hash.
     void onlyAFileWithTheImportedContentIsCopied()
     {
         QTemporaryDir dir;

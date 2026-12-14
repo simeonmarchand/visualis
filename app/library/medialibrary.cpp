@@ -123,9 +123,9 @@ MediaImportFile readOne(const QString &path, const QString &mediaFolder, const s
     return out;
 }
 
-// Puts a copy of `existing`'s content back as its file, and the thumbnail copy, if any, as its
-// thumbnail: for a row whose file went missing or was cut short (#113, #421). Both copies are
-// used or removed.
+// Restores a row whose file went missing or was truncated (#113, #421). Puts the content copy
+// in `existing` in place as the file, and the thumbnail copy, if there is one, as the
+// thumbnail. Each copy is either used or removed.
 Publish putBack(const QString &mediaFolder, const MediaAsset &existing, const QString &partial,
                 const QString &thumbnailPartial)
 {
@@ -522,7 +522,7 @@ QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
     QStringList errors;
     bool restored = false;
     for (const RestoreCopy &c : copies) {
-        // Deleted since the search began, or this is another library's asset now.
+        // The asset was deleted after the search began, or it now belongs to another library.
         const auto asset = m_snapshot.assets.constFind(c.asset.id);
         if (!m_store || asset == m_snapshot.assets.cend() || asset->contentHash != c.asset.contentHash
             || asset->file.isEmpty()) {
@@ -537,8 +537,8 @@ QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
         restored = restored || published.ok();
     }
     if (restored) {
-        // The rows are the same, but what they show isn't: a thumbnail, a file the preflight
-        // should find now.
+        // The rows are unchanged, but what they show changed. A row may now have a thumbnail,
+        // and the preflight should now find its file.
         ++m_revision;
         emit assetsChanged();
         emit snapshotChanged();

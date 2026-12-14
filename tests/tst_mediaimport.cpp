@@ -269,8 +269,9 @@ private slots:
         QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
     }
 
-    // #421: a file gone from the library is put back from a search folder that has it, under
-    // the same asset, so the services that show it show it again.
+    // #421. The search restores a file missing from the library from a search folder that
+    // has it. The file returns under the same asset, so services that show the asset show it
+    // again.
     void aSearchFolderRestoresAMissingFile()
     {
         QTemporaryDir in;
@@ -301,7 +302,8 @@ private slots:
         QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
     }
 
-    // A file with the name but other content is a different picture: it's never used.
+    // A file with the same name but different content is a different picture, so the search
+    // never uses it.
     void aFileWithTheNameButOtherContentIsNotUsed()
     {
         QTemporaryDir in;
@@ -323,8 +325,8 @@ private slots:
         QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
     }
 
-    // The folders are this Mac's, kept across launches; one already listed, or that isn't a
-    // folder, isn't added.
+    // The folders belong to this Mac and persist across launches. Adding a folder that's
+    // already listed, or a path that isn't a folder, does nothing.
     void searchFoldersAreKept()
     {
         QTemporaryDir a;
@@ -360,8 +362,8 @@ private slots:
         QCOMPARE(search.report(), QStringLiteral("No media is missing."));
     }
 
-    // After the preflight: a file the folders didn't have isn't looked for again each time the
-    // preflight runs, only once the folders change.
+    // After a preflight search misses a file, later preflights don't search for it again
+    // until the folders change.
     void anAssetNotFoundIsLookedForAgainOnlyWhenTheFoldersChange()
     {
         QTemporaryDir in;
@@ -386,8 +388,8 @@ private slots:
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
     }
 
-    // A search of the old folders that ends after a folder was added says nothing about the
-    // new one: the next preflight looks again.
+    // If a search of the old folders ends after a folder was added, its misses don't cover the
+    // new folder, so the next preflight searches again.
     void aSearchOfTheOldFoldersDoesntStopTheNextOne()
     {
         QTemporaryDir in;
@@ -427,7 +429,8 @@ private slots:
         QVERIFY(search.canSearch());
     }
 
-    // Asked again while a search runs: those assets are looked for once it ends.
+    // When a search is requested while another runs, its assets are searched after the running
+    // search ends.
     void assetsAskedForDuringASearchAreSearchedNext()
     {
         QTemporaryDir in;
@@ -453,7 +456,7 @@ private slots:
         QVERIFY(checkMedia(m_media->snapshot(), sunrise.id).ok());
     }
 
-    // The copies a search made for one library are never put into another.
+    // A search's copies for one library never go into another library.
     void openingAnotherLibraryDropsTheSearchesCopies()
     {
         QTemporaryDir in;

@@ -26,7 +26,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
 
-**Search folders**: folders on this Mac, chosen in Settings → General, where a missing library file is looked for by name after the preflight or on Search now. A file goes back only when its SHA-256 is the asset's (#421). `MissingMediaSearch` in `app/library/missingmediasearch.h`.
+**Search folders**: folders on this Mac that the user picks in the General section of Settings. When a library file is missing, the app looks in these folders for a file with the same name. The search runs after the preflight, or when the user clicks Search now. The app uses a found file only when its SHA-256 matches the asset's SHA-256 (#421). The code is `MissingMediaSearch` in `app/library/missingmediasearch.h`.
 
 **Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
 

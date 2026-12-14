@@ -109,8 +109,8 @@ public:
     // have no slides. A change to the church's translations shows at once, except in a reading
     // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
-    // Where a file the preflight finds missing is looked for (#421); the search's result is the
-    // report line. Until it's set, nothing is looked for.
+    // The search for files the preflight finds missing (#421). The search's result becomes the
+    // report line. Until this is set, the preflight doesn't search.
     void followMissingSearch(MissingMediaSearch *search);
 
     Q_INVOKABLE bool createService(const QString &title);

@@ -488,8 +488,8 @@ private slots:
         QCOMPARE(m_live->logoId(), logo);
     }
 
-    // #421: the General pane's Missing media section adds a search folder from the folder
-    // dialog, searches with Search now, and removes the folder.
+    // #421. In the General pane's Missing media section, the operator adds a search folder
+    // from the folder dialog, runs a search with Search now, and removes the folder.
     void settingsMissingMediaReachesTheSearch()
     {
         QSettings().remove("media/searchFolders");

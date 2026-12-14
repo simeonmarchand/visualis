@@ -23,9 +23,9 @@ QHash<QString, QStringList> filesNamed(const QStringList &folders, const QString
 
     QHash<QString, QStringList> found;
     QSet<QString> seen;   // canonical paths: a folder given twice, or inside another
-    // Walked folder by folder rather than with QDirIterator::Subdirectories, which enters hidden
-    // folders whatever the filter says. Without QDir::Hidden, hidden entries aren't listed; with
-    // NoSymLinks, neither are links.
+    // Walks one folder at a time instead of using QDirIterator::Subdirectories, which enters
+    // hidden folders regardless of the filter. Leaving out QDir::Hidden omits hidden entries,
+    // and QDir::NoSymLinks omits links.
     QStringList pending = folders;
     while (!pending.isEmpty()) {
         QDirIterator it(pending.takeLast(), QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);

@@ -139,8 +139,9 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                                                          : QString());
                 m_reportedCheck = QUuid();
             }
-            // When the search ends, its line replaces the check's: it says what became of the
-            // missing files, and the banner still counts what's left once the check reruns.
+            // When the search ends, its report line replaces the check's line. The search's
+            // line says what happened to the missing files. The banner still counts the files
+            // that remain missing after the check reruns.
             if (m_missingSearch)
                 m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });

@@ -9,15 +9,17 @@
 
 namespace visualis {
 
-// Looking for a library file that went missing in the folders the operator chose (#421).
+// Searches the operator's chosen folders for library files that went missing (#421).
 // Safe to call from any thread.
 
-// A file name as the search compares it: ignoring case and how accents are written.
+// The key the search uses to compare file names. It ignores case and whether accents are
+// composed or decomposed.
 QString fileNameKey(const QString &name);
 
-// The files in `folders` and their subfolders named one of `names` (fileNameKey). Keyed by
-// fileNameKey, each list sorted by path, with no path twice. Links and hidden folders aren't
-// searched; `stop` is checked between entries. With no names, no folder is read.
+// Finds the files in `folders` and their subfolders whose fileNameKey matches one of `names`.
+// The result is keyed by fileNameKey, and each list is sorted by path with no duplicates.
+// Skips links and hidden folders, and checks `stop` between entries. When `names` is empty,
+// reads no folder.
 QHash<QString, QStringList> filesNamed(const QStringList &folders, const QStringList &names,
                                        const std::atomic_bool *stop = nullptr);
 
@@ -29,12 +31,12 @@ struct FoundCopy {
     bool ok() const { return !partial.isEmpty(); }
 };
 
-// Copies into media/.partial/ the first of `candidates` whose content has SHA-256 `hash`,
-// reading each file once (copyToPartial). The copies of those that don't match are removed.
+// Copies into media/.partial/ the first of `candidates` whose SHA-256 is `hash`. Reads each
+// file once, through copyToPartial, and removes the copies that don't match.
 FoundCopy copyFirstMatching(const QStringList &candidates, const QString &hash, const QString &mediaFolder,
                             qint64 maxBytes, const std::atomic_bool *stop = nullptr);
 
-// What became of one missing file, for the report.
+// The outcome for one missing file, used in the report.
 struct SearchOutcome {
     enum class Result { Restored, NotFound, Failed };
     QString name;
