@@ -753,8 +753,8 @@ private slots:
         QVERIFY(!later || !later->isVisible());
     }
 
-    // #161: an edit to the chosen stage template, saved as Theme mode saves it, redraws the stage
-    // output: a moved region moves and a new one draws.
+    // #161: an edit to the chosen stage template, saved the way Theme mode saves it, redraws the
+    // stage output. A moved region moves, and a new region draws.
     void editingTheChosenStageTemplateRedrawsTheStage()
     {
         Template t = saveStageTemplate();
@@ -877,8 +877,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
-    // The background follows the player's opacity, so clearing it hides it. The transitions are
-    // tst_backgroundplayer's clearingUsesTheLayersTransition.
+    // The background follows the player's opacity, so clearing the player hides the background.
+    // tst_backgroundplayer's clearingUsesTheLayersTransition tests the transitions.
     void clearingTheBackgroundHidesIt()
     {
         QQuickWindow *w = output("audience");
@@ -904,7 +904,7 @@ private slots:
         player()->setFillMode("fill");
     }
 
-    // #261: Still scaling is set in Settings → General.
+    // #261: Still scaling is set in Settings, on the General page.
     void stillScalingIsSetInGeneralSettings()
     {
         const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });

@@ -23,8 +23,9 @@ QStringList regionIds(const StageLayout &layout)
 
 } // namespace
 
-// The stage template the stage output draws (#140): what's chosen, what's saved, and what's drawn
-// when the choice can't be. tst_outputs checks that the stage window draws these regions.
+// #140: the stage template the stage output draws. This covers which template is chosen, what's
+// saved, and what the stage draws when it can't draw the chosen template. tst_outputs checks that
+// the stage window draws these regions.
 class StageLayoutTest : public QObject
 {
     Q_OBJECT
@@ -64,20 +65,20 @@ private slots:
         layout.choose(idText(band.id));   // chosen already: nothing to redraw
         QCOMPARE(changed.count(), 1);
 
-        // A new session (a restart) draws the same template.
+        // A new session, such as after a restart, draws the same template.
         StageLayout later(m_templates.get());
         QCOMPARE(later.templateId(), idText(band.id));
         QCOMPARE(later.name(), QStringLiteral("Band"));
 
-        // "" goes back to Default, and nothing is saved.
+        // An empty string goes back to Default, and nothing is saved.
         layout.choose(QString());
         QCOMPARE(layout.templateId(), QString());
         QCOMPARE(layout.name(), QStringLiteral("Default"));
         QVERIFY(!QSettings().contains("outputs/stage-template"));
     }
 
-    // A saved choice that's gone draws Default, so the stage never blanks, and says why. The choice
-    // itself is kept, so the template comes back if the library that has it is opened again.
+    // If the saved template is gone, the stage draws Default so it never goes blank, and the app
+    // says why. The saved choice is kept, so the template comes back when its library is opened again.
     void aMissingChoiceDrawsTheDefaultAndSaysWhy()
     {
         const QString gone = idText(QUuid::createUuid());
@@ -90,8 +91,8 @@ private slots:
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
     }
 
-    // #161: an edit to the chosen template in the library redraws the stage, and removing it puts
-    // Default back, saying why.
+    // #161: an edit to the chosen template in the library redraws the stage. Removing the template
+    // puts Default back, and the app says why.
     void followsTheLibrary()
     {
         Template band = saveStageTemplate();
@@ -115,7 +116,7 @@ private slots:
     }
 
 private:
-    // A stage template saved to the open library, with one region: the next slide.
+    // A stage template saved to the open library, with one region for the next slide.
     Template saveStageTemplate()
     {
         Template t;

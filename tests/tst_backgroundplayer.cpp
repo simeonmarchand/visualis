@@ -592,8 +592,9 @@ private slots:
         QCOMPARE(m_player->showing(), a);
     }
 
-    // #261: still scaling is saved, and the app's player at the next start reads it. Through the QML
-    // engine, since the singleton's factory is what loads and saves it, so real adapters run here.
+    // #261: still scaling is saved, and the app's player reads it at the next start. The test goes
+    // through the QML engine because the singleton's factory loads and saves the setting, so real
+    // adapters run here.
     void theFillModeIsSavedAndTheNextStartReadsIt()
     {
         const auto restore = qScopeGuard([] { QSettings().remove("background/fillMode"); });
