@@ -523,6 +523,20 @@ private slots:
         QVERIFY(m_editor->songId().isEmpty());
     }
 
+    // A service item can still name a deleted song: opening it says why nothing opened, so Edit
+    // shows that instead of "No song selected". Opening no song says nothing.
+    void aSongNoLongerInTheLibrarySaysSo()
+    {
+        const QString deleted = m_editor->songId();
+        QVERIFY(m_editor->deleteSong());
+        m_editor->setSongId(deleted);
+        QVERIFY(!m_editor->loaded());
+        QCOMPARE(m_editor->error(), QStringLiteral("That song is no longer in the library."));
+        m_editor->setSongId(QString());
+        QVERIFY(!m_editor->loaded());
+        QCOMPARE(m_editor->error(), QString());
+    }
+
     // Thermo: with no song picked meanwhile, deleting empties the editor; with nothing left to
     // edit, the operator window goes back to Show (#158).
     void deletingTheOnlySongGoesBackToShow()
