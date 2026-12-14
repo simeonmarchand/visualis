@@ -213,15 +213,10 @@ ColumnLayout {
 
                 // A row's menu acts from this page, so what it did shows here too (#466). The
                 // service pane, which has its own report line, is hidden on this page.
-                Label {
-                    objectName: "servicesReport"
+                ServiceReportLine {
+                    name: "servicesReport"
                     Layout.fillWidth: true
                     Layout.margins: Theme.sm
-                    visible: text !== ""
-                    text: ServiceList.report
-                    wrapMode: Text.WordWrap
-                    font: Theme.fontCaption
-                    color: Theme.textSecondary
                 }
             }
 

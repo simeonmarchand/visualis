@@ -74,6 +74,8 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/DeckImportStatus.qml
+        qml/ServiceReportLine.qml
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
         qml/DeleteConfirm.qml
@@ -131,6 +133,7 @@ qt_add_qml_module(visualis_ui
         deck/convertercheck.h deck/convertercheck.cpp
         deck/deckimport.h deck/deckimport.cpp
         deck/deckimporter.h deck/deckimporter.cpp
+        deck/deckreport.h deck/deckreport.cpp
         deck/installedfonts.h
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp

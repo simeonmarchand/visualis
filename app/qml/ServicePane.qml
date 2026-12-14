@@ -436,7 +436,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
-        Layout.bottomMargin: serviceReportLabel.visible ? 0 : Theme.sm
+        Layout.bottomMargin: serviceReportRow.visible || deckProgress.visible ? 0 : Theme.sm
         spacing: Theme.xs + 2
 
         VButton {
@@ -472,18 +472,20 @@ ColumnLayout {
         }
     }
 
-    Label {
-        id: serviceReportLabel
-        objectName: "serviceReport"
+    DeckImportStatus {
+        id: deckProgress
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         Layout.bottomMargin: Theme.sm
-        visible: text !== ""
-        text: ServiceList.report
-        wrapMode: Text.WordWrap
-        font: Theme.fontCaption
-        color: Theme.textSecondary
+    }
+
+    ServiceReportLine {
+        id: serviceReportRow
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        Layout.bottomMargin: Theme.sm
     }
 
     // The sidebar's service rows (#157) open this menu for their service.
