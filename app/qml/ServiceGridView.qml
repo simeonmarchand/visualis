@@ -4,9 +4,10 @@ import QtQuick.Controls
 import Qt.labs.qmlmodels
 import Visualis.Ui
 
-// Show mode's whole service (#156): each item's header, then its slides in rows of tiles.
-// Rows are recycled (reuseItems), so a long service makes only a screenful of tiles.
-// Click a tile to take it live.
+// Show mode's whole service (#156). Each item's header comes first, then the item's slides in rows
+// of tiles. The list and text views show one slide per row instead (#410). The ListView recycles
+// rows through reuseItems, so a long service creates only a screenful of tiles. Clicking a tile or
+// row takes its slide live.
 ListView {
     id: list
     objectName: "serviceGrid"
@@ -45,9 +46,14 @@ ListView {
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
+    readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
+    // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
+    // has no thumbnail.
+    readonly property bool thumbnails: ServiceGridSettings.view === ServiceGridSettings.List
     readonly property int gutter: Theme.md
-    readonly property int minTileWidth: 220
-    readonly property int columns: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
+    readonly property int minTileWidth: ServiceGridSettings.tileWidth
+    readonly property int columns: !gridView ? 1
+        : Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
     readonly property int tileWidth: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / columns) - gutter)
 
     function indexOfItem(id: string): int {
@@ -56,15 +62,20 @@ ListView {
 
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {
+        revealAt(itemIndex, slide, ListView.Contain)
+    }
+
+    // Like reveal, at `mode`, a ListView.PositionMode.
+    function revealAt(itemIndex: int, slide: int, mode: int) {
         const row = gridModel.rowOf(itemIndex, slide)
         if (row < 0)
             return
         // Rows of two heights: the list's length is a guess from the rows made so far, and
         // a far row can land outside the view until the rows on the way exist. Once laid
         // out, a second pass puts it right.
-        positionViewAtIndex(row, ListView.Contain)
+        positionViewAtIndex(row, mode)
         forceLayout()
-        positionViewAtIndex(row, ListView.Contain)
+        positionViewAtIndex(row, mode)
     }
 
     // An item the operator picks comes into view: its header, or the live slide when it's the
@@ -83,6 +94,46 @@ ListView {
     // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
+    // The operator's view and tile size go through these, not straight to ServiceGridSettings.
+    // Picking another view, or a size that changes the columns, remakes the rows in new places.
+    // Once they're remade, the live slide is found again or, with nothing live, the item that was
+    // at the top goes back there. A click on the view already shown, or a size that leaves the
+    // columns as they were, moves nothing, so the operator's scroll stays put. A resize or the
+    // window opening never scrolls.
+    function showView(view: int) {
+        if (view === ServiceGridSettings.view)
+            return
+        const top = topItem()
+        ServiceGridSettings.view = view
+        restorePlace(top)
+    }
+    function setTileWidth(width: int) {
+        const before = columns
+        const top = topItem()
+        ServiceGridSettings.tileWidth = width
+        if (columns !== before)
+            restorePlace(top)
+    }
+    // The item whose row is at the top of the view; -1 with no rows.
+    function topItem(): int {
+        return gridModel.itemIndexAt(indexAt(0, contentY))
+    }
+    // The top item to put back, until the rows are remade; -2 when nothing is waiting. Changes
+    // that come before then keep the first one's: the rows in view are still the old ones.
+    property int placeToRestore: -2
+    function restorePlace(top: int) {
+        if (placeToRestore !== -2)
+            return
+        placeToRestore = top
+        Qt.callLater(() => {
+            const place = placeToRestore
+            placeToRestore = -2
+            if (liveItem >= 0)
+                scrollToLive()
+            else if (place >= 0)
+                revealAt(place, -1, ListView.Beginning)
+        })
+    }
     function scrollToLive() {
         if (liveItem < 0)
             return
@@ -215,28 +266,36 @@ ListView {
         columns: list.columns
     }
 
-    delegate: DelegateChooser {
+    delegate: gridView ? gridRows : slideRows
+
+    // Each item's header row, the same in every view. A service header has only this row. It has no
+    // slides, so it never goes on screen (#410).
+    Component {
+        id: headerRow
+        ItemHeaderRow {
+            objectName: "gridHeader" + itemIndex
+            width: list.width - list.leftMargin - list.rightMargin
+            z: arrangementsOpen ? 2 : 0
+            live: itemIndex === list.liveItem
+            serviceId: ServiceList.openId
+            arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
+            onArrangementsToggled: id => {
+                list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
+            }
+            onFocusRestored: list.forceActiveFocus()
+            onEditRequested: songId => list.editRequested(songId)
+            onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+            onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
+        }
+    }
+
+    property Component gridRows: DelegateChooser {
         role: "rowType"
 
         DelegateChoice {
             roleValue: "header"
-            ItemHeaderRow {
-                objectName: "gridHeader" + itemIndex
-                width: list.width - list.leftMargin - list.rightMargin
-                z: arrangementsOpen ? 2 : 0
-                live: itemIndex === list.liveItem
-                serviceId: ServiceList.openId
-                arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
-                onArrangementsToggled: id => {
-                    list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
-                }
-                onFocusRestored: list.forceActiveFocus()
-                onEditRequested: songId => list.editRequested(songId)
-                onReadingEditRequested: itemId => list.readingEditRequested(itemId)
-                onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
-            }
+            delegate: headerRow
         }
-
         DelegateChoice {
             roleValue: "slides"
             Item {
@@ -278,6 +337,48 @@ ListView {
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // The list and text views show one slide per row.
+    property Component slideRows: DelegateChooser {
+        role: "rowType"
+
+        DelegateChoice {
+            roleValue: "header"
+            delegate: headerRow
+        }
+
+        DelegateChoice {
+            roleValue: "slides"
+            Item {
+                id: slideItem
+                required property int itemIndex
+                required property int firstSlide
+                required property var slides
+                // One slide per row. The model makes a row only for a slide.
+                readonly property var slideData: slides[0]
+                width: list.width - list.leftMargin - list.rightMargin
+                height: slideCard.height + Theme.sm
+
+                ServiceSlideRow {
+                    id: slideCard
+                    objectName: (thumbnail ? "serviceListRow" : "serviceTextRow") + slideItem.itemIndex + "_" + slideItem.firstSlide
+                    y: Theme.sm / 2
+                    width: parent.width
+                    height: implicitHeight
+                    thumbnail: list.thumbnails
+                    content: slideItem.slideData.content
+                    text: slideItem.slideData.text
+                    groupLabel: slideItem.slideData.groupLabel
+                    groupColor: slideItem.slideData.groupColor
+                    groupStart: slideItem.slideData.groupStart
+                    slideNumber: slideItem.firstSlide + 1
+                    isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
+                    isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
+                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
                 }
             }
         }

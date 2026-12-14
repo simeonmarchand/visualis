@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import Visualis.Ui
 
 // One slide in the grid: top group color accent bar, compact label header with slide index
@@ -18,11 +17,9 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
-    // The first tile of a song's group, where slideMaps sets groupStart, shows the letter that
-    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit
-    // in the Groups pane in Settings.
+    // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
-    readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
+    readonly property string hotKey: labelRow.hotKey
 
     signal clicked(int modifiers)
 
@@ -101,57 +98,17 @@ Item {
             anchors.right: parent.right
             height: tile.headerHeight - accentBar.height
 
-            RowLayout {
+            SlideLabelRow {
+                id: labelRow
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm - 2
-                spacing: Theme.xs + 2
-
-                Text {
-                    visible: tile.slideNumber > 0
-                    text: String(tile.slideNumber)
-                    font: Theme.fontMonoCaption
-                    color: Theme.textTertiary
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                VBadge {
-                    objectName: "hotKeyBadge"
-                    visible: tile.hotKey !== ""
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "custom"
-                    customColor: tile.accentColor
-                    monospace: true
-                    text: tile.hotKey
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: tile.groupLabel
-                    font: Theme.fontCaption
-                    color: Theme.textPrimary
-                    elide: Text.ElideRight
-                }
-
-                VBadge {
-                    visible: tile.isCurrent
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "live"
-                    filled: true
-                    text: "LIVE"
-                }
-
-                VBadge {
-                    visible: !tile.isCurrent && tile.isNext
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "next"
-                    text: "NEXT"
-                }
+                groupLabel: tile.groupLabel
+                groupColor: tile.groupColor
+                slideNumber: tile.slideNumber
+                groupStart: tile.groupStart
+                isCurrent: tile.isCurrent
+                isNext: tile.isNext
             }
 
             Rectangle {
