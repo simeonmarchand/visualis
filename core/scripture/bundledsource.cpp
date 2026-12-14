@@ -11,6 +11,7 @@
 #include <QVariant>
 
 #include <limits>
+#include <tuple>
 
 namespace visualis {
 
@@ -312,13 +313,15 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
             if (c < 1 || c > lastChapter)
                 return failed(QStringLiteral("%1 has %2 in %3, not %4.")
                                   .arg(name, plural(lastChapter, "chapter"), translation).arg(c));
-        for (const auto &[c, v] : {std::pair{r.startChapter, r.startVerse}, std::pair{r.endChapter, r.endVerse}}) {
+        // An end verse past the last stops there (#340): the query below reads no further.
+        for (const auto &[c, v, isEnd] : {std::tuple{r.startChapter, r.startVerse, false},
+                                          std::tuple{r.endChapter, r.endVerse, true}}) {
             const int lastVerse = largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? "
                                           "AND chapter = ? AND verse > 0", r.book, c);
             const QString where = formatReference({VerseRange{r.book, c, {}, c, {}}});
             if (lastVerse == 0)
                 return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, where));
-            if (v && (*v < 1 || *v > lastVerse))
+            if (v && (*v < 1 || (*v > lastVerse && !isEnd)))
                 return failed(QStringLiteral("%1 has %2 in %3, not %4.")
                                   .arg(where, plural(lastVerse, "verse"), translation).arg(*v));
         }
