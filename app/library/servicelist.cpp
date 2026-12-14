@@ -141,6 +141,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         m_media = media->snapshot();
         connect(media, &MediaLibrary::snapshotChanged, this, [this, media] {
             const MediaSnapshot before = std::exchange(m_media, media->snapshot());
+            m_stills.clear();
             if (!m_open)
                 return;
             // During an import the media library reports a change every 100 ms, so the rows
@@ -230,6 +231,7 @@ void ServiceList::closeOpenService()
     m_open.reset();
     m_liveItems.clear();
     m_problems.clear();
+    m_troubles.clear();
     m_selected = -1;
     m_decks->watch({});
     closePreflight();   // last: it announces a change, which must find nothing open
@@ -1445,8 +1447,16 @@ bool ServiceList::updateItemProblems()
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
         problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
-    const bool changed = problems != m_problems;
+    QHash<QUuid, QString> troubles;
+    if (m_preflight) {
+        for (const QUuid &asset : serviceAssets()) {
+            if (const QString trouble = mediaTrouble(m_preflight->checks(), asset); !trouble.isEmpty())
+                troubles.insert(asset, trouble);
+        }
+    }
+    const bool changed = problems != m_problems || troubles != m_troubles;
     m_problems = std::move(problems);
+    m_troubles = std::move(troubles);
     return changed;
 }
 
@@ -1684,7 +1694,32 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     const LiveItem &item = m_liveItems[index];
-    return slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
+    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
+    const QUuid serviceDefault = m_open ? m_open->defaultBackground : QUuid();
+    const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const LiveSlide &slide = item.slides[i];
+        const std::optional<SlideBackground> background = backgroundOrDefault(slide, serviceDefault, {});
+        const QUuid asset = background ? background->asset : QUuid();
+        auto still = m_stills.constFind(asset);
+        if (still == m_stills.constEnd()) {
+            const QString path = thumbnailPath(m_media, asset);
+            still = m_stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
+        }
+        const bool media = !slide.content;
+        const auto known = m_media.assets.constFind(asset);
+        QVariantMap map = slides[i].toMap();
+        map.insert("media", media);
+        map.insert("background", QVariantMap{
+                                     {"id", braceless(asset)},
+                                     {"still", *still},
+                                     {"trouble", m_troubles.value(asset)},
+                                     {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
+                                     {"duration", media && length > 0 ? durationText(length) : QString()},
+                                 });
+        slides[i] = map;
+    }
+    return slides;
 }
 
 // After serviceChanged's listeners have the new items: another service opened, or an item

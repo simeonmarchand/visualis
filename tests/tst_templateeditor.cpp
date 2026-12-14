@@ -354,6 +354,44 @@ private slots:
         QCOMPARE(stored().region("next")->source, RegionSource::Notes);
     }
 
+    // Sets a clock box's format one option at a time, then checks that the template saves it and
+    // the stage draws it (#394).
+    void aClockBoxsFormatChangesAndPersists()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("clock");
+        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"twelveHour", false}, {"amPm", true}, {"seconds", true}}));
+        m_editor->setClockFormat({{"twelveHour", true}});
+        m_editor->setClockFormat({{"seconds", false}});   // keeps 12-hour
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"twelveHour", true}, {"amPm", true}, {"seconds", false}}));
+        const QVariantMap clock = m_editor->regions()[2].toMap();
+        QCOMPARE(clock.value("id").toString(), QStringLiteral("clock"));
+        QCOMPARE(clock.value("clockFormat").value<ClockFormat>(), (ClockFormat{true, true, false}));
+        m_editor->setClockFormat({{"amPm", false}});
+        m_editor->flush();
+        QCOMPARE(stored().region("clock")->clock, (ClockFormat{true, false, false}));
+    }
+
+    void anInvalidClockFormatIsRefused()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("clock");
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setClockFormat({{"twelveHour", true}, {"seconds", "no"}});
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QVERIFY2(m_editor->warnings().first().contains("seconds"), qPrintable(m_editor->warnings().first()));
+        QCOMPARE(changed.count(), 1);   // the controls snap back
+        m_editor->flush();
+        QCOMPARE(stored().region("clock")->clock, ClockFormat{});
+
+        m_editor->create("Ours");   // a lyrics template has no clock box
+        m_editor->setClockFormat({{"twelveHour", true}});
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->flush();
+        QCOMPARE(stored().regions[0].clock, ClockFormat{});
+    }
+
     // A source from a later version is kept through edits to the box and the rest of the
     // template, so opening the file in this version doesn't lose it.
     void anUnknownSourceSurvivesAnEdit()
@@ -1761,6 +1799,48 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/stage-template-editor.png");
         }
+    }
+
+    // The clock format controls call the editor, show only for a clock box, and update the
+    // preview's clock (#394).
+    void theClockControlsReachTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        editor->selectRegion("title");
+        QQuickItem *hours = nullptr;
+        QTRY_VERIFY((hours = themeItem(window, "clockHoursChoice")));
+        QVERIFY(!hours->isVisible());
+        editor->selectRegion("clock");
+        QTRY_VERIFY(hours->isVisible());
+
+        hours->setProperty("currentIndex", 0);
+        QMetaObject::invokeMethod(hours, "activated", Q_ARG(int, 0));
+        QCOMPARE(editor->clockFormat().value("twelveHour").toBool(), true);
+        auto *amPm = themeItem(window, "clockAmPm");
+        QVERIFY(amPm);
+        QTRY_VERIFY(amPm->isEnabled());
+        click(window, amPm);
+        QCOMPARE(editor->clockFormat().value("amPm").toBool(), false);
+        auto *seconds = themeItem(window, "clockSeconds");
+        QVERIFY(seconds);
+        click(window, seconds);
+        QCOMPARE(editor->clockFormat().value("seconds").toBool(), false);
+
+        // 12-hour with no AM/PM and no seconds: "1:05".
+        auto *preview = themeItem(window, "stageTemplatePreview");
+        QVERIFY(preview);
+        static const QRegularExpression shortClock(QStringLiteral("^(1[0-2]|[1-9]):[0-5][0-9]$"));
+        QTRY_VERIFY2(shortClock.match(findItem(preview, "stageText_clock")->property("text").toString()).hasMatch(),
+                     qPrintable(findItem(preview, "stageText_clock")->property("text").toString()));
+
+        hours->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(hours, "activated", Q_ARG(int, 1));
+        QCOMPARE(editor->clockFormat().value("twelveHour").toBool(), false);
+        QTRY_VERIFY(!amPm->isEnabled());   // a 24-hour clock has no AM/PM
     }
 
     // #217 review: pressing another box takes focus out of a field first, so a value being typed

@@ -179,6 +179,22 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
     return t;
 }
 
+QJsonObject clockFormatToJson(const ClockFormat &format)
+{
+    return {{"twelveHour", format.twelveHour}, {"amPm", format.amPm}, {"seconds", format.seconds}};
+}
+
+ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
+                             QStringList *warnings)
+{
+    ClockFormat f = base;
+    Reader r(json, where, warnings);
+    r.boolean("twelveHour", f.twelveHour);
+    r.boolean("amPm", f.amPm);
+    r.boolean("seconds", f.seconds);
+    return f;
+}
+
 QJsonObject regionStyleToJson(const RegionStyle &s)
 {
     return {
@@ -294,6 +310,11 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
+        // Write the key whenever the file had it too. Otherwise overlay would keep the file's old
+        // format after an edit back to the default. Overlaying, rather than dropping the key, keeps
+        // unknown keys inside it.
+        if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
+            known["clock"] = clockFormatToJson(region.clock);
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -423,6 +444,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
                                    .arg(rr.where("source"), show(source));
         }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
+        region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
         region.extra = ro;
         t.regions << region;
     }

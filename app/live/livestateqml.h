@@ -73,6 +73,14 @@ struct RegionStyleForeign
     QML_VALUE_TYPE(regionStyle)
 };
 
+// A stage clock box's format (#394), so StageRegions can call clockFormat.format(now).
+struct ClockFormatForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::ClockFormat)
+    QML_VALUE_TYPE(clockFormat)
+};
+
 struct TextShadowForeign
 {
     Q_GADGET
