@@ -40,4 +40,28 @@ The first six runs had 2 late intervals in about 5,560, each in a different run.
 
 1. **`QTest::qWait` makes animations look like they drop frames.** The first runs waited with `QTest::qWait` and had about 11% late intervals. Each was 25 to 31 ms, so one missed refresh. The rate held at every window size from 640x360 up to 1920x1080, in both Debug and Release builds. `qWait` sleeps between batches of events, so the GUI thread misses animation ticks. Waiting with a `QEventLoop`, as the app does, removed the late intervals. Any frame-timing test in Qt Test has to wait this way.
 2. **The shadow isn't a cost.** The text fades re-render the shadow effect every frame, and they timed the same as the background fades, where the text didn't change.
-3. **Not tested yet.** Fullscreen on the church Mac's displays and projector, a 4K or ProRes background under a fade, and the stage output fading at the same time.
+3. **Not tested yet.** Fullscreen on the church Mac's displays and projector, and a 4K or ProRes background under a fade. The stage output drawing the slide as pictures is measured below.
+
+## A stage with picture boxes (#392)
+
+Date: 2026-12-13. The same Mac, macOS, Qt and video, run with `VISUALIS_BENCH_STAGE_IMAGES=1`. The stage window is 960x540 on the same display, with a current slide image, a next slide image and an audience mirror. Each draws the playing video, so the stage window draws three more video layers. The runs alternated with and without the stage, all over video.
+
+```sh
+VISUALIS_BENCH_STAGE_IMAGES=1 VISUALIS_BENCH_VIDEO=spikes/output/media/1080p30-h264.mp4 VISUALIS_FRAME_BENCH=1 \
+    QT_QPA_PLATFORM=cocoa build/release-tests/tests/tst_outputs fadesDropNoFrames
+```
+
+| Run | Text fade intervals | Late | Longest | Background fade intervals | Late | Longest |
+|---|---|---|---|---|---|---|
+| No stage, 1 | 577 | 1 | 31.7 ms | 350 | 0 | 20.2 ms |
+| No stage, 2 | 577 | 0 | 19.0 ms | 350 | 0 | 18.8 ms |
+| No stage, 3 | 579 | 0 | 18.8 ms | 348 | 0 | 17.8 ms |
+| No stage, 4 | 578 | 0 | 18.2 ms | 350 | 0 | 18.4 ms |
+| Picture stage, 1 | 577 | 1 | 33.6 ms | 347 | 2 | 33.3 ms |
+| Picture stage, 2 | 575 | 0 | 18.8 ms | 351 | 0 | 18.6 ms |
+| Picture stage, 3 | 576 | 0 | 19.8 ms | 345 | 2 | 34.3 ms |
+| Picture stage, 4 | 575 | 2 | 53.3 ms | 345 | 4 | 33.7 ms |
+
+With the picture stage, the audience had 3 late text-fade intervals in 2,303 (1 in 2,311 without) and 8 late background-fade intervals in 1,388 (0 in 1,398 without). Most late intervals were one missed refresh. An earlier set of three pairs, while other test runs loaded the Mac, showed the same pattern, larger: 27 late background-fade intervals in 1,022 with the stage against 4 in 1,044 without.
+
+So a stage with three picture boxes over video costs the audience a few frames during a background fade on this Mac, with both windows on its one built-in display. It didn't change text fades much. The church Mac, with the audience and stage on separate displays, is the setup that matters; the church visit checklist has the check.
