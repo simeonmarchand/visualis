@@ -32,6 +32,18 @@ private slots:
         QCOMPARE(next.tileWidth(), 300);
     }
 
+    // A drag sets the width many times a second; it's saved once the operator settles on one,
+    // without waiting for quit.
+    void aDraggedWidthIsSavedOnceItSettles()
+    {
+        ServiceGridSettings settings;
+        for (int width = 200; width <= 300; width += 10)
+            settings.setTileWidth(width);
+        QCOMPARE(settings.tileWidth(), 300);
+        QVERIFY(!QSettings().contains("show/service-tile-width"));
+        QTRY_COMPARE(QSettings().value("show/service-tile-width").toInt(), 300);
+    }
+
     // The slider's range is the only range: a width from outside it is held to the nearest end.
     void aWidthOutsideTheRangeIsHeldToIt()
     {

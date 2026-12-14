@@ -10,6 +10,7 @@ namespace {
 // The view is stored by name, so the file reads plainly and a renumbered enum keeps it.
 constexpr auto kViewKey = "show/service-view";
 constexpr auto kTileWidthKey = "show/service-tile-width";
+constexpr int kSaveDelayMs = 500;
 
 const QMetaEnum &viewNames()
 {
@@ -36,6 +37,16 @@ ServiceGridSettings::ServiceGridSettings(QObject *parent)
     const int width = settings.value(kTileWidthKey).toInt(&isNumber);
     if (isNumber)
         m_tileWidth = clampedWidth(width);
+
+    m_saveTileWidth.setSingleShot(true);
+    m_saveTileWidth.setInterval(kSaveDelayMs);
+    connect(&m_saveTileWidth, &QTimer::timeout, this, &ServiceGridSettings::saveTileWidth);
+}
+
+ServiceGridSettings::~ServiceGridSettings()
+{
+    if (m_saveTileWidth.isActive())
+        saveTileWidth();
 }
 
 void ServiceGridSettings::setView(View view)
@@ -53,6 +64,11 @@ void ServiceGridSettings::setTileWidth(int width)
     if (width == m_tileWidth)
         return;
     m_tileWidth = width;
-    QSettings().setValue(kTileWidthKey, width);
+    m_saveTileWidth.start();
     emit tileWidthChanged();
+}
+
+void ServiceGridSettings::saveTileWidth()
+{
+    QSettings().setValue(kTileWidthKey, m_tileWidth);
 }

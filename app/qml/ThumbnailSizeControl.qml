@@ -9,9 +9,9 @@ RowLayout {
     id: control
     spacing: 2
 
-    property int value: 220
-    property int from: 160
-    property int to: 340
+    required property int value
+    required property int from
+    required property int to
     property int step: 30
     // Names the parts for tests: <namePrefix>ZoomOut, <namePrefix>ZoomSlider, <namePrefix>ZoomIn.
     property string namePrefix: ""

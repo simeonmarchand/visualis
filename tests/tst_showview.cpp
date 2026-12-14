@@ -250,6 +250,22 @@ private slots:
         QTRY_VERIFY(serviceGrid->isVisible());
     }
 
+    // A library song's grid has the same size control (#410): its buttons resize the tiles.
+    void theLibraryGridsSizeControlResizesItsTiles()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_songs->select(m_songs->songs().first().toMap().value("id").toString());
+        m_services->showLibrarySong();
+        QQuickItem *grid = item(window, "slideGrid");
+        QTRY_VERIFY(grid->isVisible());
+        QCOMPARE(grid->property("minTileWidth").toInt(), 220);
+        click(window, item(window, "slideZoomIn"));
+        QCOMPARE(grid->property("minTileWidth").toInt(), 250);
+        click(window, item(window, "slideZoomOut"));
+        click(window, item(window, "slideZoomOut"));
+        QCOMPARE(grid->property("minTileWidth").toInt(), 190);
+    }
+
     // #265: the live glow on a left-column tile isn't cut off by the grid's clip.
     void aLeftColumnLiveTileKeepsItsWholeGlow()
     {
@@ -369,6 +385,9 @@ private slots:
         click(window, serviceTile(window, 1, 2, row));   // Song 2's last slide
         QTRY_VERIFY(serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
         QVERIFY(serviceTile(window, 3, 0, row)->property("isNext").toBool());   // Song 3, past Offering
+        // The first slide of a group shows the letter Shift jumps to (#429).
+        QVERIFY(findItem(serviceTile(window, 1, 0, row), "hotKeyBadge")->isVisible());
+        QVERIFY(!findItem(serviceTile(window, 1, 1, row), "hotKeyBadge")->isVisible());
 
         // The click gave the list focus; the arrows still step slides.
         QTest::keyClick(window, Qt::Key_Down);
@@ -397,7 +416,8 @@ private slots:
         QTRY_COMPARE(shownTiles(window, 1, row), 0);
     }
 
-    // Switching the view brings the live slide back into view, wherever its row now is.
+    // Switching the view or the tile size brings the live slide back into view, wherever its row
+    // now is.
     void switchingTheViewKeepsTheLiveSlideInView()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -408,6 +428,14 @@ private slots:
         QTRY_VERIFY(shownIn(grid, "serviceTextRow10_3"));
         gridSettings()->setView(ServiceGridSettings::List);
         QTRY_VERIFY(shownIn(grid, "serviceListRow10_3"));
+
+        // So does a tile size that changes the grid's columns.
+        gridSettings()->setView(ServiceGridSettings::Grid);
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        const int columns = grid->property("columns").toInt();
+        gridSettings()->setTileWidth(gridSettings()->minTileWidth());
+        QTRY_VERIFY(grid->property("columns").toInt() > columns);
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.

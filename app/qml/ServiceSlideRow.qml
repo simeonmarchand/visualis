@@ -1,11 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import Visualis.Ui
 
 // One slide in Show mode's list and text views (#410). The list view puts the slide's tile on
-// the left as a thumbnail; the text view has none and names the slide's number and group above
-// its text. Borders mark the live and next slides as SlideTile's do.
+// the left as a thumbnail; the tile names the slide and marks it live or next. The text view has
+// no tile: a SlideLabelRow names the slide above its text, and the row's border marks it.
 Rectangle {
     id: row
 
@@ -23,6 +22,7 @@ Rectangle {
     signal clicked()
 
     readonly property bool blank: text.trim() === ""
+    readonly property bool marked: !thumbnail && (isCurrent || isNext)
     readonly property int textLeft: thumbnail ? Theme.sm + thumbnailWidth + Theme.md : Theme.md + 4
 
     // From the parts' own heights, not a Layout's: those settle only at the next polish, after
@@ -32,9 +32,8 @@ Rectangle {
     color: mouseArea.pressed ? Theme.bgSurfacePressed
          : mouseArea.containsMouse ? Theme.bgSurfaceHover
          : Theme.bgSurface
-    border.width: isCurrent ? 3 : isNext ? 2 : 1
-    border.color: isCurrent ? Theme.live
-                : isNext ? Theme.next
+    border.width: !marked ? 1 : isCurrent ? 3 : 2
+    border.color: marked ? (isCurrent ? Theme.live : Theme.next)
                 : mouseArea.containsMouse ? Theme.borderStrong
                 : Theme.borderSubtle
 
@@ -58,59 +57,38 @@ Rectangle {
         color: Theme.groupFill(row.groupColor)
     }
 
-    SlideTile {
+    Loader {
         id: tile
-        visible: row.thumbnail
+        active: row.thumbnail
         x: Theme.sm
         y: Theme.sm
-        width: row.thumbnailWidth
-        content: row.content
-        groupLabel: row.groupLabel
-        groupColor: row.groupColor
-        slideNumber: row.slideNumber
-        groupStart: row.groupStart
-        isCurrent: row.isCurrent
-        isNext: row.isNext
-        onClicked: row.clicked()
+        sourceComponent: SlideTile {
+            width: row.thumbnailWidth
+            content: row.content
+            groupLabel: row.groupLabel
+            groupColor: row.groupColor
+            slideNumber: row.slideNumber
+            groupStart: row.groupStart
+            isCurrent: row.isCurrent
+            isNext: row.isNext
+            onClicked: row.clicked()
+        }
     }
 
-    // The tile names the slide in the list view; the text view names it here.
-    RowLayout {
+    Loader {
         id: label
-        visible: !row.thumbnail
+        active: !row.thumbnail
         x: row.textLeft
         y: Theme.sm
         width: row.width - row.textLeft - Theme.sm
-        height: row.thumbnail ? 0 : 18
-        spacing: Theme.xs + 2
-
-        Text {
-            text: String(row.slideNumber)
-            font: Theme.fontMonoCaption
-            color: Theme.textTertiary
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: row.groupLabel
-            font: Theme.fontCaption
-            color: Theme.textSecondary
-            elide: Text.ElideRight
-        }
-
-        VBadge {
-            visible: row.isCurrent
-            Layout.preferredHeight: 18
-            tone: "live"
-            filled: true
-            text: "LIVE"
-        }
-
-        VBadge {
-            visible: !row.isCurrent && row.isNext
-            Layout.preferredHeight: 18
-            tone: "next"
-            text: "NEXT"
+        height: 18
+        sourceComponent: SlideLabelRow {
+            groupLabel: row.groupLabel
+            groupColor: row.groupColor
+            slideNumber: row.slideNumber
+            groupStart: row.groupStart
+            isCurrent: row.isCurrent
+            isNext: row.isNext
         }
     }
 

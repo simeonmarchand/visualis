@@ -19,6 +19,8 @@ Rectangle {
     // Whether what's shown here is what's live, so the live slide is outlined.
     property bool showingLive: false
     property bool arrangementsOpen: false
+    // The grid's least tile width, from the size control. Not kept: it starts at the default.
+    property int tileWidth: ServiceGridSettings.defaultTileWidth
 
     signal tileClicked(int index)
     signal editRequested(string songId)
@@ -75,7 +77,11 @@ Rectangle {
                     namePrefix: "slide"
                     visible: pane.slides.length > 0 && headerBar.width >= 290
                     Layout.alignment: Qt.AlignVCenter
-                    onMoved: size => zoomControls.value = size
+                    // The service grid's range, so both grids size alike.
+                    from: ServiceGridSettings.minTileWidth
+                    to: ServiceGridSettings.maxTileWidth
+                    value: pane.tileWidth
+                    onMoved: size => pane.tileWidth = size
                 }
 
                 Rectangle {
@@ -148,7 +154,7 @@ Rectangle {
                 model: pane.slides
 
                 readonly property int gutter: Theme.md
-                readonly property int minTileWidth: zoomControls.value
+                readonly property int minTileWidth: pane.tileWidth
                 readonly property real tileArea: width - leftMargin
                 readonly property int columns: Math.max(1, Math.floor(tileArea / (minTileWidth + gutter)))
                 cellWidth: Math.max(1, Math.floor(tileArea / columns))

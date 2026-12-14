@@ -46,6 +46,8 @@ ListView {
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
+    // The list view: a row a slide, with its tile as a thumbnail. The text view has none.
+    readonly property bool thumbnails: ServiceGridSettings.view === ServiceGridSettings.List
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: ServiceGridSettings.tileWidth
     readonly property int columns: !gridView ? 1
@@ -85,10 +87,13 @@ ListView {
     // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
-    // Rows move when the view changes; once they're remade, find the live slide again.
+    // Rows move when the operator picks another view or tile size; once they're remade, find the
+    // live slide again. Not on any change of columns: a resize, or the window opening, would
+    // then cut a scroll short.
     Connections {
         target: ServiceGridSettings
         function onViewChanged() { Qt.callLater(list.scrollToLive) }
+        function onTileWidthChanged() { Qt.callLater(list.scrollToLive) }
     }
     function scrollToLive() {
         if (liveItem < 0)
@@ -314,27 +319,23 @@ ListView {
                 required property int itemIndex
                 required property int firstSlide
                 required property var slides
+                // One slide a row: the model makes a row only for a slide.
                 readonly property var slideData: slides[0]
                 width: list.width - list.leftMargin - list.rightMargin
                 height: slideCard.height + Theme.sm
 
                 ServiceSlideRow {
                     id: slideCard
-                    objectName: slideItem.slideData === undefined ? ""
-                        : (thumbnail ? "serviceListRow" : "serviceTextRow") + slideItem.itemIndex + "_" + slideItem.firstSlide
+                    objectName: (thumbnail ? "serviceListRow" : "serviceTextRow") + slideItem.itemIndex + "_" + slideItem.firstSlide
                     y: Theme.sm / 2
                     width: parent.width
                     height: implicitHeight
-                    thumbnail: ServiceGridSettings.view === ServiceGridSettings.List
-                    // A row being reused keeps what it showed: content can't be unset.
-                    Binding on content {
-                        when: slideItem.slideData !== undefined
-                        value: slideItem.slideData ? slideItem.slideData.content : undefined
-                    }
-                    text: slideItem.slideData ? slideItem.slideData.text : ""
-                    groupLabel: slideItem.slideData ? slideItem.slideData.groupLabel : ""
-                    groupColor: slideItem.slideData ? slideItem.slideData.groupColor : ""
-                    groupStart: slideItem.slideData ? slideItem.slideData.groupStart : false
+                    thumbnail: list.thumbnails
+                    content: slideItem.slideData.content
+                    text: slideItem.slideData.text
+                    groupLabel: slideItem.slideData.groupLabel
+                    groupColor: slideItem.slideData.groupColor
+                    groupStart: slideItem.slideData.groupStart
                     slideNumber: slideItem.firstSlide + 1
                     isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide

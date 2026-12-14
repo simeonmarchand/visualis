@@ -103,7 +103,7 @@ Rectangle {
 
             ThumbnailSizeControl {
                 namePrefix: "service"
-                visible: ServiceGridSettings.view === ServiceGridSettings.Grid
+                visible: serviceGrid.gridView
                 from: ServiceGridSettings.minTileWidth
                 to: ServiceGridSettings.maxTileWidth
                 value: ServiceGridSettings.tileWidth
