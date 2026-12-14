@@ -310,9 +310,9 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
-        // Written whenever the file had it too, or overlay would keep the file's old format after
-        // an edit back to the default. Overlaying, rather than dropping the key, keeps unknown keys
-        // inside it.
+        // Write the key whenever the file had it too. Otherwise overlay would keep the file's old
+        // format after an edit back to the default. Overlaying, rather than dropping the key, keeps
+        // unknown keys inside it.
         if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
             known["clock"] = clockFormatToJson(region.clock);
         regions.append(overlay(region.extra, known));

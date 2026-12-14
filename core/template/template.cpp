@@ -310,7 +310,7 @@ SourceLook regionSourceLook(RegionSource source)
 
 namespace {
 
-// Whether `locale`'s short time format puts its AM/PM marker before the hour ("AP h:mm").
+// Whether `locale`'s short time format puts its AM/PM marker before the hour, as in "AP h:mm".
 // Quoted text in the format isn't a marker.
 bool amPmFirst(const QLocale &locale)
 {
@@ -335,7 +335,8 @@ QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale
     const QString pattern = format.seconds ? QStringLiteral("H:mm:ss") : QStringLiteral("H:mm");
     if (!format.twelveHour)
         return locale.toString(time, pattern);
-    // "H" on the 12-hour hour, since Qt's "h" is 12-hour only with an AP marker in the pattern.
+    // Use "H" for the 12-hour hour, because Qt's "h" is 12-hour only when the pattern has an AP
+    // marker.
     const int hour = time.hour() % 12 == 0 ? 12 : time.hour() % 12;
     const QString clock = locale.toString(QTime(hour, time.minute(), time.second()), pattern);
     if (!format.amPm)

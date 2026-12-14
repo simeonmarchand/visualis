@@ -612,7 +612,7 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Theme.md
-                                // A 24-hour clock shows no AM/PM, so the box shows unchecked.
+                                // A 24-hour clock shows no AM/PM, so the AM/PM checkbox shows unchecked.
                                 VCheckBox {
                                     objectName: "clockAmPm"
                                     text: "AM/PM"

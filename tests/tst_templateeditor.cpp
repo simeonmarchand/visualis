@@ -354,7 +354,8 @@ private slots:
         QCOMPARE(stored().region("next")->source, RegionSource::Notes);
     }
 
-    // #394: a clock box's format, one option at a time, saved with the template and drawn by the stage.
+    // Sets a clock box's format one option at a time, then checks that the template saves it and
+    // the stage draws it (#394).
     void aClockBoxsFormatChangesAndPersists()
     {
         m_editor->create("Band", "stage");
@@ -1800,8 +1801,8 @@ private slots:
         }
     }
 
-    // #394: a clock box's format controls reach the editor, show only for a clock, and the
-    // preview's clock follows them.
+    // The clock format controls call the editor, show only for a clock box, and update the
+    // preview's clock (#394).
     void theClockControlsReachTheEditor()
     {
         QQuickWindow *window = themeMode();

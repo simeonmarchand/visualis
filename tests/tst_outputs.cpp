@@ -575,7 +575,8 @@ private slots:
         stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
 
         QQuickWindow *stage = output("stage");
-        // Both sides are read again on each try, so a minute turning over mid-check doesn't fail it.
+        // The test reads both sides again on each try, so a minute changing during the check
+        // doesn't fail it.
         QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
     }
 

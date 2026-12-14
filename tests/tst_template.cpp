@@ -220,7 +220,7 @@ private slots:
         }
     }
 
-    // #394: what each clock option draws. A 12-hour clock shows midnight and noon as 12.
+    // What each clock option draws (#394). A 12-hour clock shows midnight and noon as 12.
     void theClockFormatsTheTime_data()
     {
         QTest::addColumn<QTime>("time");
@@ -254,8 +254,8 @@ private slots:
         QCOMPARE(formatClock(time, ClockFormat{twelveHour, amPm, seconds}, en), expected);
     }
 
-    // Before #394 the stage drew Qt.formatTime(now, "h:mm:ss"), which is 24-hour with no AP in the
-    // format. A template with no clock format still draws that.
+    // Before #394 the stage drew Qt.formatTime(now, "h:mm:ss"), which is 24-hour because the format
+    // has no AP. A template with no clock format still draws that.
     void theDefaultClockIsTheOldLook()
     {
         const QLocale en(QLocale::English, QLocale::UnitedStates);
@@ -264,7 +264,7 @@ private slots:
         QCOMPARE(formatClock(QTime(), ClockFormat{}, en), QString());
     }
 
-    // The AM/PM text is the locale's, and it goes before the time where the locale puts it there.
+    // The AM/PM text is the locale's. It goes before the time in locales that put it there.
     void theAmPmTextAndPlaceFollowTheLocale()
     {
         const ClockFormat twelve{true, true, false};
@@ -288,7 +288,7 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // Old templates have no "clock" key. They read with no warning, keep the old look, and a box
+    // Old templates have no "clock" key. They read with no warning and keep the old look. A box
     // that isn't a clock saves without the key.
     void aTemplateWithoutAClockFormatKeepsTheOldClock()
     {
@@ -321,8 +321,8 @@ private slots:
         QCOMPARE(r.tmpl->regions[0].clock, ClockFormat{});
     }
 
-    // A format read from a file is written back even once it's the default again, so the file
-    // doesn't keep the old one. Keys this version doesn't know survive.
+    // Saving writes back a format read from a file even after it returns to the default, so the file
+    // doesn't keep the old format. Saving also keeps keys this version doesn't read.
     void anEditedClockFormatReplacesTheOneRead()
     {
         const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"},

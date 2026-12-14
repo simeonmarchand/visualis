@@ -148,8 +148,9 @@ public:
     Q_INVOKABLE void removeRegion();
     // What the selected box shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
-    // Changes the selected box's clock format by `change`, keyed as in `clockFormat`: {seconds: false}
-    // alone changes only that. An invalid value is refused, with `warnings` saying why.
+    // Changes the selected box's clock format by `change`, keyed as in `clockFormat`. A change of
+    // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
+    // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as

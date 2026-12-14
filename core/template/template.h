@@ -166,7 +166,7 @@ SourceLook regionSourceLook(RegionSource source);
 bool regionSourceDimsWhenCleared(RegionSource source);
 
 // How a stage clock box shows the time (#394). The default is the stage's clock from before
-// #394: 24-hour, the hour without a leading zero, with seconds ("9:05:09").
+// #394: 24-hour, the hour without a leading zero, with seconds, as in "9:05:09".
 struct ClockFormat {
     Q_GADGET
     Q_PROPERTY(bool twelveHour MEMBER twelveHour)
@@ -185,8 +185,8 @@ public:
 };
 
 // `time` in `format`, with ':' between the parts. A 12-hour clock shows midnight and noon as 12.
-// The AM/PM text is `locale`'s, before the time when the locale's short time format puts it
-// there (Korean, Chinese) and after it otherwise. An invalid time is "".
+// The AM/PM text is `locale`'s. It goes before the time when the locale's short time format puts
+// it there, as Korean and Chinese do, and after the time otherwise. An invalid time gives "".
 QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale);
 
 struct TextRegion {
