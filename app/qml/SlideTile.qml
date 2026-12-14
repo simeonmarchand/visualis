@@ -9,15 +9,14 @@ Item {
     id: tile
 
     property slideContent content
-    // The background the slide shows (ServiceList.slidesFor): its asset id, its thumbnail, and
-    // "missing" or "damaged" once the preflight finds it so. Empty for none.
-    property string backgroundId
-    property url backgroundStill
-    property string backgroundTrouble
-    // A media item's slide: it carries no text. `video` and `duration` ("5:05", or "") are its media's.
+    // A media item's slide: it carries no text.
     property bool media: false
-    property bool video: false
-    property string duration
+    // The background the slide shows, {id, still, trouble, video, duration}, as
+    // ServiceList.slidesFor gives it; {} for none.
+    property var background: ({})
+    readonly property url backgroundStill: background.still ?? ""
+    readonly property string backgroundTrouble: background.trouble ?? ""
+    readonly property string duration: background.duration ?? ""
     property string groupLabel
     property string groupColor
     property bool isCurrent: false
@@ -31,8 +30,8 @@ Item {
     property bool groupStart: false
     readonly property string hotKey: labelRow.hotKey
     // A media tile whose video is the background on screen, playing or held on its frame.
-    readonly property bool videoShowing: media && video && backgroundId !== ""
-                                         && LiveState.backgroundId === backgroundId && !LiveState.backgroundCleared
+    readonly property bool videoShowing: background.video === true && LiveState.backgroundId === background.id
+                                         && !LiveState.backgroundCleared
 
     signal clicked(int modifiers)
 
@@ -180,7 +179,7 @@ Item {
                 height: 18
                 tone: "danger"
                 filled: true
-                text: tile.backgroundTrouble === "damaged" ? "Damaged" : "Missing"
+                text: tile.backgroundTrouble
             }
 
             VBadge {
@@ -193,12 +192,8 @@ Item {
                 tone: tile.videoShowing ? "live" : "neutral"
                 filled: true
                 monospace: true
-                text: {
-                    const state = !tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing"
-                    return state === "" ? tile.duration
-                         : tile.duration === "" ? state
-                         : state + " · " + tile.duration
-                }
+                text: [!tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing",
+                       tile.duration].filter(part => part !== "").join(" · ")
             }
 
             VBadge {

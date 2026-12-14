@@ -182,16 +182,16 @@ private slots:
         };
         MediaChecks checks = verifyAll({deleted.id, corrupt.id, changed.id, fine.id}, decode);
 
-        QCOMPARE(mediaTrouble(checks, deleted.id), QStringLiteral("missing"));
-        QCOMPARE(mediaTrouble(checks, corrupt.id), QStringLiteral("damaged"));
-        QCOMPARE(mediaTrouble(checks, changed.id), QStringLiteral("damaged"));
+        QCOMPARE(mediaTrouble(checks, deleted.id), QStringLiteral("Missing"));
+        QCOMPARE(mediaTrouble(checks, corrupt.id), QStringLiteral("Damaged"));
+        QCOMPARE(mediaTrouble(checks, changed.id), QStringLiteral("Damaged"));
         QCOMPARE(mediaTrouble(checks, fine.id), QString());
         QCOMPARE(mediaTrouble(checks, unchecked.id), QString());
         QCOMPARE(mediaTrouble(checks, QUuid()), QString());
         checks.insert(unchecked.id, MediaCheck{.status = MediaStatus::Stopped});
         QCOMPARE(mediaTrouble(checks, unchecked.id), QString());
         checks.insert(unchecked.id, MediaCheck{.status = MediaStatus::UnknownId});
-        QCOMPARE(mediaTrouble(checks, unchecked.id), QStringLiteral("missing"));
+        QCOMPARE(mediaTrouble(checks, unchecked.id), QStringLiteral("Missing"));
     }
 
 private:

@@ -222,18 +222,15 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUu
     return SlideBackground{serviceDefault, defaultTransition};
 }
 
-QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups, const QUuid &serviceDefault)
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &l = slides[i];
         const SongSlide &s = l.slide;
-        const std::optional<SlideBackground> background = backgroundOrDefault(l, serviceDefault, {});
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
                                 {"groupStart", songGroups && startsGroup(slides, i)},
-                                {"content", QVariant::fromValue(l.content.value_or(Content()))},
-                                {"media", !l.content.has_value()},
-                                {"backgroundId", background ? background->asset.toString(QUuid::WithoutBraces) : QString()}});
+                                {"content", QVariant::fromValue(l.content.value_or(Content()))}});
     }
     return list;
 }

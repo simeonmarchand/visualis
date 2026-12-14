@@ -60,8 +60,8 @@ using MediaDecode = std::function<QString(const QString &path, MediaAsset::Kind 
 // checkMedia bound to wherever the snapshot comes from (MediaLibrary in the app).
 using MediaCheckFn = std::function<MediaCheck(const QUuid &id)>;
 
-// The absolute path of the asset's thumbnail in the snapshot's media folder, or empty when the id
-// is unknown, its hash isn't valid, or no thumbnail file is there.
+// The asset's thumbnail file in the snapshot's media folder (thumbnailPath in mediafiles.h), or
+// empty when the id is unknown or no thumbnail file is there. The one lookup for showing a thumbnail.
 QString thumbnailPath(const MediaSnapshot &snapshot, const QUuid &id);
 
 // The quick check, for show time: the id is known, its path is valid and inside the media

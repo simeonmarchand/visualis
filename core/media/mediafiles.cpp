@@ -258,6 +258,11 @@ bool isValidMediaFile(const QString &file, const QString &hash)
     return file.startsWith(stem) && ext.match(file.mid(stem.size())).hasMatch();
 }
 
+QString thumbnailPath(const QString &mediaFolder, const QString &hash)
+{
+    return isValidHash(hash) ? containedPath(mediaFolder, thumbnailFile(hash)) : QString();
+}
+
 QString containedPath(const QString &mediaFolder, const QString &relative)
 {
     const QString root = QFileInfo(mediaFolder).canonicalFilePath();

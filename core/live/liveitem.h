@@ -138,9 +138,7 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUu
 // where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
 // media groups are named for the reading or file, and the editors show every slide, including
 // skipped ones, so their group starts differ from the live ones.
-// `media`: the slide carries no text (a media item's). `backgroundId`: the asset it shows, from
-// backgroundOrDefault with `serviceDefault`, or "" (#407).
-QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups, const QUuid &serviceDefault = {});
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
 // The kind of template an item of `kind` draws with and its Template menu lists. Scripture
 // for a reading, Title for a text item (#363), and Lyrics for any other kind.

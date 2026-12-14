@@ -19,9 +19,9 @@ MediaSnapshot snapshotOf(const QString &folder, const QList<MediaAsset> &assets)
 QString thumbnailPath(const MediaSnapshot &snapshot, const QUuid &id)
 {
     const auto found = snapshot.assets.constFind(id);
-    if (found == snapshot.assets.constEnd() || !isValidHash(found->contentHash))
+    if (found == snapshot.assets.constEnd())
         return {};
-    const QString path = containedPath(snapshot.folder, thumbnailFile(found->contentHash));
+    const QString path = thumbnailPath(snapshot.folder, found->contentHash);
     return !path.isEmpty() && QFileInfo(path).isFile() ? path : QString();
 }
 

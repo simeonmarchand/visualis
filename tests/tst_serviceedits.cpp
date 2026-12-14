@@ -259,8 +259,9 @@ private slots:
         QCOMPARE(m_services->totals(), QStringLiteral("2 items · 0:02 of media"));
         QCOMPARE(durations(), (QStringList{"0:02", "", ""}));
         // A media item's tile shows its length too (#407).
-        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("duration").toString(), QStringLiteral("0:02"));
-        QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("duration").toString(), QString());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("duration").toString(), QStringLiteral("0:02"));
+        QVERIFY(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("video").toBool());
+        QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("background").toMap().value("duration").toString(), QString());
         QTRY_VERIFY(!m_services->preflightChecking());
 
         QSignalSpy viewChanged(m_services, &ServiceList::serviceChanged);
@@ -272,7 +273,7 @@ private slots:
         QVERIFY(viewChanged.count() > 0);
         QCOMPARE(m_services->totals(), QStringLiteral("2 items · media length unknown"));
         QCOMPARE(durations(), (QStringList{"", "", ""}));
-        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("duration").toString(), QString());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("duration").toString(), QString());
 
         QVERIFY(m_services->removeItem(sunday, m_services->items().value(0).toMap().value("id").toString()));
         QCOMPARE(m_services->totals(), QStringLiteral("1 item"));
@@ -449,20 +450,6 @@ private:
         for (const QVariant &item : m_services->items())
             out << item.toMap().value("duration").toString();
         return out;
-    }
-
-    // Imports a file and returns its asset id.
-    QString importFile(const QString &file)
-    {
-        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-        QSignalSpy finished(media, &MediaLibrary::importFinished);
-        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
-            qFatal("%s didn't import", qPrintable(file));
-        const QString name = QFileInfo(file).fileName();
-        for (const QVariant &a : media->assets())
-            if (a.toMap().value("name").toString() == name)
-                return a.toMap().value("id").toString();
-        qFatal("no imported asset %s", qPrintable(name));
     }
 
     // Imports a solid-colour image named `title` and returns its asset id.

@@ -95,10 +95,16 @@ QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
     switch (checks[asset].status) {
     case MediaStatus::HashMismatch:
     case MediaStatus::Undecodable:
-        return QStringLiteral("damaged");
-    default:
-        return QStringLiteral("missing");
+        return QStringLiteral("Damaged");
+    case MediaStatus::UnknownId:
+    case MediaStatus::InvalidPath:
+    case MediaStatus::Missing:
+        return QStringLiteral("Missing");
+    case MediaStatus::Ok:
+    case MediaStatus::Stopped:
+        break;
     }
+    return {};
 }
 
 QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks)

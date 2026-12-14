@@ -617,20 +617,6 @@ private:
         QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
     }
 
-    MediaLibrary *media() const { return m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"); }
-
-    QString importFile(const QString &file)
-    {
-        QSignalSpy finished(media(), &MediaLibrary::importFinished);
-        if (!media()->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
-            qFatal("%s didn't import", qPrintable(file));
-        const QString name = QFileInfo(file).fileName();
-        for (const QVariant &a : media()->assets())
-            if (a.toMap().value("name").toString() == name)
-                return a.toMap().value("id").toString();
-        qFatal("no imported asset %s", qPrintable(name));
-    }
-
     static void rowViews()
     {
         QTest::addColumn<int>("view");

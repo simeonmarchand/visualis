@@ -198,9 +198,7 @@ MediaStore::Result MediaStore::remove(const QUuid &id)
 
 QString MediaStore::thumbnailPath(const MediaAsset &asset) const
 {
-    if (!isValidHash(asset.contentHash))
-        return {};
-    return containedPath(m_library.mediaPath(), thumbnailFile(asset.contentHash));
+    return visualis::thumbnailPath(m_library.mediaPath(), asset.contentHash);
 }
 
 } // namespace visualis

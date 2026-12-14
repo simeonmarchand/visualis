@@ -819,31 +819,38 @@ private slots:
 
         const QVariantMap media = m_services->slidesFor(0).value(0).toMap();
         QVERIFY(media.value("media").toBool());
-        QCOMPARE(media.value("backgroundId").toString(), ids[0]);
-        QCOMPARE(media.value("backgroundStill").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
-        QVERIFY(!media.value("backgroundStill").toUrl().isEmpty());
-        QCOMPARE(media.value("backgroundTrouble").toString(), QString());
-        const QVariantMap text = m_services->slidesFor(1).value(0).toMap();
-        QVERIFY(!text.value("media").toBool());
-        QCOMPARE(text.value("backgroundId").toString(), ids[1]);
-        QCOMPARE(text.value("backgroundStill").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
-        QCOMPARE(text.value("backgroundTrouble").toString(), QString());
+        QCOMPARE(background(0).value("id").toString(), ids[0]);
+        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
+        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QCOMPARE(background(0).value("trouble").toString(), QString());
+        QVERIFY(!background(0).value("video").toBool());   // a still
+        QVERIFY(!m_services->slidesFor(1).value(0).toMap().value("media").toBool());
+        QCOMPARE(background(1).value("id").toString(), ids[1]);
+        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
 
         // The grid rereads the slides on serviceChanged.
         QSignalSpy changed(m_services, &ServiceList::serviceChanged);
         QVERIFY(QFile::remove(pathOf(ids[0])));
         QVERIFY(m_services->runPreflight(service));
-        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("backgroundTrouble").toString(),
-                     QStringLiteral("missing"));
+        QTRY_COMPARE(background(0).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(changed.count() > 0);
-        QCOMPARE(m_services->slidesFor(1).value(0).toMap().value("backgroundTrouble").toString(), QString());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
 
         changed.clear();
         QVERIFY(QFile::remove(pathOf(ids[1])));
         QVERIFY(m_services->runPreflight(service));
-        QTRY_COMPARE(m_services->slidesFor(1).value(0).toMap().value("backgroundTrouble").toString(),
-                     QStringLiteral("missing"));
+        QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(changed.count() > 0);
+
+        // A slide with a background of its own shows it, not the default.
+        const QString text = m_services->items().value(1).toMap().value("id").toString();
+        QVERIFY(m_services->setItemBackground(service, text, ids[0]));
+        QCOMPARE(background(1).value("id").toString(), ids[0]);
+        QVERIFY(m_services->setServiceBackground(service, QString()));
+        QVERIFY(m_services->setItemBackground(service, text, QString()));
+        QCOMPARE(background(1).value("id").toString(), QString());
+        QCOMPARE(background(1).value("still").toUrl(), QUrl());
     }
 
 private:
@@ -888,6 +895,11 @@ private:
     using OperatorHarness::item;   // beside item(int) below
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
     QString itemId(int index) const { return item(index).value("id").toString(); }
+    // The first slide's background of item `index`, as its tile draws it.
+    QVariantMap background(int index) const
+    {
+        return m_services->slidesFor(index).value(0).toMap().value("background").toMap();
+    }
 
     MediaLibrary *m_media = nullptr;
 };

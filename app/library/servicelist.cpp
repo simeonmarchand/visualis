@@ -1445,12 +1445,16 @@ bool ServiceList::updateItemProblems()
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
         problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
-    // Tiles drawing the service's default mark its trouble too (#407).
-    const QString defaultTrouble = m_open && m_preflight ? mediaTrouble(m_preflight->checks(), m_open->defaultBackground)
-                                                         : QString();
-    const bool changed = problems != m_problems || defaultTrouble != m_defaultTrouble;
+    QHash<QUuid, QString> troubles;
+    if (m_preflight) {
+        for (const QUuid &asset : serviceAssets()) {
+            if (const QString trouble = mediaTrouble(m_preflight->checks(), asset); !trouble.isEmpty())
+                troubles.insert(asset, trouble);
+        }
+    }
+    const bool changed = problems != m_problems || troubles != m_troubles;
     m_problems = std::move(problems);
-    m_defaultTrouble = defaultTrouble;
+    m_troubles = std::move(troubles);
     return changed;
 }
 
@@ -1688,26 +1692,30 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     const LiveItem &item = m_liveItems[index];
-    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song,
-                                    m_open ? m_open->defaultBackground : QUuid());
-    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
+    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
+    const QUuid serviceDefault = m_open ? m_open->defaultBackground : QUuid();
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
-    // An item's slides mostly share one background, so each asset's thumbnail is looked up once.
-    QHash<QString, QUrl> stills;
-    for (QVariant &slide : slides) {
-        QVariantMap map = slide.toMap();
-        const QString id = map.value("backgroundId").toString();
-        const QUuid asset = QUuid::fromString(id);
-        if (!stills.contains(id)) {
+    QHash<QUuid, QUrl> stills;   // an item's slides mostly share one background
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const LiveSlide &slide = item.slides[i];
+        const std::optional<SlideBackground> background = backgroundOrDefault(slide, serviceDefault, {});
+        const QUuid asset = background ? background->asset : QUuid();
+        auto still = stills.constFind(asset);
+        if (still == stills.constEnd()) {
             const QString path = thumbnailPath(m_media, asset);
-            stills.insert(id, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
+            still = stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
         }
-        const bool media = map.value("media").toBool();
-        map.insert("backgroundStill", stills.value(id));
-        map.insert("backgroundTrouble", mediaTrouble(checks, asset));
-        map.insert("video", media && m_media.assets.value(asset).kind == MediaAsset::Kind::Video);
-        map.insert("duration", media && length > 0 ? durationText(length) : QString());
-        slide = map;
+        const bool media = !slide.content;
+        QVariantMap map = slides[i].toMap();
+        map.insert("media", media);
+        map.insert("background", QVariantMap{
+                                     {"id", braceless(asset)},
+                                     {"still", *still},
+                                     {"trouble", m_troubles.value(asset)},
+                                     {"video", media && m_media.assets.value(asset).kind == MediaAsset::Kind::Video},
+                                     {"duration", media && length > 0 ? durationText(length) : QString()},
+                                 });
+        slides[i] = map;
     }
     return slides;
 }

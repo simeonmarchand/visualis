@@ -10,13 +10,9 @@ Rectangle {
     id: row
 
     property slideContent content
-    // Passed to the list view's tile (SlideTile has their meanings).
-    property string backgroundId
-    property url backgroundStill
-    property string backgroundTrouble
+    // As SlideTile has them.
     property bool media: false
-    property bool video: false
-    property string duration
+    property var background: ({})
     property string text
     property string groupLabel
     property string groupColor
@@ -31,9 +27,8 @@ Rectangle {
 
     readonly property bool blank: text.trim() === ""
     // What a media slide's row says in place of text: its kind, its length, and its trouble.
-    readonly property string mediaText: [video ? "Video" : "Image", duration,
-                                         backgroundTrouble === "damaged" ? "Damaged"
-                                         : backgroundTrouble !== "" ? "Missing" : ""].filter(part => part !== "").join(" · ")
+    readonly property string mediaText: [background.video ? "Video" : "Image", background.duration ?? "",
+                                         background.trouble ?? ""].filter(part => part !== "").join(" · ")
     readonly property bool marked: !thumbnail && (isCurrent || isNext)
     readonly property int textLeft: thumbnail ? Theme.sm + thumbnailWidth + Theme.md : Theme.md + 4
 
@@ -77,12 +72,8 @@ Rectangle {
         sourceComponent: SlideTile {
             width: row.thumbnailWidth
             content: row.content
-            backgroundId: row.backgroundId
-            backgroundStill: row.backgroundStill
-            backgroundTrouble: row.backgroundTrouble
             media: row.media
-            video: row.video
-            duration: row.duration
+            background: row.background
             groupLabel: row.groupLabel
             groupColor: row.groupColor
             slideNumber: row.slideNumber
@@ -121,7 +112,7 @@ Rectangle {
         text: row.media ? row.mediaText
             : row.blank ? (row.content.image.toString() !== "" ? "Image" : "Blank") : row.text
         font: Theme.fontBody
-        color: row.media && row.backgroundTrouble !== "" ? Theme.danger : row.blank ? Theme.textTertiary : Theme.textPrimary
+        color: row.media && (row.background.trouble ?? "") !== "" ? Theme.danger : row.blank ? Theme.textTertiary : Theme.textPrimary
         wrapMode: Text.Wrap
         elide: Text.ElideRight
     }

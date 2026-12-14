@@ -293,8 +293,10 @@ bool LiveState::keepsTextCleared(const LiveSlide &s) const
 std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                         const QUuid &failedDefault) const
 {
-    const bool fillsLayer = m_background.asset.isNull() && m_serviceDefault != failedDefault;
-    return backgroundOrDefault(s, fillsLayer ? m_serviceDefault : QUuid(), item.tmpl.transitions.background);
+    // The default fills only an empty layer, and isn't tried again in the item where it failed.
+    if (!m_background.asset.isNull() || m_serviceDefault == failedDefault)
+        return s.background;
+    return backgroundOrDefault(s, m_serviceDefault, item.tmpl.transitions.background);
 }
 
 std::optional<Content> LiveState::heldContent() const
