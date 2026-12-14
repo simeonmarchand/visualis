@@ -17,7 +17,8 @@ const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
 // draws nothing for now, the same as an unknown source. `dimsWhenCleared` is as in
-// regionSourceDimsWhenCleared.
+// regionSourceDimsWhenCleared. A new box starts in the style of Default's box for `styleFrom`,
+// or for its own source when `styleFrom` is Unknown (newStageRegion).
 struct SourceInfo {
     RegionSource source;
     const char *name;
@@ -25,6 +26,7 @@ struct SourceInfo {
     bool stageDraws;
     SourceLook look;
     bool dimsWhenCleared = false;
+    RegionSource styleFrom = RegionSource::Unknown;
 };
 constexpr SourceInfo kSources[] = {
     {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped, true},
@@ -34,12 +36,15 @@ constexpr SourceInfo kSources[] = {
     {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Line},
     {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
     {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
-    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill},
-    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill},
+    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill, false,
+     RegionSource::GroupName},
+    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill,
+     false, RegionSource::GroupName},
     {RegionSource::Clock, "clock", "Clock", true, SourceLook::Line},
     {RegionSource::Notes, "notes", "Notes", true, SourceLook::Wrapped},
     {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", true, SourceLook::Wrapped},
     {RegionSource::Message, "message", "Message", false, SourceLook::Wrapped},
+    {RegionSource::FixedText, "fixed_text", "Fixed text", true, SourceLook::Wrapped, false, RegionSource::ItemTitle},
 };
 
 constexpr bool inEnumOrder()
@@ -306,6 +311,26 @@ SourceLook regionSourceLook(RegionSource source)
 {
     const SourceInfo *info = sourceInfo(source);
     return info ? info->look : SourceLook::Line;
+}
+
+TextRegion newStageRegion(RegionSource source)
+{
+    TextRegion r;
+    r.source = source;
+    r.id = regionSourceName(source);
+    r.name = regionSourceLabel(source);
+    const SourceInfo *info = sourceInfo(source);
+    const RegionSource styleFrom = info && info->styleFrom != RegionSource::Unknown ? info->styleFrom : source;
+    for (const TextRegion &d : builtInStageTemplate().regions) {
+        if (d.source == styleFrom) {
+            r.style = d.style;
+            break;
+        }
+    }
+    r.style.frame = QRectF(0.3, 0.4, 0.4, 0.2);   // mid-screen, where it's seen and easy to grab
+    if (source == RegionSource::FixedText)
+        r.text = QStringLiteral("Text");
+    return r;
 }
 
 namespace {

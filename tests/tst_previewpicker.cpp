@@ -210,6 +210,7 @@ private slots:
         QTRY_VERIFY((now = findItem(stage, "stageText_now")));
         QCOMPARE(now->property("text").toString(), QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
         QVERIFY(!findItem(stage, "stageText_current"));   // Default's regions aren't drawn
+        QCOMPARE(findItem(stage, "stageBackground")->property("color").value<QColor>(), QColor("#203040"));   // #395
 
         QCOMPARE(m_live->itemIdString(), itemBefore);
         QCOMPARE(m_live->slideIndex(), 0);
@@ -318,12 +319,14 @@ private:
         return m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
     }
 
-    // A stage template in the test's library: the current slide on top, the next large in the lower right.
+    // A stage template in the test's library: the current slide on top, and the next slide large in
+    // the lower right, on a dark blue background.
     QString saveStageTemplate(const QString &name)
     {
         Template t;
         t.name = name;
         t.kind = TemplateKind::Stage;
+        t.backgroundColor = "#203040";
         RegionStyle big;
         big.frame = QRectF(0.5, 0.5, 0.4, 0.4);
         TextRegion next{"big", "Next", big, {}};

@@ -557,6 +557,31 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
     }
 
+    // The stage draws its template's background color and a fixed-text box's text (#395), and
+    // Default stays black.
+    void stageDrawsItsBackgroundAndFixedText()
+    {
+        openLibrary();
+        QQuickWindow *stage = output("stage");
+        QTRY_VERIFY(findItem(stage, "stageBackground"));
+        QCOMPARE(findItem(stage, "stageBackground")->property("color").value<QColor>(), QColor(Qt::black));
+
+        Template t;
+        t.name = "Labelled";
+        t.kind = TemplateKind::Stage;
+        t.backgroundColor = "#1a2b3c";
+        TextRegion label{"label", "Label", RegionStyle{}, {}, RegionSource::FixedText};
+        label.text = "NEXT";
+        t.regions << label;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        QVERIFY(stageLayout()->problem().isEmpty());
+
+        QTRY_COMPARE(text(stage, "stageText_label"), QStringLiteral("NEXT"));
+        QTRY_COMPARE(findItem(stage, "stageBackground")->property("color").value<QColor>(), QColor("#1a2b3c"));
+    }
+
     // The look-ahead boxes show the next slide's notes and the next groups, with the groups on
     // pills in their colors (#391).
     void stageDrawsTheLookAheadSources()

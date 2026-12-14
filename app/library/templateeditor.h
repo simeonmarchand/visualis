@@ -45,6 +45,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
     // {twelveHour: false, amPm: true, seconds: true}.
     Q_PROPERTY(QVariantMap clockFormat READ clockFormat NOTIFY templateChanged)
+    // What the selected box shows if it's a fixed-text box (#395).
+    Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
+    // What a stage template draws behind its boxes (#395), as "#rrggbb".
+    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
@@ -61,6 +65,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // region if there's none, and ends the lyrics region where the strip starts.
     Q_PROPERTY(QString creditSlides READ creditSlides WRITE setCreditSlides NOTIFY templateChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
+    // The longest a name or a fixed-text box's text can be.
+    Q_PROPERTY(int maxTextLength READ maxTextLength CONSTANT)
     Q_PROPERTY(QString sampleText READ sampleText WRITE setSampleText NOTIFY sampleTextChanged)
     // The sample text through the template as edited, saved or not, as the output draws it.
     Q_PROPERTY(visualis::Content preview READ preview NOTIFY previewChanged)
@@ -89,6 +95,8 @@ public:
     void selectRegion(const QString &id);
     QString regionSource() const;
     QVariantMap clockFormat() const;
+    QString fixedText() const;
+    QString backgroundColor() const { return m_tmpl.backgroundColor; }
     QVariantMap style() const;
     static QVariantList sources();
     double safeAreaX() const { return m_tmpl.safeAreaX; }
@@ -96,6 +104,7 @@ public:
     static double maxSafeArea();
     QVariantMap transitions() const;
     static int maxTransitionMs();
+    static int maxTextLength();
     QString creditSlides() const { return visualis::creditSlidesName(m_tmpl.creditSlides); }
     void setCreditSlides(const QString &slides);
     QString sampleText() const { return m_sampleText; }
@@ -152,6 +161,10 @@ public:
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
+    // Sets the selected box's fixed text. Refuses text too long to save, with a warning.
+    Q_INVOKABLE void setFixedText(const QString &text);
+    // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
+    Q_INVOKABLE void setBackgroundColor(const QString &color);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as
     // canvasDraggedFrame takes them.
@@ -178,7 +191,9 @@ private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
-    bool requireStage();           // requireEditable, and false for a template without boxes
+    // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
+    bool requireStage(const QString &why = QStringLiteral(
+                          "Only stage templates have boxes to add, remove or point at a source."));
     void edited();                 // the change saves soon
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.
