@@ -620,7 +620,7 @@ Item {
                             TextField {
                                 objectName: "fixedText"
                                 Layout.fillWidth: true
-                                placeholderText: "Text"
+                                placeholderText: "Shown on the stage"
                                 maximumLength: editor.maxTextLength
                                 text: editor.fixedText
                                 onTextEdited: editor.setFixedText(text)

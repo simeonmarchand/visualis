@@ -430,6 +430,12 @@ private slots:
         QVERIFY(!m_editor->error().isEmpty());
         m_editor->flush();
         QCOMPARE(stored().regions[0].text, QString());
+
+        m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));   // can't be changed
+        m_editor->selectRegion("title");
+        m_editor->setFixedText("NEXT");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->fixedText(), QString());
     }
 
     // A stage template's background color (#395) changes and saves, and the stage draws it.
