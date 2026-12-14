@@ -195,7 +195,7 @@ if(APPLE)
         deck/installedfonts_mac.mm
         deck/pdfpages_mac.mm
         media/mediaprobe_mac.mm
-        midi/midibackend_other.cpp
+        midi/midibackend_mac.mm
         output/platformdisplay_mac.mm
         pco/credentialstore_mac.cpp
     )
@@ -204,6 +204,7 @@ if(APPLE)
         "-framework AppKit"
         "-framework CoreGraphics"
         "-framework CoreMedia"
+        "-framework CoreMIDI"
         "-framework CoreText"
         "-framework IOKit"
         "-framework Security"
