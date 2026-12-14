@@ -19,7 +19,7 @@ const QString kJohn317 = QStringLiteral(
 const QString kJohn318 = QStringLiteral(
     "18 He that believeth on him is not condemned: but he that believeth not is condemned already.\n");
 
-// A bundled Bible holding one translation, KJV: Psalm 1 (two verses) and John 3:16-18.
+// A bundled Bible holding one translation, KJV: Psalm 1 (two verses) and John 3:16-20.
 class TinyBible final : public VerseSource
 {
 public:
@@ -33,6 +33,8 @@ public:
             {"JHN", 3, 16, 16, false, "Bundled sixteen.", "Bundled sixteen.", false},
             {"JHN", 3, 17, 17, false, "Bundled seventeen.", "Bundled seventeen.", false},
             {"JHN", 3, 18, 18, false, "Bundled eighteen.", "Bundled eighteen.", false},
+            {"JHN", 3, 19, 19, false, "Bundled nineteen.", "Bundled nineteen.", false},
+            {"JHN", 3, 20, 20, false, "Bundled twenty.", "Bundled twenty.", false},
         };
         Passage p{translation, ranges, {}};
         for (const VerseRange &r : ranges)
@@ -148,6 +150,18 @@ private slots:
         const ServiceItem wholeChapter = reading("Psalm 1", "NLT", "1 Blessed is the man.\n2 But his delight is in the law.");
         PastedSource whole(bible, wholeChapter, "KJV");
         QCOMPARE(numbers(whole.verses("NLT", ref("Psalm 1"))), (QList<int>{1, 2}));
+    }
+
+    // #340: as a bundled Bible stops at its last verse, a typed end past the count stops where
+    // the paste ends.
+    void aTypedEndPastTheCountStopsWhereThePasteEnds()
+    {
+        TinyBible bible;
+        const ServiceItem item = reading("Psalm 1:1-9", "NLT", "1 Blessed is the man.\n2 But his delight is in the law.");
+        PastedSource source(bible, item, "KJV");
+        const PassageResult r = source.verses("NLT", ref("Psalm 1:1-9"));
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QCOMPARE(numbers(r), (QList<int>{1, 2}));
     }
 
     // Expansion looks each range up on its own; the paste is read against the whole reference.

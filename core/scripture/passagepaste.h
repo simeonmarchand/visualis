@@ -57,7 +57,8 @@ struct PastedPassage {
 //    `chapterLengths`, suggesting a typed range when the paste ends early), a verse number
 //    that comes twice, and a paste cut short inside the passage. One verse past the counted
 //    end of a whole chapter is kept, warned about first. A chapter the paste numbers further,
-//    every verse there, is told to type the range, and a typed end is taken as written.
+//    every verse there, is told to type the range, and a typed end is taken as written. A
+//    typed end past the count needs the paste to reach the count, and no further (#340).
 //    A one-verse reference takes text with no verse number as that verse.
 PastedPassage parsePastedPassage(const QString &text, const QList<VerseRange> &expected,
                                  const ChapterLengths &chapterLengths = {});

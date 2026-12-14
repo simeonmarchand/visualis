@@ -476,9 +476,13 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
         for (int ch = r.startChapter; ch <= r.endChapter; ++ch) {
             const Chapter chapter{r.book, ch};
             const int lo = ch == r.startChapter ? r.startVerse.value_or(1) : 1;
-            const bool open = !(ch == r.endChapter && r.endVerse);
+            // A typed end past the count is checked as the chapter's end, as a bundled Bible stops
+            // at its last verse (#340). A start past the count keeps the typed end.
+            const int length = lengths.value(chapter);
+            const bool typedEnd = ch == r.endChapter && r.endVerse;
+            const bool open = !typedEnd || (lo <= length && *r.endVerse > length);
             const QString whole = formatReference({VerseRange{r.book, ch, std::nullopt, ch, std::nullopt}});
-            int hi = open ? lengths.value(chapter) : *r.endVerse;
+            int hi = open ? length : *r.endVerse;
             if (hi == 0) {
                 hi = last.value(chapter);
                 warnings << QStringLiteral("Couldn't check that the paste reaches the end of %1: no Bible to count "
@@ -501,7 +505,7 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
             // Translations end some chapters sooner than the bundled Bible counts (NRSV ends
             // 2 Corinthians 13 at 13): when only the end is lacking, a typed range skips the count.
             // The whole range with that end, so a range across chapters keeps its start.
-            if (open && ch == r.endChapter && lengths.value(chapter) > 0 && pastedEnd >= lo && pastedEnd < hi
+            if (open && ch == r.endChapter && length > 0 && pastedEnd >= lo && pastedEnd < hi
                 && !gapBeforeEnd)
                 hints << QStringLiteral("If this translation ends %1 at verse %2, type the reference as %3.")
                              .arg(whole)

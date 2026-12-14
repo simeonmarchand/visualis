@@ -705,6 +705,41 @@ private slots:
         QVERIFY(warned(p, {"Psalm 117:3–4 are past the end"}));   // one line for the run
     }
 
+    // #340: a typed end past the counted end stops where the paste does, as a bundled Bible stops
+    // at its last verse.
+    void aTypedEndPastTheCountStopsWhereThePasteEnds_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("verses");
+        QTest::newRow("at the count") << QStringLiteral("1 O praise the LORD.\n2 For his kindness is great.")
+                                      << QStringList{"PSA 117:1", "PSA 117:2"};
+        QTest::newRow("past the count") << QStringLiteral("1 O praise the LORD.\n2 For his kindness is great.\n"
+                                                          "3 Praise ye the LORD.")
+                                        << QStringList{"PSA 117:1", "PSA 117:2", "PSA 117:3"};
+    }
+
+    void aTypedEndPastTheCountStopsWhereThePasteEnds()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, verses);
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        const PastedPassage p = parsePastedPassage(text, ref("Psalm 117:1-9"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p), verses);
+    }
+
+    // #340: the count still checks a paste that stops before it, as for a whole chapter.
+    void aTypedEndPastTheCountChecksThePasteReachesTheCount()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 23}, 6}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("2 He maketh me to lie down in green pastures.\n3 He restoreth my soul.\n"
+                           "4 Yea, though I walk through the valley of the shadow of death."),
+            ref("Psalm 23:2-9"), lengths);
+        QCOMPARE(p.mismatches, QStringList{"Psalm 23:5–6 isn't in the pasted text. If this translation ends Psalm 23 "
+                                           "at verse 4, type the reference as Psalm 23:2–4."});
+    }
+
     // #232 review round 5: with two chapters numbered further, one corrected reference keeps
     // every range, in order.
     void oneHintKeepsEveryRange()
