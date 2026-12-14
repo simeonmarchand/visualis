@@ -1,4 +1,5 @@
 #include "library/medialibrary.h"
+#include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -6,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QSemaphore>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
@@ -28,6 +30,7 @@ class ServicePreflightTest : public OperatorHarness
 private slots:
     void init()
     {
+        QSettings().remove("media/searchFolders");
         QVERIFY(initHarness());
         m_media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QVERIFY(m_media);
@@ -51,6 +54,55 @@ private slots:
         QVERIFY2(warning.contains("Cross.png") && warning.contains("missing"), qPrintable(warning));
         QVERIFY(item(1).value("canRelink").toBool());
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
+    // #421: a file the preflight finds missing is put back from a search folder that has it,
+    // and the item's warning goes, without the operator doing anything.
+    void aMissingFileInASearchFolderIsRestoredAfterThePreflight()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QTemporaryDir folder;
+        QVERIFY(QFile::copy(pathOf(ids[1]), folder.filePath("Cross.png")));
+        auto *search = m_engine->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch");
+        QVERIFY(search->addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addMedia(service, ids[1], "Cross", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        const QString file = pathOf(ids[1]);
+        QVERIFY(QFile::remove(file));
+
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(m_services->report(), QStringLiteral("Restored 1 missing file from the search folders."));
+        QVERIFY(QFile::exists(file));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(1).value("mediaWarnings").toString(), QString());
+    }
+
+    // Not in the folders: said once. Checking again doesn't search again until the folders
+    // change.
+    void aMissingFileNotInTheSearchFoldersIsSaidOnce()
+    {
+        const QStringList ids = importImages({"Cross.png"});
+        QTemporaryDir folder;
+        auto *search = m_engine->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch");
+        QVERIFY(search->addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Cross", -1));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+
+        QSignalSpy searched(search, &MissingMediaSearch::finished);
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(m_services->report(), QStringLiteral("1 missing file wasn't in the search folders."));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(m_services->report(),
+                     QStringLiteral("Checked the media in \"Easter Sunday\": 1 item has missing or damaged media."));
+        QVERIFY(!search->searching());
+        QCOMPARE(searched.size(), 1);
     }
 
     // On demand: a file that went after the service opened is found when asked.

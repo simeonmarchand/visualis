@@ -6,6 +6,7 @@
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediapreflight.h"
+#include "library/missingmediasearch.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
@@ -98,6 +99,16 @@ void keepIn(QList<LiveItem> &items, const LiveItem *keep)
     }
 }
 
+QList<QUuid> missingAssets(const MediaChecks &checks)
+{
+    QList<QUuid> out;
+    for (auto it = checks.cbegin(); it != checks.cend(); ++it) {
+        if (it->status == MediaStatus::Missing)
+            out << it.key();
+    }
+    return out;
+}
+
 QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
@@ -126,6 +137,8 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                                                          : QString());
                 m_reportedCheck = QUuid();
             }
+            if (m_missingSearch && !m_preflight->checking())
+                m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
         connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
@@ -181,7 +194,17 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
     auto *list = new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
                                  qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
     list->followBibles(qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    list->followMissingSearch(qml->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch"));
     return list;
+}
+
+void ServiceList::followMissingSearch(MissingMediaSearch *search)
+{
+    if (m_missingSearch)
+        disconnect(m_missingSearch, nullptr, this, nullptr);
+    m_missingSearch = search;
+    if (search)
+        connect(search, &MissingMediaSearch::finished, this, [this, search] { setReport(search->report(), search->details()); });
 }
 
 void ServiceList::followBibles(BibleLibrary *bibles)
