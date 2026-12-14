@@ -95,25 +95,44 @@ ListView {
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
     // The operator's view and tile size go through these, not straight to ServiceGridSettings.
-    // Both can remake every row in new places; once they're remade, the live slide is found
-    // again or, with nothing live, the item that was at the top goes back there. A size that
-    // leaves the columns as they were moves nothing, so the operator's scroll stays put. A
-    // resize or the window opening never scrolls.
+    // Picking another view, or a size that changes the columns, remakes the rows in new places.
+    // Once they're remade, the live slide is found again or, with nothing live, the item that was
+    // at the top goes back there. A click on the view already shown, or a size that leaves the
+    // columns as they were, moves nothing, so the operator's scroll stays put. A resize or the
+    // window opening never scrolls.
     function showView(view: int) {
-        const topItem = gridModel.itemIndexAt(indexAt(0, contentY))
+        if (view === ServiceGridSettings.view)
+            return
+        const top = topItem()
         ServiceGridSettings.view = view
-        Qt.callLater(() => {
-            if (liveItem >= 0)
-                scrollToLive()
-            else if (topItem >= 0)
-                revealAt(topItem, -1, ListView.Beginning)
-        })
+        restorePlace(top)
     }
     function setTileWidth(width: int) {
         const before = columns
+        const top = topItem()
         ServiceGridSettings.tileWidth = width
         if (columns !== before)
-            Qt.callLater(scrollToLive)
+            restorePlace(top)
+    }
+    // The item whose row is at the top of the view; -1 with no rows.
+    function topItem(): int {
+        return gridModel.itemIndexAt(indexAt(0, contentY))
+    }
+    // The top item to put back, until the rows are remade; -2 when nothing is waiting. Changes
+    // that come before then keep the first one's: the rows in view are still the old ones.
+    property int placeToRestore: -2
+    function restorePlace(top: int) {
+        if (placeToRestore !== -2)
+            return
+        placeToRestore = top
+        Qt.callLater(() => {
+            const place = placeToRestore
+            placeToRestore = -2
+            if (liveItem >= 0)
+                scrollToLive()
+            else if (place >= 0)
+                revealAt(place, -1, ListView.Beginning)
+        })
     }
     function scrollToLive() {
         if (liveItem < 0)

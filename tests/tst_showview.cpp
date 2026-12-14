@@ -457,22 +457,47 @@ private slots:
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
     }
 
-    // With nothing live, a switch keeps the item at the top of the view at the top.
+    // Clicking the view already shown changes nothing, so the operator's scroll stays put.
+    void clickingTheShownViewMovesNothing()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
+        click(window, item(window, "serviceViewGrid"));
+        QTest::qWait(100);
+        QVERIFY(!shownIn(grid, "serviceTile10_3"));
+    }
+
+    // With nothing live, a view switch, or a tile size that changes the columns, keeps the item at
+    // the top of the view at the top.
     void switchingTheViewKeepsTheOperatorsPlace()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        auto *model = grid->property("model").value<QObject *>();
         int header = -1;
-        QMetaObject::invokeMethod(model, "rowOf", Q_RETURN_ARG(int, header), Q_ARG(int, 8), Q_ARG(int, -1));
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, header),
+                                  Q_ARG(int, 8), Q_ARG(int, -1));
         QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header), Q_ARG(int, 0));   // ListView.Beginning
-        QTRY_VERIFY(shownIn(grid, "gridHeader8"));
+        QTRY_VERIFY(headerAtTop(grid, 8));
 
         for (const char *view : {"serviceViewText", "serviceViewList", "serviceViewGrid"}) {
             click(window, item(window, view));
-            QTRY_VERIFY2(shownIn(grid, "gridHeader8"), view);
-            QVERIFY2(!shownIn(grid, "gridHeader7"), view);   // at the top, not just somewhere in view
+            QTRY_VERIFY2(headerAtTop(grid, 8), view);
         }
+
+        const int columns = grid->property("columns").toInt();
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
+        QTRY_VERIFY(headerAtTop(grid, 8));
+        // And the other way, to one column.
+        for (int i = 0; i < 6; ++i)
+            click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(grid->property("columns").toInt(), 1);
+        QTRY_VERIFY(headerAtTop(grid, 8));
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.
@@ -545,6 +570,17 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // Whether item `itemIndex`'s header row is the row at the top of the service grid. It asks the
+    // grid for the row, since a header waiting to be reused keeps its name.
+    static bool headerAtTop(QQuickItem *grid, int itemIndex)
+    {
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, -1));
+        QQuickItem *header = row >= 0 ? placedItem(grid, row) : nullptr;
+        return header && qAbs(header->mapToItem(grid, QPointF(0, 0)).y()) < 1;
     }
 
     // Whether `item` is on show inside the list's viewport.
