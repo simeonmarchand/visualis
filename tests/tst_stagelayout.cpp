@@ -61,6 +61,8 @@ private slots:
         QCOMPARE(regionIds(layout), QStringList{"big"});
         QVERIFY(layout.problem().isEmpty());
         QCOMPARE(QSettings().value("outputs/stage-template").toString(), idText(band.id));
+        layout.choose(idText(band.id));   // chosen already: nothing to redraw
+        QCOMPARE(changed.count(), 1);
 
         // A new session (a restart) draws the same template.
         StageLayout later(m_templates.get());
@@ -83,10 +85,9 @@ private slots:
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library"));
         StageLayout layout(m_templates.get());
         QCOMPARE(layout.templateId(), gone);
+        QCOMPARE(layout.drawnId(), idText(builtInStageTemplateId()));
         QCOMPARE(layout.name(), QStringLiteral("Default"));
-        QVERIFY(layout.drawnId() != gone);
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
-        QVERIFY(regionIds(layout).contains("current"));
     }
 
     // #161: an edit to the chosen template in the library redraws the stage, and removing it puts
@@ -106,7 +107,9 @@ private slots:
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library"));
         QVERIFY(m_templates->remove(band.id).ok);
+        QCOMPARE(layout.drawnId(), idText(builtInStageTemplateId()));
         QCOMPARE(layout.name(), QStringLiteral("Default"));
+        QVERIFY(!regionIds(layout).contains("big"));
         QCOMPARE(layout.templateId(), idText(band.id));
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
     }

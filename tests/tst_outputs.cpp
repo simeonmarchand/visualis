@@ -6,7 +6,6 @@
 #include "background/backgroundplayer.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
-#include "library/templateeditor.h"
 #include "library/templatelibrary.h"
 
 #include <QElapsedTimer>
@@ -754,37 +753,23 @@ private slots:
         QVERIFY(!later || !later->isVisible());
     }
 
-    // #161: the stage template being edited in Theme mode redraws the stage output as it's
-    // edited, and deleting it draws Default's regions again.
+    // #161: an edit to the chosen stage template, saved as Theme mode saves it, redraws the stage
+    // output: a moved region moves and a new one draws.
     void editingTheChosenStageTemplateRedrawsTheStage()
     {
-        openLibrary();
-        QQmlComponent component(m_engine.get());
-        component.setData("import Visualis.Ui\nTemplateEditor {}", {});
-        std::unique_ptr<TemplateEditor> editor(qobject_cast<TemplateEditor *>(component.create()));
-        QVERIFY2(editor, qPrintable(component.errorString()));
-        const QString id = editor->create("Band", "stage");
+        Template t = saveStageTemplate();
         QQuickWindow *stage = output("stage");
-        stageLayout()->choose(id);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
         m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
 
-        editor->selectRegion("current");
-        editor->setRegionSource("notes");
-        editor->addRegion("current_slide");
-        const QRectF added = editor->regions().last().toMap().value("style").value<RegionStyle>().frame;
-        editor->dragFrame(added, Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge, 0.2, 0.3);
-        editor->flush();
-        const QRectF moved = added.translated(0.2, 0.3);
-        QTRY_COMPARE(sceneRect(stage, "stageText_current_slide"),
-                     QRectF(moved.x() * 1920, moved.y() * 1080, moved.width() * 1920, moved.height() * 1080));
-        QCOMPARE(text(stage, "stageText_current_slide"), QStringLiteral("Joy to the world\nThe Lord is come"));
-        QVERIFY(!findItem(stage, "stageText_current")->isVisible() || text(stage, "stageText_current").isEmpty());
-
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library.*Default"));
-        QVERIFY(editor->remove());
-        QTRY_VERIFY(findItem(stage, "stageText_current") && !findItem(stage, "stageText_current_slide"));
-        QCOMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        t.regions[0].style.frame = QRectF(0.1, 0.1, 0.4, 0.4);
+        TextRegion now{"now", "Now", RegionStyle{}, {}};
+        now.source = RegionSource::CurrentSlide;
+        t.regions << now;
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(t).ok);
+        QTRY_COMPARE(sceneRect(stage, "stageText_big"), QRectF(192, 108, 768, 432));
+        QCOMPARE(text(stage, "stageText_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
     }
 
     // The stage output's row in Settings → Displays picks its template and says why it isn't

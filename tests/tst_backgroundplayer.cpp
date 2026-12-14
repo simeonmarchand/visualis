@@ -592,7 +592,8 @@ private slots:
         QCOMPARE(m_player->showing(), a);
     }
 
-    // #261: still scaling is saved, and the app's player at the next start reads it.
+    // #261: still scaling is saved, and the app's player at the next start reads it. Through the QML
+    // engine, since the singleton's factory is what loads and saves it, so real adapters run here.
     void theFillModeIsSavedAndTheNextStartReadsIt()
     {
         const auto restore = qScopeGuard([] { QSettings().remove("background/fillMode"); });
@@ -605,8 +606,9 @@ private slots:
             QCOMPARE(QSettings().value("background/fillMode").toString(), QStringLiteral("fit"));
         }
         QQmlEngine engine;
-        QCOMPARE(engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer")->fillMode(),
-                 QStringLiteral("fit"));
+        auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(next);
+        QCOMPARE(next->fillMode(), QStringLiteral("fit"));
     }
 
     // The still adapter's decoding (#98): at output size, never full resolution, turned as
