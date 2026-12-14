@@ -220,6 +220,133 @@ private slots:
         }
     }
 
+    // What each clock option draws (#394). A 12-hour clock shows midnight and noon as 12.
+    void theClockFormatsTheTime_data()
+    {
+        QTest::addColumn<QTime>("time");
+        QTest::addColumn<bool>("twelveHour");
+        QTest::addColumn<bool>("amPm");
+        QTest::addColumn<bool>("seconds");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("24-hour") << QTime(13, 5, 9) << false << true << true << "13:05:09";
+        QTest::newRow("24-hour, no leading zero") << QTime(9, 5, 9) << false << true << true << "9:05:09";
+        QTest::newRow("24-hour without seconds") << QTime(13, 5, 9) << false << true << false << "13:05";
+        QTest::newRow("24-hour midnight") << QTime(0, 0, 0) << false << true << true << "0:00:00";
+        QTest::newRow("24-hour noon") << QTime(12, 0, 0) << false << true << true << "12:00:00";
+        QTest::newRow("24-hour has no AM/PM either way") << QTime(13, 5, 9) << false << false << true << "13:05:09";
+        QTest::newRow("12-hour afternoon") << QTime(13, 5, 9) << true << true << true << "1:05:09 PM";
+        QTest::newRow("12-hour morning without seconds") << QTime(9, 5, 9) << true << true << false << "9:05 AM";
+        QTest::newRow("12-hour midnight") << QTime(0, 0, 0) << true << true << false << "12:00 AM";
+        QTest::newRow("12-hour noon") << QTime(12, 0, 0) << true << true << false << "12:00 PM";
+        QTest::newRow("12-hour after noon") << QTime(12, 30, 15) << true << true << true << "12:30:15 PM";
+        QTest::newRow("12-hour before midnight") << QTime(23, 59, 59) << true << true << true << "11:59:59 PM";
+        QTest::newRow("12-hour without AM/PM") << QTime(13, 5, 9) << true << false << true << "1:05:09";
+        QTest::newRow("12-hour midnight without AM/PM") << QTime(0, 0, 0) << true << false << false << "12:00";
+    }
+    void theClockFormatsTheTime()
+    {
+        QFETCH(QTime, time);
+        QFETCH(bool, twelveHour);
+        QFETCH(bool, amPm);
+        QFETCH(bool, seconds);
+        QFETCH(QString, expected);
+        const QLocale en(QLocale::English, QLocale::UnitedStates);
+        QCOMPARE(formatClock(time, ClockFormat{twelveHour, amPm, seconds}, en), expected);
+    }
+
+    // Before #394 the stage drew Qt.formatTime(now, "h:mm:ss"), which is 24-hour because the format
+    // has no AP. A template with no clock format still draws that.
+    void theDefaultClockIsTheOldLook()
+    {
+        const QLocale en(QLocale::English, QLocale::UnitedStates);
+        for (const QTime time : {QTime(0, 0, 0), QTime(9, 5, 9), QTime(12, 0, 0), QTime(23, 59, 59)})
+            QCOMPARE(formatClock(time, ClockFormat{}, en), time.toString(u"h:mm:ss"));
+        QCOMPARE(formatClock(QTime(), ClockFormat{}, en), QString());
+    }
+
+    // The AM/PM text is the locale's. It goes before the time in locales that put it there.
+    void theAmPmTextAndPlaceFollowTheLocale()
+    {
+        const ClockFormat twelve{true, true, false};
+        const QLocale ko(QLocale::Korean, QLocale::SouthKorea);
+        QVERIFY(ko.pmText() != QStringLiteral("PM"));
+        QCOMPARE(formatClock(QTime(13, 5), twelve, ko), ko.pmText() + QStringLiteral(" 1:05"));
+        const QLocale es(QLocale::Spanish, QLocale::Spain);
+        QCOMPARE(formatClock(QTime(9, 5), twelve, es), QStringLiteral("9:05 ") + es.amText());
+    }
+
+    // The digits stay ASCII, as Qt.formatTime drew them before #394, even in a locale with its own
+    // digits.
+    void theClockKeepsAsciiDigitsInEveryLocale()
+    {
+        const QLocale ar(QLocale::Arabic, QLocale::Egypt);
+        QVERIFY(ar.toString(13) != QStringLiteral("13"));
+        QCOMPARE(formatClock(QTime(13, 5, 9), ClockFormat{}, ar), QStringLiteral("13:05:09"));
+        const QString twelve = formatClock(QTime(13, 5), ClockFormat{true, true, false}, ar);
+        QVERIFY2(twelve.contains(QStringLiteral("1:05")) && twelve.contains(ar.pmText()), qPrintable(twelve));
+    }
+
+    void theClockFormatRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        t.regions << TextRegion{"clock", "Clock", {}, {}, RegionSource::Clock, ClockFormat{true, false, false}};
+        const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
+        QCOMPARE(region["clock"].toObject(), (QJsonObject{{"twelveHour", true}, {"amPm", false}, {"seconds", false}}));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Old templates have no "clock" key. They read with no warning and keep the old look. A box
+    // that isn't a clock saves without the key.
+    void aTemplateWithoutAClockFormatKeepsTheOldClock()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].clock, ClockFormat{});
+        QCOMPARE(builtInStageTemplate().region("clock")->clock, ClockFormat{});
+
+        const QJsonObject lyrics = object(templateToJson(builtInLyricsTemplate()))["regions"].toArray()[0].toObject();
+        QVERIFY(!lyrics.contains("clock"));
+    }
+
+    void aBadClockFormatIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("clock");
+        QTest::newRow("not an object") << QJsonValue("12h");
+        QTest::newRow("12-hour not a bool") << QJsonValue(QJsonObject{{"twelveHour", 12}});
+        QTest::newRow("AM/PM not a bool") << QJsonValue(QJsonObject{{"amPm", "yes"}});
+        QTest::newRow("seconds not a bool") << QJsonValue(QJsonObject{{"seconds", 0}});
+    }
+    void aBadClockFormatIsReported()
+    {
+        QFETCH(QJsonValue, clock);
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"clock", clock}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("region \"clock\".clock"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->regions[0].clock, ClockFormat{});
+    }
+
+    // Saving writes back a format read from a file even after it returns to the default, so the file
+    // doesn't keep the old format. Saving also keeps keys this version doesn't read.
+    void anEditedClockFormatReplacesTheOneRead()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"},
+                                             {"clock", QJsonObject{{"twelveHour", true}, {"style", "digital"}}}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QVERIFY(r.tmpl->regions[0].clock.twelveHour);
+        r.tmpl->regions[0].clock = ClockFormat{};
+        const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject()["clock"].toObject();
+        QCOMPARE(out["twelveHour"].toBool(), false);
+        QCOMPARE(out["style"].toString(), QStringLiteral("digital"));
+    }
+
     // #362: which of a song's slides show the credit region.
     void theCreditSlidesRoundTrip()
     {

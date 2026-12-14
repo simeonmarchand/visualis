@@ -12,6 +12,9 @@
 
 #include <optional>
 
+class QLocale;
+class QTime;
+
 // Stored templates (plan 5.4) and the per-item and per-slide overrides on top of them
 // (plan 5.2). Everything is resolution-independent: positions and sizes are fractions of
 // the output (sizes and offsets of its height). The styles are Q_GADGETs so the outputs
@@ -162,12 +165,39 @@ SourceLook regionSourceLook(RegionSource source);
 // while the audience's text is cleared (#392).
 bool regionSourceDimsWhenCleared(RegionSource source);
 
+// How a stage clock box shows the time (#394). The default is the stage's clock from before
+// #394: 24-hour, the hour without a leading zero, with seconds, as in "9:05:09".
+struct ClockFormat {
+    Q_GADGET
+    Q_PROPERTY(bool twelveHour MEMBER twelveHour)
+    Q_PROPERTY(bool amPm MEMBER amPm)
+    Q_PROPERTY(bool seconds MEMBER seconds)
+
+public:
+    bool twelveHour = false;
+    bool amPm = true;               // only a 12-hour clock shows it
+    bool seconds = true;
+
+    bool operator==(const ClockFormat &) const = default;
+
+    // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
+    Q_INVOKABLE QString format(const QDateTime &now) const;
+};
+
+// `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight
+// and noon as 12. The AM/PM text is `locale`'s. It goes before the time when the locale's short
+// time format puts it there, as Korean's does, and after the time otherwise. A locale whose short
+// format is 24-hour (Chinese, or a Mac set to 24-hour time) has no marker there, so it goes after.
+// An invalid time gives "".
+QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale);
+
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
     QString name;                   // for the editor
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
+    ClockFormat clock;              // used when `source` is Clock
 
     bool operator==(const TextRegion &) const = default;
 };

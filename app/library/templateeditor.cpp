@@ -153,6 +153,12 @@ void TemplateEditor::selectRegion(const QString &id)
     emit templateChanged();
 }
 
+QVariantMap TemplateEditor::clockFormat() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r ? clockFormatToJson(r->clock).toVariantMap() : QVariantMap();
+}
+
 QVariantMap TemplateEditor::style() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
@@ -444,6 +450,23 @@ void TemplateEditor::setRegionSource(const QString &source)
         return;
     }
     r->source = src;
+    edited();
+}
+
+void TemplateEditor::setClockFormat(const QVariantMap &change)
+{
+    TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || !requireStage())
+        return;
+    QStringList warnings;
+    const ClockFormat next = applyClockFormat(r->clock, QJsonObject::fromVariantMap(change), QStringLiteral("clock"),
+                                              &warnings);
+    if (!warnings.isEmpty()) {
+        setProblems(warnings, {});
+        emit templateChanged();   // the controls go back
+        return;
+    }
+    r->clock = next;
     edited();
 }
 
