@@ -70,6 +70,7 @@ ScrollView {
         }
 
         Label {
+            visible: MidiInputs.unavailableReason === ""
             Layout.fillWidth: true
             text: "Playback and Ableton can send to Visualis by name. Apps on this Mac can also use the IAC Driver bus: turn it on in Audio MIDI Setup."
             font: Theme.fontCaption

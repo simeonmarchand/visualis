@@ -112,7 +112,8 @@ private slots:
         m_midi = std::make_unique<MidiInputs>(createPlatformMidiBackend(m_destinationName));
         m_midi->start();
         // The virtual destination is always listed once CoreMIDI has started.
-        QTRY_VERIFY2(find(*m_midi, "virtual") || !m_midi->unavailableReason().isEmpty(), "CoreMIDI never answered");
+        // Generous: on a busy Mac, the first client can wait for the MIDI server to start.
+        QTRY_VERIFY2_WITH_TIMEOUT(find(*m_midi, "virtual") || !m_midi->unavailableReason().isEmpty(), "CoreMIDI never answered", 30000);
         QVERIFY2(m_midi->unavailableReason().isEmpty(), qPrintable(m_midi->unavailableReason()));
     }
     void cleanupTestCase() { m_midi.reset(); }

@@ -3935,8 +3935,8 @@ private slots:
         QVERIFY(findItem(general, "backgroundFillMode"));
     }
 
-    // // The MIDI pane in Settings lists the MIDI inputs (#380), and ticking one makes Visualis
-    // // listen to it.
+    // The MIDI pane in Settings lists the MIDI inputs (#380), and ticking one makes Visualis
+    // listen to it.
     void settingsMidiPicksAnInput()
     {
         MidiInputs::setQmlBackendFactory([] {
@@ -3962,8 +3962,8 @@ private slots:
         QTRY_VERIFY(midi->inputs().at(1).chosen);
         QTRY_VERIFY(findItem(pane, "midiInput:source:USB MIDI")->property("checked").toBool());
 
-        // // Pressing Space on a focused box toggles it and leaves the focus there, so the next Tab
-        // // or Space starts from that box.
+        // Pressing Space on a focused box toggles it and leaves the focus there, so the next Tab
+        // or Space starts from that box.
         QQuickItem *box = findItem(pane, "midiInput:source:USB MIDI");
         box->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(box->hasActiveFocus());
