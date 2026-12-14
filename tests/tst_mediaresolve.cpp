@@ -231,6 +231,24 @@ private slots:
         QCOMPARE(s.assets.value(a.id).file, a.file);
     }
 
+    // Show mode's tiles draw an asset by its thumbnail (#407), never by decoding the file.
+    void aThumbnailIsFoundByTheAssetsHash()
+    {
+        const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
+        const MediaAsset noThumbnail = add("Dawn.jpg", "dawn pixels");
+        const QString thumb = QDir(m_media).filePath(thumbnailFile(a.contentHash));
+        QVERIFY(writeFile(thumb, "jpeg bytes"));
+
+        QCOMPARE(thumbnailPath(snapshot(), a.id), QDir(QFileInfo(m_media).canonicalFilePath()).filePath(thumbnailFile(a.contentHash)));
+        QCOMPARE(thumbnailPath(snapshot(), noThumbnail.id), QString());
+        QCOMPARE(thumbnailPath(snapshot(), QUuid::createUuid()), QString());
+        QCOMPARE(thumbnailPath(snapshot(), QUuid()), QString());
+
+        // A row whose hash isn't one is never joined to the folder.
+        m_assets.last().contentHash = "../../etc";
+        QCOMPARE(thumbnailPath(snapshot(), noThumbnail.id), QString());
+    }
+
 private:
     // Stores the bytes where an import would, and returns the asset's row.
     MediaAsset add(const QString &name, const QByteArray &bytes, MediaAsset::Kind kind = MediaAsset::Kind::Image)

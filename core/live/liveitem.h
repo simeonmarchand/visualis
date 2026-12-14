@@ -128,12 +128,19 @@ struct LiveItem {
 // Skipped slides aren't in `slides`, so a group can start at its second slide.
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
 
+// The background slide `s` takes on an output with no background up: its own, else the service's
+// default `serviceDefault` (null: none) with `defaultTransition`. None leaves the layer alone.
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+                                                   const Transition &defaultTransition);
+
 // Slide data for QML's slide grids and previews. Each slide has its text, group label and
 // color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
 // where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
 // media groups are named for the reading or file, and the editors show every slide, including
 // skipped ones, so their group starts differ from the live ones.
-QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
+// `media`: the slide carries no text (a media item's). `backgroundId`: the asset it shows, from
+// backgroundOrDefault with `serviceDefault`, or "" (#407).
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups, const QUuid &serviceDefault = {});
 
 // The kind of template an item of `kind` draws with and its Template menu lists. Scripture
 // for a reading, Title for a text item (#363), and Lyrics for any other kind.

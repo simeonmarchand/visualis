@@ -166,6 +166,34 @@ private slots:
         QCOMPARE(preflightSummary({items[4]}, fine.id, checks), QString());
     }
 
+    // A tile marks a background whose file is missing or damaged (#407), only once a check found it.
+    void aTileSaysWhetherItsMediaIsMissingOrDamaged()
+    {
+        const MediaAsset deleted = add("Deleted.mp4", "deleted bytes");
+        const MediaAsset corrupt = add("Corrupt.jpg", "corrupt bytes");
+        const MediaAsset changed = add("Changed.png", "changed bytes");
+        const MediaAsset fine = add("Fine.jpg", "fine bytes");
+        const MediaAsset unchecked = add("Unchecked.jpg", "unchecked bytes");
+        QVERIFY(QFile::remove(pathOf(deleted)));
+        QVERIFY(QFile::remove(pathOf(unchecked)));
+        QVERIFY(writeFile(pathOf(changed), "other bytes"));
+        const MediaDecode decode = [file = corrupt.file](const QString &path, MediaAsset::Kind) {
+            return path.endsWith(file) ? QStringLiteral("the image is damaged") : QString();
+        };
+        MediaChecks checks = verifyAll({deleted.id, corrupt.id, changed.id, fine.id}, decode);
+
+        QCOMPARE(mediaTrouble(checks, deleted.id), QStringLiteral("missing"));
+        QCOMPARE(mediaTrouble(checks, corrupt.id), QStringLiteral("damaged"));
+        QCOMPARE(mediaTrouble(checks, changed.id), QStringLiteral("damaged"));
+        QCOMPARE(mediaTrouble(checks, fine.id), QString());
+        QCOMPARE(mediaTrouble(checks, unchecked.id), QString());
+        QCOMPARE(mediaTrouble(checks, QUuid()), QString());
+        checks.insert(unchecked.id, MediaCheck{.status = MediaStatus::Stopped});
+        QCOMPARE(mediaTrouble(checks, unchecked.id), QString());
+        checks.insert(unchecked.id, MediaCheck{.status = MediaStatus::UnknownId});
+        QCOMPARE(mediaTrouble(checks, unchecked.id), QStringLiteral("missing"));
+    }
+
 private:
     MediaAsset add(const QString &name, const QByteArray &bytes)
     {

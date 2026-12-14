@@ -1445,8 +1445,12 @@ bool ServiceList::updateItemProblems()
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
         problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
-    const bool changed = problems != m_problems;
+    // Tiles drawing the service's default mark its trouble too (#407).
+    const QString defaultTrouble = m_open && m_preflight ? mediaTrouble(m_preflight->checks(), m_open->defaultBackground)
+                                                         : QString();
+    const bool changed = problems != m_problems || defaultTrouble != m_defaultTrouble;
     m_problems = std::move(problems);
+    m_defaultTrouble = defaultTrouble;
     return changed;
 }
 
@@ -1684,7 +1688,28 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     const LiveItem &item = m_liveItems[index];
-    return slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
+    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song,
+                                    m_open ? m_open->defaultBackground : QUuid());
+    const MediaChecks checks = m_preflight ? m_preflight->checks() : MediaChecks{};
+    const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
+    // An item's slides mostly share one background, so each asset's thumbnail is looked up once.
+    QHash<QString, QUrl> stills;
+    for (QVariant &slide : slides) {
+        QVariantMap map = slide.toMap();
+        const QString id = map.value("backgroundId").toString();
+        const QUuid asset = QUuid::fromString(id);
+        if (!stills.contains(id)) {
+            const QString path = thumbnailPath(m_media, asset);
+            stills.insert(id, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
+        }
+        const bool media = map.value("media").toBool();
+        map.insert("backgroundStill", stills.value(id));
+        map.insert("backgroundTrouble", mediaTrouble(checks, asset));
+        map.insert("video", media && m_media.assets.value(asset).kind == MediaAsset::Kind::Video);
+        map.insert("duration", media && length > 0 ? durationText(length) : QString());
+        slide = map;
+    }
+    return slides;
 }
 
 // After serviceChanged's listeners have the new items: another service opened, or an item

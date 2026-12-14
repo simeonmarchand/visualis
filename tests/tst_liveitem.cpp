@@ -747,6 +747,54 @@ private slots:
         // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
+
+    // A tile draws the background its slide takes on an output with no background up (#407): the
+    // slide's own, else the service's default. A media item's slide is its asset.
+    void slideMapsGiveTheBackgroundEachSlideShows()
+    {
+        const QUuid songBg = QUuid::createUuid(), groupBg = QUuid::createUuid(), serviceBg = QUuid::createUuid();
+        Song song = sample();
+        song.groups[1].defaultBackground = groupBg;
+        auto backgrounds = [](const LiveItem &live, const QUuid &serviceDefault) {
+            QStringList out;
+            for (const QVariant &map : slideMaps(live.slides, true, serviceDefault))
+                out << map.toMap().value("backgroundId").toString();
+            return out;
+        };
+        const QString service = serviceBg.toString(QUuid::WithoutBraces);
+        const QString group = groupBg.toString(QUuid::WithoutBraces);
+
+        const LiveItem live = liveItem(songItem(song), song, templateSet({}), {});
+        QCOMPARE(backgrounds(live, {}), (QStringList{"", "", group}));
+        QCOMPARE(backgrounds(live, serviceBg), (QStringList{service, service, group}));
+
+        song.defaultBackground = songBg;
+        const QString own = songBg.toString(QUuid::WithoutBraces);
+        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}), {}), serviceBg),
+                 (QStringList{own, own, group}));
+
+        ServiceItem media;
+        media.id = QUuid::createUuid();
+        media.kind = ServiceItem::Kind::Media;
+        media.ref = QUuid::createUuid();
+        const LiveItem video = liveItem(media, std::nullopt, templateSet({}), {});
+        QCOMPARE(backgrounds(video, serviceBg), QStringList{media.ref.toString(QUuid::WithoutBraces)});
+    }
+
+    // A media item's slide carries no text, so its tile shows the media, not "Blank" (#407).
+    void slideMapsMarkAMediaSlide()
+    {
+        ServiceItem media;
+        media.id = QUuid::createUuid();
+        media.kind = ServiceItem::Kind::Media;
+        media.ref = QUuid::createUuid();
+        const QVariantList video = slideMaps(liveItem(media, std::nullopt, templateSet({}), {}).slides, false);
+        QVERIFY(video[0].toMap().value("media").toBool());
+
+        const Song song = sample();
+        for (const QVariant &map : slideMaps(liveItem(songItem(song), song, templateSet({}), {}).slides, true))
+            QVERIFY(!map.toMap().value("media").toBool());
+    }
     // A presentation item (#345) shows its deck's slides. Each slide is an image on the content
     // layer with no text and no background, so the background layer doesn't change.
     void aPresentationItemShowsOneImagePerSlide()

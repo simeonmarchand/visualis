@@ -212,15 +212,28 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
     return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
 }
 
-QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+                                                   const Transition &defaultTransition)
+{
+    if (s.background)
+        return s.background;
+    if (serviceDefault.isNull())
+        return std::nullopt;
+    return SlideBackground{serviceDefault, defaultTransition};
+}
+
+QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups, const QUuid &serviceDefault)
 {
     QVariantList list;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &l = slides[i];
         const SongSlide &s = l.slide;
+        const std::optional<SlideBackground> background = backgroundOrDefault(l, serviceDefault, {});
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
                                 {"groupStart", songGroups && startsGroup(slides, i)},
-                                {"content", QVariant::fromValue(l.content.value_or(Content()))}});
+                                {"content", QVariant::fromValue(l.content.value_or(Content()))},
+                                {"media", !l.content.has_value()},
+                                {"backgroundId", background ? background->asset.toString(QUuid::WithoutBraces) : QString()}});
     }
     return list;
 }

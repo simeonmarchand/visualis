@@ -88,6 +88,19 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
     return out;
 }
 
+QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
+{
+    if (!broken(checks, asset))
+        return {};
+    switch (checks[asset].status) {
+    case MediaStatus::HashMismatch:
+    case MediaStatus::Undecodable:
+        return QStringLiteral("damaged");
+    default:
+        return QStringLiteral("missing");
+    }
+}
+
 QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks)
 {
     if (!broken(checks, serviceDefault))

@@ -804,6 +804,48 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
+    // Show mode's tiles (#407) draw each slide's background by its thumbnail: a media item's own
+    // asset, else the service's default. A tile marks the background once the preflight finds it
+    // missing, the service's default included.
+    void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addText(service, "Welcome", "Welcome to Easter Sunday"));
+        QVERIFY(m_services->setServiceBackground(service, ids[1]));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        const QVariantMap media = m_services->slidesFor(0).value(0).toMap();
+        QVERIFY(media.value("media").toBool());
+        QCOMPARE(media.value("backgroundId").toString(), ids[0]);
+        QCOMPARE(media.value("backgroundStill").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
+        QVERIFY(!media.value("backgroundStill").toUrl().isEmpty());
+        QCOMPARE(media.value("backgroundTrouble").toString(), QString());
+        const QVariantMap text = m_services->slidesFor(1).value(0).toMap();
+        QVERIFY(!text.value("media").toBool());
+        QCOMPARE(text.value("backgroundId").toString(), ids[1]);
+        QCOMPARE(text.value("backgroundStill").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
+        QCOMPARE(text.value("backgroundTrouble").toString(), QString());
+
+        // The grid rereads the slides on serviceChanged.
+        QSignalSpy changed(m_services, &ServiceList::serviceChanged);
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("backgroundTrouble").toString(),
+                     QStringLiteral("missing"));
+        QVERIFY(changed.count() > 0);
+        QCOMPARE(m_services->slidesFor(1).value(0).toMap().value("backgroundTrouble").toString(), QString());
+
+        changed.clear();
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(m_services->slidesFor(1).value(0).toMap().value("backgroundTrouble").toString(),
+                     QStringLiteral("missing"));
+        QVERIFY(changed.count() > 0);
+    }
+
 private:
     // Returns true if the repair was refused with exactly one report that contains `text`.
     // Otherwise, logs what happened.
