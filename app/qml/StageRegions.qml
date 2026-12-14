@@ -78,16 +78,17 @@ Item {
             height: root.height * frame.height
             visible: source !== ""
 
-            // Where an item `w` wide or `h` high sits in the region, by the region's alignment.
-            function alignedX(w: real): real {
+            // Where an item `w` wide or `h` high sits in a space `space` wide or high, by the
+            // region's alignment. The space is the fill's inside, inset by its padding.
+            function alignedX(w: real, space: real): real {
                 return textStyle.horizontalAlignment === Text.AlignLeft ? 0
-                     : textStyle.horizontalAlignment === Text.AlignRight ? width - w
-                     : (width - w) / 2
+                     : textStyle.horizontalAlignment === Text.AlignRight ? space - w
+                     : (space - w) / 2
             }
-            function alignedY(h: real): real {
+            function alignedY(h: real, space: real): real {
                 return textStyle.verticalAlignment === Text.AlignTop ? 0
-                     : textStyle.verticalAlignment === Text.AlignBottom ? height - h
-                     : (height - h) / 2
+                     : textStyle.verticalAlignment === Text.AlignBottom ? space - h
+                     : (space - h) / 2
             }
 
             RegionBox {
@@ -107,7 +108,7 @@ Item {
                     radius: root.height * 0.01
                     height: parent.height
                     width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
-                    x: region.alignedX(width)
+                    x: region.alignedX(width, parent.width)
                 }
 
                 // The slide at the audience's shape, as large as fits, placed by the region's alignment.
@@ -118,8 +119,8 @@ Item {
                     sourceComponent: region.imageView
                     width: Math.min(parent.width, parent.height * root.slideAspect)
                     height: width / root.slideAspect
-                    x: region.alignedX(width)
-                    y: region.alignedY(height)
+                    x: region.alignedX(width, parent.width)
+                    y: region.alignedY(height, parent.height)
                     opacity: box.contentOpacity
                 }
 

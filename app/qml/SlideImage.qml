@@ -36,7 +36,7 @@ Item {
     }
 
     Image {
-        objectName: "backgroundStill"
+        objectName: "slideStill"
         anchors.fill: parent
         visible: !root.liveBackground
         source: root.liveBackground ? "" : root.backgroundStill

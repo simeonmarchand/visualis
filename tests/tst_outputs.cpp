@@ -664,6 +664,34 @@ private slots:
         QCOMPARE(qRound(image.center().y()), qRound(1080 * 0.25));
     }
 
+    // A picture box with a padded fill keeps the picture inside the padding, centered (#392).
+    void stageSlideImagesSitInsideTheFillsPadding()
+    {
+        saveImageTemplate(0.02);
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        const QRectF image = sceneRect(stage, "stageImage_now");
+        const int pad = qRound(1080 * 0.02);
+        QCOMPARE(qRound(image.width()), qRound(1920 * 0.28) - 2 * pad);
+        QCOMPARE(qRound(image.center().x()), qRound(1920 * 0.19));
+        QCOMPARE(qRound(image.center().y()), qRound(1080 * 0.25));
+    }
+
+    // A stage output that isn't on a display draws no pictures, so it takes no video frames
+    // (#392). Many churches have no stage screen.
+    void aHiddenStageDrawsNoPictures()
+    {
+        saveImageTemplate();
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "background"));
+        stage->hide();
+        QTRY_VERIFY(!findIn(stage, "stageImage_mirror", "background"));
+        stage->show();
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "background"));
+    }
+
     // A stage template with no picture boxes draws no background, so it requests no video frames
     // from the player (#392).
     void aTextOnlyStageDrawsNoBackground()
@@ -1227,7 +1255,7 @@ private:
     // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
     // side, each centered in its box: the current slide image named "now", the next slide image
     // named "next", and the audience mirror named "mirror".
-    void saveImageTemplate()
+    void saveImageTemplate(double fillPadding = 0)
     {
         openLibrary();
         Template t;
@@ -1239,6 +1267,8 @@ private:
         for (qsizetype i = 0; i < boxes.size(); ++i) {
             RegionStyle style;
             style.frame = QRectF(0.05 + 0.31 * i, 0.05, 0.28, 0.4);
+            style.fill.enabled = fillPadding > 0;
+            style.fill.padding = fillPadding;
             TextRegion r{boxes[i].first, boxes[i].first, style, {}};
             r.source = boxes[i].second;
             t.regions << r;

@@ -36,7 +36,9 @@ StageRegions {
     hasSlide: LiveState.hasSlide
     textCleared: LiveState.textCleared
     slideAspect: OutputController.audienceAspect
-    imageViews: ({
+    // Only while the window shows, so a stage output with no display takes no video frames.
+    readonly property bool drawsPictures: Window.window?.visible ?? false
+    imageViews: !root.drawsPictures ? ({}) : ({
         current_slide_image: LiveState.hasSlide ? currentImage : null,
         next_slide_image: root.hasNext ? nextImage : null,
         audience_output: audienceImage
