@@ -37,27 +37,31 @@ ScrollView {
         }
 
         Repeater {
-            model: MidiInputs.inputs
+            // By count, so ticking a box keeps the rows, and the box keeps the focus; each row
+            // reads its input from the list.
+            model: MidiInputs.inputs.length
 
             delegate: RowLayout {
                 id: inputRow
-                required property var modelData
+                required property int index
+                // {} for a moment while the list shrinks and this row is going.
+                readonly property var input: MidiInputs.inputs[index] ?? ({})
                 Layout.fillWidth: true
                 spacing: Theme.sm
 
                 VCheckBox {
-                    objectName: "midiInput:" + inputRow.modelData.key
+                    objectName: "midiInput:" + inputRow.input.key
                     Layout.fillWidth: true
-                    text: inputRow.modelData.name
-                    checked: inputRow.modelData.chosen
+                    text: inputRow.input.name
+                    checked: inputRow.input.chosen
                     // Shows what was saved, even if the pick didn't take.
                     onToggled: {
-                        MidiInputs.setChosen(inputRow.modelData.key, checked)
-                        checked = Qt.binding(() => inputRow.modelData.chosen)
+                        MidiInputs.setChosen(inputRow.input.key, checked)
+                        checked = Qt.binding(() => inputRow.input.chosen)
                     }
                 }
                 Label {
-                    visible: inputRow.modelData.chosen && !inputRow.modelData.present
+                    visible: inputRow.input.chosen && !inputRow.input.present
                     text: "Not connected"
                     font: Theme.fontCaption
                     color: Theme.warning

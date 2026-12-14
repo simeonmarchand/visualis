@@ -3960,6 +3960,18 @@ private slots:
         click(settings, usb);
         QTRY_VERIFY(midi->inputs().at(1).chosen);
         QTRY_VERIFY(findItem(pane, "midiInput:source:USB MIDI")->property("checked").toBool());
+
+        // Space on a focused box toggles it and keeps the focus there, so the next Tab or
+        // Space goes on from it.
+        QQuickItem *box = findItem(pane, "midiInput:source:USB MIDI");
+        box->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(box->hasActiveFocus());
+        QTest::keyClick(settings, Qt::Key_Space);
+        QTRY_VERIFY(!midi->inputs().at(1).chosen);
+        QQuickItem *focused = settings->activeFocusItem();
+        QVERIFY(focused);
+        QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
+        QVERIFY(!focused->property("checked").toBool());
     }
 
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
