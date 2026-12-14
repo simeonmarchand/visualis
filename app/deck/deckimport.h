@@ -9,6 +9,7 @@
 #include <QSize>
 #include <QString>
 #include <QThreadPool>
+#include <QtQml/qqmlregistration.h>
 
 #include <atomic>
 #include <functional>
@@ -71,6 +72,8 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
 class DeckImport : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("DeckImporter.deck is the one the service pane shows")
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
     Q_PROPERTY(int slidesDone READ slidesDone NOTIFY progressChanged)
@@ -105,7 +108,8 @@ public:
     void start(const QString &deck, const visualis::Converters &converters, const QString &mediaFolder,
                QSize outputSize);
     // The status turns Cancelled once the conversion has stopped and removed what it wrote.
-    Q_INVOKABLE void cancel();
+    // QML cancels through DeckImporter::cancel, so the importer updates its job too.
+    void cancel();
 
     Status status() const { return m_status; }
     QString error() const { return m_error; }
@@ -115,6 +119,7 @@ public:
     // Once the status is Finished, holds one image per slide, in order, in media/.partial/, each
     // with its notes.
     QList<visualis::DeckSlide> slides() const { return m_slides; }
+    visualis::FontReport fonts() const { return m_fonts; }
     QStringList missingFonts() const { return m_fonts.missing; }
     QString fontCheckError() const { return m_fonts.error; }
     QString notesProblem() const { return m_notesProblem; }
