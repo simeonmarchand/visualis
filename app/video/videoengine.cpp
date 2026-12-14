@@ -31,6 +31,9 @@ VideoEngine::~VideoEngine()
 {
     // The player is a child, which QObject would delete after the hub and its GPU context.
     stopPlayer();
+    // The held frame may be a texture of the hub's GPU context, which is destroyed before it.
+    QMutexLocker lock(&m_targetsMutex);
+    m_lastFrame = {};
 }
 
 void VideoEngine::addTarget(QVideoSink *sink)
