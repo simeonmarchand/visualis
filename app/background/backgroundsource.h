@@ -30,6 +30,7 @@ public:
 
     // A video's output sinks; stills ignore them.
     virtual void addTarget(QVideoSink *) {}
+    virtual void removeTarget(QVideoSink *) {}
     // A still's picture, empty until ready(); videos have none.
     virtual QImage image() const { return {}; }
     // For the operator, as VideoEngine's: what it's doing, and what went wrong.
@@ -66,6 +67,7 @@ public:
     void load(const QString &path) override;
     void stop() override;
     void addTarget(QVideoSink *sink) override { m_engine.addTarget(sink); }
+    void removeTarget(QVideoSink *sink) override { m_engine.removeTarget(sink); }
     QString status() const override { return m_engine.status(); }
     QString alert() const override { return m_engine.alert(); }
     bool paused() const override { return m_engine.paused(); }

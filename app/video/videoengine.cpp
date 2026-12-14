@@ -40,6 +40,8 @@ void VideoEngine::addTarget(QVideoSink *sink)
     {
         QMutexLocker lock(&m_targetsMutex);
         m_targets.push_back(sink);
+        if (m_lastFrame.isValid())
+            sink->setVideoFrame(m_lastFrame);
     }
     connect(sink, &QObject::destroyed, this, [this, sink] {
         QMutexLocker lock(&m_targetsMutex);
@@ -47,6 +49,12 @@ void VideoEngine::addTarget(QVideoSink *sink)
     }, Qt::DirectConnection);
     if (!m_player)
         startPlayer();
+}
+
+void VideoEngine::removeTarget(QVideoSink *sink)
+{
+    QMutexLocker lock(&m_targetsMutex);
+    std::erase(m_targets, sink);
 }
 
 void VideoEngine::setSource(const QUrl &source)
@@ -61,6 +69,7 @@ void VideoEngine::setSource(const QUrl &source)
     stopPlayer();
     {
         QMutexLocker lock(&m_targetsMutex);
+        m_lastFrame = {};
         for (QVideoSink *sink : m_targets)
             sink->setVideoFrame(QVideoFrame());   // drop the old picture
     }
@@ -158,6 +167,7 @@ void VideoEngine::onFrame(const QVideoFrame &frame)
     m_watchdog.frameArrived(microseconds(durationUs > 0 ? durationUs : 0));
     {
         QMutexLocker lock(&m_targetsMutex);
+        m_lastFrame = frame;
         for (QVideoSink *sink : m_targets)
             sink->setVideoFrame(frame);
     }

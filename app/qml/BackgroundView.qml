@@ -37,4 +37,7 @@ Item {
     SlotView { id: slotB; objectName: "backgroundSlotB"; slot: BackgroundPlayer.slotB }
 
     Component.onCompleted: BackgroundPlayer.addOutput(slotA.videoSink, slotB.videoSink)
+    // Out of the player while the sinks still exist: the decoder thread delivers to them, and a
+    // stage picture box unloads this view mid-service (#392).
+    Component.onDestruction: BackgroundPlayer.removeOutput(slotA.videoSink, slotB.videoSink)
 }
