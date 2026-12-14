@@ -1,0 +1,244 @@
+#include "fakemidibackend.h"
+#include "midi/midiinputs.h"
+#include "testsettings.h"
+
+#include <QSettings>
+#include <QSignalSpy>
+#include <QtTest>
+
+#include <thread>
+
+using namespace visualis;
+
+namespace {
+
+const MidiInputInfo kVirtual{"virtual", "Visualis", true};
+const MidiInputInfo kIac{"source:IAC Driver Bus 1", "IAC Driver Bus 1", true};
+const MidiInputInfo kUsb{"source:USB MIDI Interface", "USB MIDI Interface", false};
+const MidiInputInfo kPlayback{"source:Playback", "Playback", false};
+
+MidiInputs::Input row(const MidiInputInfo &info, bool chosen, bool present = true)
+{
+    return {info.key, info.name, chosen, present};
+}
+
+MidiMessage noteOn(int note)
+{
+    MidiMessage m;
+    m.kind = MidiMessage::Kind::NoteOn;
+    m.channel = 16;
+    m.data1 = note;
+    m.data2 = 100;
+    return m;
+}
+
+} // namespace
+
+// Picking MIDI inputs and keeping them listened to through disconnects (#380), against a fake
+// backend that behaves as CoreMIDI does.
+class MidiInputsTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init() { QSettings().clear(); }
+
+    // Before any pick, the Visualis virtual destination and the IAC bus are listened to, so a
+    // sender set up for either works with no setup here.
+    void startsOnTheVirtualDestinationAndIacBus()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        QVERIFY(midi.inputs().isEmpty());
+
+        midi.start();
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, true), row(kUsb, false)}));
+        QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kIac.key}));
+        QVERIFY(midi.unavailableReason().isEmpty());
+    }
+
+    // A pick is saved on this computer and listened to at once; the next start keeps it, even
+    // if the inputs on by default are back.
+    void aPickIsListenedToAndSaved()
+    {
+        {
+            auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac, kUsb});
+            FakeMidiBackend *fake = backend.get();
+            MidiInputs midi(std::move(backend));
+            midi.start();
+            QSignalSpy changed(&midi, &MidiInputs::inputsChanged);
+            midi.setChosen(kUsb.key, true);
+            midi.setChosen(kIac.key, false);
+            QCOMPARE(changed.count(), 2);
+            QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
+            QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kUsb.key}));
+        }
+
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
+        QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kUsb.key}));
+    }
+
+    // Turning off the virtual destination too leaves nothing listened to, and that's kept:
+    // an empty pick isn't the same as no pick.
+    void anEmptyPickIsKept()
+    {
+        {
+            MidiInputs midi(std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac}));
+            midi.start();
+            midi.setChosen(kVirtual.key, false);
+            midi.setChosen(kIac.key, false);
+        }
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, false), row(kIac, false)}));
+        QVERIFY(fake->connected().isEmpty());
+    }
+
+    // What cues run from: each message from a chosen input, with the time the backend stamped
+    // as it arrived, not the time the GUI thread got to it.
+    void messagesArriveWithTheirArrivalTime()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        QSignalSpy received(&midi, &MidiInputs::messageReceived);
+        midi.start();
+
+        QVERIFY(fake->send(kIac.key, noteOn(60), 4242));
+        QVERIFY(fake->send(kVirtual.key, noteOn(61), 4243));
+        QCOMPARE(received.count(), 2);
+        MidiMessage expected = noteOn(60);
+        expected.input = kIac.key;
+        expected.receivedNs = 4242;
+        QCOMPARE(received.at(0).at(0).value<MidiMessage>(), expected);
+        QCOMPARE(received.at(1).at(0).value<MidiMessage>().input, kVirtual.key);
+    }
+
+    // CoreMIDI calls back on its own threads; what it reports is handled on this one.
+    void whatTheBackendReportsOnItsThreadsIsHandledOnOurs()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        QThread *handledOn = nullptr;
+        connect(&midi, &MidiInputs::messageReceived, this, [&] { handledOn = QThread::currentThread(); });
+
+        std::thread([&] {
+            fake->plugIn(kIac);
+            fake->send(kVirtual.key, noteOn(60));
+        }).join();
+        QTRY_COMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, true)}));
+        QTRY_COMPARE(handledOn, QThread::currentThread());
+    }
+
+    // A message already on its way when the operator turns an input off doesn't get through.
+    void anInputTurnedOffIsIgnoredAtOnce()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        QSignalSpy received(&midi, &MidiInputs::messageReceived);
+        midi.start();
+        midi.setChosen(kIac.key, false);
+
+        fake->sendAnyway(kIac.key, noteOn(60));
+        fake->sendAnyway("source:Unknown", noteOn(60));
+        QCOMPARE(received.count(), 0);
+        QVERIFY(fake->send(kVirtual.key, noteOn(60)));
+        QCOMPARE(received.count(), 1);
+    }
+
+    // Plan Phase 6 acceptance: unplugging the MIDI device or quitting Playback, then plugging
+    // it back in or starting Playback again, recovers without restarting the app. The input
+    // stays listed while it's gone, so the operator can see what dropped out.
+    void aChosenInputThatComesBackIsListenedToAgain_data()
+    {
+        QTest::addColumn<MidiInputInfo>("input");
+        QTest::newRow("device unplugged") << kUsb;
+        QTest::newRow("Playback restarted") << kPlayback;
+    }
+    void aChosenInputThatComesBackIsListenedToAgain()
+    {
+        QFETCH(MidiInputInfo, input);
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, input});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        QSignalSpy received(&midi, &MidiInputs::messageReceived);
+        midi.start();
+        midi.setChosen(input.key, true);
+        QVERIFY(fake->send(input.key, noteOn(1)));
+
+        fake->unplug(input.key);
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(input, true, false)}));
+        QVERIFY(!fake->send(input.key, noteOn(2)));
+
+        fake->plugIn(input);
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(input, true)}));
+        QVERIFY(fake->send(input.key, noteOn(3)));
+        QCOMPARE(received.count(), 2);
+        QCOMPARE(received.at(1).at(0).value<MidiMessage>().data1, 3);
+    }
+
+    // A device picked last time but not plugged in at startup shows by its saved name, and is
+    // listened to once it's plugged in.
+    void aPickedInputMissingAtStartIsListedAndConnectsWhenItAppears()
+    {
+        {
+            MidiInputs midi(std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb}));
+            midi.start();
+            midi.setChosen(kUsb.key, true);
+        }
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true, false)}));
+
+        fake->plugIn(kUsb);
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
+        QVERIFY(fake->send(kUsb.key, noteOn(1)));
+
+        // Turning off one that's gone takes it off the list.
+        fake->unplug(kUsb.key);
+        midi.setChosen(kUsb.key, false);
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false)}));
+    }
+
+    // Two identical interfaces have the same name, so they can't be told apart across restarts:
+    // they're one input, listened to together.
+    void identicalInterfacesAreOneInput()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        midi.setChosen(kUsb.key, true);
+        QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kUsb, true)}));
+        QVERIFY(fake->connected().contains(kUsb.key));
+    }
+
+    // Where MIDI can't be read (Linux and Windows for now), Settings says so instead of showing
+    // an empty list.
+    void saysWhenMidiIsUnavailable()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>();
+        backend->setUnavailable("MIDI isn't available on this platform yet.");
+        MidiInputs midi(std::move(backend));
+        QSignalSpy changed(&midi, &MidiInputs::inputsChanged);
+        midi.start();
+        QCOMPARE(midi.unavailableReason(), "MIDI isn't available on this platform yet.");
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(midi.inputs().isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(MidiInputsTest)
+#include "tst_midiinputs.moc"

@@ -170,6 +170,8 @@ qt_add_qml_module(visualis_ui
         library/templatelibrary.h
         media/mediaprobe.cpp
         media/mediaprobe.h
+        midi/midibackend.h
+        midi/midiinputs.h midi/midiinputs.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
 )
@@ -184,7 +186,7 @@ qt_add_resources(visualis_ui "visualis_quickcontrols_conf"
 target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/output
     ${CMAKE_CURRENT_SOURCE_DIR}/video ${CMAKE_CURRENT_SOURCE_DIR}/live
     ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco ${CMAKE_CURRENT_SOURCE_DIR}/deck ${CMAKE_CURRENT_SOURCE_DIR}/scripture
-    ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+    ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/midi ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
 target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
 if(APPLE)
@@ -193,6 +195,7 @@ if(APPLE)
         deck/installedfonts_mac.mm
         deck/pdfpages_mac.mm
         media/mediaprobe_mac.mm
+        midi/midibackend_other.cpp
         output/platformdisplay_mac.mm
         pco/credentialstore_mac.cpp
     )
@@ -213,6 +216,7 @@ else()
         deck/installedfonts_other.cpp
         deck/pdfpages_other.cpp
         media/mediaprobe_other.cpp
+        midi/midibackend_other.cpp
         output/platformdisplay_other.cpp
         pco/credentialstore_other.cpp
     )
