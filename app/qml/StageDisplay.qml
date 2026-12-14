@@ -5,4 +5,5 @@ import Visualis.Ui
 // (#140), drawn from LiveState: high-contrast text, and any slide images the template asks for.
 StageView {
     regions: StageLayout.regions
+    backgroundColor: StageLayout.backgroundColor
 }

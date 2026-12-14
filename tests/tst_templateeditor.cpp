@@ -392,6 +392,97 @@ private slots:
         QCOMPARE(stored().regions[0].clock, ClockFormat{});
     }
 
+    // The editor can add a fixed-text box (#395) with starting text. Its text changes and saves.
+    void aFixedTextBoxsTextChangesAndPersists()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->regionId(), QStringLiteral("fixed_text"));
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("Text"));
+        m_editor->setFixedText("NEXT");
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("NEXT"));
+        const QVariantMap label = m_editor->regions().last().toMap();
+        QCOMPARE(label.value("text").toString(), QStringLiteral("NEXT"));
+        m_editor->flush();
+        const TextRegion *added = stored().region("fixed_text");
+        QVERIFY(added);
+        QCOMPARE(added->name, QStringLiteral("Fixed text"));
+        QCOMPARE(added->text, QStringLiteral("NEXT"));
+        // Cleared text saves as empty, and the box shows nothing.
+        m_editor->setFixedText("");
+        m_editor->flush();
+        QCOMPARE(stored().region("fixed_text")->text, QString());
+    }
+
+    void aFixedTextThatCantBeSavedIsRefused()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("fixed_text");
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setFixedText(QString(templatelimits::kTextLength + 1, u'x'));
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QCOMPARE(changed.count(), 1);   // the field goes back
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("Text"));
+
+        m_editor->create("Ours");   // a lyrics template has no fixed-text box
+        m_editor->setFixedText("NEXT");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->flush();
+        QCOMPARE(stored().regions[0].text, QString());
+
+        m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));   // can't be changed
+        m_editor->selectRegion("title");
+        m_editor->setFixedText("NEXT");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->fixedText(), QString());
+    }
+
+    // A stage template's background color (#395) changes and saves, and the stage draws it.
+    void theStageBackgroundChangesAndPersists()
+    {
+        m_editor->create("Band", "stage");
+        QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#000000"));
+        m_editor->setBackgroundColor("#1A2B3C");
+        QVERIFY(m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#1a2b3c"));
+        m_editor->flush();
+        QCOMPARE(stored().backgroundColor, QStringLiteral("#1a2b3c"));
+    }
+
+    void aBackgroundThatCantBeDrawnIsRefused_data()
+    {
+        QTest::addColumn<QString>("color");
+        QTest::newRow("a name") << "red";
+        QTest::newRow("with alpha") << "#80ff0000";
+        QTest::newRow("empty") << "";
+    }
+    void aBackgroundThatCantBeDrawnIsRefused()
+    {
+        QFETCH(QString, color);
+        m_editor->create("Band", "stage");
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setBackgroundColor(color);
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QCOMPARE(changed.count(), 1);   // the swatch goes back
+        m_editor->flush();
+        QCOMPARE(stored().backgroundColor, QStringLiteral("#000000"));
+    }
+
+    void onlyAnEditableStageTemplateTakesABackground()
+    {
+        m_editor->create("Ours");
+        m_editor->setBackgroundColor("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->flush();
+        QCOMPARE(stored().backgroundColor, QStringLiteral("#000000"));
+
+        m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));
+        m_editor->setBackgroundColor("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#000000"));
+    }
+
     // A source from a later version is kept through edits to the box and the rest of the
     // template, so opening the file in this version doesn't lose it.
     void anUnknownSourceSurvivesAnEdit()
@@ -1841,6 +1932,42 @@ private slots:
         QMetaObject::invokeMethod(hours, "activated", Q_ARG(int, 1));
         QCOMPARE(editor->clockFormat().value("twelveHour").toBool(), false);
         QTRY_VERIFY(!amPm->isEnabled());   // a 24-hour clock has no AM/PM
+    }
+
+    // Edits in the background swatch and the fixed-text field update the editor. The text field shows
+    // only for a fixed-text box, and the preview draws both (#395).
+    void theBackgroundAndFixedTextControlsReachTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+
+        QQuickItem *swatch = nullptr;
+        QTRY_VERIFY((swatch = themeItem(window, "stageBackgroundSwatch")));
+        QTRY_VERIFY(swatch->isVisible());
+        auto *dialog = window->findChild<QObject *>("stageBackgroundDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(swatch, "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(editor->backgroundColor(), QStringLiteral("#336699"));
+        auto *preview = themeItem(window, "stageTemplatePreview");
+        QVERIFY(preview);
+        QTRY_COMPARE(findItem(preview, "stageBackground")->property("color").value<QColor>(), QColor("#336699"));
+
+        editor->selectRegion("title");
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = themeItem(window, "fixedText")));
+        QVERIFY(!field->isVisible());
+        editor->addRegion("fixed_text");
+        QTRY_VERIFY(field->isVisible());
+        QCOMPARE(field->property("text").toString(), QStringLiteral("Text"));
+        field->setProperty("text", "NEXT");
+        QVERIFY(QMetaObject::invokeMethod(field, "textEdited"));
+        QCOMPARE(editor->fixedText(), QStringLiteral("NEXT"));
+        QTRY_COMPARE(findItem(preview, "stageText_fixed_text")->property("text").toString(), QStringLiteral("NEXT"));
     }
 
     // #217 review: pressing another box takes focus out of a field first, so a value being typed
