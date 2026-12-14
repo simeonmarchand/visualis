@@ -350,13 +350,13 @@ Item {
                         Loader {
                             anchors.fill: parent
                             active: view.stageKind
-                            sourceComponent: Rectangle {
-                                color: "black"   // the stage output's background
+                            sourceComponent: Item {
                                 StageRegions {
                                     id: stagePreview
                                     objectName: "stageTemplatePreview"
                                     anchors.fill: parent
                                     regions: view.regions
+                                    backgroundColor: editor.backgroundColor
                                     texts: ({
                                         current_slide: editor.sampleText,
                                         next_slide: "Through many dangers, toils and snares",
@@ -540,12 +540,33 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
-                    // A stage template's boxes: what the selected one shows, and adding or removing one.
+                    // A stage template's background (#395) and boxes: what the selected one shows, and
+                    // adding or removing one.
                     ColumnLayout {
                         visible: view.stageKind
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Background"; color: Theme.textPrimary; Layout.fillWidth: true }
+                            VColorSwatch {
+                                objectName: "stageBackgroundSwatch"
+                                color: editor.backgroundColor
+                                tooltipText: "Stage background color"
+                                onClicked: {
+                                    stageBackgroundDialog.selectedColor = color
+                                    stageBackgroundDialog.open()
+                                }
+                            }
+                            // No alpha: the stage output mustn't show through.
+                            VColorDialog {
+                                id: stageBackgroundDialog
+                                objectName: "stageBackgroundDialog"
+                                onAccepted: editor.setBackgroundColor(selectedColor.toString())
+                            }
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.sm
@@ -589,6 +610,21 @@ Item {
                             text: "The stage doesn't show messages yet."
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
+                        }
+                        // What a fixed-text box shows (#395).
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "static_text"
+                            spacing: Theme.sm
+                            Label { text: "Text"; color: Theme.textPrimary }
+                            TextField {
+                                objectName: "staticText"
+                                Layout.fillWidth: true
+                                placeholderText: "NEXT"
+                                maximumLength: 200   // templatelimits::kTextLength
+                                text: editor.staticText
+                                onTextEdited: editor.setStaticText(text)
+                            }
                         }
                         // How a clock box shows the time (#394).
                         ColumnLayout {

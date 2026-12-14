@@ -28,6 +28,8 @@ class PreviewLayout : public QObject
     Q_PROPERTY(QString shownId READ shownId NOTIFY changed)
     // The shown stage template's regions as {id, source, style}, as StageLayout.regions; empty for the audience.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
+    // The shown stage template's background, as StageLayout.backgroundColor (#395).
+    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
 
 public:
     explicit PreviewLayout(SongLibrary *songs, QObject *parent = nullptr);
@@ -43,6 +45,7 @@ public:
     QVariantList options() const { return m_options; }
     QString shownId() const { return m_drawn.id.isNull() ? QString() : m_drawn.id.toString(QUuid::WithoutBraces); }
     QVariantList regions() const { return m_regions; }
+    QString backgroundColor() const { return m_drawn.backgroundColor; }
 
 signals:
     void changed();

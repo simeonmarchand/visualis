@@ -45,6 +45,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
     // {twelveHour: false, amPm: true, seconds: true}.
     Q_PROPERTY(QVariantMap clockFormat READ clockFormat NOTIFY templateChanged)
+    // What the selected box shows if it's a fixed-text box (#395).
+    Q_PROPERTY(QString staticText READ staticText NOTIFY templateChanged)
+    // What a stage template draws behind its boxes (#395), as "#rrggbb".
+    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
@@ -89,6 +93,8 @@ public:
     void selectRegion(const QString &id);
     QString regionSource() const;
     QVariantMap clockFormat() const;
+    QString staticText() const;
+    QString backgroundColor() const { return m_tmpl.backgroundColor; }
     QVariantMap style() const;
     static QVariantList sources();
     double safeAreaX() const { return m_tmpl.safeAreaX; }
@@ -152,6 +158,10 @@ public:
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
+    // Sets the selected box's fixed text. Text too long to save is refused with a warning.
+    Q_INVOKABLE void setStaticText(const QString &text);
+    // Sets a stage template's background. Anything but "#rrggbb" is refused with a warning.
+    Q_INVOKABLE void setBackgroundColor(const QString &color);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as
     // canvasDraggedFrame takes them.

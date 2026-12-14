@@ -6,16 +6,19 @@ import Visualis.Ui
 // its own: each region shows its source in its frame and style, shrinking its text to fit
 // between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
 // output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
-// it sample text. The clock is the only content StageRegions supplies itself, in each clock box's
-// format (#394). A picture box shows a slide image or the audience mirror (#392). It draws the
+// it sample text. StageRegions supplies two kinds of content itself: the clock, in each clock box's
+// format (#394), and a fixed-text box's text (#395). It draws the template's background color behind
+// the boxes (#395). A picture box shows a slide image or the audience mirror (#392). It draws the
 // Component that `imageViews` gives for its source, at the audience's shape. With no Component, it
 // shows its text, as the editor does.
 Item {
     id: root
 
-    // {id, source, style, clockFormat, wraps, onPill, dimsWhenCleared} for each region, in drawing
-    // order, from stageRegionMaps.
+    // {id, source, style, clockFormat, text, wraps, onPill, dimsWhenCleared} for each region, in
+    // drawing order, from stageRegionMaps.
     property var regions: []
+    // The template's background color (#395).
+    property color backgroundColor: "black"
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
     property var texts: ({})
@@ -47,6 +50,12 @@ Item {
         onTriggered: root.now = new Date()
     }
 
+    Rectangle {
+        objectName: "stageBackground"
+        anchors.fill: parent
+        color: root.backgroundColor
+    }
+
     Repeater {
         model: root.regions
 
@@ -57,6 +66,7 @@ Item {
             readonly property string source: modelData.source
             readonly property regionStyle textStyle: modelData.style
             readonly property clockFormat clockFormat: modelData.clockFormat
+            readonly property string fixedText: modelData.text ?? ""
             readonly property bool wraps: modelData.wraps ?? false
             // Draw a group name on a pill in the group's color, the way the operator's slides show it.
             readonly property bool onPill: modelData.onPill ?? false
@@ -130,7 +140,8 @@ Item {
                     anchors.leftMargin: region.pillPadding
                     anchors.rightMargin: region.pillPadding
                     text: region.source === "clock" ? region.clockFormat.format(root.now)
-                                                    : root.texts[region.source] ?? ""
+                        : region.source === "static_text" ? region.fixedText
+                        : root.texts[region.source] ?? ""
                     opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment
                     verticalAlignment: region.textStyle.verticalAlignment

@@ -159,6 +159,12 @@ QVariantMap TemplateEditor::clockFormat() const
     return r ? clockFormatToJson(r->clock).toVariantMap() : QVariantMap();
 }
 
+QString TemplateEditor::staticText() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r ? r->text : QString();
+}
+
 QVariantMap TemplateEditor::style() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
@@ -401,8 +407,11 @@ void TemplateEditor::addRegion(const QString &source)
     }
     TextRegion r;
     r.source = src;
-    // A next-group box draws on a pill, so it starts styled like Default's group box.
-    const RegionSource styleFrom = regionSourceLook(src) == SourceLook::Pill ? RegionSource::GroupName : src;
+    // A next-group box draws on a pill, so it starts styled like Default's group box. A fixed-text
+    // box is a label, so it starts styled like the title.
+    const RegionSource styleFrom = regionSourceLook(src) == SourceLook::Pill ? RegionSource::GroupName
+                                   : src == RegionSource::StaticText         ? RegionSource::ItemTitle
+                                                                             : src;
     for (const TextRegion &d : builtInStageTemplate().regions) {
         if (d.source == styleFrom) {
             r.style = d.style;
@@ -417,6 +426,8 @@ void TemplateEditor::addRegion(const QString &source)
         r.id = source + QString::number(n);
         r.name = regionSourceLabel(src) + QLatin1Char(' ') + QString::number(n);
     }
+    if (src == RegionSource::StaticText)
+        r.text = QStringLiteral("Text");   // so the new box shows on the canvas
     m_tmpl.regions << r;
     m_regionId = r.id;
     edited();
@@ -467,6 +478,38 @@ void TemplateEditor::setClockFormat(const QVariantMap &change)
         return;
     }
     r->clock = next;
+    edited();
+}
+
+void TemplateEditor::setStaticText(const QString &text)
+{
+    TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || !requireStage())
+        return;
+    if (text.size() > templatelimits::kTextLength) {
+        setProblems({QStringLiteral("A box's text can be at most %1 characters.").arg(templatelimits::kTextLength)}, {});
+        emit templateChanged();   // the field goes back
+        return;
+    }
+    r->text = text;
+    edited();
+}
+
+void TemplateEditor::setBackgroundColor(const QString &color)
+{
+    if (!requireEditable())
+        return;
+    if (m_tmpl.kind != TemplateKind::Stage) {
+        setProblems({}, QStringLiteral("Only stage templates have a background color."));
+        emit templateChanged();
+        return;
+    }
+    if (!isOpaqueColor(color)) {
+        setProblems({QStringLiteral("\"%1\" isn't a background color (#rrggbb).").arg(color.left(40))}, {});
+        emit templateChanged();   // the swatch goes back
+        return;
+    }
+    m_tmpl.backgroundColor = color.toLower();
     edited();
 }
 
