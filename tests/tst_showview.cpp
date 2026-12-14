@@ -576,13 +576,17 @@ private slots:
         if (view == ServiceGridSettings::List)
             QCOMPARE(matte, shown->property("color").value<QColor>());
 
-        QTest::qWait(100);   // the loaded still reaches the next frame
-        const QImage image = window->grabWindow();
-        const auto pixel = [&](QPointF at) { return image.pixelColor((tile->mapToScene(at) * image.devicePixelRatio()).toPoint()); };
+        // The image's pixel under the tile's point `at`, sampled at the pixel's centre so a tile at a
+        // fractional x can't round a sample outside it.
+        const auto pixel = [tile](const QImage &image, QPointF at) {
+            const QPointF p = (tile->mapToScene(at) + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+            return image.pixelColor(int(p.x()), int(p.y()));
+        };
         const qreal bottom = tile->height() - 1;
-        QCOMPARE(pixel({0, bottom}), matte);
-        QCOMPARE(pixel({tile->width() - 1, bottom}), matte);
-        QCOMPARE(pixel({tile->width() / 2, bottom - 20}), QColor(Qt::white));
+        QImage image;
+        QTRY_VERIFY((image = window->grabWindow(), pixel(image, {tile->width() / 2, bottom - 20}) == QColor(Qt::white)));
+        QCOMPARE(pixel(image, {0, bottom}), matte);
+        QCOMPARE(pixel(image, {tile->width() - 1, bottom}), matte);
     }
 
     // A song's tiles draw the service's default background behind their text (#407), the same way

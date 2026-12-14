@@ -51,27 +51,6 @@ Item {
 
     height: headerHeight + preview.height
 
-    // The live slide's glow is two fading rings outside the border, drawn without MultiEffect.
-    Rectangle {
-        objectName: "liveGlow"
-        visible: tile.isCurrent
-        anchors.fill: parent
-        anchors.margins: -6
-        radius: Theme.radiusMd + 6
-        color: "transparent"
-        border.width: 3
-        border.color: Theme.liveGlowOuter
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 3
-            radius: Theme.radiusMd + 3
-            color: "transparent"
-            border.width: 3
-            border.color: Theme.liveGlow
-        }
-    }
-
     Rectangle {
         id: card
         anchors.fill: parent
@@ -228,6 +207,29 @@ Item {
                 filled: true
                 text: "Styled · " + tile.overrideCount
             }
+        }
+    }
+
+    // The live slide's glow is two fading rings outside the border, drawn without MultiEffect. It
+    // draws over the card so the preview's corner caps don't cut into it; it covers nothing inside
+    // the tile's curve.
+    Rectangle {
+        objectName: "liveGlow"
+        visible: tile.isCurrent
+        anchors.fill: parent
+        anchors.margins: -6
+        radius: Theme.radiusMd + 6
+        color: "transparent"
+        border.width: 3
+        border.color: Theme.liveGlowOuter
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: Theme.radiusMd + 3
+            color: "transparent"
+            border.width: 3
+            border.color: Theme.liveGlow
         }
     }
 
