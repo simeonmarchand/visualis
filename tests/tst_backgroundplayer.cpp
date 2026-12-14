@@ -10,6 +10,8 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
@@ -588,6 +590,26 @@ private slots:
         QCOMPARE(m_player->opacity(), 0.0);
         sourceFor("/media/a")->becomeReady();
         QCOMPARE(m_player->showing(), a);
+    }
+
+    // #261: still scaling is saved, and the app's player reads it at the next start. The test goes
+    // through the QML engine because the singleton's factory loads and saves the setting, so real
+    // adapters run here.
+    void theFillModeIsSavedAndTheNextStartReadsIt()
+    {
+        const auto restore = qScopeGuard([] { QSettings().remove("background/fillMode"); });
+        {
+            QQmlEngine engine;
+            auto *player = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+            QVERIFY(player);
+            QCOMPARE(player->fillMode(), QStringLiteral("fill"));
+            player->setFillMode("fit");
+            QCOMPARE(QSettings().value("background/fillMode").toString(), QStringLiteral("fit"));
+        }
+        QQmlEngine engine;
+        auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(next);
+        QCOMPARE(next->fillMode(), QStringLiteral("fit"));
     }
 
     // The still adapter's decoding (#98): at output size, never full resolution, turned as
