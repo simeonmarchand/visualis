@@ -88,16 +88,24 @@ class CoreMidiTest : public QObject
     Q_OBJECT
 
 private slots:
-    void init() { QSettings().clear(); }
+    // One backend for the whole run, as the app has: CoreMIDI ties a process's notifications to
+    // the run loop of its first client.
+    void initTestCase()
+    {
+        QSettings().clear();
+        m_othersAtStart = visualisDestinations();
+        m_midi = std::make_unique<MidiInputs>(createPlatformMidiBackend());
+        m_midi->start();
+        // The Visualis virtual destination is always listed once CoreMIDI is up.
+        QTRY_VERIFY2(find(*m_midi, "virtual") || !m_midi->unavailableReason().isEmpty(), "CoreMIDI never answered");
+        QVERIFY2(m_midi->unavailableReason().isEmpty(), qPrintable(m_midi->unavailableReason()));
+    }
+    void cleanupTestCase() { m_midi.reset(); }
 
     void aSenderThatRestartsIsHeardAgain()
     {
-        MidiInputs midi(createPlatformMidiBackend());
+        MidiInputs &midi = *m_midi;
         QSignalSpy received(&midi, &MidiInputs::messageReceived);
-        midi.start();
-        // The Visualis virtual destination is always listed once CoreMIDI is up.
-        QTRY_VERIFY2(find(midi, "virtual") || !midi.unavailableReason().isEmpty(), "CoreMIDI never answered");
-        QVERIFY2(midi.unavailableReason().isEmpty(), qPrintable(midi.unavailableReason()));
 
         // Unique per run, so parallel test runs don't hear each other.
         const QString name = QStringLiteral("Visualis test sender %1").arg(QCoreApplication::applicationPid());
@@ -132,14 +140,12 @@ private slots:
     // Playback or Ableton can send straight to "Visualis", with no IAC bus set up.
     void appsCanSendToTheVisualisDestination()
     {
-        // Only the one this test creates: never send to a copy of Visualis that's running.
-        const QSet<MIDIEndpointRef> others = visualisDestinations();
-        MidiInputs midi(createPlatformMidiBackend());
+        MidiInputs &midi = *m_midi;
         QSignalSpy received(&midi, &MidiInputs::messageReceived);
-        midi.start();
-        QTRY_VERIFY(visualisDestinations().size() == others.size() + 1);
-        const MIDIEndpointRef ours = *(visualisDestinations() - others).cbegin();
-        QTRY_VERIFY(find(midi, "virtual") && find(midi, "virtual")->chosen);
+        // Only the one this test created: never send to a copy of Visualis that's running.
+        QTRY_VERIFY(!(visualisDestinations() - m_othersAtStart).isEmpty());
+        const MIDIEndpointRef ours = *(visualisDestinations() - m_othersAtStart).cbegin();
+        QVERIFY(find(midi, "virtual")->chosen);
 
         MIDIClientRef client = 0;
         MIDIPortRef port = 0;
@@ -148,16 +154,35 @@ private slots:
         const UInt32 word = 0x20C10700;   // Program Change 7, channel 2
         MIDIEventList list;
         MIDIEventListAdd(&list, sizeof(list), MIDIEventListInit(&list, kMIDIProtocol_1_0), 0, 1, &word);
-        QTRY_VERIFY((MIDISendEventList(port, ours, &list), received.count() > 0));
+        // Notes the last test sent while it waited may still arrive, so this looks for ours.
+        const auto fromVirtual = [&]() -> std::optional<MidiMessage> {
+            for (const QList<QVariant> &args : std::as_const(received))
+                if (const auto m = args.first().value<MidiMessage>(); m.input == "virtual")
+                    return m;
+            return std::nullopt;
+        };
+        QTRY_VERIFY((MIDISendEventList(port, ours, &list), fromVirtual()));
         MIDIClientDispose(client);
 
-        const auto message = received.first().first().value<MidiMessage>();
-        QCOMPARE(message.input, "virtual");
+        const MidiMessage message = *fromVirtual();
         QCOMPARE(message.kind, MidiMessage::Kind::ProgramChange);
         QCOMPARE(message.channel, 2);
         QCOMPARE(message.data1, 7);
     }
+
+private:
+    std::unique_ptr<MidiInputs> m_midi;
+    QSet<MIDIEndpointRef> m_othersAtStart;
 };
 
-QTEST_GUILESS_MAIN(CoreMidiTest)
+// CoreMIDI delivers a process's notifications on the run loop of its first MIDI call, here the
+// main thread's. The app's main thread runs a CFRunLoop (Cocoa); a GUI-less test's runs one
+// only with this set.
+int main(int argc, char **argv)
+{
+    qputenv("QT_EVENT_DISPATCHER_CORE_FOUNDATION", "1");
+    QCoreApplication app(argc, argv);
+    CoreMidiTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tst_coremidi.moc"

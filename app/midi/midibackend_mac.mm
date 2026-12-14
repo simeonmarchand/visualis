@@ -61,9 +61,9 @@ qint64 steadyNowNs()
 
 class CoreMidiBackend;
 
-// What CoreMIDI's read threads reach: the backend to emit from, nulled when it's destroyed,
-// and the key of each connected source. Shared with the read blocks, so a message arriving
-// during teardown finds no backend rather than a deleted one.
+// What CoreMIDI's callbacks reach: the backend, nulled when it's destroyed, and the key of each
+// connected source. Shared with the read and notification blocks, so one that runs during or
+// after teardown finds no backend rather than a deleted one.
 struct Sink
 {
     QMutex mutex;
@@ -114,6 +114,14 @@ public:
             perform(^{ applyListening(); });
     }
 
+    // Lists the inputs again on the MIDI thread.
+    void scheduleListing()
+    {
+        QMutexLocker lock(&m_mutex);
+        if (m_loop && !m_stopping)
+            perform(^{ listInputs(); });
+    }
+
 private:
     // Runs `block` on the MIDI thread. Takes m_mutex held, with m_loop set.
     void perform(void (^block)())
@@ -143,8 +151,12 @@ private:
             while (!stopping())
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
         }
-        if (m_client)
-            MIDIClientDispose(m_client);   // and its port and virtual destination
+        // Not the client: Apple's docs say disposing a process's last client can let the MIDI
+        // server exit, and then every later MIDIClientCreate in this process fails.
+        if (m_port)
+            MIDIPortDispose(m_port);
+        if (m_destination)
+            MIDIEndpointDispose(m_destination);
         CFRunLoopTimerInvalidate(keepAlive);
         CFRelease(keepAlive);
     }
@@ -158,15 +170,25 @@ private:
     // On the MIDI thread. False, having said why, when MIDI can't be used.
     bool setUp()
     {
+        std::shared_ptr<Sink> sink = m_sink;
         OSStatus err = MIDIClientCreateWithBlock(CFSTR("Visualis"), &m_client, ^(const MIDINotification *notification) {
             // Called on the run loop current when this process first created a MIDI client,
-            // which may not be this one.
-            if (notification->messageID == kMIDIMsgSetupChanged) {
-                QMutexLocker lock(&m_mutex);
-                perform(^{
-                    listInputs();
-                });
+            // which may not be this one. The client outlives the backend (see run()), so this
+            // goes through the sink.
+            // Apple says not to rely on setup-changed alone; listing again is cheap and the same
+            // each time, so any of these does it.
+            switch (notification->messageID) {
+            case kMIDIMsgSetupChanged:
+            case kMIDIMsgObjectAdded:
+            case kMIDIMsgObjectRemoved:
+            case kMIDIMsgPropertyChanged:   // a source going offline, or renamed
+                break;
+            default:
+                return;
             }
+            QMutexLocker lock(&sink->mutex);
+            if (sink->backend)
+                sink->backend->scheduleListing();
         });
         if (err != noErr) {
             m_client = 0;
@@ -174,7 +196,6 @@ private:
             emit unavailable(QStringLiteral("MIDI couldn't start (CoreMIDI error %1). Restart Visualis to try again.").arg(err));
             return false;
         }
-        std::shared_ptr<Sink> sink = m_sink;
         err = MIDIInputPortCreateWithProtocol(m_client, CFSTR("Visualis input"), kMIDIProtocol_1_0, &m_port,
                                               ^(const MIDIEventList *list, void *source) {
             deliver(*sink, list, MIDIEndpointRef(reinterpret_cast<uintptr_t>(source)));
