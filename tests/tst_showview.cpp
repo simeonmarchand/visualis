@@ -445,11 +445,12 @@ private slots:
         QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
 
         const int columns = grid->property("columns").toInt();
+        const qreal scrolled = grid->property("contentY").toReal();
         click(window, item(window, "serviceZoomIn"));
         QCOMPARE(gridSettings()->tileWidth(), 250);
         QCOMPARE(grid->property("columns").toInt(), columns);   // the window fits as many
         QTest::qWait(100);
-        QVERIFY(!shownIn(grid, "serviceTile10_3"));
+        QCOMPARE(grid->property("contentY").toReal(), scrolled);
 
         click(window, item(window, "serviceZoomOut"));
         click(window, item(window, "serviceZoomOut"));
@@ -466,9 +467,10 @@ private slots:
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
         QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
         QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
+        const qreal scrolled = grid->property("contentY").toReal();
         click(window, item(window, "serviceViewGrid"));
         QTest::qWait(100);
-        QVERIFY(!shownIn(grid, "serviceTile10_3"));
+        QCOMPARE(grid->property("contentY").toReal(), scrolled);
     }
 
     // With nothing live, a view switch, or a tile size that changes the columns, keeps the item at
