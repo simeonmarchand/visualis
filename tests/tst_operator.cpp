@@ -3,6 +3,7 @@
 #include "library/churchlogo.h"
 #include "library/grouplibrary.h"
 #include "library/medialibrary.h"
+#include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
 #include "library/servicelist.h"
@@ -485,6 +486,38 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, logo)));
         QCOMPARE(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->assetId(), logo);
         QCOMPARE(m_live->logoId(), logo);
+    }
+
+    // #421: the General pane's Missing media section adds a search folder from the folder
+    // dialog, searches with Search now, and removes the folder.
+    void settingsMissingMediaReachesTheSearch()
+    {
+        QSettings().remove("media/searchFolders");
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *search = m_engine->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "General")));
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "addSearchFolder"), "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("searchFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTemporaryDir folder;
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(search->folders(), QStringList{folder.path()});
+
+        QSignalSpy finished(search, &MissingMediaSearch::finished);
+        QQuickItem *searchNow = findItem(settings->contentItem(), "searchMissingMedia");
+        QVERIFY(searchNow && searchNow->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(searchNow, "clicked"));
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(findItem(settings->contentItem(), "missingSearchReport")->property("text").toString(),
+                 QStringLiteral("No media is missing."));
+
+        QTRY_VERIFY(findItem(settings->contentItem(), "searchFolderRemove0"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "searchFolderRemove0"), "clicked"));
+        QVERIFY(search->folders().isEmpty());
+        QVERIFY(!searchNow->isEnabled());
     }
 
     // #362: the General pane in Settings sets the CCLI license number.

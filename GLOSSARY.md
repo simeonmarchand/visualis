@@ -26,6 +26,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Preflight**: every asset a service will show, verified on a worker before the service so a missing or damaged file shows as a warning on its item, not on Sunday (#100). `core/live/preflight.h`.
 
+**Search folders**: folders on this Mac, chosen in Settings → General, where a missing library file is looked for by name after the preflight or on Search now. A file goes back only when its SHA-256 is the asset's (#421). `MissingMediaSearch` in `app/library/missingmediasearch.h`.
+
 **Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
 
 **Presentation**: a deck stored as rendered slides (#345). Each slide has one PNG in `media/`, named by its hash. Each slide also has the deck's speaker notes for that slide (#346). The library stores presentations in the `presentation` and `presentation_slide` tables. A presentation can't be edited. To change one, the pastor edits the deck and the operator imports it again. Each presentation stores a `DeckStamp`, which holds the deck's size and modified time when it was converted. The service list marks an item when its deck's size or modified time no longer matches the `DeckStamp` (#347). `DeckWatch` in `app/library/deckwatch.h` checks the decks of the open service on a background thread, not the GUI thread. The item's menu has a re-import action that converts the deck again and keeps the item, its position in the service list, and its settings. The type is `Presentation` in `core/presentation/presentation.h`.
