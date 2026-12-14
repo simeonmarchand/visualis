@@ -107,6 +107,47 @@ private slots:
         QTRY_VERIFY(*framesA > 10 && *framesB > 10);
     }
 
+    // A stage picture box's background view takes its sinks out before they're destroyed (#392),
+    // so the decoder thread never delivers to a sink that's being torn down.
+    void aRemovedTargetGetsNoMoreFrames()
+    {
+        VideoEngine engine;
+        QVideoSink kept, removed;
+        auto framesKept = countFrames(&kept), framesRemoved = countFrames(&removed);
+        engine.addTarget(&kept);
+        engine.addTarget(&removed);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_VERIFY_WITH_TIMEOUT(*framesRemoved > 2, 10000);
+
+        engine.removeTarget(&removed);
+        const int atRemoval = *framesRemoved, keptAtRemoval = *framesKept;
+        QTRY_VERIFY(*framesKept > keptAtRemoval + 5);
+        QCOMPARE(*framesRemoved, atRemoval);
+    }
+
+    // A view added after a frame, such as a stage picture box while the video is paused (#361),
+    // shows that frame at once rather than black until the next one (#392).
+    void aTargetAddedLateGetsTheLastFrame()
+    {
+        VideoEngine engine;
+        QVideoSink first;
+        engine.addTarget(&first);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setPaused(true);
+        QTest::qWait(200);   // a frame already decoded may still land
+
+        QVideoSink late;
+        engine.addTarget(&late);
+        QVERIFY(late.videoFrame().isValid());
+        QCOMPARE(late.videoFrame().startTime(), first.videoFrame().startTime());
+
+        engine.setSource({});   // and a new source doesn't hand out the old picture
+        QVideoSink afterClear;
+        engine.addTarget(&afterClear);
+        QVERIFY(!afterClear.videoFrame().isValid());
+    }
+
     void loopingDoesNotTripTheWatchdog()
     {
         VideoEngine engine;

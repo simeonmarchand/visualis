@@ -8,6 +8,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QUrl>
+#include <QVideoFrame>
 #include <QVideoSink>
 
 #include <memory>
@@ -45,8 +46,13 @@ public:
     explicit VideoEngine(QObject *parent = nullptr);
     ~VideoEngine() override;
 
-    // An output's VideoOutput.videoSink. Targets that are destroyed drop out on their own.
+    // An output's VideoOutput.videoSink. It gets the last frame at once, so a view added while the
+    // video is paused isn't black. Targets that are destroyed drop out on their own.
     Q_INVOKABLE void addTarget(QVideoSink *sink);
+    // Takes `sink` out before it's destroyed. Dropping out on destruction comes too late for a
+    // sink destroyed while video plays: by QObject::destroyed, QVideoSink's own destructor has
+    // run, and the decoder thread could still deliver to it.
+    void removeTarget(QVideoSink *sink);
 
     QUrl source() const { return m_source; }
     void setSource(const QUrl &source);
@@ -85,10 +91,11 @@ private:
     void onStalled(std::chrono::milliseconds silence);
     void setStatus(const QString &status, const QString &alert);
 
-    // Read on the decoder thread for every frame, so guarded. Output windows live as long as
-    // the app; a destroyed sink is removed (under the lock) before it's gone.
+    // Read on the decoder thread for every frame, so guarded. A view that goes away mid-service,
+    // such as a stage picture box, removes its sink with removeTarget before destroying it.
     QMutex m_targetsMutex;
     std::vector<QVideoSink *> m_targets;
+    QVideoFrame m_lastFrame;   // for a target added later; guarded by m_targetsMutex too
     // Declared before the player so it outlives the decoder that renders with it.
     std::unique_ptr<QRhi> m_hubRhi;
     bool m_hubRhiFailed = false;

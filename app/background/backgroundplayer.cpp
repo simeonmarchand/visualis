@@ -143,6 +143,12 @@ void BackgroundPlayer::addOutput(QVideoSink *slotA, QVideoSink *slotB)
     m_slots[1]->video->addTarget(slotB);
 }
 
+void BackgroundPlayer::removeOutput(QVideoSink *slotA, QVideoSink *slotB)
+{
+    m_slots[0]->video->removeTarget(slotA);
+    m_slots[1]->video->removeTarget(slotB);
+}
+
 void BackgroundPlayer::setFillMode(const QString &mode)
 {
     const QString valid = mode == QLatin1String("fit") ? mode : QStringLiteral("fill");

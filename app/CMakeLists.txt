@@ -56,6 +56,7 @@ qt_add_qml_module(visualis_ui
         qml/StageDisplay.qml
         qml/StageRegions.qml
         qml/StageView.qml
+        qml/SlideImage.qml
         qml/OutputSettings.qml
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml

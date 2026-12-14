@@ -1,0 +1,67 @@
+import QtQuick
+import Visualis.Ui
+
+// A slide as the audience output draws it. It has a background and the text layer. For the
+// audience, it also has the cover and the black of a turned-off output. OutputWindow uses this
+// component for the audience output, and the stage's picture boxes draw it too (#392), so a
+// mirror of the audience is the same component. It is a view only and shows what it's given.
+//
+// The stage draws its own copy instead of reading the audience window's pixels. The windows have
+// separate scene graphs, and reading the pixels would be a GPU-to-CPU read every frame. Video is
+// still decoded once, because BackgroundPlayer sends each frame to every view.
+Item {
+    id: root
+
+    property slideContent content: LiveState.content
+    // True draws exactly what the audience sees: cleared text hidden, the slide's transitions, go
+    // to black or logo (#360), and black while the audience output is off (#422). False always
+    // shows the slide's text and cuts between slides, as a preview does.
+    property bool mirrorsAudience: false
+    // True draws the background as the player plays it. False draws `backgroundStill`, if set.
+    property bool liveBackground: false
+    property url backgroundStill
+
+    clip: true
+
+    Rectangle {
+        anchors.fill: parent
+        color: "black"   // the audience window's color
+    }
+
+    // The background doesn't depend on the text, so slide changes never touch it.
+    Loader {
+        anchors.fill: parent
+        active: root.liveBackground
+        sourceComponent: BackgroundView { objectName: "background" }
+    }
+
+    Image {
+        objectName: "slideStill"
+        anchors.fill: parent
+        visible: !root.liveBackground
+        source: root.liveBackground ? "" : root.backgroundStill
+        fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+        asynchronous: true
+    }
+
+    AudienceLyrics {
+        objectName: "audienceLyrics"
+        anchors.fill: parent
+        content: root.content
+        showsLive: root.mirrorsAudience
+    }
+
+    // The cover is live state, so the next slide uncovers it.
+    LiveCover {
+        objectName: "liveCover"
+        anchors.fill: parent
+        shown: root.mirrorsAudience
+    }
+
+    Rectangle {
+        objectName: "audienceOff"
+        anchors.fill: parent
+        color: "black"
+        visible: root.mirrorsAudience && OutputController.turnedOff.includes("audience")
+    }
+}

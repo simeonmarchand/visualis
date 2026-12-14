@@ -273,6 +273,26 @@ private slots:
         QCOMPARE(added->style.color, builtInStageTemplate().region("group")->style.color);
     }
 
+    // The slide images and the audience mirror (#392) are in the source menu, and a box for one
+    // saves with its source.
+    void thePictureSourcesCanBeAdded()
+    {
+        QStringList names;
+        for (const QVariant &v : TemplateEditor::sources())
+            names << v.toMap().value("name").toString();
+        QVERIFY(names.contains("Current slide image"));
+        QVERIFY(names.contains("Next slide image"));
+        QVERIFY(names.contains("Audience output"));
+
+        m_editor->create("Band", "stage");
+        m_editor->addRegion("audience_output");
+        m_editor->flush();
+        const TextRegion *added = stored().region("audience_output");
+        QVERIFY(added);
+        QCOMPARE(added->source, RegionSource::AudienceOutput);
+        QCOMPARE(added->name, QStringLiteral("Audience output"));
+    }
+
     // An added box shows its source, gets an id of its own, is selected, and is saved.
     void anAddedBoxIsSelectedAndSaved()
     {
