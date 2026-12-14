@@ -35,6 +35,7 @@ struct MissingMediaSearch::Found {
     QUuid id;
     QString name;
     QString hash;
+    MediaAsset::Kind kind = MediaAsset::Kind::Image;
     QString partial;            // empty when no file matched
     QString thumbnailPartial;   // empty unless the thumbnail was missing too
     QString source;
@@ -145,15 +146,14 @@ bool MissingMediaSearch::start(const QList<QUuid> &assets)
         QList<Found> found;
         for (const MediaAsset &asset : std::as_const(snapshot.assets)) {
             if ((assets.isEmpty() || assets.contains(asset.id)) && checkMedia(snapshot, asset.id).status == MediaStatus::Missing)
-                found << Found{asset.id, asset.originalName, asset.contentHash, {}, {}, {}, {}};
+                found << Found{asset.id, asset.originalName, asset.contentHash, asset.kind, {}, {}, {}, {}};
         }
         QStringList names;
         for (const Found &f : std::as_const(found))
             names << f.name;
         const QHash<QString, QStringList> candidates = filesNamed(folders, names, &state->stop);
         for (Found &f : found) {
-            const MediaAsset &asset = snapshot.assets[f.id];
-            const qint64 limit = asset.kind == MediaAsset::Kind::Video ? medialimits::kVideoBytes : medialimits::kImageBytes;
+            const qint64 limit = f.kind == MediaAsset::Kind::Video ? medialimits::kVideoBytes : medialimits::kImageBytes;
             const FoundCopy copy = copyFirstMatching(candidates.value(f.name), f.hash, snapshot.folder, limit, &state->stop);
             if (copy.cancelled)
                 break;
@@ -162,7 +162,7 @@ bool MissingMediaSearch::start(const QList<QUuid> &assets)
             f.skipped = copy.skipped;
             if (!copy.ok() || QFileInfo::exists(thumbnailPath(snapshot.folder, f.hash)))
                 continue;
-            const MediaProbe probe = probeMedia(copy.partial, asset.kind);
+            const MediaProbe probe = probeMedia(copy.partial, f.kind);
             if (probe.thumbnail.isNull())
                 continue;
             f.thumbnailPartial = newPartialPath(snapshot.folder, QStringLiteral(".jpg"));
