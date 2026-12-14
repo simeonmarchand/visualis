@@ -260,7 +260,7 @@ private slots:
     {
         const QLocale en(QLocale::English, QLocale::UnitedStates);
         for (const QTime time : {QTime(0, 0, 0), QTime(9, 5, 9), QTime(12, 0, 0), QTime(23, 59, 59)})
-            QCOMPARE(formatClock(time, ClockFormat{}, en), en.toString(time, "h:mm:ss"));
+            QCOMPARE(formatClock(time, ClockFormat{}, en), time.toString(u"h:mm:ss"));
         QCOMPARE(formatClock(QTime(), ClockFormat{}, en), QString());
     }
 
