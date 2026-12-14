@@ -295,21 +295,20 @@ private slots:
     {
         QQuickWindow *w = output("audience");
         auto boxUnder = [](Template &t) {
-            TextRegion box = newTextRegion(t);
+            TextRegion box = newRegion(t, RegionSource::FixedText);
             box.text = "Sing along";
             t.regions.prepend(box);
         };
         m_live->show(throughTemplate(oneSlide("Joy"), boxUnder), 0);
         QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy"));
-        // The region's own item, which stacks: Text in RegionBox's inner item, in the box, in the region.
-        auto slotOf = [](QQuickItem *text) { return text->parentItem()->parentItem()->parentItem(); };
+        auto slotOf = [w](QQuickItem *text) { return findItem(w, qPrintable(text->objectName() + "Slot")); };
         QQuickItem *box = findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_text"));
         QVERIFY(box);
         QCOMPARE(box->property("text").toString(), QStringLiteral("Sing along"));
         QVERIFY(slotOf(box)->z() < slotOf(visibleLyrics(w))->z());
 
         m_live->show(throughTemplate(oneSlide("Joy"), [](Template &t) {
-            TextRegion box = newTextRegion(t);
+            TextRegion box = newRegion(t, RegionSource::FixedText);
             box.text = "Sing along";
             t.regions << box;
         }), 0);

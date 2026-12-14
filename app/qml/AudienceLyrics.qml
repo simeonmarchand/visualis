@@ -42,18 +42,17 @@ Item {
     function incomingImage(): url {
         return root.cleared ? "" : root.content.image
     }
-    // {id, text, style, styled, order} for each region but main that has text, by id; none when
-    // cleared.
+    // {id, text, style, styled, order} for each region but main that has text, in drawing order;
+    // none when cleared.
     function otherRegions(): var {
         if (root.cleared)
             return []
         const regions = root.content.regions
-        return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").sort().map(id => ({
+        return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").map(id => ({
             id: id, text: regions[id].text, style: regions[id].style, styled: regions[id].styled,
             order: regions[id].order
-        }))
+        })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
-    // What tells one slide's text from another's, in every region.
     // Whether two regions lists draw the same, styles included, so a restyle that changes
     // nothing doesn't rebuild the regions' items.
     function sameRegions(a: var, b: var): bool {
@@ -61,8 +60,11 @@ Item {
                                                 && r.styled === b[i].styled && r.style == b[i].style
                                                 && r.order === b[i].order)
     }
+    // What tells one slide's text from another's, in every region. By id, not drawing order, so
+    // moving a box restacks it in place, with no transition.
     function textKey(main: string, others: var, image: url): string {
-        return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled]), image.toString()])
+        const byId = others.slice().sort((a, b) => a.id.localeCompare(b.id))
+        return JSON.stringify([main, byId.map(r => [r.id, r.text, r.styled]), image.toString()])
     }
 
     // Brings the layers up to date with `content`. Reads everything from `content` itself,
@@ -134,6 +136,7 @@ Item {
     component RegionText: Item {
         id: slot
         required property string textName
+        objectName: textName + "Slot"   // the item that stacks, for the tests
         property string text
         property regionStyle textStyle
         property bool styled
