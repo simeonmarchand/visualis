@@ -70,6 +70,12 @@ public:
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
 
+    // Puts back the file of asset `id`, which went missing, from a copy in media/.partial/ whose
+    // SHA-256 is `hash` (#421), as importing the file again does (#113). The thumbnail copy, when
+    // given, goes in only if the thumbnail is missing too. The copies are used or removed.
+    // Returns why it couldn't, or empty.
+    QString restoreFile(const QUuid &id, const QString &hash, const QString &partial, const QString &thumbnailPartial);
+
     // Why an asset can't be deleted now (empty: it can), asked before every delete. The
     // background player says when it's showing or loading it (#126 review).
     void setInUse(std::function<QString(const QUuid &)> why) { m_inUse = std::move(why); }

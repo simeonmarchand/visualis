@@ -1,4 +1,5 @@
 #include "library/medialibrary.h"
+#include "library/missingmediasearch.h"
 #include "library/songlibrary.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QImage>
 #include <QSemaphore>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -61,6 +63,21 @@ class MediaImportTest : public QObject
             return false;
         return finished.wait(30'000);
     }
+    // Imports a red image as `name` and returns its asset.
+    MediaAsset importImage(const QString &dir, const QString &name)
+    {
+        QImage image(64, 48, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const QString path = QDir(dir).filePath(name);
+        if (!image.save(path) || !importAndWait({QUrl::fromLocalFile(path)}))
+            return {};
+        return MediaStore(*m_songs->library()).findByHash(hashFile(path).hash).value_or(MediaAsset{});
+    }
+    bool searchAndWait(MissingMediaSearch &search)
+    {
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+        return search.searchLibrary() && finished.wait(30'000);
+    }
     QVariantMap asset(const QString &name) const
     {
         for (const QVariant &v : m_media->assets()) {
@@ -77,6 +94,7 @@ private slots:
         m_songs = std::make_unique<SongLibrary>();
         QVERIFY(m_songs->openLibrary(m_lib.filePath(QString::number(QRandomGenerator::global()->generate()))));
         m_media = std::make_unique<MediaLibrary>(m_songs.get());
+        QSettings().remove("media/searchFolders");
     }
     void cleanup()
     {
@@ -249,6 +267,169 @@ private slots:
         QCOMPARE(QFileInfo(file).size(), size);
         QVERIFY(QFile::exists(store.thumbnailPath(stored)));
         QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
+    }
+
+    // #421: a file gone from the library is put back from a search folder that has it, under
+    // the same asset, so the services that show it show it again.
+    void aSearchFolderRestoresAMissingFile()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QVERIFY(!stored.id.isNull());
+        QVERIFY(QDir().mkpath(folder.filePath("Easter")));
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), folder.filePath("Easter/cross.PNG")));
+        const QString file = checkMedia(m_media->snapshot(), stored.id).path;
+        const qint64 size = QFileInfo(file).size();
+        MediaStore store(*m_songs->library());
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QFile::remove(store.thumbnailPath(stored)));
+
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy snapshot(m_media.get(), &MediaLibrary::snapshotChanged);
+        QVERIFY(searchAndWait(search));
+
+        QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+        QVERIFY2(search.details().contains("Cross.png: restored from " + folder.filePath("Easter/cross.PNG")),
+                 qPrintable(search.details()));
+        QVERIFY(checkMedia(m_media->snapshot(), stored.id).ok());
+        QCOMPARE(QFileInfo(file).size(), size);
+        QVERIFY(QFile::exists(store.thumbnailPath(stored)));
+        QVERIFY(!snapshot.isEmpty());   // so the preflight checks again and the tiles show it
+        QCOMPARE(store.list().size(), 1);
+        QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
+    }
+
+    // A file with the name but other content is a different picture: it's never used.
+    void aFileWithTheNameButOtherContentIsNotUsed()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QImage other(64, 48, QImage::Format_RGB32);
+        other.fill(Qt::blue);
+        QVERIFY(other.save(folder.filePath("Cross.png")));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(searchAndWait(search));
+
+        QCOMPARE(search.report(), QStringLiteral("1 missing file wasn't in the search folders."));
+        QVERIFY2(search.details().contains("Cross.png: not found") && search.details().contains("not the file that was imported"),
+                 qPrintable(search.details()));
+        QCOMPARE(checkMedia(m_media->snapshot(), stored.id).status, MediaStatus::Missing);
+        QVERIFY(filesUnder(m_songs->library()->mediaPath(), ".partial").isEmpty());
+    }
+
+    // The folders are this Mac's, kept across launches; one already listed, or that isn't a
+    // folder, isn't added.
+    void searchFoldersAreKept()
+    {
+        QTemporaryDir a;
+        QTemporaryDir b;
+        {
+            MissingMediaSearch search(m_media.get());
+            QSignalSpy changed(&search, &MissingMediaSearch::foldersChanged);
+            QVERIFY(search.addFolder(QUrl::fromLocalFile(a.path())));
+            QVERIFY(search.addFolder(QUrl::fromLocalFile(b.path() + "/")));
+            QVERIFY(!search.addFolder(QUrl::fromLocalFile(a.path())));
+            QVERIFY(!search.addFolder(QUrl::fromLocalFile(a.filePath("gone"))));
+            QVERIFY(!search.addFolder(QUrl("https://example.com/media")));
+            QCOMPARE(changed.size(), 2);
+            QVERIFY(search.removeFolder(a.path()));
+            QVERIFY(!search.removeFolder(a.path()));
+        }
+        MissingMediaSearch later(m_media.get());
+        QCOMPARE(later.folders(), QStringList{b.path()});
+    }
+
+    void nothingIsSearchedWithoutFoldersOrDuringASearch()
+    {
+        QTemporaryDir folder;
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(!search.searchLibrary());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+        QVERIFY(search.searchLibrary());
+        QVERIFY(search.searching());
+        QVERIFY(!search.searchLibrary());
+        QVERIFY(finished.wait(30'000));
+        QVERIFY(!search.searching());
+        QCOMPARE(search.report(), QStringLiteral("No media is missing."));
+    }
+
+    // After the preflight: a file the folders didn't have isn't looked for again each time the
+    // preflight runs, only once the folders change.
+    void anAssetNotFoundIsLookedForAgainOnlyWhenTheFoldersChange()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        QTemporaryDir another;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), another.filePath("Cross.png")));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("1 missing file wasn't in the search folders."));
+        search.searchFor({stored.id});
+        QVERIFY(!search.searching());
+
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(another.path())));
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+    }
+
+    // Asked again while a search runs: those assets are looked for once it ends.
+    void assetsAskedForDuringASearchAreSearchedNext()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        const MediaAsset cross = importImage(in.path(), "Cross.png");
+        QImage image(32, 32, QImage::Format_RGB32);
+        image.fill(Qt::green);
+        QVERIFY(image.save(in.filePath("Sunrise.png")));
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Sunrise.png"))}));
+        const MediaAsset sunrise = *MediaStore(*m_songs->library()).findByHash(hashFile(in.filePath("Sunrise.png")).hash);
+        for (const QString name : {"Cross.png", "Sunrise.png"})
+            QVERIFY(QFile::copy(in.filePath(name), folder.filePath(name)));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), cross.id).path));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), sunrise.id).path));
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+
+        search.searchFor({cross.id});
+        search.searchFor({sunrise.id});
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 30'000);
+        QVERIFY(checkMedia(m_media->snapshot(), cross.id).ok());
+        QVERIFY(checkMedia(m_media->snapshot(), sunrise.id).ok());
+    }
+
+    // The copies a search made for one library are never put into another.
+    void openingAnotherLibraryDropsTheSearchesCopies()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), folder.filePath("Cross.png")));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        const QString oldMedia = m_songs->library()->mediaPath();
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy searching(&search, &MissingMediaSearch::searchingChanged);
+
+        QVERIFY(search.searchLibrary());
+        QVERIFY(m_songs->openLibrary(m_lib.filePath("other")));
+        QTRY_VERIFY_WITH_TIMEOUT(!search.searching(), 30'000);
+        QVERIFY(!QFile::exists(QDir(oldMedia).filePath(stored.file)));
+        QVERIFY(filesUnder(oldMedia, ".partial").isEmpty());
     }
 
     // #97 review (H1): while another program holds the library's write lock, the save waits

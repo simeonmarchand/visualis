@@ -514,6 +514,37 @@ bool MediaLibrary::removeAsset(const QString &id)
     return true;
 }
 
+QString MediaLibrary::restoreFile(const QUuid &id, const QString &hash, const QString &partial,
+                                  const QString &thumbnailPartial)
+{
+    const auto removeThumbnail = [&] {
+        if (!thumbnailPartial.isEmpty())
+            QFile::remove(thumbnailPartial);
+    };
+    const auto asset = m_snapshot.assets.constFind(id);
+    if (!m_store || asset == m_snapshot.assets.cend() || asset->contentHash != hash || asset->file.isEmpty()) {
+        QFile::remove(partial);
+        removeThumbnail();
+        return QStringLiteral("it's no longer in the library");
+    }
+    if (const Publish published = publishPartial(partial, m_snapshot.folder, asset->file); !published.ok()) {
+        removeThumbnail();
+        return published.error;
+    }
+    const QString thumbnail = thumbnailFile(hash);
+    if (const QString there = containedPath(m_snapshot.folder, thumbnail);
+        !thumbnailPartial.isEmpty() && !there.isEmpty() && !QFileInfo::exists(there))
+        publishPartial(thumbnailPartial, m_snapshot.folder, thumbnail);
+    else
+        removeThumbnail();
+    // The rows are the same, but what they show isn't: a thumbnail, a file the preflight
+    // should find now.
+    ++m_revision;
+    emit assetsChanged();
+    emit snapshotChanged();
+    return {};
+}
+
 void MediaLibrary::reloadAssets()
 {
     m_assets = m_store ? m_store->list() : QList<MediaAsset>{};
