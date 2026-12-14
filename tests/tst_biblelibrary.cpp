@@ -1017,6 +1017,8 @@ private slots:
         QVERIFY(editor.setLayout(QStringLiteral("alternating")));
         QVERIFY(editor.chooseTranslation(QStringLiteral("WEB"), true));
         QVERIFY(row("KJV").value("chosen").toBool() && row("WEB").value("chosen").toBool());
+        QCOMPARE(services.slidesFor(0).size(), 2);   // KJV's verse, then WEB's
+        QCOMPARE(attributionOf(services.slidesFor(0).mid(1)), QStringLiteral("WEB"));
 
         QVERIFY(editor.setLayout(QStringLiteral("single")));
         QVERIFY(row("KJV").value("chosen").toBool());
