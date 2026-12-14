@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QSet>
 
+#include <utility>
+
 namespace visualis {
 
 QString fileNameKey(const QString &name)
@@ -51,6 +53,16 @@ QHash<QString, QStringList> filesNamed(const QStringList &folders, const QString
     return found;
 }
 
+QStringList unreachableFolders(const QStringList &folders)
+{
+    QStringList out;
+    for (const QString &folder : folders) {
+        if (const QFileInfo info(folder); !info.isDir() || !info.isReadable())
+            out << folder;
+    }
+    return out;
+}
+
 FoundCopy copyFirstMatching(const QStringList &candidates, const QString &hash, const QString &mediaFolder,
                             qint64 maxBytes, const std::atomic_bool *stop)
 {
@@ -62,7 +74,12 @@ FoundCopy copyFirstMatching(const QStringList &candidates, const QString &hash, 
             return out;
         }
         if (!copy.ok()) {
-            out.skipped << QStringLiteral("%1: %2").arg(candidate, copy.error);
+            if (out.error.isEmpty()) {
+                out.source = candidate;
+                out.error = copy.error;
+            } else {
+                out.skipped << QStringLiteral("%1: %2").arg(candidate, copy.error);
+            }
             continue;
         }
         if (copy.hash != hash) {
@@ -70,6 +87,8 @@ FoundCopy copyFirstMatching(const QStringList &candidates, const QString &hash, 
             out.skipped << QStringLiteral("%1: not the file that was imported").arg(candidate);
             continue;
         }
+        if (!out.error.isEmpty())   // passed over after all
+            out.skipped << QStringLiteral("%1: %2").arg(out.source, std::exchange(out.error, {}));
         out.partial = copy.path;
         out.source = candidate;
         return out;
@@ -77,7 +96,7 @@ FoundCopy copyFirstMatching(const QStringList &candidates, const QString &hash, 
     return out;
 }
 
-SearchReport reportFor(const QList<SearchOutcome> &outcomes)
+SearchReport reportFor(const QList<SearchOutcome> &outcomes, const QStringList &unreachable)
 {
     using R = SearchOutcome::Result;
     const auto missingFiles = [](qsizetype n) {
@@ -87,6 +106,8 @@ SearchReport reportFor(const QList<SearchOutcome> &outcomes)
     qsizetype notFound = 0;
     qsizetype failed = 0;
     QStringList details;
+    for (const QString &folder : unreachable)
+        details << QStringLiteral("%1: not reachable").arg(folder);
     for (const SearchOutcome &o : outcomes) {
         switch (o.result) {
         case R::Restored:
@@ -113,6 +134,9 @@ SearchReport reportFor(const QList<SearchOutcome> &outcomes)
                                                    restored > 0 ? "them" : "the search folders");
     if (failed > 0)
         parts << QStringLiteral("%1 couldn't be put back").arg(missingFiles(failed));
+    if (!unreachable.isEmpty())
+        parts << (unreachable.size() == 1 ? QStringLiteral("1 search folder wasn't reachable")
+                                          : QStringLiteral("%1 search folders weren't reachable").arg(unreachable.size()));
     return {parts.isEmpty() ? QStringLiteral("No media is missing.") : parts.join(QStringLiteral("; ")) + '.',
             details.join('\n')};
 }

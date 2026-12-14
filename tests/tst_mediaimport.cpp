@@ -388,9 +388,9 @@ private slots:
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
     }
 
-    // If a search of the old folders ends after a folder was added, its misses don't cover the
-    // new folder, so the next preflight searches again.
-    void aSearchOfTheOldFoldersDoesntStopTheNextOne()
+    // A folder added during a search is searched once that search ends: the operator may add
+    // it on seeing the preflight's warning, while the first search runs.
+    void aFolderAddedDuringASearchIsSearchedNext()
     {
         QTemporaryDir in;
         QTemporaryDir folder;
@@ -406,11 +406,64 @@ private slots:
         QVERIFY(search.searching());
         QVERIFY(search.addFolder(QUrl::fromLocalFile(added.path())));   // before it ends
         QVERIFY(finished.wait(30'000));
-        QCOMPARE(search.report(), QStringLiteral("1 missing file wasn't in the search folders."));
+        QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+        QCOMPARE(finished.size(), 1);   // the first search's miss wasn't reported
+    }
+
+    // A file that may be the one but couldn't be copied is reported with why, and looked for
+    // again at the next preflight: the cause (permissions, a full disk) may be fixed by then.
+    void aFileThatCouldntBeCopiedIsLookedForAgain()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        const QString candidate = folder.filePath("Cross.png");
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), candidate));
+        QVERIFY(QFile::setPermissions(candidate, QFileDevice::Permissions{}));
+        const auto readable = qScopeGuard([&] { QFile::setPermissions(candidate, QFileDevice::ReadOwner | QFileDevice::WriteOwner); });
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
 
         search.searchFor({stored.id});
         QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("1 missing file couldn't be put back."));
+        QVERIFY2(search.details().startsWith("Cross.png: found at " + candidate + ", but it couldn't be put back: "),
+                 qPrintable(search.details()));
+
+        QVERIFY(QFile::setPermissions(candidate, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+    }
+
+    // An unmounted share is named, and what wasn't found while it was away is looked for again.
+    void anUnreachableFolderIsNamedAndSearchedAgainLater()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        QTemporaryDir share;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(share.path())));
+        QVERIFY(share.remove());   // unmounted
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(),
+                 QStringLiteral("1 missing file wasn't in the search folders; 1 search folder wasn't reachable."));
+        QVERIFY2(search.details().startsWith(share.path() + ": not reachable"), qPrintable(search.details()));
+
+        QVERIFY(QDir().mkpath(share.path()));   // mounted again
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), QDir(share.path()).filePath("Cross.png")));
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+        QVERIFY(QDir(share.path()).removeRecursively());
     }
 
     void searchNowIsOfferedOnlyWithFoldersAndNoSearchRunning()

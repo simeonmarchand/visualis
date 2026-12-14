@@ -38,6 +38,7 @@ struct MissingMediaSearch::Run {
         QMutex mutex;
         bool abandoned = false;   // guarded by mutex; nothing will take the results
         QList<Found> results;     // guarded by mutex
+        QStringList unreachable;  // guarded by mutex; the folders that couldn't be read
     };
     QThread *thread = nullptr;
     std::shared_ptr<State> state = std::make_shared<State>();
@@ -160,6 +161,7 @@ bool MissingMediaSearch::start(const std::optional<QList<QUuid>> &assets)
             }
         }
         const QHash<QString, QStringList> candidates = filesNamed(folders, names, &state->stop);
+        const QStringList unreachable = names.isEmpty() ? QStringList{} : unreachableFolders(folders);
         for (Found &f : found) {
             f.copy = copyFirstMatching(candidates.value(fileNameKey(f.asset.originalName)), f.asset.contentHash,
                                        snapshot.folder, medialimits::bytesFor(f.asset.kind), &state->stop);
@@ -171,10 +173,12 @@ bool MissingMediaSearch::start(const std::optional<QList<QUuid>> &assets)
                 f.thumbnailPartial = saveThumbnailPartial(probe.thumbnail, snapshot.folder);
         }
         QMutexLocker lock(&state->mutex);
-        if (state->abandoned)
+        if (state->abandoned) {
             removeCopies(found);
-        else
+        } else {
             state->results = std::move(found);
+            state->unreachable = unreachable;
+        }
     });
     connect(m_run->thread, &QThread::finished, this, &MissingMediaSearch::finish);
     // Runs at a lower priority than the outputs and the operator window, as the preflight does,
@@ -190,9 +194,11 @@ void MissingMediaSearch::finish()
     run->thread->wait();   // already finished: returns at once
     delete run->thread;
     QList<Found> found;
+    QStringList unreachable;
     {
         QMutexLocker lock(&run->state->mutex);
         found = std::exchange(run->state->results, {});
+        unreachable = run->state->unreachable;
     }
     emit searchingChanged();
     // Another library was opened after the search started, which stopped the search. These
@@ -210,8 +216,10 @@ void MissingMediaSearch::finish()
     }
     const QStringList errors = m_media->restoreFiles(copies);
     // If the search ran on a different folder list than the current one, a file it didn't find
-    // may still be in the current folders.
+    // may be in the current folders: it's searched for again, in those, next.
     const bool sameFolders = run->folders == m_folders;
+    if (!sameFolders)
+        unreachable.clear();
     QList<SearchOutcome> outcomes;
     qsizetype nextError = 0;   // errors are in the order of `copies`
     for (const Found &f : std::as_const(found)) {
@@ -219,18 +227,27 @@ void MissingMediaSearch::finish()
         if (f.copy.ok()) {
             o.error = errors.value(nextError++);
             o.result = o.error.isEmpty() ? SearchOutcome::Result::Restored : SearchOutcome::Result::Failed;
-        } else if (sameFolders) {
+        } else if (f.copy.failed()) {
+            // It may be the file: left for the next preflight, which may find the cause fixed.
+            o.result = SearchOutcome::Result::Failed;
+            o.error = f.copy.error;
+        } else if (!sameFolders) {
+            if (!m_queued.contains(f.asset.id))
+                m_queued << f.asset.id;
+            continue;
+        } else if (unreachable.isEmpty()) {
+            // Not when a folder couldn't be read: the file may be there once it's back.
             m_unfound.insert(f.asset.id);
         }
         outcomes << o;
     }
-    // When the search follows the preflight, a file that reappeared on its own since then needs
-    // no report line.
-    if (found.isEmpty() && run->assets) {
+    // Nothing to say when every file is searched for again, or when the search follows the
+    // preflight and a file reappeared on its own since then.
+    if (outcomes.isEmpty() && (run->assets || !found.isEmpty())) {
         startQueued();
         return;
     }
-    const SearchReport report = reportFor(outcomes);
+    const SearchReport report = reportFor(outcomes, unreachable);
     m_report = report.line;
     m_details = report.details;
     emit finished();

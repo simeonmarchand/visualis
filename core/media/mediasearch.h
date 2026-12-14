@@ -23,12 +23,19 @@ QString fileNameKey(const QString &name);
 QHash<QString, QStringList> filesNamed(const QStringList &folders, const QStringList &names,
                                        const std::atomic_bool *stop = nullptr);
 
+// Those of `folders` that aren't a folder this Mac can read now: an unmounted share, a folder
+// that was deleted or renamed.
+QStringList unreachableFolders(const QStringList &folders);
+
 struct FoundCopy {
     QString partial;       // the copy in media/.partial/; empty when none matched
-    QString source;        // the file it was copied from
-    QStringList skipped;   // "<path>: <why>", for each file passed over, for the operator
+    QString source;        // the file it was copied from; when failed(), the first that couldn't be
+    QString error;         // when failed(): why `source` couldn't be copied
+    QStringList skipped;   // "<path>: <why>", for each other file passed over, for the operator
     bool cancelled = false;
     bool ok() const { return !partial.isEmpty(); }
+    // None matched, and one couldn't be read or copied: it may be the file.
+    bool failed() const { return !ok() && !error.isEmpty(); }
 };
 
 // Copies into media/.partial/ the first of `candidates` whose SHA-256 is `hash`. Reads each
@@ -51,6 +58,7 @@ struct SearchReport {
     QString details;   // a line per file, then its skipped files, indented
 };
 
-SearchReport reportFor(const QList<SearchOutcome> &outcomes);
+// The report of a search that found `outcomes`, and couldn't read the folders `unreachable`.
+SearchReport reportFor(const QList<SearchOutcome> &outcomes, const QStringList &unreachable = {});
 
 } // namespace visualis
