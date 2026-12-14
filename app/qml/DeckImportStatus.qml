@@ -38,7 +38,8 @@ ColumnLayout {
         implicitHeight: 3
         radius: height / 2
         color: Theme.borderSubtle
-        visible: DeckImporter.deck.slideCount > 0
+        // The counts belong to the last drawing until the next one starts, so show them only while drawing.
+        visible: DeckImporter.deck.status === DeckImport.Rendering && DeckImporter.deck.slideCount > 0
 
         Rectangle {
             width: parent.width * DeckImporter.deck.slidesDone / Math.max(1, DeckImporter.deck.slideCount)
