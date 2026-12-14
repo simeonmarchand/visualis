@@ -76,6 +76,7 @@ target_compile_definitions(tst_songjson PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SO
 visualis_add_test(tst_livestate visualis_core)
 visualis_add_test(tst_liveitem visualis_core)
 visualis_add_test(tst_livejournal visualis_core)
+visualis_add_test(tst_midimessage visualis_core)
 visualis_add_test(tst_media visualis_core)
 visualis_add_test(tst_mediaresolve visualis_core)
 visualis_add_test(tst_presentation visualis_core)
