@@ -71,10 +71,12 @@ Rectangle {
         x: Theme.sm
         y: Theme.sm
         sourceComponent: SlideTile {
+            objectName: "serviceListTile"
             width: row.thumbnailWidth
             content: row.content
             media: row.media
             background: row.background
+            matte: row.color
             groupLabel: row.groupLabel
             groupColor: row.groupColor
             slideNumber: row.slideNumber

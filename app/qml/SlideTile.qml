@@ -14,6 +14,8 @@ Item {
     // The background the slide shows, as the {id, still, trouble, kind, duration} map from
     // ServiceList.slidesFor. It is {} when the slide has no background.
     property var background: ({})
+    // The color behind the tile, which its rounded corners show.
+    property color matte: Theme.bgPanel
     readonly property url backgroundStill: background.still ?? ""
     readonly property string backgroundTrouble: background.trouble ?? ""
     readonly property string duration: background.duration ?? ""
@@ -154,15 +156,23 @@ Item {
                 backdrop: false   // the preview's own black has the tile's rounded corners
             }
 
-            // Rounds the still's bottom corners to the tile's without MultiEffect. This is the
-            // border of a rectangle one radius larger all round, in the card's color: clipped to the
-            // preview, all that's left of it covers the corners outside the tile's curve.
+            // The output doesn't show a background whose file is missing or damaged.
+            Rectangle {
+                anchors.fill: parent
+                visible: tile.backgroundTrouble !== ""
+                color: Qt.rgba(0, 0, 0, 0.55)
+            }
+
+            // Rounds the picture's and the scrim's bottom corners to the tile's, without
+            // MultiEffect. This is the border of a rectangle one radius larger all round, in the
+            // matte: clipped to the preview, all that's left of it covers the corners outside the
+            // tile's curve, where what's behind the tile shows.
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: -Theme.radiusMd
                 color: "transparent"
                 border.width: Theme.radiusMd
-                border.color: card.color
+                border.color: tile.matte
                 topLeftRadius: Theme.radiusMd
                 topRightRadius: Theme.radiusMd
                 bottomLeftRadius: Theme.radiusMd * 2
@@ -181,13 +191,6 @@ Item {
                 text: tile.media ? "Media" : "Blank"
                 font: Theme.fontCaption
                 color: Theme.textTertiary
-            }
-
-            // The output doesn't show a background whose file is missing or damaged.
-            Rectangle {
-                anchors.fill: parent
-                visible: tile.backgroundTrouble !== ""
-                color: Qt.rgba(0, 0, 0, 0.55)
             }
 
             VBadge {

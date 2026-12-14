@@ -558,6 +558,33 @@ private slots:
                      QStringLiteral("Video · 0:02 · Missing"));
     }
 
+    void aTilesBottomCornersShowWhatsBehindIt_data() { tileViews(); }
+    // A tile's bottom corners are rounded (#407 review): outside their curve the color behind the
+    // tile shows, not its picture or its card. In the list view that's the row's color.
+    void aTilesBottomCornersShowWhatsBehindIt()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::white)));
+        QQuickItem *shown = serviceTile(window, 0, 0, row);
+        QQuickItem *tile = view == ServiceGridSettings::Grid ? shown : findItem(shown, "serviceListTile");
+        QVERIFY(tile);
+        QTRY_COMPARE(findItem(tile, "slideStill")->property("status").toInt(), 1);   // Image.Ready
+        const QColor matte = tile->property("matte").value<QColor>();
+        if (view == ServiceGridSettings::List)
+            QCOMPARE(matte, shown->property("color").value<QColor>());
+
+        QTest::qWait(100);   // the loaded still reaches the next frame
+        const QImage image = window->grabWindow();
+        const auto pixel = [&](QPointF at) { return image.pixelColor((tile->mapToScene(at) * image.devicePixelRatio()).toPoint()); };
+        const qreal bottom = tile->height() - 1;
+        QCOMPARE(pixel({0, bottom}), matte);
+        QCOMPARE(pixel({tile->width() - 1, bottom}), matte);
+        QCOMPARE(pixel({tile->width() / 2, bottom - 20}), QColor(Qt::white));
+    }
+
     // A song's tiles draw the service's default background behind their text (#407), the same way
     // the audience output does when no other background is up.
     void aSongTileDrawsTheServiceBackground()
