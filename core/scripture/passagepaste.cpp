@@ -477,17 +477,17 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
             const Chapter chapter{r.book, ch};
             const int lo = ch == r.startChapter ? r.startVerse.value_or(1) : 1;
             // A typed end past the count stops where the translation's chapter ends, as a
-            // bundled Bible stops at its last verse (#340). The paste is checked up to the count.
-            // If the start is also past the count, the paste must contain at least the start
-            // verse, and the range ends where the paste ends.
+            // bundled Bible stops at its last verse (#340). The paste is checked up to the count
+            // and on to its own last verse, and from a start past the count it must contain at
+            // least the start verse. The range ends where the paste ends.
             const int length = lengths.value(chapter);
             const bool typedEnd = ch == r.endChapter && r.endVerse;
             const bool pastCount = typedEnd && length > 0 && *r.endVerse > length;
             const bool toCount = !typedEnd || pastCount;
             const QString whole = formatReference({VerseRange{r.book, ch, std::nullopt, ch, std::nullopt}});
             int hi = toCount ? length : *r.endVerse;
-            if (pastCount && lo > length)
-                hi = std::clamp(last.value(chapter), lo, *r.endVerse);
+            if (pastCount)
+                hi = std::max(length, std::clamp(last.value(chapter), lo, *r.endVerse));
             if (hi == 0) {
                 hi = last.value(chapter);
                 warnings << QStringLiteral("Couldn't check that the paste reaches the end of %1: no Bible to count "

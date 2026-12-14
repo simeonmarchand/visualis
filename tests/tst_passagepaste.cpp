@@ -742,6 +742,27 @@ private slots:
         QCOMPARE(numbers(p).last(), QStringLiteral("MAL 3:24"));
     }
 
+    // #340 review: past the count the paste is still checked up to its last verse, so a verse
+    // lost in the copy is a mismatch, whether the start is before the count or past it.
+    void aGapPastTheCountIsAMismatch_data()
+    {
+        QTest::addColumn<QString>("reference");
+        QTest::newRow("start before the count") << QStringLiteral("Malachi 3:17-24");
+        QTest::newRow("start past the count") << QStringLiteral("Malachi 3:19-24");
+    }
+
+    void aGapPastTheCountIsAMismatch()
+    {
+        QFETCH(QString, reference);
+        const ChapterLengths lengths{{{QStringLiteral("MAL"), 3}, 18}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("17 They shall be mine.\n18 Then you shall see.\n19 For the day is coming.\n"
+                           "20 But for you the sun shall rise.\n22 Remember the law.\n23 I am sending Elijah.\n"
+                           "24 He will turn the hearts."),
+            ref(reference), lengths);
+        QCOMPARE(p.mismatches, QStringList{"Malachi 3:21 isn't in the pasted text."});
+    }
+
     // #340: the count still checks a paste that stops before the count, as it does for a whole
     // chapter.
     void aTypedEndPastTheCountChecksThePasteReachesTheCount()
