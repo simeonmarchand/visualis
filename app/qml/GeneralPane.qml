@@ -211,7 +211,7 @@ ScrollView {
                 text: MissingMediaSearch.searching ? "Searching…" : "Search now"
                 iconName: "search"
                 compact: true
-                enabled: MissingMediaSearch.folders.length > 0 && !MissingMediaSearch.searching
+                enabled: MissingMediaSearch.canSearch
                 onClicked: MissingMediaSearch.searchLibrary()
             }
         }

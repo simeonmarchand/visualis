@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/mediaasset.h"
+
 #include <QtGlobal>
 
 namespace visualis {
@@ -13,6 +15,12 @@ constexpr qint64 kImageBytes = 200LL * 1024 * 1024;
 constexpr qint64 kVideoBytes = 20LL * 1024 * 1024 * 1024;
 constexpr int kImageAllocationMb = 1024;   // QImageReader's decode limit: about 16k x 16k RGBA
 constexpr int kThumbnailPixels = 320;      // the longer side
+
+// The largest file of `kind` that's imported or restored.
+constexpr qint64 bytesFor(MediaAsset::Kind kind)
+{
+    return kind == MediaAsset::Kind::Video ? kVideoBytes : kImageBytes;
+}
 } // namespace medialimits
 
 } // namespace visualis

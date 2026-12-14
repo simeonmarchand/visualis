@@ -10,18 +10,18 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <memory>
+#include <optional>
 
 class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
-class QThread;
 
 // Puts back library files that went missing, from folders the operator chose (#421), as
 // ProPresenter's missing media search paths do. A file is found by its name and used only
 // when its content is what was imported (the same SHA-256), so restoring never changes what a
 // service shows: it can run on its own after the preflight, even during a service.
 //
-// The folders are walked and the files copied on a worker thread of its own, into
+// The folders are walked and the files copied on a low-priority worker thread of its own, into
 // media/.partial/; MediaLibrary publishes the copies on the GUI thread. One search at a time.
 class MissingMediaSearch : public QObject
 {
@@ -32,6 +32,8 @@ class MissingMediaSearch : public QObject
     // this Mac's folders, not the library's.
     Q_PROPERTY(QStringList folders READ folders NOTIFY foldersChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
+    // Whether searchLibrary would start: there are folders, a library is open, and no search runs.
+    Q_PROPERTY(bool canSearch READ canSearch NOTIFY canSearchChanged)
     // The last search's result, one line, and a line per file for the details.
     Q_PROPERTY(QString report READ report NOTIFY finished)
     Q_PROPERTY(QString details READ details NOTIFY finished)
@@ -45,10 +47,9 @@ public:
     Q_INVOKABLE bool addFolder(const QUrl &folder);
     // Removes a folder: false when it isn't in the list.
     Q_INVOKABLE bool removeFolder(const QString &folder);
-    // Searches for every library file that's missing: false, with nothing started, while a
-    // search runs or when there are no folders or no library.
+    // Searches for every library file that's missing: false, with nothing started, unless
+    // canSearch.
     Q_INVOKABLE bool searchLibrary();
-
     // Searches for those of `assets` whose file is missing, as the preflight found them. An
     // asset a search didn't find since the folders last changed is left out, so a preflight
     // that runs again doesn't search again. Asked during a search, they're searched next.
@@ -56,19 +57,21 @@ public:
 
     QStringList folders() const { return m_folders; }
     bool searching() const { return m_run != nullptr; }
+    bool canSearch() const;
     QString report() const { return m_report; }
     QString details() const { return m_details; }
 
 signals:
     void foldersChanged();
     void searchingChanged();
+    void canSearchChanged();
     void finished();
 
 private:
     struct Run;
     struct Found;
-    // Starts a search for `assets`, or for every asset when it's empty.
-    bool start(const QList<QUuid> &assets);
+    // Starts a search for `assets`, or for the whole library when there are none.
+    bool start(const std::optional<QList<QUuid>> &assets);
     void startQueued();
     void finish();
     void setFolders(const QStringList &folders);

@@ -131,13 +131,17 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 emit serviceChanged();
             m_summary = preflightSummary();
             emit preflightChanged();
-            if (!m_reportedCheck.isNull() && !m_preflight->checking()) {
+            if (m_preflight->checking())
+                return;
+            if (!m_reportedCheck.isNull()) {
                 // Another service opened, or this one closed, before the check ended: nothing to say.
                 setReport(isOpenService(m_reportedCheck) ? ServiceMediaCheck::resultLine(m_open->title, m_summary)
                                                          : QString());
                 m_reportedCheck = QUuid();
             }
-            if (m_missingSearch && !m_preflight->checking())
+            // When the search ends, its line replaces the check's: it says what became of the
+            // missing files, and the banner still counts what's left once the check reruns.
+            if (m_missingSearch)
                 m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);

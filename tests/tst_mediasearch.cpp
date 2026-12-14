@@ -43,7 +43,7 @@ private slots:
         QVERIFY(writeFile(dir.filePath("Backgrounds/Other.mp4"), "b"));
 
         const auto found = filesNamed({dir.path()}, {"Sunrise.mp4"});
-        QCOMPARE(found.value("Sunrise.mp4"), QStringList{dir.filePath("Backgrounds/Easter/SUNRISE.MP4")});
+        QCOMPARE(found.value(fileNameKey("Sunrise.mp4")), QStringList{dir.filePath("Backgrounds/Easter/SUNRISE.MP4")});
         QCOMPARE(found.size(), 1);
     }
 
@@ -56,7 +56,23 @@ private slots:
         QVERIFY(writeFile(dir.filePath(decomposed), "a"));
 
         const auto found = filesNamed({dir.path()}, {composed});
-        QCOMPARE(found.value(composed).size(), 1);
+        QCOMPARE(found.value(fileNameKey(composed)).size(), 1);
+    }
+
+    // Two library files whose names differ only in case look up the same files; each takes the
+    // one with its own content.
+    void namesThatDifferOnlyInCaseShareTheirFiles()
+    {
+        QTemporaryDir a;
+        QTemporaryDir b;
+        QVERIFY(writeFile(a.filePath("Intro.mp4"), "a"));
+        QVERIFY(writeFile(b.filePath("intro.mp4"), "b"));
+
+        const auto found = filesNamed({a.path(), b.path()}, {"Intro.mp4", "intro.mp4"});
+        QStringList both{a.filePath("Intro.mp4"), b.filePath("intro.mp4")};
+        both.sort();
+        QCOMPARE(found.value(fileNameKey("Intro.mp4")), both);
+        QCOMPARE(found.value(fileNameKey("intro.mp4")), both);
     }
 
     // Every match is kept, in a fixed order, for the content check to choose from; a folder
@@ -68,7 +84,7 @@ private slots:
         QVERIFY(writeFile(dir.filePath("a/Cross.png"), "a"));
 
         const auto found = filesNamed({dir.path(), dir.filePath("a"), dir.path()}, {"Cross.png"});
-        QCOMPARE(found.value("Cross.png"), (QStringList{dir.filePath("a/Cross.png"), dir.filePath("b/Cross.png")}));
+        QCOMPARE(found.value(fileNameKey("Cross.png")), (QStringList{dir.filePath("a/Cross.png"), dir.filePath("b/Cross.png")}));
     }
 
     // A link could lead anywhere, even back up into the folder being walked; hidden folders
@@ -83,7 +99,7 @@ private slots:
         QVERIFY(QFile::link(elsewhere.filePath("Cross.png"), dir.filePath("Cross.png")));
 
         const auto found = filesNamed({dir.path()}, {"Cross.png"});
-        QVERIFY2(found.isEmpty(), qPrintable(found.value("Cross.png").join(", ")));
+        QVERIFY2(found.isEmpty(), qPrintable(found.value(fileNameKey("Cross.png")).join(", ")));
     }
 
     void aMissingFolderIsPassedOver()
@@ -91,7 +107,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(writeFile(dir.filePath("Cross.png"), "x"));
         const auto found = filesNamed({dir.filePath("gone"), dir.path()}, {"Cross.png"});
-        QCOMPARE(found.value("Cross.png").size(), 1);
+        QCOMPARE(found.value(fileNameKey("Cross.png")).size(), 1);
     }
 
     void aStoppedWalkFindsNothing()
@@ -150,6 +166,42 @@ private slots:
         QVERIFY(found.cancelled);
         QVERIFY(!found.ok());
         QVERIFY(partials(media.path()).isEmpty());
+    }
+
+    void theReportSaysWhatBecameOfEachFile_data()
+    {
+        using R = SearchOutcome::Result;
+        QTest::addColumn<QList<SearchOutcome>>("outcomes");
+        QTest::addColumn<QString>("line");
+        QTest::addColumn<QString>("details");
+        const SearchOutcome cross{"Cross.png", R::Restored, "/Media/Cross.png", {}, {}};
+        const SearchOutcome dawn{"Dawn.mp4", R::Restored, "/Media/Dawn.mp4", {}, {}};
+        const SearchOutcome sunrise{"Sunrise.png", R::NotFound, {}, {}, {"/Old/Sunrise.png: not the file that was imported"}};
+        const SearchOutcome lake{"Lake.mp4", R::NotFound, {}, {}, {}};
+        const SearchOutcome hymn{"Hymn.png", R::Failed, "/Media/Hymn.png", "the disk is full", {}};
+
+        QTest::newRow("nothing missing") << QList<SearchOutcome>{} << "No media is missing." << "";
+        QTest::newRow("one restored") << QList{cross} << "Restored 1 missing file from the search folders."
+                                      << "Cross.png: restored from /Media/Cross.png";
+        QTest::newRow("some of each")
+            << QList{cross, sunrise, dawn}
+            << "Restored 2 missing files from the search folders; 1 missing file wasn't in them."
+            << "Cross.png: restored from /Media/Cross.png\nSunrise.png: not found\n"
+               "    /Old/Sunrise.png: not the file that was imported\nDawn.mp4: restored from /Media/Dawn.mp4";
+        QTest::newRow("none found") << QList{sunrise, lake} << "2 missing files weren't in the search folders."
+                                    << "Sunrise.png: not found\n    /Old/Sunrise.png: not the file that was imported\n"
+                                       "Lake.mp4: not found";
+        QTest::newRow("not put back") << QList{hymn} << "1 missing file couldn't be put back."
+                                      << "Hymn.png: found at /Media/Hymn.png, but it couldn't be put back: the disk is full";
+    }
+    void theReportSaysWhatBecameOfEachFile()
+    {
+        QFETCH(QList<SearchOutcome>, outcomes);
+        QFETCH(QString, line);
+        QFETCH(QString, details);
+        const SearchReport report = reportFor(outcomes);
+        QCOMPARE(report.line, line);
+        QCOMPARE(report.details, details);
     }
 };
 

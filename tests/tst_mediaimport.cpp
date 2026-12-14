@@ -386,6 +386,47 @@ private slots:
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
     }
 
+    // A search of the old folders that ends after a folder was added says nothing about the
+    // new one: the next preflight looks again.
+    void aSearchOfTheOldFoldersDoesntStopTheNextOne()
+    {
+        QTemporaryDir in;
+        QTemporaryDir folder;
+        QTemporaryDir added;
+        const MediaAsset stored = importImage(in.path(), "Cross.png");
+        QVERIFY(QFile::copy(in.filePath("Cross.png"), added.filePath("Cross.png")));
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+
+        search.searchFor({stored.id});
+        QVERIFY(search.searching());
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(added.path())));   // before it ends
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("1 missing file wasn't in the search folders."));
+
+        search.searchFor({stored.id});
+        QVERIFY(finished.wait(30'000));
+        QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+    }
+
+    void searchNowIsOfferedOnlyWithFoldersAndNoSearchRunning()
+    {
+        QTemporaryDir folder;
+        MissingMediaSearch search(m_media.get());
+        QVERIFY(!search.canSearch());
+        QSignalSpy changed(&search, &MissingMediaSearch::canSearchChanged);
+        QVERIFY(search.addFolder(QUrl::fromLocalFile(folder.path())));
+        QVERIFY(search.canSearch());
+        QVERIFY(!changed.isEmpty());
+        QSignalSpy finished(&search, &MissingMediaSearch::finished);
+        QVERIFY(search.searchLibrary());
+        QVERIFY(!search.canSearch());
+        QVERIFY(finished.wait(30'000));
+        QVERIFY(search.canSearch());
+    }
+
     // Asked again while a search runs: those assets are looked for once it ends.
     void assetsAskedForDuringASearchAreSearchedNext()
     {
