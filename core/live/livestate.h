@@ -42,8 +42,8 @@ class LiveState : public QObject
     // Arrangement" (#391).
     Q_PROPERTY(QString nextArrangementGroupLabel READ nextArrangementGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextArrangementGroupColor READ nextArrangementGroupColor NOTIFY changed)
-    // What the stage's next slide image draws (#392): the text layer and background asset Next
-    // would show.
+    // What the stage's next slide image draws (#392). It is the text layer and background asset
+    // that Next would show.
     Q_PROPERTY(visualis::Content nextContent READ nextContent NOTIFY changed)
     Q_PROPERTY(QString nextBackgroundId READ nextBackgroundId NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
@@ -258,9 +258,9 @@ public:
     // the next service item with slides. Empty with no slide showing or at the end.
     QString nextArrangementGroupLabel() const;
     QString nextArrangementGroupColor() const;
-    // The text layer the slide next() goes to shows, across the service like nextText(). A slide
-    // carrying none (a media item) leaves the text up now, or nothing when it's cleared. Empty
-    // with no slide showing or at the end.
+    // The text layer shown by the slide that next() goes to, across the service like nextText(). A
+    // slide that carries no text, such as a media item, leaves the text up now, or shows nothing when
+    // the text is cleared. Empty with no slide showing or at the end.
     Content nextContent() const;
     // The background asset that slide asks for, without braces, as enterSlide() picks it: its own,
     // else the service default when the layer is empty, else the one up now unless it's cleared.
@@ -325,12 +325,13 @@ private:
     // The current slide's content becomes the text layer; with no slide it empties. A slide
     // carrying none (a media item) leaves it.
     void takeContent();
-    // The text layer after entering `s`: its content, or the layer up now for a slide that
-    // carries none.
+    // The text layer after entering `s`. It is the slide's content, or the layer up now for a slide
+    // that carries no text.
     Content contentAfter(const LiveSlide &s) const;
-    // Whether cleared text stays cleared on entering `s`: only a slide that carries no text keeps it.
+    // Whether cleared text stays cleared on entering `s`. Only a slide that carries no text keeps it
+    // cleared.
     bool keepsTextCleared(const LiveSlide &s) const;
-    // The background entering `s` (a slide of `item`) takes: its own, else the service default
+    // The background that entering `s`, a slide of `item`, takes: its own, else the service default
     // when the layer is empty and the default isn't `failedDefault`. None leaves the layer alone.
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                  const QUuid &failedDefault) const;

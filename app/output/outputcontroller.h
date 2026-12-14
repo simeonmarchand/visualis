@@ -58,9 +58,9 @@ class OutputController : public QObject
     // black, so the display never shows the desktop. Off is set per output, unlike go to black
     // (#360), which is part of the live state. Off isn't saved, so a relaunch turns every output back on.
     Q_PROPERTY(QStringList turnedOff READ turnedOff NOTIFY turnedOffChanged)
-    // The audience display's width over its height, so the stage's picture boxes take its shape
-    // (#392). While the audience output waits for its display, the last display it was on; 16:9
-    // until it has been on one.
+    // The audience display's width divided by its height. The stage's picture boxes use this shape
+    // (#392). While the audience output waits for its display, this is the ratio of the last display
+    // it was on. It is 16:9 until the audience output has been on a display.
     Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
 
 public:

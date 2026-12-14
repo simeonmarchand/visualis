@@ -596,8 +596,8 @@ private slots:
     }
 
     // The stage draws the current and next slide as the audience sees them, and mirrors the
-    // audience output (#392). The slide images keep their text while the audience's is cleared or
-    // covered, and the mirror shows exactly what the audience shows.
+    // audience output (#392). The slide images keep their text while the audience's text is cleared
+    // or covered. The mirror shows exactly what the audience sees.
     void stageDrawsSlideImagesAndTheAudienceMirror()
     {
         saveImageTemplate();
@@ -613,7 +613,7 @@ private slots:
         QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Let earth receive her King"));
         QCOMPARE(slideText(stage, "stageImage_next"), QStringLiteral("And heaven and nature sing"));
         QCOMPARE(slideText(stage, "stageImage_mirror"), QStringLiteral("Let earth receive her King"));
-        // The next slide keeps the background up now, so it draws it live.
+        // The next slide keeps the background up now, so it draws that background live.
         QVERIFY(findIn(stage, "stageImage_next", "backgroundSlotA"));
         QVERIFY(findIn(stage, "stageImage_now", "backgroundSlotA"));
 
@@ -658,14 +658,14 @@ private slots:
         QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
         const QRectF image = sceneRect(stage, "stageImage_now");
         QCOMPARE(qRound(image.width() * 3), qRound(image.height() * 4));
-        // As wide as its box (0.05, 0.05, 0.28, 0.4 of 1920x1080), and centered in it.
+        // As wide as its box, which is 0.05, 0.05, 0.28, 0.4 of 1920x1080, and centered in it.
         QCOMPARE(qRound(image.width()), qRound(1920 * 0.28));
         QCOMPARE(qRound(image.center().x()), qRound(1920 * 0.19));
         QCOMPARE(qRound(image.center().y()), qRound(1080 * 0.25));
     }
 
-    // A stage template with no picture boxes draws no background, so it asks the player for no
-    // video frames (#392).
+    // A stage template with no picture boxes draws no background, so it requests no video frames
+    // from the player (#392).
     void aTextOnlyStageDrawsNoBackground()
     {
         QQuickWindow *stage = output("stage");
@@ -1224,9 +1224,9 @@ private:
             qFatal("library didn't open");
     }
 
-    // Saved to a library opened for the test and chosen for the stage: the current slide image
-    // ("now"), the next slide image ("next") and the audience mirror ("mirror") side by side,
-    // each centered in its box.
+    // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
+    // side, each centered in its box: the current slide image named "now", the next slide image
+    // named "next", and the audience mirror named "mirror".
     void saveImageTemplate()
     {
         openLibrary();
@@ -1249,14 +1249,14 @@ private:
         stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
     }
 
-    // The item named `name` inside the item named `in`; null when either is missing.
+    // The item named `name` inside the item named `in`, or null when either is missing.
     static QQuickItem *findIn(QQuickWindow *w, const char *in, const char *name)
     {
         QQuickItem *outer = findItem(w, in);
         return outer ? findItem(outer, QLatin1String(name)) : nullptr;
     }
 
-    // The text a stage picture box's slide shows; "<missing>" when the box draws no slide.
+    // The text that a stage picture box's slide shows, or "<missing>" when the box draws no slide.
     static QString slideText(QQuickWindow *w, const char *box)
     {
         QQuickItem *lyrics = findIn(w, box, "audienceLyrics");

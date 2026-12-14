@@ -889,7 +889,7 @@ private slots:
 
     // The stage's next slide image draws the text layer Next would show (#392), across the
     // service like nextText(). A media item carries no text, so the text up now stays, unless it's
-    // cleared: Next doesn't bring cleared text back.
+    // cleared. Next doesn't bring cleared text back.
     void nextContentIsTheTextLayerNextShows()
     {
         const QUuid asset = QUuid::createUuid();

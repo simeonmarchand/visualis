@@ -6,9 +6,10 @@ import Visualis.Ui
 // its own: each region shows its source in its frame and style, shrinking its text to fit
 // between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
 // output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
-// it sample text. The clock is the only content StageRegions supplies itself. A picture region
-// (a slide image or the audience mirror, #392) draws the Component `imageViews` gives for its
-// source, at the audience's shape, and shows its text instead when there's none, as in the editor.
+// it sample text. The clock is the only content StageRegions supplies itself. A picture box
+// shows a slide image or the audience mirror (#392). It draws the Component that `imageViews`
+// gives for its source, at the audience's shape. With no Component, it shows its text, as the
+// editor does.
 Item {
     id: root
 
@@ -20,10 +21,10 @@ Item {
     property var texts: ({})
     // Group color for each source drawn on a group pill, keyed by source name.
     property var groupColors: ({})
-    // What each picture source draws, as a Component keyed by source name. A missing or null one
-    // draws the source's text instead.
+    // What each picture source draws, as a Component keyed by source name. A missing or null
+    // Component draws the source's text instead.
     property var imageViews: ({})
-    // The audience output's width over its height, the shape picture regions draw at.
+    // The audience output's width divided by its height. Picture boxes draw at this shape.
     property real slideAspect: 16 / 9
     property bool hasSlide
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
@@ -61,9 +62,9 @@ Item {
             readonly property bool wraps: modelData.wraps ?? false
             // Draw a group name on a pill in the group's color, the way the operator's slides show it.
             readonly property bool onPill: modelData.onPill ?? false
-            // Cleared audience text stays on a box that shows the live slide, dimmed with its fill.
+            // A box that shows the live slide keeps cleared audience text, dimmed with its fill.
             readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
-            // What a picture source draws; null draws its text.
+            // The Component a picture source draws. Null draws its text.
             readonly property Component imageView: root.imageViews[source] ?? null
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))

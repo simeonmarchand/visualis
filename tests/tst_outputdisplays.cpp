@@ -129,8 +129,9 @@ private slots:
                  QStringLiteral("Waiting: display not connected"));
     }
 
-    // The stage's picture boxes take the shape of the audience's display (#392): the one it's on,
-    // or the last one it was on while its display is unplugged. 16:9 until it's been on one.
+    // The stage's picture boxes take the shape of the audience's display (#392). That is the display
+    // the audience output is on, or the last one it was on while its display is unplugged. The shape
+    // is 16:9 until the audience output has been on a display.
     void theAudienceAspectIsTheShapeOfItsDisplay()
     {
         {

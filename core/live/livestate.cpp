@@ -611,7 +611,7 @@ QString LiveState::nextBackgroundId() const
     const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
-    // enterItem() gives a default that failed another try in the next item.
+    // enterItem() retries a failed default in the next item.
     const QUuid failedDefault = step->inLiveItem ? m_failedDefault : QUuid();
     const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
     if (const std::optional<SlideBackground> b = backgroundFor(*s, item, failedDefault))

@@ -208,8 +208,9 @@ private slots:
             QCOMPARE(regionSourceLook(line), SourceLook::Line);
     }
 
-    // The boxes that show the live slide keep its text when the audience's is cleared, dimmed so
-    // singers don't lose their place (#392). The audience mirror hides it, as the audience does.
+    // The boxes that show the live slide keep its text when the audience's text is cleared. The text
+    // is dimmed so singers don't lose their place (#392). The audience mirror hides the text, as the
+    // audience output does.
     void onlyTheCurrentSlideDimsWhenCleared()
     {
         for (int i = 0; i <= int(RegionSource::Unknown); ++i) {

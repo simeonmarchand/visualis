@@ -16,7 +16,7 @@ Window {
     visible: false
 
     // Each role loads only its own view. A background view takes video frames even while hidden,
-    // and the stage draws one only in a picture box (#392).
+    // and the stage draws a background view only in a picture box (#392).
     Loader {
         anchors.fill: parent
         active: root.role === "audience"
@@ -26,8 +26,8 @@ Window {
         }
     }
 
-    // What the people on stage see (plan 5.5). Go to black and go to logo don't cover it: it keeps
-    // showing the musicians the slide.
+    // What the people on stage see (plan 5.5). Go to black and go to logo don't cover it. It keeps
+    // showing the slide to the musicians.
     Loader {
         anchors.fill: parent
         active: root.role === "stage"

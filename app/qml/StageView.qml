@@ -9,7 +9,7 @@ StageRegions {
     // What each source shows now. The message line isn't in LiveState yet (plan 3.3), so it
     // shows nothing. Keep in step with stageDraws() in core/template/template.cpp, which falls
     // back to Default when a template draws nothing.
-    // Not nextText === "": a blank slide (an intro) is empty too.
+    // Not nextText === "", because a blank slide, such as an intro, is empty too.
     readonly property bool hasNext: LiveState.hasSlide && LiveState.nextSlideIndex >= 0
     readonly property string endText: !LiveState.hasSlide || root.hasNext ? ""
                                     : LiveState.nextIsEndOfService ? "(end of service)" : "(end of song)"
@@ -42,14 +42,14 @@ StageRegions {
         audience_output: audienceImage
     })
 
-    // The live slide with its text even while cleared (dimmed, like current_slide), never covered.
+    // The live slide, with its text even while cleared, dimmed like current_slide. It is never covered.
     Component {
         id: currentImage
         SlideImage { liveBackground: true }
     }
 
-    // The slide Next goes to. Its background is the live one when Next keeps it, so a video keeps
-    // playing there; another asset shows as its thumbnail.
+    // The slide Next goes to. When Next keeps the live background, this slide draws it, so a video
+    // keeps playing there. Another asset shows as its thumbnail.
     Component {
         id: nextImage
         SlideImage {

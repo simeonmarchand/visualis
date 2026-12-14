@@ -44,7 +44,7 @@ The first six runs had 2 late intervals in about 5,560, each in a different run.
 
 ## A stage with picture boxes (#392)
 
-Date: 2026-12-13. The same Mac, macOS, Qt and video, run with `VISUALIS_BENCH_STAGE_IMAGES=1`. The stage window is 960x540 on the same display, with a current slide image, a next slide image and an audience mirror. Each draws the playing video, so the stage window draws three more video layers. The runs alternated with and without the stage, all over video.
+Date: 2026-12-13. These runs used the same Mac, macOS version, Qt version and video as before, with `VISUALIS_BENCH_STAGE_IMAGES=1` set. The stage window is 960x540 on the same display as the audience window. It has a current slide image, a next slide image and an audience mirror. Each of the three boxes draws the playing video, so the stage window adds three video layers. The runs alternated between no stage and the picture stage, and all of them played video.
 
 ```sh
 VISUALIS_BENCH_STAGE_IMAGES=1 VISUALIS_BENCH_VIDEO=spikes/output/media/1080p30-h264.mp4 VISUALIS_FRAME_BENCH=1 \
@@ -62,6 +62,6 @@ VISUALIS_BENCH_STAGE_IMAGES=1 VISUALIS_BENCH_VIDEO=spikes/output/media/1080p30-h
 | Picture stage, 3 | 576 | 0 | 19.8 ms | 345 | 2 | 34.3 ms |
 | Picture stage, 4 | 575 | 2 | 53.3 ms | 345 | 4 | 33.7 ms |
 
-With the picture stage, the audience had 3 late text-fade intervals in 2,303 (1 in 2,311 without) and 8 late background-fade intervals in 1,388 (0 in 1,398 without). Most late intervals were one missed refresh. An earlier set of three pairs, while other test runs loaded the Mac, showed the same pattern, larger: 27 late background-fade intervals in 1,022 with the stage against 4 in 1,044 without.
+With the picture stage, the audience window had 3 late text-fade intervals in 2,303. Without a stage, it had 1 in 2,311. During background fades, the audience window had 8 late intervals in 1,388 with the picture stage and 0 in 1,398 without. Most late intervals were one missed refresh. An earlier set of three pairs ran while other test runs loaded the Mac. That set showed the same pattern with larger counts: 27 late background-fade intervals in 1,022 with the stage, against 4 in 1,044 without.
 
-So a stage with three picture boxes over video costs the audience a few frames during a background fade on this Mac, with both windows on its one built-in display. It didn't change text fades much. The church Mac, with the audience and stage on separate displays, is the setup that matters; the church visit checklist has the check.
+On this Mac, with both windows on its one built-in display, a stage with three picture boxes over video added 8 late audience frames in 1,388 during background fades. It added 2 late frames in about 2,300 during text fades. The setup that matters is the church Mac, which puts the audience and stage windows on separate displays. The church visit checklist includes this check.
