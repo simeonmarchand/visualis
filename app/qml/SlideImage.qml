@@ -20,6 +20,8 @@ Item {
     // True draws the background as the player plays it. False draws `backgroundStill`, if set.
     property bool liveBackground: false
     property url backgroundStill
+    // The text layer's words, "" when it shows none.
+    readonly property string text: lyrics.text
 
     clip: true
 
@@ -45,6 +47,7 @@ Item {
     }
 
     AudienceLyrics {
+        id: lyrics
         objectName: "audienceLyrics"
         anchors.fill: parent
         content: root.content

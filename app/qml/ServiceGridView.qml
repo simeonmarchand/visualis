@@ -330,6 +330,12 @@ ListView {
                             }
                             groupLabel: slideData ? slideData.groupLabel : ""
                             groupColor: slideData ? slideData.groupColor : ""
+                            backgroundId: slideData ? slideData.backgroundId : ""
+                            backgroundStill: slideData ? slideData.backgroundStill : ""
+                            backgroundTrouble: slideData ? slideData.backgroundTrouble : ""
+                            media: slideData ? slideData.media : false
+                            video: slideData ? slideData.video : false
+                            duration: slideData ? slideData.duration : ""
                             slideNumber: slide + 1
                             groupStart: slideData ? slideData.groupStart : false
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
@@ -371,6 +377,12 @@ ListView {
                     height: implicitHeight
                     thumbnail: list.thumbnails
                     content: slideItem.slideData.content
+                    backgroundId: slideItem.slideData.backgroundId
+                    backgroundStill: slideItem.slideData.backgroundStill
+                    backgroundTrouble: slideItem.slideData.backgroundTrouble
+                    media: slideItem.slideData.media
+                    video: slideItem.slideData.video
+                    duration: slideItem.slideData.duration
                     text: slideItem.slideData.text
                     groupLabel: slideItem.slideData.groupLabel
                     groupColor: slideItem.slideData.groupColor

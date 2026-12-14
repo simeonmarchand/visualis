@@ -3,11 +3,21 @@ import QtQuick
 import Visualis.Ui
 
 // One slide in the grid: top group color accent bar, compact label header with slide index
-// and live/next status badges, and a 16:9 preview drawn through the audience's lyrics layer.
+// and live/next status badges, and a 16:9 preview drawn as the audience output draws it, with its
+// background as a still thumbnail (#407).
 Item {
     id: tile
 
     property slideContent content
+    // The background the slide shows (ServiceList.slidesFor): its asset id, its thumbnail, and
+    // "missing" or "damaged" once the preflight finds it so. Empty for none.
+    property string backgroundId
+    property url backgroundStill
+    property string backgroundTrouble
+    // A media item's slide: it carries no text. `video` and `duration` ("5:05", or "") are its media's.
+    property bool media: false
+    property bool video: false
+    property string duration
     property string groupLabel
     property string groupColor
     property bool isCurrent: false
@@ -20,6 +30,9 @@ Item {
     // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
     readonly property string hotKey: labelRow.hotKey
+    // A media tile whose video is the background on screen, playing or held on its frame.
+    readonly property bool videoShowing: media && video && backgroundId !== ""
+                                         && LiveState.backgroundId === backgroundId && !LiveState.backgroundCleared
 
     signal clicked(int modifiers)
 
@@ -134,20 +147,58 @@ Item {
             bottomRightRadius: Theme.radiusMd
             clip: true
 
-            AudienceLyrics {
-                id: lyrics
+            SlideImage {
+                id: picture
                 anchors.fill: parent
                 content: tile.content
-                showsLive: false
+                backgroundStill: tile.backgroundStill
             }
 
+            // A media slide with no thumbnail names what it is instead.
             Text {
                 objectName: "blankCaption"
                 anchors.centerIn: parent
-                visible: lyrics.text.trim() === "" && tile.content.image.toString() === ""
-                text: "Blank"
+                visible: tile.media ? tile.backgroundStill.toString() === ""
+                                    : picture.text.trim() === "" && tile.content.image.toString() === ""
+                                      && tile.backgroundStill.toString() === ""
+                text: tile.media ? "Media" : "Blank"
                 font: Theme.fontCaption
                 color: Theme.textTertiary
+            }
+
+            // The output won't show a background whose file is missing or damaged.
+            Rectangle {
+                anchors.fill: parent
+                visible: tile.backgroundTrouble !== ""
+                color: Qt.rgba(0, 0, 0, 0.55)
+            }
+
+            VBadge {
+                objectName: "backgroundTrouble"
+                visible: tile.backgroundTrouble !== ""
+                anchors.centerIn: parent
+                height: 18
+                tone: "danger"
+                filled: true
+                text: tile.backgroundTrouble === "damaged" ? "Damaged" : "Missing"
+            }
+
+            VBadge {
+                objectName: "mediaBadge"
+                visible: tile.media && (tile.duration !== "" || tile.videoShowing)
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.xs + 2
+                height: 18
+                tone: tile.videoShowing ? "live" : "neutral"
+                filled: true
+                monospace: true
+                text: {
+                    const state = !tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing"
+                    return state === "" ? tile.duration
+                         : tile.duration === "" ? state
+                         : state + " · " + tile.duration
+                }
             }
 
             VBadge {

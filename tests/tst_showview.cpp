@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "media/mediaresolve.h"
 #include "ui/servicegridsettings.h"
 
 #include <QSettings>
@@ -517,7 +518,119 @@ private slots:
         QTRY_VERIFY(!banner->isVisible());
     }
 
+    void aMediaTileShowsItsThumbnail_data() { tileViews(); }
+    // A media item's tile shows its media's thumbnail (#407), not "Blank", in the grid and in the
+    // list view's thumbnails.
+    void aMediaTileShowsItsThumbnail()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Countdown.png", Qt::red);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Countdown", 5));
+
+        QQuickItem *tile = serviceTile(window, 5, 0, row);
+        QQuickItem *picture = findItem(tile, "slideStill");
+        QVERIFY(picture);
+        QCOMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+        QTRY_COMPARE(picture->property("status").toInt(), 1);   // Image.Ready
+        QVERIFY(picture->isVisible());
+        QVERIFY(!findItem(tile, "blankCaption")->isVisible());
+    }
+
+    // The text view has no thumbnails, so a media item's row names its media, length and trouble
+    // (#407) instead of "Blank".
+    void aMediaRowInTheTextViewNamesItsMedia()
+    {
+        gridSettings()->setView(ServiceGridSettings::Text);
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString clip = importFile(QStringLiteral(FIXTURES_DIR "/media/h264-320x180-30fps-2s.mp4"));
+        QVERIFY(m_services->addMedia(m_services->openId(), clip, "Clip", 5));
+        QQuickItem *text = findItem(serviceTile(window, 5, 0, "serviceTextRow"), "rowText");
+        QVERIFY(text);
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Video · 0:02"));
+
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(checkMedia(media()->snapshot(), QUuid::fromString(clip)).path));
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        QTRY_COMPARE(findItem(serviceTile(window, 5, 0, "serviceTextRow"), "rowText")->property("text").toString(),
+                     QStringLiteral("Video · 0:02 · Missing"));
+    }
+
+    // A song's tiles draw the service's default background behind their text (#407), as the
+    // audience output does when nothing else is up.
+    void aSongTileDrawsTheServiceBackground()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Dawn.png", Qt::darkGreen);
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), still));
+        QQuickItem *picture = findItem(serviceTile(window, 0, 1), "slideStill");
+        QVERIFY(picture);
+        QTRY_COMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+    }
+
+    // Once the preflight finds a media item's file gone, its tile says so (#407).
+    void aTileMarksMissingMedia()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Countdown.png", Qt::red);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Countdown", 5));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QQuickItem *marker = findItem(serviceTile(window, 5, 0), "backgroundTrouble");
+        QVERIFY(marker);
+        QVERIFY(!marker->isVisible());
+
+        QVERIFY(QFile::remove(checkMedia(media()->snapshot(), QUuid::fromString(still)).path));
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        QTRY_VERIFY(findItem(serviceTile(window, 5, 0), "backgroundTrouble")->isVisible());
+        QCOMPARE(findItem(serviceTile(window, 5, 0), "backgroundTrouble")->property("text").toString(),
+                 QStringLiteral("Missing"));
+    }
+
+    // A video's tile shows its length, and while it's the background on screen, whether it plays
+    // or is paused (#407).
+    void aVideoTileShowsItsLengthAndWhetherItPlays()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString clip = importFile(QStringLiteral(FIXTURES_DIR "/media/h264-320x180-30fps-2s.mp4"));
+        QVERIFY(m_services->addMedia(m_services->openId(), clip, "Clip", 5));
+        QQuickItem *badge = findItem(serviceTile(window, 5, 0), "mediaBadge");
+        QVERIFY(badge);
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("0:02"));
+
+        QVERIFY(m_services->goLive(5));
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Playing · 0:02"));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Paused · 0:02"));
+        m_live->clearBackground();
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("0:02"));
+    }
+
 private:
+    static void tileViews()
+    {
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("row");
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
+        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+    }
+
+    MediaLibrary *media() const { return m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"); }
+
+    QString importFile(const QString &file)
+    {
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        if (!media()->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("%s didn't import", qPrintable(file));
+        const QString name = QFileInfo(file).fileName();
+        for (const QVariant &a : media()->assets())
+            if (a.toMap().value("name").toString() == name)
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(name));
+    }
+
     static void rowViews()
     {
         QTest::addColumn<int>("view");
