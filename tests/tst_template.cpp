@@ -176,7 +176,7 @@ private slots:
             {RegionSource::CurrentSlideImage, "current_slide_image"},
             {RegionSource::NextSlideImage, "next_slide_image"},
             {RegionSource::AudienceOutput, "audience_output"},
-            {RegionSource::StaticText, "static_text"},
+            {RegionSource::FixedText, "fixed_text"},
         };
         Template t;
         t.name = "Stage";
@@ -201,7 +201,7 @@ private slots:
         for (RegionSource pill : {RegionSource::GroupName, RegionSource::NextSlideGroup, RegionSource::NextArrangementGroup})
             QCOMPARE(regionSourceLook(pill), SourceLook::Pill);
         for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
-                                     RegionSource::NextSlideNotes, RegionSource::Message, RegionSource::StaticText})
+                                     RegionSource::NextSlideNotes, RegionSource::Message, RegionSource::FixedText})
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
         // A picture box (#392) shows a line of text when it has no picture: "(end of service)".
         for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::CurrentSlideImage,
@@ -348,17 +348,45 @@ private slots:
         QCOMPARE(out["style"].toString(), QStringLiteral("digital"));
     }
 
+    // A new box starts in the middle of the output, named for its source, in the style of
+    // Default's box for that source. A box on a pill starts like Default's group box, and a
+    // fixed-text box like its title, with text so it shows on the canvas (#395).
+    void aNewStageBoxStartsLikeDefaults()
+    {
+        const Template stage = builtInStageTemplate();
+        const TextRegion clock = newStageRegion(RegionSource::Clock);
+        QCOMPARE(clock.source, RegionSource::Clock);
+        QCOMPARE(clock.id, QStringLiteral("clock"));
+        QCOMPARE(clock.name, QStringLiteral("Clock"));
+        QCOMPARE(clock.style.fontFamily, stage.region("clock")->style.fontFamily);
+        QCOMPARE(clock.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+        QVERIFY(clock.text.isEmpty());
+
+        const TextRegion after = newStageRegion(RegionSource::NextArrangementGroup);
+        QCOMPARE(after.style.weight, stage.region("group")->style.weight);
+        QCOMPARE(after.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+
+        const TextRegion label = newStageRegion(RegionSource::FixedText);
+        QCOMPARE(label.id, QStringLiteral("fixed_text"));
+        QCOMPARE(label.name, QStringLiteral("Fixed text"));
+        QCOMPARE(label.style.color, stage.region("title")->style.color);
+        QCOMPARE(label.text, QStringLiteral("Text"));
+
+        // A source Default has no box for starts in the plain style.
+        QCOMPARE(newStageRegion(RegionSource::Notes).style.color, RegionStyle{}.color);
+    }
+
     // A fixed-text box keeps its text in the region's "text" key (#395).
     void aFixedTextBoxRoundTrips()
     {
         Template t;
         t.name = "Stage";
         t.kind = TemplateKind::Stage;
-        TextRegion label{"label", "Label", {}, {}, RegionSource::StaticText};
+        TextRegion label{"label", "Label", {}, {}, RegionSource::FixedText};
         label.text = "NEXT";
         t.regions << label;
         const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
-        QCOMPARE(region["source"].toString(), QStringLiteral("static_text"));
+        QCOMPARE(region["source"].toString(), QStringLiteral("fixed_text"));
         QCOMPARE(region["text"].toString(), QStringLiteral("NEXT"));
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
@@ -369,7 +397,7 @@ private slots:
     // isn't a fixed-text box saves without the key.
     void aTemplateWithoutFixedTextReadsAsBefore()
     {
-        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "static_text"}}};
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "fixed_text"}}};
         const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         QCOMPARE(r.tmpl->regions[0].text, QString());
@@ -391,12 +419,33 @@ private slots:
     void aBadFixedTextIsReported()
     {
         QFETCH(QJsonValue, text);
-        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "static_text"}, {"text", text}}};
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "fixed_text"}, {"text", text}}};
         const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
         QVERIFY2(r.tmpl, qPrintable(r.error));
         QCOMPARE(r.warnings.size(), 1);
         QVERIFY2(r.warnings[0].contains("region \"label\".text"), qPrintable(r.warnings[0]));
         QCOMPARE(r.tmpl->regions[0].text, QString());
+    }
+
+    // Fixed text saves and loads exactly as typed, spaces included. Text the reader would refuse
+    // isn't saved.
+    void fixedTextLoadsAsSaved()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        TextRegion label{"label", "Label", {}, {}, RegionSource::FixedText};
+        label.text = "  NEXT  ";
+        t.regions << label;
+        TemplateStore store(*m_library);
+        QVERIFY(store.save(t).ok);
+        QCOMPARE(store.load(t.id)->region("label")->text, QStringLiteral("  NEXT  "));
+
+        t.regions[0].text = QString(templatelimits::kTextLength + 1, u'x');
+        const TemplateStore::Result r = store.save(t);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("text"), qPrintable(r.error));
+        QCOMPARE(store.load(t.id)->region("label")->text, QStringLiteral("  NEXT  "));
     }
 
     // Text cleared in the editor replaces the text read, rather than the file keeping it.
@@ -745,7 +794,7 @@ private slots:
         QTest::newRow("current slide image") << RegionSource::CurrentSlideImage;
         QTest::newRow("next slide image") << RegionSource::NextSlideImage;
         QTest::newRow("audience output") << RegionSource::AudienceOutput;
-        QTest::newRow("fixed text") << RegionSource::StaticText;   // #395
+        QTest::newRow("fixed text") << RegionSource::FixedText;   // #395
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

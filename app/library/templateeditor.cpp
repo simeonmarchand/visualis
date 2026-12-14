@@ -27,9 +27,6 @@ QString idText(const QUuid &id)
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
 }
 
-// Where an added stage box goes: mid-screen, where it's seen and easy to grab.
-constexpr QRectF kNewBoxFrame{0.3, 0.4, 0.4, 0.2};
-
 QString notASource(const QString &source)
 {
     return QStringLiteral("\"%1\" isn't something a stage box can show.").arg(source.left(40));
@@ -159,7 +156,7 @@ QVariantMap TemplateEditor::clockFormat() const
     return r ? clockFormatToJson(r->clock).toVariantMap() : QVariantMap();
 }
 
-QString TemplateEditor::staticText() const
+QString TemplateEditor::fixedText() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
     return r ? r->text : QString();
@@ -182,6 +179,11 @@ QVariantList TemplateEditor::sources()
 double TemplateEditor::maxSafeArea()
 {
     return templatelimits::kMaxSafeArea;
+}
+
+int TemplateEditor::maxTextLength()
+{
+    return templatelimits::kTextLength;
 }
 
 int TemplateEditor::maxTransitionMs()
@@ -218,13 +220,13 @@ Content TemplateEditor::preview() const
         .slides.value(0).content.value_or(Content());
 }
 
-bool TemplateEditor::requireStage()
+bool TemplateEditor::requireStage(const QString &why)
 {
     if (!requireEditable())
         return false;
     if (m_tmpl.kind == TemplateKind::Stage)
         return true;
-    setProblems({}, QStringLiteral("Only stage templates have boxes to add, remove or point at a source."));
+    setProblems({}, why);
     return false;
 }
 
@@ -405,29 +407,12 @@ void TemplateEditor::addRegion(const QString &source)
         setProblems({refused}, {});
         return;
     }
-    TextRegion r;
-    r.source = src;
-    // A next-group box draws on a pill, so it starts styled like Default's group box. A fixed-text
-    // box is a label, so it starts styled like the title.
-    const RegionSource styleFrom = regionSourceLook(src) == SourceLook::Pill ? RegionSource::GroupName
-                                   : src == RegionSource::StaticText         ? RegionSource::ItemTitle
-                                                                             : src;
-    for (const TextRegion &d : builtInStageTemplate().regions) {
-        if (d.source == styleFrom) {
-            r.style = d.style;
-            break;
-        }
-    }
-    r.style.frame = kNewBoxFrame;
+    TextRegion r = newStageRegion(src);
     // "clock", then "clock2": an id no region has, and a name to match.
-    r.id = source;
-    r.name = regionSourceLabel(src);
     for (int n = 2; m_tmpl.region(r.id); ++n) {
         r.id = source + QString::number(n);
         r.name = regionSourceLabel(src) + QLatin1Char(' ') + QString::number(n);
     }
-    if (src == RegionSource::StaticText)
-        r.text = QStringLiteral("Text");   // so the new box shows on the canvas
     m_tmpl.regions << r;
     m_regionId = r.id;
     edited();
@@ -481,7 +466,7 @@ void TemplateEditor::setClockFormat(const QVariantMap &change)
     edited();
 }
 
-void TemplateEditor::setStaticText(const QString &text)
+void TemplateEditor::setFixedText(const QString &text)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireStage())
@@ -497,13 +482,8 @@ void TemplateEditor::setStaticText(const QString &text)
 
 void TemplateEditor::setBackgroundColor(const QString &color)
 {
-    if (!requireEditable())
+    if (!requireStage(QStringLiteral("Only stage templates have a background color.")))
         return;
-    if (m_tmpl.kind != TemplateKind::Stage) {
-        setProblems({}, QStringLiteral("Only stage templates have a background color."));
-        emit templateChanged();
-        return;
-    }
     if (!isOpaqueColor(color)) {
         setProblems({QStringLiteral("\"%1\" isn't a background color (#rrggbb).").arg(color.left(40))}, {});
         emit templateChanged();   // the swatch goes back

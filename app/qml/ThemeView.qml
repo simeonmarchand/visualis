@@ -256,7 +256,7 @@ Item {
                 Layout.fillWidth: true
                 enabled: !editor.builtIn
                 placeholderText: "Name"
-                maximumLength: 200   // templatelimits::kTextLength
+                maximumLength: editor.maxTextLength
                 text: editor.name
                 onEditingFinished: editor.rename(text)
             }
@@ -614,16 +614,16 @@ Item {
                         // What a fixed-text box shows (#395).
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: editor.regionSource === "static_text"
+                            visible: editor.regionSource === "fixed_text"
                             spacing: Theme.sm
                             Label { text: "Text"; color: Theme.textPrimary }
                             TextField {
-                                objectName: "staticText"
+                                objectName: "fixedText"
                                 Layout.fillWidth: true
-                                placeholderText: "NEXT"
-                                maximumLength: 200   // templatelimits::kTextLength
-                                text: editor.staticText
-                                onTextEdited: editor.setStaticText(text)
+                                placeholderText: "Text"
+                                maximumLength: editor.maxTextLength
+                                text: editor.fixedText
+                                onTextEdited: editor.setFixedText(text)
                             }
                         }
                         // How a clock box shows the time (#394).

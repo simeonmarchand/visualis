@@ -41,3 +41,5 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
+
+**Fixed text**: a stage box that shows text saved in its template, such as a "NEXT" label, instead of a live source (#395). Its source is `RegionSource::FixedText`, stored as `"fixed_text"`, and its text is `TextRegion::text`, stored in the region's `"text"` key. Theme mode's stage panel edits it.

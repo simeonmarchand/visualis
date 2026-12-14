@@ -120,6 +120,24 @@ private slots:
         QVERIFY(layout.problem().isEmpty());
     }
 
+    // The stage draws the chosen template's background and a fixed-text box's text (#395). Default
+    // is black.
+    void drawsTheBackgroundAndFixedText()
+    {
+        Template band = saveStageTemplate();
+        StageLayout layout(m_templates.get());
+        QCOMPARE(layout.backgroundColor(), QStringLiteral("#000000"));
+
+        band.backgroundColor = "#1a2b3c";
+        TextRegion label{"label", "Label", RegionStyle{}, {}, RegionSource::FixedText};
+        label.text = "NEXT";
+        band.regions << label;
+        QVERIFY(m_templates->save(band).ok);
+        layout.choose(idText(band.id));
+        QCOMPARE(layout.backgroundColor(), QStringLiteral("#1a2b3c"));
+        QCOMPARE(layout.regions().last().toMap().value("text").toString(), QStringLiteral("NEXT"));
+    }
+
 private:
     // A stage template saved to the open library, with one region for the next slide.
     Template saveStageTemplate()

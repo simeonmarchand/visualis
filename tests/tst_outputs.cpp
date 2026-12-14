@@ -570,7 +570,7 @@ private slots:
         t.name = "Labelled";
         t.kind = TemplateKind::Stage;
         t.backgroundColor = "#1a2b3c";
-        TextRegion label{"label", "Label", RegionStyle{}, {}, RegionSource::StaticText};
+        TextRegion label{"label", "Label", RegionStyle{}, {}, RegionSource::FixedText};
         label.text = "NEXT";
         t.regions << label;
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");

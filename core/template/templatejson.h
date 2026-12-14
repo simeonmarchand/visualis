@@ -27,7 +27,7 @@ namespace visualis {
 //     "id": "main", "name": "Lyrics",
 //     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|
 //                                  // group_name|clock|notes|message|next_slide_notes|
-//                                  // next_slide_group|next_arrangement_group|static_text; absent is
+//                                  // next_slide_group|next_arrangement_group|fixed_text; absent is
 //                                  // current_slide
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
@@ -40,7 +40,7 @@ namespace visualis {
 //     "clock": {"twelveHour": false, "amPm": true, "seconds": true},  // how a clock box shows the
 //                                  // time (#394). Absent means the default. Saving writes it for
 //                                  // clock boxes.
-//     "text": "NEXT"               // what a static_text box shows (#395). Absent means "".
+//     "text": "NEXT"               // what a fixed_text box shows (#395). Absent means "".
 //   }],
 //   "created": "…", "updated": "…"
 // }

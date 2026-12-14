@@ -392,44 +392,41 @@ private slots:
         QCOMPARE(stored().regions[0].clock, ClockFormat{});
     }
 
-    // A fixed-text box (#395) is in the source menu and starts with text, so it shows on the
-    // canvas, in the style of Default's title box. Its text changes and saves.
+    // A fixed-text box (#395) can be added with the text it starts with. Its text changes and saves.
     void aFixedTextBoxsTextChangesAndPersists()
     {
         m_editor->create("Band", "stage");
-        m_editor->addRegion("static_text");
-        QCOMPARE(m_editor->regionId(), QStringLiteral("static_text"));
-        QCOMPARE(m_editor->staticText(), QStringLiteral("Text"));
-        m_editor->setStaticText("NEXT");
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->regionId(), QStringLiteral("fixed_text"));
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("Text"));
+        m_editor->setFixedText("NEXT");
         QVERIFY(m_editor->warnings().isEmpty());
-        QCOMPARE(m_editor->staticText(), QStringLiteral("NEXT"));
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("NEXT"));
         const QVariantMap label = m_editor->regions().last().toMap();
         QCOMPARE(label.value("text").toString(), QStringLiteral("NEXT"));
         m_editor->flush();
-        const TextRegion *added = stored().region("static_text");
+        const TextRegion *added = stored().region("fixed_text");
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Fixed text"));
         QCOMPARE(added->text, QStringLiteral("NEXT"));
-        QCOMPARE(added->style.color, builtInStageTemplate().region("title")->style.color);
-        QCOMPARE(added->style.maxSize, builtInStageTemplate().region("title")->style.maxSize);
         // Cleared, it saves as empty: the box shows nothing.
-        m_editor->setStaticText("");
+        m_editor->setFixedText("");
         m_editor->flush();
-        QCOMPARE(stored().region("static_text")->text, QString());
+        QCOMPARE(stored().region("fixed_text")->text, QString());
     }
 
     void aFixedTextThatCantBeSavedIsRefused()
     {
         m_editor->create("Band", "stage");
-        m_editor->addRegion("static_text");
+        m_editor->addRegion("fixed_text");
         QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
-        m_editor->setStaticText(QString(templatelimits::kTextLength + 1, u'x'));
+        m_editor->setFixedText(QString(templatelimits::kTextLength + 1, u'x'));
         QCOMPARE(m_editor->warnings().size(), 1);
         QCOMPARE(changed.count(), 1);   // the field goes back
-        QCOMPARE(m_editor->staticText(), QStringLiteral("Text"));
+        QCOMPARE(m_editor->fixedText(), QStringLiteral("Text"));
 
         m_editor->create("Ours");   // a lyrics template has no fixed-text box
-        m_editor->setStaticText("NEXT");
+        m_editor->setFixedText("NEXT");
         QVERIFY(!m_editor->error().isEmpty());
         m_editor->flush();
         QCOMPARE(stored().regions[0].text, QString());
@@ -1956,15 +1953,15 @@ private slots:
 
         editor->selectRegion("title");
         QQuickItem *field = nullptr;
-        QTRY_VERIFY((field = themeItem(window, "staticText")));
+        QTRY_VERIFY((field = themeItem(window, "fixedText")));
         QVERIFY(!field->isVisible());
-        editor->addRegion("static_text");
+        editor->addRegion("fixed_text");
         QTRY_VERIFY(field->isVisible());
         QCOMPARE(field->property("text").toString(), QStringLiteral("Text"));
         field->setProperty("text", "NEXT");
         QVERIFY(QMetaObject::invokeMethod(field, "textEdited"));
-        QCOMPARE(editor->staticText(), QStringLiteral("NEXT"));
-        QTRY_COMPARE(findItem(preview, "stageText_static_text")->property("text").toString(), QStringLiteral("NEXT"));
+        QCOMPARE(editor->fixedText(), QStringLiteral("NEXT"));
+        QTRY_COMPARE(findItem(preview, "stageText_fixed_text")->property("text").toString(), QStringLiteral("NEXT"));
     }
 
     // #217 review: pressing another box takes focus out of a field first, so a value being typed

@@ -130,7 +130,7 @@ public:
 // position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
 // the service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
-// audience output (#392). StaticText shows the region's own `text`, such as a "NEXT" label
+// audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
 // (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws
 // nothing, so later sources such as a countdown or a service-item timer don't break older files.
 // Files store sources by name, never by number, so the enum can be reordered. The editor's
@@ -149,7 +149,7 @@ enum class RegionSource {
     Notes,
     NextSlideNotes,
     Message,
-    StaticText,
+    FixedText,
     Unknown
 };
 
@@ -200,7 +200,7 @@ struct TextRegion {
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
     ClockFormat clock;              // used when `source` is Clock
-    QString text;                   // what a StaticText box shows (#395)
+    QString text;                   // what a FixedText box shows (#395)
 
     bool operator==(const TextRegion &) const = default;
 };
@@ -302,6 +302,11 @@ bool showsCredit(const Template &tmpl);
 // strip along the bottom of `tmpl`'s safe area, in the main region's font, color and shadow,
 // but smaller and at regular weight.
 TextRegion creditRegion(const Template &tmpl);
+// A stage box for `source` as the editor adds one, before it makes the id unique: the source's
+// name as its id and its label as its name, in the middle of the output, styled like Default's box
+// for the source. A box on a pill starts like Default's group box, and a fixed-text box like its
+// title, with "Text" so it shows (#395).
+TextRegion newStageRegion(RegionSource source);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

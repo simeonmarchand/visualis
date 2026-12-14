@@ -140,7 +140,7 @@ Item {
                     anchors.leftMargin: region.pillPadding
                     anchors.rightMargin: region.pillPadding
                     text: region.source === "clock" ? region.clockFormat.format(root.now)
-                        : region.source === "static_text" ? region.fixedText
+                        : region.source === "fixed_text" ? region.fixedText
                         : root.texts[region.source] ?? ""
                     opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment

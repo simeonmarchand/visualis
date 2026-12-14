@@ -30,6 +30,20 @@ QString show(const QJsonValue &v)
     return QStringLiteral("nothing");
 }
 
+bool isColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
+    return hex.match(color).hasMatch();
+}
+
+// Whether templateToJson writes a key: when it applies to what the template is, when its value
+// isn't the default, or when the file had it. Without the last, overlaying the JSON read would keep
+// the file's old value after an edit back to the default.
+bool writesKey(bool applies, bool notDefault, const QJsonObject &read, const char *key)
+{
+    return applies || notDefault || read.contains(QLatin1String(key));
+}
+
 // Reads properties of one JSON object onto values that already hold their fallbacks. A
 // missing key is silent (nothing to apply); a key with a bad value is reported.
 class Reader
@@ -84,17 +98,21 @@ public:
         out = s;
     }
 
-    // "#rrggbb", or "#aarrggbb" unless `opaque`.
-    void color(const char *key, QString &out, bool opaque = false)
+    // Text shown as typed: not trimmed, and it may be empty.
+    void textAsTyped(const char *key, QString &out)
     {
-        static const QRegularExpression hex(QStringLiteral("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
         const QJsonValue v = m_o.value(QLatin1String(key));
         if (v.isUndefined())
             return;
-        if (!v.isString() || !(opaque ? isOpaqueColor(v.toString()) : hex.match(v.toString()).hasMatch()))
-            return bad(key, v, out);
-        out = v.toString().toLower();
+        if (!v.isString() || v.toString().size() > templatelimits::kTextLength)
+            return bad(key, v, QStringLiteral("\"%1\"").arg(out));
+        out = v.toString();
     }
+
+    // "#rrggbb" or "#aarrggbb".
+    void color(const char *key, QString &out) { colorWhere(key, out, isColor); }
+    // "#rrggbb" only.
+    void opaqueColor(const char *key, QString &out) { colorWhere(key, out, isOpaqueColor); }
 
     // One of `names`, whose index is the enum value.
     template <typename E>
@@ -127,6 +145,16 @@ public:
     }
 
 private:
+    void colorWhere(const char *key, QString &out, bool (*valid)(const QString &))
+    {
+        const QJsonValue v = m_o.value(QLatin1String(key));
+        if (v.isUndefined())
+            return;
+        if (!v.isString() || !valid(v.toString()))
+            return bad(key, v, out);
+        out = v.toString().toLower();
+    }
+
     void bad(const char *key, const QJsonValue &v, const QString &fallback)
     {
         report(QStringLiteral("%1 is %2, which isn't valid; using %3").arg(where(key), show(v), fallback));
@@ -317,12 +345,10 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
-        // Write the key whenever the file had it too. Otherwise overlay would keep the file's old
-        // format after an edit back to the default. Overlaying, rather than dropping the key, keeps
-        // unknown keys inside it.
-        if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
+        // Overlaying the clock, rather than dropping the key, keeps unknown keys inside it.
+        if (writesKey(region.source == RegionSource::Clock, region.clock != ClockFormat{}, region.extra, "clock"))
             known["clock"] = clockFormatToJson(region.clock);
-        if (region.source == RegionSource::StaticText || !region.text.isEmpty() || region.extra.contains("text"))
+        if (writesKey(region.source == RegionSource::FixedText, !region.text.isEmpty(), region.extra, "text"))
             known["text"] = region.text;
         regions.append(overlay(region.extra, known));
     }
@@ -339,8 +365,7 @@ QByteArray templateToJson(const Template &t)
         {"creditSlides", creditSlidesName(t.creditSlides)},
         {"regions", regions},
     });
-    // Written whenever the file had it, as a region's "clock" is.
-    if (t.kind == TemplateKind::Stage || t.backgroundColor != Template{}.backgroundColor || t.extra.contains("backgroundColor"))
+    if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
     o.remove("created");
     o.remove("updated");
@@ -421,7 +446,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
             r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
     }
 
-    r.color("backgroundColor", t.backgroundColor, true);
+    r.opaqueColor("backgroundColor", t.backgroundColor);
 
     const QJsonValue regionsValue = o.value("regions");
     if (!regionsValue.isUndefined() && !regionsValue.isArray())
@@ -459,7 +484,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
-        rr.text("text", region.text, true);
+        rr.textAsTyped("text", region.text);
         region.extra = ro;
         t.regions << region;
     }
