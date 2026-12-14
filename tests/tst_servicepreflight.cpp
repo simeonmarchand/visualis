@@ -804,9 +804,9 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // Show mode's tiles (#407) draw each slide's background by its thumbnail: a media item's own
-    // asset, else the service's default. A tile marks the background once the preflight finds it
-    // missing, the service's default included.
+    // Show mode's tiles (#407) draw each slide's background from its thumbnail. The background is a
+    // media item's own asset, else the service's default. Once the preflight finds a background
+    // missing, the tile marks it. This includes the service's default.
     void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
@@ -843,7 +843,7 @@ private slots:
         QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(changed.count() > 0);
 
-        // A slide with a background of its own shows it, not the default.
+        // A slide with its own background shows that background, not the default.
         const QString text = m_services->items().value(1).toMap().value("id").toString();
         QVERIFY(m_services->setItemBackground(service, text, ids[0]));
         QCOMPARE(background(1).value("id").toString(), ids[0]);
@@ -895,7 +895,7 @@ private:
     using OperatorHarness::item;   // beside item(int) below
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
     QString itemId(int index) const { return item(index).value("id").toString(); }
-    // The first slide's background of item `index`, as its tile draws it.
+    // The background of the first slide in item `index`, as the slide's tile draws it.
     QVariantMap background(int index) const
     {
         return m_services->slidesFor(index).value(0).toMap().value("background").toMap();

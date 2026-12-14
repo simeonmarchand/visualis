@@ -231,7 +231,7 @@ private slots:
         QCOMPARE(s.assets.value(a.id).file, a.file);
     }
 
-    // Show mode's tiles draw an asset by its thumbnail (#407), never by decoding the file.
+    // Show mode's tiles draw an asset from its thumbnail (#407), never by decoding the file.
     void aThumbnailIsFoundByTheAssetsHash()
     {
         const MediaAsset a = add("Sunrise.jpg", "sunrise pixels");
@@ -244,7 +244,7 @@ private slots:
         QCOMPARE(thumbnailPath(snapshot(), QUuid::createUuid()), QString());
         QCOMPARE(thumbnailPath(snapshot(), QUuid()), QString());
 
-        // A row whose hash isn't one is never joined to the folder.
+        // The lookup never joins a row's invalid hash to the folder path.
         m_assets.last().contentHash = "../../etc";
         QCOMPARE(thumbnailPath(snapshot(), noThumbnail.id), QString());
     }

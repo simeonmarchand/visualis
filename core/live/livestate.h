@@ -48,7 +48,8 @@ class LiveState : public QObject
     Q_PROPERTY(QString nextBackgroundId READ nextBackgroundId NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
     Q_PROPERTY(bool backgroundCleared READ backgroundCleared NOTIFY changed)
-    // Whether the background layer's video holds its frame (#361), for a media tile's Playing mark.
+    // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
+    // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
     // The background layer's asset id without braces, empty for none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY changed)

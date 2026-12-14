@@ -748,8 +748,9 @@ private slots:
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
 
-    // The background a slide takes on an output with no background up (#407): its own, else the
-    // service's default with the given transition. The output and Show mode's tiles share it.
+    // The background a slide shows on an output with no background up (#407) is the slide's own
+    // background, else the service's default with the given transition. The output and Show mode's
+    // tiles both use this rule.
     void aSlideShowsItsOwnBackgroundElseTheServiceDefault()
     {
         const QUuid groupBg = QUuid::createUuid(), serviceBg = QUuid::createUuid();

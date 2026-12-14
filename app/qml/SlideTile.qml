@@ -3,16 +3,16 @@ import QtQuick
 import Visualis.Ui
 
 // One slide in the grid: top group color accent bar, compact label header with slide index
-// and live/next status badges, and a 16:9 preview drawn as the audience output draws it, with its
-// background as a still thumbnail (#407).
+// and live and next status badges, and a 16:9 preview drawn the way the audience output draws
+// the slide. The preview shows the slide's background as a still thumbnail (#407).
 Item {
     id: tile
 
     property slideContent content
-    // A media item's slide: it carries no text.
+    // True for a media item's slide, which has no text.
     property bool media: false
-    // The background the slide shows, {id, still, trouble, video, duration}, as
-    // ServiceList.slidesFor gives it; {} for none.
+    // The background the slide shows, as the {id, still, trouble, video, duration} map from
+    // ServiceList.slidesFor. It is {} when the slide has no background.
     property var background: ({})
     readonly property url backgroundStill: background.still ?? ""
     readonly property string backgroundTrouble: background.trouble ?? ""
@@ -29,7 +29,7 @@ Item {
     // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
     readonly property string hotKey: labelRow.hotKey
-    // A media tile whose video is the background on screen, playing or held on its frame.
+    // True when this media tile's video is the background on screen, playing or paused on a frame.
     readonly property bool videoShowing: background.video === true && LiveState.backgroundId === background.id
                                          && !LiveState.backgroundCleared
 
@@ -153,7 +153,7 @@ Item {
                 backgroundStill: tile.backgroundStill
             }
 
-            // A media slide with no thumbnail names what it is instead.
+            // A media slide with no thumbnail shows text naming its media instead.
             Text {
                 objectName: "blankCaption"
                 anchors.centerIn: parent
@@ -165,7 +165,7 @@ Item {
                 color: Theme.textTertiary
             }
 
-            // The output won't show a background whose file is missing or damaged.
+            // The output doesn't show a background whose file is missing or damaged.
             Rectangle {
                 anchors.fill: parent
                 visible: tile.backgroundTrouble !== ""

@@ -43,7 +43,7 @@ protected:
 
     MediaLibrary *media() const { return m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"); }
 
-    // Imports `file` into the media library and returns its id. Aborts the run if it isn't imported.
+    // Imports `file` into the media library and returns its id. Aborts the run if the import fails.
     QString importFile(const QString &file)
     {
         QSignalSpy finished(media(), &MediaLibrary::importFinished);

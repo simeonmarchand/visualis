@@ -166,7 +166,8 @@ private slots:
         QCOMPARE(preflightSummary({items[4]}, fine.id, checks), QString());
     }
 
-    // A tile marks a background whose file is missing or damaged (#407), only once a check found it.
+    // A tile marks a background whose file is missing or damaged (#407), but only after a check has
+    // found the problem.
     void aTileSaysWhetherItsMediaIsMissingOrDamaged()
     {
         const MediaAsset deleted = add("Deleted.mp4", "deleted bytes");

@@ -285,12 +285,15 @@ public:
     // the live service opens if nothing is open, with its live item selected.
     void resumeLive();
     // The slideMaps() of item `index`'s slides, in the order LiveState steps through them. Empty
-    // when no item has that index. Show mode's whole-service grid uses it (#155). For its tiles
-    // (#407), each slide also has `media` (it carries no text: a media item's) and `background`,
-    // {id, still, trouble, video, duration}: the asset it shows on an output with no background up
-    // (backgroundOrDefault: its own, else the service's default; the output itself keeps whatever
-    // is up), its thumbnail URL, mediaTrouble(), and on a media slide whether it's a video and the
-    // item's `duration`. All are empty or false for none.
+    // when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
+    // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
+    // and has no text. Each slide also has `background`, a map of {id, still, trouble, video,
+    // duration}. `id` is the asset the slide shows on an output with no background up. It comes from
+    // backgroundOrDefault and is the slide's own background, else the service's default. An output
+    // that already has a background up keeps that background. `still` is the asset's thumbnail URL,
+    // and `trouble` is mediaTrouble(). On a media slide, `video` is true when the asset is a video,
+    // and `duration` is the item's duration. When the slide has no background, every field is empty
+    // or false.
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
@@ -432,8 +435,8 @@ private:
     void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;
-    // Reads the preflight's results into each item's problems and each shown asset's trouble;
-    // true when any changed.
+    // Copies the preflight's results into each item's problems and into the trouble of each asset a
+    // slide shows. Returns true when any of them changed.
     bool updateItemProblems();
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;

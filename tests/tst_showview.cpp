@@ -519,8 +519,8 @@ private slots:
     }
 
     void aMediaTileShowsItsThumbnail_data() { tileViews(); }
-    // A media item's tile shows its media's thumbnail (#407), not "Blank", in the grid and in the
-    // list view's thumbnails.
+    // A media item's tile shows the media's thumbnail (#407) instead of "Blank". This holds in the
+    // grid and in the list view's thumbnails.
     void aMediaTileShowsItsThumbnail()
     {
         QFETCH(int, view);
@@ -539,8 +539,8 @@ private slots:
         QVERIFY(!findItem(tile, "blankCaption")->isVisible());
     }
 
-    // The text view has no thumbnails, so a media item's row names its media, length and trouble
-    // (#407) instead of "Blank".
+    // The text view has no thumbnails, so a media item's row shows the media's kind, length, and
+    // trouble (#407) instead of "Blank".
     void aMediaRowInTheTextViewNamesItsMedia()
     {
         gridSettings()->setView(ServiceGridSettings::Text);
@@ -558,8 +558,8 @@ private slots:
                      QStringLiteral("Video · 0:02 · Missing"));
     }
 
-    // A song's tiles draw the service's default background behind their text (#407), as the
-    // audience output does when nothing else is up.
+    // A song's tiles draw the service's default background behind their text (#407), the same way
+    // the audience output does when no other background is up.
     void aSongTileDrawsTheServiceBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -570,7 +570,7 @@ private slots:
         QTRY_COMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
     }
 
-    // Once the preflight finds a media item's file gone, its tile says so (#407).
+    // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
     void aTileMarksMissingMedia()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -588,8 +588,8 @@ private slots:
                  QStringLiteral("Missing"));
     }
 
-    // A video's tile shows its length, and while it's the background on screen, whether it plays
-    // or is paused (#407).
+    // A video's tile shows the video's length (#407). While the video is the background on screen,
+    // the tile also shows whether the video is playing or paused.
     void aVideoTileShowsItsLengthAndWhetherItPlays()
     {
         QQuickWindow *window = serviceOperatorWindow();

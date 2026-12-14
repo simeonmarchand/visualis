@@ -128,8 +128,10 @@ struct LiveItem {
 // Skipped slides aren't in `slides`, so a group can start at its second slide.
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
 
-// The background slide `s` takes on an output with no background up: its own, else the service's
-// default `serviceDefault` (null: none) with `defaultTransition`. None leaves the layer alone.
+// Returns the background that slide `s` shows on an output with no background up. That is the
+// slide's own background, else the service's default `serviceDefault` with `defaultTransition`.
+// A null `serviceDefault` means the service has no default. When neither exists, the layer stays
+// as it is.
 std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
                                                    const Transition &defaultTransition);
 

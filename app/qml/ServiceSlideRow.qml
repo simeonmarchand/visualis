@@ -10,7 +10,7 @@ Rectangle {
     id: row
 
     property slideContent content
-    // As SlideTile has them.
+    // The same properties as SlideTile's.
     property bool media: false
     property var background: ({})
     property string text
@@ -26,7 +26,7 @@ Rectangle {
     signal clicked()
 
     readonly property bool blank: text.trim() === ""
-    // What a media slide's row says in place of text: its kind, its length, and its trouble.
+    // The text a media slide's row shows in place of slide text: the media's kind, length, and trouble.
     readonly property string mediaText: [background.video ? "Video" : "Image", background.duration ?? "",
                                          background.trouble ?? ""].filter(part => part !== "").join(" · ")
     readonly property bool marked: !thumbnail && (isCurrent || isNext)

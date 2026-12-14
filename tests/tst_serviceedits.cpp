@@ -258,7 +258,7 @@ private slots:
         QVERIFY(m_services->addMedia(sunday, still, "Still", -1));
         QCOMPARE(m_services->totals(), QStringLiteral("2 items · 0:02 of media"));
         QCOMPARE(durations(), (QStringList{"0:02", "", ""}));
-        // A media item's tile shows its length too (#407).
+        // A media item's tile also shows the media's length (#407).
         QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("duration").toString(), QStringLiteral("0:02"));
         QVERIFY(m_services->slidesFor(0).value(0).toMap().value("background").toMap().value("video").toBool());
         QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("background").toMap().value("duration").toString(), QString());
