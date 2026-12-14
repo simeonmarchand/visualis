@@ -569,11 +569,11 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     const QString reference = formatReference(*ranges);
     if (!single) {
-        // A range into the next chapter that starts past its first chapter's end in every
-        // translation ("John 3:40-4:3") comes back without that chapter (pairableVerses): say
-        // so, as one translation's lookup does. One inside a chapter finds nothing and reports
-        // the lookup's error. "Reaches": a merged verse covering the start counts. An end past
-        // a chapter's end stops there with no note (#340).
+        // A range into the next chapter, such as "John 3:40-4:3", may start past the end of its
+        // first chapter in every translation. pairableVerses then returns it without that chapter.
+        // Report this, as a single translation's lookup does. A range inside one chapter finds no
+        // verses and reports the lookup's error. In "reaches", a merged verse that covers the start
+        // counts. An end past a chapter's end stops at the last verse with no note (#340).
         for (const VerseRange &r : *ranges) {
             if (r.startVerse && r.endChapter > r.startChapter
                 && std::none_of(passages[0].verses.cbegin(), passages[0].verses.cend(), [&](const Verse &v) {

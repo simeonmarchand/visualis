@@ -25,11 +25,12 @@ bool covers(const VerseRange &r, int chapter, int verse)
     return fromStart && toEnd;
 }
 
-// The verses of `range` in `translation`. A range into the next chapter that starts past its
-// first chapter's end in this translation (John 3:18-4:1 where KJV ends John 3 at 17): the
-// verses after it, so pairing shows the first chapter as gaps, and expansion warns when every
-// translation does. An end past a chapter's end is the source's to stop (#340). The source's
-// own error when it has none of them.
+// Returns the verses of `range` in `translation`. A range into the next chapter may start past
+// the end of its first chapter in this translation. John 3:18-4:1 does this in the KJV, which
+// ends John 3 at verse 17. This function then returns the verses after that end. Pairing shows
+// the first chapter as gaps, and expansion warns when every translation does this. The source
+// stops an end verse past a chapter's end (#340). When the source has none of the verses, this
+// function returns the source's own error.
 PassageResult versesOrGaps(VerseSource &source, const QString &translation, const VerseRange &range)
 {
     const PassageResult exact = source.verses(translation, {range});
@@ -39,8 +40,8 @@ PassageResult versesOrGaps(VerseSource &source, const QString &translation, cons
                                                                 range.endChapter, std::nullopt}});
     if (!open.ok())
         return exact;
-    // As the exact lookup: a psalm title with every chapter after the first. The first's never
-    // comes, since the range starts past its end.
+    // As in the exact lookup, a psalm title comes with every chapter after the first. The first
+    // chapter's title never comes, because the range starts past that chapter's end.
     open.passage.verses.removeIf([&](const Verse &v) {
         if (v.verse == 0)
             return v.chapter == range.startChapter;

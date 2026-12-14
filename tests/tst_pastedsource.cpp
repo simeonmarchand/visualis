@@ -19,7 +19,8 @@ const QString kJohn317 = QStringLiteral(
 const QString kJohn318 = QStringLiteral(
     "18 He that believeth on him is not condemned: but he that believeth not is condemned already.\n");
 
-// A bundled Bible holding one translation, KJV: Psalm 1 (two verses) and John 3:16-20.
+// A bundled Bible with one translation, the KJV. It holds the two verses of Psalm 1 and
+// John 3:16-20.
 class TinyBible final : public VerseSource
 {
 public:
@@ -152,8 +153,8 @@ private slots:
         QCOMPARE(numbers(whole.verses("NLT", ref("Psalm 1"))), (QList<int>{1, 2}));
     }
 
-    // #340: as a bundled Bible stops at its last verse, a typed end past the count stops where
-    // the paste ends.
+    // #340: a typed end past the count stops where the paste ends, as a bundled Bible stops at
+    // its last verse.
     void aTypedEndPastTheCountStopsWhereThePasteEnds()
     {
         TinyBible bible;

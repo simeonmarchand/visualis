@@ -705,8 +705,8 @@ private slots:
         QVERIFY(warned(p, {"Psalm 117:3–4 are past the end"}));   // one line for the run
     }
 
-    // #340: a typed end past the counted end stops where the paste does, as a bundled Bible stops
-    // at its last verse.
+    // #340: a typed end past the counted end stops where the paste ends, as a bundled Bible
+    // stops at its last verse.
     void aTypedEndPastTheCountStopsWhereThePasteEnds_data()
     {
         QTest::addColumn<QString>("text");
@@ -728,8 +728,8 @@ private slots:
         QCOMPARE(numbers(p), verses);
     }
 
-    // #340, thermo: with the start past the count too there's no count to check against, so the
-    // range ends where the paste does (NABRE numbers Malachi 3 to 24, the KJV to 18).
+    // #340, thermo: the start is also past the count, so there is no count to check against, and
+    // the range ends where the paste ends. NABRE numbers Malachi 3 to verse 24, and the KJV to 18.
     void aRangeStartingPastTheCountStopsWhereThePasteEnds()
     {
         const ChapterLengths lengths{{{QStringLiteral("MAL"), 3}, 18}};
@@ -742,7 +742,8 @@ private slots:
         QCOMPARE(numbers(p).last(), QStringLiteral("MAL 3:24"));
     }
 
-    // #340: the count still checks a paste that stops before it, as for a whole chapter.
+    // #340: the count still checks a paste that stops before the count, as it does for a whole
+    // chapter.
     void aTypedEndPastTheCountChecksThePasteReachesTheCount()
     {
         const ChapterLengths lengths{{{QStringLiteral("PSA"), 23}, 6}};

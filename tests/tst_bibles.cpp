@@ -290,8 +290,8 @@ private slots:
         QCOMPARE(v.markup, QStringLiteral("Then <wj>words <i>of</i> red</wj> said he."));
     }
 
-    // #340: each translation stops at its own last verse (3 John 1 has 15 verses in modern
-    // translations, 14 in the KJV).
+    // #340: each translation stops at its own last verse. 3 John 1 has 15 verses in modern
+    // translations and 14 in the KJV.
     void anEndVersePastTheEndStopsAtEachTranslationsLastVerse()
     {
         const QByteArray longer = "<usfx><book id=\"3JN\"><c id=\"1\"/><v id=\"1\"/>One<ve/><v id=\"2\"/>Two<ve/>"

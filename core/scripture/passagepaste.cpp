@@ -476,9 +476,10 @@ QStringList absent(const QList<VerseRange> &expected, const QList<Verse> &verses
         for (int ch = r.startChapter; ch <= r.endChapter; ++ch) {
             const Chapter chapter{r.book, ch};
             const int lo = ch == r.startChapter ? r.startVerse.value_or(1) : 1;
-            // A typed end past the count stops where the translation's chapter does, as a bundled
-            // Bible stops at its last verse (#340): the paste is checked up to the count, or, from a
-            // start past the count, has at least that verse and ends the range where it ends.
+            // A typed end past the count stops where the translation's chapter ends, as a
+            // bundled Bible stops at its last verse (#340). The paste is checked up to the count.
+            // If the start is also past the count, the paste must contain at least the start
+            // verse, and the range ends where the paste ends.
             const int length = lengths.value(chapter);
             const bool typedEnd = ch == r.endChapter && r.endVerse;
             const bool pastCount = typedEnd && length > 0 && *r.endVerse > length;

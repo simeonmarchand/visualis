@@ -58,9 +58,9 @@ RegionStyle noShrinkStyle()
     return s;
 }
 
-// A source that gives only the verses each range names, refuses a missing chapter or a start
-// verse past the end of its chapter, and stops an end verse at the chapter's last, as the
-// bundled Bibles do (#209, #340).
+// A source that returns only the verses each range names. Like the bundled Bibles, it refuses
+// a missing chapter or a start verse past the end of its chapter, and it stops an end verse at
+// the chapter's last verse (#209, #340).
 struct RangedSource : VerseSource {
     QHash<QString, QList<Verse>> bibles;   // by translation
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
@@ -498,7 +498,7 @@ private slots:
         QCOMPARE(e.song->groups[0].regionText["main_2"], numbered({{16, "B16"}, {17, "B17"}, {18, "B18"}}));
     }
 
-    // #340: an end past a chapter's end stops at each translation's last verse, with no note, so
+    // #340: an end past a chapter's end stops at each translation's last verse with no note, so
     // the columns may end on different verses.
     void aRangePastTheEndStopsAtEachTranslationsLastVerse_data()
     {
@@ -533,8 +533,8 @@ private slots:
             QCOMPARE(onSlides.value("B"), (QStringList{"16", "17", "18"}));
     }
 
-    // Round 3: a range into the next chapter that starts past its first chapter's end in every
-    // translation shown says so. Single reports it as a lookup error; this layout must too.
+    // Round 3: a range into the next chapter may start past the end of its first chapter in every
+    // translation shown. Single reports this as a lookup error, and this layout must too.
     void aRangeStartingPastTheEndInEveryTranslationIsReported()
     {
         const QString reference = QStringLiteral("John 3:40-4:3");
@@ -569,7 +569,8 @@ private slots:
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
     }
 
-    // Round 4: past the end on both sides, only the start is reported (#340).
+    // Round 4: when both the start and the end are past the chapter's end, only the start is
+    // reported (#340).
     void aRangePastBothEndsWarnsForTheStart()
     {
         RangedSource source;
@@ -603,8 +604,8 @@ private slots:
     }
 
     // Review round 2: a range retried past a chapter's end keeps the psalm titles of the
-    // chapters after its first, as the exact lookup does. Since #340 only a start past the end
-    // is retried; an end past it is the exact lookup.
+    // chapters after its first, as the exact lookup does. Since #340, only a start past the end
+    // is retried. A range with only its end past the chapter's end uses the exact lookup.
     void aRetriedRangeKeepsLaterPsalmTitles()
     {
         RangedSource source;

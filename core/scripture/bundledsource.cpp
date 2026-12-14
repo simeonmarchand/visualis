@@ -330,7 +330,8 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
                 return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, chapterName(chapter)));
         if (r.startVerse && (*r.startVerse < 1 || *r.startVerse > startLast))
             return notThere(r.startChapter, startLast, *r.startVerse);
-        // An end verse past the last stops there (#340): the query below reads no further.
+        // An end verse past the chapter's last verse stops at the last verse (#340). The query
+        // below returns nothing past it.
         if (r.endVerse && *r.endVerse < 1)
             return notThere(r.endChapter, endLast, *r.endVerse);
 

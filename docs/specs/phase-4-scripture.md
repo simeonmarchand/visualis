@@ -129,9 +129,13 @@ Port `spikes/scripture/refparse.py` into `core/scripture/`. `findScriptureRefere
 
 ### Validating against a translation
 
-When the app resolves a reference, it checks that the translation has the book, the chapters and the start verse. Error messages name the translation, for example "John 3 has 36 verses in KJV, not 40" for "John 3:40-42".
+When the app resolves a reference, it checks that the translation has the book, the chapters and the start verse. Error messages name the translation. For example, "John 3:40-42" gives the error "John 3 has 36 verses in KJV, not 40".
 
-An end verse past the end of its chapter isn't an error: the range ends at that translation's last verse, with no note on the item (#340). "John 3:16-40" in KJV shows John 3:16-36. Chapters end at different verses in different translations (3 John 1 has 15 verses in modern translations and 14 in the KJV), so in side-by-side layout the columns can end on different verses. The bundled Bibles and pasted text behave this way, and the API sources must too: it's part of the `VerseSource::verses` contract in `core/scripture/versesource.h`. Pasted text has no count of its own, so a typed end past the bundled Bible's count is checked like a whole chapter: the paste must reach the counted end, and the range ends where the paste does. A range that starts past the count ends where the paste does too.
+An end verse past the end of its chapter isn't an error. The range ends at that translation's last verse, and the item shows no note (#340). For example, "John 3:16-40" in KJV shows John 3:16-36. Chapters end at different verses in different translations. 3 John 1 has 15 verses in modern translations and 14 in the KJV. In side-by-side layout, the columns can end on different verses.
+
+The bundled Bibles and pasted text follow this rule. The API sources must follow it too, because the rule is part of the `VerseSource::verses` contract in `core/scripture/versesource.h`.
+
+Pasted text has no verse count of its own, so the app uses the bundled Bible's verse count. If the typed end verse is past that count, the app checks the reference like a whole chapter. The pasted text must reach the counted last verse, and the range ends at the last pasted verse. A range whose start verse is past the count also ends at the last pasted verse.
 
 ### Tests
 
