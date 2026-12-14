@@ -430,7 +430,7 @@ private slots:
         QCOMPARE(m_services->items().size(), 0);
         QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't added: "),
                  qPrintable(m_services->report()));
-        // The details start with the line, then say what to do (#348).
+        // The details start with the report line, followed by the advice (#348).
         QCOMPARE(m_services->reportDetails(), m_services->report() + "\n\n" + deckAdvice(DeckFailure::ConverterFailed));
     }
 
@@ -741,7 +741,8 @@ private slots:
         m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
-        // An OpenDocument deck's fonts and notes aren't read, so it has warnings (#348).
+        // The importer doesn't read an OpenDocument deck's fonts and notes, so the deck has
+        // warnings (#348).
         QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck, with warnings."));
         QVERIFY2(m_services->reportDetails().startsWith(m_services->report() + "\n\nCouldn't check the deck's fonts: "),
                  qPrintable(m_services->reportDetails()));

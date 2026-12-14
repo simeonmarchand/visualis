@@ -43,7 +43,8 @@ QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toStrin
 constexpr auto kLastServiceSetting = "operator.lastService";
 constexpr auto kServiceSuffix = ".visualis-service.json";
 
-// The details behind a report line: the line, then `more`. None when there's no more to say.
+// The details for a report line are the line followed by `more`. Returns no details when
+// `more` is empty.
 QString detailsFor(const QString &line, const QString &more)
 {
     return more.isEmpty() ? QString() : line + QStringLiteral("\n\n") + more;

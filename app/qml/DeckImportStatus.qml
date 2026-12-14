@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A deck being converted (#348): what it's doing, how many slides are drawn, and a way to stop it.
-// Shown only while DeckImporter is busy.
+// Status of a deck conversion (#348). Shows the current stage, the number of slides drawn,
+// and a Cancel button. Visible only while DeckImporter is busy.
 ColumnLayout {
     objectName: "deckProgress"
     spacing: Theme.xs

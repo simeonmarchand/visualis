@@ -108,7 +108,7 @@ public:
     void start(const QString &deck, const visualis::Converters &converters, const QString &mediaFolder,
                QSize outputSize);
     // The status turns Cancelled once the conversion has stopped and removed what it wrote.
-    // QML cancels through DeckImporter::cancel, which keeps its job in step.
+    // QML cancels through DeckImporter::cancel, so the importer updates its job too.
     void cancel();
 
     Status status() const { return m_status; }

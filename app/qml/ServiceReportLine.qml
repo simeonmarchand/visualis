@@ -3,11 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The service's report line. When the line has details behind it, such as a deck's report
-// (#348), Details… opens them. The service pane and the sidebar's services page each show one.
+// The service's report line. When the line has details, such as a deck report (#348), the
+// Details… button opens them. The service pane and the sidebar's services page each show a
+// ServiceReportLine.
 RowLayout {
     id: line
-    // The label's objectName; the Details button and dialog take it with "Details" and "Dialog".
+    // The label's objectName. The Details button and dialog append "Details" and "Dialog" to it
+    // for their own objectNames.
     property string name: "serviceReport"
 
     spacing: Theme.xs + 2

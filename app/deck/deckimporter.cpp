@@ -26,7 +26,7 @@ DeckImporter::DeckImporter(ServiceList *services, SongLibrary *songs, QObject *p
     m_retry.setSingleShot(true);
     m_retry.setInterval(250);
     connect(&m_retry, &QTimer::timeout, this, &DeckImporter::save);
-    // The progress text reads the job's stage, which deckStatusChanged moves first.
+    // The progress text comes from the job's stage, so deckStatusChanged sets the stage first.
     connect(&m_deck, &DeckImport::statusChanged, this, [this] {
         deckStatusChanged();
         emit progressChanged();

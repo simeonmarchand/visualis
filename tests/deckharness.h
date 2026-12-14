@@ -18,16 +18,17 @@
 #include <QTemporaryDir>
 #include <QUrl>
 
-// The operator harness with what the deck tests share (#345, #348): the importer set to the fake
-// soffice, synthetic decks and PDFs, slides as DeckImport leaves them, and presentation items
-// imported from a deck. The test binary's main is FAKESOFFICE_TEST_MAIN.
+// The operator harness, plus the setup the deck tests share (#345, #348). It has the importer
+// set to the fake soffice, synthetic decks and PDFs, slides as DeckImport leaves them, and
+// presentation items imported from a deck. The test binary uses FAKESOFFICE_TEST_MAIN as its
+// main.
 class DeckHarness : public OperatorHarness
 {
 protected:
     QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
     QString mediaFolder() const { return m_songs->library()->mediaPath(); }
 
-    // Slide images as DeckImport leaves them, as partial copies in media/.partial/.
+    // Slide images as DeckImport leaves them, which are partial copies in media/.partial/.
     QList<visualis::DeckSlide> convertedSlides(const QStringList &names)
     {
         QList<visualis::DeckSlide> slides;
@@ -40,8 +41,8 @@ protected:
         return slides;
     }
 
-    // The importer, set to convert into small slides with the fake soffice, which is this test
-    // binary.
+    // The importer, set to convert decks into small slides with the fake soffice. The fake
+    // soffice is this test binary.
     DeckImporter *importer()
     {
         auto *importer = m_engine->singletonInstance<DeckImporter *>("Visualis.Ui", "DeckImporter");
@@ -70,12 +71,12 @@ protected:
         return pdf;
     }
 
-    // A synthetic deck that the fake soffice turns into a PDF of `pages` pages.
+    // A synthetic deck that the fake soffice converts into a PDF of `pages` pages.
     QUrl deck(int pages)
     {
         qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(pages), pages)));
-        // An OpenDocument file, so the import skips the missing-fonts scan (#484), which takes
-        // seconds.
+        // An OpenDocument file, so the import skips the missing-fonts scan (#484). That scan
+        // takes seconds.
         const QString path = m_decks.filePath("Sermon.odp");
         QFile f(path);
         if (!f.open(QIODevice::WriteOnly) || f.write("synthetic deck") < 0)
@@ -83,14 +84,15 @@ protected:
         return QUrl::fromLocalFile(path);
     }
 
-    // A PDF exported from a presentation program. It imports with no converter (#344).
+    // A PDF exported from a presentation program. The import needs no converter (#344).
     QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     QStringList partials() const { return QDir(mediaFolder() + "/.partial").entryList(QDir::Files); }
 
     QVariantMap row(int i) const { return m_services->items().value(i).toMap(); }
 
-    // A presentation of `slides` converted from `deck` as it is now, the way DeckImporter makes it.
+    // A presentation of `slides` converted from the current `deck`, built the same way
+    // DeckImporter builds it.
     static std::pair<visualis::Presentation, QStringList> converted(const QString &deck, const QList<visualis::DeckSlide> &slides)
     {
         visualis::Presentation p;

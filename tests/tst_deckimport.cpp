@@ -780,7 +780,7 @@ private slots:
 
     // --- the deck report (#348) ---
 
-    // A deck that wasn't added gets advice on what to do, unless its error says it all.
+    // A deck that wasn't added gets advice, unless the error message is enough on its own.
     void eachFailureHasItsAdvice_data()
     {
         QTest::addColumn<DeckFailure>("failure");

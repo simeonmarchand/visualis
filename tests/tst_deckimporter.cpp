@@ -11,15 +11,15 @@
 
 using namespace visualis;
 
-// What the operator sees while a deck imports, and what they can do (#348): the importer's
-// progress, cancelling at each stage, and the report line and details when it's done.
+// Tests what the operator sees and does while a deck imports (#348). They cover the importer's
+// progress, cancelling at each stage, and the report line and details after the import.
 class DeckImporterTest : public DeckHarness
 {
     Q_OBJECT
 
     QString sofficeLog() const { return m_decks.filePath("soffice.log"); }
 
-    // The fake soffice hangs, and writes its log as it starts, so a test can wait until
+    // The fake soffice hangs. It writes its log when it starts, so a test can wait until
     // LibreOffice is running.
     void hangSoffice()
     {
@@ -39,8 +39,8 @@ private slots:
         m_engine.reset();
     }
 
-    // While a deck converts, the importer says which stage it's at, and while it draws, which
-    // slide.
+    // While a deck converts, the importer's progress shows the current stage. While the importer
+    // draws slides, the progress shows the current slide.
     void theProgressSaysWhatTheImportIsDoing()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -66,8 +66,8 @@ private slots:
 #endif
     }
 
-    // The operator can cancel a deck while LibreOffice converts it. Nothing is added, nothing is
-    // left in media/.partial/, and the report line says it was cancelled.
+    // The operator can cancel a deck while LibreOffice converts it. The importer adds nothing and
+    // leaves nothing in media/.partial/. The report line shows that the import was cancelled.
     void cancellingWhileLibreOfficeRunsAddsNothing()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -83,8 +83,8 @@ private slots:
         QCOMPARE(m_services->reportDetails(), QString());
     }
 
-    // Cancelling while the slides are drawn removes the ones written, even when the drawing
-    // finishes before it sees the cancel.
+    // Cancelling while the importer draws slides removes the slides already written. This holds
+    // even when the drawing finishes before the importer sees the cancel.
     void cancellingWhileDrawingRemovesTheSlides()
     {
 #ifndef Q_OS_MACOS
@@ -104,8 +104,8 @@ private slots:
         QVERIFY2(m_services->report().endsWith("the import was cancelled."), qPrintable(m_services->report()));
     }
 
-    // Cancelling while the importer waits for a busy library publishes nothing, and nothing is
-    // added once the library is free.
+    // Cancelling while the importer waits for a busy library publishes nothing. The importer
+    // adds nothing once the library is free.
     void cancellingWhileTheLibraryIsBusyAddsNothing()
     {
 #ifndef Q_OS_MACOS
@@ -146,8 +146,8 @@ private slots:
         QCOMPARE(partials(), QStringList());
     }
 
-    // A deck that's added with warnings says so on the report line, and the details list them.
-    // An OpenDocument deck's fonts and notes aren't read.
+    // When a deck is added with warnings, the report line mentions them and the details list them.
+    // The importer doesn't read an OpenDocument deck's fonts and notes.
     void aDeckAddedWithWarningsSaysSo()
     {
 #ifndef Q_OS_MACOS
@@ -164,7 +164,7 @@ private slots:
         QVERIFY2(m_services->reportDetails().contains("Couldn't read the deck's notes: "),
                  qPrintable(m_services->reportDetails()));
 
-        // A PDF has no fonts or notes to check, so it's added with nothing more to say.
+        // A PDF has no fonts or notes to check, so it's added with no warnings.
         QVERIFY(importer->importDeck(m_services->openId(), pdf(1), -1));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QCOMPARE(m_services->items().size(), 2);
@@ -172,8 +172,8 @@ private slots:
         QCOMPARE(m_services->reportDetails(), QString());
     }
 
-    // A smoke test. While a deck converts, the service pane shows its progress, and its Cancel
-    // button reaches DeckImporter::cancel.
+    // Smoke test. While a deck converts, the service pane shows the progress, and the pane's
+    // Cancel button calls DeckImporter::cancel.
     void theCancelButtonCancelsTheDeck()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -190,8 +190,8 @@ private slots:
         QTRY_VERIFY(!item(window, "deckProgress")->isVisible());
     }
 
-    // A smoke test. A deck that wasn't added shows Details… beside the report line, which opens
-    // the line's details.
+    // Smoke test. When a deck isn't added, a Details… button appears beside the report line and
+    // opens the line's details.
     void detailsOpensTheReportDetails()
     {
         QVERIFY(m_services->createService("Sunday"));
