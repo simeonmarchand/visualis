@@ -79,9 +79,7 @@ Rectangle {
     Rectangle {
         id: serviceBar
         objectName: "serviceBar"
-        // The bar is opaque and stacked above the grid, so nothing the grid draws past its edge
-        // shows here.
-        z: 1
+        // Opaque: header icons have been seen drawing past the grid's clip in offscreen grabs.
         color: Theme.bgPanel
         visible: view.showsService
         anchors.left: parent.left
@@ -109,7 +107,7 @@ Rectangle {
                 from: ServiceGridSettings.minTileWidth
                 to: ServiceGridSettings.maxTileWidth
                 value: ServiceGridSettings.tileWidth
-                onMoved: size => ServiceGridSettings.tileWidth = size
+                onMoved: size => serviceGrid.setTileWidth(size)
             }
 
             VSegmentedControl {
@@ -124,7 +122,7 @@ Rectangle {
                     { icon: "type", tooltip: "Text", value: ServiceGridSettings.Text, objectName: "serviceViewText" }
                 ]
                 currentIndex: model.findIndex(entry => entry.value === ServiceGridSettings.view)
-                onActivated: index => ServiceGridSettings.view = model[index].value
+                onActivated: index => serviceGrid.showView(model[index].value)
             }
         }
     }

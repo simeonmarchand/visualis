@@ -424,18 +424,55 @@ private slots:
         QQuickItem *grid = item(window, "serviceGrid");
         QVERIFY(m_services->goLive(10, 3));
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
-        gridSettings()->setView(ServiceGridSettings::Text);
+        click(window, item(window, "serviceViewText"));
         QTRY_VERIFY(shownIn(grid, "serviceTextRow10_3"));
-        gridSettings()->setView(ServiceGridSettings::List);
+        click(window, item(window, "serviceViewList"));
         QTRY_VERIFY(shownIn(grid, "serviceListRow10_3"));
+        click(window, item(window, "serviceViewGrid"));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+    }
 
-        // A tile size that changes the grid's columns does too.
-        gridSettings()->setView(ServiceGridSettings::Grid);
+    // A tile size that changes the grid's columns moves every row, so the live slide is brought
+    // back into view. One that leaves the columns as they were moves nothing, and the operator's
+    // scroll stays put (#410).
+    void aTileSizeThatChangesTheColumnsKeepsTheLiveSlideInView()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
+
         const int columns = grid->property("columns").toInt();
-        gridSettings()->setTileWidth(gridSettings()->minTileWidth());
-        QTRY_VERIFY(grid->property("columns").toInt() > columns);
+        click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(gridSettings()->tileWidth(), 250);
+        QCOMPARE(grid->property("columns").toInt(), columns);   // the window fits as many
+        QTest::qWait(100);
+        QVERIFY(!shownIn(grid, "serviceTile10_3"));
+
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
         QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+    }
+
+    // With nothing live, a switch keeps the item at the top of the view at the top.
+    void switchingTheViewKeepsTheOperatorsPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        auto *model = grid->property("model").value<QObject *>();
+        int header = -1;
+        QMetaObject::invokeMethod(model, "rowOf", Q_RETURN_ARG(int, header), Q_ARG(int, 8), Q_ARG(int, -1));
+        QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header), Q_ARG(int, 0));   // ListView.Beginning
+        QTRY_VERIFY(shownIn(grid, "gridHeader8"));
+
+        for (const char *view : {"serviceViewText", "serviceViewList", "serviceViewGrid"}) {
+            click(window, item(window, view));
+            QTRY_VERIFY2(shownIn(grid, "gridHeader8"), view);
+            QVERIFY2(!shownIn(grid, "gridHeader7"), view);   // at the top, not just somewhere in view
+        }
     }
 
     // A library song live while a service is open is named too: Next steps it, not the service.

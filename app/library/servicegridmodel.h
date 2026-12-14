@@ -43,6 +43,8 @@ public:
     // The row showing item `itemIndex`'s slide `slideIndex`: its header's when the item is
     // collapsed or `slideIndex` is -1; -1 when there's no such slide. For following what's live.
     Q_INVOKABLE int rowOf(int itemIndex, int slideIndex) const;
+    // The item row `row` shows, header or slides; -1 when there's no such row.
+    Q_INVOKABLE int itemIndexAt(int row) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;

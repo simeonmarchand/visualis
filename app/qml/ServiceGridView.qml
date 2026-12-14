@@ -62,15 +62,20 @@ ListView {
 
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {
+        revealAt(itemIndex, slide, ListView.Contain)
+    }
+
+    // Like reveal, at `mode`, a ListView.PositionMode.
+    function revealAt(itemIndex: int, slide: int, mode: int) {
         const row = gridModel.rowOf(itemIndex, slide)
         if (row < 0)
             return
         // Rows of two heights: the list's length is a guess from the rows made so far, and
         // a far row can land outside the view until the rows on the way exist. Once laid
         // out, a second pass puts it right.
-        positionViewAtIndex(row, ListView.Contain)
+        positionViewAtIndex(row, mode)
         forceLayout()
-        positionViewAtIndex(row, ListView.Contain)
+        positionViewAtIndex(row, mode)
     }
 
     // An item the operator picks comes into view: its header, or the live slide when it's the
@@ -89,13 +94,26 @@ ListView {
     // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
-    // Rows move when the operator picks another view or tile size. Once the rows are remade, scroll
-    // to the live slide again. This doesn't run on every change of columns, because a resize or the
-    // window opening would then cut a scroll short.
-    Connections {
-        target: ServiceGridSettings
-        function onViewChanged() { Qt.callLater(list.scrollToLive) }
-        function onTileWidthChanged() { Qt.callLater(list.scrollToLive) }
+    // The operator's view and tile size go through these, not straight to ServiceGridSettings.
+    // Both can remake every row in new places; once they're remade, the live slide is found
+    // again or, with nothing live, the item that was at the top goes back there. A size that
+    // leaves the columns as they were moves nothing, so the operator's scroll stays put. A
+    // resize or the window opening never scrolls.
+    function showView(view: int) {
+        const topItem = gridModel.itemIndexAt(indexAt(0, contentY))
+        ServiceGridSettings.view = view
+        Qt.callLater(() => {
+            if (liveItem >= 0)
+                scrollToLive()
+            else if (topItem >= 0)
+                revealAt(topItem, -1, ListView.Beginning)
+        })
+    }
+    function setTileWidth(width: int) {
+        const before = columns
+        ServiceGridSettings.tileWidth = width
+        if (columns !== before)
+            Qt.callLater(scrollToLive)
     }
     function scrollToLive() {
         if (liveItem < 0)
