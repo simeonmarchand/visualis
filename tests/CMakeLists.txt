@@ -38,6 +38,8 @@ target_compile_definitions(tst_uicomponents PRIVATE APP_QML_DIR="${CMAKE_SOURCE_
 target_include_directories(tst_secondclickfilter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_include_directories(tst_servicegridsettings PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_include_directories(tst_outputs PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_stagelayout visualis_ui visualis_core)
+target_include_directories(tst_stagelayout PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_outputdisplays Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_outputdisplays PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # Uses three displays so an output can go on one while the operator window is on another.
