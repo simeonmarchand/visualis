@@ -26,11 +26,11 @@ bool covers(const VerseRange &r, int chapter, int verse)
 }
 
 // Returns the verses of `range` in `translation`. A range into the next chapter may start past
-// the end of its first chapter in this translation. John 3:18-4:1 does this in the KJV, which
-// ends John 3 at verse 17. This function then returns the verses after that end. Pairing shows
-// the first chapter as gaps, and expansion warns when every translation does this. The source
-// stops an end verse past a chapter's end (#340). Any other error, verse 0 among them, is the
-// source's own, as it is when the source has none of the verses.
+// the end of its first chapter in this translation. Revelation 12:18-13:1 does this in the KJV,
+// which ends Revelation 12 at verse 17. This function then returns the verses after that end.
+// Pairing shows the first chapter as gaps, and expansion warns when every translation does this.
+// The source stops an end verse past a chapter's end (#340). Any other error, verse 0 among them,
+// is the source's own, as it is when the source has none of the verses.
 PassageResult versesOrGaps(VerseSource &source, const QString &translation, const VerseRange &range)
 {
     const PassageResult exact = source.verses(translation, {range});
