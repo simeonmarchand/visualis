@@ -282,7 +282,7 @@ private slots:
         t.kind = TemplateKind::Stage;
         t.regions << TextRegion{"clock", "Clock", {}, {}, RegionSource::Clock, ClockFormat{true, false, false}};
         const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
-        QCOMPARE(region["clock"].toObject(), (QJsonObject{{"hours", 12}, {"amPm", false}, {"seconds", false}}));
+        QCOMPARE(region["clock"].toObject(), (QJsonObject{{"twelveHour", true}, {"amPm", false}, {"seconds", false}}));
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         compareTemplates(*r.tmpl, t);
@@ -306,8 +306,7 @@ private slots:
     {
         QTest::addColumn<QJsonValue>("clock");
         QTest::newRow("not an object") << QJsonValue("12h");
-        QTest::newRow("hours not 12 or 24") << QJsonValue(QJsonObject{{"hours", 13}});
-        QTest::newRow("hours as text") << QJsonValue(QJsonObject{{"hours", "12"}});
+        QTest::newRow("12-hour not a bool") << QJsonValue(QJsonObject{{"twelveHour", 12}});
         QTest::newRow("AM/PM not a bool") << QJsonValue(QJsonObject{{"amPm", "yes"}});
         QTest::newRow("seconds not a bool") << QJsonValue(QJsonObject{{"seconds", 0}});
     }
@@ -327,13 +326,13 @@ private slots:
     void anEditedClockFormatReplacesTheOneRead()
     {
         const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"},
-                                             {"clock", QJsonObject{{"hours", 12}, {"style", "digital"}}}}};
+                                             {"clock", QJsonObject{{"twelveHour", true}, {"style", "digital"}}}}};
         TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         QVERIFY(r.tmpl->regions[0].clock.twelveHour);
         r.tmpl->regions[0].clock = ClockFormat{};
         const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject()["clock"].toObject();
-        QCOMPARE(out["hours"].toInt(), 24);
+        QCOMPARE(out["twelveHour"].toBool(), false);
         QCOMPARE(out["style"].toString(), QStringLiteral("digital"));
     }
 

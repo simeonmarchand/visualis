@@ -43,7 +43,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
-    // {hours: 24, amPm: true, seconds: true}.
+    // {twelveHour: false, amPm: true, seconds: true}.
     Q_PROPERTY(QVariantMap clockFormat READ clockFormat NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
@@ -148,7 +148,7 @@ public:
     Q_INVOKABLE void removeRegion();
     // What the selected box shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
-    // Changes the selected box's clock format by `change`, keyed as in `clockFormat`: {hours: 12}
+    // Changes the selected box's clock format by `change`, keyed as in `clockFormat`: {seconds: false}
     // alone changes only that. An invalid value is refused, with `warnings` saying why.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by

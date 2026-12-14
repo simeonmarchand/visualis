@@ -4,15 +4,16 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
-#include <QLocale>
 #include <QObject>
 #include <QRectF>
 #include <QString>
 #include <QStringList>
-#include <QTime>
 #include <QUuid>
 
 #include <optional>
+
+class QLocale;
+class QTime;
 
 // Stored templates (plan 5.4) and the per-item and per-slide overrides on top of them
 // (plan 5.2). Everything is resolution-independent: positions and sizes are fractions of

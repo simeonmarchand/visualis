@@ -181,7 +181,7 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
 
 QJsonObject clockFormatToJson(const ClockFormat &format)
 {
-    return {{"hours", format.twelveHour ? 12 : 24}, {"amPm", format.amPm}, {"seconds", format.seconds}};
+    return {{"twelveHour", format.twelveHour}, {"amPm", format.amPm}, {"seconds", format.seconds}};
 }
 
 ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
@@ -189,14 +189,7 @@ ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, c
 {
     ClockFormat f = base;
     Reader r(json, where, warnings);
-    if (const QJsonValue hours = json.value("hours"); !hours.isUndefined()) {
-        const double h = hours.toDouble(std::nan(""));
-        if (hours.isDouble() && (h == 12 || h == 24))
-            f.twelveHour = h == 12;
-        else
-            r.report(QStringLiteral("%1 is %2, which isn't valid; using %3")
-                         .arg(r.where("hours"), show(hours), QString::number(f.twelveHour ? 12 : 24)));
-    }
+    r.boolean("twelveHour", f.twelveHour);
     r.boolean("amPm", f.amPm);
     r.boolean("seconds", f.seconds);
     return f;
@@ -317,7 +310,9 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
-        // A format read from the file is written back even when it's the default again.
+        // Written whenever the file had it too, or overlay would keep the file's old format after
+        // an edit back to the default. Overlaying, rather than dropping the key, keeps unknown keys
+        // inside it.
         if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
             known["clock"] = clockFormatToJson(region.clock);
         regions.append(overlay(region.extra, known));

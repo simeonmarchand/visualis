@@ -591,39 +591,43 @@ Item {
                             color: Theme.textSecondary
                         }
                         // How a clock box shows the time (#394).
-                        RowLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
                             visible: editor.regionSource === "clock"
                             spacing: Theme.sm
-                            Label { text: "Clock"; color: Theme.textPrimary }
-                            VComboBox {
-                                objectName: "clockHoursChoice"
+                            RowLayout {
                                 Layout.fillWidth: true
-                                model: [{text: "12-hour", hours: 12}, {text: "24-hour", hours: 24}]
-                                textRole: "text"
-                                valueRole: "hours"
-                                currentIndex: indexOfValue(editor.clockFormat.hours)
-                                onActivated: index => editor.setClockFormat({hours: model[index].hours})
+                                spacing: Theme.sm
+                                Label { text: "Clock"; color: Theme.textPrimary }
+                                VComboBox {
+                                    objectName: "clockHoursChoice"
+                                    Layout.fillWidth: true
+                                    model: [{text: "12-hour", twelveHour: true}, {text: "24-hour", twelveHour: false}]
+                                    textRole: "text"
+                                    valueRole: "twelveHour"
+                                    currentIndex: indexOfValue(editor.clockFormat.twelveHour)
+                                    onActivated: editor.setClockFormat({twelveHour: currentValue})
+                                }
                             }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            visible: editor.regionSource === "clock"
-                            spacing: Theme.md
-                            VCheckBox {
-                                objectName: "clockAmPm"
-                                text: "AM/PM"
-                                enabled: editor.clockFormat.hours === 12
-                                checked: editor.clockFormat.amPm ?? true
-                                onClicked: editor.setClockFormat({amPm: checked})
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.md
+                                // A 24-hour clock shows no AM/PM, so the box shows unchecked.
+                                VCheckBox {
+                                    objectName: "clockAmPm"
+                                    text: "AM/PM"
+                                    enabled: editor.clockFormat.twelveHour
+                                    checked: editor.clockFormat.twelveHour && editor.clockFormat.amPm
+                                    onClicked: editor.setClockFormat({amPm: checked})
+                                }
+                                VCheckBox {
+                                    objectName: "clockSeconds"
+                                    text: "Seconds"
+                                    checked: editor.clockFormat.seconds
+                                    onClicked: editor.setClockFormat({seconds: checked})
+                                }
+                                Item { Layout.fillWidth: true }
                             }
-                            VCheckBox {
-                                objectName: "clockSeconds"
-                                text: "Seconds"
-                                checked: editor.clockFormat.seconds ?? true
-                                onClicked: editor.setClockFormat({seconds: checked})
-                            }
-                            Item { Layout.fillWidth: true }
                         }
                         VMenu {
                             id: addBoxMenu

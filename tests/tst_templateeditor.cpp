@@ -359,11 +359,11 @@ private slots:
     {
         m_editor->create("Band", "stage");
         m_editor->selectRegion("clock");
-        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"hours", 24}, {"amPm", true}, {"seconds", true}}));
-        m_editor->setClockFormat({{"hours", 12}});
-        m_editor->setClockFormat({{"seconds", false}});   // keeps the hours
+        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"twelveHour", false}, {"amPm", true}, {"seconds", true}}));
+        m_editor->setClockFormat({{"twelveHour", true}});
+        m_editor->setClockFormat({{"seconds", false}});   // keeps 12-hour
         QVERIFY(m_editor->warnings().isEmpty());
-        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"hours", 12}, {"amPm", true}, {"seconds", false}}));
+        QCOMPARE(m_editor->clockFormat(), (QVariantMap{{"twelveHour", true}, {"amPm", true}, {"seconds", false}}));
         const QVariantMap clock = m_editor->regions()[2].toMap();
         QCOMPARE(clock.value("id").toString(), QStringLiteral("clock"));
         QCOMPARE(clock.value("clockFormat").value<ClockFormat>(), (ClockFormat{true, true, false}));
@@ -377,7 +377,7 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->selectRegion("clock");
         QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
-        m_editor->setClockFormat({{"hours", 12}, {"seconds", "no"}});
+        m_editor->setClockFormat({{"twelveHour", true}, {"seconds", "no"}});
         QCOMPARE(m_editor->warnings().size(), 1);
         QVERIFY2(m_editor->warnings().first().contains("seconds"), qPrintable(m_editor->warnings().first()));
         QCOMPARE(changed.count(), 1);   // the controls snap back
@@ -385,7 +385,7 @@ private slots:
         QCOMPARE(stored().region("clock")->clock, ClockFormat{});
 
         m_editor->create("Ours");   // a lyrics template has no clock box
-        m_editor->setClockFormat({{"hours", 12}});
+        m_editor->setClockFormat({{"twelveHour", true}});
         QVERIFY(!m_editor->error().isEmpty());
         m_editor->flush();
         QCOMPARE(stored().regions[0].clock, ClockFormat{});
@@ -1816,8 +1816,9 @@ private slots:
         editor->selectRegion("clock");
         QTRY_VERIFY(hours->isVisible());
 
+        hours->setProperty("currentIndex", 0);
         QMetaObject::invokeMethod(hours, "activated", Q_ARG(int, 0));
-        QCOMPARE(editor->clockFormat().value("hours").toInt(), 12);
+        QCOMPARE(editor->clockFormat().value("twelveHour").toBool(), true);
         auto *amPm = themeItem(window, "clockAmPm");
         QVERIFY(amPm);
         QTRY_VERIFY(amPm->isEnabled());
@@ -1835,8 +1836,9 @@ private slots:
         QTRY_VERIFY2(shortClock.match(findItem(preview, "stageText_clock")->property("text").toString()).hasMatch(),
                      qPrintable(findItem(preview, "stageText_clock")->property("text").toString()));
 
+        hours->setProperty("currentIndex", 1);
         QMetaObject::invokeMethod(hours, "activated", Q_ARG(int, 1));
-        QCOMPARE(editor->clockFormat().value("hours").toInt(), 24);
+        QCOMPARE(editor->clockFormat().value("twelveHour").toBool(), false);
         QTRY_VERIFY(!amPm->isEnabled());   // a 24-hour clock has no AM/PM
     }
 

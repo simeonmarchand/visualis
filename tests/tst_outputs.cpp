@@ -561,6 +561,24 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
     }
 
+    // A clock box draws in its template's format (#394): 12-hour, AM/PM, no seconds.
+    void stageClockFollowsItsFormat()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Clock";
+        t.kind = TemplateKind::Stage;
+        t.regions << TextRegion{"clock", "Clock", RegionStyle{}, {}, RegionSource::Clock,
+                                ClockFormat{true, true, false}};
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        // Both sides are read again on each try, so a minute turning over mid-check doesn't fail it.
+        QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
+    }
+
     // The look-ahead boxes show the next slide's notes and the next groups, with the groups on
     // pills in their colors (#391).
     void stageDrawsTheLookAheadSources()

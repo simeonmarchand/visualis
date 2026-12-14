@@ -1,6 +1,9 @@
 #include "template.h"
 #include "templatejson.h"
 
+#include <QLocale>
+#include <QTime>
+
 #include <algorithm>
 #include <cmath>
 
