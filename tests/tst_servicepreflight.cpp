@@ -295,7 +295,9 @@ private slots:
         QCOMPARE(m_services->items().size(), 1);
         QCOMPARE(item(0).value("title").toString(), QStringLiteral("Amazing Grace"));
         QVERIFY(!changed.isEmpty());
-        QVERIFY2(!m_services->preflightSummary().contains("item"), qPrintable(m_services->preflightSummary()));
+        // The default's line comes last, so starting with it means no item line is left.
+        QVERIFY2(m_services->preflightSummary().startsWith("The service's default background:"),
+                 qPrintable(m_services->preflightSummary()));
         QVERIFY(m_services->preflightSummary().contains("Default.png"));
         changed.clear();
         QVERIFY(m_services->removeServiceBackground(service));
