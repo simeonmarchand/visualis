@@ -333,6 +333,18 @@ TextRegion newStageRegion(RegionSource source)
     return r;
 }
 
+TextRegion newTextRegion(const Template &tmpl)
+{
+    const TextRegion *main = tmpl.region(QStringLiteral("main"));
+    TextRegion r{QStringLiteral("text"), QStringLiteral("Text"), main ? main->style : RegionStyle{}, {},
+                 RegionSource::FixedText};
+    r.text = QStringLiteral("Text");
+    r.style.frame = QRectF(0.3, 0.4, 0.4, 0.2);   // as newStageRegion's
+    r.style.maxSize = 0.05;
+    r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
+    return r;
+}
+
 namespace {
 
 // Whether `locale`'s short time format puts its AM/PM marker before the hour, as in "AP h:mm".

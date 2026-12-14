@@ -203,6 +203,44 @@ private slots:
                  qPrintable(choice.problem));
     }
 
+    // #397: a text box added to a lyrics or scripture template shows its fixed text, plain, on
+    // every slide. The slide's own text stays in "main".
+    void anAddedTextBoxShowsItsFixedTextOnEverySlide()
+    {
+        Template lyrics = named("Georgia");
+        TextRegion label = newTextRegion(lyrics);
+        label.text = QStringLiteral("Sing <along>");
+        lyrics.regions << label;
+        const LiveItem live = liveItem(songItem(sample(), pick(lyrics)), sample(), templateSet({lyrics}), {});
+        QCOMPARE(live.slides.size(), 3);
+        for (const LiveSlide &s : live.slides) {
+            QCOMPARE(s.content->regions["text"].text, QStringLiteral("Sing <along>"));
+            QVERIFY(!s.content->regions["text"].styled);
+        }
+        QCOMPARE(live.slides[1].content->regions["main"].text, QStringLiteral("Let earth receive"));
+        QVERIFY(live.warnings.isEmpty());
+
+        Template scripture = builtInScriptureTemplate();
+        scripture.id = QUuid::createUuid();
+        scripture.regions << label;
+        ServiceItem reading = scriptureItem();
+        reading.overrides = pick(scripture);
+        const LiveItem read = liveItem(reading, scriptureSong(), templateSet({scripture}), {});
+        QCOMPARE(read.slides[1].content->regions["text"].text, QStringLiteral("Sing <along>"));
+        QCOMPARE(read.slides[1].content->regions["reference"].text, QStringLiteral("John 3:17"));
+    }
+
+    // #397: each region carries its place in the template's list, which the outputs draw in:
+    // later on top.
+    void eachRegionCarriesItsDrawingOrder()
+    {
+        Template lyrics = named("Georgia");
+        lyrics.regions.prepend(newTextRegion(lyrics));   // under the lyrics
+        const LiveItem live = liveItem(songItem(sample(), pick(lyrics)), sample(), templateSet({lyrics}), {});
+        QCOMPARE(live.slides[0].content->regions["text"].order, 0);
+        QCOMPARE(live.slides[0].content->regions["main"].order, 1);
+    }
+
     // A lyric's text is plain.
     void aSongsTextIsPlain()
     {

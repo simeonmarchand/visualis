@@ -126,7 +126,7 @@ public:
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
-// slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
+// slide's text and ignore it, except FixedText, which a box added to them shows (#397). ItemTitle is the stage's header line: the item's title and its
 // position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
 // the service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
@@ -307,6 +307,10 @@ TextRegion creditRegion(const Template &tmpl);
 // like Default's box for the source. A box on a pill starts like Default's group box, and a
 // fixed-text box starts like Default's title, with "Text" so it shows (#395).
 TextRegion newStageRegion(RegionSource source);
+// A text box as the editor adds one to a lyrics, scripture or title template (#397), before the
+// editor makes the id unique: "text", named "Text", showing the fixed text "Text" on every slide.
+// It sits in the middle of the output in `tmpl`'s main region's look, smaller.
+TextRegion newTextRegion(const Template &tmpl);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

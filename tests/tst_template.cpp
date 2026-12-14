@@ -376,6 +376,31 @@ private slots:
         QCOMPARE(newStageRegion(RegionSource::Notes).style.color, RegionStyle{}.color);
     }
 
+    // A text box added to a lyrics, scripture or title template shows fixed text (#397). It
+    // starts mid-screen in the main region's look, smaller, with text so it shows.
+    void aNewTextBoxStartsInTheMainRegionsLook()
+    {
+        Template t = builtInLyricsTemplate();
+        t.regions[0].style.fontFamily = QStringLiteral("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+        const TextRegion box = newTextRegion(t);
+        QCOMPARE(box.id, QStringLiteral("text"));
+        QCOMPARE(box.name, QStringLiteral("Text"));
+        QCOMPARE(box.source, RegionSource::FixedText);
+        QCOMPARE(box.text, QStringLiteral("Text"));
+        QCOMPARE(box.style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(box.style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(box.style.shadow, t.regions[0].style.shadow);
+        QCOMPARE(box.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+        QCOMPARE(box.style.maxSize, 0.05);
+        QVERIFY(box.style.minSize <= box.style.maxSize);
+
+        // A template with no main region gives the plain style.
+        Template bare = t;
+        bare.regions.clear();
+        QCOMPARE(newTextRegion(bare).style.color, RegionStyle{}.color);
+    }
+
     // A fixed-text box keeps its text in the region's "text" key (#395).
     void aFixedTextBoxRoundTrips()
     {
@@ -391,6 +416,24 @@ private slots:
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         compareTemplates(*r.tmpl, t);
+    }
+
+    // #397: a lyrics template's added text boxes keep their text, their names and their order
+    // through a save, as a stage template's do.
+    void aLyricsTemplatesTextBoxesRoundTrip()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        TextRegion box = newTextRegion(t);
+        box.name = "Sing along";
+        box.text = "Sing!";
+        t.regions.prepend(box);
+        t.regions[1].name = "Lyrics";
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+        QCOMPARE(r.tmpl->regions[0].text, QStringLiteral("Sing!"));
+        QCOMPARE(r.tmpl->regions[1].name, QStringLiteral("Lyrics"));
     }
 
     // Old templates have no "text" key and read without a warning. A box that has no text and

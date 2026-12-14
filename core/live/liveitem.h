@@ -36,18 +36,21 @@ struct ContentRegion {
     Q_PROPERTY(QString text MEMBER text)
     Q_PROPERTY(visualis::RegionStyle style MEMBER style)
     Q_PROPERTY(bool styled MEMBER styled)
+    Q_PROPERTY(int order MEMBER order)
 
 public:
     QString text;
     RegionStyle style;
     bool styled = false;   // `text` is Qt StyledText (Group::regionText); otherwise plain
+    int order = 0;         // the region's place in its template's list; higher draws on top (#397)
 
     bool operator==(const ContentRegion &) const = default;
 };
 
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
-// by region id, with the slide's text in "main" and its group's region text in the others,
-// the presentation slide's image under them, and the transition it changes with.
+// by region id, with the slide's text in "main", and its group's region text or a fixed-text
+// region's own text in the others. The presentation slide's image is under them, and the
+// transition is the one it changes with.
 struct Content {
     Q_GADGET
     // For QML: content.regions.main.style.fontFamily.
