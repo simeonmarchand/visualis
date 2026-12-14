@@ -395,23 +395,28 @@ void TemplateEditor::setCreditSlides(const QString &slides)
 
 void TemplateEditor::addRegion(const QString &source)
 {
-    if (!requireStage())
+    if (!requireEditable())
         return;
+    const bool stage = m_tmpl.kind == TemplateKind::Stage;
     const RegionSource src = regionSourceFromName(source);
     QString refused;
     if (src == RegionSource::Unknown)
         refused = notASource(source);
+    else if (!stage && src != RegionSource::FixedText)
+        refused = QStringLiteral("Only a stage box can show \"%1\".").arg(regionSourceLabel(src));
     else if (m_tmpl.regions.size() >= templatelimits::kRegions)
         refused = QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
     if (!refused.isEmpty()) {
         setProblems({refused}, {});
         return;
     }
-    TextRegion r = newStageRegion(src);
+    TextRegion r = stage ? newStageRegion(src) : newTextRegion(m_tmpl);
     // "clock", then "clock2": an id no region has, and a name to match.
+    const QString id = r.id;
+    const QString name = r.name;
     for (int n = 2; m_tmpl.region(r.id); ++n) {
-        r.id = source + QString::number(n);
-        r.name = regionSourceLabel(src) + QLatin1Char(' ') + QString::number(n);
+        r.id = id + QString::number(n);
+        r.name = name + QLatin1Char(' ') + QString::number(n);
     }
     m_tmpl.regions << r;
     m_regionId = r.id;
@@ -423,14 +428,57 @@ void TemplateEditor::removeRegion()
     const qsizetype i = std::find_if(m_tmpl.regions.cbegin(), m_tmpl.regions.cend(),
                                      [this](const TextRegion &r) { return r.id == m_regionId; })
                         - m_tmpl.regions.cbegin();
-    if (i >= m_tmpl.regions.size() || !requireStage())
+    if (i >= m_tmpl.regions.size() || !requireEditable())
         return;
     if (m_tmpl.regions.size() == 1) {
         setProblems({QStringLiteral("A template needs at least one box.")}, {});
         return;
     }
+    // Without "main", songs would draw with the built-in template instead (chooseTemplate).
+    if (m_tmpl.kind != TemplateKind::Stage && m_regionId == QLatin1String("main")) {
+        setProblems({QStringLiteral("The main box shows each slide's text, so it can't be deleted.")}, {});
+        return;
+    }
+    if (m_regionId == kCreditRegionId)
+        m_tmpl.creditSlides = CreditSlides::None;
     m_tmpl.regions.removeAt(i);
     m_regionId = m_tmpl.regions.value(std::min(i, m_tmpl.regions.size() - 1)).id;
+    edited();
+}
+
+void TemplateEditor::renameRegion(const QString &name)
+{
+    TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || !requireEditable())
+        return;
+    const QString trimmed = name.trimmed();
+    if (trimmed.size() > templatelimits::kTextLength) {
+        setProblems({QStringLiteral("A box's name can be at most %1 characters.").arg(templatelimits::kTextLength)}, {});
+        emit templateChanged();   // the field goes back
+        return;
+    }
+    if (trimmed.isEmpty() || trimmed == r->name) {
+        emit templateChanged();   // the field shows the name kept
+        return;
+    }
+    r->name = trimmed;
+    edited();
+}
+
+void TemplateEditor::moveRegion(int to)
+{
+    const qsizetype from = std::find_if(m_tmpl.regions.cbegin(), m_tmpl.regions.cend(),
+                                        [this](const TextRegion &r) { return r.id == m_regionId; })
+                           - m_tmpl.regions.cbegin();
+    if (from >= m_tmpl.regions.size() || !requireEditable())
+        return;
+    if (to < 0 || to >= m_tmpl.regions.size()) {
+        setProblems({QStringLiteral("A box can't move to place %1 of %2.").arg(to + 1).arg(m_tmpl.regions.size())}, {});
+        return;
+    }
+    if (to == from)
+        return;
+    m_tmpl.regions.move(from, to);
     edited();
 }
 
@@ -469,8 +517,13 @@ void TemplateEditor::setClockFormat(const QVariantMap &change)
 void TemplateEditor::setFixedText(const QString &text)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r || !requireStage())
+    if (!r || !requireEditable())
         return;
+    if (m_tmpl.kind != TemplateKind::Stage && r->source != RegionSource::FixedText) {
+        setProblems({}, QStringLiteral("\"%1\" shows each slide's text, not fixed text.").arg(r->name));
+        emit templateChanged();   // the field goes back
+        return;
+    }
     if (text.size() > templatelimits::kTextLength) {
         setProblems({QStringLiteral("A box's text can be at most %1 characters.").arg(templatelimits::kTextLength)}, {});
         emit templateChanged();   // the field goes back

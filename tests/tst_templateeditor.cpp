@@ -503,19 +503,180 @@ private slots:
         QCOMPARE(region.value("color").toString(), QStringLiteral("#00ff00"));
     }
 
-    // Boxes are a stage template's: a lyrics template keeps its one "main" region, which songs
-    // draw through.
-    void aLyricsTemplateRefusesBoxEdits()
+    // #397: a lyrics, title or scripture template gains text boxes that show fixed text, the
+    // same on every slide. Each gets an id of its own, is selected, and is saved.
+    void aTextBoxIsAddedToEveryKindOfTemplate()
+    {
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        const QString scripture = m_editor->duplicate();
+        const QStringList made = {m_editor->create("Ours"), m_editor->create("Heading", "title"), scripture};
+        for (const QString &id : made) {
+            m_editor->select(id);
+            const qsizetype before = m_editor->regions().size();
+            m_editor->addRegion("fixed_text");
+            m_editor->addRegion("fixed_text");
+            QVERIFY2(m_editor->error().isEmpty() && m_editor->warnings().isEmpty(), qPrintable(m_editor->error()));
+            QCOMPARE(m_editor->regionId(), QStringLiteral("text2"));
+            QCOMPARE(m_editor->regions().last().toMap().value("name").toString(), QStringLiteral("Text 2"));
+            QCOMPARE(m_editor->preview().regions.value("text").text, QStringLiteral("Text"));
+            QVERIFY(m_editor->flush());
+            const Template t = stored();
+            QCOMPARE(t.regions.size(), before + 2);
+            QCOMPARE(t.region("text")->source, RegionSource::FixedText);
+            QCOMPARE(t.region("text")->name, QStringLiteral("Text"));
+        }
+
+        // Up to the limit, as a stage template's boxes.
+        while (m_editor->regions().size() < templatelimits::kRegions)
+            m_editor->addRegion("fixed_text");
+        QVERIFY(m_editor->warnings().isEmpty());
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->regions().size(), templatelimits::kRegions);
+        QVERIFY(!m_editor->warnings().isEmpty());
+    }
+
+    // Only a stage box shows a source such as the clock. A lyrics template's boxes show the
+    // slide or fixed text.
+    void aLyricsTemplateTakesOnlyTextBoxes()
     {
         m_editor->create("Ours");
         m_editor->addRegion("clock");
-        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(!m_editor->warnings().isEmpty());
         m_editor->setRegionSource("clock");
-        m_editor->removeRegion();
+        QVERIFY(!m_editor->error().isEmpty());
         m_editor->flush();
         QCOMPARE(stored().regions.size(), 1);
         QCOMPARE(stored().regions[0].id, QStringLiteral("main"));
         QCOMPARE(stored().regions[0].source, RegionSource::CurrentSlide);
+    }
+
+    // An added box's fixed text changes and is saved. The main region shows the slide, so it
+    // has no fixed text to set.
+    void aTextBoxsFixedTextChangesAndPersists()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        m_editor->setFixedText("Sing along");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("text")->text, QStringLiteral("Sing along"));
+        QCOMPARE(m_editor->preview().regions.value("text").text, QStringLiteral("Sing along"));
+
+        m_editor->selectRegion("main");
+        m_editor->setFixedText("Lost");
+        QVERIFY(!m_editor->error().isEmpty());
+        m_editor->flush();
+        QVERIFY(stored().region("main")->text.isEmpty());
+    }
+
+    // Songs draw their slides in "main", so it stays; the box before a removed last box is
+    // selected next.
+    void theMainRegionCantBeRemoved()
+    {
+        m_editor->create("Ours");
+        m_editor->removeRegion();
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->regions().size(), 1);
+
+        m_editor->addRegion("fixed_text");
+        m_editor->removeRegion();
+        QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions.size(), 1);
+    }
+
+    // Removing the credit region turns the credit off, so the setting never claims a credit
+    // that can't show. Turning it on again brings the region back.
+    void removingTheCreditRegionTurnsTheCreditOff()
+    {
+        m_editor->create("Credited");
+        m_editor->setCreditSlides("first");
+        m_editor->selectRegion("credit");
+        m_editor->removeRegion();
+        QCOMPARE(m_editor->creditSlides(), QStringLiteral("none"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().creditSlides, CreditSlides::None);
+        QVERIFY(!stored().region("credit"));
+
+        m_editor->setCreditSlides("last");
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().region("credit"));
+    }
+
+    // A scripture template's reference and attributions can go. The reading still shows its
+    // attribution, at the end of the passage (liveitem).
+    void scripturesOtherRegionsCanBeRemoved()
+    {
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        m_editor->duplicate();
+        for (const char *id : {"reference", "attribution"}) {
+            m_editor->selectRegion(id);
+            m_editor->removeRegion();
+            QVERIFY2(m_editor->warnings().isEmpty() && m_editor->error().isEmpty(), id);
+        }
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions.size(), 1);
+        QCOMPARE(stored().regions[0].id, QStringLiteral("main"));
+    }
+
+    // A rename changes the name the lists show, never the id that slide overrides use. Every
+    // kind's boxes can be renamed, built-in regions included.
+    void aRenamedBoxKeepsItsId()
+    {
+        m_editor->create("Ours");
+        m_editor->renameRegion("  Lyrics  ");
+        QCOMPARE(m_editor->regions().first().toMap().value("name").toString(), QStringLiteral("Lyrics"));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("main")->name, QStringLiteral("Lyrics"));
+
+        // A blank name keeps the old one; one too long to save is refused.
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->renameRegion("   ");
+        QCOMPARE(changed.count(), 1);   // the field goes back
+        QVERIFY(m_editor->warnings().isEmpty());
+        m_editor->renameRegion(QString(templatelimits::kTextLength + 1, u'x'));
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("main")->name, QStringLiteral("Lyrics"));
+
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("clock");
+        m_editor->renameRegion("Time");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().region("clock")->name, QStringLiteral("Time"));
+
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        m_editor->renameRegion("Words");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(builtInLyricsTemplate().regions[0].name, m_editor->regions().first().toMap().value("name").toString());
+    }
+
+    // A box's place in the list is its drawing order: later boxes draw on top.
+    void aBoxMovesInTheList()
+    {
+        m_editor->create("Ours");
+        m_editor->addRegion("fixed_text");
+        m_editor->addRegion("fixed_text");   // text2, selected
+        m_editor->moveRegion(0);
+        auto ids = [this] {
+            QStringList out;
+            for (const QVariant &r : m_editor->regions())
+                out << r.toMap().value("id").toString();
+            return out;
+        };
+        QCOMPARE(ids(), (QStringList{"text2", "main", "text"}));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text2"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions[0].id, QStringLiteral("text2"));
+
+        m_editor->moveRegion(3);
+        m_editor->moveRegion(-1);
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(ids(), (QStringList{"text2", "main", "text"}));
+
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        m_editor->moveRegion(0);
+        QVERIFY(!m_editor->error().isEmpty());
     }
 
     // Deleted here or elsewhere, a stage template gives way to the built-in Default stage
@@ -1873,7 +2034,7 @@ private slots:
         QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size() + 1);
         QVERIFY(themeItem(window, "stageBox_notes"));
 
-        auto *remove = themeItem(window, "removeStageBox");
+        auto *remove = themeItem(window, "removeBox");
         QVERIFY(remove && remove->isEnabled());
         click(window, remove);
         QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size());
@@ -1890,6 +2051,60 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/stage-template-editor.png");
         }
+    }
+
+    // #397: Theme mode's box controls add, name, move and delete a lyrics template's text boxes.
+    // A stage box's source and clock controls stay hidden.
+    void aLyricsTemplatesBoxControlsReachTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        auto ids = [editor] {
+            QStringList out;
+            for (const QVariant &r : editor->regions())
+                out << r.toMap().value("id").toString();
+            return out;
+        };
+
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = themeItem(window, "addTextBox")) && add->isVisible());
+        QVERIFY(!themeItem(window, "addStageBox")->isVisible());
+        QVERIFY(!themeItem(window, "regionSource")->isVisible());
+        auto *remove = themeItem(window, "removeBox");
+        QVERIFY(remove && !remove->isEnabled());   // "main" stays
+        click(window, add);
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        QTRY_VERIFY(remove->isEnabled());
+
+        auto *text = themeItem(window, "fixedText");
+        QTRY_VERIFY(text->isVisible());
+        text->setProperty("text", "Sing along");
+        QVERIFY(QMetaObject::invokeMethod(text, "textEdited"));
+        QCOMPARE(editor->fixedText(), QStringLiteral("Sing along"));
+
+        auto *name = themeItem(window, "regionName");
+        QVERIFY(name);
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Text"));
+        name->setProperty("text", "Label");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(editor->regions().last().toMap().value("name").toString(), QStringLiteral("Label"));
+
+        auto *up = themeItem(window, "moveBoxUp");
+        auto *down = themeItem(window, "moveBoxDown");
+        QVERIFY(up && down);
+        QTRY_VERIFY(up->isEnabled() && !down->isEnabled());
+        click(window, up);
+        QCOMPARE(ids(), (QStringList{"text", "main"}));
+        QTRY_VERIFY(down->isEnabled() && !up->isEnabled());
+        click(window, down);
+        QCOMPARE(ids(), (QStringList{"main", "text"}));
+
+        click(window, remove);
+        QCOMPARE(ids(), QStringList{"main"});
     }
 
     // The clock format controls call the editor, show only for a clock box, and update the

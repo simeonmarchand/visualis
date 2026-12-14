@@ -148,20 +148,32 @@ public:
     // that. A kind other than "cut" or "fade", or a length out of range, is refused, with
     // `warnings` saying why.
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
-    // Stage templates (#161); other kinds refuse these, with `error` set. A new box showing `source` (a name, as in `regions`), styled like
-    // Default's box for it and placed mid-screen, selected. An unknown source, or one box too
-    // many, is refused with `warnings` saying why.
+    // A new box showing `source` (a name, as in `regions`), placed mid-screen and selected. A stage
+    // box is styled like Default's box for its source (#161). Other kinds take only "fixed_text":
+    // a box in the main region's look showing the same text on every slide (#397). An unknown
+    // source, or one box too many, is refused with `warnings` saying why.
     Q_INVOKABLE void addRegion(const QString &source);
-    // Removes the selected box and selects the one after it (or before, if it was last). The
-    // last box stays, with a warning: a template that draws nothing shows Default instead.
+    // Removes the selected box and selects the one after it (or before, if it was last). A
+    // stage template's last box stays, with a warning: a template that draws nothing shows
+    // Default instead. Other kinds keep "main", which songs draw through, with a warning.
+    // Removing the credit region turns the credit off. Slide overrides for a removed box stay
+    // stored, so a box added back with its id gets them again.
     Q_INVOKABLE void removeRegion();
-    // What the selected box shows, by name. An unknown name is refused with a warning.
+    // Names the selected box (#397). The id stays, so slide overrides keep pointing at it. A
+    // blank name keeps the old one; one too long to save is refused with a warning.
+    Q_INVOKABLE void renameRegion(const QString &name);
+    // Moves the selected box to `to` in the list, which is the drawing order: later boxes draw
+    // on top (#397). A place outside the list is refused with a warning.
+    Q_INVOKABLE void moveRegion(int to);
+    // Stage templates only (#161); other kinds refuse it, with `error` set. What the selected box
+    // shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
     // Changes the selected box's clock format by `change`, keyed as in `clockFormat`. A change of
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
-    // Sets the selected box's fixed text. Refuses text too long to save, with a warning.
+    // Sets the selected box's fixed text. Refuses text too long to save, with a warning. Outside
+    // a stage template, only a fixed-text box takes it; others refuse it, with `error` set.
     Q_INVOKABLE void setFixedText(const QString &text);
     // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
@@ -192,8 +204,7 @@ private:
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
-    bool requireStage(const QString &why = QStringLiteral(
-                          "Only stage templates have boxes to add, remove or point at a source."));
+    bool requireStage(const QString &why = QStringLiteral("Only a stage template's boxes show a source."));
     void edited();                 // the change saves soon
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.

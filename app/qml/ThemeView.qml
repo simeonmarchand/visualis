@@ -197,6 +197,7 @@ Item {
     }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
+    readonly property int regionIndex: regions.findIndex(r => r.id === editor.regionId)
 
     DeleteConfirm {
         id: confirmDelete
@@ -540,15 +541,15 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
-                    // A stage template's background (#395) and boxes: what the selected box shows, and
-                    // adding or removing a box.
+                    // The template's boxes: adding, naming, ordering and removing them (#397), and a
+                    // stage template's background (#395) and what each of its boxes shows.
                     ColumnLayout {
-                        visible: view.stageKind
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         RowLayout {
                             Layout.fillWidth: true
+                            visible: view.stageKind
                             spacing: Theme.sm
                             Label { text: "Background"; color: Theme.textPrimary; Layout.fillWidth: true }
                             VColorSwatch {
@@ -574,22 +575,64 @@ Item {
                             VButton {
                                 id: addBox
                                 objectName: "addStageBox"
+                                visible: view.stageKind
                                 compact: true
                                 iconName: "plus"
                                 text: "Add box"
                                 onClicked: addBoxMenu.popup(addBox, 0, addBox.height)
                             }
+                            // Outside a stage template, a new box shows fixed text on every slide.
+                            VButton {
+                                objectName: "addTextBox"
+                                visible: !view.stageKind
+                                compact: true
+                                iconName: "plus"
+                                text: "Add text box"
+                                onClicked: editor.addRegion("fixed_text")
+                            }
+                            // A box's place in the list is its drawing order: later boxes draw on top.
                             VIconButton {
-                                objectName: "removeStageBox"
+                                objectName: "moveBoxUp"
+                                iconName: "chevron-up"
+                                compact: true
+                                tooltipText: "Draw under the box before"
+                                enabled: view.regionIndex > 0
+                                onClicked: editor.moveRegion(view.regionIndex - 1)
+                            }
+                            VIconButton {
+                                objectName: "moveBoxDown"
+                                iconName: "chevron-down"
+                                compact: true
+                                tooltipText: "Draw over the box after"
+                                enabled: view.regionIndex >= 0 && view.regionIndex < view.regions.length - 1
+                                onClicked: editor.moveRegion(view.regionIndex + 1)
+                            }
+                            VIconButton {
+                                objectName: "removeBox"
                                 iconName: "trash"
                                 tooltipText: "Delete box"
                                 danger: true
-                                enabled: view.regions.length > 1
+                                // Songs draw each slide's text in "main", so only a stage can lose it.
+                                enabled: view.regions.length > 1 && (view.stageKind || editor.regionId !== "main")
                                 onClicked: editor.removeRegion()
                             }
                         }
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Name"; color: Theme.textPrimary }
+                            TextField {
+                                objectName: "regionName"
+                                Layout.fillWidth: true
+                                placeholderText: editor.regionId
+                                maximumLength: editor.maxTextLength
+                                text: view.regionIndex >= 0 ? view.regions[view.regionIndex].name : ""
+                                onEditingFinished: editor.renameRegion(text)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: view.stageKind
                             spacing: Theme.sm
                             Label { text: "Shows"; color: Theme.textPrimary }
                             VComboBox {
@@ -606,7 +649,7 @@ Item {
                         }
                         Label {
                             Layout.fillWidth: true
-                            visible: editor.regionSource === "message"
+                            visible: view.stageKind && editor.regionSource === "message"
                             text: "The stage doesn't show messages yet."
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
@@ -620,7 +663,7 @@ Item {
                             TextField {
                                 objectName: "fixedText"
                                 Layout.fillWidth: true
-                                placeholderText: "Shown on the stage"
+                                placeholderText: view.stageKind ? "Shown on the stage" : "Shown on every slide"
                                 maximumLength: editor.maxTextLength
                                 text: editor.fixedText
                                 onTextEdited: editor.setFixedText(text)
@@ -629,7 +672,7 @@ Item {
                         // How a clock box shows the time (#394).
                         ColumnLayout {
                             Layout.fillWidth: true
-                            visible: editor.regionSource === "clock"
+                            visible: view.stageKind && editor.regionSource === "clock"
                             spacing: Theme.sm
                             RowLayout {
                                 Layout.fillWidth: true
