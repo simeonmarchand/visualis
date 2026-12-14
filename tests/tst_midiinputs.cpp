@@ -32,7 +32,8 @@ MidiMessage noteOn(int note)
     return m;
 }
 
-// Sends a note from each of `inputs`, and returns the keys of those `midi` passed on.
+// Sends a note from each of `inputs`, and returns the keys of the inputs whose notes `midi`
+// passed on.
 QSet<QString> heardFrom(MidiInputs &midi, FakeMidiBackend &backend, const QList<MidiInputInfo> &inputs)
 {
     QSet<QString> heard;
@@ -46,8 +47,8 @@ QSet<QString> heardFrom(MidiInputs &midi, FakeMidiBackend &backend, const QList<
 
 } // namespace
 
-// Picking MIDI inputs and keeping them listened to through disconnects (#380), against a fake
-// backend that behaves as CoreMIDI does.
+// Tests choosing MIDI inputs and listening to them through disconnects (#380), against a fake
+// backend that behaves like the CoreMIDI one.
 class MidiInputsTest : public QObject
 {
     Q_OBJECT
@@ -55,8 +56,8 @@ class MidiInputsTest : public QObject
 private slots:
     void init() { QSettings().clear(); }
 
-    // Before any pick, the Visualis virtual destination and the IAC bus are listened to, so a
-    // sender set up for either works with no setup here.
+    // Before any pick, Visualis listens to its virtual destination and the IAC bus, so a sender
+    // set up for either works without any setup in Visualis.
     void startsOnTheVirtualDestinationAndIacBus()
     {
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac, kUsb});
@@ -70,8 +71,8 @@ private slots:
         QVERIFY(midi.unavailableReason().isEmpty());
     }
 
-    // A pick is saved on this computer and listened to at once; the next start keeps it, even
-    // if the inputs on by default are back.
+    // A pick is saved on this computer and takes effect at once. The next start keeps it, even if
+    // the inputs on by default are present again.
     void aPickIsListenedToAndSaved()
     {
         {
@@ -95,8 +96,8 @@ private slots:
         QCOMPARE(heardFrom(midi, *fake, {kVirtual, kIac, kUsb}), (QSet<QString>{kVirtual.key, kUsb.key}));
     }
 
-    // Turning off the virtual destination too leaves nothing listened to, and that's kept:
-    // an empty pick isn't the same as no pick.
+    // Turning off the virtual destination as well leaves no inputs listened to, and the next
+    // start keeps that. An empty pick isn't the same as no pick.
     void anEmptyPickIsKept()
     {
         {
@@ -113,8 +114,8 @@ private slots:
         QVERIFY(heardFrom(midi, *fake, {kVirtual, kIac}).isEmpty());
     }
 
-    // What cues run from: each message from a chosen input, with the time the backend stamped
-    // as it arrived, not the time the GUI thread got to it.
+    // Cues run from each message from a chosen input. The message carries the time the backend
+    // stamped on arrival, not the time the GUI thread handled it.
     void messagesArriveWithTheirArrivalTime()
     {
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
@@ -133,7 +134,7 @@ private slots:
         QCOMPARE(received.at(1).at(0).value<MidiMessage>().input, kVirtual.key);
     }
 
-    // CoreMIDI calls back on its own threads; what it reports is handled on this one.
+    // CoreMIDI calls back on its own threads, and MidiInputs handles what it reports on this one.
     void whatTheBackendReportsOnItsThreadsIsHandledOnOurs()
     {
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual});
@@ -151,7 +152,7 @@ private slots:
         QTRY_COMPARE(handledOn, QThread::currentThread());
     }
 
-    // A message already on its way when the operator turns an input off doesn't get through.
+    // MidiInputs drops a message that was already queued when the operator turned its input off.
     void anInputTurnedOffIsIgnoredAtOnce()
     {
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac});
@@ -168,9 +169,9 @@ private slots:
         QCOMPARE(received.count(), 1);
     }
 
-    // Plan Phase 6 acceptance: unplugging the MIDI device or quitting Playback, then plugging
-    // it back in or starting Playback again, recovers without restarting the app. The input
-    // stays listed while it's gone, so the operator can see what dropped out.
+    // The plan's Phase 6 acceptance test. After the operator unplugs the MIDI device or quits
+    // Playback, plugging it back in or starting Playback again recovers without restarting the
+    // app. The input stays listed while it's gone, so the operator can see what dropped out.
     void aChosenInputThatComesBackIsListenedToAgain_data()
     {
         QTest::addColumn<MidiInputInfo>("input");
@@ -198,8 +199,8 @@ private slots:
         QCOMPARE(received.at(1).at(0).value<MidiMessage>().data1, 3);
     }
 
-    // A device picked last time but not plugged in at startup shows by its saved name, and is
-    // listened to once it's plugged in.
+    // A device chosen last time but not plugged in at startup shows under its saved name, and
+    // Visualis listens to it once it's plugged in.
     void aPickedInputMissingAtStartIsListedAndConnectsWhenItAppears()
     {
         {
@@ -217,14 +218,14 @@ private slots:
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
         QCOMPARE(heardFrom(midi, *fake, {kUsb}), QSet<QString>{kUsb.key});
 
-        // Turning off one that's gone takes it off the list.
+        // Turning off an input that's gone removes it from the list.
         fake->unplug(kUsb.key);
         midi.setChosen(kUsb.key, false);
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false)}));
     }
 
-    // Two identical interfaces have the same name, so they can't be told apart across restarts:
-    // they're one input, listened to together.
+    // Two identical interfaces have the same name, so they can't be told apart across restarts.
+    // Visualis treats them as one input and listens to both.
     void identicalInterfacesAreOneInput()
     {
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb, kUsb});
@@ -236,8 +237,8 @@ private slots:
         QCOMPARE(heardFrom(midi, *fake, {kUsb}), QSet<QString>{kUsb.key});
     }
 
-    // Where MIDI can't be read (Linux and Windows for now), Settings says so instead of showing
-    // an empty list.
+    // Where Visualis can't read MIDI, which is Linux and Windows for now, Settings says so
+    // instead of showing an empty list.
     void saysWhenMidiIsUnavailable()
     {
         auto backend = std::make_unique<FakeMidiBackend>();

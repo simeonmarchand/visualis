@@ -14,10 +14,10 @@
 class QJSEngine;
 class QQmlEngine;
 
-// The MIDI inputs Visualis listens to (#380), picked in Settings → MIDI and saved per computer
-// (plan 7), like display assignments. Before any pick, it listens to the Visualis virtual
-// destination and the IAC bus. An input that disconnects stays listed, and is listened to again
-// when it's back, without restarting the app.
+// The MIDI inputs Visualis listens to (#380), chosen in the MIDI pane of Settings and saved per
+// computer (plan 7), like display assignments. Before the operator makes a pick, Visualis
+// listens to its virtual destination and the IAC bus. An input that disconnects stays listed,
+// and Visualis listens to it again when it's back, without restarting the app.
 class MidiInputs : public QObject
 {
     Q_OBJECT
@@ -40,10 +40,10 @@ public:
 
     explicit MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent = nullptr);
     ~MidiInputs() override;
-    // QML's instance has the platform backend, not started: main() starts it, so a test that
-    // loads the UI never touches the computer's MIDI.
+    // QML's instance gets the platform backend without starting it. main() starts it, so a test
+    // that loads the UI never uses the computer's MIDI system.
     static MidiInputs *create(QQmlEngine *, QJSEngine *);
-    // For tests: the backend the next QML instance gets. Null goes back to the platform's.
+    // Sets the backend the next QML instance gets, for tests. Null restores the platform backend.
     static void setQmlBackendFactory(std::function<std::unique_ptr<MidiBackend>()> factory);
 
     void start();
@@ -54,11 +54,11 @@ public:
 
 signals:
     void inputsChanged();
-    // A message from a chosen input, with the time it arrived: what MIDI cues run from.
+    // A message from a chosen input, with the time it arrived. MIDI cues run from these.
     void messageReceived(const visualis::MidiMessage &message);
 
 private:
-    // An input the operator picked, with its name for when it isn't present.
+    // An input the operator chose, with its name to show when it isn't present.
     struct Picked
     {
         QString key;
@@ -67,18 +67,19 @@ private:
 
     QVariantList inputsForQml() const;
     void setPresent(const QList<MidiInputInfo> &present);
-    // The keys chosen now: the saved pick, or before one, the inputs on by default.
+    // The keys chosen now. These are the saved pick, or the inputs on by default if there's no
+    // pick yet.
     QStringList chosenKeys() const;
     // Rebuilds `inputs` and the keys listened to.
     void refresh();
     void save() const;
 
     std::unique_ptr<MidiBackend> m_backend;
-    // The operator's pick; none until the first.
+    // The operator's pick, unset until the operator first chooses.
     std::optional<QList<Picked>> m_picked;
     QList<MidiInputInfo> m_present;
     QList<Input> m_inputs;
-    // The keys whose messages are passed on: chosen and present.
+    // The keys that are both chosen and present. Only their messages are passed on.
     QStringList m_listening;
     QString m_unavailableReason;
 };

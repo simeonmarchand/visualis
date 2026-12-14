@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → MIDI (#380): the MIDI inputs Visualis listens to for cues from Playback or Ableton.
-// Picked once per computer. A picked input that disconnects stays listed, and Visualis listens
-// to it again when it's back.
+// The MIDI pane in Settings (#380) lists the MIDI inputs Visualis listens to for cues from
+// Playback or Ableton. The operator chooses them once per computer. A chosen input that
+// disconnects stays listed, and Visualis listens to it again when it's back.
 ScrollView {
     id: pane
     objectName: "midiPane"
@@ -37,14 +37,14 @@ ScrollView {
         }
 
         Repeater {
-            // By count, so ticking a box keeps the rows, and the box keeps the focus; each row
-            // reads its input from the list.
+            // The model is a count, so ticking a box doesn't rebuild the rows and the box keeps
+            // the focus. Each row reads its input from the list.
             model: MidiInputs.inputs.length
 
             delegate: RowLayout {
                 id: inputRow
                 required property int index
-                // {} for a moment while the list shrinks and this row is going.
+                // Briefly {} while the list shrinks and this row is being removed.
                 readonly property var input: MidiInputs.inputs[index] ?? ({})
                 Layout.fillWidth: true
                 spacing: Theme.sm
@@ -54,7 +54,7 @@ ScrollView {
                     Layout.fillWidth: true
                     text: inputRow.input.name
                     checked: inputRow.input.chosen
-                    // Shows what was saved, even if the pick didn't take.
+                    // Shows what was saved, even if the pick didn't take effect.
                     onToggled: {
                         MidiInputs.setChosen(inputRow.input.key, checked)
                         checked = Qt.binding(() => inputRow.input.chosen)

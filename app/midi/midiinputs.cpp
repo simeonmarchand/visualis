@@ -8,7 +8,7 @@
 
 namespace {
 
-// Per computer, beside the output settings (plan 7).
+// Saved per computer, beside the output settings (plan 7).
 const QString kSettingsKey = QStringLiteral("midi/inputs");
 
 std::function<std::unique_ptr<MidiBackend>()> &qmlBackendFactory()
@@ -28,7 +28,7 @@ MidiInputs::MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent)
         m_unavailableReason = reason;
         emit inputsChanged();
     });
-    // Queued when the backend emits on its own thread, so this runs on ours.
+    // Queued when the backend emits on its own thread, so this runs on this object's thread.
     connect(m_backend.get(), &MidiBackend::messageReceived, this, [this](const visualis::MidiMessage &message) {
         if (m_listening.contains(message.input))
             emit messageReceived(message);
@@ -94,7 +94,7 @@ void MidiInputs::refresh()
     QSet<QString> listed;
     QStringList listening;
     for (const MidiInputInfo &input : std::as_const(m_present)) {
-        // Two identical interfaces share a key, so they're listed, picked and listened to as one.
+        // Two identical interfaces share a key, so they're listed, chosen and listened to as one.
         if (listed.contains(input.key))
             continue;
         listed.insert(input.key);
@@ -108,7 +108,7 @@ void MidiInputs::refresh()
             if (!listed.contains(input.key))
                 inputs.append({input.key, input.name, true, false});
     }
-    // So a missed cue can be traced to an input that dropped out during the service.
+    // Logged so a missed cue can be traced to an input that dropped out during the service.
     for (const Input &input : std::as_const(inputs)) {
         const auto was = std::find_if(m_inputs.cbegin(), m_inputs.cend(), [&](const Input &i) { return i.key == input.key; });
         if (input.chosen && was != m_inputs.cend() && was->chosen && was->present != input.present)

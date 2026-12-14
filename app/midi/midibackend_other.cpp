@@ -2,7 +2,7 @@
 
 namespace {
 
-// MIDI is read with CoreMIDI, so only macOS has it so far (plan 5.8).
+// Visualis reads MIDI with CoreMIDI, so only macOS supports MIDI so far (plan 5.8).
 class UnavailableMidiBackend : public MidiBackend
 {
 public:

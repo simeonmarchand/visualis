@@ -27,7 +27,8 @@ MidiMessage message(Kind kind, int channel, int data1, int data2)
 
 } // namespace
 
-// Reading MIDI as CoreMIDI hands it over (#380): Universal MIDI Packet words, MIDI 1.0 protocol.
+// Tests reading MIDI in the form CoreMIDI delivers it (#380), as Universal MIDI Packet words with
+// the MIDI 1.0 protocol.
 class MidiMessageTest : public QObject
 {
     Q_OBJECT
@@ -50,7 +51,7 @@ private slots:
         QTest::newRow("program change") << 0x20C30500u << message(Kind::ProgramChange, 4, 5, 0);
         QTest::newRow("channel pressure") << 0x20D42000u << message(Kind::ChannelPressure, 5, 32, 0);
         QTest::newRow("pitch bend") << 0x20E50040u << message(Kind::PitchBend, 6, 0, 64);
-        // MIDI 1.0: a Note On with velocity 0 is a Note Off.
+        // In MIDI 1.0, a Note On with velocity 0 is a Note Off.
         QTest::newRow("note on, velocity 0") << 0x20903C00u << message(Kind::NoteOff, 1, 60, 0);
         // The group (bits 24-27) doesn't change the message.
         QTest::newRow("another group") << 0x23903C40u << message(Kind::NoteOn, 1, 60, 64);
@@ -62,15 +63,15 @@ private slots:
         QCOMPARE(parse({word}), QList<MidiMessage>{expected});
     }
 
-    // Program change and channel pressure have one data byte; a sender that fills the unused
-    // byte anyway doesn't change the message.
+    // Program change and channel pressure messages have one data byte. A sender that fills the
+    // unused byte anyway doesn't change the message.
     void unusedDataByteIsIgnored()
     {
         QCOMPARE(parse({0x20C3057F}), QList<MidiMessage>{message(Kind::ProgramChange, 4, 5, 0)});
         QCOMPARE(parse({0x20D4207F}), QList<MidiMessage>{message(Kind::ChannelPressure, 5, 32, 0)});
     }
 
-    // Ableton sends MIDI clock 24 times a beat when sync is on; it isn't a cue.
+    // Ableton sends MIDI clock 24 times a beat when sync is on, and clock isn't a cue.
     void clockAndSystemMessagesAreSkipped()
     {
         const MidiMessage note = message(Kind::NoteOn, 1, 60, 64);
@@ -78,7 +79,7 @@ private slots:
     }
 
     // Each packet type has its own length. A 64-bit SysEx or MIDI 2.0 voice message whose second
-    // word looks like a MIDI 1.0 note is skipped whole, and so are 128-bit ones.
+    // word looks like a MIDI 1.0 note is skipped whole, and so are 128-bit messages.
     void longerMessagesAreSkippedWhole_data()
     {
         QTest::addColumn<std::vector<quint32>>("words");
@@ -95,7 +96,7 @@ private slots:
         QCOMPARE(parse(words), QList<MidiMessage>{message(Kind::NoteOn, 2, 60, 64)});
     }
 
-    // A message whose length runs past the words given is dropped, and nothing is read past them.
+    // The parser drops a message that runs past the given words and reads nothing past them.
     void aMessageCutShortIsDropped()
     {
         QCOMPARE(parse({0x20903C40, 0x30010000}), QList<MidiMessage>{message(Kind::NoteOn, 1, 60, 64)});

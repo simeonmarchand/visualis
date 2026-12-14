@@ -2,8 +2,8 @@
 
 #include "midi/midibackend.h"
 
-// A MidiBackend for tests. Like the CoreMIDI one, it hears every input that's present; an
-// input that's unplugged sends nothing until it's plugged in again.
+// A MidiBackend for tests. Like the CoreMIDI backend, it receives from every input that's
+// present. An input that's unplugged sends nothing until it's plugged in again.
 class FakeMidiBackend : public MidiBackend
 {
 public:
@@ -20,22 +20,22 @@ public:
 
     // Starting reports this instead of listing inputs.
     void setUnavailable(const QString &reason) { m_unavailableReason = reason; }
-    // A device plugged in, or a sender (Playback) starting.
+    // A device plugged in, or a sender such as Playback starting.
     void plugIn(const MidiInputInfo &input)
     {
         m_present.append(input);
         if (m_started)
             emit inputsChanged(m_present);
     }
-    // A device unplugged, or a sender quitting: every input with this key goes.
+    // A device unplugged, or a sender quitting. Every input with this key is removed.
     void unplug(const QString &key)
     {
         m_present.removeIf([&](const MidiInputInfo &input) { return input.key == key; });
         if (m_started)
             emit inputsChanged(m_present);
     }
-    // Sends `message` from the input `key`, as arriving at `receivedNs`. Nothing is sent from an
-    // input that isn't present.
+    // Sends `message` from the input `key`, stamped as arriving at `receivedNs`. An input that
+    // isn't present sends nothing.
     void send(const QString &key, visualis::MidiMessage message, qint64 receivedNs = 1)
     {
         if (!std::any_of(m_present.cbegin(), m_present.cend(), [&](const MidiInputInfo &input) { return input.key == key; }))
@@ -43,7 +43,7 @@ public:
         sendAnyway(key, message, receivedNs);
     }
     // Delivers `message` even from an input that isn't present, as if CoreMIDI had queued it
-    // before the input went.
+    // before the input went away.
     void sendAnyway(const QString &key, visualis::MidiMessage message, qint64 receivedNs = 1)
     {
         message.input = key;

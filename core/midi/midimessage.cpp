@@ -4,7 +4,8 @@ namespace visualis {
 
 namespace {
 
-// Words in a Universal MIDI Packet, by its message type (the top 4 bits of the first word).
+// The number of words in a Universal MIDI Packet, by its message type, which is the top 4 bits
+// of the first word.
 constexpr int kWordsForType[16] = {1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4};
 
 } // namespace

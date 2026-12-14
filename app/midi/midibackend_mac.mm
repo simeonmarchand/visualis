@@ -57,9 +57,9 @@ qint64 steadyNowNs()
 
 class CoreMidiBackend;
 
-// What CoreMIDI's callbacks reach: the backend, nulled when it's destroyed, and the key of each
-// connected source. Shared with the read and notification blocks, so one that runs during or
-// after teardown finds no backend rather than a deleted one.
+// State that CoreMIDI's callbacks can reach: the backend, set to null when it's destroyed, and
+// the key of each connected source. The read and notification blocks share it, so a block that
+// runs during or after teardown sees a null backend rather than a deleted one.
 struct Sink
 {
     QMutex mutex;
@@ -99,8 +99,8 @@ public:
             CFRelease(m_loop);
     }
 
-    // CoreMIDI ties a process's notifications to the run loop of its first MIDI call, so nothing
-    // in Visualis calls CoreMIDI before this: the MIDI thread makes the first call.
+    // CoreMIDI delivers a process's notifications on the run loop of its first MIDI call. So
+    // nothing in Visualis calls CoreMIDI before this, and the MIDI thread makes the first call.
     void start() override
     {
         if (!m_thread.joinable())
@@ -119,12 +119,12 @@ public:
 
 private:
     // The MIDI thread. CoreMIDI calls the client's notification block on a run loop, and
-    // creating the client can stall while the MIDI server starts, so neither happens on the
-    // GUI thread.
+    // creating the client can block while the MIDI server starts. This thread does both, so the
+    // GUI thread does neither.
     void run()
     {
         CFRunLoopRef loop = CFRunLoopGetCurrent();
-        // A run loop with nothing to wait for returns at once; this keeps it waiting.
+        // A run loop with nothing to wait for returns at once; this gives it something to wait for.
         CFRunLoopTimerRef keepAlive = CFRunLoopTimerCreateWithHandler(nullptr, CFAbsoluteTimeGetCurrent() + 1e9, 1e9, 0, 0,
                                                                      ^(CFRunLoopTimerRef) {});
         CFRunLoopAddTimer(loop, keepAlive, kCFRunLoopDefaultMode);
@@ -138,8 +138,9 @@ private:
             while (!stopping())
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
         }
-        // Not the client: Apple's docs say disposing a process's last client can let the MIDI
-        // server exit, and then every later MIDIClientCreate in this process fails.
+        // This doesn't dispose of the client. Apple's docs say disposing of a process's last
+        // client can let the MIDI server exit, and then every later MIDIClientCreate call in
+        // this process fails.
         if (m_port)
             MIDIPortDispose(m_port);
         if (m_destination)
@@ -154,15 +155,16 @@ private:
         return m_stopping;
     }
 
-    // On the MIDI thread. False, having said why, when MIDI can't be used.
+    // Runs on the MIDI thread. Returns false when MIDI can't be used, after reporting why.
     bool setUp()
     {
         std::shared_ptr<Sink> sink = m_sink;
         OSStatus err = MIDIClientCreateWithBlock(CFSTR("Visualis"), &m_client, ^(const MIDINotification *notification) {
-            // Called on the run loop current when this process first called CoreMIDI, the MIDI
-            // thread's (see start()). The client outlives the backend (see run()), so this goes
-            // through the sink. Apple says not to rely on setup-changed alone; listing again is
-            // cheap and the same each time, so any of these does it.
+            // CoreMIDI calls this on the run loop that was current when this process first
+            // called CoreMIDI, which is the MIDI thread's run loop (see start()). The client
+            // outlives the backend (see run()), so this reaches the backend through the sink.
+            // Apple says not to rely on the setup-changed notification alone. Listing again is
+            // cheap and gives the same result each time, so any of these notifications triggers it.
             switch (notification->messageID) {
             case kMIDIMsgSetupChanged:
             case kMIDIMsgObjectAdded:
@@ -197,7 +199,8 @@ private:
             deliver(*sink, list, 0);
         });
         CFRelease(virtualName);
-        // The sources still work without it, so it's left out of the list rather than failing.
+        // The sources still work without the virtual destination, so the backend leaves it out of
+        // the list instead of failing.
         if (err != noErr) {
             m_destination = 0;
             qCWarning(lcMidi) << "MIDIDestinationCreate failed:" << err;
@@ -205,9 +208,9 @@ private:
         return true;
     }
 
-    // On the MIDI thread: lists the inputs present now and connects every source among them.
-    // A source that went away is disconnected and forgotten, so when it comes back, under the
-    // same endpoint or a new one, it's connected again.
+    // Runs on the MIDI thread. Lists the inputs present now and connects every source among them.
+    // This disconnects and forgets a source that went away, so when the source comes back, under
+    // the same endpoint or a new one, this connects it again.
     void listInputs()
     {
         QList<MidiInputInfo> inputs;
@@ -249,8 +252,8 @@ private:
         emit inputsChanged(inputs);
     }
 
-    // On a CoreMIDI read thread: stamps the messages on arrival and passes them on. `source`
-    // is 0 for the virtual destination.
+    // Runs on a CoreMIDI read thread. Stamps the messages with their arrival time and passes
+    // them on. `source` is 0 for the virtual destination.
     static void deliver(Sink &sink, const MIDIEventList *list, MIDIEndpointRef source)
     {
         const qint64 now = steadyNowNs();
@@ -283,7 +286,7 @@ private:
     CFRunLoopRef m_loop = nullptr;
     bool m_stopping = false;
 
-    // The MIDI thread's own.
+    // Used only by the MIDI thread.
     MIDIClientRef m_client = 0;
     MIDIPortRef m_port = 0;
     MIDIEndpointRef m_destination = 0;

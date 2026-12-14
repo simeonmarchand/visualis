@@ -141,8 +141,8 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
-    // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;
-    // CoreMIDI starts up on its own thread.
+    // // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;
+    // // CoreMIDI starts up on its own thread.
     if (auto *midi = engine.singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
         midi->start();
     if (auto *commands = engine.singletonInstance<Commands *>("Visualis.Ui", "Commands")) {

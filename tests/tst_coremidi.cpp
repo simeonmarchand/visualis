@@ -19,15 +19,16 @@ qint64 steadyNowNs()
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// Unique per run, so parallel test runs, and a copy of Visualis that's running, don't hear
-// each other.
+// Unique per run, so parallel test runs and a running copy of Visualis don't receive each
+// other's messages.
 QString uniqueName(const QString &what)
 {
     return QStringLiteral("Visualis test %1 %2").arg(what).arg(QCoreApplication::applicationPid());
 }
 
-// A sending app such as Playback: a virtual MIDI source with a name. Destroying it is the app
-// quitting; a new one with the same name is it starting again, under a new endpoint.
+// Stands in for a sending app such as Playback, as a named virtual MIDI source. Destroying it
+// simulates the app quitting. A new one with the same name simulates the app starting again
+// under a new endpoint.
 class Sender
 {
 public:
@@ -38,8 +39,8 @@ public:
             && MIDISourceCreateWithProtocol(m_client, cfName, kMIDIProtocol_1_0, &m_source) == noErr;
         CFRelease(cfName);
     }
-    // Disposes the source, not the client: disposing a process's last client can stop the MIDI
-    // server (see midibackend_mac.mm).
+    // Disposes of the source, not the client. Disposing of a process's last client can stop the
+    // MIDI server (see midibackend_mac.mm).
     ~Sender()
     {
         if (m_source)
@@ -85,7 +86,7 @@ std::optional<MidiInputs::Input> find(const MidiInputs &midi, const QString &key
     return std::nullopt;
 }
 
-// The first message from the input `key` that `received` caught, if any.
+// The first message from the input `key` that `received` recorded, if any.
 std::optional<MidiMessage> firstFrom(const QSignalSpy &received, const QString &key)
 {
     for (const QList<QVariant> &args : received)
@@ -96,21 +97,21 @@ std::optional<MidiMessage> firstFrom(const QSignalSpy &received, const QString &
 
 } // namespace
 
-// The CoreMIDI backend against this Mac's real MIDI system (#380): senders that quit and start
-// again are heard again with no restart (plan Phase 6 acceptance).
+// Tests the CoreMIDI backend against this Mac's real MIDI system (#380). Senders that quit and
+// start again are received again without a restart, which is the plan's Phase 6 acceptance test.
 class CoreMidiTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // One backend for the whole run, as the app has, and the run's first CoreMIDI call, as in
-    // the app: CoreMIDI delivers notifications on the run loop of a process's first MIDI call.
+    // One backend for the whole run, as in the app, and it makes the run's first CoreMIDI call,
+    // as in the app. CoreMIDI delivers notifications on the run loop of a process's first MIDI call.
     void initTestCase()
     {
         QSettings().clear();
         m_midi = std::make_unique<MidiInputs>(createPlatformMidiBackend(m_destinationName));
         m_midi->start();
-        // The virtual destination is always listed once CoreMIDI is up.
+        // The virtual destination is always listed once CoreMIDI has started.
         QTRY_VERIFY2(find(*m_midi, "virtual") || !m_midi->unavailableReason().isEmpty(), "CoreMIDI never answered");
         QVERIFY2(m_midi->unavailableReason().isEmpty(), qPrintable(m_midi->unavailableReason()));
     }
@@ -128,7 +129,8 @@ private slots:
         QVERIFY(!find(midi, key)->chosen);
         midi.setChosen(key, true);
 
-        // A source is connected on the MIDI thread once it's listed, so this sends until heard.
+        // The MIDI thread connects a source after listing it, so this keeps sending until the
+        // backend receives a message.
         const qint64 before = steadyNowNs();
         QTRY_VERIFY((sender->noteOn(60), firstFrom(received, key)));
         const MidiMessage message = *firstFrom(received, key);
@@ -148,8 +150,8 @@ private slots:
         QCOMPARE(firstFrom(received, key)->data1, 61);
     }
 
-    // Two inputs that drop out in the same setup change, such as a two-port interface
-    // unplugged, both come back.
+    // Two inputs that drop out in the same setup change both come back, as when someone unplugs
+    // a two-port interface.
     void twoSendersThatQuitTogetherAreBothHeardAgain()
     {
         MidiInputs &midi = *m_midi;
@@ -177,7 +179,7 @@ private slots:
         }
     }
 
-    // Playback or Ableton can send straight to the Visualis destination, with no IAC bus.
+    // Playback or Ableton can send directly to the Visualis virtual destination, without an IAC bus.
     void appsCanSendToTheVisualisDestination()
     {
         MidiInputs &midi = *m_midi;

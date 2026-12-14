@@ -17,19 +17,19 @@ struct MidiMessage
     int channel = 1;   // 1 to 16, as Playback and Ableton show it
     int data1 = 0;     // note, controller or program number
     int data2 = 0;     // velocity, value or pressure; 0 for a program change
-    // Which input it came from: MidiInputInfo::key.
+    // The input it came from, as MidiInputInfo::key.
     QString input;
-    // When it arrived, in std::chrono::steady_clock nanoseconds, stamped as the input received it
-    // rather than when the GUI thread got to it.
+    // When it arrived, in std::chrono::steady_clock nanoseconds. The backend stamps it when the
+    // input receives it, not when the GUI thread handles it.
     qint64 receivedNs = 0;
 
     friend bool operator==(const MidiMessage &, const MidiMessage &) = default;
 };
 
 // The channel voice messages in `count` Universal MIDI Packet words, the form CoreMIDI delivers
-// with the MIDI 1.0 protocol. Everything else (clock, system, SysEx, MIDI 2.0 voice, utility) is
-// skipped whole, and a message cut short at the end is dropped. A Note On with velocity 0 comes
-// out as a Note Off, as MIDI 1.0 defines it. `input` and `receivedNs` are left for the caller.
+// with the MIDI 1.0 protocol. Other messages are skipped whole: clock, system, SysEx, MIDI 2.0
+// voice and utility. A message cut short at the end is dropped. A Note On with velocity 0 comes
+// out as a Note Off, as MIDI 1.0 defines it. The caller fills in `input` and `receivedNs`.
 QList<MidiMessage> parseUmpWords(const quint32 *words, qsizetype count);
 
 } // namespace visualis
