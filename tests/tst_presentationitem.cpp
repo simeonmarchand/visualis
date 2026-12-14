@@ -1,5 +1,7 @@
 #include "deck/deckimport.h"
 #include "deck/deckimporter.h"
+#include "deck/deckreport.h"
+#include "deckharness.h"
 #include "fakesoffice.h"
 #include "library/library.h"
 #include "library/templatelibrary.h"
@@ -30,25 +32,9 @@ using namespace visualis;
 // A deck converted to slide images becomes a presentation item in the service (#345). One
 // step publishes the slides into media/ and saves them with the item. The item then shows
 // and steps like a song.
-class PresentationItemTest : public OperatorHarness
+class PresentationItemTest : public DeckHarness
 {
     Q_OBJECT
-
-    QString libraryFolder() const { return m_dir.filePath(QString::number(m_libraries)); }
-    QString mediaFolder() const { return m_songs->library()->mediaPath(); }
-
-    // Slide images as DeckImport leaves them, as partial copies in media/.partial/.
-    QList<DeckSlide> convertedSlides(const QStringList &names)
-    {
-        QList<DeckSlide> slides;
-        for (const QString &name : names) {
-            const PartialCopy c = writeToPartial(name.toUtf8(), mediaFolder(), kDeckSlideExtension);
-            if (!c.ok())
-                qFatal("couldn't write a partial slide");
-            slides << DeckSlide{c.hash, c.path, QSize(1920, 1080)};
-        }
-        return slides;
-    }
 
     // Passes `slides` to ServiceList::addPresentation, as DeckImporter does.
     // Where the deck goes, worked out when it's dropped at `at` (-1: after the selection).
@@ -88,52 +74,6 @@ class PresentationItemTest : public OperatorHarness
     {
         return slideMap.toMap().value("content").value<Content>().image;
     }
-
-    // The importer, set to convert into small slides with the fake soffice, which is this test
-    // binary.
-    DeckImporter *importer()
-    {
-        auto *importer = m_engine->singletonInstance<DeckImporter *>("Visualis.Ui", "DeckImporter");
-        Converters fake;
-        fake.libreOffice = {Converter::Kind::LibreOffice, fakesoffice::self(), "7.6"};
-        importer->setConverters(fake);
-        importer->setOutputSize(QSize(320, 180));
-        return importer;
-    }
-
-    // A synthetic PDF of `pages` pages, each a single color.
-    QString writePdf(const QString &name, int pages)
-    {
-        const QString pdf = m_decks.filePath(name);
-        QPdfWriter writer(pdf);
-        writer.setResolution(72);
-        writer.setPageMargins({});
-        writer.setPageSize(QPageSize(QSizeF(960, 540), QPageSize::Point));
-        QPainter painter(&writer);
-        for (int i = 0; i < pages; ++i) {
-            if (i > 0)
-                writer.newPage();
-            painter.fillRect(QRect(0, 0, 960, 540), QColor::fromHsv(i * 40 % 360, 200, 200));
-        }
-        painter.end();
-        return pdf;
-    }
-
-    // A synthetic deck that the fake soffice turns into a PDF of `pages` pages.
-    QUrl deck(int pages)
-    {
-        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf(QStringLiteral("deck%1.pdf").arg(pages), pages)));
-        // An OpenDocument file, so the import skips the missing-fonts scan (#484), which takes
-        // seconds.
-        const QString path = m_decks.filePath("Sermon.odp");
-        QFile f(path);
-        if (!f.open(QIODevice::WriteOnly) || f.write("synthetic deck") < 0)
-            qFatal("couldn't write the synthetic deck");
-        return QUrl::fromLocalFile(path);
-    }
-
-    // A PDF exported from a presentation program. It imports with no converter (#344).
-    QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
     // Slides as real PNGs in one solid color each, as DeckImport leaves them.
     QList<DeckSlide> pngSlides(const QList<QColor> &colors, QSize size = {320, 180})
@@ -199,10 +139,6 @@ class PresentationItemTest : public OperatorHarness
 
     std::unique_ptr<QObject> m_output;
 
-    QStringList partials() const { return QDir(mediaFolder() + "/.partial").entryList(QDir::Files); }
-
-    QVariantMap row(int i) const { return m_services->items().value(i).toMap(); }
-
     // A deck file in m_decks that a presentation item can be imported from (#347).
     QString writeDeckFile(const QString &name)
     {
@@ -221,34 +157,6 @@ class PresentationItemTest : public OperatorHarness
             || !f.setFileTime(QFileInfo(deck).lastModified().addSecs(60), QFileDevice::FileModificationTime))
             qFatal("couldn't change the deck's time");
     }
-
-    // A presentation of `slides` converted from `deck` as it is now, the way DeckImporter makes it.
-    static std::pair<Presentation, QStringList> converted(const QString &deck, const QList<DeckSlide> &slides)
-    {
-        Presentation p;
-        p.title = QFileInfo(deck).completeBaseName();
-        p.sourcePath = deck;
-        p.sourceStamp = stampOf(deck);
-        QStringList partials;
-        for (const DeckSlide &s : slides) {
-            p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
-            partials << s.partial;
-        }
-        return {p, partials};
-    }
-
-    // Adds a presentation item converted from `deck` at the end of the service. Returns the item's id.
-    QString addImportedDeck(const QString &serviceId, const QString &deck, const QList<DeckSlide> &slides)
-    {
-        ServiceList::Placement end;
-        end.atEnd = true;
-        const auto [p, partials] = converted(deck, slides);
-        if (!m_services->addPresentation(serviceId, p, partials, end).ok)
-            qFatal("couldn't add the deck");
-        return row(int(m_services->items().size()) - 1).value("id").toString();
-    }
-
-    QTemporaryDir m_decks;
 
 private slots:
     void initTestCase() { qputenv(fakesoffice::kMode, "convert"); }
@@ -522,6 +430,8 @@ private slots:
         QCOMPARE(m_services->items().size(), 0);
         QVERIFY2(m_services->report().startsWith("The presentation \"Sermon\" wasn't added: "),
                  qPrintable(m_services->report()));
+        // The details start with the report line, followed by the advice (#348).
+        QCOMPARE(m_services->reportDetails(), m_services->report() + "\n\n" + deckAdvice(DeckFailure::ConverterFailed));
     }
 
     // A drop below the last item records that index. If the list gets shorter while the deck
@@ -795,7 +705,7 @@ private slots:
         const QList<DeckSlide> slides = pngSlides({Qt::green, Qt::yellow, Qt::white});
         const auto [fresh, partials] = converted(deck, slides);
         const QUuid presentation = m_services->deckSource(sunday, itemId).value().presentation;
-        const ServiceStore::Result r = m_services->replacePresentation(presentation, "Sermon", fresh, partials);
+        const ServiceStore::Result r = m_services->replacePresentation(presentation, fresh, partials);
         QVERIFY2(r.ok, qPrintable(r.error));
 
         QTRY_COMPARE(m_services->items(), before);
@@ -832,6 +742,7 @@ private slots:
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
         QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
+        QCOMPARE(m_services->reportDetails(), QString());
     }
 
     // A conversion that fails leaves the item's slides as they were and reports why.

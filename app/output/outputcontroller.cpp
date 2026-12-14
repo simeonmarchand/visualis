@@ -356,6 +356,8 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
     const bool moved = !window->isVisible() || window->screen() != *it || window->geometry() != (*it)->geometry();
     window->setScreen(*it);
     window->setGeometry((*it)->geometry());
+    if (const QRect g = (*it)->geometry(); role == QLatin1String("audience") && !g.isEmpty())
+        m_audienceAspect = qreal(g.width()) / g.height();
     window->show();
     raiseAboveMenuBar(window);
     setStatus(role, p.status == OutputPlacement::Status::Placed

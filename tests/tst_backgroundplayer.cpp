@@ -54,6 +54,8 @@ public:
         at = ms;
         emit positionChanged();
     }
+    void addTarget(QVideoSink *sink) override { targets << sink; }
+    void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
 
@@ -64,6 +66,7 @@ public:
     bool isPaused = false;
     qint64 at = 0;
     qint64 length = 30'000;
+    QList<QVideoSink *> targets;
 };
 
 const Transition kCut{TransitionKind::Cut, 600};
@@ -134,6 +137,25 @@ private slots:
             return std::unique_ptr<BackgroundSource>(std::move(source));
         });
         QCOMPARE(m_sources.size(), 4);   // a video and a still for each slot
+    }
+
+    // An output's sinks go to each slot's video, and come out of both when the output's view
+    // goes away (#392). Stills take no sinks.
+    void anOutputsSinksGoInAndComeOut()
+    {
+        QVideoSink a, b;
+        m_player->addOutput(&a, &b);
+        const auto targetsOf = [this](MediaAsset::Kind kind) {
+            QList<QList<QVideoSink *>> all;
+            for (FakeSource *s : m_sources) {
+                if (s->kind == kind)
+                    all << s->targets;
+            }
+            return all;
+        };
+        QCOMPARE(targetsOf(MediaAsset::Kind::Video), (QList<QList<QVideoSink *>>{{&a}, {&b}}));
+        m_player->removeOutput(&a, &b);
+        QCOMPARE(targetsOf(MediaAsset::Kind::Video), (QList<QList<QVideoSink *>>{{}, {}}));
     }
 
     void cleanup()

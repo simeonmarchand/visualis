@@ -6,8 +6,6 @@ import Visualis.Ui
 Window {
     id: root
     required property string role
-    // The stage display shows text only (plan 5.5).
-    readonly property bool showsBackground: role === "audience"
 
     objectName: role + "Output"
     title: "Visualis " + role
@@ -17,32 +15,23 @@ Window {
     color: "black"
     visible: false
 
-    // Background layer: independent of the text, so slide changes never touch it. The stage
-    // display shows text only, so it never asks for the background's frames.
+    // Each role loads only its own view. A background view takes video frames even while hidden,
+    // and the stage draws a background view only in a picture box (#392).
     Loader {
         anchors.fill: parent
-        active: root.showsBackground
-        sourceComponent: BackgroundView { objectName: "background" }
+        active: root.role === "audience"
+        sourceComponent: SlideImage {
+            mirrorsAudience: true
+            liveBackground: true
+        }
     }
 
-    AudienceLyrics {
-        objectName: "audienceLyrics"
+    // What the people on stage see (plan 5.5). Go to black and go to logo don't cover it. It keeps
+    // showing the slide to the musicians.
+    Loader {
         anchors.fill: parent
-        visible: root.role === "audience"
-    }
-
-    StageDisplay {
-        objectName: "stageDisplay"
-        anchors.fill: parent
-        visible: root.role === "stage"
-    }
-
-    // Go to black or go to logo (#360). The cover is live state, so the next slide uncovers it.
-    // It applies to the audience output only. The stage display keeps showing the musicians the slide.
-    LiveCover {
-        objectName: "liveCover"
-        anchors.fill: parent
-        shown: root.role === "audience"
+        active: root.role === "stage"
+        sourceComponent: StageDisplay { objectName: "stageDisplay" }
     }
 
     // When the output is off (#422), it cuts to black over everything, and the window stays on its display.

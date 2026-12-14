@@ -27,8 +27,11 @@ class SongLibrary;
 // the GUI thread with DeckImport. It then passes the slides to ServiceList::addPresentation,
 // which publishes them and saves the item in one step. The importer handles a PDF the same way,
 // with no converter. DeckImport draws its pages (#344). When the library is busy, the importer
-// retries for a limited time and doesn't block. It imports one deck at a time. When a deck
-// isn't added, the service's report line says so.
+// retries for a limited time and doesn't block. It imports one deck at a time. While a deck
+// converts, `progress` describes the current stage, and the operator can cancel the import
+// (#348). The service's report line shows whether the deck was added. The line's details hold
+// the deck report from deckreport.h, which gives advice for a failure or lists the warnings
+// for an added deck.
 class DeckImporter : public QObject
 {
     Q_OBJECT
@@ -39,6 +42,9 @@ class DeckImporter : public QObject
     Q_PROPERTY(DeckImport *deck READ deck CONSTANT)
     // Covers the time from importDeck until the item is added or the importer gives up the deck.
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    // The current stage of the deck import, as text for the operator (#348). Empty when the
+    // importer isn't busy.
+    Q_PROPERTY(QString progress READ progress NOTIFY progressChanged)
     // The kinds of deck the importer converts, and PDFs, for a file dialog.
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
 
@@ -59,9 +65,14 @@ public:
     // says whether the re-import succeeded. Refuses while another deck is converting, or when the
     // item's deck file isn't known.
     Q_INVOKABLE bool reimportDeck(const QString &serviceId, const QString &itemId);
+    // Cancels the deck import at any stage (#348). The importer adds or replaces nothing and
+    // removes the deck's partial copies. The service's report line shows that the import was
+    // cancelled.
+    Q_INVOKABLE void cancel();
 
     DeckImport *deck() { return &m_deck; }
     bool busy() const { return m_job.has_value(); }
+    QString progress() const;
     QStringList nameFilters() const;
 
     // For tests, these set the converters to use instead of searching, the slides' size, and
@@ -72,8 +83,15 @@ public:
 
 signals:
     void busyChanged();
+    void progressChanged();
 
 private:
+    // Why a job stops before it's saved. Abandoned means the library changed. The importer adds
+    // and reports nothing, because the job's service is in the other library. Cancelled means the
+    // operator cancelled the job. The importer adds nothing, and the report line shows the
+    // cancellation. When both apply, Abandoned takes precedence.
+    enum class Stop { None, Abandoned, Cancelled };
+
     struct Job {
         enum class Stage { FindingConverter, Converting, Saving };
         QString serviceId;
@@ -83,7 +101,7 @@ private:
         QString title;
         QString mediaFolder;
         Stage stage = Stage::FindingConverter;
-        bool abandoned = false;   // the library changed: nothing is added or reported
+        Stop stopped = Stop::None;
         std::optional<QDeadlineTimer> saveDeadline;   // set at the first busy attempt
     };
 
@@ -93,8 +111,15 @@ private:
     void deckStatusChanged();
     void save();
     void libraryChanged();
-    // Tells the operator the deck wasn't added and why, then drops it.
-    void giveUp(const QString &why);
+    ServiceList::PresentationSave saveKind() const;
+    // Reports to the operator that the deck wasn't added, with the reason and advice for
+    // `failure`, then drops the job.
+    void giveUp(visualis::DeckFailure failure, const QString &why);
+    // Stops the job at its current stage. A job waiting for a busy library ends immediately. A
+    // job in the converter search or the conversion ends once that step has stopped.
+    void stop(Stop why);
+    // Ends a stopped job according to its Stop value. Returns whether the job was stopped.
+    bool endIfStopped();
     // Removes the slides' remaining partial copies and ends the job.
     void drop();
 

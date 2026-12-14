@@ -56,6 +56,7 @@ qt_add_qml_module(visualis_ui
         qml/StageDisplay.qml
         qml/StageRegions.qml
         qml/StageView.qml
+        qml/SlideImage.qml
         qml/OutputSettings.qml
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml
@@ -73,6 +74,8 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/DeckImportStatus.qml
+        qml/ServiceReportLine.qml
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
         qml/DeleteConfirm.qml
@@ -92,8 +95,10 @@ qt_add_qml_module(visualis_ui
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
+        qml/SlideLabelRow.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
+        qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
         qml/SongPreview.qml
@@ -106,6 +111,7 @@ qt_add_qml_module(visualis_ui
         qml/RightRail.qml
         qml/SearchPanel.qml
         qml/ServiceGridView.qml
+        qml/ServiceSlideRow.qml
         qml/ShowView.qml
         qml/Sidebar.qml
         qml/SourceList.qml
@@ -130,6 +136,7 @@ qt_add_qml_module(visualis_ui
         deck/convertercheck.h deck/convertercheck.cpp
         deck/deckimport.h deck/deckimport.cpp
         deck/deckimporter.h deck/deckimporter.cpp
+        deck/deckreport.h deck/deckreport.cpp
         deck/installedfonts.h
         deck/pdfpages.h
         scripture/layouttextmeasure.h scripture/layouttextmeasure.cpp
@@ -164,6 +171,7 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.cpp
         media/mediaprobe.h
         ui/secondclickfilter.h ui/secondclickfilter.cpp
+        ui/servicegridsettings.h ui/servicegridsettings.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
 # deterministically run with the Basic style across macOS, Linux, and Windows.

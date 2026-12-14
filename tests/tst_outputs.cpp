@@ -595,6 +595,113 @@ private slots:
         QCOMPARE(findItem(stage, "stagePill_after")->property("color").value<QColor>(), QColor("#cc004f"));
     }
 
+    // The stage draws the current and next slide as the audience sees them, and mirrors the
+    // audience output (#392). The slide images keep their text while the audience's text is cleared
+    // or covered. The mirror shows exactly what the audience sees.
+    void stageDrawsSlideImagesAndTheAudienceMirror()
+    {
+        saveImageTemplate();
+        Song song = sample();
+        song.id = QUuid::createUuid();
+        song.defaultBackground = addStill(Qt::red);
+        ServiceItem songItem{QUuid::createUuid(), ServiceItem::Kind::Song, song.title, song.id, {}, {}, {}, {}, {}, {}, {}};
+        ServiceItem welcome{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {}, "Good morning", {}, {}, {}, {}};
+        m_live->setService(QUuid::createUuid(), {liveItem(songItem, song, templateSet({}), {}),
+                                                 liveItem(welcome, std::nullopt, templateSet({}), {})});
+        QQuickWindow *stage = output("stage");
+        QVERIFY(m_live->goToItem(0, 2));
+        QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Let earth receive her King"));
+        QCOMPARE(slideText(stage, "stageImage_next"), QStringLiteral("And heaven and nature sing"));
+        QCOMPARE(slideText(stage, "stageImage_mirror"), QStringLiteral("Let earth receive her King"));
+        // The next slide keeps the background up now, so it draws that background live.
+        QVERIFY(findIn(stage, "stageImage_next", "backgroundSlotA"));
+        QVERIFY(findIn(stage, "stageImage_now", "backgroundSlotA"));
+
+        QVERIFY(m_live->next());   // the song's last slide: next is the Welcome slide
+        QTRY_COMPARE(slideText(stage, "stageImage_next"), QStringLiteral("Good morning"));
+        m_live->clearText();
+        QTRY_COMPARE(slideText(stage, "stageImage_mirror"), QString());
+        QCOMPARE(slideText(stage, "stageImage_now"), QStringLiteral("And heaven and nature sing"));
+        QCOMPARE(findItem(stage, "stageImage_now")->opacity(), 0.35);
+        QVERIFY(findItem(stage, "stageCleared_now")->isVisible());
+
+        QVERIFY(m_live->next());   // the last slide of the service
+        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
+        QVERIFY(!findIn(stage, "stageImage_next", "audienceLyrics"));
+        snapshot(stage, "stage-images");
+    }
+
+    // The audience mirror shows go to black and a turned-off audience output, as the audience
+    // does. The current slide image stays uncovered, so musicians keep their place (#392).
+    void stageMirrorShowsTheCoverAndOutputOff()
+    {
+        saveImageTemplate();
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_COMPARE(slideText(stage, "stageImage_mirror"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "liveCover")->isVisible());
+        QVERIFY(!findIn(stage, "stageImage_now", "liveCover")->isVisible());
+        outputs()->setTurnedOff("audience", true);
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "audienceOff")->isVisible());
+        QVERIFY(!findIn(stage, "stageImage_now", "audienceOff")->isVisible());
+        outputs()->setTurnedOff("audience", false);
+    }
+
+    // The slide images take the audience's shape, so they look like what the audience sees (#392).
+    void stageSlideImagesTakeTheAudiencesShape()
+    {
+        saveImageTemplate();
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        findItem(stage, "stageDisplay")->setProperty("slideAspect", 4.0 / 3.0);   // OutputController's is tst_outputdisplays
+        QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        const QRectF image = sceneRect(stage, "stageImage_now");
+        QCOMPARE(qRound(image.width() * 3), qRound(image.height() * 4));
+        // As wide as its box, which is 0.05, 0.05, 0.28, 0.4 of 1920x1080, and centered in it.
+        QCOMPARE(qRound(image.width()), qRound(1920 * 0.28));
+        QCOMPARE(qRound(image.center().x()), qRound(1920 * 0.19));
+        QCOMPARE(qRound(image.center().y()), qRound(1080 * 0.25));
+    }
+
+    // A picture box with a padded fill keeps the picture inside the padding, centered (#392).
+    void stageSlideImagesSitInsideTheFillsPadding()
+    {
+        saveImageTemplate(0.02);
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        const QRectF image = sceneRect(stage, "stageImage_now");
+        const int pad = qRound(1080 * 0.02);
+        QCOMPARE(qRound(image.width()), qRound(1920 * 0.28) - 2 * pad);
+        QCOMPARE(qRound(image.center().x()), qRound(1920 * 0.19));
+        QCOMPARE(qRound(image.center().y()), qRound(1080 * 0.25));
+    }
+
+    // A stage output that isn't on a display draws no pictures, so it takes no video frames
+    // (#392). Many churches have no stage screen.
+    void aHiddenStageDrawsNoPictures()
+    {
+        saveImageTemplate();
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "background"));
+        stage->hide();
+        QTRY_VERIFY(!findIn(stage, "stageImage_mirror", "background"));
+        stage->show();
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "background"));
+    }
+
+    // A stage template with no picture boxes draws no background, so it requests no video frames
+    // from the player (#392).
+    void aTextOnlyStageDrawsNoBackground()
+    {
+        QQuickWindow *stage = output("stage");
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(!findItem(stage, "backgroundSlotA"));
+    }
+
     // #313: The stage draws a group with no color in groupNone, the same color the operator UI uses.
     void stagePillUsesGroupNoneForAGroupWithNoColor()
     {
@@ -992,12 +1099,17 @@ private slots:
     // #96, plan 5.5: a fade drops no frames. The P1 benchmarks' check: a frame interval over
     // 1.5 refresh periods is late. Needs a real display, so it runs only when asked:
     //   VISUALIS_FRAME_BENCH=1 QT_QPA_PLATFORM=cocoa tst_outputs fadesDropNoFrames
-    // with VISUALIS_BENCH_VIDEO=<clip> to fade over a playing background. Results are in
-    // docs/benchmarks/2026-11-24-fade-frame-timing.md.
+    // with VISUALIS_BENCH_VIDEO=<clip> to fade over a playing background, and
+    // VISUALIS_BENCH_STAGE_IMAGES=1 to also run a stage that draws the slide images and the audience
+    // mirror (#392). Results are in docs/benchmarks/2026-11-24-fade-frame-timing.md.
     void fadesDropNoFrames()
     {
         if (qEnvironmentVariableIsEmpty("VISUALIS_FRAME_BENCH") || QGuiApplication::platformName() == "offscreen")
             QSKIP("a benchmark; run with VISUALIS_FRAME_BENCH=1 and QT_QPA_PLATFORM=cocoa");
+        if (!qEnvironmentVariableIsEmpty("VISUALIS_BENCH_STAGE_IMAGES")) {
+            saveImageTemplate();
+            output("stage")->setGeometry(960, 540, 960, 540);   // beside the audience, not over it
+        }
         QQuickWindow *w = output("audience");
         // The background fades below need a background that fades.
         const Transition backgroundFade{TransitionKind::Fade, 600};
@@ -1138,6 +1250,47 @@ private:
         auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
         if (!songs->openLibrary(m_files.path() + "/library"))
             qFatal("library didn't open");
+    }
+
+    // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
+    // side, each centered in its box: the current slide image named "now", the next slide image
+    // named "next", and the audience mirror named "mirror".
+    void saveImageTemplate(double fillPadding = 0)
+    {
+        openLibrary();
+        Template t;
+        t.name = "Pictures";
+        t.kind = TemplateKind::Stage;
+        const QList<std::pair<QString, RegionSource>> boxes = {{"now", RegionSource::CurrentSlideImage},
+                                                               {"next", RegionSource::NextSlideImage},
+                                                               {"mirror", RegionSource::AudienceOutput}};
+        for (qsizetype i = 0; i < boxes.size(); ++i) {
+            RegionStyle style;
+            style.frame = QRectF(0.05 + 0.31 * i, 0.05, 0.28, 0.4);
+            style.fill.enabled = fillPadding > 0;
+            style.fill.padding = fillPadding;
+            TextRegion r{boxes[i].first, boxes[i].first, style, {}};
+            r.source = boxes[i].second;
+            t.regions << r;
+        }
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        if (!templates->save(t).ok)
+            qFatal("stage template didn't save");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+    }
+
+    // The item named `name` inside the item named `in`, or null when either is missing.
+    static QQuickItem *findIn(QQuickWindow *w, const char *in, const char *name)
+    {
+        QQuickItem *outer = findItem(w, in);
+        return outer ? findItem(outer, QLatin1String(name)) : nullptr;
+    }
+
+    // The text that a stage picture box's slide shows, or "<missing>" when the box draws no slide.
+    static QString slideText(QQuickWindow *w, const char *box)
+    {
+        QQuickItem *lyrics = findIn(w, box, "audienceLyrics");
+        return lyrics ? lyrics->property("text").toString() : QStringLiteral("<missing>");
     }
 
     // Saved to a library opened for the test: the next slide large in the lower right, and a
