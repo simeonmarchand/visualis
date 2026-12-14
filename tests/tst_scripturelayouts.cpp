@@ -58,8 +58,9 @@ RegionStyle noShrinkStyle()
     return s;
 }
 
-// A source that gives only the verses each range names, and refuses a verse past the end of
-// its chapter, as the bundled Bibles do (#209).
+// A source that returns only the verses each range names. Like the bundled Bibles, it refuses
+// a missing chapter or a start verse past the end of its chapter, and it stops an end verse at
+// the chapter's last verse (#209, #340).
 struct RangedSource : VerseSource {
     QHash<QString, QList<Verse>> bibles;   // by translation
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
@@ -69,17 +70,27 @@ struct RangedSource : VerseSource {
         const QList<Verse> &all = bibles[translation];
         PassageResult out{Passage{translation, ranges, {}}, {}};
         for (const VerseRange &r : ranges) {
-            for (const auto &[c, v] : {std::pair{r.startChapter, r.startVerse}, std::pair{r.endChapter, r.endVerse}}) {
+            const auto lastVerseIn = [&](int chapter) {
                 int last = 0;
                 for (const Verse &x : all)
-                    if (x.book == r.book && x.chapter == c)
+                    if (x.book == r.book && x.chapter == chapter)
                         last = qMax(last, x.verseEnd);
-                if (last == 0 || (v && *v > last))
-                    return {{}, QStringLiteral("%1 %2 has %3 verses in %4").arg(r.book).arg(c).arg(last).arg(translation)};
-            }
+                return last;
+            };
+            const int startLast = lastVerseIn(r.startChapter);
+            const auto notThere = [&](int chapter, int last) {
+                return PassageResult{{}, QStringLiteral("%1 %2 has %3 verses in %4")
+                                             .arg(r.book).arg(chapter).arg(last).arg(translation)};
+            };
+            if (startLast == 0 || (r.startVerse && (*r.startVerse < 1 || *r.startVerse > startLast)))
+                return notThere(r.startChapter, startLast);
+            if (const int endLast = lastVerseIn(r.endChapter); endLast == 0 || (r.endVerse && *r.endVerse < 1))
+                return notThere(r.endChapter, endLast);
             for (const Verse &x : all) {
+                // A psalm title comes with verse 1 of its chapter, as in the bundled Bibles.
                 const bool fromStart = x.chapter > r.startChapter
-                    || (x.chapter == r.startChapter && x.verseEnd >= r.startVerse.value_or(0));
+                    || (x.chapter == r.startChapter
+                        && (x.verseEnd >= r.startVerse.value_or(0) || r.startVerse.value_or(1) == 1));
                 const bool toEnd = x.chapter < r.endChapter
                     || (x.chapter == r.endChapter && x.verse <= r.endVerse.value_or(std::numeric_limits<int>::max()));
                 if (x.book == r.book && fromStart && toEnd)
@@ -487,22 +498,79 @@ private slots:
         QCOMPARE(e.song->groups[0].regionText["main_2"], numbered({{16, "B16"}, {17, "B17"}, {18, "B18"}}));
     }
 
-    // Review round 2: a reference past a chapter's end in every translation shown stops at its
-    // last verse and says so, as one translation reports it.
-    void aRangePastTheEndInEveryTranslationIsReported_data()
+    // #340: an end past a chapter's end stops at each translation's last verse with no note, so
+    // the columns may end on different verses.
+    void aRangePastTheEndStopsAtEachTranslationsLastVerse_data()
     {
-        QTest::addColumn<QString>("reference");
-        QTest::addColumn<QString>("warning");
-        QTest::newRow("John 3:16-99") << "John 3:16-99" << "stops at verse 18";
-        QTest::newRow("Romans 14:22-26, KJV and WEB") << "Romans 14:22-26" << "stops at verse 23";
-        // Round 3: the start side. Single reports it as a lookup error; this layout must too.
-        QTest::newRow("John 3:40-4:3") << "John 3:40-4:3" << "starts past the end of John 3";
+        QTest::addColumn<int>("layout");
+        QTest::newRow("single") << int(PassageLayout::Single);
+        QTest::newRow("side by side") << int(PassageLayout::SideBySide);
+        QTest::newRow("alternating") << int(PassageLayout::Alternating);
     }
 
-    void aRangePastTheEndInEveryTranslationIsReported()
+    void aRangePastTheEndStopsAtEachTranslationsLastVerse()
     {
-        QFETCH(QString, reference);
-        QFETCH(QString, warning);
+        QFETCH(int, layout);
+        RangedSource source;
+        source.bibles["KJV"] = QList<Verse>{V(16, "K16"), V(17, "K17")};
+        source.bibles["BSB"] = QList<Verse>{V(16, "B16"), V(17, "B17"), V(18, "B18")};
+        const QList<QList<ScriptureTranslation>> shown = PassageLayout(layout) == PassageLayout::Single
+            ? QList<QList<ScriptureTranslation>>{only("KJV")}
+            : QList<QList<ScriptureTranslation>>{only("KJV"), only("BSB")};
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("John 3:16-99"), source, shown, PassageLayout(layout),
+                                                     sideBySideOptions(), noShrinkStyle(), wide);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QHash<QString, QStringList> onSlides;
+        static const QRegularExpression verseText(QStringLiteral("\\b([KB])(\\d+)\\b"));
+        for (const Group &g : e.song->groups)
+            for (const QString &slide : g.slides)
+                for (const QRegularExpressionMatch &m : verseText.globalMatch(slide))
+                    onSlides[m.captured(1)] << m.captured(2);
+        QCOMPARE(onSlides.value("K"), (QStringList{"16", "17"}));
+        if (PassageLayout(layout) != PassageLayout::Single)
+            QCOMPARE(onSlides.value("B"), (QStringList{"16", "17", "18"}));
+    }
+
+    // #340 review: past the end through the moved-verse path (WEB has the doxology at
+    // 14:24-26), both columns stop at 14:23 with no note.
+    void aRangePastTheEndOfMovedVersesStopsAtTheLastVerse()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = romansStandard();
+        source.bibles["WEB"] = romansMoved();
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("Romans 14:22-26"), source, {only("KJV"), only("WEB")},
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QStringList shown;
+        for (const Group &g : e.song->groups)
+            shown << g.slides.join(' ');
+        const QString all = shown.join(' ');
+        QVERIFY2(all.contains("Std 14.23") && all.contains("Web 14.23"), qPrintable(all));
+        QVERIFY2(!all.contains("doxology"), qPrintable(all));
+    }
+
+    // #340 review: verse 0 is an error side by side, as in the single layout, not retried from
+    // the chapter's start.
+    void aVerseZeroIsNotRetried()
+    {
+        RangedSource source;
+        for (int psalm : {3, 4})
+            for (int v = 1; v <= 3; ++v)
+                source.bibles["KJV"] << Verse{"PSA", psalm, v, v, false, "x", "x", false};
+        QVERIFY(!pairableVerses(source, "KJV", VerseRange{"PSA", 3, 0, 4, 2}).ok());
+        QVERIFY(!pairableVerses(source, "KJV", VerseRange{"PSA", 3, 1, 4, 0}).ok());
+    }
+
+    // Round 3: a range into the next chapter may start past the end of its first chapter in every
+    // translation shown. Single reports this as a lookup error, and this layout must too.
+    void aRangeStartingPastTheEndInEveryTranslationIsReported()
+    {
+        const QString reference = QStringLiteral("John 3:40-4:3");
         RangedSource source;
         const QList<Verse> john4{Verse{"JHN", 4, 1, 1, false, "4:1", "4:1", false},
                                  Verse{"JHN", 4, 2, 2, false, "4:2", "4:2", false},
@@ -515,7 +583,7 @@ private slots:
                                                      wide);
         QVERIFY(e.song);
         QCOMPARE(e.warnings.size(), 1);
-        QVERIFY2(e.warnings[0].contains(warning), qPrintable(e.warnings[0]));
+        QVERIFY2(e.warnings[0].contains("starts past the end of John 3"), qPrintable(e.warnings[0]));
     }
 
     // Round 3: a start verse that one translation has is shown, as a gap in the other, with
@@ -534,8 +602,9 @@ private slots:
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
     }
 
-    // Round 4: past the end on both sides, each chapter is named once, in its own warning.
-    void aRangePastBothEndsWarnsForEach()
+    // Round 4: when both the start and the end are past the chapter's end, only the start is
+    // reported (#340).
+    void aRangePastBothEndsWarnsForTheStart()
     {
         RangedSource source;
         const QList<Verse> john4{Verse{"JHN", 4, 1, 1, false, "4:1", "4:1", false},
@@ -547,9 +616,8 @@ private slots:
                                                      PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
                                                      wide);
         QVERIFY(e.song);
-        QCOMPARE(e.warnings.size(), 2);
+        QCOMPARE(e.warnings.size(), 1);
         QVERIFY2(e.warnings[0].contains("starts past the end of John 3"), qPrintable(e.warnings[0]));
-        QVERIFY2(e.warnings[1].contains("stops at verse 2"), qPrintable(e.warnings[1]));
     }
 
     // Round 4: a merged verse that covers the start verse reaches it, so nothing is reported.
@@ -569,7 +637,8 @@ private slots:
     }
 
     // Review round 2: a range retried past a chapter's end keeps the psalm titles of the
-    // chapters after its first, as the exact lookup does.
+    // chapters after its first, as the exact lookup does. Since #340, only a start past the end
+    // is retried. A range with only its end past the chapter's end uses the exact lookup.
     void aRetriedRangeKeepsLaterPsalmTitles()
     {
         RangedSource source;
@@ -587,7 +656,8 @@ private slots:
             }
             return titles;
         };
-        QVERIFY(pairableVerses(source, "KJV", VerseRange{"PSA", 22, 2, 24, 9}).ok());
+        QVERIFY(pairableVerses(source, "KJV", VerseRange{"PSA", 22, 9, 24, 2}).ok());
+        QCOMPARE(titlesOf(VerseRange{"PSA", 22, 9, 24, 2}), (QList<int>{23, 24}));
         QCOMPARE(titlesOf(VerseRange{"PSA", 22, 2, 24, 9}), (QList<int>{23, 24}));   // not 22: it starts at verse 2
         // Round 3: from verse 1, the first chapter's title stays too.
         QCOMPARE(titlesOf(VerseRange{"PSA", 22, 1, 24, 9}), (QList<int>{22, 23, 24}));

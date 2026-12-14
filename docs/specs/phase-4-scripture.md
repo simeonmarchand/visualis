@@ -129,7 +129,13 @@ Port `spikes/scripture/refparse.py` into `core/scripture/`. `findScriptureRefere
 
 ### Validating against a translation
 
-When the app resolves a reference, it checks that the translation has the book and that the chapter and verse exist. Error messages name the translation, for example "John 3 has 36 verses in KJV, not 40".
+When the app resolves a reference, it checks that the translation has the book, the chapters and the start verse. Error messages name the translation. For example, "John 3:40-42" gives the error "John 3 has 36 verses in KJV, not 40".
+
+An end verse past the end of its chapter isn't an error. The range ends at that translation's last verse, and the item shows no note (#340). For example, "John 3:16-40" in KJV shows John 3:16-36. Chapters end at different verses in different translations. 3 John 1 has 15 verses in modern translations and 14 in the KJV. In side-by-side layout, the columns can end on different verses.
+
+The bundled Bibles and pasted text follow this rule. The API sources must follow it too, because the rule is part of the `VerseSource::verses` contract in `core/scripture/versesource.h`.
+
+Pasted text has no verse count of its own, so the app uses the bundled Bible's verse count. If the typed end verse is past that count, the app checks the reference like a whole chapter. The pasted text must reach the counted last verse, with no verse missing up to the last pasted verse, and the range ends at the last pasted verse. A range whose start verse is past the count also ends at the last pasted verse. So a paste cut short past the count looks like a translation that ends the chapter there: the app can't tell them apart, and shows the verses that were pasted.
 
 ### Tests
 
