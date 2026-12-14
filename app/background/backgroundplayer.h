@@ -88,6 +88,8 @@ public:
 
     // An output's two video sinks, one per slot. Sinks that are destroyed drop out on their own.
     Q_INVOKABLE void addOutput(QVideoSink *slotA, QVideoSink *slotB);
+    // Takes them out again before they're destroyed, as VideoEngine::removeTarget says.
+    Q_INVOKABLE void removeOutput(QVideoSink *slotA, QVideoSink *slotB);
 
     BackgroundSlot slotA() const { return slot(0); }
     BackgroundSlot slotB() const { return slot(1); }

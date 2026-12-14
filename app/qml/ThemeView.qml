@@ -365,7 +365,11 @@ Item {
                                         notes: "Build into the chorus",
                                         next_slide_notes: "Hold, then all in",
                                         next_slide_group: "Verse 1",
-                                        next_arrangement_group: "Chorus"
+                                        next_arrangement_group: "Chorus",
+                                        // A picture box shows the name of what it draws here.
+                                        current_slide_image: "Current slide image",
+                                        next_slide_image: "Next slide image",
+                                        audience_output: "Audience output"
                                     })
                                     hasSlide: true
                                     frameOverrideRegionId: editor.regionId

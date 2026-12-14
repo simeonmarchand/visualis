@@ -420,14 +420,13 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Black);
         QTRY_VERIFY(cover->isVisible());
         QVERIFY(item(window, "previewCover")->isVisible());
-        QVERIFY(!findItem(stage->contentItem(), "liveCover")->isVisible());
+        QVERIFY(!findItem(stage->contentItem(), "liveCover"));
         QTest::keyClick(window, Qt::Key_Period);
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
         // The audience output has the logo loaded before the press, so it cuts straight to it.
         QVERIFY(!m_live->logoSource().isEmpty());
         QCOMPARE(findItem(cover, "coverLogo")->property("source").toUrl(), m_live->logoSource());
-        QVERIFY(findItem(findItem(stage->contentItem(), "liveCover"), "coverLogo")->property("source").toUrl().isEmpty());
         QTest::keyClick(window, Qt::Key_F12);
         QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(findItem(cover, "coverLogo")->isVisible());

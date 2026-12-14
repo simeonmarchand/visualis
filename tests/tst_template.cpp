@@ -173,6 +173,9 @@ private slots:
             {RegionSource::NextSlideNotes, "next_slide_notes"},
             {RegionSource::NextSlideGroup, "next_slide_group"},
             {RegionSource::NextArrangementGroup, "next_arrangement_group"},
+            {RegionSource::CurrentSlideImage, "current_slide_image"},
+            {RegionSource::NextSlideImage, "next_slide_image"},
+            {RegionSource::AudienceOutput, "audience_output"},
         };
         Template t;
         t.name = "Stage";
@@ -199,8 +202,22 @@ private slots:
         for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
                                      RegionSource::NextSlideNotes, RegionSource::Message})
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
-        for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::Unknown})
+        // A picture box (#392) shows a line of text when it has no picture: "(end of service)".
+        for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::CurrentSlideImage,
+                                  RegionSource::NextSlideImage, RegionSource::AudienceOutput, RegionSource::Unknown})
             QCOMPARE(regionSourceLook(line), SourceLook::Line);
+    }
+
+    // The boxes that show the live slide keep its text when the audience's text is cleared. The text
+    // is dimmed so singers don't lose their place (#392). The audience mirror hides the text, as the
+    // audience output does.
+    void onlyTheCurrentSlideDimsWhenCleared()
+    {
+        for (int i = 0; i <= int(RegionSource::Unknown); ++i) {
+            const auto source = RegionSource(i);
+            const bool dims = source == RegionSource::CurrentSlide || source == RegionSource::CurrentSlideImage;
+            QVERIFY2(regionSourceDimsWhenCleared(source) == dims, qPrintable(regionSourceName(source)));
+        }
     }
 
     // #362: which of a song's slides show the credit region.
@@ -468,7 +485,8 @@ private slots:
         QVERIFY(drawable.problem.isEmpty());
     }
 
-    // StageView draws the sources LiveState carries: Notes (#180) and the look-ahead sources (#391).
+    // StageView draws the sources LiveState carries: Notes (#180), the look-ahead sources (#391), and
+    // the slide images and audience mirror (#392).
     void aStageTemplateWithOneLiveSourceDraws_data()
     {
         QTest::addColumn<RegionSource>("source");
@@ -476,6 +494,9 @@ private slots:
         QTest::newRow("next slide notes") << RegionSource::NextSlideNotes;
         QTest::newRow("next slide group") << RegionSource::NextSlideGroup;
         QTest::newRow("next arrangement group") << RegionSource::NextArrangementGroup;
+        QTest::newRow("current slide image") << RegionSource::CurrentSlideImage;
+        QTest::newRow("next slide image") << RegionSource::NextSlideImage;
+        QTest::newRow("audience output") << RegionSource::AudienceOutput;
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

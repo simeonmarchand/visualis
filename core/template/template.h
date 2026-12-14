@@ -125,13 +125,18 @@ public:
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
 // slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
 // position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
-// the service, and NextArrangementGroup shows the group after the current one (#391). Visualis
-// reads a source it doesn't know as Unknown, reports it, and draws nothing, so later sources
-// such as a countdown or a service-item timer don't break older files. Files store sources by
-// name, never by number, so the enum can be reordered. The editor's menu lists sources in enum order.
+// the service, and NextArrangementGroup shows the group after the current one (#391). The two
+// slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
+// audience output (#392). Visualis reads a source it doesn't know as Unknown, reports it, and draws
+// nothing, so later sources such as a countdown or a service-item timer don't break older files.
+// Files store sources by name, never by number, so the enum can be reordered. The editor's
+// menu lists sources in enum order.
 enum class RegionSource {
     CurrentSlide,
+    CurrentSlideImage,
     NextSlide,
+    NextSlideImage,
+    AudienceOutput,
     ItemTitle,
     GroupName,
     NextSlideGroup,
@@ -147,10 +152,15 @@ QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unkn
 QString regionSourceLabel(RegionSource source);  // "Current slide", as the editor names a box
 RegionSource regionSourceFromName(const QString &name);
 
-// How a stage region draws its source. Slide text and notes wrap, a title or clock stays on one
-// line, and a group name draws on a pill in the group's color. Unknown draws on one line.
+// How a stage region draws its source's text. Slide text and notes wrap, a title or clock stays
+// on one line, and a group name draws on a pill in the group's color. Unknown draws on one line.
+// A slide image or the audience mirror draws a picture in StageView, or a line of text when it
+// has no picture.
 enum class SourceLook { Wrapped, Line, Pill };
 SourceLook regionSourceLook(RegionSource source);
+// Whether the source shows the live slide. If it does, the stage keeps the slide's text, dimmed,
+// while the audience's text is cleared (#392).
+bool regionSourceDimsWhenCleared(RegionSource source);
 
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
