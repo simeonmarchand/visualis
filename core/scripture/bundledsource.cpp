@@ -11,7 +11,6 @@
 #include <QVariant>
 
 #include <limits>
-#include <tuple>
 
 namespace visualis {
 
@@ -313,18 +312,27 @@ PassageResult BundledSource::verses(const QString &translation, const QList<Vers
             if (c < 1 || c > lastChapter)
                 return failed(QStringLiteral("%1 has %2 in %3, not %4.")
                                   .arg(name, plural(lastChapter, "chapter"), translation).arg(c));
+        const auto lastVerseIn = [&](int chapter) {
+            return largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? "
+                           "AND chapter = ? AND verse > 0", r.book, chapter);
+        };
+        const auto chapterName = [&](int chapter) {
+            return formatReference({VerseRange{r.book, chapter, {}, chapter, {}}});
+        };
+        const auto notThere = [&](int chapter, int last, int verse) {
+            return failed(QStringLiteral("%1 has %2 in %3, not %4.")
+                              .arg(chapterName(chapter), plural(last, "verse"), translation).arg(verse));
+        };
+        const int startLast = lastVerseIn(r.startChapter);
+        const int endLast = r.endChapter == r.startChapter ? startLast : lastVerseIn(r.endChapter);
+        for (const auto &[chapter, last] : {std::pair{r.startChapter, startLast}, std::pair{r.endChapter, endLast}})
+            if (last == 0)
+                return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, chapterName(chapter)));
+        if (r.startVerse && (*r.startVerse < 1 || *r.startVerse > startLast))
+            return notThere(r.startChapter, startLast, *r.startVerse);
         // An end verse past the last stops there (#340): the query below reads no further.
-        for (const auto &[c, v, isEnd] : {std::tuple{r.startChapter, r.startVerse, false},
-                                          std::tuple{r.endChapter, r.endVerse, true}}) {
-            const int lastVerse = largest("SELECT max(verse_end) FROM verse WHERE translation_id = ? AND book = ? "
-                                          "AND chapter = ? AND verse > 0", r.book, c);
-            const QString where = formatReference({VerseRange{r.book, c, {}, c, {}}});
-            if (lastVerse == 0)
-                return failed(QStringLiteral("%1 doesn't have %2.").arg(translation, where));
-            if (v && (*v < 1 || (*v > lastVerse && !isEnd)))
-                return failed(QStringLiteral("%1 has %2 in %3, not %4.")
-                                  .arg(where, plural(lastVerse, "verse"), translation).arg(*v));
-        }
+        if (r.endVerse && *r.endVerse < 1)
+            return notThere(r.endChapter, endLast, *r.endVerse);
 
         // A merged verse comes when any verse in it is in range; a psalm title (verse 0) when
         // verse 1 of its chapter is.

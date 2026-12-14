@@ -58,8 +58,9 @@ RegionStyle noShrinkStyle()
     return s;
 }
 
-// A source that gives only the verses each range names, and refuses a verse past the end of
-// its chapter, as the bundled Bibles do (#209).
+// A source that gives only the verses each range names, refuses a missing chapter or a start
+// verse past the end of its chapter, and stops an end verse at the chapter's last, as the
+// bundled Bibles do (#209, #340).
 struct RangedSource : VerseSource {
     QHash<QString, QList<Verse>> bibles;   // by translation
     PassageResult verses(const QString &translation, const QList<VerseRange> &ranges) override
@@ -69,15 +70,22 @@ struct RangedSource : VerseSource {
         const QList<Verse> &all = bibles[translation];
         PassageResult out{Passage{translation, ranges, {}}, {}};
         for (const VerseRange &r : ranges) {
-            // As the bundled Bibles: an end verse past the chapter's end stops at its last verse (#340).
-            for (const auto &[c, v] : {std::pair{r.startChapter, r.startVerse}, std::pair{r.endChapter, std::optional<int>()}}) {
+            const auto lastVerseIn = [&](int chapter) {
                 int last = 0;
                 for (const Verse &x : all)
-                    if (x.book == r.book && x.chapter == c)
+                    if (x.book == r.book && x.chapter == chapter)
                         last = qMax(last, x.verseEnd);
-                if (last == 0 || (v && *v > last))
-                    return {{}, QStringLiteral("%1 %2 has %3 verses in %4").arg(r.book).arg(c).arg(last).arg(translation)};
-            }
+                return last;
+            };
+            const int startLast = lastVerseIn(r.startChapter);
+            const auto notThere = [&](int chapter, int last) {
+                return PassageResult{{}, QStringLiteral("%1 %2 has %3 verses in %4")
+                                             .arg(r.book).arg(chapter).arg(last).arg(translation)};
+            };
+            if (startLast == 0 || (r.startVerse && (*r.startVerse < 1 || *r.startVerse > startLast)))
+                return notThere(r.startChapter, startLast);
+            if (const int endLast = lastVerseIn(r.endChapter); endLast == 0 || (r.endVerse && *r.endVerse < 1))
+                return notThere(r.endChapter, endLast);
             for (const Verse &x : all) {
                 // A psalm title comes with verse 1 of its chapter, as in the bundled Bibles.
                 const bool fromStart = x.chapter > r.startChapter
