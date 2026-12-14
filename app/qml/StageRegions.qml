@@ -63,6 +63,8 @@ Item {
             readonly property bool onPill: modelData.onPill ?? false
             // Cleared audience text stays on a box that shows the live slide, dimmed with its fill.
             readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
+            // What a picture source draws; null draws its text.
+            readonly property Component imageView: root.imageViews[source] ?? null
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId
@@ -111,8 +113,8 @@ Item {
                 Loader {
                     id: image
                     objectName: "stageImage_" + region.regionId
-                    active: sourceComponent !== null
-                    sourceComponent: root.imageViews[region.source] ?? null
+                    active: region.imageView !== null
+                    sourceComponent: region.imageView
                     width: Math.min(parent.width, parent.height * root.slideAspect)
                     height: width / root.slideAspect
                     x: region.alignedX(width)
