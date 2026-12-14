@@ -111,7 +111,7 @@ void MissingMediaSearch::setFolders(const QStringList &folders)
 {
     m_folders = folders;
     m_unfound.clear();
-    m_triedAt.clear();
+    m_tried.clear();
     QSettings().setValue(kFoldersKey, m_folders);
     emit foldersChanged();
 }
@@ -130,9 +130,7 @@ void MissingMediaSearch::searchFor(const QList<QUuid> &assets)
 {
     for (const QUuid &id : assets) {
         const bool inHand = m_run && (!m_run->assets || m_run->assets->contains(id));
-        const auto tried = m_triedAt.constFind(id);
-        const bool triedNow = tried != m_triedAt.cend() && m_media && *tried == m_media->revision();
-        if (!id.isNull() && !inHand && !triedNow && !m_unfound.contains(id) && !m_queued.contains(id))
+        if (!id.isNull() && !inHand && !m_tried.contains(id) && !m_unfound.contains(id) && !m_queued.contains(id))
             m_queued << id;
     }
     if (!m_run)
@@ -141,7 +139,7 @@ void MissingMediaSearch::searchFor(const QList<QUuid> &assets)
 
 void MissingMediaSearch::retryFailed()
 {
-    m_triedAt.clear();
+    m_tried.clear();
 }
 
 void MissingMediaSearch::startQueued()
@@ -228,7 +226,6 @@ void MissingMediaSearch::finish()
     const bool sameFolders = run->folders == m_folders;
     if (!sameFolders)
         unreachable.clear();
-    const int revision = m_media->revision();   // after the restores
     QList<SearchOutcome> outcomes;
     qsizetype nextError = 0;   // errors are in the order of `copies`
     for (const Found &f : std::as_const(found)) {
@@ -236,13 +233,15 @@ void MissingMediaSearch::finish()
         if (f.copy.ok()) {
             o.error = errors.value(nextError++);
             o.result = o.error.isEmpty() ? SearchOutcome::Result::Restored : SearchOutcome::Result::Failed;
-            if (!o.error.isEmpty())
-                m_triedAt.insert(f.asset.id, revision);
+            if (!o.error.isEmpty() && sameFolders)
+                m_tried.insert(f.asset.id);
         } else if (f.copy.failed()) {
-            // It may be the file: tried again once something changed, as the cause may be fixed.
+            // It may be the file: tried again when the operator checks again, as the cause may
+            // be fixed by then.
             o.result = SearchOutcome::Result::Failed;
             o.error = f.copy.error;
-            m_triedAt.insert(f.asset.id, revision);
+            if (sameFolders)
+                m_tried.insert(f.asset.id);
         } else if (!sameFolders) {
             if (!m_queued.contains(f.asset.id))
                 m_queued << f.asset.id;
@@ -251,7 +250,7 @@ void MissingMediaSearch::finish()
             m_unfound.insert(f.asset.id);
         } else {
             // A folder couldn't be read: the file may be there once it's back.
-            m_triedAt.insert(f.asset.id, revision);
+            m_tried.insert(f.asset.id);
         }
         outcomes << o;
     }
