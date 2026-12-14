@@ -26,12 +26,18 @@ using namespace visualis;
 
 namespace {
 
-QVariantMap entry(const BibleLibrary &bibles, const QString &abbrev)
+// The row for `abbrev` in a list of translations, in the form BibleLibrary and PassageEditor return.
+QVariantMap rowOf(const QVariantList &rows, const QString &abbrev)
 {
-    for (const QVariant &t : bibles.translations())
+    for (const QVariant &t : rows)
         if (t.toMap().value("abbrev").toString() == abbrev)
             return t.toMap();
     return {};
+}
+
+QVariantMap entry(const BibleLibrary &bibles, const QString &abbrev)
+{
+    return rowOf(bibles.translations(), abbrev);
 }
 
 } // namespace
@@ -529,7 +535,8 @@ private slots:
 
         // Refused, with the reason, and nothing changes.
         QVERIFY(!services.setReadingReference(services.openId(), id, QStringLiteral("Ju 3")));
-        QVERIFY2(services.report().contains("Judges or Jude"), qPrintable(services.report()));
+        QVERIFY2(services.report().startsWith("The reference wasn't changed:") && services.report().contains("Judges or Jude"),
+                 qPrintable(services.report()));
         const Service stored = *ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()));
         QCOMPARE(stored.items[0].body, QStringLiteral("Acts 9:1-3"));
 
@@ -657,6 +664,9 @@ private slots:
             timer.start();
             QVERIFY(!services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
             QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
+            QVERIFY(!services.setReadingReference(services.openId(), id, QStringLiteral("Acts 8:37")));
+            QVERIFY2(services.report().contains("reference wasn't changed: the library is in use by another program"),
+                     qPrintable(services.report()));
             QVERIFY(!services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
             QVERIFY2(services.report().contains("in use by another program"), qPrintable(services.report()));
             QVERIFY(!services.setReadingPastedText(services.openId(), id, QStringLiteral("NLT"), QStringLiteral("36 A verse.")));
@@ -664,7 +674,9 @@ private slots:
             QVERIFY2(timer.elapsed() < 1000, qPrintable(QStringLiteral("%1 ms").arg(timer.elapsed())));
             QVERIFY(other.releaseLock());
         }
-        QCOMPARE(ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage, QJsonObject());
+        const ServiceItem kept = ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0];
+        QCOMPARE(kept.passage, QJsonObject());
+        QCOMPARE(kept.body, QStringLiteral("Acts 8:36-38"));
 
         QVERIFY(services.setReadingBreak(services.openId(), id, QStringLiteral("ACT.8.38"), true));
         QVERIFY(services.chooseReadingTranslation(services.openId(), id, QStringLiteral("WEB"), true));
@@ -744,12 +756,7 @@ private slots:
         QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
         PassageEditor editor(&songs, &services, &bibles);
         editor.setItemId(services.items().value(0).toMap().value("id").toString());
-        const auto row = [&](const QString &abbrev) {
-            for (const QVariant &t : editor.translations())
-                if (t.toMap().value("abbrev").toString() == abbrev)
-                    return t.toMap();
-            return QVariantMap();
-        };
+        const auto row = [&](const QString &abbrev) { return rowOf(editor.translations(), abbrev); };
         QVERIFY(row("NLT").value("pastable").toBool());
         QVERIFY(!row("KJV").value("pastable").toBool());
 
@@ -760,6 +767,7 @@ private slots:
                                             "Acts 8:36-38 NLT");
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
         QCOMPARE(editor.pastedText(QStringLiteral("nlt")), text);
+        QCOMPARE(row("KJV").value("status").toString(), QStringLiteral("Bundled"));
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
         QVERIFY(row("NLT").value("pasted").toBool());
         QVERIFY(row("NLT").value("shown").toBool());
@@ -989,6 +997,54 @@ private slots:
         QVERIFY(services.removeItem(services.openId(), editor.itemId()));
         QVERIFY(!editor.loaded());
         QVERIFY(editor.previewSlides().isEmpty());
+    }
+
+    // #209, review round 5. In the single layout, only the first translation picked is ticked,
+    // because it is the only one shown. Ticking another translation shows that one instead.
+    void theSingleLayoutTicksOnlyItsFirstTranslation()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(services.items().value(0).toMap().value("id").toString());
+        const auto row = [&](const QString &abbrev) { return rowOf(editor.translations(), abbrev); };
+        QVERIFY(editor.setLayout(QStringLiteral("alternating")));
+        QVERIFY(editor.chooseTranslation(QStringLiteral("WEB"), true));
+        QVERIFY(row("KJV").value("chosen").toBool() && row("WEB").value("chosen").toBool());
+        QCOMPARE(services.slidesFor(0).size(), 2);   // KJV's verse, then WEB's
+        QCOMPARE(attributionOf(services.slidesFor(0).mid(1)), QStringLiteral("WEB"));
+
+        QVERIFY(editor.setLayout(QStringLiteral("single")));
+        QVERIFY(row("KJV").value("chosen").toBool());
+        QVERIFY(!row("WEB").value("chosen").toBool());
+        QCOMPARE(services.slidesFor(0).size(), 1);
+
+        QVERIFY(editor.chooseTranslation(QStringLiteral("WEB"), true));
+        QVERIFY(row("WEB").value("chosen").toBool());
+        QVERIFY(!row("KJV").value("chosen").toBool());
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
+    }
+
+    // Review #233. A reference that was typed but never saved is reported, quoted and trimmed.
+    // For a live reading, the message says how to show it. For a removed reading, it says the
+    // reading is gone.
+    void aReferenceNotSavedIsReported()
+    {
+        SongLibrary songs;
+        LiveState live;
+        ServiceList services(&songs, &live);
+
+        services.reportLiveReferenceNotSaved(QStringLiteral(" Rom 8:3 "));
+        QCOMPARE(services.report(), QStringLiteral("The reference \"Rom 8:3\" wasn't saved: its reading is live. "
+                                                   "Type it again and press Return to show it."));
+        services.reportUnsavedReference(QStringLiteral(" Rom 8:33 "));
+        QCOMPARE(services.report(), QStringLiteral("The reference \"Rom 8:33\" wasn't saved: its reading was removed."));
     }
 
     // #253: a body-less reading (from a service file) shows its title as its reference, so the
