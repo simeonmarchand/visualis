@@ -40,6 +40,13 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // StageView draws it.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY templateChanged)
+    // The selected box's name (#397). Its own signal, as `name` has: a save mustn't rewrite the
+    // field mid-typing.
+    Q_PROPERTY(QString regionName READ regionName NOTIFY regionNameChanged)
+    // Whether removeRegion, and moveRegion by -1 or +1, would change the selected box (#397).
+    Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
+    Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
+    Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
@@ -93,6 +100,10 @@ public:
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
+    QString regionName() const;
+    bool regionRemovable() const;
+    bool canMoveUp() const;
+    bool canMoveDown() const;
     QString regionSource() const;
     QVariantMap clockFormat() const;
     QString fixedText() const;
@@ -162,9 +173,9 @@ public:
     // Names the selected box (#397). The id stays, so slide overrides keep pointing at it. A
     // blank name keeps the old one; one too long to save is refused with a warning.
     Q_INVOKABLE void renameRegion(const QString &name);
-    // Moves the selected box to `to` in the list, which is the drawing order: later boxes draw
-    // on top (#397). A place outside the list is refused with a warning.
-    Q_INVOKABLE void moveRegion(int to);
+    // Moves the selected box `by` places in the list, which is the drawing order: later boxes
+    // draw on top (#397). A move past either end is refused with a warning.
+    Q_INVOKABLE void moveRegion(int by);
     // Stage templates only (#161); other kinds refuse it, with `error` set. What the selected box
     // shows, by name. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
@@ -172,8 +183,8 @@ public:
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.
     Q_INVOKABLE void setClockFormat(const QVariantMap &change);
-    // Sets the selected box's fixed text. Refuses text too long to save, with a warning. Outside
-    // a stage template, only a fixed-text box takes it; others refuse it, with `error` set.
+    // Sets the selected box's fixed text. Refuses text too long to save, or a box that isn't a
+    // fixed-text box, with a warning.
     Q_INVOKABLE void setFixedText(const QString &text);
     // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
@@ -194,6 +205,7 @@ public:
 signals:
     void templateChanged();
     void nameChanged();            // another template, or the name saved or refused
+    void regionNameChanged();      // another box, or its name saved or refused
     void sampleTextChanged();
     void previewChanged();
     void problemsChanged();
@@ -203,6 +215,7 @@ private:
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
+    qsizetype selectedIndex() const;   // the selected box's place in the list, or -1
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral("Only a stage template's boxes show a source."));
     void edited();                 // the change saves soon
@@ -217,6 +230,7 @@ private:
     QPointer<CcliLicense> m_license;   // the preview's credit line shows its number
     visualis::Template m_tmpl;
     QString m_regionId;
+    QString m_shownRegionName;     // regionName as last signalled
     QString m_sampleText;
     std::optional<visualis::RegionStyle> m_copiedStyle;
     QStringList m_warnings;

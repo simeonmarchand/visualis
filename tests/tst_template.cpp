@@ -383,7 +383,7 @@ private slots:
         Template t = builtInLyricsTemplate();
         t.regions[0].style.fontFamily = QStringLiteral("Georgia");
         t.regions[0].style.color = QStringLiteral("#ffcc00");
-        const TextRegion box = newTextRegion(t);
+        const TextRegion box = newRegion(t, RegionSource::FixedText);
         QCOMPARE(box.id, QStringLiteral("text"));
         QCOMPARE(box.name, QStringLiteral("Text"));
         QCOMPARE(box.source, RegionSource::FixedText);
@@ -398,7 +398,32 @@ private slots:
         // A template with no main region gives the plain style.
         Template bare = t;
         bare.regions.clear();
-        QCOMPARE(newTextRegion(bare).style.color, RegionStyle{}.color);
+        QCOMPARE(newRegion(bare, RegionSource::FixedText).style.color, RegionStyle{}.color);
+
+        // A stage template gets the stage box for the source.
+        QCOMPARE(newRegion(builtInStageTemplate(), RegionSource::Clock), newStageRegion(RegionSource::Clock));
+    }
+
+    // #397: a stage box shows any known source; other kinds' boxes show only fixed text, and
+    // keep "main", which their slides' text goes in.
+    void whatABoxCanShowAndWhichBoxMustStay()
+    {
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::Clock));
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::FixedText));
+        QVERIFY(!canShowSource(TemplateKind::Stage, RegionSource::Unknown));
+        for (TemplateKind kind : {TemplateKind::Lyrics, TemplateKind::Scripture, TemplateKind::Title}) {
+            QVERIFY(canShowSource(kind, RegionSource::FixedText));
+            QVERIFY(!canShowSource(kind, RegionSource::Clock));
+            QVERIFY(!canShowSource(kind, RegionSource::CurrentSlide));
+        }
+
+        QVERIFY(isRequiredRegion(builtInLyricsTemplate(), "main"));
+        QVERIFY(isRequiredRegion(builtInScriptureTemplate(), "main"));
+        QVERIFY(!isRequiredRegion(builtInScriptureTemplate(), "reference"));
+        QVERIFY(!isRequiredRegion(builtInLyricsTemplate(), "credit"));
+        Template stage = builtInStageTemplate();
+        stage.regions << TextRegion{"main", "Main", {}, {}};
+        QVERIFY(!isRequiredRegion(stage, "main"));
     }
 
     // A fixed-text box keeps its text in the region's "text" key (#395).
@@ -424,7 +449,7 @@ private slots:
     {
         Template t = builtInLyricsTemplate();
         t.id = QUuid::createUuid();
-        TextRegion box = newTextRegion(t);
+        TextRegion box = newRegion(t, RegionSource::FixedText);
         box.name = "Sing along";
         box.text = "Sing!";
         t.regions.prepend(box);

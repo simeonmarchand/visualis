@@ -208,7 +208,7 @@ private slots:
     void anAddedTextBoxShowsItsFixedTextOnEverySlide()
     {
         Template lyrics = named("Georgia");
-        TextRegion label = newTextRegion(lyrics);
+        TextRegion label = newRegion(lyrics, RegionSource::FixedText);
         label.text = QStringLiteral("Sing <along>");
         lyrics.regions << label;
         const LiveItem live = liveItem(songItem(sample(), pick(lyrics)), sample(), templateSet({lyrics}), {});
@@ -235,7 +235,7 @@ private slots:
     void eachRegionCarriesItsDrawingOrder()
     {
         Template lyrics = named("Georgia");
-        lyrics.regions.prepend(newTextRegion(lyrics));   // under the lyrics
+        lyrics.regions.prepend(newRegion(lyrics, RegionSource::FixedText));   // under the lyrics
         const LiveItem live = liveItem(songItem(sample(), pick(lyrics)), sample(), templateSet({lyrics}), {});
         QCOMPARE(live.slides[0].content->regions["text"].order, 0);
         QCOMPARE(live.slides[0].content->regions["main"].order, 1);

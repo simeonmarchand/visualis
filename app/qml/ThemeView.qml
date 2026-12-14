@@ -197,7 +197,6 @@ Item {
     }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
-    readonly property int regionIndex: regions.findIndex(r => r.id === editor.regionId)
 
     DeleteConfirm {
         id: confirmDelete
@@ -541,54 +540,55 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
-                    // The template's boxes: adding, naming, ordering and removing them (#397), and a
-                    // stage template's background (#395) and what each of its boxes shows.
+                    // A stage template's background (#395).
+                    RowLayout {
+                        visible: view.stageKind
+                        enabled: !editor.builtIn
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
+                        Label { text: "Background"; color: Theme.textPrimary; Layout.fillWidth: true }
+                        VColorSwatch {
+                            objectName: "stageBackgroundSwatch"
+                            color: editor.backgroundColor
+                            tooltipText: "Stage background color"
+                            onClicked: {
+                                stageBackgroundDialog.selectedColor = color
+                                stageBackgroundDialog.open()
+                            }
+                        }
+                        // No alpha, so the stage output can't show through.
+                        VColorDialog {
+                            id: stageBackgroundDialog
+                            objectName: "stageBackgroundDialog"
+                            onAccepted: editor.setBackgroundColor(selectedColor.toString())
+                        }
+                    }
+
+                    // The template's boxes: adding, ordering, removing and naming them (#397), and a
+                    // fixed-text box's text (#395). Each button first commits a name being typed, as
+                    // the buttons don't take focus.
                     ColumnLayout {
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: view.stageKind
-                            spacing: Theme.sm
-                            Label { text: "Background"; color: Theme.textPrimary; Layout.fillWidth: true }
-                            VColorSwatch {
-                                objectName: "stageBackgroundSwatch"
-                                color: editor.backgroundColor
-                                tooltipText: "Stage background color"
-                                onClicked: {
-                                    stageBackgroundDialog.selectedColor = color
-                                    stageBackgroundDialog.open()
-                                }
-                            }
-                            // No alpha, so the stage output can't show through.
-                            VColorDialog {
-                                id: stageBackgroundDialog
-                                objectName: "stageBackgroundDialog"
-                                onAccepted: editor.setBackgroundColor(selectedColor.toString())
-                            }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
                             spacing: Theme.sm
                             Label { text: "Box"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                            // A stage box can show any source; any other kind's new box shows fixed text.
                             VButton {
                                 id: addBox
-                                objectName: "addStageBox"
-                                visible: view.stageKind
+                                objectName: "addBox"
                                 compact: true
                                 iconName: "plus"
-                                text: "Add box"
-                                onClicked: addBoxMenu.popup(addBox, 0, addBox.height)
-                            }
-                            // Outside a stage template, a new box shows fixed text on every slide.
-                            VButton {
-                                objectName: "addTextBox"
-                                visible: !view.stageKind
-                                compact: true
-                                iconName: "plus"
-                                text: "Add text box"
-                                onClicked: editor.addRegion("fixed_text")
+                                text: view.stageKind ? "Add box" : "Add text box"
+                                onClicked: {
+                                    view.commitPending()
+                                    if (view.stageKind)
+                                        addBoxMenu.popup(addBox, 0, addBox.height)
+                                    else
+                                        editor.addRegion("fixed_text")
+                                }
                             }
                             // A box's place in the list is its drawing order: later boxes draw on top.
                             VIconButton {
@@ -596,25 +596,24 @@ Item {
                                 iconName: "chevron-up"
                                 compact: true
                                 tooltipText: "Draw under the box before"
-                                enabled: view.regionIndex > 0
-                                onClicked: editor.moveRegion(view.regionIndex - 1)
+                                enabled: editor.canMoveUp
+                                onClicked: { view.commitPending(); editor.moveRegion(-1) }
                             }
                             VIconButton {
                                 objectName: "moveBoxDown"
                                 iconName: "chevron-down"
                                 compact: true
                                 tooltipText: "Draw over the box after"
-                                enabled: view.regionIndex >= 0 && view.regionIndex < view.regions.length - 1
-                                onClicked: editor.moveRegion(view.regionIndex + 1)
+                                enabled: editor.canMoveDown
+                                onClicked: { view.commitPending(); editor.moveRegion(1) }
                             }
                             VIconButton {
                                 objectName: "removeBox"
                                 iconName: "trash"
                                 tooltipText: "Delete box"
                                 danger: true
-                                // Songs draw each slide's text in "main", so only a stage can lose it.
-                                enabled: view.regions.length > 1 && (view.stageKind || editor.regionId !== "main")
-                                onClicked: editor.removeRegion()
+                                enabled: editor.regionRemovable
+                                onClicked: { view.commitPending(); editor.removeRegion() }
                             }
                         }
                         RowLayout {
@@ -626,33 +625,9 @@ Item {
                                 Layout.fillWidth: true
                                 placeholderText: editor.regionId
                                 maximumLength: editor.maxTextLength
-                                text: view.regionIndex >= 0 ? view.regions[view.regionIndex].name : ""
+                                text: editor.regionName
                                 onEditingFinished: editor.renameRegion(text)
                             }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            visible: view.stageKind
-                            spacing: Theme.sm
-                            Label { text: "Shows"; color: Theme.textPrimary }
-                            VComboBox {
-                                objectName: "regionSource"
-                                Layout.fillWidth: true
-                                model: editor.sources
-                                textRole: "name"
-                                valueRole: "source"
-                                // A source from a later version matches nothing and shows as such.
-                                currentIndex: indexOfValue(editor.regionSource)
-                                displayText: currentIndex < 0 ? "Unknown (from a later version)" : currentText
-                                onActivated: editor.regionSource = currentValue
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: view.stageKind && editor.regionSource === "message"
-                            text: "The stage doesn't show messages yet."
-                            wrapMode: Text.WordWrap
-                            color: Theme.textSecondary
                         }
                         // What a fixed-text box shows (#395).
                         RowLayout {
@@ -669,10 +644,40 @@ Item {
                                 onTextEdited: editor.setFixedText(text)
                             }
                         }
-                        // How a clock box shows the time (#394).
+                    }
+
+                    // What a stage box shows: its source, and a clock box's format (#394).
+                    ColumnLayout {
+                        visible: view.stageKind
+                        enabled: !editor.builtIn
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Shows"; color: Theme.textPrimary }
+                            VComboBox {
+                                objectName: "regionSource"
+                                Layout.fillWidth: true
+                                model: editor.sources
+                                textRole: "name"
+                                valueRole: "source"
+                                // A source from a later version matches nothing and shows as such.
+                                currentIndex: indexOfValue(editor.regionSource)
+                                displayText: currentIndex < 0 ? "Unknown (from a later version)" : currentText
+                                onActivated: editor.regionSource = currentValue
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "message"
+                            text: "The stage doesn't show messages yet."
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondary
+                        }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            visible: view.stageKind && editor.regionSource === "clock"
+                            visible: editor.regionSource === "clock"
                             spacing: Theme.sm
                             RowLayout {
                                 Layout.fillWidth: true
@@ -708,17 +713,17 @@ Item {
                                 Item { Layout.fillWidth: true }
                             }
                         }
-                        VMenu {
-                            id: addBoxMenu
-                            minimumWidth: 180
-                            Repeater {
-                                model: editor.sources
-                                delegate: VMenuItem {
-                                    required property var modelData
-                                    objectName: "addStageBox_" + modelData.source
-                                    text: modelData.name
-                                    onTriggered: editor.addRegion(modelData.source)
-                                }
+                    }
+                    VMenu {
+                        id: addBoxMenu
+                        minimumWidth: 180
+                        Repeater {
+                            model: editor.sources
+                            delegate: VMenuItem {
+                                required property var modelData
+                                objectName: "addStageBox_" + modelData.source
+                                text: modelData.name
+                                onTriggered: editor.addRegion(modelData.source)
                             }
                         }
                     }

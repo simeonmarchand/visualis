@@ -192,8 +192,8 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
     const Template builtIn = builtInTemplateFor(kind);
     const QUuid id = wanted.isNull() ? builtIn.id : wanted;
     const auto found = templates.constFind(id);
-    // The text goes in "main": a template without one can't hold it.
-    if (found != templates.cend() && found->region(QStringLiteral("main")))
+    // The text goes in "main" (isRequiredRegion): a template without one can't hold it.
+    if (found != templates.cend() && found->region(kMainRegionId))
         return {*found, {}};
     return {builtIn, found == templates.cend()
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)

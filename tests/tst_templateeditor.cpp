@@ -39,6 +39,15 @@ QStringList names(const QVariantList &templates)
     return out;
 }
 
+// The ids of the editor's boxes, in list order.
+QStringList regionIds(const TemplateEditor &editor)
+{
+    QStringList out;
+    for (const QVariant &r : editor.regions())
+        out << r.toMap().value("id").toString();
+    return out;
+}
+
 // JSON written with single quotes, so it reads in a C++ string.
 QJsonObject json(const char *text) { return QJsonDocument::fromJson(QByteArray(text).replace('\'', '"')).object(); }
 QVariantMap map(const char *text) { return json(text).toVariantMap(); }
@@ -425,11 +434,11 @@ private slots:
         QCOMPARE(changed.count(), 1);   // the field goes back
         QCOMPARE(m_editor->fixedText(), QStringLiteral("Text"));
 
-        m_editor->create("Ours");   // a lyrics template has no fixed-text box
+        m_editor->selectRegion("title");   // a box that isn't a fixed-text one
         m_editor->setFixedText("NEXT");
-        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(!m_editor->warnings().isEmpty());
         m_editor->flush();
-        QCOMPARE(stored().regions[0].text, QString());
+        QCOMPARE(stored().region("title")->text, QString());
 
         m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));   // can't be changed
         m_editor->selectRegion("title");
@@ -563,7 +572,7 @@ private slots:
 
         m_editor->selectRegion("main");
         m_editor->setFixedText("Lost");
-        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(!m_editor->warnings().isEmpty());
         m_editor->flush();
         QVERIFY(stored().region("main")->text.isEmpty());
     }
@@ -578,6 +587,10 @@ private slots:
         QCOMPARE(m_editor->regions().size(), 1);
 
         m_editor->addRegion("fixed_text");
+        QVERIFY(m_editor->regionRemovable());
+        m_editor->selectRegion("main");
+        QVERIFY(!m_editor->regionRemovable());
+        m_editor->selectRegion("text");
         m_editor->removeRegion();
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
         QVERIFY(m_editor->flush());
@@ -623,21 +636,34 @@ private slots:
     void aRenamedBoxKeepsItsId()
     {
         m_editor->create("Ours");
-        m_editor->renameRegion("  Lyrics  ");
-        QCOMPARE(m_editor->regions().first().toMap().value("name").toString(), QStringLiteral("Lyrics"));
+        // The name field's value changes only with the box or its name, so a save can't
+        // rewrite a name being typed.
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Lyrics"));
+        QSignalSpy named(m_editor.get(), &TemplateEditor::regionNameChanged);
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(named.count(), 0);
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(named.count(), 1);
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Text"));
+        m_editor->selectRegion("main");
+
+        m_editor->renameRegion("  Words  ");
+        QCOMPARE(m_editor->regions().first().toMap().value("name").toString(), QStringLiteral("Words"));
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Words"));
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
         QVERIFY(m_editor->flush());
-        QCOMPARE(stored().region("main")->name, QStringLiteral("Lyrics"));
+        QCOMPARE(stored().region("main")->name, QStringLiteral("Words"));
 
         // A blank name keeps the old one; one too long to save is refused.
-        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::regionNameChanged);
         m_editor->renameRegion("   ");
         QCOMPARE(changed.count(), 1);   // the field goes back
         QVERIFY(m_editor->warnings().isEmpty());
         m_editor->renameRegion(QString(templatelimits::kTextLength + 1, u'x'));
         QVERIFY(!m_editor->warnings().isEmpty());
         QVERIFY(m_editor->flush());
-        QCOMPARE(stored().region("main")->name, QStringLiteral("Lyrics"));
+        QCOMPARE(stored().region("main")->name, QStringLiteral("Words"));
 
         m_editor->create("Band", "stage");
         m_editor->selectRegion("clock");
@@ -646,7 +672,7 @@ private slots:
         QCOMPARE(stored().region("clock")->name, QStringLiteral("Time"));
 
         m_editor->select(idText(builtInLyricsTemplateId()));
-        m_editor->renameRegion("Words");
+        m_editor->renameRegion("Verses");
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(builtInLyricsTemplate().regions[0].name, m_editor->regions().first().toMap().value("name").toString());
     }
@@ -657,25 +683,25 @@ private slots:
         m_editor->create("Ours");
         m_editor->addRegion("fixed_text");
         m_editor->addRegion("fixed_text");   // text2, selected
-        m_editor->moveRegion(0);
-        auto ids = [this] {
-            QStringList out;
-            for (const QVariant &r : m_editor->regions())
-                out << r.toMap().value("id").toString();
-            return out;
-        };
-        QCOMPARE(ids(), (QStringList{"text2", "main", "text"}));
+        QVERIFY(m_editor->canMoveUp() && !m_editor->canMoveDown());
+        m_editor->moveRegion(-2);
+        QCOMPARE(regionIds(*m_editor), (QStringList{"text2", "main", "text"}));
         QCOMPARE(m_editor->regionId(), QStringLiteral("text2"));
+        QVERIFY(!m_editor->canMoveUp() && m_editor->canMoveDown());
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().regions[0].id, QStringLiteral("text2"));
 
         m_editor->moveRegion(3);
+        QVERIFY(!m_editor->warnings().isEmpty());
         m_editor->moveRegion(-1);
         QVERIFY(!m_editor->warnings().isEmpty());
-        QCOMPARE(ids(), (QStringList{"text2", "main", "text"}));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"text2", "main", "text"}));
+        m_editor->moveRegion(1);
+        QCOMPARE(regionIds(*m_editor), (QStringList{"main", "text2", "text"}));
 
         m_editor->select(idText(builtInLyricsTemplateId()));
-        m_editor->moveRegion(0);
+        QVERIFY(!m_editor->canMoveDown() && !m_editor->regionRemovable());
+        m_editor->moveRegion(1);
         QVERIFY(!m_editor->error().isEmpty());
     }
 
@@ -2024,8 +2050,9 @@ private slots:
         QVERIFY2(qAbs(moved.x() - (before.x() - 0.1)) < 0.01 && qAbs(moved.y() - (before.y() + 0.1)) < 0.01,
                  qPrintable(QStringLiteral("%1, %2").arg(moved.x()).arg(moved.y())));
 
-        auto *add = themeItem(window, "addStageBox");
+        auto *add = themeItem(window, "addBox");
         QVERIFY(add);
+        QCOMPARE(add->property("text").toString(), QStringLiteral("Add box"));
         click(window, add);
         QQuickItem *notes = nullptr;
         QTRY_VERIFY((notes = findItem(window->contentItem(), "addStageBox_notes")) && notes->isVisible());
@@ -2044,7 +2071,7 @@ private slots:
         QCOMPARE(editor->kind(), QStringLiteral("lyrics"));
         QTRY_VERIFY(!themeItem(window, "stageTemplatePreview"));
         QVERIFY(themeItem(window, "safeAreaGuide"));
-        QVERIFY(!themeItem(window, "addStageBox")->isVisible());
+        QVERIFY(!themeItem(window, "regionSource")->isVisible());
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
             click(window, themeItem(window, "stageTemplate_" + band));
@@ -2063,16 +2090,10 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Ours");
-        auto ids = [editor] {
-            QStringList out;
-            for (const QVariant &r : editor->regions())
-                out << r.toMap().value("id").toString();
-            return out;
-        };
 
         QQuickItem *add = nullptr;
-        QTRY_VERIFY((add = themeItem(window, "addTextBox")) && add->isVisible());
-        QVERIFY(!themeItem(window, "addStageBox")->isVisible());
+        QTRY_VERIFY((add = themeItem(window, "addBox")) && add->isVisible());
+        QCOMPARE(add->property("text").toString(), QStringLiteral("Add text box"));
         QVERIFY(!themeItem(window, "regionSource")->isVisible());
         auto *remove = themeItem(window, "removeBox");
         QVERIFY(remove && !remove->isEnabled());   // "main" stays
@@ -2086,25 +2107,31 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(text, "textEdited"));
         QCOMPARE(editor->fixedText(), QStringLiteral("Sing along"));
 
+        // A name being typed survives the last edit's save, and a button commits it.
         auto *name = themeItem(window, "regionName");
         QVERIFY(name);
         QCOMPARE(name->property("text").toString(), QStringLiteral("Text"));
-        name->setProperty("text", "Label");
-        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
-        QCOMPARE(editor->regions().last().toMap().value("name").toString(), QStringLiteral("Label"));
+        name->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(name, "selectAll"));
+        for (const char c : QByteArray("Label"))
+            QTest::keyClick(window, c);
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(editor->flush());
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Label"));
 
         auto *up = themeItem(window, "moveBoxUp");
         auto *down = themeItem(window, "moveBoxDown");
         QVERIFY(up && down);
         QTRY_VERIFY(up->isEnabled() && !down->isEnabled());
         click(window, up);
-        QCOMPARE(ids(), (QStringList{"text", "main"}));
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        QCOMPARE(editor->regionName(), QStringLiteral("Label"));
         QTRY_VERIFY(down->isEnabled() && !up->isEnabled());
         click(window, down);
-        QCOMPARE(ids(), (QStringList{"main", "text"}));
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
         click(window, remove);
-        QCOMPARE(ids(), QStringList{"main"});
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 
     // The clock format controls call the editor, show only for a clock box, and update the

@@ -126,8 +126,8 @@ public:
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
-// slide's text and ignore it, except FixedText, which a box added to them shows (#397). ItemTitle is the stage's header line: the item's title and its
-// position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
+// slide's text and ignore it, except FixedText, which a box added to them shows (#397).
+// ItemTitle is the stage's header line: the item's title and its position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
 // the service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
 // audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
@@ -238,6 +238,8 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name);
 
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
+// The id of the region a slide's own text goes in.
+inline const QString kMainRegionId = QStringLiteral("main");
 
 struct Template {
     QUuid id;                       // null until first saved
@@ -307,10 +309,18 @@ TextRegion creditRegion(const Template &tmpl);
 // like Default's box for the source. A box on a pill starts like Default's group box, and a
 // fixed-text box starts like Default's title, with "Text" so it shows (#395).
 TextRegion newStageRegion(RegionSource source);
-// A text box as the editor adds one to a lyrics, scripture or title template (#397), before the
-// editor makes the id unique: "text", named "Text", showing the fixed text "Text" on every slide.
-// It sits in the middle of the output in `tmpl`'s main region's look, smaller.
-TextRegion newTextRegion(const Template &tmpl);
+// A box showing `source` as the editor adds one to `tmpl`, before the editor makes the id unique.
+// A stage template gets newStageRegion's box. Any other kind gets a text box (#397): "text",
+// named "Text", showing the fixed text "Text" on every slide, mid-screen in the main region's
+// look, smaller. Only for a source canShowSource allows.
+TextRegion newRegion(const Template &tmpl, RegionSource source);
+// Whether a box in a template of `kind` can show `source`. A stage box shows any source this
+// version knows. Other kinds show the slide in "main", so an added box shows only FixedText.
+bool canShowSource(TemplateKind kind, RegionSource source);
+// Whether `tmpl` can't lose region `id`. Every kind but stage needs "main", the region songs,
+// readings and text items draw their text in: chooseTemplate falls back to the built-in
+// without it.
+bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
