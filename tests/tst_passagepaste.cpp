@@ -728,6 +728,20 @@ private slots:
         QCOMPARE(numbers(p), verses);
     }
 
+    // #340, thermo: with the start past the count too there's no count to check against, so the
+    // range ends where the paste does (NABRE numbers Malachi 3 to 24, the KJV to 18).
+    void aRangeStartingPastTheCountStopsWhereThePasteEnds()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("MAL"), 3}, 18}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("19 For the day is coming.\n20 But for you the sun shall rise.\n21 You shall tread.\n"
+                           "22 Remember the law.\n23 I am sending you Elijah.\n24 He will turn the hearts."),
+            ref("Malachi 3:19-30"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p).size(), 6);
+        QCOMPARE(numbers(p).last(), QStringLiteral("MAL 3:24"));
+    }
+
     // #340: the count still checks a paste that stops before it, as for a whole chapter.
     void aTypedEndPastTheCountChecksThePasteReachesTheCount()
     {
