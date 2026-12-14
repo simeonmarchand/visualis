@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -57,6 +58,9 @@ public:
     // a search failed to find since the folders last changed, so a repeated preflight doesn't
     // search again. If called during a search, searches for these assets after it ends.
     void searchFor(const QList<QUuid> &assets);
+    // Lets searchFor try again the files a search found but couldn't copy, or missed while a
+    // folder was unreachable, before the library changes: the operator asked to check again.
+    void retryFailed();
 
     QStringList folders() const { return m_folders; }
     bool searching() const { return m_run != nullptr; }
@@ -85,6 +89,10 @@ private:
     std::unique_ptr<Run> m_run;
     QList<QUuid> m_queued;   // searchFor's, for after the search in hand
     QSet<QUuid> m_unfound;   // searched and not found since the folders last changed
+    // Found but not copied, or missed while a folder was unreachable: the library's revision
+    // then. searchFor tries them again only once it has changed, so the check a restore
+    // starts doesn't repeat the copy (it may fill a full disk again) or replace the report.
+    QHash<QUuid, int> m_triedAt;
     QString m_report;
     QString m_details;
 };

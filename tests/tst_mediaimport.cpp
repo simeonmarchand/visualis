@@ -411,7 +411,7 @@ private slots:
     }
 
     // A file that may be the one but couldn't be copied is reported with why, and looked for
-    // again at the next preflight: the cause (permissions, a full disk) may be fixed by then.
+    // again once something changes: the cause (permissions, a full disk) may be fixed by then.
     void aFileThatCouldntBeCopiedIsLookedForAgain()
     {
         QTemporaryDir in;
@@ -434,11 +434,15 @@ private slots:
 
         QVERIFY(QFile::setPermissions(candidate, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         search.searchFor({stored.id});
+        QVERIFY(!search.searching());   // nothing changed since it failed
+        search.retryFailed();           // as Check media does
+        search.searchFor({stored.id});
         QVERIFY(finished.wait(30'000));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
     }
 
-    // An unmounted share is named, and what wasn't found while it was away is looked for again.
+    // An unmounted share is named, and what wasn't found while it was away is looked for again
+    // once something changes (here, the operator checks again).
     void anUnreachableFolderIsNamedAndSearchedAgainLater()
     {
         QTemporaryDir in;
@@ -460,6 +464,7 @@ private slots:
 
         QVERIFY(QDir().mkpath(share.path()));   // mounted again
         QVERIFY(QFile::copy(in.filePath("Cross.png"), QDir(share.path()).filePath("Cross.png")));
+        search.retryFailed();   // as Check media does
         search.searchFor({stored.id});
         QVERIFY(finished.wait(30'000));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));

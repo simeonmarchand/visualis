@@ -1793,6 +1793,8 @@ bool ServiceList::runPreflight(const QString &serviceId)
     if (isOpenService(id)) {
         // Its banner is hidden on the Services page, where the row's menu is, so the report
         // line says what was found too.
+        if (m_missingSearch)
+            m_missingSearch->retryFailed();   // the operator may have fixed what made a copy fail
         if (m_preflight) {
             if (m_otherCheck)
                 m_otherCheck->cancel();   // the newer request has the line
