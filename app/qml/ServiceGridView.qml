@@ -4,9 +4,9 @@ import QtQuick.Controls
 import Qt.labs.qmlmodels
 import Visualis.Ui
 
-// Show mode's whole service (#156): each item's header, then its slides in rows of tiles.
-// Rows are recycled (reuseItems), so a long service makes only a screenful of tiles.
-// Click a tile to take it live.
+// Show mode's whole service (#156): each item's header, then its slides in rows of tiles, or one
+// slide a row in the list and text views (#410). Rows are recycled (reuseItems), so a long
+// service makes only a screenful of tiles. Click a tile or row to take it live.
 ListView {
     id: list
     objectName: "serviceGrid"
@@ -45,9 +45,11 @@ ListView {
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
+    readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
     readonly property int gutter: Theme.md
     readonly property int minTileWidth: ServiceGridSettings.tileWidth
-    readonly property int columns: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
+    readonly property int columns: !gridView ? 1
+        : Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
     readonly property int tileWidth: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / columns) - gutter)
 
     function indexOfItem(id: string): int {
@@ -83,6 +85,11 @@ ListView {
     // picked before (#184).
     onLiveItemChanged: scrollToLive()
     onLiveSlideChanged: scrollToLive()
+    // Rows move when the view changes; once they're remade, find the live slide again.
+    Connections {
+        target: ServiceGridSettings
+        function onViewChanged() { Qt.callLater(list.scrollToLive) }
+    }
     function scrollToLive() {
         if (liveItem < 0)
             return
@@ -215,28 +222,36 @@ ListView {
         columns: list.columns
     }
 
-    delegate: DelegateChooser {
+    delegate: gridView ? gridRows : slideRows
+
+    // Each item's header row, the same in every view. A service header is this row alone: it
+    // has no slides, so it never goes on screen (#410).
+    Component {
+        id: headerRow
+        ItemHeaderRow {
+            objectName: "gridHeader" + itemIndex
+            width: list.width - list.leftMargin - list.rightMargin
+            z: arrangementsOpen ? 2 : 0
+            live: itemIndex === list.liveItem
+            serviceId: ServiceList.openId
+            arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
+            onArrangementsToggled: id => {
+                list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
+            }
+            onFocusRestored: list.forceActiveFocus()
+            onEditRequested: songId => list.editRequested(songId)
+            onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+            onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
+        }
+    }
+
+    property Component gridRows: DelegateChooser {
         role: "rowType"
 
         DelegateChoice {
             roleValue: "header"
-            ItemHeaderRow {
-                objectName: "gridHeader" + itemIndex
-                width: list.width - list.leftMargin - list.rightMargin
-                z: arrangementsOpen ? 2 : 0
-                live: itemIndex === list.liveItem
-                serviceId: ServiceList.openId
-                arrangementsOpen: itemId !== "" && list.openArrangementsItemId === itemId
-                onArrangementsToggled: id => {
-                    list.openArrangementsItemId = (list.openArrangementsItemId === id ? "" : id)
-                }
-                onFocusRestored: list.forceActiveFocus()
-                onEditRequested: songId => list.editRequested(songId)
-                onReadingEditRequested: itemId => list.readingEditRequested(itemId)
-                onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
-            }
+            delegate: headerRow
         }
-
         DelegateChoice {
             roleValue: "slides"
             Item {
@@ -278,6 +293,52 @@ ListView {
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // The list and text views: one slide a row.
+    property Component slideRows: DelegateChooser {
+        role: "rowType"
+
+        DelegateChoice {
+            roleValue: "header"
+            delegate: headerRow
+        }
+
+        DelegateChoice {
+            roleValue: "slides"
+            Item {
+                id: slideItem
+                required property int itemIndex
+                required property int firstSlide
+                required property var slides
+                readonly property var slideData: slides[0]
+                width: list.width - list.leftMargin - list.rightMargin
+                height: slideCard.height + Theme.sm
+
+                ServiceSlideRow {
+                    id: slideCard
+                    objectName: slideItem.slideData === undefined ? ""
+                        : (thumbnail ? "serviceListRow" : "serviceTextRow") + slideItem.itemIndex + "_" + slideItem.firstSlide
+                    y: Theme.sm / 2
+                    width: parent.width
+                    height: implicitHeight
+                    thumbnail: ServiceGridSettings.view === ServiceGridSettings.List
+                    // A row being reused keeps what it showed: content can't be unset.
+                    Binding on content {
+                        when: slideItem.slideData !== undefined
+                        value: slideItem.slideData ? slideItem.slideData.content : undefined
+                    }
+                    text: slideItem.slideData ? slideItem.slideData.text : ""
+                    groupLabel: slideItem.slideData ? slideItem.slideData.groupLabel : ""
+                    groupColor: slideItem.slideData ? slideItem.slideData.groupColor : ""
+                    groupStart: slideItem.slideData ? slideItem.slideData.groupStart : false
+                    slideNumber: slideItem.firstSlide + 1
+                    isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
+                    isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
+                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
                 }
             }
         }

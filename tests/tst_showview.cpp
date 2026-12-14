@@ -320,6 +320,96 @@ private slots:
         QVERIFY(serviceTile(window, 0, 0)->width() >= gridSettings()->maxTileWidth());
     }
 
+    // The view buttons under the service switch between grid, list and text, and keep the choice.
+    void theViewButtonsSwitchTheView()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, item(window, "serviceViewList"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::List);
+        QVERIFY(serviceTile(window, 1, 2, "serviceListRow"));
+        QVERIFY(!item(window, "serviceZoomSlider")->isVisible());   // the size is the grid's
+
+        click(window, item(window, "serviceViewText"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::Text);
+        QVERIFY(serviceTile(window, 1, 2, "serviceTextRow"));
+
+        click(window, item(window, "serviceViewGrid"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::Grid);
+        QVERIFY(serviceTile(window, 1, 2));
+        QVERIFY(item(window, "serviceZoomSlider")->isVisible());
+    }
+
+    void clickingARowGoesLive_data() { rowViews(); }
+    // A row in the list or text view does what its tile does: another item's goes live at that
+    // slide, one in the live item moves within it.
+    void clickingARowGoesLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2, row));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 2);
+        click(window, serviceTile(window, 1, 0, row));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        click(window, serviceTile(window, 4, 1, row));   // past the Offering header
+        QCOMPARE(m_live->itemIndex(), 4);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    void rowsMarkLiveAndNextAndKeysStep_data() { rowViews(); }
+    void rowsMarkLiveAndNextAndKeysStep()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2, row));   // Song 2's last slide
+        QTRY_VERIFY(serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
+        QVERIFY(serviceTile(window, 3, 0, row)->property("isNext").toBool());   // Song 3, past Offering
+
+        // The click gave the list focus; the arrows still step slides.
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(m_live->itemIndex(), 3);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTRY_VERIFY(serviceTile(window, 3, 0, row)->property("isCurrent").toBool());
+        QVERIFY(!serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    void headersStayDividers_data() { rowViews(); }
+    // Headers are dividers in every view: a header row, never a slide row, and collapsing one
+    // hides its item's rows.
+    void headersStayDividers()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(item(window, "gridHeader2"));   // Offering
+        QCOMPARE(shownTiles(window, 2, row), 0);
+        QCOMPARE(shownTiles(window, 1, row), 3);
+        click(window, item(window, "gridCollapse1"));
+        QTRY_COMPARE(shownTiles(window, 1, row), 0);
+    }
+
+    // Switching the view brings the live slide back into view, wherever its row now is.
+    void switchingTheViewKeepsTheLiveSlideInView()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        gridSettings()->setView(ServiceGridSettings::Text);
+        QTRY_VERIFY(shownIn(grid, "serviceTextRow10_3"));
+        gridSettings()->setView(ServiceGridSettings::List);
+        QTRY_VERIFY(shownIn(grid, "serviceListRow10_3"));
+    }
+
     // A library song live while a service is open is named too: Next steps it, not the service.
     void aLiveLibrarySongIsNamed()
     {
@@ -336,6 +426,14 @@ private slots:
     }
 
 private:
+    static void rowViews()
+    {
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("row");
+        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+        QTest::newRow("text") << int(ServiceGridSettings::Text) << QStringLiteral("serviceTextRow");
+    }
+
     ServiceGridSettings *gridSettings() const
     {
         return m_engine->singletonInstance<ServiceGridSettings *>("Visualis.Ui", "ServiceGridSettings");
@@ -424,14 +522,22 @@ private:
         return found && inView(list, found);
     }
 
-    // How many of item `itemIndex`'s tiles are on show (a recycled row's are hidden).
-    static int shownTiles(QQuickWindow *window, int itemIndex)
+    // How many of item `itemIndex`'s tiles (or rows named `name`) are on show. Only rows the list
+    // has placed count: a row taken out waits to be reused with its old names, and a recycled
+    // row hides the tiles it doesn't need.
+    static int shownTiles(QQuickWindow *window, int itemIndex, const QString &name = QStringLiteral("serviceTile"))
     {
-        const QString prefix = QStringLiteral("serviceTile%1_").arg(itemIndex);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const QString prefix = QStringLiteral("%1%2_").arg(name).arg(itemIndex);
         int shown = 0;
-        forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            shown += i->objectName().startsWith(prefix) && i->isVisible();
-        });
+        const int rows = grid->property("count").toInt();
+        for (int row = 0; row < rows; ++row) {
+            if (QQuickItem *placed = placedItem(grid, row)) {
+                forEachItem(placed, [&](QQuickItem *i) {
+                    shown += i->objectName().startsWith(prefix) && i->isVisible();
+                });
+            }
+        }
         return shown;
     }
 

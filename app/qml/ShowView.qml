@@ -74,10 +74,13 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
-    // Under the service, as in ProPresenter: how big the grid's tiles are (#410).
-    Item {
+    // Under the service, as in ProPresenter: the view, and how big the grid's tiles are (#410).
+    Rectangle {
         id: serviceBar
         objectName: "serviceBar"
+        // Opaque and above the grid, so nothing the grid draws past its edge shows here.
+        z: 1
+        color: Theme.bgPanel
         visible: view.showsService
         anchors.left: parent.left
         anchors.right: parent.right
@@ -100,10 +103,26 @@ Rectangle {
 
             ThumbnailSizeControl {
                 namePrefix: "service"
+                visible: ServiceGridSettings.view === ServiceGridSettings.Grid
                 from: ServiceGridSettings.minTileWidth
                 to: ServiceGridSettings.maxTileWidth
                 value: ServiceGridSettings.tileWidth
                 onMoved: size => ServiceGridSettings.tileWidth = size
+            }
+
+            VSegmentedControl {
+                id: viewPicker
+                objectName: "serviceViewPicker"
+                compact: true
+                // Not focusable, so the arrows keep stepping slides after a click here.
+                segmentFocusPolicy: Qt.NoFocus
+                model: [
+                    { icon: "show", tooltip: "Grid", value: ServiceGridSettings.Grid, objectName: "serviceViewGrid" },
+                    { icon: "list", tooltip: "List", value: ServiceGridSettings.List, objectName: "serviceViewList" },
+                    { icon: "type", tooltip: "Text", value: ServiceGridSettings.Text, objectName: "serviceViewText" }
+                ]
+                currentIndex: model.findIndex(entry => entry.value === ServiceGridSettings.view)
+                onActivated: index => ServiceGridSettings.view = model[index].value
             }
         }
     }

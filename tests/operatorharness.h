@@ -187,7 +187,9 @@ protected:
     // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view,
     // in the row the grid shows for it now, else nullptr. Doesn't wait. It asks the grid which row
     // that is, because the grid reuses rows and a reused row can still have the tile's name.
-    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide)
+    // `name` is "serviceListRow" or "serviceTextRow" for the list and text views (#410).
+    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide,
+                                        const QString &name = QStringLiteral("serviceTile"))
     {
         QQuickItem *grid = item(window, "serviceGrid");
         QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
@@ -195,18 +197,19 @@ protected:
         QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
                                   Q_ARG(int, itemIndex), Q_ARG(int, slide));
         QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
-        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
+        return rowItem ? findItem(rowItem, QStringLiteral("%1%2_%3").arg(name).arg(itemIndex).arg(slide)) : nullptr;
     }
 
     // Like shownServiceTile, but waits up to 2 seconds for it. Aborts the run if it doesn't show.
-    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
+    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide,
+                                   const QString &name = QStringLiteral("serviceTile"))
     {
         for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide))
+            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide, name))
                 return found;
             QTest::qWait(20);
         }
-        qFatal("no service tile %d_%d", itemIndex, slide);
+        qFatal("no %s %d_%d", qPrintable(name), itemIndex, slide);
     }
 
     // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to
