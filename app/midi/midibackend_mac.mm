@@ -1,9 +1,7 @@
 #include "midibackend.h"
 
 #include <QHash>
-#include <QMultiHash>
 #include <QMutex>
-#include <QSet>
 
 #include <atomic>
 #include <chrono>
@@ -14,14 +12,12 @@
 #include <CoreMIDI/CoreMIDI.h>
 
 // CoreMIDI, as the P2 spike used it (spikes/midi): the MIDI 1.0 protocol through Universal MIDI
-// Packets, a virtual destination other apps send to by name, and every source re-listed on
-// each setup change.
+// Packets, a virtual destination other apps send to by name, and every source re-listed and
+// connected on each setup change.
 
 namespace {
 
 const QString kVirtualKey = QStringLiteral("virtual");
-// What Playback and Ableton show as the destination to send to.
-const CFStringRef kVirtualName = CFSTR("Visualis");
 // Sources on the IAC Driver, the buses apps on this Mac use to send MIDI to each other.
 const CFStringRef kIacDriver = CFSTR("com.apple.AppleMIDIIACDriver");
 
@@ -69,13 +65,17 @@ struct Sink
     QMutex mutex;
     CoreMidiBackend *backend = nullptr;
     QHash<MIDIEndpointRef, QString> keys;
-    bool virtualOn = false;
 };
 
 class CoreMidiBackend : public MidiBackend
 {
 public:
-    CoreMidiBackend() : m_sink(std::make_shared<Sink>()) { m_sink->backend = this; }
+    explicit CoreMidiBackend(const QString &virtualName)
+        : m_sink(std::make_shared<Sink>())
+        , m_virtualName(virtualName)
+    {
+        m_sink->backend = this;
+    }
 
     ~CoreMidiBackend() override
     {
@@ -99,37 +99,25 @@ public:
             CFRelease(m_loop);
     }
 
+    // CoreMIDI ties a process's notifications to the run loop of its first MIDI call, so nothing
+    // in Visualis calls CoreMIDI before this: the MIDI thread makes the first call.
     void start() override
     {
         if (!m_thread.joinable())
             m_thread = std::thread([this] { run(); });
     }
 
-    void listenTo(const QStringList &keys) override
-    {
-        QMutexLocker lock(&m_mutex);
-        m_wanted = keys;
-        // Before the MIDI thread is up, run() applies it once it is.
-        if (m_loop)
-            perform(^{ applyListening(); });
-    }
-
-    // Lists the inputs again on the MIDI thread.
+    // Lists and connects the inputs again on the MIDI thread.
     void scheduleListing()
     {
         QMutexLocker lock(&m_mutex);
-        if (m_loop && !m_stopping)
-            perform(^{ listInputs(); });
+        if (m_loop && !m_stopping) {
+            CFRunLoopPerformBlock(m_loop, kCFRunLoopDefaultMode, ^{ listInputs(); });
+            CFRunLoopWakeUp(m_loop);
+        }
     }
 
 private:
-    // Runs `block` on the MIDI thread. Takes m_mutex held, with m_loop set.
-    void perform(void (^block)())
-    {
-        CFRunLoopPerformBlock(m_loop, kCFRunLoopDefaultMode, block);
-        CFRunLoopWakeUp(m_loop);
-    }
-
     // The MIDI thread. CoreMIDI calls the client's notification block on a run loop, and
     // creating the client can stall while the MIDI server starts, so neither happens on the
     // GUI thread.
@@ -147,7 +135,6 @@ private:
         }
         if (setUp()) {
             listInputs();
-            applyListening();
             while (!stopping())
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
         }
@@ -172,11 +159,10 @@ private:
     {
         std::shared_ptr<Sink> sink = m_sink;
         OSStatus err = MIDIClientCreateWithBlock(CFSTR("Visualis"), &m_client, ^(const MIDINotification *notification) {
-            // Called on the run loop current when this process first created a MIDI client,
-            // which may not be this one. The client outlives the backend (see run()), so this
-            // goes through the sink.
-            // Apple says not to rely on setup-changed alone; listing again is cheap and the same
-            // each time, so any of these does it.
+            // Called on the run loop current when this process first called CoreMIDI, the MIDI
+            // thread's (see start()). The client outlives the backend (see run()), so this goes
+            // through the sink. Apple says not to rely on setup-changed alone; listing again is
+            // cheap and the same each time, so any of these does it.
             switch (notification->messageID) {
             case kMIDIMsgSetupChanged:
             case kMIDIMsgObjectAdded:
@@ -205,10 +191,12 @@ private:
             emit unavailable(QStringLiteral("MIDI couldn't start (CoreMIDI error %1). Restart Visualis to try again.").arg(err));
             return false;
         }
-        err = MIDIDestinationCreateWithProtocol(m_client, kVirtualName, kMIDIProtocol_1_0, &m_destination,
+        const CFStringRef virtualName = m_virtualName.toCFString();
+        err = MIDIDestinationCreateWithProtocol(m_client, virtualName, kMIDIProtocol_1_0, &m_destination,
                                                 ^(const MIDIEventList *list, void *) {
             deliver(*sink, list, 0);
         });
+        CFRelease(virtualName);
         // The sources still work without it, so it's left out of the list rather than failing.
         if (err != noErr) {
             m_destination = 0;
@@ -217,67 +205,48 @@ private:
         return true;
     }
 
-    // On the MIDI thread: lists the inputs present now, and forgets connections to sources
-    // that went away, so they're connected again when they're back.
+    // On the MIDI thread: lists the inputs present now and connects every source among them.
+    // A source that went away is disconnected and forgotten, so when it comes back, under the
+    // same endpoint or a new one, it's connected again.
     void listInputs()
     {
         QList<MidiInputInfo> inputs;
         if (m_destination)
-            inputs.append({kVirtualKey, QString::fromCFString(kVirtualName), true});
-        m_present.clear();
+            inputs.append({kVirtualKey, m_virtualName, true});
+        QHash<MIDIEndpointRef, QString> present;
         for (ItemCount i = 0, count = MIDIGetNumberOfSources(); i < count; ++i) {
             const MIDIEndpointRef source = MIDIGetSource(i);
             if (!source || isOffline(source))
                 continue;
             const QString name = sourceName(source);
             const QString key = QStringLiteral("source:") + name;
-            m_present.insert(key, source);
+            present.insert(source, key);
             inputs.append({key, name, isIacBus(source)});
         }
-        const QList<MIDIEndpointRef> present = m_present.values();
-        for (const MIDIEndpointRef source : m_connected)
-            if (!present.contains(source))
-                disconnect(source);
-        emit inputsChanged(inputs);
-    }
 
-    // On the MIDI thread: connects exactly the sources wanted now.
-    void applyListening()
-    {
-        QStringList wanted;
-        {
-            QMutexLocker lock(&m_mutex);
-            wanted = m_wanted;
+        const QList<MIDIEndpointRef> connected = m_connected.keys();
+        for (const MIDIEndpointRef source : connected) {
+            if (!present.contains(source)) {
+                MIDIPortDisconnectSource(m_port, source);   // fails harmlessly for a source that's gone
+                m_connected.remove(source);
+            }
         }
-        QSet<MIDIEndpointRef> want;
-        for (const QString &key : std::as_const(wanted))
-            for (const MIDIEndpointRef source : m_present.values(key))
-                want.insert(source);
-        for (const MIDIEndpointRef source : QSet<MIDIEndpointRef>(m_connected))
-            if (!want.contains(source))
-                disconnect(source);
-        for (const MIDIEndpointRef source : std::as_const(want)) {
-            if (m_connected.contains(source))
-                continue;
-            const OSStatus err = MIDIPortConnectSource(m_port, source, reinterpret_cast<void *>(uintptr_t(source)));
-            if (err != noErr) {
-                qCWarning(lcMidi).noquote() << "Couldn't listen to MIDI input" << sourceName(source) << "error" << err;
+        for (auto it = present.cbegin(); it != present.cend(); ++it) {
+            if (m_connected.contains(it.key())) {
+                m_connected[it.key()] = it.value();   // renamed
                 continue;
             }
-            m_connected.insert(source);
-            QMutexLocker lock(&m_sink->mutex);
-            m_sink->keys.insert(source, m_present.key(source));
+            const OSStatus err = MIDIPortConnectSource(m_port, it.key(), reinterpret_cast<void *>(uintptr_t(it.key())));
+            if (err == noErr)
+                m_connected.insert(it.key(), it.value());
+            else
+                qCWarning(lcMidi).noquote() << "Couldn't listen to MIDI input" << it.value() << "error" << err;
         }
-        QMutexLocker lock(&m_sink->mutex);
-        m_sink->virtualOn = wanted.contains(kVirtualKey);
-    }
-
-    void disconnect(MIDIEndpointRef source)
-    {
-        MIDIPortDisconnectSource(m_port, source);   // fails harmlessly for a source that's gone
-        m_connected.remove(source);
-        QMutexLocker lock(&m_sink->mutex);
-        m_sink->keys.remove(source);
+        {
+            QMutexLocker lock(&m_sink->mutex);
+            m_sink->keys = m_connected;
+        }
+        emit inputsChanged(inputs);
     }
 
     // On a CoreMIDI read thread: stamps the messages on arrival and passes them on. `source`
@@ -295,7 +264,7 @@ private:
         if (messages.isEmpty())
             return;
         QMutexLocker lock(&sink.mutex);
-        const QString key = source ? sink.keys.value(source) : sink.virtualOn ? kVirtualKey : QString();
+        const QString key = source ? sink.keys.value(source) : kVirtualKey;
         if (!sink.backend || key.isEmpty())
             return;
         for (visualis::MidiMessage &message : messages) {
@@ -306,25 +275,25 @@ private:
     }
 
     const std::shared_ptr<Sink> m_sink;
+    const QString m_virtualName;
     std::thread m_thread;
 
     // Shared with the GUI thread.
     QMutex m_mutex;
     CFRunLoopRef m_loop = nullptr;
-    QStringList m_wanted;
     bool m_stopping = false;
 
     // The MIDI thread's own.
     MIDIClientRef m_client = 0;
     MIDIPortRef m_port = 0;
     MIDIEndpointRef m_destination = 0;
-    QMultiHash<QString, MIDIEndpointRef> m_present;
-    QSet<MIDIEndpointRef> m_connected;
+    // Each connected source's key.
+    QHash<MIDIEndpointRef, QString> m_connected;
 };
 
 } // namespace
 
-std::unique_ptr<MidiBackend> createPlatformMidiBackend()
+std::unique_ptr<MidiBackend> createPlatformMidiBackend(const QString &virtualName)
 {
-    return std::make_unique<CoreMidiBackend>();
+    return std::make_unique<CoreMidiBackend>(virtualName);
 }

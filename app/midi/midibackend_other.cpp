@@ -7,12 +7,11 @@ class UnavailableMidiBackend : public MidiBackend
 {
 public:
     void start() override { emit unavailable(QStringLiteral("MIDI isn't available on this platform yet.")); }
-    void listenTo(const QStringList &) override {}
 };
 
 } // namespace
 
-std::unique_ptr<MidiBackend> createPlatformMidiBackend()
+std::unique_ptr<MidiBackend> createPlatformMidiBackend(const QString &)
 {
     return std::make_unique<UnavailableMidiBackend>();
 }

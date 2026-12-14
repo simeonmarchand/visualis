@@ -32,6 +32,18 @@ MidiMessage noteOn(int note)
     return m;
 }
 
+// Sends a note from each of `inputs`, and returns the keys of those `midi` passed on.
+QSet<QString> heardFrom(MidiInputs &midi, FakeMidiBackend &backend, const QList<MidiInputInfo> &inputs)
+{
+    QSet<QString> heard;
+    const QMetaObject::Connection c = QObject::connect(&midi, &MidiInputs::messageReceived,
+                                                       [&](const MidiMessage &m) { heard.insert(m.input); });
+    for (const MidiInputInfo &input : inputs)
+        backend.send(input.key, noteOn(1));
+    QObject::disconnect(c);
+    return heard;
+}
+
 } // namespace
 
 // Picking MIDI inputs and keeping them listened to through disconnects (#380), against a fake
@@ -54,7 +66,7 @@ private slots:
 
         midi.start();
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, true), row(kUsb, false)}));
-        QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kIac.key}));
+        QCOMPARE(heardFrom(midi, *fake, {kVirtual, kIac, kUsb}), (QSet<QString>{kVirtual.key, kIac.key}));
         QVERIFY(midi.unavailableReason().isEmpty());
     }
 
@@ -72,7 +84,7 @@ private slots:
             midi.setChosen(kIac.key, false);
             QCOMPARE(changed.count(), 2);
             QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
-            QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kUsb.key}));
+            QCOMPARE(heardFrom(midi, *fake, {kVirtual, kIac, kUsb}), (QSet<QString>{kVirtual.key, kUsb.key}));
         }
 
         auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kIac, kUsb});
@@ -80,7 +92,7 @@ private slots:
         MidiInputs midi(std::move(backend));
         midi.start();
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
-        QCOMPARE(fake->connected(), (QSet<QString>{kVirtual.key, kUsb.key}));
+        QCOMPARE(heardFrom(midi, *fake, {kVirtual, kIac, kUsb}), (QSet<QString>{kVirtual.key, kUsb.key}));
     }
 
     // Turning off the virtual destination too leaves nothing listened to, and that's kept:
@@ -98,7 +110,7 @@ private slots:
         MidiInputs midi(std::move(backend));
         midi.start();
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, false), row(kIac, false)}));
-        QVERIFY(fake->connected().isEmpty());
+        QVERIFY(heardFrom(midi, *fake, {kVirtual, kIac}).isEmpty());
     }
 
     // What cues run from: each message from a chosen input, with the time the backend stamped
@@ -111,8 +123,8 @@ private slots:
         QSignalSpy received(&midi, &MidiInputs::messageReceived);
         midi.start();
 
-        QVERIFY(fake->send(kIac.key, noteOn(60), 4242));
-        QVERIFY(fake->send(kVirtual.key, noteOn(61), 4243));
+        fake->send(kIac.key, noteOn(60), 4242);
+        fake->send(kVirtual.key, noteOn(61), 4243);
         QCOMPARE(received.count(), 2);
         MidiMessage expected = noteOn(60);
         expected.input = kIac.key;
@@ -152,7 +164,7 @@ private slots:
         fake->sendAnyway(kIac.key, noteOn(60));
         fake->sendAnyway("source:Unknown", noteOn(60));
         QCOMPARE(received.count(), 0);
-        QVERIFY(fake->send(kVirtual.key, noteOn(60)));
+        fake->send(kVirtual.key, noteOn(60));
         QCOMPARE(received.count(), 1);
     }
 
@@ -174,15 +186,14 @@ private slots:
         QSignalSpy received(&midi, &MidiInputs::messageReceived);
         midi.start();
         midi.setChosen(input.key, true);
-        QVERIFY(fake->send(input.key, noteOn(1)));
+        fake->send(input.key, noteOn(1));
 
         fake->unplug(input.key);
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(input, true, false)}));
-        QVERIFY(!fake->send(input.key, noteOn(2)));
 
         fake->plugIn(input);
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(input, true)}));
-        QVERIFY(fake->send(input.key, noteOn(3)));
+        fake->send(input.key, noteOn(3));
         QCOMPARE(received.count(), 2);
         QCOMPARE(received.at(1).at(0).value<MidiMessage>().data1, 3);
     }
@@ -204,7 +215,7 @@ private slots:
 
         fake->plugIn(kUsb);
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false), row(kUsb, true)}));
-        QVERIFY(fake->send(kUsb.key, noteOn(1)));
+        QCOMPARE(heardFrom(midi, *fake, {kUsb}), QSet<QString>{kUsb.key});
 
         // Turning off one that's gone takes it off the list.
         fake->unplug(kUsb.key);
@@ -222,7 +233,7 @@ private slots:
         midi.start();
         midi.setChosen(kUsb.key, true);
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kUsb, true)}));
-        QVERIFY(fake->connected().contains(kUsb.key));
+        QCOMPARE(heardFrom(midi, *fake, {kUsb}), QSet<QString>{kUsb.key});
     }
 
     // Where MIDI can't be read (Linux and Windows for now), Settings says so instead of showing

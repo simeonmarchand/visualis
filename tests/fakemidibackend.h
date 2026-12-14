@@ -2,11 +2,8 @@
 
 #include "midi/midibackend.h"
 
-#include <QSet>
-
-// A MidiBackend for tests that behaves as CoreMIDI does: a connection is to an endpoint, so an
-// input that goes away loses its connection, and when it comes back it's listed but not
-// connected until listenTo names it again.
+// A MidiBackend for tests. Like the CoreMIDI one, it hears every input that's present; an
+// input that's unplugged sends nothing until it's plugged in again.
 class FakeMidiBackend : public MidiBackend
 {
 public:
@@ -20,54 +17,42 @@ public:
         else
             emit inputsChanged(m_present);
     }
-    void listenTo(const QStringList &keys) override
-    {
-        m_connected.clear();
-        for (const MidiInputInfo &input : std::as_const(m_present))
-            if (keys.contains(input.key))
-                m_connected.insert(input.key);
-    }
 
     // Starting reports this instead of listing inputs.
     void setUnavailable(const QString &reason) { m_unavailableReason = reason; }
-    // A device plugged in, or a sender (Playback) starting: a new endpoint, not connected yet.
+    // A device plugged in, or a sender (Playback) starting.
     void plugIn(const MidiInputInfo &input)
     {
         m_present.append(input);
         if (m_started)
             emit inputsChanged(m_present);
     }
-    // A device unplugged, or a sender quitting: every endpoint with this key goes.
+    // A device unplugged, or a sender quitting: every input with this key goes.
     void unplug(const QString &key)
     {
         m_present.removeIf([&](const MidiInputInfo &input) { return input.key == key; });
-        m_connected.remove(key);
         if (m_started)
             emit inputsChanged(m_present);
     }
-    // Sends `message` from the input `key`, as arriving at `receivedNs`. False when the input
-    // isn't connected, so nothing arrives.
-    bool send(const QString &key, visualis::MidiMessage message, qint64 receivedNs = 1)
+    // Sends `message` from the input `key`, as arriving at `receivedNs`. Nothing is sent from an
+    // input that isn't present.
+    void send(const QString &key, visualis::MidiMessage message, qint64 receivedNs = 1)
     {
-        if (!m_connected.contains(key))
-            return false;
+        if (!std::any_of(m_present.cbegin(), m_present.cend(), [&](const MidiInputInfo &input) { return input.key == key; }))
+            return;
+        sendAnyway(key, message, receivedNs);
+    }
+    // Delivers `message` even from an input that isn't present, as if CoreMIDI had queued it
+    // before the input went.
+    void sendAnyway(const QString &key, visualis::MidiMessage message, qint64 receivedNs = 1)
+    {
         message.input = key;
         message.receivedNs = receivedNs;
         emit messageReceived(message);
-        return true;
     }
-    // Delivers `message` as if CoreMIDI had queued it before a disconnect took effect.
-    void sendAnyway(const QString &key, visualis::MidiMessage message)
-    {
-        message.input = key;
-        emit messageReceived(message);
-    }
-
-    QSet<QString> connected() const { return m_connected; }
 
 private:
     QList<MidiInputInfo> m_present;
-    QSet<QString> m_connected;
     QString m_unavailableReason;
     bool m_started = false;
 };

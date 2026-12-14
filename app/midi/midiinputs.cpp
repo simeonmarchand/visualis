@@ -6,8 +6,6 @@
 
 #include <algorithm>
 
-Q_LOGGING_CATEGORY(lcMidi, "visualis.midi")
-
 namespace {
 
 // Per computer, beside the output settings (plan 7).
@@ -38,7 +36,7 @@ MidiInputs::MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent)
 
     QSettings settings;
     if (settings.contains(kSettingsKey + QStringLiteral("/size"))) {
-        QList<MidiInputInfo> picked;
+        QList<Picked> picked;
         const int count = settings.beginReadArray(kSettingsKey);
         for (int i = 0; i < count; ++i) {
             settings.setArrayIndex(i);
@@ -79,7 +77,7 @@ QStringList MidiInputs::chosenKeys() const
 {
     QStringList keys;
     if (m_picked) {
-        for (const MidiInputInfo &input : *m_picked)
+        for (const Picked &input : *m_picked)
             keys.append(input.key);
         return keys;
     }
@@ -106,7 +104,7 @@ void MidiInputs::refresh()
             listening.append(input.key);
     }
     if (m_picked) {
-        for (const MidiInputInfo &input : std::as_const(*m_picked))
+        for (const Picked &input : std::as_const(*m_picked))
             if (!listed.contains(input.key))
                 inputs.append({input.key, input.name, true, false});
     }
@@ -117,7 +115,6 @@ void MidiInputs::refresh()
             qCInfo(lcMidi).noquote() << "MIDI input" << input.name << (input.present ? "is back" : "disconnected");
     }
     m_listening = listening;
-    m_backend->listenTo(listening);
     if (inputs != m_inputs) {
         m_inputs = inputs;
         emit inputsChanged();
@@ -126,7 +123,7 @@ void MidiInputs::refresh()
 
 void MidiInputs::setChosen(const QString &key, bool chosen)
 {
-    QList<MidiInputInfo> picked;
+    QList<Picked> picked;
     for (const Input &input : std::as_const(m_inputs))
         if (input.chosen && input.key != key)
             picked.append({input.key, input.name});

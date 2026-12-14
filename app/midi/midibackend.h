@@ -26,8 +26,9 @@ struct MidiInputInfo
 Q_DECLARE_METATYPE(MidiInputInfo)
 
 // Where MIDI comes from (#380): CoreMIDI on macOS (midibackend_mac.mm), a stub elsewhere
-// (midibackend_other.cpp), a fake in tests. MidiInputs decides what to listen to; a backend only
-// lists inputs, connects the ones it's told to, and passes their messages on.
+// (midibackend_other.cpp), a fake in tests. A backend lists the inputs present and passes on
+// messages from all of them; MidiInputs keeps only those from the inputs the operator picked.
+// Each listing also connects inputs that came back, so recovering needs nothing from MidiInputs.
 class MidiBackend : public QObject
 {
     Q_OBJECT
@@ -38,19 +39,17 @@ public:
     // Starts listing inputs and returns at once: the list comes with inputsChanged, or the reason
     // MIDI can't be used with unavailable.
     virtual void start() = 0;
-    // Listens to exactly the inputs with these keys from now on. A connection is to the endpoint
-    // listed now: an input that went away and came back is connected again only by calling this
-    // after the inputsChanged that lists it.
-    virtual void listenTo(const QStringList &keys) = 0;
 
 signals:
     // Every input present now, each time the MIDI setup changes.
     void inputsChanged(const QList<MidiInputInfo> &inputs);
-    // A message from a connected input, stamped on arrival. May be emitted on another thread.
+    // A message from an input present now, stamped on arrival. May be emitted on another thread.
     void messageReceived(const visualis::MidiMessage &message);
     // Why MIDI can't be used here, for the operator.
     void unavailable(const QString &reason);
 };
 
-// CoreMIDI on macOS; elsewhere a backend that reports MIDI isn't available yet.
-std::unique_ptr<MidiBackend> createPlatformMidiBackend();
+// CoreMIDI on macOS, with a virtual destination called `virtualName`; elsewhere a backend that
+// reports MIDI isn't available yet. Tests name the destination so they can tell it from a copy
+// of Visualis that's running.
+std::unique_ptr<MidiBackend> createPlatformMidiBackend(const QString &virtualName = QStringLiteral("Visualis"));

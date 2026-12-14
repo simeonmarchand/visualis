@@ -58,20 +58,27 @@ signals:
     void messageReceived(const visualis::MidiMessage &message);
 
 private:
+    // An input the operator picked, with its name for when it isn't present.
+    struct Picked
+    {
+        QString key;
+        QString name;
+    };
+
     QVariantList inputsForQml() const;
     void setPresent(const QList<MidiInputInfo> &present);
     // The keys chosen now: the saved pick, or before one, the inputs on by default.
     QStringList chosenKeys() const;
-    // Rebuilds `inputs` and tells the backend what to listen to.
+    // Rebuilds `inputs` and the keys listened to.
     void refresh();
-
     void save() const;
 
     std::unique_ptr<MidiBackend> m_backend;
-    // The operator's pick, by key and name; none until the first.
-    std::optional<QList<MidiInputInfo>> m_picked;
+    // The operator's pick; none until the first.
+    std::optional<QList<Picked>> m_picked;
     QList<MidiInputInfo> m_present;
     QList<Input> m_inputs;
+    // The keys whose messages are passed on: chosen and present.
     QStringList m_listening;
     QString m_unavailableReason;
 };
