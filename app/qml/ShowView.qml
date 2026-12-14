@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode: the whole open service (#156), or the library song the operator picked.
@@ -65,12 +66,65 @@ Rectangle {
         id: serviceGrid
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: serviceBar.top
         anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.topMargin: Theme.md
         visible: view.showsService
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
+    }
+
+    // The view buttons and the grid's tile size control go under the service, as in ProPresenter
+    // (#410).
+    Rectangle {
+        id: serviceBar
+        objectName: "serviceBar"
+        // Opaque: header icons have been seen drawing past the grid's clip in offscreen grabs.
+        color: Theme.bgPanel
+        visible: view.showsService
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: visible ? 36 : 0
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: Theme.borderSubtle
+        }
+
+        RowLayout {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.md
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.sm
+
+            ThumbnailSizeControl {
+                namePrefix: "service"
+                visible: serviceGrid.gridView
+                from: ServiceGridSettings.minTileWidth
+                to: ServiceGridSettings.maxTileWidth
+                value: ServiceGridSettings.tileWidth
+                onMoved: size => serviceGrid.setTileWidth(size)
+            }
+
+            VSegmentedControl {
+                id: viewPicker
+                objectName: "serviceViewPicker"
+                compact: true
+                // Not focusable, so the arrow keys keep stepping through slides after a click here.
+                segmentFocusPolicy: Qt.NoFocus
+                model: [
+                    { icon: "show", tooltip: "Grid", value: ServiceGridSettings.Grid, objectName: "serviceViewGrid" },
+                    { icon: "list", tooltip: "List", value: ServiceGridSettings.List, objectName: "serviceViewList" },
+                    { icon: "type", tooltip: "Text", value: ServiceGridSettings.Text, objectName: "serviceViewText" }
+                ]
+                currentIndex: model.findIndex(entry => entry.value === ServiceGridSettings.view)
+                onActivated: index => serviceGrid.showView(model[index].value)
+            }
+        }
     }
 
     // A library song the operator picked (the whole service shows its items).

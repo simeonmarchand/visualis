@@ -72,6 +72,10 @@ QString newPartialPath(const QString &mediaFolder, const QString &suffix);
 QString mediaFileFor(const QString &hash, const QString &extension);
 // Where its thumbnail goes, relative to media/.
 QString thumbnailFile(const QString &hash);
+// Returns the absolute path of the thumbnail for content `hash` in `mediaFolder`, built with
+// containedPath. Returns empty when the hash isn't valid or the path would resolve outside the
+// folder. The file may not exist.
+QString thumbnailPath(const QString &mediaFolder, const QString &hash);
 
 // Whether `hash` is a SHA-256 in lower-case hex, and `file` is exactly the relative path
 // mediaFileFor() gives for it. Anything else in the database ("../..", an absolute path) is

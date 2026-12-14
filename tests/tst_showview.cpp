@@ -1,5 +1,8 @@
 #include "operatorharness.h"
+#include "media/mediaresolve.h"
+#include "ui/servicegridsettings.h"
 
+#include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -13,7 +16,11 @@ class ShowViewTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void init() { QVERIFY(initHarness()); }
+    void init()
+    {
+        QSettings().remove("show");   // each test starts in the grid at the usual size
+        QVERIFY(initHarness());
+    }
     void cleanup() { m_engine.reset(); }
 
     // A tile in another item takes that item live at that slide; one in the live item moves
@@ -244,6 +251,22 @@ private slots:
         QTRY_VERIFY(serviceGrid->isVisible());
     }
 
+    // A library song's grid has the same size control (#410). Its buttons resize the tiles.
+    void theLibraryGridsSizeControlResizesItsTiles()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_songs->select(m_songs->songs().first().toMap().value("id").toString());
+        m_services->showLibrarySong();
+        QQuickItem *grid = item(window, "slideGrid");
+        QTRY_VERIFY(grid->isVisible());
+        QCOMPARE(grid->property("minTileWidth").toInt(), 220);
+        click(window, item(window, "slideZoomIn"));
+        QCOMPARE(grid->property("minTileWidth").toInt(), 250);
+        click(window, item(window, "slideZoomOut"));
+        click(window, item(window, "slideZoomOut"));
+        QCOMPARE(grid->property("minTileWidth").toInt(), 190);
+    }
+
     // #265: the live glow on a left-column tile isn't cut off by the grid's clip.
     void aLeftColumnLiveTileKeepsItsWholeGlow()
     {
@@ -296,6 +319,190 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
     }
 
+    // The size control under the service resizes the grid's tiles and saves the size (#410).
+    void theSizeControlResizesTheTiles()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(gridSettings()->tileWidth(), 250);
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QCOMPARE(gridSettings()->tileWidth(), 190);
+        QTRY_VERIFY(serviceTile(window, 0, 0)->width() >= 190);
+        const int columns = grid->property("columns").toInt();
+
+        gridSettings()->setTileWidth(gridSettings()->maxTileWidth());
+        QTRY_VERIFY(grid->property("columns").toInt() < columns);
+        QVERIFY(serviceTile(window, 0, 0)->width() >= gridSettings()->maxTileWidth());
+    }
+
+    // The view buttons under the service switch between grid, list and text, and save the choice.
+    void theViewButtonsSwitchTheView()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, item(window, "serviceViewList"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::List);
+        QVERIFY(serviceTile(window, 1, 2, "serviceListRow"));
+        QVERIFY(!item(window, "serviceZoomSlider")->isVisible());   // the size is the grid's
+
+        click(window, item(window, "serviceViewText"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::Text);
+        QVERIFY(serviceTile(window, 1, 2, "serviceTextRow"));
+
+        click(window, item(window, "serviceViewGrid"));
+        QCOMPARE(gridSettings()->view(), ServiceGridSettings::Grid);
+        QVERIFY(serviceTile(window, 1, 2));
+        QVERIFY(item(window, "serviceZoomSlider")->isVisible());
+    }
+
+    void clickingARowGoesLive_data() { rowViews(); }
+    // A row in the list or text view does what its tile does. A row from another item takes that
+    // item live at the row's slide. A row in the live item moves to its slide within the item.
+    void clickingARowGoesLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2, row));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 2);
+        click(window, serviceTile(window, 1, 0, row));
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+        click(window, serviceTile(window, 4, 1, row));   // past the Offering header
+        QCOMPARE(m_live->itemIndex(), 4);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    void rowsMarkLiveAndNextAndKeysStep_data() { rowViews(); }
+    void rowsMarkLiveAndNextAndKeysStep()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 2, row));   // Song 2's last slide
+        QTRY_VERIFY(serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
+        QVERIFY(serviceTile(window, 3, 0, row)->property("isNext").toBool());   // Song 3, past Offering
+        // The first slide of a group shows the letter that Shift jumps to (#429).
+        QVERIFY(findItem(serviceTile(window, 1, 0, row), "hotKeyBadge")->isVisible());
+        QVERIFY(!findItem(serviceTile(window, 1, 1, row), "hotKeyBadge")->isVisible());
+
+        // The click gave the list focus, and the arrow keys still step through slides.
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(m_live->itemIndex(), 3);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTRY_VERIFY(serviceTile(window, 3, 0, row)->property("isCurrent").toBool());
+        QVERIFY(!serviceTile(window, 1, 2, row)->property("isCurrent").toBool());
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    void headersStayDividers_data() { rowViews(); }
+    // Headers are dividers in every view. Each header gets a header row, never a slide row, and
+    // collapsing a header hides its item's rows.
+    void headersStayDividers()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(item(window, "gridHeader2"));   // Offering
+        QCOMPARE(shownTiles(window, 2, row), 0);
+        QCOMPARE(shownTiles(window, 1, row), 3);
+        click(window, item(window, "gridCollapse1"));
+        QTRY_COMPARE(shownTiles(window, 1, row), 0);
+    }
+
+    // Switching the view or the tile size scrolls the live slide back into view, wherever its row
+    // now is.
+    void switchingTheViewKeepsTheLiveSlideInView()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        click(window, item(window, "serviceViewText"));
+        QTRY_VERIFY(shownIn(grid, "serviceTextRow10_3"));
+        click(window, item(window, "serviceViewList"));
+        QTRY_VERIFY(shownIn(grid, "serviceListRow10_3"));
+        click(window, item(window, "serviceViewGrid"));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+    }
+
+    // A tile size that changes the grid's columns moves every row, so the live slide is brought
+    // back into view. One that leaves the columns as they were moves nothing, and the operator's
+    // scroll stays put (#410).
+    void aTileSizeThatChangesTheColumnsKeepsTheLiveSlideInView()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
+
+        const int columns = grid->property("columns").toInt();
+        const qreal scrolled = grid->property("contentY").toReal();
+        click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(gridSettings()->tileWidth(), 250);
+        QCOMPARE(grid->property("columns").toInt(), columns);   // the window fits as many
+        QTest::qWait(100);
+        QCOMPARE(grid->property("contentY").toReal(), scrolled);
+
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+    }
+
+    // Clicking the view already shown changes nothing, so the operator's scroll stays put.
+    void clickingTheShownViewMovesNothing()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(10, 3));
+        QTRY_VERIFY(shownIn(grid, "serviceTile10_3"));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        QTRY_VERIFY(!shownIn(grid, "serviceTile10_3"));
+        const qreal scrolled = grid->property("contentY").toReal();
+        click(window, item(window, "serviceViewGrid"));
+        QTest::qWait(100);
+        QCOMPARE(grid->property("contentY").toReal(), scrolled);
+    }
+
+    // With nothing live, a view switch, or a tile size that changes the columns, keeps the item at
+    // the top of the view at the top.
+    void switchingTheViewKeepsTheOperatorsPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        int header = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, header),
+                                  Q_ARG(int, 8), Q_ARG(int, -1));
+        QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header), Q_ARG(int, 0));   // ListView.Beginning
+        QTRY_VERIFY(headerAtTop(grid, 8));
+
+        for (const char *view : {"serviceViewText", "serviceViewList", "serviceViewGrid"}) {
+            click(window, item(window, view));
+            QTRY_VERIFY2(headerAtTop(grid, 8), view);
+        }
+
+        const int columns = grid->property("columns").toInt();
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
+        QTRY_VERIFY(headerAtTop(grid, 8));
+        // And the other way, to one column.
+        for (int i = 0; i < 6; ++i)
+            click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(grid->property("columns").toInt(), 1);
+        QTRY_VERIFY(headerAtTop(grid, 8));
+    }
+
     // A library song live while a service is open is named too: Next steps it, not the service.
     void aLiveLibrarySongIsNamed()
     {
@@ -311,7 +518,149 @@ private slots:
         QTRY_VERIFY(!banner->isVisible());
     }
 
+    void aMediaTileShowsItsThumbnail_data() { tileViews(); }
+    // A media item's tile shows the media's thumbnail (#407) instead of "Blank". This holds in the
+    // grid and in the list view's thumbnails.
+    void aMediaTileShowsItsThumbnail()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Countdown.png", Qt::red);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Countdown", 5));
+
+        QQuickItem *tile = serviceTile(window, 5, 0, row);
+        QQuickItem *picture = findItem(tile, "slideStill");
+        QVERIFY(picture);
+        QCOMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+        QTRY_COMPARE(picture->property("status").toInt(), 1);   // Image.Ready
+        QVERIFY(picture->isVisible());
+        QVERIFY(!findItem(tile, "blankCaption")->isVisible());
+    }
+
+    // The text view has no thumbnails, so a media item's row shows the media's kind, length, and
+    // trouble (#407) instead of "Blank".
+    void aMediaRowInTheTextViewNamesItsMedia()
+    {
+        gridSettings()->setView(ServiceGridSettings::Text);
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString clip = importFile(QStringLiteral(FIXTURES_DIR "/media/h264-320x180-30fps-2s.mp4"));
+        QVERIFY(m_services->addMedia(m_services->openId(), clip, "Clip", 5));
+        QQuickItem *text = findItem(serviceTile(window, 5, 0, "serviceTextRow"), "rowText");
+        QVERIFY(text);
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Video · 0:02"));
+
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QVERIFY(QFile::remove(checkMedia(media()->snapshot(), QUuid::fromString(clip)).path));
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        QTRY_COMPARE(findItem(serviceTile(window, 5, 0, "serviceTextRow"), "rowText")->property("text").toString(),
+                     QStringLiteral("Video · 0:02 · Missing"));
+    }
+
+    void aTilesBottomCornersShowWhatsBehindIt_data() { tileViews(); }
+    // A tile's bottom corners are rounded (#407 review): outside their curve the color behind the
+    // tile shows, not its picture or its card. In the list view that's the row's color.
+    void aTilesBottomCornersShowWhatsBehindIt()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::white)));
+        QQuickItem *shown = serviceTile(window, 0, 0, row);
+        QQuickItem *tile = view == ServiceGridSettings::Grid ? shown : findItem(shown, "serviceListTile");
+        QVERIFY(tile);
+        QTRY_COMPARE(findItem(tile, "slideStill")->property("status").toInt(), 1);   // Image.Ready
+        const QColor matte = tile->property("matte").value<QColor>();
+        if (view == ServiceGridSettings::List)
+            QCOMPARE(matte, shown->property("color").value<QColor>());
+
+        // The image's pixel under the tile's point `at`, sampled at the pixel's centre so a tile at a
+        // fractional x can't round a sample outside it.
+        const auto pixel = [tile](const QImage &image, QPointF at) {
+            const QPointF p = (tile->mapToScene(at) + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+            return image.pixelColor(int(p.x()), int(p.y()));
+        };
+        const qreal bottom = tile->height() - 1;
+        QImage image;
+        QTRY_VERIFY((image = window->grabWindow(), pixel(image, {tile->width() / 2, bottom - 20}) == QColor(Qt::white)));
+        QCOMPARE(pixel(image, {0, bottom}), matte);
+        QCOMPARE(pixel(image, {tile->width() - 1, bottom}), matte);
+    }
+
+    // A song's tiles draw the service's default background behind their text (#407), the same way
+    // the audience output does when no other background is up.
+    void aSongTileDrawsTheServiceBackground()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Dawn.png", Qt::darkGreen);
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), still));
+        QQuickItem *picture = findItem(serviceTile(window, 0, 1), "slideStill");
+        QVERIFY(picture);
+        QTRY_COMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+    }
+
+    // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
+    void aTileMarksMissingMedia()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Countdown.png", Qt::red);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Countdown", 5));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QQuickItem *marker = findItem(serviceTile(window, 5, 0), "backgroundTrouble");
+        QVERIFY(marker);
+        QVERIFY(!marker->isVisible());
+
+        QVERIFY(QFile::remove(checkMedia(media()->snapshot(), QUuid::fromString(still)).path));
+        QVERIFY(m_services->runPreflight(m_services->openId()));
+        QTRY_VERIFY(findItem(serviceTile(window, 5, 0), "backgroundTrouble")->isVisible());
+        QCOMPARE(findItem(serviceTile(window, 5, 0), "backgroundTrouble")->property("text").toString(),
+                 QStringLiteral("Missing"));
+    }
+
+    // A video's tile shows the video's length (#407). While the video is the background on screen,
+    // the tile also shows whether the video is playing or paused.
+    void aVideoTileShowsItsLengthAndWhetherItPlays()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString clip = importFile(QStringLiteral(FIXTURES_DIR "/media/h264-320x180-30fps-2s.mp4"));
+        QVERIFY(m_services->addMedia(m_services->openId(), clip, "Clip", 5));
+        QQuickItem *badge = findItem(serviceTile(window, 5, 0), "mediaBadge");
+        QVERIFY(badge);
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("0:02"));
+
+        QVERIFY(m_services->goLive(5));
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Playing · 0:02"));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Paused · 0:02"));
+        m_live->clearBackground();
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("0:02"));
+    }
+
 private:
+    static void tileViews()
+    {
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("row");
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
+        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+    }
+
+    static void rowViews()
+    {
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("row");
+        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+        QTest::newRow("text") << int(ServiceGridSettings::Text) << QStringLiteral("serviceTextRow");
+    }
+
+    ServiceGridSettings *gridSettings() const
+    {
+        return m_engine->singletonInstance<ServiceGridSettings *>("Visualis.Ui", "ServiceGridSettings");
+    }
+
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.
     static int tileCount(QQuickItem *grid)
@@ -355,6 +704,17 @@ private:
         return window;
     }
 
+    // Whether item `itemIndex`'s header row is the row at the top of the service grid. It asks the
+    // grid for the row, since a header waiting to be reused keeps its name.
+    static bool headerAtTop(QQuickItem *grid, int itemIndex)
+    {
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, -1));
+        QQuickItem *header = row >= 0 ? placedItem(grid, row) : nullptr;
+        return header && qAbs(header->mapToItem(grid, QPointF(0, 0)).y()) < 1;
+    }
+
     // Whether `item` is on show inside the list's viewport.
     static bool inView(QQuickItem *list, QQuickItem *item)
     {
@@ -395,14 +755,22 @@ private:
         return found && inView(list, found);
     }
 
-    // How many of item `itemIndex`'s tiles are on show (a recycled row's are hidden).
-    static int shownTiles(QQuickWindow *window, int itemIndex)
+    // Counts how many of item `itemIndex`'s tiles are visible, or how many of its rows named
+    // `name`. Only rows the list has placed count. The list keeps a removed row with its old names
+    // until it reuses the row, and a recycled row hides the tiles it doesn't need.
+    static int shownTiles(QQuickWindow *window, int itemIndex, const QString &name = QStringLiteral("serviceTile"))
     {
-        const QString prefix = QStringLiteral("serviceTile%1_").arg(itemIndex);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const QString prefix = QStringLiteral("%1%2_").arg(name).arg(itemIndex);
         int shown = 0;
-        forEachItem(window->contentItem(), [&](QQuickItem *i) {
-            shown += i->objectName().startsWith(prefix) && i->isVisible();
-        });
+        const int rows = grid->property("count").toInt();
+        for (int row = 0; row < rows; ++row) {
+            if (QQuickItem *placed = placedItem(grid, row)) {
+                forEachItem(placed, [&](QQuickItem *i) {
+                    shown += i->objectName().startsWith(prefix) && i->isVisible();
+                });
+            }
+        }
         return shown;
     }
 

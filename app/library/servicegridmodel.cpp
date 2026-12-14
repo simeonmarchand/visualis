@@ -117,6 +117,11 @@ int ServiceGridModel::rowOf(int itemIndex, int slideIndex) const
     return -1;
 }
 
+int ServiceGridModel::itemIndexAt(int row) const
+{
+    return row >= 0 && row < m_rows.size() ? m_rows[row].item : -1;
+}
+
 int ServiceGridModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());

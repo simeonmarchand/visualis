@@ -128,6 +128,13 @@ struct LiveItem {
 // Skipped slides aren't in `slides`, so a group can start at its second slide.
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
 
+// Returns the background that slide `s` shows on an output with no background up. That is the
+// slide's own background, else the service's default `serviceDefault` with `defaultTransition`.
+// A null `serviceDefault` means the service has no default. When neither exists, the layer stays
+// as it is.
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+                                                   const Transition &defaultTransition);
+
 // Slide data for QML's slide grids and previews. Each slide has its text, group label and
 // color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
 // where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and

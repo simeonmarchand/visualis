@@ -54,6 +54,11 @@ struct ItemPreflight {
 // whose check was stopped, is no problem yet.
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
+// The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset
+// has no file, and "Damaged" when the file doesn't match what was imported or doesn't decode.
+// Otherwise it is "", for an asset that is fine or not checked yet.
+QString mediaTrouble(const MediaChecks &checks, const QUuid &asset);
+
 // What's wrong with the service's default background, for the operator; empty when nothing is.
 QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks);
 

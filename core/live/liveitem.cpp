@@ -212,6 +212,16 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
     return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
 }
 
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+                                                   const Transition &defaultTransition)
+{
+    if (s.background)
+        return s.background;
+    if (serviceDefault.isNull())
+        return std::nullopt;
+    return SlideBackground{serviceDefault, defaultTransition};
+}
+
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;

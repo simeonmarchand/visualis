@@ -95,8 +95,10 @@ qt_add_qml_module(visualis_ui
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
+        qml/SlideLabelRow.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
+        qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
         qml/SongPreview.qml
@@ -109,6 +111,7 @@ qt_add_qml_module(visualis_ui
         qml/RightRail.qml
         qml/SearchPanel.qml
         qml/ServiceGridView.qml
+        qml/ServiceSlideRow.qml
         qml/ShowView.qml
         qml/Sidebar.qml
         qml/SourceList.qml
@@ -168,6 +171,7 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.cpp
         media/mediaprobe.h
         ui/secondclickfilter.h ui/secondclickfilter.cpp
+        ui/servicegridsettings.h ui/servicegridsettings.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
 # deterministically run with the Basic style across macOS, Linux, and Windows.

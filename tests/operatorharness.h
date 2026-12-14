@@ -41,24 +41,31 @@ protected:
                && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
     }
 
-    // Imports a synthetic 16:9 still image named `fileName` into the media library. Returns its
-    // id, or an empty string if the import failed.
+    MediaLibrary *media() const { return m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"); }
+
+    // Imports `file` into the media library and returns its id. Aborts the run if the import fails.
+    QString importFile(const QString &file)
+    {
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        if (!media()->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("%s didn't import", qPrintable(file));
+        const QString name = QFileInfo(file).fileName();
+        for (const QVariant &asset : media()->assets()) {
+            if (asset.toMap().value("name").toString() == name)
+                return asset.toMap().value("id").toString();
+        }
+        qFatal("no imported asset %s", qPrintable(name));
+    }
+
+    // Imports a synthetic 16:9 still image named `fileName` into the media library and returns its id.
     QString importStill(const QString &fileName, const QColor &colour = Qt::blue)
     {
-        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QTemporaryDir in;
         QImage image(16, 9, QImage::Format_RGB32);
         image.fill(colour);
-        if (!media || !image.save(in.filePath(fileName)))
-            return {};
-        QSignalSpy finished(media, &MediaLibrary::importFinished);
-        if (!media->importFiles({QUrl::fromLocalFile(in.filePath(fileName))}) || !finished.wait(10'000))
-            return {};
-        for (const QVariant &asset : media->assets()) {
-            if (asset.toMap().value("name").toString() == fileName)
-                return asset.toMap().value("id").toString();
-        }
-        return {};
+        if (!image.save(in.filePath(fileName)))
+            qFatal("couldn't write %s", qPrintable(fileName));
+        return importFile(in.filePath(fileName));
     }
 
     QStringList makeSongs(const QStringList &names)
@@ -187,7 +194,9 @@ protected:
     // Item `itemIndex`'s slide `slide` in Show mode's whole-service grid (#156), scrolled into view,
     // in the row the grid shows for it now, else nullptr. Doesn't wait. It asks the grid which row
     // that is, because the grid reuses rows and a reused row can still have the tile's name.
-    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide)
+    // `name` is "serviceListRow" or "serviceTextRow" for the list and text views (#410).
+    static QQuickItem *shownServiceTile(QQuickWindow *window, int itemIndex, int slide,
+                                        const QString &name = QStringLiteral("serviceTile"))
     {
         QQuickItem *grid = item(window, "serviceGrid");
         QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
@@ -195,18 +204,19 @@ protected:
         QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
                                   Q_ARG(int, itemIndex), Q_ARG(int, slide));
         QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
-        return rowItem ? findItem(rowItem, QStringLiteral("serviceTile%1_%2").arg(itemIndex).arg(slide)) : nullptr;
+        return rowItem ? findItem(rowItem, QStringLiteral("%1%2_%3").arg(name).arg(itemIndex).arg(slide)) : nullptr;
     }
 
     // Like shownServiceTile, but waits up to 2 seconds for it. Aborts the run if it doesn't show.
-    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide)
+    static QQuickItem *serviceTile(QQuickWindow *window, int itemIndex, int slide,
+                                   const QString &name = QStringLiteral("serviceTile"))
     {
         for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide))
+            if (QQuickItem *found = shownServiceTile(window, itemIndex, slide, name))
                 return found;
             QTest::qWait(20);
         }
-        qFatal("no service tile %d_%d", itemIndex, slide);
+        qFatal("no %s %d_%d", qPrintable(name), itemIndex, slide);
     }
 
     // The item named `name` in a delegate `view` has placed, or that delegate itself. Waits up to

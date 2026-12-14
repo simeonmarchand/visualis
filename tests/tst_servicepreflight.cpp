@@ -804,6 +804,61 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
+    // Show mode's tiles (#407) draw each slide's background from its thumbnail. The background is a
+    // media item's own asset, else the service's default. Once the preflight finds a background
+    // missing, the tile marks it. This includes the service's default.
+    void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addText(service, "Welcome", "Welcome to Easter Sunday"));
+        QVERIFY(m_services->setServiceBackground(service, ids[1]));
+        QTRY_VERIFY(!m_services->preflightChecking());
+
+        const QVariantMap media = m_services->slidesFor(0).value(0).toMap();
+        QVERIFY(media.value("media").toBool());
+        QCOMPARE(background(0).value("id").toString(), ids[0]);
+        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
+        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QCOMPARE(background(0).value("trouble").toString(), QString());
+        QCOMPARE(background(0).value("kind").toString(), QStringLiteral("image"));
+        QVERIFY(!m_services->slidesFor(1).value(0).toMap().value("media").toBool());
+        QCOMPARE(background(1).value("id").toString(), ids[1]);
+        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
+
+        // The grid rereads the slides on serviceChanged.
+        QSignalSpy changed(m_services, &ServiceList::serviceChanged);
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(background(0).value("trouble").toString(), QStringLiteral("Missing"));
+        QVERIFY(changed.count() > 0);
+        QCOMPARE(background(1).value("trouble").toString(), QString());
+
+        changed.clear();
+        QVERIFY(QFile::remove(pathOf(ids[1])));
+        QVERIFY(m_services->runPreflight(service));
+        QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
+        QVERIFY(changed.count() > 0);
+
+        // A slide with its own background shows that background, not the default.
+        const QString text = m_services->items().value(1).toMap().value("id").toString();
+        QVERIFY(m_services->setItemBackground(service, text, ids[0]));
+        QCOMPARE(background(1).value("id").toString(), ids[0]);
+        QVERIFY(m_services->setServiceBackground(service, QString()));
+        QVERIFY(m_services->setItemBackground(service, text, QString()));
+        QCOMPARE(background(1).value("id").toString(), QString());
+        QCOMPARE(background(1).value("still").toUrl(), QUrl());
+
+        // A deleted asset's thumbnail goes with it; the tile no longer knows its kind.
+        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QVERIFY(m_media->removeAsset(ids[0]));
+        QTRY_COMPARE(background(0).value("still").toUrl(), QUrl());
+        QCOMPARE(background(0).value("kind").toString(), QString());
+    }
+
 private:
     // Returns true if the repair was refused with exactly one report that contains `text`.
     // Otherwise, logs what happened.
@@ -846,6 +901,11 @@ private:
     using OperatorHarness::item;   // beside item(int) below
     QVariantMap item(int index) const { return m_services->items().value(index).toMap(); }
     QString itemId(int index) const { return item(index).value("id").toString(); }
+    // The background of the first slide in item `index`, as the slide's tile draws it.
+    QVariantMap background(int index) const
+    {
+        return m_services->slidesFor(index).value(0).toMap().value("background").toMap();
+    }
 
     MediaLibrary *m_media = nullptr;
 };

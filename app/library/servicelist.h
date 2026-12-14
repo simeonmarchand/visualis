@@ -285,7 +285,15 @@ public:
     // the live service opens if nothing is open, with its live item selected.
     void resumeLive();
     // The slideMaps() of item `index`'s slides, in the order LiveState steps through them. Empty
-    // when no item has that index. Show mode's whole-service grid uses it (#155).
+    // when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
+    // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
+    // and has no text. Each slide also has `background`, a map of {id, still, trouble, kind,
+    // duration}. `id` is the asset the slide shows on an output with no background up. It comes from
+    // backgroundOrDefault and is the slide's own background, else the service's default. An output
+    // that already has a background up keeps that background. `still` is the asset's thumbnail URL,
+    // and `trouble` is mediaTrouble(). On a media slide, `kind` is "image" or "video" ("" when the
+    // asset isn't in the library), and `duration` is the item's duration. When the slide has no
+    // background, every field is empty.
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
@@ -427,7 +435,8 @@ private:
     void closePreflight();
     // Every asset the open service shows, for the preflight.
     QList<QUuid> serviceAssets() const;
-    // Reads the preflight's results into each item's problems; true when any changed.
+    // Copies the preflight's results into each item's problems and into the trouble of each asset a
+    // slide shows. Returns true when any of them changed.
     bool updateItemProblems();
     // Logs those of `warnings` not logged for `item` last time; returns them all.
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
@@ -462,6 +471,10 @@ private:
     QSet<QUuid> m_collapsed;   // item ids, kept by id so a move keeps them
     QStringList m_collapsedShown;   // collapsed() as last announced by collapsedChanged
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
+    QHash<QUuid, QString> m_troubles;   // mediaTrouble() of each asset the service shows, when it has one
+    // Each asset's thumbnail URL as slidesFor last found it, empty for none. Every service change
+    // rereads every item's slides, and most share a background; cleared when the media changes.
+    mutable QHash<QUuid, QUrl> m_stills;
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open

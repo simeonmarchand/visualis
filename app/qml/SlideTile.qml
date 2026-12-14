@@ -1,14 +1,24 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import Visualis.Ui
 
 // One slide in the grid: top group color accent bar, compact label header with slide index
-// and live/next status badges, and a 16:9 preview drawn through the audience's lyrics layer.
+// and live and next status badges, and a 16:9 preview drawn the way the audience output draws
+// the slide. The preview shows the slide's background as a still thumbnail (#407).
 Item {
     id: tile
 
     property slideContent content
+    // True for a media item's slide, which has no text.
+    property bool media: false
+    // The background the slide shows, as the {id, still, trouble, kind, duration} map from
+    // ServiceList.slidesFor. It is {} when the slide has no background.
+    property var background: ({})
+    // The color behind the tile, which its rounded corners show.
+    property color matte: Theme.bgPanel
+    readonly property url backgroundStill: background.still ?? ""
+    readonly property string backgroundTrouble: background.trouble ?? ""
+    readonly property string duration: background.duration ?? ""
     property string groupLabel
     property string groupColor
     property bool isCurrent: false
@@ -18,11 +28,12 @@ Item {
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
-    // The first tile of a song's group, where slideMaps sets groupStart, shows the letter that
-    // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit
-    // in the Groups pane in Settings.
+    // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
-    readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
+    readonly property string hotKey: labelRow.hotKey
+    // True when this media tile's video is the background on screen, playing or paused on a frame.
+    readonly property bool videoShowing: background.kind === "video" && LiveState.backgroundId === background.id
+                                         && !LiveState.backgroundCleared
 
     signal clicked(int modifiers)
 
@@ -39,27 +50,6 @@ Item {
     readonly property int headerHeight: 28
 
     height: headerHeight + preview.height
-
-    // The live slide's glow is two fading rings outside the border, drawn without MultiEffect.
-    Rectangle {
-        objectName: "liveGlow"
-        visible: tile.isCurrent
-        anchors.fill: parent
-        anchors.margins: -6
-        radius: Theme.radiusMd + 6
-        color: "transparent"
-        border.width: 3
-        border.color: Theme.liveGlowOuter
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 3
-            radius: Theme.radiusMd + 3
-            color: "transparent"
-            border.width: 3
-            border.color: Theme.liveGlow
-        }
-    }
 
     Rectangle {
         id: card
@@ -101,57 +91,17 @@ Item {
             anchors.right: parent.right
             height: tile.headerHeight - accentBar.height
 
-            RowLayout {
+            SlideLabelRow {
+                id: labelRow
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
                 anchors.rightMargin: Theme.sm - 2
-                spacing: Theme.xs + 2
-
-                Text {
-                    visible: tile.slideNumber > 0
-                    text: String(tile.slideNumber)
-                    font: Theme.fontMonoCaption
-                    color: Theme.textTertiary
-                    Layout.alignment: Qt.AlignVCenter
-                }
-
-                VBadge {
-                    objectName: "hotKeyBadge"
-                    visible: tile.hotKey !== ""
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "custom"
-                    customColor: tile.accentColor
-                    monospace: true
-                    text: tile.hotKey
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    text: tile.groupLabel
-                    font: Theme.fontCaption
-                    color: Theme.textPrimary
-                    elide: Text.ElideRight
-                }
-
-                VBadge {
-                    visible: tile.isCurrent
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "live"
-                    filled: true
-                    text: "LIVE"
-                }
-
-                VBadge {
-                    visible: !tile.isCurrent && tile.isNext
-                    Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 18
-                    tone: "next"
-                    text: "NEXT"
-                }
+                groupLabel: tile.groupLabel
+                groupColor: tile.groupColor
+                slideNumber: tile.slideNumber
+                groupStart: tile.groupStart
+                isCurrent: tile.isCurrent
+                isNext: tile.isNext
             }
 
             Rectangle {
@@ -177,20 +127,73 @@ Item {
             bottomRightRadius: Theme.radiusMd
             clip: true
 
-            AudienceLyrics {
-                id: lyrics
+            SlideImage {
+                id: picture
                 anchors.fill: parent
                 content: tile.content
-                showsLive: false
+                backgroundStill: tile.backgroundStill
+                backdrop: false   // the preview's own black has the tile's rounded corners
             }
 
+            // The output doesn't show a background whose file is missing or damaged.
+            Rectangle {
+                anchors.fill: parent
+                visible: tile.backgroundTrouble !== ""
+                color: Qt.rgba(0, 0, 0, 0.55)
+            }
+
+            // Rounds the picture's and the scrim's bottom corners to the tile's, without
+            // MultiEffect. This is the border of a rectangle one radius larger all round, in the
+            // matte: clipped to the preview, all that's left of it covers the corners outside the
+            // tile's curve, where what's behind the tile shows.
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -Theme.radiusMd
+                color: "transparent"
+                border.width: Theme.radiusMd
+                border.color: tile.matte
+                topLeftRadius: Theme.radiusMd
+                topRightRadius: Theme.radiusMd
+                bottomLeftRadius: Theme.radiusMd * 2
+                bottomRightRadius: Theme.radiusMd * 2
+            }
+
+            // A media slide with no thumbnail shows text naming its media instead.
             Text {
                 objectName: "blankCaption"
                 anchors.centerIn: parent
-                visible: lyrics.text.trim() === "" && tile.content.image.toString() === ""
-                text: "Blank"
+                // The trouble badge takes its place.
+                visible: tile.backgroundTrouble === ""
+                         && (tile.media ? tile.backgroundStill.toString() === ""
+                                        : picture.text.trim() === "" && tile.content.image.toString() === ""
+                                          && tile.backgroundStill.toString() === "")
+                text: tile.media ? "Media" : "Blank"
                 font: Theme.fontCaption
                 color: Theme.textTertiary
+            }
+
+            VBadge {
+                objectName: "backgroundTrouble"
+                visible: tile.backgroundTrouble !== ""
+                anchors.centerIn: parent
+                height: 18
+                tone: "danger"
+                filled: true
+                text: tile.backgroundTrouble
+            }
+
+            VBadge {
+                objectName: "mediaBadge"
+                visible: tile.media && (tile.duration !== "" || tile.videoShowing)
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.xs + 2
+                height: 18
+                tone: tile.videoShowing ? "live" : "neutral"
+                filled: true
+                monospace: true
+                text: [!tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing",
+                       tile.duration].filter(part => part !== "").join(" · ")
             }
 
             VBadge {
@@ -204,6 +207,29 @@ Item {
                 filled: true
                 text: "Styled · " + tile.overrideCount
             }
+        }
+    }
+
+    // The live slide's glow is two fading rings outside the border, drawn without MultiEffect. It
+    // draws over the card so the preview's corner caps don't cut into it; it covers nothing inside
+    // the tile's curve.
+    Rectangle {
+        objectName: "liveGlow"
+        visible: tile.isCurrent
+        anchors.fill: parent
+        anchors.margins: -6
+        radius: Theme.radiusMd + 6
+        color: "transparent"
+        border.width: 3
+        border.color: Theme.liveGlowOuter
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: Theme.radiusMd + 3
+            color: "transparent"
+            border.width: 3
+            border.color: Theme.liveGlow
         }
     }
 
