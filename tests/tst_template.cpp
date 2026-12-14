@@ -275,6 +275,17 @@ private slots:
         QCOMPARE(formatClock(QTime(9, 5), twelve, es), QStringLiteral("9:05 ") + es.amText());
     }
 
+    // The digits stay ASCII, as Qt.formatTime drew them before #394, even in a locale with its own
+    // digits.
+    void theClockKeepsAsciiDigitsInEveryLocale()
+    {
+        const QLocale ar(QLocale::Arabic, QLocale::Egypt);
+        QVERIFY(ar.toString(13) != QStringLiteral("13"));
+        QCOMPARE(formatClock(QTime(13, 5, 9), ClockFormat{}, ar), QStringLiteral("13:05:09"));
+        const QString twelve = formatClock(QTime(13, 5), ClockFormat{true, true, false}, ar);
+        QVERIFY2(twelve.contains(QStringLiteral("1:05")) && twelve.contains(ar.pmText()), qPrintable(twelve));
+    }
+
     void theClockFormatRoundTrips()
     {
         Template t;

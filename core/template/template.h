@@ -184,9 +184,11 @@ public:
     Q_INVOKABLE QString format(const QDateTime &now) const;
 };
 
-// `time` in `format`, with ':' between the parts. A 12-hour clock shows midnight and noon as 12.
-// The AM/PM text is `locale`'s. It goes before the time when the locale's short time format puts
-// it there, as Korean and Chinese do, and after the time otherwise. An invalid time gives "".
+// `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight
+// and noon as 12. The AM/PM text is `locale`'s. It goes before the time when the locale's short
+// time format puts it there, as Korean's does, and after the time otherwise. A locale whose short
+// format is 24-hour (Chinese, or a Mac set to 24-hour time) has no marker there, so it goes after.
+// An invalid time gives "".
 QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale);
 
 struct TextRegion {

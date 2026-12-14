@@ -333,12 +333,14 @@ QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale
     if (!time.isValid())
         return {};
     const QString pattern = format.seconds ? QStringLiteral("H:mm:ss") : QStringLiteral("H:mm");
+    // ASCII digits in every locale, as Qt.formatTime drew the stage clock before #394.
+    const QLocale digits = QLocale::c();
     if (!format.twelveHour)
-        return locale.toString(time, pattern);
+        return digits.toString(time, pattern);
     // Use "H" for the 12-hour hour, because Qt's "h" is 12-hour only when the pattern has an AP
     // marker.
     const int hour = time.hour() % 12 == 0 ? 12 : time.hour() % 12;
-    const QString clock = locale.toString(QTime(hour, time.minute(), time.second()), pattern);
+    const QString clock = digits.toString(QTime(hour, time.minute(), time.second()), pattern);
     if (!format.amPm)
         return clock;
     const QString marker = time.hour() < 12 ? locale.amText() : locale.pmText();
