@@ -1,0 +1,58 @@
+#include "ui/servicegridsettings.h"
+
+#include <QMetaEnum>
+#include <QSettings>
+
+#include <algorithm>
+
+namespace {
+
+// The view is stored by name, so the file reads plainly and a renumbered enum keeps it.
+constexpr auto kViewKey = "show/service-view";
+constexpr auto kTileWidthKey = "show/service-tile-width";
+
+const QMetaEnum &viewNames()
+{
+    static const QMetaEnum names = QMetaEnum::fromType<ServiceGridSettings::View>();
+    return names;
+}
+
+int clampedWidth(int width)
+{
+    return std::clamp(width, ServiceGridSettings::kMinTileWidth, ServiceGridSettings::kMaxTileWidth);
+}
+
+} // namespace
+
+ServiceGridSettings::ServiceGridSettings(QObject *parent)
+    : QObject(parent)
+{
+    const QSettings settings;
+    bool known = false;
+    const int view = viewNames().keyToValue(settings.value(kViewKey).toString().toUtf8().constData(), &known);
+    if (known)
+        m_view = View(view);
+    bool isNumber = false;
+    const int width = settings.value(kTileWidthKey).toInt(&isNumber);
+    if (isNumber)
+        m_tileWidth = clampedWidth(width);
+}
+
+void ServiceGridSettings::setView(View view)
+{
+    if (view == m_view || !viewNames().valueToKey(view))
+        return;
+    m_view = view;
+    QSettings().setValue(kViewKey, QString::fromLatin1(viewNames().valueToKey(view)));
+    emit viewChanged();
+}
+
+void ServiceGridSettings::setTileWidth(int width)
+{
+    width = clampedWidth(width);
+    if (width == m_tileWidth)
+        return;
+    m_tileWidth = width;
+    QSettings().setValue(kTileWidthKey, width);
+    emit tileWidthChanged();
+}
