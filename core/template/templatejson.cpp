@@ -84,13 +84,14 @@ public:
         out = s;
     }
 
-    void color(const char *key, QString &out)
+    // "#rrggbb", or "#aarrggbb" unless `opaque`.
+    void color(const char *key, QString &out, bool opaque = false)
     {
         static const QRegularExpression hex(QStringLiteral("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
         const QJsonValue v = m_o.value(QLatin1String(key));
         if (v.isUndefined())
             return;
-        if (!v.isString() || !hex.match(v.toString()).hasMatch())
+        if (!v.isString() || !(opaque ? isOpaqueColor(v.toString()) : hex.match(v.toString()).hasMatch()))
             return bad(key, v, out);
         out = v.toString().toLower();
     }
@@ -177,6 +178,12 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
     }
     r.integer("ms", 0, templatelimits::kMaxTransitionMs, t.ms);
     return t;
+}
+
+bool isOpaqueColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+    return hex.match(color).hasMatch();
 }
 
 QJsonObject clockFormatToJson(const ClockFormat &format)
@@ -315,6 +322,8 @@ QByteArray templateToJson(const Template &t)
         // unknown keys inside it.
         if (region.source == RegionSource::Clock || region.clock != ClockFormat{} || region.extra.contains("clock"))
             known["clock"] = clockFormatToJson(region.clock);
+        if (region.source == RegionSource::StaticText || !region.text.isEmpty() || region.extra.contains("text"))
+            known["text"] = region.text;
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -330,6 +339,9 @@ QByteArray templateToJson(const Template &t)
         {"creditSlides", creditSlidesName(t.creditSlides)},
         {"regions", regions},
     });
+    // Written whenever the file had it, as a region's "clock" is.
+    if (t.kind == TemplateKind::Stage || t.backgroundColor != Template{}.backgroundColor || t.extra.contains("backgroundColor"))
+        o["backgroundColor"] = t.backgroundColor;
     o.remove("created");
     o.remove("updated");
     if (t.created.isValid())
@@ -409,6 +421,8 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
             r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
     }
 
+    r.color("backgroundColor", t.backgroundColor, true);
+
     const QJsonValue regionsValue = o.value("regions");
     if (!regionsValue.isUndefined() && !regionsValue.isArray())
         r.report(QStringLiteral("template.regions is %1, which isn't a list; the template has no regions").arg(show(regionsValue)));
@@ -445,6 +459,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
+        rr.text("text", region.text, true);
         region.extra = ro;
         t.regions << region;
     }

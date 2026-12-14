@@ -130,7 +130,8 @@ public:
 // position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
 // the service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
-// audience output (#392). Visualis reads a source it doesn't know as Unknown, reports it, and draws
+// audience output (#392). StaticText shows the region's own `text`, such as a "NEXT" label
+// (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws
 // nothing, so later sources such as a countdown or a service-item timer don't break older files.
 // Files store sources by name, never by number, so the enum can be reordered. The editor's
 // menu lists sources in enum order.
@@ -148,6 +149,7 @@ enum class RegionSource {
     Notes,
     NextSlideNotes,
     Message,
+    StaticText,
     Unknown
 };
 
@@ -198,6 +200,7 @@ struct TextRegion {
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
     ClockFormat clock;              // used when `source` is Clock
+    QString text;                   // what a StaticText box shows (#395)
 
     bool operator==(const TextRegion &) const = default;
 };
@@ -247,6 +250,9 @@ struct Template {
     // The credit shows only when the template has a region with id kCreditRegionId. Turning
     // it off keeps the region, so its style isn't lost.
     CreditSlides creditSlides = CreditSlides::None;
+    // What a stage template draws behind its boxes (#395), as "#rrggbb". Other kinds draw the
+    // live background instead.
+    QString backgroundColor = QStringLiteral("#000000");
     int revision = 0;               // bumped by every save, so a renderer can tell it changed
     QDateTime created;              // set by TemplateStore, UTC
     QDateTime updated;

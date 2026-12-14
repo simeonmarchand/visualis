@@ -176,6 +176,7 @@ private slots:
             {RegionSource::CurrentSlideImage, "current_slide_image"},
             {RegionSource::NextSlideImage, "next_slide_image"},
             {RegionSource::AudienceOutput, "audience_output"},
+            {RegionSource::StaticText, "static_text"},
         };
         Template t;
         t.name = "Stage";
@@ -193,14 +194,14 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // How the stage draws each source (#391). Group names draw on pills, slide text and notes wrap,
-    // and the rest stay on one line.
+    // How the stage draws each source (#391). Group names draw on pills, slide text, notes and fixed
+    // text (#395) wrap, and the rest stay on one line.
     void eachSourceHasALook()
     {
         for (RegionSource pill : {RegionSource::GroupName, RegionSource::NextSlideGroup, RegionSource::NextArrangementGroup})
             QCOMPARE(regionSourceLook(pill), SourceLook::Pill);
         for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
-                                     RegionSource::NextSlideNotes, RegionSource::Message})
+                                     RegionSource::NextSlideNotes, RegionSource::Message, RegionSource::StaticText})
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
         // A picture box (#392) shows a line of text when it has no picture: "(end of service)".
         for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::CurrentSlideImage,
@@ -345,6 +346,126 @@ private slots:
         const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject()["clock"].toObject();
         QCOMPARE(out["twelveHour"].toBool(), false);
         QCOMPARE(out["style"].toString(), QStringLiteral("digital"));
+    }
+
+    // A fixed-text box keeps its text in the region's "text" key (#395).
+    void aFixedTextBoxRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        TextRegion label{"label", "Label", {}, {}, RegionSource::StaticText};
+        label.text = "NEXT";
+        t.regions << label;
+        const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
+        QCOMPARE(region["source"].toString(), QStringLiteral("static_text"));
+        QCOMPARE(region["text"].toString(), QStringLiteral("NEXT"));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Old templates have no "text" key and read without a warning. A box that has no text and
+    // isn't a fixed-text box saves without the key.
+    void aTemplateWithoutFixedTextReadsAsBefore()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "static_text"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].text, QString());
+        // An empty fixed-text box still saves the key, so it reads back the same.
+        const QJsonObject label = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject();
+        QCOMPARE(label["text"], QJsonValue(""));
+
+        const QJsonObject lyrics = object(templateToJson(builtInLyricsTemplate()))["regions"].toArray()[0].toObject();
+        QVERIFY(!lyrics.contains("text"));
+    }
+
+    void aBadFixedTextIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("text");
+        QTest::newRow("a number") << QJsonValue(5);
+        QTest::newRow("a list") << QJsonValue(QJsonArray{"NEXT"});
+        QTest::newRow("too long") << QJsonValue(QString(templatelimits::kTextLength + 1, u'x'));
+    }
+    void aBadFixedTextIsReported()
+    {
+        QFETCH(QJsonValue, text);
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "static_text"}, {"text", text}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("region \"label\".text"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->regions[0].text, QString());
+    }
+
+    // Text cleared in the editor replaces the text read, rather than the file keeping it.
+    void aClearedFixedTextReplacesTheOneRead()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"}, {"text", "NEXT"}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].text, QStringLiteral("NEXT"));
+        r.tmpl->regions[0].text.clear();
+        const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject();
+        QCOMPARE(out["text"], QJsonValue(""));
+    }
+
+    // A stage template's background color (#395), kept in the template's "backgroundColor" key.
+    void theStageBackgroundRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        t.backgroundColor = "#1a2b3c";
+        QCOMPARE(object(templateToJson(t))["backgroundColor"].toString(), QStringLiteral("#1a2b3c"));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Old templates have no "backgroundColor" key. They read without a warning and stay black. Only
+    // a stage template draws a background color, so the others save without the key.
+    void aTemplateWithoutABackgroundStaysBlack()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#000000"));
+        QCOMPARE(builtInStageTemplate().backgroundColor, QStringLiteral("#000000"));
+        QCOMPARE(object(templateToJson(*r.tmpl))["backgroundColor"].toString(), QStringLiteral("#000000"));
+        QVERIFY(!object(templateToJson(builtInLyricsTemplate())).contains("backgroundColor"));
+    }
+
+    void aBadBackgroundIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("color");
+        QTest::newRow("a name") << QJsonValue("red");
+        QTest::newRow("a number") << QJsonValue(0);
+        QTest::newRow("short hex") << QJsonValue("#fff");
+        // An output must not show through its background.
+        QTest::newRow("with alpha") << QJsonValue("#80ff0000");
+    }
+    void aBadBackgroundIsReported()
+    {
+        QFETCH(QJsonValue, color);
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"backgroundColor", color}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.backgroundColor"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#000000"));
+    }
+
+    // A color read from a file is written back, even when the edit returns it to black.
+    void aBackgroundSetBackToBlackReplacesTheOneRead()
+    {
+        TemplateJsonResult r = templateFromJson(minimal({{"backgroundColor", "#336699"}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#336699"));
+        r.tmpl->backgroundColor = "#000000";
+        QCOMPARE(object(templateToJson(*r.tmpl))["backgroundColor"].toString(), QStringLiteral("#000000"));
+        // Upper-case hex reads as lower-case, as the style colors do.
+        r = templateFromJson(minimal({{"backgroundColor", "#ABCDEF"}}));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#abcdef"));
     }
 
     // #362: which of a song's slides show the credit region.
@@ -613,7 +734,7 @@ private slots:
     }
 
     // StageView draws the sources LiveState carries: Notes (#180), the look-ahead sources (#391), and
-    // the slide images and audience mirror (#392).
+    // the slide images and audience mirror (#392). It draws fixed text from the template (#395).
     void aStageTemplateWithOneLiveSourceDraws_data()
     {
         QTest::addColumn<RegionSource>("source");
@@ -624,6 +745,7 @@ private slots:
         QTest::newRow("current slide image") << RegionSource::CurrentSlideImage;
         QTest::newRow("next slide image") << RegionSource::NextSlideImage;
         QTest::newRow("audience output") << RegionSource::AudienceOutput;
+        QTest::newRow("fixed text") << RegionSource::StaticText;   // #395
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

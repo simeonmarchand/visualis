@@ -40,6 +40,7 @@ constexpr SourceInfo kSources[] = {
     {RegionSource::Notes, "notes", "Notes", true, SourceLook::Wrapped},
     {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", true, SourceLook::Wrapped},
     {RegionSource::Message, "message", "Message", false, SourceLook::Wrapped},
+    {RegionSource::StaticText, "static_text", "Fixed text", true, SourceLook::Wrapped},
 };
 
 constexpr bool inEnumOrder()
