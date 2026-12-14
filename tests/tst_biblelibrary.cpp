@@ -26,12 +26,18 @@ using namespace visualis;
 
 namespace {
 
-QVariantMap entry(const BibleLibrary &bibles, const QString &abbrev)
+// The row for `abbrev` in a list of translations, as BibleLibrary and PassageEditor give them.
+QVariantMap rowOf(const QVariantList &rows, const QString &abbrev)
 {
-    for (const QVariant &t : bibles.translations())
+    for (const QVariant &t : rows)
         if (t.toMap().value("abbrev").toString() == abbrev)
             return t.toMap();
     return {};
+}
+
+QVariantMap entry(const BibleLibrary &bibles, const QString &abbrev)
+{
+    return rowOf(bibles.translations(), abbrev);
 }
 
 } // namespace
@@ -750,12 +756,7 @@ private slots:
         QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-38")));
         PassageEditor editor(&songs, &services, &bibles);
         editor.setItemId(services.items().value(0).toMap().value("id").toString());
-        const auto row = [&](const QString &abbrev) {
-            for (const QVariant &t : editor.translations())
-                if (t.toMap().value("abbrev").toString() == abbrev)
-                    return t.toMap();
-            return QVariantMap();
-        };
+        const auto row = [&](const QString &abbrev) { return rowOf(editor.translations(), abbrev); };
         QVERIFY(row("NLT").value("pastable").toBool());
         QVERIFY(!row("KJV").value("pastable").toBool());
 
@@ -766,6 +767,7 @@ private slots:
                                             "Acts 8:36-38 NLT");
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
         QCOMPARE(editor.pastedText(QStringLiteral("nlt")), text);
+        QCOMPARE(row("KJV").value("status").toString(), QStringLiteral("Bundled"));
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Pasted"));
         QVERIFY(row("NLT").value("pasted").toBool());
         QVERIFY(row("NLT").value("shown").toBool());
@@ -1011,14 +1013,7 @@ private slots:
         QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
         PassageEditor editor(&songs, &services, &bibles);
         editor.setItemId(services.items().value(0).toMap().value("id").toString());
-        const auto row = [&](const QString &abbrev) {
-            for (const QVariant &t : editor.translations())
-                if (t.toMap().value("abbrev").toString() == abbrev)
-                    return t.toMap();
-            return QVariantMap();
-        };
-        QCOMPARE(row("KJV").value("status").toString(), QStringLiteral("Bundled"));
-
+        const auto row = [&](const QString &abbrev) { return rowOf(editor.translations(), abbrev); };
         QVERIFY(editor.setLayout(QStringLiteral("alternating")));
         QVERIFY(editor.chooseTranslation(QStringLiteral("WEB"), true));
         QVERIFY(row("KJV").value("chosen").toBool() && row("WEB").value("chosen").toBool());
