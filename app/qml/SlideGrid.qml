@@ -31,14 +31,6 @@ Rectangle {
     implicitWidth: contentLayout.implicitWidth
     implicitHeight: contentLayout.implicitHeight
 
-    component ZoomButton: VIconButton {
-        Layout.preferredWidth: 24
-        Layout.preferredHeight: 24
-        Layout.alignment: Qt.AlignVCenter
-        iconSize: 14
-        focusPolicy: Qt.NoFocus
-    }
-
     ColumnLayout {
         id: contentLayout
         anchors.fill: parent
@@ -78,42 +70,12 @@ Rectangle {
                 }
 
                 // Compact thumbnail zoom controls: hides only below 290px so title + Edit never overlap.
-                RowLayout {
+                ThumbnailSizeControl {
                     id: zoomControls
+                    namePrefix: "slide"
                     visible: pane.slides.length > 0 && headerBar.width >= 290
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: 2
-
-                    ZoomButton {
-                        iconName: "zoom-out"
-                        tooltipText: "Smaller thumbnails"
-                        enabled: zoomSlider.value > zoomSlider.from
-                        onClicked: zoomSlider.value = Math.max(zoomSlider.from, zoomSlider.value - 30)
-                    }
-
-                    VSlider {
-                        id: zoomSlider
-                        objectName: "slideZoomSlider"
-                        Layout.preferredWidth: 72
-                        Layout.alignment: Qt.AlignVCenter
-                        implicitHeight: 24
-                        from: 160
-                        to: 340
-                        value: 220
-                        focusPolicy: Qt.NoFocus
-
-                        VTooltip {
-                            visible: zoomSlider.hovered && !zoomSlider.pressed
-                            text: "Thumbnail size"
-                        }
-                    }
-
-                    ZoomButton {
-                        iconName: "zoom-in"
-                        tooltipText: "Larger thumbnails"
-                        enabled: zoomSlider.value < zoomSlider.to
-                        onClicked: zoomSlider.value = Math.min(zoomSlider.to, zoomSlider.value + 30)
-                    }
+                    onMoved: size => zoomControls.value = size
                 }
 
                 Rectangle {
@@ -186,7 +148,7 @@ Rectangle {
                 model: pane.slides
 
                 readonly property int gutter: Theme.md
-                readonly property int minTileWidth: Math.round(zoomSlider.value)
+                readonly property int minTileWidth: zoomControls.value
                 readonly property real tileArea: width - leftMargin
                 readonly property int columns: Math.max(1, Math.floor(tileArea / (minTileWidth + gutter)))
                 cellWidth: Math.max(1, Math.floor(tileArea / columns))

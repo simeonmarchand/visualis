@@ -46,7 +46,7 @@ ListView {
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
 
     readonly property int gutter: Theme.md
-    readonly property int minTileWidth: 220
+    readonly property int minTileWidth: ServiceGridSettings.tileWidth
     readonly property int columns: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / (minTileWidth + gutter)))
     readonly property int tileWidth: Math.max(1, Math.floor((width - leftMargin - rightMargin + gutter) / columns) - gutter)
 

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode: the whole open service (#156), or the library song the operator picked.
@@ -65,12 +66,46 @@ Rectangle {
         id: serviceGrid
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: serviceBar.top
         anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.topMargin: Theme.md
         visible: view.showsService
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
+    }
+
+    // Under the service, as in ProPresenter: how big the grid's tiles are (#410).
+    Item {
+        id: serviceBar
+        objectName: "serviceBar"
+        visible: view.showsService
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: visible ? 36 : 0
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: Theme.borderSubtle
+        }
+
+        RowLayout {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.md
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.sm
+
+            ThumbnailSizeControl {
+                namePrefix: "service"
+                from: ServiceGridSettings.minTileWidth
+                to: ServiceGridSettings.maxTileWidth
+                value: ServiceGridSettings.tileWidth
+                onMoved: size => ServiceGridSettings.tileWidth = size
+            }
+        }
     }
 
     // A library song the operator picked (the whole service shows its items).

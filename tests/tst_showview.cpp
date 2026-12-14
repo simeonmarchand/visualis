@@ -1,5 +1,7 @@
 #include "operatorharness.h"
+#include "ui/servicegridsettings.h"
 
+#include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -13,7 +15,11 @@ class ShowViewTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
-    void init() { QVERIFY(initHarness()); }
+    void init()
+    {
+        QSettings().remove("show");   // each test starts in the grid at the usual size
+        QVERIFY(initHarness());
+    }
     void cleanup() { m_engine.reset(); }
 
     // A tile in another item takes that item live at that slide; one in the live item moves
@@ -296,6 +302,24 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
     }
 
+    // The size control under the service resizes the grid's tiles and keeps the size (#410).
+    void theSizeControlResizesTheTiles()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        click(window, item(window, "serviceZoomIn"));
+        QCOMPARE(gridSettings()->tileWidth(), 250);
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QCOMPARE(gridSettings()->tileWidth(), 190);
+        QTRY_VERIFY(serviceTile(window, 0, 0)->width() >= 190);
+        const int columns = grid->property("columns").toInt();
+
+        gridSettings()->setTileWidth(gridSettings()->maxTileWidth());
+        QTRY_VERIFY(grid->property("columns").toInt() < columns);
+        QVERIFY(serviceTile(window, 0, 0)->width() >= gridSettings()->maxTileWidth());
+    }
+
     // A library song live while a service is open is named too: Next steps it, not the service.
     void aLiveLibrarySongIsNamed()
     {
@@ -312,6 +336,11 @@ private slots:
     }
 
 private:
+    ServiceGridSettings *gridSettings() const
+    {
+        return m_engine->singletonInstance<ServiceGridSettings *>("Visualis.Ui", "ServiceGridSettings");
+    }
+
     // Every SlideTile the list has made, shown, hidden, or waiting to be reused, once it has
     // stopped making them: rows beyond the view are made a few at a time.
     static int tileCount(QQuickItem *grid)
