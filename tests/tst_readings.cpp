@@ -73,8 +73,9 @@ private slots:
 
     void cleanup() { m_engine.reset(); }
 
-    // Acceptance: typing "Rom 8:28-39" in search and choosing the Bible row adds the reading
-    // in under 2 s. Nothing goes live. How it's split and attributed: tst_biblelibrary.
+    // Acceptance test. Typing "Rom 8:28-39" in search and choosing the Bible row adds the
+    // reading in under 2 seconds. Nothing goes live. tst_biblelibrary tests how the reading is
+    // split and attributed.
     void searchAddsAReading()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -107,7 +108,7 @@ private slots:
     }
 
     // #239: words from a verse find it in the Verses group, with the verse as the snippet.
-    // Add puts it in the service and leaves the panel up. Nothing goes live.
+    // Add puts the reading in the service and leaves the panel open. Nothing goes live.
     void aVerseFoundByItsWordsIsAdded()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -305,8 +306,8 @@ private slots:
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));
     }
 
-    // #209: the Reading tab's layout buttons set the reading's layout, and the one picked is
-    // the one checked.
+    // #209. The layout buttons on the Reading tab set the reading's layout. The button picked is
+    // the button shown as checked.
     void theLayoutButtonsSetTheReadingsLayout()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:31")));
@@ -322,7 +323,8 @@ private slots:
     }
 
     // Review #233: retyping the reference of the reading on screen changes nothing the audience
-    // sees until the operator commits it, however long they pause on a reference that reads.
+    // sees until the operator commits it, however long the operator pauses on a reference that
+    // reads.
     void aLiveReadingChangesOnlyWhenTheReferenceIsCommitted()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-30")));

@@ -26,7 +26,7 @@ using namespace visualis;
 
 namespace {
 
-// The row for `abbrev` in a list of translations, as BibleLibrary and PassageEditor give them.
+// The row for `abbrev` in a list of translations, in the form BibleLibrary and PassageEditor return.
 QVariantMap rowOf(const QVariantList &rows, const QString &abbrev)
 {
     for (const QVariant &t : rows)
@@ -999,8 +999,8 @@ private slots:
         QVERIFY(editor.previewSlides().isEmpty());
     }
 
-    // #209, review round 5: back in the single layout, only the first translation picked is
-    // ticked, since it's the only one shown, and ticking another shows it instead.
+    // #209, review round 5. In the single layout, only the first translation picked is ticked,
+    // because it is the only one shown. Ticking another translation shows that one instead.
     void theSingleLayoutTicksOnlyItsFirstTranslation()
     {
         SongLibrary songs;
@@ -1029,8 +1029,9 @@ private slots:
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("WEB"));
     }
 
-    // Review #233: a reference typed but never saved is reported, quoted as typed: a live
-    // reading's says how to show it, a removed reading's says it's gone.
+    // Review #233. A reference that was typed but never saved is reported, quoted and trimmed.
+    // For a live reading, the message says how to show it. For a removed reading, it says the
+    // reading is gone.
     void aReferenceNotSavedIsReported()
     {
         SongLibrary songs;
