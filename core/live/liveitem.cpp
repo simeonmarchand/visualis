@@ -78,10 +78,10 @@ const std::pair<QString, QString> kPassageAttributions[] = {
     {QStringLiteral("main_2"), QStringLiteral("attribution_2")},
 };
 
-// The text of `region` on slide `s`: its group's region text, as StyledText, else for "main"
-// the slide's own plain text, else a fixed-text region's own text (#397). A template with no
-// region for a passage's attribution gets it at the end of the passage (#205), so it can't
-// silently disappear.
+// The text of `region` on slide `s`. This is the group's region text as StyledText, if the
+// group has any. Otherwise it is the slide's own plain text for "main", and the region's own
+// text for a fixed-text region (#397). A template with no region for a passage's attribution
+// gets the attribution at the end of the passage (#205), so the attribution always shows.
 ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region)
 {
     const QString &regionId = region.id;
@@ -192,7 +192,8 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
     const Template builtIn = builtInTemplateFor(kind);
     const QUuid id = wanted.isNull() ? builtIn.id : wanted;
     const auto found = templates.constFind(id);
-    // The text goes in "main" (isRequiredRegion): a template without one can't hold it.
+    // The text goes in "main", which isRequiredRegion keeps a template from losing. A template
+    // without "main" can't hold the text.
     if (found != templates.cend() && found->region(kMainRegionId))
         return {*found, {}};
     return {builtIn, found == templates.cend()

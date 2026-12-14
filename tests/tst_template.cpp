@@ -377,7 +377,7 @@ private slots:
     }
 
     // A text box added to a lyrics, scripture or title template shows fixed text (#397). It
-    // starts mid-screen in the main region's look, smaller, with text so it shows.
+    // starts mid-screen in a smaller version of the main region's look, with text so it's visible.
     void aNewTextBoxStartsInTheMainRegionsLook()
     {
         Template t = builtInLyricsTemplate();
@@ -404,8 +404,8 @@ private slots:
         QCOMPARE(newRegion(builtInStageTemplate(), RegionSource::Clock), newStageRegion(RegionSource::Clock));
     }
 
-    // #397: a stage box shows any known source; other kinds' boxes show only fixed text, and
-    // keep "main", which their slides' text goes in.
+    // A stage box shows any known source (#397). Other kinds' boxes show only fixed text, and
+    // those templates keep "main", where their slides' text goes.
     void whatABoxCanShowAndWhichBoxMustStay()
     {
         QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::Clock));
@@ -443,8 +443,8 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // #397: a lyrics template's added text boxes keep their text, their names and their order
-    // through a save, as a stage template's do.
+    // A lyrics template's added text boxes keep their text, names and order through a save, as a
+    // stage template's boxes do (#397).
     void aLyricsTemplatesTextBoxesRoundTrip()
     {
         Template t = builtInLyricsTemplate();

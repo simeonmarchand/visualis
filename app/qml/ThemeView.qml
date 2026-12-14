@@ -564,9 +564,9 @@ Item {
                         }
                     }
 
-                    // The template's boxes: adding, ordering, removing and naming them (#397), and a
-                    // fixed-text box's text (#395). Each button first commits a name being typed, as
-                    // the buttons don't take focus.
+                    // Controls for the template's boxes. They add, order, remove and name boxes (#397)
+                    // and set a fixed-text box's text (#395). The buttons don't take focus, so each
+                    // button first commits a name being typed.
                     ColumnLayout {
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
@@ -575,7 +575,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: Theme.sm
                             Label { text: "Box"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
-                            // A stage box can show any source; any other kind's new box shows fixed text.
+                            // A stage box can show any source. Any other kind's new box shows fixed text.
                             VButton {
                                 id: addBox
                                 objectName: "addBox"
@@ -590,7 +590,7 @@ Item {
                                         editor.addRegion("fixed_text")
                                 }
                             }
-                            // A box's place in the list is its drawing order: later boxes draw on top.
+                            // A box's place in the list is its drawing order, and later boxes draw on top.
                             VIconButton {
                                 objectName: "moveBoxUp"
                                 iconName: "chevron-up"

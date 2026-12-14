@@ -42,4 +42,4 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
 
-**Fixed text**: a box that shows text saved in its template, the same on every slide, such as a stage's "NEXT" label (#395) or a text box added to a lyrics template (#397), instead of text from a live source or the slide. Its source is `RegionSource::FixedText`, stored as `"fixed_text"`. Its text is `TextRegion::text`, stored in the region's `"text"` key. Users edit the text in Theme mode's box controls.
+**Fixed text**: a box that shows text saved in its template instead of text from a live source or the slide. The text is the same on every slide. Examples are a stage's "NEXT" label (#395) and a box added to a lyrics template (#397). Its source is `RegionSource::FixedText`, stored as `"fixed_text"`. Its text is `TextRegion::text`, stored in the region's `"text"` key. Users edit the text in Theme mode's box controls.

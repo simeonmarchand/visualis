@@ -289,8 +289,8 @@ private slots:
         QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
     }
 
-    // #397: a lyrics template's text box draws its fixed text, and the boxes draw in the
-    // template's order: later on top. Moving a box restacks it in place.
+    // A lyrics template's text box draws its fixed text, and the boxes draw in the template's
+    // order, later ones on top (#397). Moving a box changes its stacking in place.
     void aTextBoxDrawsInTheTemplatesOrder()
     {
         QQuickWindow *w = output("audience");

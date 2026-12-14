@@ -203,8 +203,8 @@ private slots:
                  qPrintable(choice.problem));
     }
 
-    // #397: a text box added to a lyrics or scripture template shows its fixed text, plain, on
-    // every slide. The slide's own text stays in "main".
+    // A text box added to a lyrics or scripture template shows its fixed text, plain, on every
+    // slide (#397). The slide's own text stays in "main".
     void anAddedTextBoxShowsItsFixedTextOnEverySlide()
     {
         Template lyrics = named("Georgia");
@@ -230,8 +230,8 @@ private slots:
         QCOMPARE(read.slides[1].content->regions["reference"].text, QStringLiteral("John 3:17"));
     }
 
-    // #397: each region carries its place in the template's list, which the outputs draw in:
-    // later on top.
+    // Each region carries its place in the template's list. The outputs draw regions in that
+    // order, later ones on top (#397).
     void eachRegionCarriesItsDrawingOrder()
     {
         Template lyrics = named("Georgia");

@@ -126,7 +126,7 @@ public:
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
-// slide's text and ignore it, except FixedText, which a box added to them shows (#397).
+// slide's text and ignore it, except FixedText, which shows in a box added to them (#397).
 // ItemTitle is the stage's header line: the item's title and its position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
 // the service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
@@ -310,16 +310,16 @@ TextRegion creditRegion(const Template &tmpl);
 // fixed-text box starts like Default's title, with "Text" so it shows (#395).
 TextRegion newStageRegion(RegionSource source);
 // A box showing `source` as the editor adds one to `tmpl`, before the editor makes the id unique.
-// A stage template gets newStageRegion's box. Any other kind gets a text box (#397): "text",
-// named "Text", showing the fixed text "Text" on every slide, mid-screen in the main region's
-// look, smaller. Only for a source canShowSource allows.
+// A stage template gets newStageRegion's box. Any other kind gets a text box (#397) with id
+// "text" and name "Text". It shows the fixed text "Text" on every slide, mid-screen, in a
+// smaller version of the main region's look. Call it only with a source canShowSource allows.
 TextRegion newRegion(const Template &tmpl, RegionSource source);
-// Whether a box in a template of `kind` can show `source`. A stage box shows any source this
+// Whether a box in a template of `kind` can show `source`. A stage box can show any source this
 // version knows. Other kinds show the slide in "main", so an added box shows only FixedText.
 bool canShowSource(TemplateKind kind, RegionSource source);
-// Whether `tmpl` can't lose region `id`. Every kind but stage needs "main", the region songs,
-// readings and text items draw their text in: chooseTemplate falls back to the built-in
-// without it.
+// Whether `tmpl` can't lose region `id`. Every kind except stage needs "main", the region where
+// songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
+// the built-in template.
 bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);

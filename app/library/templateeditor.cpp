@@ -43,7 +43,7 @@ TemplateEditor::TemplateEditor(QObject *parent)
     connect(&m_save, &QTimer::timeout, this, &TemplateEditor::flush);
     connect(this, &TemplateEditor::templateChanged, this, &TemplateEditor::previewChanged);
     connect(this, &TemplateEditor::sampleTextChanged, this, &TemplateEditor::previewChanged);
-    // Only when it changes: the name field would otherwise drop a name being typed whenever the
+    // Only when it changes. Otherwise the name field would drop a name being typed whenever the
     // template changes, such as when the last edit saves.
     connect(this, &TemplateEditor::templateChanged, this, [this] {
         if (regionName() != m_shownRegionName) {

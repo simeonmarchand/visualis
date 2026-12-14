@@ -512,8 +512,8 @@ private slots:
         QCOMPARE(region.value("color").toString(), QStringLiteral("#00ff00"));
     }
 
-    // #397: a lyrics, title or scripture template gains text boxes that show fixed text, the
-    // same on every slide. Each gets an id of its own, is selected, and is saved.
+    // A lyrics, title or scripture template gains text boxes that show the same fixed text on
+    // every slide (#397). Each new box gets a unique id, becomes selected, and is saved.
     void aTextBoxIsAddedToEveryKindOfTemplate()
     {
         m_editor->select(idText(builtInScriptureTemplateId()));
@@ -535,7 +535,7 @@ private slots:
             QCOMPARE(t.region("text")->name, QStringLiteral("Text"));
         }
 
-        // Up to the limit, as a stage template's boxes.
+        // Boxes can be added up to the same limit as a stage template's.
         while (m_editor->regions().size() < templatelimits::kRegions)
             m_editor->addRegion("fixed_text");
         QVERIFY(m_editor->warnings().isEmpty());
@@ -577,8 +577,8 @@ private slots:
         QVERIFY(stored().region("main")->text.isEmpty());
     }
 
-    // Songs draw their slides in "main", so it stays; the box before a removed last box is
-    // selected next.
+    // Songs draw their slides in "main", so "main" stays. Removing the last box selects the box
+    // before it.
     void theMainRegionCantBeRemoved()
     {
         m_editor->create("Ours");
@@ -597,8 +597,8 @@ private slots:
         QCOMPARE(stored().regions.size(), 1);
     }
 
-    // Removing the credit region turns the credit off, so the setting never claims a credit
-    // that can't show. Turning it on again brings the region back.
+    // Removing the credit region turns the credit off, so the setting is never on while no
+    // region can show the credit. Turning the credit on again adds the region back.
     void removingTheCreditRegionTurnsTheCreditOff()
     {
         m_editor->create("Credited");
@@ -615,8 +615,8 @@ private slots:
         QVERIFY(stored().region("credit"));
     }
 
-    // A scripture template's reference and attributions can go. The reading still shows its
-    // attribution, at the end of the passage (liveitem).
+    // A scripture template's reference and attribution regions can be removed. The reading still
+    // shows its attribution, at the end of the passage (see liveitem).
     void scripturesOtherRegionsCanBeRemoved()
     {
         m_editor->select(idText(builtInScriptureTemplateId()));
@@ -631,13 +631,13 @@ private slots:
         QCOMPARE(stored().regions[0].id, QStringLiteral("main"));
     }
 
-    // A rename changes the name the lists show, never the id that slide overrides use. Every
-    // kind's boxes can be renamed, built-in regions included.
+    // A rename changes the name the lists show, never the id that slide overrides use. Boxes of
+    // every kind can be renamed, built-in regions included.
     void aRenamedBoxKeepsItsId()
     {
         m_editor->create("Ours");
-        // The name field's value changes only with the box or its name, so a save can't
-        // rewrite a name being typed.
+        // The name field's value changes only when the selected box or its name changes, so a
+        // save can't rewrite a name being typed.
         QCOMPARE(m_editor->regionName(), QStringLiteral("Lyrics"));
         QSignalSpy named(m_editor.get(), &TemplateEditor::regionNameChanged);
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
@@ -655,7 +655,7 @@ private slots:
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().region("main")->name, QStringLiteral("Words"));
 
-        // A blank name keeps the old one; one too long to save is refused.
+        // A blank name keeps the old one. A name too long to save is refused.
         QSignalSpy changed(m_editor.get(), &TemplateEditor::regionNameChanged);
         m_editor->renameRegion("   ");
         QCOMPARE(changed.count(), 1);   // the field goes back
@@ -677,7 +677,7 @@ private slots:
         QCOMPARE(builtInLyricsTemplate().regions[0].name, m_editor->regions().first().toMap().value("name").toString());
     }
 
-    // A box's place in the list is its drawing order: later boxes draw on top.
+    // A box's place in the list is its drawing order, and later boxes draw on top.
     void aBoxMovesInTheList()
     {
         m_editor->create("Ours");
@@ -2080,7 +2080,7 @@ private slots:
         }
     }
 
-    // #397: Theme mode's box controls add, name, move and delete a lyrics template's text boxes.
+    // Theme mode's box controls add, name, move and delete a lyrics template's text boxes (#397).
     // A stage box's source and clock controls stay hidden.
     void aLyricsTemplatesBoxControlsReachTheEditor()
     {

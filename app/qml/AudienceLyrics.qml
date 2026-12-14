@@ -42,8 +42,8 @@ Item {
     function incomingImage(): url {
         return root.cleared ? "" : root.content.image
     }
-    // {id, text, style, styled, order} for each region but main that has text, in drawing order;
-    // none when cleared.
+    // {id, text, style, styled, order} for each region except main that has text, in drawing
+    // order. Empty when the output is cleared.
     function otherRegions(): var {
         if (root.cleared)
             return []
@@ -60,8 +60,8 @@ Item {
                                                 && r.styled === b[i].styled && r.style == b[i].style
                                                 && r.order === b[i].order)
     }
-    // What tells one slide's text from another's, in every region. By id, not drawing order, so
-    // moving a box restacks it in place, with no transition.
+    // The key that tells one slide's text from another's, in every region. It uses the id, not the
+    // drawing order, so moving a box changes only its stacking, with no transition.
     function textKey(main: string, others: var, image: url): string {
         const byId = others.slice().sort((a, b) => a.id.localeCompare(b.id))
         return JSON.stringify([main, byId.map(r => [r.id, r.text, r.styled]), image.toString()])
