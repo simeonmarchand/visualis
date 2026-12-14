@@ -283,7 +283,8 @@ private slots:
         QTRY_VERIFY(!m_services->preflightChecking());
         QVERIFY(!m_services->preflightSummary().isEmpty());
 
-        // Each repair tells the banner, though it leaves nothing new to verify (PR #129 review).
+        // Each repair notifies the banner, even when it adds nothing new to verify. The PR #129
+        // review asked for this.
         QSignalSpy changed(m_services, &ServiceList::preflightChanged);
         QVERIFY(m_services->removeMissingMedia(service, itemId(1)));
         QCOMPARE(item(1).value("backgroundId").toString(), QString());
@@ -478,9 +479,9 @@ private slots:
         QTRY_VERIFY(removeMissing->property("enabled").toBool());
     }
 
-    // Smoke test for the item menu's repairs: Relink media… opens the picker and the choice
-    // reaches relinkItem; Remove missing media reaches removeMissingMedia. With nothing
-    // missing after both, the banner hides.
+    // Smoke test for the item menu's repairs. Relink media… opens the picker and passes the
+    // choice to relinkItem. Remove missing media calls removeMissingMedia. After both run, no
+    // media is missing and the banner hides.
     void theItemMenuRepairsReachServiceList()
     {
         const QStringList ids = importImages({"Cross.png", "Sunrise.png", "Dove.png"});
@@ -610,10 +611,10 @@ private slots:
         QCOMPARE(item(1).value("backgroundId").toString(), QString());
     }
 
-    // #130 round 3: another program repairs an item's media ref or background on disk after
-    // the preflight flagged it. removeMissingMedia and relinkItem both check the stored item
-    // under the lock against what the preflight flagged, refuse with a report, and leave the
-    // repaired item untouched.
+    // Covers #130 round 3. After the preflight flags an item, another program repairs the item's
+    // media reference or background on disk. removeMissingMedia and relinkItem both compare the
+    // stored item, under the lock, with what the preflight flagged. On a mismatch they refuse
+    // with a report and leave the repaired item untouched.
     void repairsRefuseWhenAnotherProgramRepairedItemOnDisk()
     {
         const QStringList ids = importImages({"Cross.png", "Sunrise.png", "Dove.png", "Other.png"});
@@ -637,7 +638,7 @@ private slots:
         const QUuid serviceUuid = QUuid::fromString(service);
         const QUuid doveUuid = QUuid::fromString(ids[2]);
 
-        // 1. Media item: another program repairs its ref to Dove on disk.
+        // 1. Another program repairs the media item's reference on disk to point at Dove.
         {
             Service onDisk = *store.load(serviceUuid);
             onDisk.items[0].ref = doveUuid;
@@ -652,7 +653,7 @@ private slots:
             QCOMPARE(stored.items[0].ref, doveUuid);
         }
 
-        // 2. Song item: another program repairs its background to Dove on disk.
+        // 2. Another program repairs the song item's background on disk to point at Dove.
         {
             Service onDisk = *store.load(serviceUuid);
             overrides::setBackground(onDisk.items[1].overrides, doveUuid);
@@ -802,8 +803,8 @@ private slots:
     }
 
 private:
-    // Whether the repair was refused with exactly one report that contains `text`. Logs what
-    // happened when not.
+    // Returns true if the repair was refused with exactly one report that contains `text`.
+    // Otherwise, logs what happened.
     bool refused(const std::function<bool()> &repair, const QString &text)
     {
         QSignalSpy reported(m_services, &ServiceList::reportChanged);
