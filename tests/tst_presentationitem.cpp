@@ -741,11 +741,8 @@ private slots:
         m_services->select(0);
         QCOMPARE(m_services->selectedSlides().size(), 3);
         QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
-        // The importer doesn't read an OpenDocument deck's fonts and notes, so the deck has
-        // warnings (#348).
-        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck, with warnings."));
-        QVERIFY2(m_services->reportDetails().startsWith(m_services->report() + "\n\nCouldn't check the deck's fonts: "),
-                 qPrintable(m_services->reportDetails()));
+        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck."));
+        QCOMPARE(m_services->reportDetails(), QString());
     }
 
     // A conversion that fails leaves the item's slides as they were and reports why.

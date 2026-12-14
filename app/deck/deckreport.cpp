@@ -38,8 +38,12 @@ QString deckAdvice(DeckFailure failure)
     return {};
 }
 
-QString deckWarnings(const FontReport &fonts, const QString &notesProblem)
+QString deckWarnings(const QString &deck, const FontReport &fonts, const QString &notesProblem)
 {
+    // For a deck that isn't PowerPoint, the fonts and notes errors both say only that Visualis
+    // doesn't read them. Warning about that would mark every Keynote deck "with warnings".
+    if (!fontsAreChecked(deck))
+        return {};
     QStringList parts;
     if (!fonts.missing.isEmpty()) {
         QString list;

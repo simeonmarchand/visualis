@@ -3,6 +3,7 @@
 #include "deckharness.h"
 #include "fakesoffice.h"
 #include "otherprogram.h"
+#include "syntheticdeck.h"
 
 #include <QDir>
 #include <QFile>
@@ -147,7 +148,7 @@ private slots:
     }
 
     // When a deck is added with warnings, the report line mentions them and the details list them.
-    // The importer doesn't read an OpenDocument deck's fonts and notes.
+    // A Keynote or OpenDocument deck, whose fonts and notes Visualis doesn't read, has none.
     void aDeckAddedWithWarningsSaysSo()
     {
 #ifndef Q_OS_MACOS
@@ -155,19 +156,28 @@ private slots:
 #endif
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
-        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        // The deck has notes for 3 slides, but LibreOffice makes 2.
+        using syntheticdeck::notesPage;
+        qputenv(fakesoffice::kPdf, QFile::encodeName(writePdf("two.pdf", 2)));
+        const QString pptx = m_decks.filePath("Sermon.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
+        QVERIFY(importer->importDeck(m_services->openId(), QUrl::fromLocalFile(pptx), -1));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
         QCOMPARE(m_services->items().size(), 1);
         QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon\" was added, with warnings."));
-        QVERIFY2(m_services->reportDetails().startsWith(m_services->report() + "\n\nCouldn't check the deck's fonts: "),
-                 qPrintable(m_services->reportDetails()));
-        QVERIFY2(m_services->reportDetails().contains("Couldn't read the deck's notes: "),
-                 qPrintable(m_services->reportDetails()));
+        QCOMPARE(m_services->reportDetails(),
+                 m_services->report() + "\n\nThe deck shows 3 slides but LibreOffice made 2, so its notes were left out.");
+
+        QVERIFY(importer->importDeck(m_services->openId(), deck(2), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Sermon\" was added."));
+        QCOMPARE(m_services->reportDetails(), QString());
 
         // A PDF has no fonts or notes to check, so it's added with no warnings.
         QVERIFY(importer->importDeck(m_services->openId(), pdf(1), -1));
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
-        QCOMPARE(m_services->items().size(), 2);
+        QCOMPARE(m_services->items().size(), 3);
         QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Announcements\" was added."));
         QCOMPARE(m_services->reportDetails(), QString());
     }

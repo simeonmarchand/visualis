@@ -176,7 +176,7 @@ void DeckImporter::save()
         },
         m_job->target);
     if (r.ok) {
-        m_services->reportPresentationSaved(saveKind(), m_job->title, deckWarnings(m_deck.fonts(), m_deck.notesProblem()));
+        m_services->reportPresentationSaved(saveKind(), m_job->title, deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem()));
         drop();   // nothing left to remove: every copy was published
         return;
     }

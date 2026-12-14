@@ -817,7 +817,7 @@ private slots:
     void theWarningsListTheMissingFontsAndNotes()
     {
         const FontReport fonts{{"Brand Sans", "Montserrat Bold"}, {}};
-        QCOMPARE(deckWarnings(fonts, "Slides 2 and 3 have notes over 2000 characters."),
+        QCOMPARE(deckWarnings("Sermon.pptx", fonts, "Slides 2 and 3 have notes over 2000 characters."),
                  QStringLiteral("These fonts in the deck aren't installed on this computer, so LibreOffice drew their "
                                 "text in another font. Lines may wrap or sit differently than in the deck:\n"
                                 "    Brand Sans\n"
@@ -825,13 +825,24 @@ private slots:
                                 "Install them, then re-import the deck. Or export the deck as a PDF on the computer "
                                 "that made it, and add the PDF.\n\n"
                                 "Slides 2 and 3 have notes over 2000 characters."));
-        QCOMPARE(deckWarnings({{}, "Couldn't check the deck's fonts: it's damaged."}, {}),
+        QCOMPARE(deckWarnings("Sermon.pptx", {{}, "Couldn't check the deck's fonts: it's damaged."}, {}),
                  QStringLiteral("Couldn't check the deck's fonts: it's damaged."));
     }
 
     void aCleanDeckHasNoWarnings()
     {
-        QCOMPARE(deckWarnings({}, {}), QString());
+        QCOMPARE(deckWarnings("Sermon.pptx", {}, {}), QString());
+    }
+
+    // Visualis reads fonts and notes from PowerPoint decks only. That isn't a warning about a
+    // Keynote or OpenDocument deck, or every one of them would come in "with warnings".
+    void aDeckWhoseFontsArentReadHasNoWarnings()
+    {
+        const QString why = QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.");
+        for (const QString deck : {"Sermon.key", "Sermon.odp"})
+            QCOMPARE(deckWarnings(deck, {{}, "Couldn't check the deck's fonts: " + why},
+                                  "Couldn't read the deck's notes: " + why),
+                     QString());
     }
 
     // With LibreOffice installed, a synthetic deck goes through the real converter. Set
