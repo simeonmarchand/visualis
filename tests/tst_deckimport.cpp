@@ -829,6 +829,20 @@ private slots:
                  QStringLiteral("Couldn't check the deck's fonts: it's damaged."));
     }
 
+    // A PowerPoint deck whose package can't be read gives one reason for its fonts and notes.
+    void oneReasonForFontsAndNotesIsGivenOnce()
+    {
+        const QString why = QStringLiteral("LibreOffice took longer than 60 seconds.");
+        QCOMPARE(deckWarnings("Sermon.ppt", {{}, "Couldn't check the deck's fonts: " + why},
+                              "Couldn't read the deck's notes: " + why),
+                 "Couldn't read the deck's fonts or notes: " + why);
+        // Different reasons are each listed.
+        QCOMPARE(deckWarnings("Sermon.pptx", {{}, "Couldn't check the deck's fonts: it's damaged."},
+                              "Couldn't read the deck's notes: one is too long."),
+                 QStringLiteral("Couldn't check the deck's fonts: it's damaged.\n\n"
+                                "Couldn't read the deck's notes: one is too long."));
+    }
+
     void aCleanDeckHasNoWarnings()
     {
         QCOMPARE(deckWarnings("Sermon.pptx", {}, {}), QString());

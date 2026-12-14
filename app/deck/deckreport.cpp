@@ -55,7 +55,15 @@ QString deckWarnings(const QString &deck, const FontReport &fonts, const QString
                      + QStringLiteral("Install them, then re-import the deck. Or export the deck as a PDF on the "
                                       "computer that made it, and add the PDF.");
     }
-    parts << fonts.error << notesProblem;
+    // When the deck's package can't be read, convertToPdf gives the same reason for its fonts
+    // and its notes. Say it once.
+    const QString fontsPrefix = QStringLiteral("Couldn't check the deck's fonts: ");
+    const QString notesPrefix = QStringLiteral("Couldn't read the deck's notes: ");
+    if (fonts.error.startsWith(fontsPrefix) && notesProblem.startsWith(notesPrefix)
+        && fonts.error.sliced(fontsPrefix.size()) == notesProblem.sliced(notesPrefix.size()))
+        parts << QStringLiteral("Couldn't read the deck's fonts or notes: ") + fonts.error.sliced(fontsPrefix.size());
+    else
+        parts << fonts.error << notesProblem;
     parts.removeAll(QString());
     return parts.join(QStringLiteral("\n\n"));
 }
