@@ -38,6 +38,8 @@
 #include "contrast.h"
 #include "otherprogram.h"
 #include "fakeplanningcenter.h"
+#include "fakemidibackend.h"
+#include "midi/midiinputs.h"
 #include "testpco.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -3894,7 +3896,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "Groups", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3931,6 +3933,46 @@ private slots:
         for (const char *name : {"audienceDisplayChoice", "stageDisplayChoice", "stageTemplateChoice"})
             QVERIFY2(findItem(displays, name), name);
         QVERIFY(findItem(general, "backgroundFillMode"));
+    }
+
+    // The MIDI pane in Settings lists the MIDI inputs (#380), and ticking one makes Visualis
+    // listen to it.
+    void settingsMidiPicksAnInput()
+    {
+        MidiInputs::setQmlBackendFactory([] {
+            return std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}, {"source:USB MIDI", "USB MIDI", false}});
+        });
+        const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
+        QQuickWindow *window = liveOperatorWindow();
+        auto *midi = m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
+        QVERIFY(midi);
+        midi->start();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "MIDI")));
+        QQuickItem *pane = findItem(settings->contentItem(), "midiPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+
+        QQuickItem *usb = findItem(pane, "midiInput:source:USB MIDI");
+        QVERIFY(usb);
+        QVERIFY(!usb->property("checked").toBool());
+        QTRY_VERIFY(usb->height() > 0);
+        click(settings, usb);
+        QTRY_VERIFY(midi->inputs().at(1).chosen);
+        QTRY_VERIFY(findItem(pane, "midiInput:source:USB MIDI")->property("checked").toBool());
+
+        // Pressing Space on a focused box toggles it and leaves the focus there, so the next Tab
+        // or Space starts from that box.
+        QQuickItem *box = findItem(pane, "midiInput:source:USB MIDI");
+        box->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(box->hasActiveFocus());
+        QTest::keyClick(settings, Qt::Key_Space);
+        QTRY_VERIFY(!midi->inputs().at(1).chosen);
+        QQuickItem *focused = settings->activeFocusItem();
+        QVERIFY(focused);
+        QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
+        QVERIFY(!focused->property("checked").toBool());
     }
 
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
