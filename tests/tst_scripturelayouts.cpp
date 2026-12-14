@@ -533,6 +533,39 @@ private slots:
             QCOMPARE(onSlides.value("B"), (QStringList{"16", "17", "18"}));
     }
 
+    // #340 review: past the end through the moved-verse path (WEB has the doxology at
+    // 14:24-26), both columns stop at 14:23 with no note.
+    void aRangePastTheEndOfMovedVersesStopsAtTheLastVerse()
+    {
+        RangedSource source;
+        source.bibles["KJV"] = romansStandard();
+        source.bibles["WEB"] = romansMoved();
+        const BudgetTextMeasure wide(200, 4, 0.1);
+        const ScriptureExpansion e = expandScripture(item("Romans 14:22-26"), source, {only("KJV"), only("WEB")},
+                                                     PassageLayout::SideBySide, sideBySideOptions(), noShrinkStyle(),
+                                                     wide);
+        QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
+        QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
+        QStringList shown;
+        for (const Group &g : e.song->groups)
+            shown << g.slides.join(' ');
+        const QString all = shown.join(' ');
+        QVERIFY2(all.contains("Std 14.23") && all.contains("Web 14.23"), qPrintable(all));
+        QVERIFY2(!all.contains("doxology"), qPrintable(all));
+    }
+
+    // #340 review: verse 0 is an error side by side, as in the single layout, not retried from
+    // the chapter's start.
+    void aVerseZeroIsNotRetried()
+    {
+        RangedSource source;
+        for (int psalm : {3, 4})
+            for (int v = 1; v <= 3; ++v)
+                source.bibles["KJV"] << Verse{"PSA", psalm, v, v, false, "x", "x", false};
+        QVERIFY(!pairableVerses(source, "KJV", VerseRange{"PSA", 3, 0, 4, 2}).ok());
+        QVERIFY(!pairableVerses(source, "KJV", VerseRange{"PSA", 3, 1, 4, 0}).ok());
+    }
+
     // Round 3: a range into the next chapter may start past the end of its first chapter in every
     // translation shown. Single reports this as a lookup error, and this layout must too.
     void aRangeStartingPastTheEndInEveryTranslationIsReported()

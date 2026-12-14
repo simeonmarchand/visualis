@@ -29,12 +29,13 @@ bool covers(const VerseRange &r, int chapter, int verse)
 // the end of its first chapter in this translation. John 3:18-4:1 does this in the KJV, which
 // ends John 3 at verse 17. This function then returns the verses after that end. Pairing shows
 // the first chapter as gaps, and expansion warns when every translation does this. The source
-// stops an end verse past a chapter's end (#340). When the source has none of the verses, this
-// function returns the source's own error.
+// stops an end verse past a chapter's end (#340). Any other error, verse 0 among them, is the
+// source's own, as it is when the source has none of the verses.
 PassageResult versesOrGaps(VerseSource &source, const QString &translation, const VerseRange &range)
 {
     const PassageResult exact = source.verses(translation, {range});
-    if (exact.ok() || range.startChapter == range.endChapter)
+    if (exact.ok() || range.startChapter == range.endChapter || range.startVerse.value_or(1) < 1
+        || range.endVerse.value_or(1) < 1)
         return exact;
     PassageResult open = source.verses(translation, {VerseRange{range.book, range.startChapter, std::nullopt,
                                                                 range.endChapter, std::nullopt}});
