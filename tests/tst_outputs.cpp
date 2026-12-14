@@ -625,17 +625,27 @@ private slots:
         QCOMPARE(findItem(stage, "stageImage_now")->opacity(), 0.35);
         QVERIFY(findItem(stage, "stageCleared_now")->isVisible());
 
-        QVERIFY(m_live->goToBlack());
-        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "slideCover")->isVisible());
-        QVERIFY(!findIn(stage, "stageImage_now", "slideCover"));
-        outputs()->setTurnedOff("audience", true);
-        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "slideOff")->isVisible());
-        outputs()->setTurnedOff("audience", false);
-
         QVERIFY(m_live->next());   // the last slide of the service
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
-        QVERIFY(!findIn(stage, "stageImage_next", "slideLyrics"));
+        QVERIFY(!findIn(stage, "stageImage_next", "audienceLyrics"));
         snapshot(stage, "stage-images");
+    }
+
+    // The audience mirror shows go to black and a turned-off audience output, as the audience
+    // does. The current slide image stays uncovered, so musicians keep their place (#392).
+    void stageMirrorShowsTheCoverAndOutputOff()
+    {
+        saveImageTemplate();
+        m_live->show(libraryItem(sample()), 1);
+        QQuickWindow *stage = output("stage");
+        QTRY_COMPARE(slideText(stage, "stageImage_mirror"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "liveCover")->isVisible());
+        QVERIFY(!findIn(stage, "stageImage_now", "liveCover")->isVisible());
+        outputs()->setTurnedOff("audience", true);
+        QTRY_VERIFY(findIn(stage, "stageImage_mirror", "audienceOff")->isVisible());
+        QVERIFY(!findIn(stage, "stageImage_now", "audienceOff")->isVisible());
+        outputs()->setTurnedOff("audience", false);
     }
 
     // The slide images take the audience's shape, so they look like what the audience sees (#392).
@@ -644,7 +654,7 @@ private slots:
         saveImageTemplate();
         m_live->show(libraryItem(sample()), 1);
         QQuickWindow *stage = output("stage");
-        stage->setProperty("audienceAspect", 4.0 / 3.0);
+        findItem(stage, "stageDisplay")->setProperty("slideAspect", 4.0 / 3.0);   // OutputController's is tst_outputdisplays
         QTRY_COMPARE(slideText(stage, "stageImage_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
         const QRectF image = sceneRect(stage, "stageImage_now");
         QCOMPARE(qRound(image.width() * 3), qRound(image.height() * 4));
@@ -1249,7 +1259,7 @@ private:
     // The text a stage picture box's slide shows; "<missing>" when the box draws no slide.
     static QString slideText(QQuickWindow *w, const char *box)
     {
-        QQuickItem *lyrics = findIn(w, box, "slideLyrics");
+        QQuickItem *lyrics = findIn(w, box, "audienceLyrics");
         return lyrics ? lyrics->property("text").toString() : QStringLiteral("<missing>");
     }
 

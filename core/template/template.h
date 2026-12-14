@@ -129,7 +129,8 @@ public:
 // image sources draw a slide as the audience sees it, and AudienceOutput mirrors the audience
 // output (#392). Visualis reads a source it doesn't know as Unknown, reports it, and draws
 // nothing, so later sources such as a countdown or a service-item timer don't break older files.
-// Files store sources by name, never by number, so the enum can be reordered. The editor's menu lists sources in enum order.
+// Files store sources by name, never by number, so the enum can be reordered. The editor's
+// menu lists sources in enum order.
 enum class RegionSource {
     CurrentSlide,
     CurrentSlideImage,
@@ -151,11 +152,15 @@ QString regionSourceName(RegionSource source);   // "current_slide"; "" for Unkn
 QString regionSourceLabel(RegionSource source);  // "Current slide", as the editor names a box
 RegionSource regionSourceFromName(const QString &name);
 
-// How a stage region draws its source. Slide text and notes wrap, a title or clock stays on one
-// line, a group name draws on a pill in the group's color, and a slide image or the audience
-// mirror draws a picture. Unknown draws on one line.
-enum class SourceLook { Wrapped, Line, Pill, Image };
+// How a stage region draws its source's text. Slide text and notes wrap, a title or clock stays
+// on one line, and a group name draws on a pill in the group's color. Unknown draws on one line.
+// A slide image or the audience mirror draws a picture (StageView), or a line of text when it
+// has none.
+enum class SourceLook { Wrapped, Line, Pill };
 SourceLook regionSourceLook(RegionSource source);
+// Whether the source shows the live slide, so the stage keeps its text while the audience's is
+// cleared, dimmed (#392).
+bool regionSourceDimsWhenCleared(RegionSource source);
 
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")

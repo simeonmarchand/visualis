@@ -58,6 +58,10 @@ class OutputController : public QObject
     // black, so the display never shows the desktop. Off is set per output, unlike go to black
     // (#360), which is part of the live state. Off isn't saved, so a relaunch turns every output back on.
     Q_PROPERTY(QStringList turnedOff READ turnedOff NOTIFY turnedOffChanged)
+    // The audience display's width over its height, so the stage's picture boxes take its shape
+    // (#392). While the audience output waits for its display, the last display it was on; 16:9
+    // until it has been on one.
+    Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
 
 public:
     explicit OutputController(QObject *parent = nullptr);
@@ -83,6 +87,7 @@ public:
     QStringList identicalDisplays();
     QVariantList missingOutputs() const;
     QStringList turnedOff() const { return m_turnedOff; }
+    qreal audienceAspect() const { return m_audienceAspect; }
 
 signals:
     void displaysChanged();
@@ -126,4 +131,5 @@ private:
     QVariantMap m_status;
     QMap<QString, QString> m_missing;   // role -> reason, as missingOutputs
     QStringList m_turnedOff;
+    qreal m_audienceAspect = 16.0 / 9.0;
 };

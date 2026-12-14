@@ -12,7 +12,8 @@ import Visualis.Ui
 Item {
     id: root
 
-    // {id, source, style, wraps, onPill, image} for each region, in drawing order, from stageRegionMaps.
+    // {id, source, style, wraps, onPill, dimsWhenCleared} for each region, in drawing order, from
+    // stageRegionMaps.
     property var regions: []
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
@@ -60,9 +61,8 @@ Item {
             readonly property bool wraps: modelData.wraps ?? false
             // Draw a group name on a pill in the group's color, the way the operator's slides show it.
             readonly property bool onPill: modelData.onPill ?? false
-            readonly property bool drawsImage: modelData.image ?? false
-            // Cleared audience text dims on the stage, and so does its fill and the current slide image.
-            readonly property bool showsCurrentSlide: source === "current_slide" || source === "current_slide_image"
+            // Cleared audience text stays on a box that shows the live slide, dimmed with its fill.
+            readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId
@@ -75,12 +75,24 @@ Item {
             height: root.height * frame.height
             visible: source !== ""
 
+            // Where an item `w` wide or `h` high sits in the region, by the region's alignment.
+            function alignedX(w: real): real {
+                return textStyle.horizontalAlignment === Text.AlignLeft ? 0
+                     : textStyle.horizontalAlignment === Text.AlignRight ? width - w
+                     : (width - w) / 2
+            }
+            function alignedY(h: real): real {
+                return textStyle.verticalAlignment === Text.AlignTop ? 0
+                     : textStyle.verticalAlignment === Text.AlignBottom ? height - h
+                     : (height - h) / 2
+            }
+
             RegionBox {
                 id: box
                 anchors.fill: parent
                 textStyle: region.textStyle
                 outputHeight: root.height
-                dim: region.showsCurrentSlide && root.textCleared ? 0.35 : 1
+                dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
                 hasContent: image.active || label.text !== ""
                 fillName: "stageFill_" + region.regionId
                 shadowName: "stageShadow_" + region.regionId
@@ -92,25 +104,19 @@ Item {
                     radius: root.height * 0.01
                     height: parent.height
                     width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
-                    x: region.textStyle.horizontalAlignment === Text.AlignLeft ? 0
-                     : region.textStyle.horizontalAlignment === Text.AlignRight ? parent.width - width
-                     : (parent.width - width) / 2
+                    x: region.alignedX(width)
                 }
 
                 // The slide at the audience's shape, as large as fits, placed by the region's alignment.
                 Loader {
                     id: image
                     objectName: "stageImage_" + region.regionId
-                    active: region.drawsImage && !!root.imageViews[region.source]
+                    active: sourceComponent !== null
                     sourceComponent: root.imageViews[region.source] ?? null
                     width: Math.min(parent.width, parent.height * root.slideAspect)
                     height: width / root.slideAspect
-                    x: region.textStyle.horizontalAlignment === Text.AlignLeft ? 0
-                     : region.textStyle.horizontalAlignment === Text.AlignRight ? parent.width - width
-                     : (parent.width - width) / 2
-                    y: region.textStyle.verticalAlignment === Text.AlignTop ? 0
-                     : region.textStyle.verticalAlignment === Text.AlignBottom ? parent.height - height
-                     : (parent.height - height) / 2
+                    x: region.alignedX(width)
+                    y: region.alignedY(height)
                     opacity: box.contentOpacity
                 }
 
@@ -148,7 +154,7 @@ Item {
 
             Text {
                 objectName: "stageCleared_" + region.regionId
-                visible: region.showsCurrentSlide && root.hasSlide && root.textCleared
+                visible: region.dimsWhenCleared && root.hasSlide && root.textCleared
                 anchors.right: parent.right
                 anchors.top: parent.top
                 text: "TEXT CLEARED"

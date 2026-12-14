@@ -202,11 +202,21 @@ private slots:
         for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
                                      RegionSource::NextSlideNotes, RegionSource::Message})
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
-        for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::Unknown})
+        // A picture box (#392) shows a line of text when it has no picture: "(end of service)".
+        for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::CurrentSlideImage,
+                                  RegionSource::NextSlideImage, RegionSource::AudienceOutput, RegionSource::Unknown})
             QCOMPARE(regionSourceLook(line), SourceLook::Line);
-        // The slide images and the audience mirror draw a picture, not text (#392).
-        for (RegionSource image : {RegionSource::CurrentSlideImage, RegionSource::NextSlideImage, RegionSource::AudienceOutput})
-            QCOMPARE(regionSourceLook(image), SourceLook::Image);
+    }
+
+    // The boxes that show the live slide keep its text when the audience's is cleared, dimmed so
+    // singers don't lose their place (#392). The audience mirror hides it, as the audience does.
+    void onlyTheCurrentSlideDimsWhenCleared()
+    {
+        for (int i = 0; i <= int(RegionSource::Unknown); ++i) {
+            const auto source = RegionSource(i);
+            const bool dims = source == RegionSource::CurrentSlide || source == RegionSource::CurrentSlideImage;
+            QVERIFY2(regionSourceDimsWhenCleared(source) == dims, qPrintable(regionSourceName(source)));
+        }
     }
 
     // #362: which of a song's slides show the credit region.

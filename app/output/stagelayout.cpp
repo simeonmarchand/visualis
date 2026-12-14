@@ -23,7 +23,7 @@ QVariantList stageRegionMaps(const Template &tmpl)
         regions.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
                                    {"style", QVariant::fromValue(r.style)},
                                    {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill},
-                                   {"image", look == SourceLook::Image}});
+                                   {"dimsWhenCleared", regionSourceDimsWhenCleared(r.source)}});
     }
     return regions;
 }

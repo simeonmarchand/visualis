@@ -35,6 +35,7 @@ StageRegions {
     })
     hasSlide: LiveState.hasSlide
     textCleared: LiveState.textCleared
+    slideAspect: OutputController.audienceAspect
     imageViews: ({
         current_slide_image: LiveState.hasSlide ? currentImage : null,
         next_slide_image: root.hasNext ? nextImage : null,
@@ -44,10 +45,7 @@ StageRegions {
     // The live slide with its text even while cleared (dimmed, like current_slide), never covered.
     Component {
         id: currentImage
-        SlideImage {
-            content: LiveState.content
-            liveBackground: true
-        }
+        SlideImage { liveBackground: true }
     }
 
     // The slide Next goes to. Its background is the live one when Next keeps it, so a video keeps
@@ -58,20 +56,16 @@ StageRegions {
             content: LiveState.nextContent
             liveBackground: LiveState.nextBackgroundId !== "" && LiveState.nextBackgroundId === LiveState.backgroundId
                             && !LiveState.backgroundCleared
-            backgroundStill: liveBackground || LiveState.nextBackgroundId === "" || MediaLibrary.revision < 0
-                             ? "" : MediaLibrary.asset(LiveState.nextBackgroundId).thumbnail ?? ""
+            backgroundStill: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== ""
+                             ? MediaLibrary.asset(LiveState.nextBackgroundId).thumbnail ?? "" : ""
         }
     }
 
-    // Exactly what the audience output shows (OutputWindow.qml).
     Component {
         id: audienceImage
         SlideImage {
-            content: LiveState.content
-            showsLive: true
+            mirrorsAudience: true
             liveBackground: true
-            coverable: true
-            turnedOff: OutputController.turnedOff.includes("audience")
         }
     }
 }

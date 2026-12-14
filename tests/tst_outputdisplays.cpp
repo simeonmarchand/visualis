@@ -129,6 +129,25 @@ private slots:
                  QStringLiteral("Waiting: display not connected"));
     }
 
+    // The stage's picture boxes take the shape of the audience's display (#392): the one it's on,
+    // or the last one it was on while its display is unplugged. 16:9 until it's been on one.
+    void theAudienceAspectIsTheShapeOfItsDisplay()
+    {
+        {
+            QSettings settings;
+            settings.setValue("outputs/audience", "Unplugged");
+            settings.setValue("outputs/audience-position", QPoint(3000, 0));
+            Outputs waiting;
+            QCOMPARE(waiting.controller.audienceAspect(), 16.0 / 9.0);
+        }
+        QSettings().remove("outputs");
+        Outputs outputs;
+        QCOMPARE(outputs.controller.audienceAspect(), 1000.0 / 700.0);   // Fake B
+        emit qGuiApp->screenRemoved(screenNamed("Fake B"));
+        QVERIFY(!outputs.audience.isVisible());
+        QCOMPARE(outputs.controller.audienceAspect(), 1000.0 / 700.0);
+    }
+
     // The audience output is on a stand-in display, so its pill reads as on, not waiting. The
     // Live Output preview's badge says the output is on a display. When the output is turned off,
     // its tooltip says the display shows black, because the output is still up on a display

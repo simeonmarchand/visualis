@@ -13,20 +13,22 @@ const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
-// draws nothing for now, the same as an unknown source.
+// draws nothing for now, the same as an unknown source. `dimsWhenCleared` as in
+// regionSourceDimsWhenCleared.
 struct SourceInfo {
     RegionSource source;
     const char *name;
     const char *label;
     bool stageDraws;
     SourceLook look;
+    bool dimsWhenCleared = false;
 };
 constexpr SourceInfo kSources[] = {
-    {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped},
-    {RegionSource::CurrentSlideImage, "current_slide_image", "Current slide image", true, SourceLook::Image},
+    {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped, true},
+    {RegionSource::CurrentSlideImage, "current_slide_image", "Current slide image", true, SourceLook::Line, true},
     {RegionSource::NextSlide, "next_slide", "Next slide", true, SourceLook::Wrapped},
-    {RegionSource::NextSlideImage, "next_slide_image", "Next slide image", true, SourceLook::Image},
-    {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Image},
+    {RegionSource::NextSlideImage, "next_slide_image", "Next slide image", true, SourceLook::Line},
+    {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Line},
     {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
     {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
     {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill},
@@ -59,6 +61,12 @@ bool stageDraws(RegionSource source)
 }
 
 } // namespace
+
+bool regionSourceDimsWhenCleared(RegionSource source)
+{
+    const SourceInfo *info = sourceInfo(source);
+    return info && info->dimsWhenCleared;
+}
 
 int RegionStyle::horizontalAlignment() const
 {
