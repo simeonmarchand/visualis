@@ -25,24 +25,25 @@ bool covers(const VerseRange &r, int chapter, int verse)
     return fromStart && toEnd;
 }
 
-// The verses of `range` in `translation`. Where the range runs past a chapter's end that
-// another translation reaches (KJV ends Revelation 12 at 17, BSB at 18), the verses it has,
-// so pairing shows the rest as gaps. The source's own error when it has none of them.
+// The verses of `range` in `translation`. A range into the next chapter that starts past its
+// first chapter's end in this translation (John 3:18-4:1 where KJV ends John 3 at 17): the
+// verses after it, so pairing shows the first chapter as gaps, and expansion warns when every
+// translation does. An end past a chapter's end is the source's to stop (#340). The source's
+// own error when it has none of them.
 PassageResult versesOrGaps(VerseSource &source, const QString &translation, const VerseRange &range)
 {
     const PassageResult exact = source.verses(translation, {range});
-    if (exact.ok())
+    if (exact.ok() || range.startChapter == range.endChapter)
         return exact;
     PassageResult open = source.verses(translation, {VerseRange{range.book, range.startChapter, std::nullopt,
                                                                 range.endChapter, std::nullopt}});
     if (!open.ok())
         return exact;
-    // As the exact lookup: a psalm title with every chapter after the first, and with the
-    // first when the range starts at its verse 1.
-    const bool withTitle = range.startVerse.value_or(1) == 1;
+    // As the exact lookup: a psalm title with every chapter after the first. The first's never
+    // comes, since the range starts past its end.
     open.passage.verses.removeIf([&](const Verse &v) {
         if (v.verse == 0)
-            return v.chapter == range.startChapter && !withTitle;
+            return v.chapter == range.startChapter;
         return !covers(range, v.chapter, v.verse) && !covers(range, v.chapter, v.verseEnd);
     });
     if (open.passage.verses.isEmpty())

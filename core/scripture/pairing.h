@@ -13,7 +13,8 @@ namespace visualis {
 // pair by number with another translation's. WEB has Romans 16:25-27, the closing doxology,
 // at 14:24-26 (spike finding 5): there they come back as 16:25-27, and don't show in 14.
 // A range past the end of a chapter in this translation (KJV ends Revelation 12 at 17, BSB
-// at 18) gives the verses it has, for pairing to show the rest as gaps.
+// at 18) gives the verses it has, for pairing to show the rest as gaps: at the end, as the
+// source stops it (#340); at the start, for a range into the next chapter.
 PassageResult pairableVerses(VerseSource &source, const QString &translation, const VerseRange &range);
 
 // A translation's verses for a reference, one list per range of it.
