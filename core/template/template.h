@@ -127,8 +127,9 @@ public:
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
 // slide's text and ignore it, except FixedText, which shows in a box added to them (#397).
-// ItemTitle is the stage's header line: the item's title and its position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
-// the service, and NextArrangementGroup shows the group after the current one (#391). The two
+// ItemTitle is the stage's header line: the item's title and its position
+// ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across the
+// service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
 // audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
 // (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws

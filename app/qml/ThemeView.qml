@@ -741,7 +741,11 @@ Item {
                         // A built-in's look can still be copied.
                         editable: !editor.builtIn
                         refHeight: view.refHeight
-                        onRegionChosen: id => editor.regionId = id
+                        // A name being typed goes to the box it was typed for.
+                        onRegionChosen: id => {
+                            view.commitPending()
+                            editor.regionId = id
+                        }
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
                         onFixedScalingToggled: fixed => editor.setFixedScaling(fixed)

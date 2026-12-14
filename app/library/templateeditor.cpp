@@ -46,7 +46,8 @@ TemplateEditor::TemplateEditor(QObject *parent)
     // Only when it changes. Otherwise the name field would drop a name being typed whenever the
     // template changes, such as when the last edit saves.
     connect(this, &TemplateEditor::templateChanged, this, [this] {
-        if (regionName() != m_shownRegionName) {
+        if (m_regionId != m_shownRegionId || regionName() != m_shownRegionName) {
+            m_shownRegionId = m_regionId;
             m_shownRegionName = regionName();
             emit regionNameChanged();
         }

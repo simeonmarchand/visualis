@@ -217,7 +217,8 @@ private:
     bool requireEditable();        // false, with `error` set, for a built-in
     qsizetype selectedIndex() const;   // the selected box's place in the list, or -1
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
-    bool requireStage(const QString &why = QStringLiteral("Only a stage template's boxes show a source."));
+    bool requireStage(const QString &why = QStringLiteral(
+                          "Only a stage template's boxes show a source."));
     void edited();                 // the change saves soon
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.
@@ -230,7 +231,8 @@ private:
     QPointer<CcliLicense> m_license;   // the preview's credit line shows its number
     visualis::Template m_tmpl;
     QString m_regionId;
-    QString m_shownRegionName;     // regionName as last signalled
+    QString m_shownRegionId;       // the box and its name as regionNameChanged last signalled them
+    QString m_shownRegionName;
     QString m_sampleText;
     std::optional<visualis::RegionStyle> m_copiedStyle;
     QStringList m_warnings;

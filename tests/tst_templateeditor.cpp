@@ -665,6 +665,12 @@ private slots:
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().region("main")->name, QStringLiteral("Words"));
 
+        // Another box signals even when it has the same name, so the field starts afresh.
+        m_editor->renameRegion("Text");
+        named.clear();
+        m_editor->selectRegion("text");
+        QCOMPARE(named.count(), 1);
+
         m_editor->create("Band", "stage");
         m_editor->selectRegion("clock");
         m_editor->renameRegion("Time");
@@ -2129,6 +2135,19 @@ private slots:
         QTRY_VERIFY(down->isEnabled() && !up->isEnabled());
         click(window, down);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // Picking another box commits the name being typed to the box it was typed for.
+        name->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(name, "selectAll"));
+        for (const char c : QByteArray("Footer"))
+            QTest::keyClick(window, c);
+        auto *panel = themeItem(window, "textStylePanel");
+        QVERIFY(panel);
+        QVERIFY(QMetaObject::invokeMethod(panel, "regionChosen", Q_ARG(QString, "main")));
+        QCOMPARE(editor->regionId(), QStringLiteral("main"));
+        QCOMPARE(editor->regions().last().toMap().value("name").toString(), QStringLiteral("Footer"));
+        QTRY_COMPARE(name->property("text").toString(), QStringLiteral("Lyrics"));
+        editor->selectRegion("text");
 
         click(window, remove);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
