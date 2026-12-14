@@ -4,21 +4,24 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "otherprogram.h"
 #include "quickitems.h"
 
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <functional>
 
-// Shared setup for the tests that load the operator window: a new library per test, the
-// engine, the singletons, and helpers to open the window and find its items. A test class
-// derives from it and calls QVERIFY(initHarness()) from init() and m_engine.reset() from cleanup().
-class OperatorHarness : public QObject
+// Shared setup for the tests that drive the app's singletons with no window: a new library per
+// test, the engine, the singletons, and helpers to fill the library. A test class derives from
+// it, calls QVERIFY(initHarness()) from init(), and calls m_engine.reset() from cleanup().
+class LibraryHarness : public QObject
 {
 protected:
     static constexpr const char *kLyrics =
@@ -69,19 +72,66 @@ protected:
         return ids;
     }
 
-    // Song 1, Song 2, an Offering header, Song 3, Song 4 (3 slides each), the first song
-    // selected, nothing live, the window active.
-    QQuickWindow *serviceOperatorWindow()
+    // Opens a new service "Sunday" with Song 1, Song 2, an Offering header, Song 3 and Song 4.
+    // Each song has 3 slides. The first song is selected and nothing is live.
+    void makeSundayService()
     {
         const QStringList songs = makeSongs({"Song 1", "Song 2", "Song 3", "Song 4"});
         if (!m_services->createService("Sunday"))
             qFatal("couldn't create the test service");
         for (int i = 0; i < 4; ++i) {
-            m_services->addSong(songs[i]);
-            if (i == 1)
-                m_services->addHeader(m_services->openId(), "Offering");
+            if (!m_services->addSong(songs[i]))
+                qFatal("couldn't add a test song");
+            if (i == 1 && !m_services->addHeader(m_services->openId(), "Offering"))
+                qFatal("couldn't add the test header");
         }
         m_services->select(0);
+    }
+
+    // Returns field `field` of item `index` in the open service, as a string.
+    QString itemField(int index, const char *field) const
+    {
+        return m_services->items().value(index).toMap().value(field).toString();
+    }
+
+    // Runs `sql` on a second connection to the library, the way another program writing to it
+    // would. Nothing notifies the app of the change.
+    void writeOutside(const QString &sql, const QVariantList &values)
+    {
+        OtherProgram other(m_songs->library()->folder());
+        QSqlQuery q(other.database());
+        q.prepare(sql);
+        for (const QVariant &v : values)
+            q.addBindValue(v);
+        if (!q.exec() || q.numRowsAffected() < 1)
+            qFatal("the outside write failed: %s", qPrintable(q.lastError().text()));
+    }
+
+    // The operator browses to another service and back to the open one, which reloads it.
+    void reopen()
+    {
+        const QString id = m_services->openId();
+        if (!m_services->createService("Elsewhere") || !m_services->openService(id))
+            qFatal("couldn't reopen the service");
+    }
+
+    QTemporaryDir m_dir;
+    int m_libraries = 0;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    visualis::LiveState *m_live = nullptr;
+    ServiceList *m_services = nullptr;
+};
+
+// LibraryHarness plus the operator window, with helpers to open the window and to find and click
+// its items.
+class OperatorHarness : public LibraryHarness
+{
+protected:
+    // The service from makeSundayService, with the window active.
+    QQuickWindow *serviceOperatorWindow()
+    {
+        makeSundayService();
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
         if (!QTest::qWaitForWindowActive(window))
@@ -257,13 +307,6 @@ protected:
         }
         return nullptr;
     }
-
-    QTemporaryDir m_dir;
-    int m_libraries = 0;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    SongLibrary *m_songs = nullptr;
-    visualis::LiveState *m_live = nullptr;
-    ServiceList *m_services = nullptr;
 
     // Returns whether the item named `name` exists and is visible now.
     static bool shown(QQuickWindow *window, const QString &name)

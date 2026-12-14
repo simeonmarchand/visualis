@@ -362,7 +362,10 @@ Item {
                                         next_slide: "Through many dangers, toils and snares",
                                         item_title: stagePreview.titleLine("Amazing Grace", 1, 6),
                                         group_name: "Verse 1",
-                                        notes: "Build into the chorus"
+                                        notes: "Build into the chorus",
+                                        next_slide_notes: "Hold, then all in",
+                                        next_slide_group: "Verse 1",
+                                        next_arrangement_group: "Chorus"
                                     })
                                     hasSlide: true
                                     frameOverrideRegionId: editor.regionId
