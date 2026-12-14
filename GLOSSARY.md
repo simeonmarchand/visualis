@@ -43,3 +43,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
 
 **Fixed text**: a stage box that shows text saved in its template, such as a "NEXT" label, instead of text from a live source (#395). Its source is `RegionSource::FixedText`, stored as `"fixed_text"`. Its text is `TextRegion::text`, stored in the region's `"text"` key. Users edit the text in the stage panel in theme mode.
+
+**MIDI input**: a MIDI source that Visualis can listen to for cues, such as Playback, a USB MIDI interface or an IAC bus, or the Visualis virtual destination (#380). Its key is its name, so a picked input is found again after it disconnects or its app restarts. Users pick inputs on the MIDI page in Settings, and the pick is saved per computer. `MidiInputs` in `app/midi/midiinputs.h` keeps the pick and emits each message from a picked input as a `MidiMessage` (`core/midi/midimessage.h`), stamped with the time it arrived.
+
+**Virtual destination**: the MIDI destination named "Visualis" that Visualis creates while it runs, so Playback or Ableton can send cues to it by name without an IAC bus. It is listed as a MIDI input, and is on until the operator picks inputs.

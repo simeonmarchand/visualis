@@ -65,6 +65,7 @@ qt_add_qml_module(visualis_ui
         qml/PlanningCenterPane.qml
         qml/BiblesPane.qml
         qml/DisplaysPane.qml
+        qml/MidiPane.qml
         qml/GeneralPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
