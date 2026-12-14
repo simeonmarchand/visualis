@@ -276,10 +276,28 @@ bool LiveState::moveTo(int n)
 
 void LiveState::takeContent()
 {
-    if (const LiveSlide *s = currentLiveSlide(); !s)
-        m_content = {};
-    else if (s->content)
-        m_content = *s->content;
+    const LiveSlide *s = currentLiveSlide();
+    m_content = s ? contentAfter(*s) : Content{};
+}
+
+Content LiveState::contentAfter(const LiveSlide &s) const
+{
+    return s.content ? *s.content : m_content;
+}
+
+bool LiveState::keepsTextCleared(const LiveSlide &s) const
+{
+    return m_textCleared && !s.content;
+}
+
+std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, const LiveItem &item,
+                                                        const QUuid &failedDefault) const
+{
+    if (s.background)
+        return s.background;
+    if (m_background.asset.isNull() && !m_serviceDefault.isNull() && m_serviceDefault != failedDefault)
+        return SlideBackground{m_serviceDefault, item.tmpl.transitions.background};
+    return std::nullopt;
 }
 
 std::optional<Content> LiveState::heldContent() const
@@ -295,14 +313,11 @@ void LiveState::enterSlide()
     m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
     takeContent();
-    if (!s || s->content)
-        m_textCleared = false;   // the text shown changed (a media slide carries none)
+    m_textCleared = s && keepsTextCleared(*s);   // the text shown changed, unless a media slide left it
     if (!s)
         return;
-    if (s->background)
-        takeBackground(s->background->asset, s->background->transition);
-    else if (m_background.asset.isNull() && !m_serviceDefault.isNull() && m_serviceDefault != m_failedDefault)
-        takeBackground(m_serviceDefault, m_live.tmpl.transitions.background);
+    if (const std::optional<SlideBackground> b = backgroundFor(*s, m_live, m_failedDefault))
+        takeBackground(b->asset, b->transition);
 }
 
 bool LiveState::goToGroupWithHotKey(const QString &letter)
@@ -587,11 +602,7 @@ QString LiveState::nextSlideGroupColor() const
 Content LiveState::nextContent() const
 {
     const LiveSlide *s = lookAhead(nextStep());
-    if (!s)
-        return {};
-    if (s->content)
-        return *s->content;
-    return m_textCleared ? Content{} : m_content;
+    return !s || keepsTextCleared(*s) ? Content{} : contentAfter(*s);
 }
 
 QString LiveState::nextBackgroundId() const
@@ -600,12 +611,11 @@ QString LiveState::nextBackgroundId() const
     const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
-    if (s->background)
-        return braceless(s->background->asset);
-    // A default that failed gets another try in the next item (enterItem()).
-    const bool triesDefault = m_serviceDefault != m_failedDefault || !step->inLiveItem;
-    if (m_background.asset.isNull() && !m_serviceDefault.isNull() && triesDefault)
-        return braceless(m_serviceDefault);
+    // enterItem() gives a default that failed another try in the next item.
+    const QUuid failedDefault = step->inLiveItem ? m_failedDefault : QUuid();
+    const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
+    if (const std::optional<SlideBackground> b = backgroundFor(*s, item, failedDefault))
+        return braceless(b->asset);
     return m_background.cleared ? QString() : braceless(m_background.asset);
 }
 

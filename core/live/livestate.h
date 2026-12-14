@@ -325,6 +325,15 @@ private:
     // The current slide's content becomes the text layer; with no slide it empties. A slide
     // carrying none (a media item) leaves it.
     void takeContent();
+    // The text layer after entering `s`: its content, or the layer up now for a slide that
+    // carries none.
+    Content contentAfter(const LiveSlide &s) const;
+    // Whether cleared text stays cleared on entering `s`: only a slide that carries no text keeps it.
+    bool keepsTextCleared(const LiveSlide &s) const;
+    // The background entering `s` (a slide of `item`) takes: its own, else the service default
+    // when the layer is empty and the default isn't `failedDefault`. None leaves the layer alone.
+    std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
+                                                 const QUuid &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
     // setBackground() without changed().
     bool takeBackground(const QUuid &asset, const Transition &transition);
