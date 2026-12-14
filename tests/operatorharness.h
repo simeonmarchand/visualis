@@ -41,24 +41,31 @@ protected:
                && m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries)));
     }
 
-    // Imports a synthetic 16:9 still image named `fileName` into the media library. Returns its
-    // id, or an empty string if the import failed.
+    MediaLibrary *media() const { return m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary"); }
+
+    // Imports `file` into the media library and returns its id. Aborts the run if the import fails.
+    QString importFile(const QString &file)
+    {
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        if (!media()->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("%s didn't import", qPrintable(file));
+        const QString name = QFileInfo(file).fileName();
+        for (const QVariant &asset : media()->assets()) {
+            if (asset.toMap().value("name").toString() == name)
+                return asset.toMap().value("id").toString();
+        }
+        qFatal("no imported asset %s", qPrintable(name));
+    }
+
+    // Imports a synthetic 16:9 still image named `fileName` into the media library and returns its id.
     QString importStill(const QString &fileName, const QColor &colour = Qt::blue)
     {
-        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QTemporaryDir in;
         QImage image(16, 9, QImage::Format_RGB32);
         image.fill(colour);
-        if (!media || !image.save(in.filePath(fileName)))
-            return {};
-        QSignalSpy finished(media, &MediaLibrary::importFinished);
-        if (!media->importFiles({QUrl::fromLocalFile(in.filePath(fileName))}) || !finished.wait(10'000))
-            return {};
-        for (const QVariant &asset : media->assets()) {
-            if (asset.toMap().value("name").toString() == fileName)
-                return asset.toMap().value("id").toString();
-        }
-        return {};
+        if (!image.save(in.filePath(fileName)))
+            qFatal("couldn't write %s", qPrintable(fileName));
+        return importFile(in.filePath(fileName));
     }
 
     QStringList makeSongs(const QStringList &names)

@@ -330,6 +330,8 @@ ListView {
                             }
                             groupLabel: slideData ? slideData.groupLabel : ""
                             groupColor: slideData ? slideData.groupColor : ""
+                            media: slideData ? slideData.media : false
+                            background: slideData ? slideData.background : ({})
                             slideNumber: slide + 1
                             groupStart: slideData ? slideData.groupStart : false
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
@@ -371,6 +373,8 @@ ListView {
                     height: implicitHeight
                     thumbnail: list.thumbnails
                     content: slideItem.slideData.content
+                    media: slideItem.slideData.media
+                    background: slideItem.slideData.background
                     text: slideItem.slideData.text
                     groupLabel: slideItem.slideData.groupLabel
                     groupColor: slideItem.slideData.groupColor

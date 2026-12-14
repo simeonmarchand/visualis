@@ -747,6 +747,28 @@ private slots:
         // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
+
+    // The background a slide shows on an output with no background up (#407) is the slide's own
+    // background, else the service's default with the given transition. The output and Show mode's
+    // tiles both use this rule.
+    void aSlideShowsItsOwnBackgroundElseTheServiceDefault()
+    {
+        const QUuid groupBg = QUuid::createUuid(), serviceBg = QUuid::createUuid();
+        Template t = named("Avenir");
+        t.transitions.background = {TransitionKind::Fade, 700};
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        song.groups[1].defaultBackground = groupBg;
+        const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
+        const Transition cut{TransitionKind::Cut, 0};
+
+        QCOMPARE(backgroundOrDefault(live.slides[0], serviceBg, cut), (SlideBackground{serviceBg, cut}));
+        QCOMPARE(backgroundOrDefault(live.slides[2], serviceBg, cut),
+                 (SlideBackground{groupBg, Transition{TransitionKind::Fade, 700}}));
+        QCOMPARE(backgroundOrDefault(live.slides[0], {}, cut), std::nullopt);
+        QCOMPARE(backgroundOrDefault(live.slides[2], {}, cut)->asset, groupBg);
+    }
+
     // A presentation item (#345) shows its deck's slides. Each slide is an image on the content
     // layer with no text and no background, so the background layer doesn't change.
     void aPresentationItemShowsOneImagePerSlide()

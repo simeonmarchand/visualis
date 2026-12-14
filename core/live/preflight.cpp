@@ -88,6 +88,25 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
     return out;
 }
 
+QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
+{
+    if (!broken(checks, asset))
+        return {};
+    switch (checks[asset].status) {
+    case MediaStatus::HashMismatch:
+    case MediaStatus::Undecodable:
+        return QStringLiteral("Damaged");
+    case MediaStatus::UnknownId:
+    case MediaStatus::InvalidPath:
+    case MediaStatus::Missing:
+        return QStringLiteral("Missing");
+    case MediaStatus::Ok:
+    case MediaStatus::Stopped:
+        break;
+    }
+    return {};
+}
+
 QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks)
 {
     if (!broken(checks, serviceDefault))

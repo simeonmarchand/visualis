@@ -556,12 +556,12 @@ QVariantMap MediaLibrary::asset(const QString &id) const
 
 QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
 {
-    const QString thumb = m_store ? m_store->thumbnailPath(a) : QString();
+    const QString thumb = thumbnailPath(m_snapshot, a.id);
     return {
         {"id", a.id.toString(QUuid::WithoutBraces)},
         {"name", a.originalName},
         {"kind", kindName(a.kind)},
-        {"thumbnail", !thumb.isEmpty() && QFile::exists(thumb) ? QUrl::fromLocalFile(thumb) : QUrl()},
+        {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},
     };
 }
