@@ -124,11 +124,16 @@ void VideoEngine::startPlayer()
     });
     connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::positionChanged);
     connect(m_player, &QMediaPlayer::durationChanged, this, &VideoEngine::transportChanged);
-    m_player->setLoops(QMediaPlayer::Infinite);
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::EndOfMedia)
+            onEnded();
+    });
+    m_player->setLoops(loops());
     m_player->setVideoSink(m_hub.get());
     m_player->setSource(m_source);   // no audio output: backgrounds are silent
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
+    m_ended = false;
     // If the engine was paused while a restart was pending, the new player starts from the
     // beginning and pauses on its first frame.
     applyPlayState();
@@ -137,6 +142,14 @@ void VideoEngine::startPlayer()
 
 void VideoEngine::applyPlayState()
 {
+    if (m_ended) {
+        // Paused at the end changes nothing on screen: the last frame stays, and so does "Ended".
+        // A pause() here could show the first frame instead.
+        if (m_paused)
+            return;
+        m_ended = false;
+        m_player->setPosition(0);   // Play starts it over
+    }
     if (m_paused) {
         m_watchdog.stop();   // no frames now is on purpose
         m_player->pause();
@@ -230,8 +243,38 @@ qint64 VideoEngine::duration() const
 
 void VideoEngine::seek(qint64 ms)
 {
+    if (!m_player)
+        return;
+    m_player->setPosition(ms);
+    if (m_ended) {
+        // Scrubbed back from the end: it shows the frame there, as any paused video does.
+        m_ended = false;
+        applyPlayState();
+    }
+}
+
+void VideoEngine::setPlayOnce(bool playOnce)
+{
+    if (playOnce == m_playOnce)
+        return;
+    m_playOnce = playOnce;
+    qCInfo(lcVideo) << (playOnce ? "plays once" : "loops");
     if (m_player)
-        m_player->setPosition(ms);
+        m_player->setLoops(loops());
+}
+
+int VideoEngine::loops() const
+{
+    return m_playOnce ? QMediaPlayer::Once : QMediaPlayer::Infinite;
+}
+
+void VideoEngine::onEnded()
+{
+    // Nothing blanks the outputs: they keep the last frame, as onFrame ignores the empty one.
+    m_ended = true;
+    m_watchdog.stop();   // no frames now is on purpose
+    setStatus(QStringLiteral("Ended"), m_alert);
+    emit ended();
 }
 
 void VideoEngine::setDisplaysAsleep(bool asleep)
@@ -245,8 +288,8 @@ void VideoEngine::setDisplaysAsleep(bool asleep)
     // Don't wait out a backoff timer: whatever stalled while asleep wasn't the file's fault.
     // Restarting also covers a player that stopped without the watchdog noticing yet.
     m_failuresInARow = 0;
-    // A paused player's frame is still on the outputs, so keep its position.
-    if (!m_source.isEmpty() && !(m_paused && m_player)) {
+    // A paused or ended player's frame is still on the outputs, so keep its position.
+    if (!m_source.isEmpty() && !(m_player && (m_paused || m_ended))) {
         stopPlayer();
         startPlayer();
     }

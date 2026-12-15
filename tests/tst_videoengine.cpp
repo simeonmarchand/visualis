@@ -299,6 +299,96 @@ private slots:
         QVERIFY2(qAbs(engine.position() - 1500) < 100, qPrintable(QString::number(engine.position())));
     }
 
+    // #495: a video set to play once stops on its last frame, without the watchdog taking the
+    // end for a stall, and Play starts it over from the beginning.
+    void aVideoSetToPlayOnceHoldsItsLastFrameUntilPlayedAgain()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setPlayOnce(true);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QTest::qWait(200);   // a frame already decoded may still land
+        QVERIFY(sink.videoFrame().isValid());
+        const qint64 lastUs = sink.videoFrame().startTime();
+        QVERIFY2(lastUs > 1'800'000, qPrintable(QString::number(lastUs)));
+        QTest::qWait(1500);   // past the watchdog's 1 s
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QVERIFY(engine.alert().isEmpty());
+        QVERIFY(sink.videoFrame().isValid());
+        QCOMPARE(sink.videoFrame().startTime(), lastUs);
+        QCOMPARE(ended.count(), 1);
+
+        // The layer pauses at the end (LiveState::backgroundEnded), which changes nothing on screen.
+        engine.setPaused(true);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        // Waking the displays leaves it on its last frame: a restart would play it again.
+        engine.setDisplaysAsleep(true);
+        engine.setDisplaysAsleep(false);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QTest::qWait(300);
+        QCOMPARE(sink.videoFrame().startTime(), lastUs);
+
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() < 1'000'000, 5000);
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);   // and plays once again
+        QCOMPARE(engine.restartCount(), 0);
+    }
+
+    // #495: changing the choice applies to the playing video at once, with no restart.
+    void switchingToPlayOnceEndsThePassInProgress()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTest::qWait(2500);   // past a loop point
+
+        engine.setPlayOnce(true);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 5000);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QCOMPARE(engine.restartCount(), 0);
+
+        // Back to looping: Play starts it over, and it keeps going past the end.
+        engine.setPlayOnce(false);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        engine.setPaused(true);
+        engine.setPaused(false);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 5000);
+        QTest::qWait(3000);   // past the end of the clip
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
+    // #495: scrubbing an ended video shows the frame there, paused, and Play goes on from it.
+    void scrubbingAnEndedVideoPausesItThere()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setPlayOnce(true);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 15000);
+        engine.setPaused(true);
+
+        engine.seek(500);
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 500) < 100, 5000);
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() / 1000 > 700, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);
+    }
+
     void aNewSourceStartsPlaying()
     {
         VideoEngine engine;
