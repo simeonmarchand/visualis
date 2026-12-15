@@ -97,11 +97,12 @@ struct ReferenceChange {
 };
 // The reading's reference went from `before` to `after`, typed by the operator or taken from
 // Planning Center (#210). Text pasted before #210 recorded what for is recorded as for
-// `before` ("an earlier reference" when that can't be read, so it fits no verses), even when
-// `after` names the same verses: the repeats of an overlapping reference then still match
-// after it merges (#447). If `after` names other verses (sameVerses), moved slide breaks name
-// the old ones, so they're cleared. Pasted text is otherwise never changed: whether it shows
-// follows from what it was pasted for (pastedFits). Translations and layout stay.
+// `before` ("an earlier reference" when there was none, so it fits no verses; an unreadable
+// `before` fits none either), even when `after` names the same verses: the repeats of an
+// overlapping reference then still match after it merges (#447). If `after` names other
+// verses (sameVerses), moved slide breaks name the old ones, so they're cleared. Pasted text
+// is otherwise never changed: whether it shows follows from what it was pasted for
+// (pastedFits). Translations and layout stay.
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 
 // For a passage read from a file or the journal: drops what's over the caps, with a line for

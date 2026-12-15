@@ -50,6 +50,24 @@ void setOrRemove(QJsonObject &o, const QString &key, const QJsonValue &value)
         o.insert(key, value);
 }
 
+// Text pasted before #210 recorded what for: it was for the reference the reading had,
+// `before`. With no `before`, nothing says which verses it was for, so it fits none from now on.
+void recordPastedBefore210(QJsonObject &passage, const QString &before)
+{
+    if (!passage.value(kPasted).isObject())
+        return;
+    const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
+    QJsonObject pasted = passage.value(kPasted).toObject();
+    for (auto it = pasted.begin(); it != pasted.end(); ++it) {
+        QJsonObject entry = it.value().toObject();
+        if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
+            entry.insert(kFor, pastedWith);
+            it.value() = entry;
+        }
+    }
+    passage.insert(kPasted, pasted);
+}
+
 } // namespace
 
 QString layoutName(PassageLayout layout)
@@ -224,22 +242,9 @@ void clearBreaks(QJsonObject &passage)
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after)
 {
     ReferenceChange change;
-    // Text pasted before #210 recorded what for: it was for the reference the reading had. If
-    // that can't be read, nothing says which verses it was for, so it fits none from now on.
-    // This comes first even for the same verses, so the repeats of an overlapping reference
-    // still match after it merges (#447).
-    if (passage.value(kPasted).isObject()) {
-        const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
-        QJsonObject pasted = passage.value(kPasted).toObject();
-        for (auto it = pasted.begin(); it != pasted.end(); ++it) {
-            QJsonObject entry = it.value().toObject();
-            if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
-                entry.insert(kFor, pastedWith);
-                it.value() = entry;
-            }
-        }
-        passage.insert(kPasted, pasted);
-    }
+    // Even for the same verses: the repeats of an overlapping reference then still match after it
+    // merges (#447).
+    recordPastedBefore210(passage, before);
     if (sameVerses(before, after))
         return change;
     for (const QString &abbrev : pastedTranslations(passage)) {
