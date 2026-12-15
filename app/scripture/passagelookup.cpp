@@ -54,7 +54,7 @@ bool PassageLookup::show(const QString &reference)
     }
     if (!m_live->show(live))   // LiveState says why itself (refused)
         return false;
-    // A reading in a service keeps these on its item; a lookup has none.
+    // A reading in a service keeps these on its item. A looked-up passage has no item.
     if (!live.warnings.isEmpty())
         m_services->setReport(live.warnings.join(QLatin1Char(' ')));
     remember(item.title, item.body);

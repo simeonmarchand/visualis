@@ -7,8 +7,8 @@ import Visualis.Ui
 // One search over the libraries (#160, #183): a reading (#206), songs, verses (#239) and media, best match first. A popover
 // off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
-// never takes anything live; only Show does. With nothing typed, it lists the passages looked
-// up last (#416).
+// never takes anything live. Only Show does. With nothing typed, it lists the most recently
+// looked-up passages (#416).
 Popup {
     id: panel
     objectName: "searchPanel"
@@ -54,7 +54,8 @@ Popup {
     function groupOf(group: string): var {
         return _groupInfo[group]
     }
-    // Not field.text itself: a new groups list on each key would move the highlight to the top.
+    // This doesn't bind to field.text directly. A new groups list on each keystroke would move
+    // the highlight to the top.
     readonly property bool _nothingTyped: field.text === ""
     readonly property var groups: {
         if (_nothingTyped)
@@ -131,7 +132,8 @@ Popup {
     }
 
     // Show mode, then a song live from its first slide, the way a click on that slide in
-    // Show takes a library song; a reading or verse live as a passage looked up, in no service.
+    // Show takes a library song. A reading or verse goes live as a looked-up passage that
+    // belongs to no service.
     function show(row: var) {
         leaveRequested()
         showRequested()
@@ -155,7 +157,8 @@ Popup {
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
     }
 
-    // Up while the field is typed in and has something to search for, or recent passages.
+    // Open while the operator types in the field and it has something to search for, or while
+    // it lists recent passages.
     readonly property bool _hasRows: !_nothingTyped || PassageLookup.history.length > 0
     function sync() {
         if (field.activeFocus && _hasRows)

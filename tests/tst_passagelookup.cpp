@@ -15,7 +15,7 @@
 
 using namespace visualis;
 
-// A passage looked up and taken live without adding it to a service (#416).
+// A passage the operator looks up and takes live without adding it to a service (#416).
 class PassageLookupTest : public QObject
 {
     Q_OBJECT
@@ -23,7 +23,7 @@ class PassageLookupTest : public QObject
     QTemporaryDir m_dir;
     int m_libraries = 0;
 
-    // A bibles.sqlite holding the tiny synthetic fixture as each of `abbrevs`.
+    // A bibles.sqlite that holds the tiny synthetic fixture as each of `abbrevs`.
     QString buildBibles(const QStringList &abbrevs)
     {
         return writeTestBiblesFrom(m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries)),
@@ -32,7 +32,7 @@ class PassageLookupTest : public QObject
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
 
-    // Everything a lookup works with, a library open and a service open.
+    // Everything a lookup works with. Each test opens the library, and a service when it needs one.
     struct App {
         SongLibrary songs;
         LiveState live;
@@ -51,7 +51,7 @@ private slots:
     void init() { QSettings().remove(QStringLiteral("scripture/lookupHistory")); }
 
     // A looked-up passage goes live from its first slide in the church's default translation,
-    // with its reference and attribution, and nothing is added to the open service.
+    // with its reference and attribution. Nothing is added to the open service.
     void aPassageGoesLiveWithoutJoiningTheService()
     {
         App app(buildBibles({"KJV"}));
@@ -67,13 +67,13 @@ private slots:
         QCOMPARE(content.regions.value("attribution").text, QStringLiteral("KJV"));
         QVERIFY(content.regions.value("main").text.contains(QStringLiteral("A verse.")));
         QVERIFY(app.services.items().isEmpty());
-        // It came from no service, so the sidebar doesn't mark the open one live.
+        // It came from no service, so the sidebar doesn't mark the open service live.
         QCOMPARE(app.live.liveServiceIdString(), QString());
         QCOMPARE(app.live.itemIndex(), -1);
     }
 
-    // Next at the passage's last slide stays there, as for a library song: the service the
-    // operator is running doesn't start under the reader.
+    // Next at the passage's last slide stays there, as it does for a library song. The service
+    // the operator is running doesn't start in the middle of the reading.
     void nextStopsAtThePassagesEnd()
     {
         App app(buildBibles({"KJV"}));
@@ -89,7 +89,7 @@ private slots:
         QVERIFY(!app.live.nextIsEndOfService());
     }
 
-    // A reference that can't be read says why, and what's live stays.
+    // A reference that can't be read is refused with a reason, and what's live stays.
     void anUnreadableReferenceChangesNothingLive()
     {
         App app(buildBibles({"KJV"}));
@@ -102,8 +102,8 @@ private slots:
         QVERIFY2(app.services.report().startsWith(QStringLiteral("Nothing was shown")), qPrintable(app.services.report()));
     }
 
-    // A reference that reads but has no text in the translation (a verse past the chapter's
-    // end) is refused the same way: going live with no slide would blank the screen.
+    // A reference that reads but has no text in the translation, such as a verse past the
+    // chapter's end, is refused the same way. Going live with no slide would blank the screen.
     void aPassageWithNoTextChangesNothingLive()
     {
         App app(buildBibles({"KJV"}));
@@ -118,8 +118,8 @@ private slots:
         QCOMPARE(app.lookup.history().size(), 1);
     }
 
-    // What a lookup warns about (here, the fallback) is reported: a reading in a service
-    // keeps it on its item, and a lookup has none.
+    // A lookup's warnings, here the fallback, go to the report. A reading in a service keeps
+    // its warnings on its item, and a looked-up passage has no item.
     void whatALookupWarnsAboutIsReported()
     {
         App fresh(buildBibles({"KJV", "BSB"}));
@@ -137,9 +137,9 @@ private slots:
         QVERIFY2(fresh.services.report().contains(QStringLiteral("shows in BSB")), qPrintable(fresh.services.report()));
     }
 
-    // Show mode lists the passage looked up, as it lists a library song, until the operator
-    // picks a service item or a library song, or a service item goes live. A tile takes its
-    // slide live.
+    // Show mode lists the looked-up passage, as it lists a library song, until the operator
+    // picks a service item or a library song, or until a service item goes live. A tile takes
+    // its slide live.
     void showModeListsThePassageUntilSomethingElseIsPicked()
     {
         App app(buildBibles({"KJV"}));
@@ -166,7 +166,7 @@ private slots:
         QVERIFY(!app.lookup.shown());
         QVERIFY(!app.lookup.goLive(0));
 
-        // A service item going live brings its slides back into view.
+        // When a service item goes live, its slides come back into view.
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
         QVERIFY(app.services.goLive(0));
         QVERIFY(!app.lookup.shown());
@@ -180,14 +180,15 @@ private slots:
         app.services.showLibrarySong();
         QVERIFY(!app.lookup.shown());
         QCOMPARE(app.services.showSource(), ServiceList::ShowSource::LibrarySong);
-        // The song already picked, picked again.
+        // The operator picks the already-picked song again.
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
         app.services.showLibrarySong();
         QVERIFY(!app.lookup.shown());
     }
 
-    // Review: a library song still picked from earlier doesn't take the passage's place when
-    // the library says it changed (a song saved, a template edited), only when it's picked.
+    // Review: a library song still picked from earlier replaces the passage only when the
+    // operator picks it. It doesn't replace the passage when the library reports a change, such
+    // as a saved song or an edited template.
     void aLibraryChangeKeepsThePassageShown()
     {
         App app(buildBibles({"KJV"}));
@@ -206,9 +207,9 @@ private slots:
         QCOMPARE(app.services.showSource(), ServiceList::ShowSource::Passage);
     }
 
-    // Review: the passage listed follows the church's translation as it is now. Its previews
-    // change at once; on screen it stays as it went live, as a live reading does, so no
-    // verse moves under the reader. A tile takes the new translation live.
+    // Review: the listed passage follows the church's current translation. Its previews change
+    // at once. On screen it stays as it went live, as a live reading does, so no verse changes
+    // while someone reads it. A tile takes the new translation live.
     void theListedPassageFollowsANewDefaultTranslation()
     {
         App app(buildBibles({"KJV", "BSB"}));
@@ -229,7 +230,7 @@ private slots:
         QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
     }
 
-    // The passage shown goes into the open service as a reading, after the selected item.
+    // Add puts the listed passage into the open service as a reading, after the selected item.
     void thePassageShownIsAddedToTheService()
     {
         App app(buildBibles({"KJV"}));
@@ -248,7 +249,7 @@ private slots:
     }
 
     // After a crash the passage comes back on screen at its slide without the Bibles, as a
-    // reading does: the journal keeps the item and the song it expanded to.
+    // reading does. The journal keeps the item and the song it expanded to.
     void aPassageComesBackAfterACrashWithoutTheBibles()
     {
         const QString library = newLibrary();
@@ -257,7 +258,7 @@ private slots:
         {
             App app(buildBibles({"KJV"}));
             QVERIFY(app.songs.openLibrary(library));
-            // A service open and running: the passage still came from none (review).
+            // Review: with a service open and running, the passage still came from no service.
             QVERIFY(app.services.createService(QStringLiteral("Sunday")));
             QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
             QVERIFY(app.services.goLive(0));
@@ -287,8 +288,8 @@ private slots:
         return out;
     }
 
-    // What was looked up, newest first, each passage once however it was typed. Kept across
-    // launches, up to 20.
+    // The history lists looked-up passages newest first, with each passage once however it
+    // was typed. It is kept across launches and holds up to 20.
     void theHistoryKeepsWhatWasLookedUp()
     {
         const QString bibles = buildBibles({"KJV"});
@@ -310,7 +311,7 @@ private slots:
         App app(bibles);
         QVERIFY(app.songs.openLibrary(library));
         QCOMPARE(referencesIn(app.lookup.history()), (QStringList{"Acts 8:36–38", "Psalm 1:1"}));
-        // 21 more passages the fixture has: the oldest drop off.
+        // Look up 21 more passages from the fixture, and the oldest drop off.
         QStringList more;
         for (int from = 36; from <= 40; ++from)
             for (int to = from; to <= 40; ++to)

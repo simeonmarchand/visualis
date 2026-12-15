@@ -371,7 +371,7 @@ private slots:
         QCOMPARE(r.snapshot->item, s.item);
         QVERIFY(!r.snapshot->fromNoService);
 
-        // A passage looked up while that service ran (#416): from none.
+        // A passage looked up while that service ran (#416) came from no service.
         s.fromNoService = true;
         const SnapshotResult lookedUp = snapshotFromJson(snapshotToJson(s));
         QVERIFY2(lookedUp.snapshot, qPrintable(lookedUp.error));

@@ -64,7 +64,7 @@ class LiveState : public QObject
     // The service the live item came from (#156): unlike serviceId, opening another service
     // doesn't change it while that item is on screen. Empty for a library song or nothing.
     Q_PROPERTY(QString liveServiceId READ liveServiceIdString NOTIFY changed)
-    // A service item from no service is live: a passage looked up (#416).
+    // A service item from no service is live. This is a looked-up passage (#416).
     Q_PROPERTY(bool fromNoService READ fromNoService NOTIFY changed)
     // Where next() goes: the service item (-1 when Next stays in a live item that isn't in
     // the service, or goes nowhere) and its slide (-1 when it goes nowhere).
@@ -94,10 +94,10 @@ public:
     // Takes the item live at the given slide (liveSong() for a song from the library). Shows
     // the text again if it was cleared. Returns false, with no slide showing, when the index
     // is out of range or the item has no slides; the item is still live so the operator can
-    // pick another slide. An item that isn't in the service (a library song, or a passage
-    // looked up, #416) stops Next at its last slide and names no service. An item with an
-    // error (a song over the size limits, songlimits.h) isn't taken live at all: what's live
-    // stays, refused() says why, and it returns false.
+    // pick another slide. An item that isn't in the service, such as a library song or a
+    // looked-up passage (#416), stops Next at its last slide and names no service. An item with
+    // an error, such as a song over the size limits in songlimits.h, isn't taken live at all.
+    // What's live stays, refused() says why, and the call returns false.
     bool show(const LiveItem &item, int index = 0);
 
     // Puts back a state saved earlier (crash recovery, #25): the item at that slide with its
@@ -112,8 +112,8 @@ public:
     // `service` is the one being run; `liveService` the one the item came from, when another
     // has been opened since (null: `service`).
     // `cover` puts back black or the logo (#360), so a hidden slide stays hidden. A Logo cover
-    // with no logo set comes back black. `fromNoService`: the item came from no service, as
-    // fromNoService() said (a passage looked up, #416).
+    // with no logo set comes back black. `fromNoService` is the value fromNoService() reported.
+    // It is true when the item came from no service, as a looked-up passage does (#416).
     bool restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background = {},
                  const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt,
                  const QUuid &liveService = {}, Cover cover = Cover::None, bool fromNoService = false);

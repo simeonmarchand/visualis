@@ -81,9 +81,9 @@ class ServiceList : public QObject
     // Whether an item is selected and the operator hasn't picked a library song since: what
     // Return takes live.
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
-    // What Show mode lists: the whole open service (#156), the library's song once the
-    // operator picks one, or a passage looked up (#416). The service again once they pick an
-    // item or open a service.
+    // Show mode lists one of these: the whole open service (#156), the library song the
+    // operator picked, or a looked-up passage (#416). It goes back to the service when the
+    // operator picks a service item or opens a service.
     Q_PROPERTY(ShowSource showSource READ showSource NOTIFY selectionChanged)
     Q_PROPERTY(bool showsLibrarySong READ showsLibrarySong NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
@@ -229,10 +229,11 @@ public:
     };
     // Reading `itemId` of the open service, for the passage editor; none for another kind.
     std::optional<Reading> reading(const QUuid &itemId) const;
-    // A reading expanded and rendered with the library's templates, as the service's are; for
-    // one in no service, too (#416).
+    // A reading expanded and rendered with the library's templates, the same way the service's
+    // readings are. It also works for a reading in no service (#416).
     Reading expandReading(const visualis::ServiceItem &item) const;
-    // The report line, for what the operator did elsewhere: PassageLookup's lookups.
+    // The report line for actions the operator took outside ServiceList. PassageLookup reports
+    // its lookups here.
     void setReport(const QString &report, const QString &details = {});
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
@@ -311,7 +312,7 @@ public:
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
-    // PassageLookup's passage is in the grid now.
+    // PassageLookup's passage is now in the grid.
     void showPassage();
 
     // Every *.visualis-service.json in a folder, as exported (plan 5.9). Services already in

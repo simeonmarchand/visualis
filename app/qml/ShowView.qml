@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Show mode: the whole open service (#156), the library song the operator picked, or a passage
-// looked up (#416).
+// Show mode lists the whole open service (#156), the library song the operator picked, or a
+// looked-up passage (#416).
 Rectangle {
     id: view
     objectName: "showView"
@@ -35,9 +35,9 @@ Rectangle {
     readonly property bool showsService: ServiceList.openId !== "" && ServiceList.showSource === ServiceList.Service
 
     // What's on screen when it isn't from this service: another service's item (still up after
-    // that one was closed for this), a library song or a passage looked up. Next steps through
-    // that, not this service, until something here goes live, so the operator is told. ""
-    // otherwise.
+    // that one was closed for this), a library song, or a looked-up passage. Until something in
+    // this view goes live, Next steps through that item and not this service, so the operator
+    // is told. It is "" otherwise.
     readonly property string liveElsewhereText: {
         if (LiveState.itemId === "")
             return LiveState.songId !== "" ? "Live: " + LiveState.songTitle + ", from the library" : ""
@@ -131,7 +131,8 @@ Rectangle {
         }
     }
 
-    // A library song or a passage looked up (the whole service shows its items).
+    // A library song or a looked-up passage. When the whole service is shown, it lists the
+    // service's items instead.
     SlideGrid {
         id: slideGrid
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage

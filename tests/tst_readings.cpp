@@ -81,7 +81,7 @@ private slots:
     QString liveReference() const { return m_live->content().regions.value("reference").text; }
 
     // #416: Show on the Bible row takes the passage live in Show mode without adding it to the
-    // service. A tile picks its slide, and Add to service keeps it. With the service back in
+    // service. A tile picks its slide, and Add to service adds it. With the service back in
     // view, the operator is told what's live.
     void showOnTheBibleRowLooksUpThePassage()
     {
@@ -117,7 +117,7 @@ private slots:
         QCOMPARE(callout->property("text").toString(), QStringLiteral("Live: Romans 8:28–39, looked up"));
     }
 
-    // #416: Show on a verse found by its words takes that verse live.
+    // #416: Show on a verse found by searching its words takes that verse live.
     void showOnAVerseRowLooksUpTheVerse()
     {
         QQuickWindow *window = activeOperatorWindow();
@@ -132,8 +132,8 @@ private slots:
         QVERIFY(m_services->items().isEmpty());
     }
 
-    // #416: with nothing typed, search lists the passages looked up last; Show takes one live
-    // and Add puts it in the service.
+    // #416: with nothing typed, search lists the most recently looked-up passages. Show takes
+    // one live, and Add puts it in the service.
     void recentPassagesAreListedWithNothingTyped()
     {
         QVERIFY(lookup()->show(QStringLiteral("Rom 8:31")));

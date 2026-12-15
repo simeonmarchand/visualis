@@ -43,7 +43,7 @@ inline QString writeTestBibles(const QString &path, const QList<std::pair<QStrin
 }
 
 // Writes the USFX file `usfxPath` as each of `abbrevs` into a fresh bibles.sqlite at `path`.
-// Returns `path`, or empty when the file can't be read or written.
+// Returns `path`, or an empty string when the file can't be read or written.
 inline QString writeTestBiblesFrom(const QString &path, const QString &usfxPath, const QStringList &abbrevs)
 {
     QList<std::pair<QString, visualis::UsfxImport>> bibles;

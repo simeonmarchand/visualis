@@ -234,7 +234,7 @@ Expansion turns the spike's markup into Qt `StyledText`.
 
 ### Looking up a passage (#416)
 
-Added 2026-12-15; D14 still rules out a separate Bible mode. The Bible and Verses rows in search have Show, as songs do. Show takes the passage live in the church's default translation without adding it to the service, and Show mode lists its slides with "Add to service". With nothing typed, search lists the last 20 passages looked up, kept across launches. A reference that has no text to show is refused and reported, and what's live stays.
+Added 2026-12-15. D14 still rules out a separate Bible mode. In search, the Bible and Verses rows have a Show action, as song rows do. Show puts the passage live in the church's default translation and does not add it to the service. Show mode lists the passage's slides with an "Add to service" button. When the search field is empty, search lists the last 20 passages the user looked up. The app keeps this list across launches. If a reference has no text to show, the app refuses it and reports the error, and whatever is live stays live.
 
 ### Editing
 

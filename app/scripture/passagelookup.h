@@ -16,22 +16,24 @@ namespace visualis {
 class LiveState;
 }
 
-// A passage looked up and taken live without adding it to a service (#416). It goes live as a
-// reading that belongs to no service, expanded as ServiceList expands the service's readings,
-// so the journal keeps it and its slides as for a reading, and Next stops at its end as for a
-// library song. Show mode lists it while ServiceList's showSource is Passage.
+// A passage the operator looks up and takes live without adding it to a service (#416). It
+// goes live as a reading that belongs to no service. It is expanded the same way ServiceList
+// expands the service's readings, so the journal keeps it and its slides as it does for a
+// reading. Next stops at its last slide, as it does for a library song. Show mode lists it
+// while ServiceList's showSource is Passage.
 class PassageLookup : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {reference, query} per passage looked up, newest first: `reference` in display form
-    // ("Romans 8:28–39"), `query` as typed. Saved, so a series read week to week is still
-    // there; kMaxHistory at most, each passage once.
+    // One {reference, query} per looked-up passage, newest first. `reference` is in display
+    // form, such as "Romans 8:28–39", and `query` is what the operator typed. The history is
+    // saved, so a series read week to week is still there. It holds at most kMaxHistory
+    // entries, with each passage once.
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
-    // Whether Show mode lists the passage looked up last, and its reference, slides (as
-    // slideMaps has them, with the templates and Bibles as they are now) and the id it goes
-    // live with, to compare with LiveState.itemId.
+    // Whether Show mode lists the last looked-up passage, plus that passage's reference, slides
+    // and live item id. The slides are in slideMaps form and use the current templates and
+    // Bibles. Compare the id with LiveState.itemId.
     Q_PROPERTY(bool shown READ shown NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QVariantList slides READ slides NOTIFY changed)
@@ -43,13 +45,15 @@ public:
     PassageLookup(ServiceList *services, visualis::LiveState *live, BibleLibrary *bibles, QObject *parent = nullptr);
     static PassageLookup *create(QQmlEngine *qml, QJSEngine *);
 
-    // `reference` as typed, live from its first slide in the church's default translation,
-    // kept in the history and listed in Show mode. False, with nothing changed and
-    // ServiceList's report saying why, when it can't be read or has nothing to show.
+    // Takes `reference`, as typed, live from its first slide in the church's default
+    // translation. Adds it to the history and lists it in Show mode. Returns false when the
+    // reference can't be read or has nothing to show. Then nothing changes, and ServiceList's
+    // report says why.
     Q_INVOKABLE bool show(const QString &reference);
-    // The passage listed, live at `slide`. False when none is listed or there's no such slide.
+    // Takes the listed passage live at `slide`. Returns false when no passage is listed or
+    // there's no such slide.
     Q_INVOKABLE bool goLive(int slide);
-    // The passage listed into the open service as a reading, after the selected item.
+    // Adds the listed passage to the open service as a reading, after the selected item.
     Q_INVOKABLE bool addToService();
 
     QVariantList history() const;
@@ -63,7 +67,8 @@ signals:
     void changed();
 
 private:
-    // The passage expanded and rendered now; an empty error when it can show.
+    // Expands and renders the passage now. `refusal`, when given, says why it can't go live and
+    // stays empty when it can.
     visualis::LiveItem render(const visualis::ServiceItem &item, QString *refusal = nullptr) const;
     void remember(const QString &reference, const QString &query);
 

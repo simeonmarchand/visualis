@@ -31,8 +31,9 @@ struct LiveSnapshot
     // The service that item came from (#156), when another has been opened since. Older
     // journals don't have it: it's `service` then.
     QUuid liveService;
-    // The live item is a service item in no service: a passage looked up (#416). Without it,
-    // a null liveService would read as `service`. Older journals don't have it: false.
+    // True when the live item is a service item in no service, which is a looked-up passage
+    // (#416). Without this flag, a null liveService would read as `service`. Older journals
+    // lack the flag, so it reads as false.
     bool fromNoService = false;
     // What recovery renders the song with again (#93): the service item, overrides and all,
     // and the template, unless it's a built-in. Older journals have neither.

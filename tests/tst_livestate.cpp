@@ -974,7 +974,7 @@ private slots:
 
         live.show(libraryItem(sample()));
         QCOMPARE(live.liveServiceIdString(), QString());
-        // Nor does a service item that's in no service: a passage looked up (#416).
+        // Nor does a service item that's in no service, such as a looked-up passage (#416).
         QVERIFY(live.goToItem(1));
         LiveItem lookedUp = service().value(1);
         lookedUp.source->id = QUuid::createUuid();

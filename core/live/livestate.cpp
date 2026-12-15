@@ -27,7 +27,7 @@ bool LiveState::show(const LiveItem &item, int index)
 void LiveState::enterItem(const LiveItem &item, int index)
 {
     m_live = item;
-    // A library song or a passage looked up (#416) came from no service.
+    // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
     m_heldBack.clear();
     m_failedDefault = QUuid();   // one try per item: the file may be back
