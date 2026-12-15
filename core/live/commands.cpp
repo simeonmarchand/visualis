@@ -2,7 +2,6 @@
 
 #include "live/livestate.h"
 
-#include <QHash>
 
 namespace visualis {
 
@@ -53,42 +52,61 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
     return false;
 }
 
+namespace {
+
+struct CommandInfo
+{
+    const char *name;
+    const char *title;
+    CommandArgument argument;
+};
+
+// Every command runCommand knows, in the order Settings lists them.
+constexpr CommandInfo kCommands[] = {
+    {"next_slide", "Next Slide", CommandArgument::None},
+    {"prev_slide", "Previous Slide", CommandArgument::None},
+    {"goto_slide", "Go to Slide", CommandArgument::SlideIndex},
+    {"goto_group", "Go to Group", CommandArgument::GroupKey},
+    {"goto_item", "Go to Item", CommandArgument::ItemIndex},
+    {"clear_text", "Clear Text", CommandArgument::None},
+    {"clear_background", "Clear Background", CommandArgument::None},
+    {"show_background", "Show Background", CommandArgument::None},
+    {"fade_background", "Fade Background", CommandArgument::None},
+    {"play_pause_background", "Play/Pause Background", CommandArgument::None},
+    {"clear_all", "Clear All", CommandArgument::None},
+    {"black", "Black", CommandArgument::None},
+    {"logo", "Logo", CommandArgument::None},
+};
+
+const CommandInfo *findCommand(const QString &name)
+{
+    for (const CommandInfo &c : kCommands) {
+        if (name == QLatin1StringView(c.name))
+            return &c;
+    }
+    return nullptr;
+}
+
+} // namespace
+
 QStringList commandNames()
 {
-    return {"next_slide", "prev_slide", "goto_slide", "goto_group", "goto_item",
-            "clear_text", "clear_background", "show_background", "fade_background", "play_pause_background",
-            "clear_all", "black", "logo"};
+    QStringList names;
+    for (const CommandInfo &c : kCommands)
+        names << QString::fromLatin1(c.name);
+    return names;
 }
 
 CommandArgument commandArgument(const QString &name)
 {
-    if (name == "goto_slide")
-        return CommandArgument::SlideIndex;
-    if (name == "goto_item")
-        return CommandArgument::ItemIndex;
-    if (name == "goto_group")
-        return CommandArgument::GroupKey;
-    return CommandArgument::None;
+    const CommandInfo *c = findCommand(name);
+    return c ? c->argument : CommandArgument::None;
 }
 
 QString commandTitle(const QString &name)
 {
-    static const QHash<QString, QString> titles = {
-        {"next_slide", "Next Slide"},
-        {"prev_slide", "Previous Slide"},
-        {"goto_slide", "Go to Slide"},
-        {"goto_group", "Go to Group"},
-        {"goto_item", "Go to Item"},
-        {"clear_text", "Clear Text"},
-        {"clear_background", "Clear Background"},
-        {"show_background", "Show Background"},
-        {"fade_background", "Fade Background"},
-        {"play_pause_background", "Play/Pause Background"},
-        {"clear_all", "Clear All"},
-        {"black", "Black"},
-        {"logo", "Logo"},
-    };
-    return titles.value(name);
+    const CommandInfo *c = findCommand(name);
+    return c ? QString::fromLatin1(c->title) : QString();
 }
 
 } // namespace visualis
