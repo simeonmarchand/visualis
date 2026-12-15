@@ -2,7 +2,7 @@
 
 This guide is for the volunteer running Visualis during a service. It covers the controls you need on a Sunday morning. Keys are for a Mac keyboard. ⌘ is Command, ⌥ is Option, and ⇧ is Shift.
 
-The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
+The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. Outside a text field, Esc is Clear All. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
 
 The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window's title bar before you press a key or the clicker.
 
@@ -14,7 +14,7 @@ Edit mode never shows the right rail with the preview and the clear buttons. Pre
 
 1. **Check the outputs.** In the toolbar, the **Audience** and **Stage** buttons are green when each output is on its display. If either button is amber and reads "Off", click it to turn the output back on. If either is grey, Visualis can't find its display. Check the cable. To pick which display each output uses, open Settings (⌘,) and choose Displays.
 2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, press ⌘1, or click the first mode button in the toolbar (its tooltip says Show).
-3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
+3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. If **Relink media…** is greyed out, the missing file is the song's own background: the tooltip says so, and you fix it in the song editor. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
 4. **Pick a background** if the first item doesn't have its own. In the right rail, under **Background**, click **Choose…**. The background you pick goes on the audience output at once.
 
 ## Running the service
@@ -30,7 +30,7 @@ Edit mode never shows the right rail with the preview and the clear buttons. Pre
    - **Show** (the play button) takes a song live at once. The song isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
    - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
 
-   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible reference, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search box keeps the keys, so press Esc before you use the slide keys or the clicker.
+   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
 
 ## Clearing the screen
 
