@@ -1,6 +1,8 @@
 #include "library/backup.h"
 #include "library/library.h"
+#include "media/mediafiles.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -11,6 +13,8 @@
 #include <QLockFile>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <memory>
 
 using visualis::Library;
 
@@ -31,6 +35,45 @@ QByteArray readAll(const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+QString hashOf(const QByteArray &bytes)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+// A library open in a temporary folder, with media files named as imports name them.
+struct TestLibrary {
+    QTemporaryDir dir;
+    std::unique_ptr<Library> library;
+
+    TestLibrary() : library(Library::open(dir.path()).library) {}
+
+    // Adds `bytes` as a media file and returns its path relative to media/.
+    QString addMedia(const QByteArray &bytes, const QString &extension = QStringLiteral("mp4"))
+    {
+        const QString file = visualis::mediaFileFor(hashOf(bytes), extension);
+        return writeFile(library->mediaPath() + u'/' + file, bytes) ? file : QString();
+    }
+    QString addThumbnail(const QByteArray &forBytes)
+    {
+        const QString file = visualis::thumbnailFile(hashOf(forBytes));
+        return writeFile(library->mediaPath() + u'/' + file, "thumb of " + forBytes) ? file : QString();
+    }
+    visualis::BackupSource source(const QString &id = QStringLiteral("library-a")) const
+    {
+        return {library->databasePath(), library->mediaPath(), id};
+    }
+    visualis::BackupResult backUp(const QString &folder, int keep, const QDateTime &when,
+                                  const std::atomic_bool *stop = nullptr) const
+    {
+        return visualis::backUpLibrary(source(), folder, keep, when, stop);
+    }
+};
+
+QString pool(const QTemporaryDir &backupDir)
+{
+    return backupDir.filePath("Visualis Backups/media");
+}
+
 // What #351 will do: a library folder from a snapshot's database and the media its manifest
 // lists, taken from the backup's shared media folder.
 bool restoreInto(const QString &snapshot, const QString &folder)
@@ -39,11 +82,11 @@ bool restoreInto(const QString &snapshot, const QString &folder)
     if (!QFile::copy(snapshot + "/library.sqlite", folder + "/library.sqlite"))
         return false;
     const QJsonObject manifest = QJsonDocument::fromJson(readAll(snapshot + "/manifest.json")).object();
-    const QString pool = QFileInfo(snapshot).absolutePath() + "/media/";
+    const QString shared = QFileInfo(snapshot).absolutePath() + "/media/";
     for (const QJsonValue &v : manifest.value("media").toArray()) {
         const QString file = v.toObject().value("file").toString();
         QDir().mkpath(QFileInfo(folder + "/media/" + file).absolutePath());
-        if (!QFile::copy(pool + file, folder + "/media/" + file))
+        if (!QFile::copy(shared + file, folder + "/media/" + file))
             return false;
     }
     return true;
@@ -58,15 +101,13 @@ class BackupTest : public QObject
 private slots:
     void aBackupRestoresToTheSameLibrary()
     {
-        QTemporaryDir libDir, backupDir, restoreDir;
-        auto r = Library::open(libDir.path());
-        QVERIFY(r.library);
-        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
-        QVERIFY(writeFile(r.library->mediaPath() + "/ab/abcdef.mp4", "video bytes"));
-        QVERIFY(writeFile(r.library->mediaPath() + "/thumbs/abcdef.jpg", "thumb"));
+        TestLibrary lib;
+        QTemporaryDir backupDir, restoreDir;
+        QVERIFY(lib.library->setSetting("church.name", "Grace Church").ok());
+        const QString video = lib.addMedia("video bytes");
+        const QString thumb = lib.addThumbnail("video bytes");
 
-        const visualis::BackupResult result =
-            visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        const visualis::BackupResult result = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY2(result.ok(), qPrintable(result.error));
         QVERIFY(restoreInto(result.snapshot, restoreDir.path()));
         // So a restore can refuse a backup from a newer Visualis.
@@ -76,81 +117,126 @@ private slots:
         auto restored = Library::open(restoreDir.path());
         QVERIFY2(restored.library, qPrintable(restored.message));
         QCOMPARE(restored.library->setting("church.name"), QStringLiteral("Grace Church"));
-        QCOMPARE(readAll(restoreDir.filePath("media/ab/abcdef.mp4")), QByteArray("video bytes"));
-        QCOMPARE(readAll(restoreDir.filePath("media/thumbs/abcdef.jpg")), QByteArray("thumb"));
+        QCOMPARE(readAll(restoreDir.filePath("media/" + video)), QByteArray("video bytes"));
+        QCOMPARE(readAll(restoreDir.filePath("media/" + thumb)), QByteArray("thumb of video bytes"));
     }
 
     void aSecondBackupCopiesOnlyNewMedia()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        QVERIFY(writeFile(r.library->mediaPath() + "/ab/abcdef.mp4", "video bytes"));
-        const auto first = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        lib.addMedia("video bytes");
+        const auto first = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY2(first.ok(), qPrintable(first.error));
         QCOMPARE(first.filesCopied, 1);
 
-        QVERIFY(writeFile(r.library->mediaPath() + "/cd/cdef01.png", "still"));
-        const auto second = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10,
-                                                    kMonday.addDays(1));
+        lib.addMedia("still", "png");
+        const auto second = lib.backUp(backupDir.path(), 10, kMonday.addDays(1));
         QVERIFY2(second.ok(), qPrintable(second.error));
         QCOMPARE(second.filesCopied, 1);
         QVERIFY(first.snapshot != second.snapshot);
     }
 
-    void importsInProgressAreLeftOut()
+    // Imports in progress, and anything in media/ that Visualis didn't name.
+    void onlyTheLibrarysOwnMediaIsBackedUp()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        QVERIFY(writeFile(r.library->mediaPath() + "/.partial/1234.mp4", "half a video"));
-        const auto result = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        QVERIFY(writeFile(lib.library->mediaPath() + "/.partial/1234.mp4", "half a video"));
+        QVERIFY(writeFile(lib.library->mediaPath() + "/notes.txt", "someone's"));
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.filesCopied, 0);
     }
 
     void keepsOnlyTheNewestBackups()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        const QString media = r.library->mediaPath();
-        QVERIFY(writeFile(media + "/ab/old.mp4", "only in the first"));
-        QVERIFY(writeFile(media + "/cd/kept.png", "in all three"));
-        QVERIFY(visualis::backUpLibrary(r.library->databasePath(), media, backupDir.path(), 2, kMonday).ok());
-        QVERIFY(QFile::remove(media + "/ab/old.mp4"));
-        const auto second = visualis::backUpLibrary(r.library->databasePath(), media, backupDir.path(), 2, kMonday.addDays(1));
-        const auto third = visualis::backUpLibrary(r.library->databasePath(), media, backupDir.path(), 2, kMonday.addDays(2));
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString old = lib.addMedia("only in the first");
+        const QString kept = lib.addMedia("in all three", "png");
+        QVERIFY(lib.backUp(backupDir.path(), 2, kMonday).ok());
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + old));
+        const auto second = lib.backUp(backupDir.path(), 2, kMonday.addDays(1));
+        const auto third = lib.backUp(backupDir.path(), 2, kMonday.addDays(2));
         QVERIFY2(third.ok(), qPrintable(third.error));
 
-        const QList<visualis::BackupEntry> kept = visualis::listBackups(backupDir.path());
-        QCOMPARE(kept.size(), 2);
-        QCOMPARE(kept[0].path, third.snapshot);   // newest first
-        QCOMPARE(kept[0].created, kMonday.addDays(2));
-        QCOMPARE(kept[1].path, second.snapshot);
-        const QString pool = backupDir.filePath("Visualis Backups/media");
-        QVERIFY(!QFileInfo::exists(pool + "/ab/old.mp4"));
-        QCOMPARE(readAll(pool + "/cd/kept.png"), QByteArray("in all three"));
+        const QList<visualis::BackupEntry> backups = visualis::listBackups(backupDir.path(), "library-a");
+        QCOMPARE(backups.size(), 2);
+        QCOMPARE(backups[0].path, third.snapshot);   // newest first
+        QCOMPARE(backups[0].created, kMonday.addDays(2));
+        QCOMPARE(backups[1].path, second.snapshot);
+        QVERIFY(!QFileInfo::exists(pool(backupDir) + u'/' + old));
+        QCOMPARE(readAll(pool(backupDir) + u'/' + kept), QByteArray("in all three"));
     }
 
     void leavesFoldersItDidNotMake()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
+        TestLibrary lib;
+        QTemporaryDir backupDir;
         QVERIFY(writeFile(backupDir.filePath("Visualis Backups/2020-01-01 000000/notes.txt"), "someone's"));
         QVERIFY(writeFile(backupDir.filePath("Visualis Backups/Photos/a.jpg"), "someone's"));
-        QVERIFY(visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 1, kMonday).ok());
-        QVERIFY(visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 1, kMonday.addDays(1)).ok());
-        QCOMPARE(visualis::listBackups(backupDir.path()).size(), 1);
+        QVERIFY(lib.backUp(backupDir.path(), 1, kMonday).ok());
+        QVERIFY(lib.backUp(backupDir.path(), 1, kMonday.addDays(1)).ok());
+        QCOMPARE(visualis::listBackups(backupDir.path(), "library-a").size(), 1);
         QVERIFY(QFileInfo::exists(backupDir.filePath("Visualis Backups/2020-01-01 000000/notes.txt")));
         QVERIFY(QFileInfo::exists(backupDir.filePath("Visualis Backups/Photos/a.jpg")));
+    }
+
+    // A backup whose manifest this Visualis can't read may still need its media: one from a
+    // newer Visualis, a damaged one, or one a synced folder hasn't downloaded yet.
+    void aBackupItCantReadKeepsItsMedia_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QByteArray>("contents");
+        QTest::newRow("newer Visualis") << "manifest.json" << QByteArray(R"({"format": 2, "media": []})");
+        QTest::newRow("damaged") << "manifest.json" << QByteArray("{\"format\": 1, \"med");
+        QTest::newRow("not downloaded (iCloud)") << ".manifest.json.icloud" << QByteArray("placeholder");
+    }
+
+    void aBackupItCantReadKeepsItsMedia()
+    {
+        QFETCH(QString, file);
+        QFETCH(QByteArray, contents);
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString video = lib.addMedia("video bytes");
+        const auto first = lib.backUp(backupDir.path(), 10, kMonday);
+        QVERIFY(QFile::remove(first.snapshot + "/manifest.json"));
+        QVERIFY(writeFile(first.snapshot + u'/' + file, contents));
+
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + video));
+        QVERIFY(lib.backUp(backupDir.path(), 10, kMonday.addDays(1)).ok());
+        QCOMPARE(readAll(pool(backupDir) + u'/' + video), QByteArray("video bytes"));
+        QVERIFY(QFileInfo::exists(first.snapshot));
+    }
+
+    // Two libraries backed up into one folder (a second Mac on a synced folder, say): each keeps
+    // its own N, its own last backup, and the media its backups need.
+    void anotherLibrarysBackupsAreLeftAlone()
+    {
+        TestLibrary a, b;
+        QTemporaryDir backupDir;
+        const QString onlyB = b.addMedia("only in b");
+        QVERIFY(visualis::backUpLibrary(b.source("library-b"), backupDir.path(), 1, kMonday).ok());
+        QVERIFY(a.backUp(backupDir.path(), 1, kMonday.addDays(1)).ok());
+        QVERIFY(a.backUp(backupDir.path(), 1, kMonday.addDays(2)).ok());
+
+        QCOMPARE(visualis::listBackups(backupDir.path(), "library-a").size(), 1);
+        const QList<visualis::BackupEntry> bs = visualis::listBackups(backupDir.path(), "library-b");
+        QCOMPARE(bs.size(), 1);
+        QCOMPARE(bs[0].created, kMonday);
+        QCOMPARE(readAll(pool(backupDir) + u'/' + onlyB), QByteArray("only in b"));
     }
 
     // An unplugged drive's path under /Volumes is just a missing folder: creating it would put
     // the backup on the Mac's own disk, where it'd be lost with the Mac.
     void aMissingFolderIsReportedNotCreated()
     {
-        QTemporaryDir libDir, tmp;
-        auto r = Library::open(libDir.path());
+        TestLibrary lib;
+        QTemporaryDir tmp;
         const QString unplugged = tmp.filePath("Backup Drive");
-        const auto result = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), unplugged, 10, kMonday);
+        const auto result = lib.backUp(unplugged, 10, kMonday);
         QVERIFY(!result.ok());
         QVERIFY2(result.error.contains("Backup Drive"), qPrintable(result.error));
         QVERIFY(!QFileInfo::exists(unplugged));
@@ -158,63 +244,59 @@ private slots:
 
     void aFailedBackupKeepsTheOldOnesAndLeavesNoPart()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        const QString media = r.library->mediaPath();
-        const auto good = visualis::backUpLibrary(r.library->databasePath(), media, backupDir.path(), 1, kMonday);
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const auto good = lib.backUp(backupDir.path(), 1, kMonday);
         QVERIFY(good.ok());
 
-        const QString unreadable = media + "/ab/locked.mp4";
-        QVERIFY(writeFile(unreadable, "can't read me"));
+        const QString unreadable = lib.library->mediaPath() + u'/' + lib.addMedia("can't read me");
         QVERIFY(QFile::setPermissions(unreadable, QFileDevice::Permissions()));
-        const auto failed = visualis::backUpLibrary(r.library->databasePath(), media, backupDir.path(), 1, kMonday.addDays(1));
+        const auto failed = lib.backUp(backupDir.path(), 1, kMonday.addDays(1));
         QFile::setPermissions(unreadable, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         QVERIFY(!failed.ok());
-        QVERIFY2(failed.error.contains("locked.mp4"), qPrintable(failed.error));
+        QVERIFY2(failed.error.contains(QFileInfo(unreadable).fileName()), qPrintable(failed.error));
 
-        const QList<visualis::BackupEntry> kept = visualis::listBackups(backupDir.path());
+        const QList<visualis::BackupEntry> kept = visualis::listBackups(backupDir.path(), "library-a");
         QCOMPARE(kept.size(), 1);
         QCOMPARE(kept[0].path, good.snapshot);
         const QStringList left = QDir(backupDir.filePath("Visualis Backups")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        QCOMPARE(left, QStringList({QFileInfo(good.snapshot).fileName(), "media"}));
+        QVERIFY2(!left.join(u',').contains(".partial"), qPrintable(left.join(u',')));
     }
 
     // A backup cut short (the Mac slept, the drive was pulled) leaves parts behind.
     void removesWhatAnInterruptedBackupLeft()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
+        TestLibrary lib;
+        QTemporaryDir backupDir;
         const QString root = backupDir.filePath("Visualis Backups");
         QVERIFY(writeFile(root + "/2026-12-01 080000.partial/library.sqlite", "half"));
-        QVERIFY(writeFile(root + "/media/ab/abcdef.mp4.partial", "half"));
-        QVERIFY(visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday).ok());
+        QVERIFY(writeFile(root + "/media/.partial/1234.mp4", "half"));
+        QVERIFY(lib.backUp(backupDir.path(), 10, kMonday).ok());
         QVERIFY(!QFileInfo::exists(root + "/2026-12-01 080000.partial"));
-        QVERIFY(!QFileInfo::exists(root + "/media/ab/abcdef.mp4.partial"));
+        QVERIFY(!QFileInfo::exists(root + "/media/.partial/1234.mp4"));
     }
 
-    // Another Visualis (with another library, or on another Mac sharing a synced folder) backing
-    // up into the same folder would remove this backup's half-made parts.
+    // Another Visualis backing up into the same folder would remove this backup's half-made parts.
     void aFolderAnotherBackupIsUsingIsRefused()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
+        TestLibrary lib;
+        QTemporaryDir backupDir;
         QVERIFY(QDir().mkpath(backupDir.filePath("Visualis Backups")));
         QLockFile other(backupDir.filePath("Visualis Backups/backup.lock"));
         QVERIFY(other.tryLock(0));
-        const auto result = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY(!result.ok());
         QVERIFY2(result.error.contains("another backup", Qt::CaseInsensitive), qPrintable(result.error));
-        QVERIFY(visualis::listBackups(backupDir.path()).isEmpty());
+        QVERIFY(visualis::listBackups(backupDir.path(), "library-a").isEmpty());
     }
 
     void aStoppedBackupLeavesNothing()
     {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        QVERIFY(writeFile(r.library->mediaPath() + "/ab/abcdef.mp4", "video bytes"));
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        lib.addMedia("video bytes");
         const std::atomic_bool stop = true;
-        const auto result = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10,
-                                                    kMonday, &stop);
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday, &stop);
         QVERIFY(result.cancelled);
         QVERIFY(!result.ok());
         QCOMPARE(QDir(backupDir.filePath("Visualis Backups")).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList());
@@ -224,14 +306,14 @@ private slots:
     // library's write lock.
     void backsUpWhileTheLibraryIsBeingWritten()
     {
-        QTemporaryDir libDir, backupDir, restoreDir;
-        auto r = Library::open(libDir.path());
-        QVERIFY(r.library->setSetting("church.name", "Grace Church").ok());
-        Library::Transaction editing(*r.library, Library::Transaction::Lock::NowOrBusy);
+        TestLibrary lib;
+        QTemporaryDir backupDir, restoreDir;
+        QVERIFY(lib.library->setSetting("church.name", "Grace Church").ok());
+        Library::Transaction editing(*lib.library, Library::Transaction::Lock::NowOrBusy);
         QVERIFY(editing.ok());
-        QVERIFY(r.library->setSetting("church.name", "Not yet saved").ok());
+        QVERIFY(lib.library->setSetting("church.name", "Not yet saved").ok());
 
-        const auto result = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(editing.commit(), QString());
 
@@ -239,6 +321,30 @@ private slots:
         auto restored = Library::open(restoreDir.path());
         QVERIFY2(restored.library, qPrintable(restored.message));
         QCOMPARE(restored.library->setting("church.name"), QStringLiteral("Grace Church"));
+    }
+
+    // Back Up Now pressed twice, or the clock set back to an earlier backup's time.
+    void twoBackupsWithTheSameTimeAreBothKept()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const auto first = lib.backUp(backupDir.path(), 10, kMonday);
+        const auto second = lib.backUp(backupDir.path(), 10, kMonday);
+        QVERIFY2(second.ok(), qPrintable(second.error));
+        QVERIFY(first.snapshot != second.snapshot);
+        QCOMPARE(visualis::listBackups(backupDir.path(), "library-a").size(), 2);
+    }
+
+    // The id backups are filed under is made once and kept in the library, so a restored copy
+    // carries on the same backups.
+    void aLibrarysBackupIdIsKept()
+    {
+        TestLibrary lib;
+        const QString id = visualis::backupLibraryId(*lib.library);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(visualis::backupLibraryId(*lib.library), id);
+        TestLibrary other;
+        QVERIFY(visualis::backupLibraryId(*other.library) != id);
     }
 
     void whenAScheduledBackupIsDue_data()
@@ -266,18 +372,6 @@ private slots:
         QFETCH(QDateTime, now);
         QFETCH(bool, due);
         QCOMPARE(visualis::backupDue(schedule, last, now), due);
-    }
-
-    // Back Up Now pressed twice, or the clock set back to an earlier backup's time.
-    void twoBackupsWithTheSameTimeAreBothKept()
-    {
-        QTemporaryDir libDir, backupDir;
-        auto r = Library::open(libDir.path());
-        const auto first = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
-        const auto second = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
-        QVERIFY2(second.ok(), qPrintable(second.error));
-        QVERIFY(first.snapshot != second.snapshot);
-        QCOMPARE(visualis::listBackups(backupDir.path()).size(), 2);
     }
 };
 

@@ -3,6 +3,7 @@
 #include "media/mediaasset.h"
 
 #include <QByteArrayView>
+#include <QFile>
 #include <QSet>
 #include <QString>
 #include <atomic>
@@ -47,6 +48,10 @@ PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qin
 // creates a new file, syncs it to disk, and removes it if writing fails. Safe to call from any
 // thread.
 PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension);
+
+// Waits until `file`'s data is on the disk, not just in the OS's cache (#113). On macOS it uses
+// F_FULLFSYNC, which flushes the drive's own cache too. `file` must be open.
+bool syncToDisk(QFile &file);
 
 struct FileHash {
     QString hash;        // SHA-256, lower-case hex; empty unless ok()

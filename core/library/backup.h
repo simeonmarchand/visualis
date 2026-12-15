@@ -7,14 +7,22 @@
 
 namespace visualis {
 
+class Library;
+
 // Library backups to a folder the church chooses (#350, plan 5.9). Inside that folder, in
 // "Visualis Backups":
 //   media/…              every backed-up media file, at its path in the library's media/,
 //                        shared by all backups: a file is copied once (it's named by its hash)
 //   <yyyy-MM-dd HHmmss>/ one backup: library.sqlite and manifest.json, which lists the media
-//                        files it needs from media/
+//                        files it needs from media/ and the library it came from
 // Restoring (#351) copies a backup's library.sqlite and the files its manifest lists into a
 // new library folder.
+
+struct BackupSource {
+    QString databasePath;
+    QString mediaFolder;
+    QString libraryId;   // backupLibraryId(); a folder may hold backups of several libraries
+};
 
 struct BackupResult {
     QString error;        // for the operator; empty on success
@@ -24,20 +32,26 @@ struct BackupResult {
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
-// Backs up the library at `databasePath` and `mediaFolder` into `backupFolder`, then keeps only
-// the newest `keep` backups. Reads the database through its own connection, so the library
-// stays open and writable meanwhile. Safe to call from any thread.
-BackupResult backUpLibrary(const QString &databasePath, const QString &mediaFolder, const QString &backupFolder,
-                           int keep, const QDateTime &now, const std::atomic_bool *stop = nullptr);
+// The id this library's backups are filed under, made and saved in the library's settings the
+// first time. It travels with the database, so a restored library carries on the same backups.
+// Empty when it couldn't be saved (another program holds the library's write lock).
+QString backupLibraryId(Library &library);
+
+// Backs up `library` into `backupFolder`, then keeps only its newest `keep` backups. Reads the
+// database through its own connection, so the library stays open and writable meanwhile.
+// Everything it writes is on the disk before it reports success. Safe to call from any thread.
+BackupResult backUpLibrary(const BackupSource &library, const QString &backupFolder, int keep, const QDateTime &now,
+                           const std::atomic_bool *stop = nullptr);
 
 struct BackupEntry {
     QString path;        // the backup's folder, absolute
     QDateTime created;   // UTC
 };
 
-// The complete backups in `backupFolder`, newest first. A folder without a readable manifest
-// isn't one: a backup in progress, or something Visualis didn't write.
-QList<BackupEntry> listBackups(const QString &backupFolder);
+// The complete backups of library `libraryId` in `backupFolder`, newest first. A folder
+// without a readable manifest isn't one: a backup in progress, or something Visualis didn't
+// write.
+QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
 
 enum class BackupSchedule { Off, Daily, Weekly };
 
