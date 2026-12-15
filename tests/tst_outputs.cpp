@@ -876,6 +876,32 @@ private slots:
                  theme->property("groupNone").value<QColor>());
     }
 
+    // #379: a group label on a pill picks dark or light text from the pill's fill, as the operator
+    // UI's slide labels do. Text off a pill keeps the template's color.
+    void stagePillLabelContrastsWithItsFill()
+    {
+        QQuickWindow *stage = output("stage");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto labelColor = [&](const char *name) {
+            return findItem(stage, name)->property("color").value<QColor>();
+        };
+
+        Song light = oneSlide("Light");
+        light.groups[0].color = "#f2f2f2";
+        m_live->show(libraryItem(light), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Light"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnBright").value<QColor>());
+        const QColor templateColor = labelColor("stageText_title");
+        QVERIFY(templateColor != labelColor("stageText_group"));
+
+        Song dark = oneSlide("Dark");
+        dark.groups[0].color = "#202020";
+        m_live->show(libraryItem(dark), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Dark"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnAccent").value<QColor>());
+        QCOMPARE(labelColor("stageText_title"), templateColor);
+    }
+
     void stageSaysNextIsBlankNotTheEnd()
     {
         // Verse, then the blank intro: the next slide is "" but the song isn't over.

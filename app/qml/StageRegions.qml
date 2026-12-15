@@ -112,6 +112,7 @@ Item {
                 shadowName: "stageShadow_" + region.regionId
 
                 Rectangle {
+                    id: pill
                     objectName: "stagePill_" + region.regionId
                     visible: region.onPill && label.text !== ""
                     color: Theme.groupFill(root.groupColors[region.source] ?? "")
@@ -162,7 +163,8 @@ Item {
                     font.capitalization: region.textStyle.capitalization
                     font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
                     lineHeight: region.textStyle.lineHeight
-                    color: region.textStyle.color
+                    // A pill's label contrasts with the pill's fill, as the operator UI's slide labels do (#379).
+                    color: region.onPill ? Theme.textOn(pill.color) : region.textStyle.color
                     style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color
                 }
