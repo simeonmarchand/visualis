@@ -863,7 +863,7 @@ private slots:
         QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
 
         // Text from before #210 records no reference, so the dialog parses it against the
-        // reading's reference as that changes, as the slides do.
+        // reading's reference until the reference changes, as the slides do.
         ServiceItem older;
         older.id = QUuid::createUuid();
         older.kind = ServiceItem::Kind::Scripture;
