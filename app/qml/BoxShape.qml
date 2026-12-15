@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Visualis.Ui
 
 // A region's box behind its text: the fill, the stroke and the box's shadow (#390, #400). RegionBox
@@ -55,16 +54,11 @@ Item {
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled
-        sourceComponent: MultiEffect {
+        sourceComponent: ShadowEffect {
             objectName: shape.shadowName
             source: body
-            shadowEnabled: true
-            shadowColor: shape.boxStyle.boxShadow.color
-            shadowOpacity: shape.boxStyle.boxShadow.opacity
-            shadowBlur: shape.boxStyle.boxShadow.blur
-            shadowHorizontalOffset: shape.outputHeight * shape.boxStyle.boxShadow.offset
-            shadowVerticalOffset: shape.outputHeight * shape.boxStyle.boxShadow.offset
-            autoPaddingEnabled: true
+            shadow: shape.boxStyle.boxShadow
+            outputHeight: shape.outputHeight
         }
     }
 }

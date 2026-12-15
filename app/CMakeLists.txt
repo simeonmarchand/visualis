@@ -51,6 +51,7 @@ qt_add_qml_module(visualis_ui
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
         qml/RegionBox.qml
+        qml/ShadowEffect.qml
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml

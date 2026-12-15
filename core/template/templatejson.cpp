@@ -186,6 +186,21 @@ QJsonObject overlay(QJsonObject kept, const QJsonObject &known)
 
 QString time(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
+// The text's shadow and the box's (#400) are the same kind of value.
+QJsonObject shadowToJson(const Shadow &s)
+{
+    return {{"enabled", s.enabled}, {"color", s.color}, {"opacity", s.opacity}, {"blur", s.blur}, {"offset", s.offset}};
+}
+
+void readShadow(Reader &r, Shadow &s)
+{
+    r.boolean("enabled", s.enabled);
+    r.color("color", s.color);
+    r.number("opacity", 0, 1, s.opacity);
+    r.number("blur", 0, 1, s.blur);
+    r.number("offset", -0.1, 0.1, s.offset);
+}
+
 } // namespace
 
 QJsonObject transitionToJson(const Transition &t)
@@ -248,16 +263,13 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"align", kHAligns.value(int(s.hAlign))},
         {"verticalAlign", kVAligns.value(int(s.vAlign))},
         {"lineHeight", s.lineHeight},
-        {"shadow", QJsonObject{{"enabled", s.shadow.enabled}, {"color", s.shadow.color}, {"opacity", s.shadow.opacity},
-                               {"blur", s.shadow.blur}, {"offset", s.shadow.offset}}},
+        {"shadow", shadowToJson(s.shadow)},
         {"outline", QJsonObject{{"color", s.outline.color}, {"width", s.outline.width}}},
         {"fill", QJsonObject{{"enabled", s.fill.enabled}, {"color", s.fill.color}, {"opacity", s.fill.opacity},
                              {"radius", s.fill.radius}, {"padding", s.fill.padding}}},
         {"boxStroke", QJsonObject{{"enabled", s.boxStroke.enabled}, {"color", s.boxStroke.color},
                                   {"width", s.boxStroke.width}}},
-        {"boxShadow", QJsonObject{{"enabled", s.boxShadow.enabled}, {"color", s.boxShadow.color},
-                                  {"opacity", s.boxShadow.opacity}, {"blur", s.boxShadow.blur},
-                                  {"offset", s.boxShadow.offset}}},
+        {"boxShadow", shadowToJson(s.boxShadow)},
     };
 }
 
@@ -293,11 +305,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
 
     if (const QJsonObject sh = r.object("shadow"); !sh.isEmpty()) {
         Reader sr(sh, r.where("shadow"), warnings);
-        sr.boolean("enabled", s.shadow.enabled);
-        sr.color("color", s.shadow.color);
-        sr.number("opacity", 0, 1, s.shadow.opacity);
-        sr.number("blur", 0, 1, s.shadow.blur);
-        sr.number("offset", -0.1, 0.1, s.shadow.offset);
+        readShadow(sr, s.shadow);
     }
     if (const QJsonObject ol = r.object("outline"); !ol.isEmpty()) {
         Reader orr(ol, r.where("outline"), warnings);
@@ -320,11 +328,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     }
     if (const QJsonObject bs = r.object("boxShadow"); !bs.isEmpty()) {
         Reader bsr(bs, r.where("boxShadow"), warnings);
-        bsr.boolean("enabled", s.boxShadow.enabled);
-        bsr.color("color", s.boxShadow.color);
-        bsr.number("opacity", 0, 1, s.boxShadow.opacity);
-        bsr.number("blur", 0, 1, s.boxShadow.blur);
-        bsr.number("offset", -0.1, 0.1, s.boxShadow.offset);
+        readShadow(bsr, s.boxShadow);
     }
     return s;
 }

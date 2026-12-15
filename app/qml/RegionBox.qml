@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Visualis.Ui
 
 // One text region's box as the outputs draw it (#390). It draws the box (BoxShape: the fill, stroke
@@ -49,17 +48,12 @@ Item {
         visible: !box.textStyle.shadow.enabled   // drawn through the shadow effect instead
     }
 
-    MultiEffect {
+    ShadowEffect {
         id: shadow
         visible: box.textStyle.shadow.enabled
         source: inner
         anchors.fill: inner
-        shadowEnabled: true
-        shadowColor: box.textStyle.shadow.color
-        shadowOpacity: box.textStyle.shadow.opacity
-        shadowBlur: box.textStyle.shadow.blur
-        shadowHorizontalOffset: box.outputHeight * box.textStyle.shadow.offset
-        shadowVerticalOffset: box.outputHeight * box.textStyle.shadow.offset
-        autoPaddingEnabled: true
+        shadow: box.textStyle.shadow
+        outputHeight: box.outputHeight
     }
 }
