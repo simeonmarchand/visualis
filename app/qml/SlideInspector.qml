@@ -30,6 +30,10 @@ Rectangle {
     property bool outlineExpanded: false
     property bool shadowExpanded: false
     property bool fillExpanded: false
+    property bool strokeExpanded: false
+    property bool boxShadowExpanded: false
+    // Whether a box resize keeps its aspect ratio (#400). The canvas shares this setting.
+    property bool aspectLocked: false
     property bool notesExpanded: false
     property bool _syncingNotes: false
     property bool _notesDirty: false
@@ -42,6 +46,7 @@ Rectangle {
     signal beforeMutate()
     signal backgroundPickRequested(string currentId, var onChosen)
     signal doneRequested()
+    signal aspectLockToggled()
     signal showRequested()
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
@@ -359,11 +364,18 @@ Rectangle {
                         refWidth: inspector.refWidth
                         refHeight: inspector.refHeight
                         fillExpanded: inspector.fillExpanded
+                        strokeExpanded: inspector.strokeExpanded
+                        shadowExpanded: inspector.boxShadowExpanded
+                        aspectLocked: inspector.aspectLocked
                         onAlignRequested: edge => inspector.session.alignSelectedFrame(edge)
                         onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                         onResetRequested: path => inspector.session.resetSlideProperty(path)
                         onResetBoxRequested: inspector.session.resetSlideFrame()
                         onFillToggled: inspector.fillExpanded = !inspector.fillExpanded
+                        onStrokeToggled: inspector.strokeExpanded = !inspector.strokeExpanded
+                        onShadowToggled: inspector.boxShadowExpanded = !inspector.boxShadowExpanded
+                        onAspectLockToggled: inspector.aspectLockToggled()
+                        onResizeRequested: (orientation, size) => inspector.session.resizeSelectedFrame(orientation, size, inspector.aspectLocked)
                     }
                 }
             }

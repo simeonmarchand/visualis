@@ -1365,6 +1365,43 @@ private slots:
             QCOMPARE(g.slideOverrides.size(), g.slides.size());
     }
 
+    // The size fields resize the box on every selected slide, each from that slide's frame (#400).
+    // With the aspect ratio locked, each box keeps its own aspect ratio.
+    void theSizeFieldsResizeEachSelectedSlide()
+    {
+        const QString a = slideKey(1), b = slideKey(2);
+        m_editor->selectSlide(a, false);
+        m_editor->setSlideProperty("frame.w", 0.4);
+        m_editor->setSlideProperty("frame.h", 0.2);
+        m_editor->selectSlide(b, false);
+        m_editor->setSlideProperty("frame.w", 0.3);
+        m_editor->setSlideProperty("frame.h", 0.3);
+        m_editor->selectSlide(a, true);
+
+        QSignalSpy changedSpy(m_editor.get(), &SongEditor::changed);
+        m_editor->resizeSelectedFrame(Qt::Horizontal, 0.6, true);
+        QCOMPARE(changedSpy.count(), 1);
+        QCOMPARE(previewStyle(1).frame.size(), QSizeF(0.6, 0.3));
+        QCOMPARE(previewStyle(2).frame.size(), QSizeF(0.6, 0.6));
+
+        m_editor->resizeSelectedFrame(Qt::Vertical, 0.4, false);
+        QCOMPARE(previewStyle(1).frame.size(), QSizeF(0.6, 0.4));
+        QCOMPARE(previewStyle(2).frame.size(), QSizeF(0.6, 0.4));
+        QCOMPARE(m_editor->overriddenProperties(), (QStringList{"frame.h", "frame.w"}));
+    }
+
+    void aLockedCanvasResizeKeepsTheShape()
+    {
+        const QString key = slideKey(1);
+        m_editor->selectSlide(key, false);
+        const QRectF start(0.1, 0.2, 0.4, 0.2);
+        const int corner = int(Qt::RightEdge | Qt::BottomEdge);
+        QCOMPARE(m_editor->previewDragFrame(start, corner, 0.1, 0.0, true, -1, -1, true)["frame"].toRectF(),
+                 QRectF(0.1, 0.2, 0.5, 0.25));
+        m_editor->dragSlideFrame(start, corner, 0.1, 0.0, true, -1, -1, true);
+        QCOMPARE(previewStyle(1).frame, QRectF(0.1, 0.2, 0.5, 0.25));
+    }
+
     // #178: dragging/nudging a slide frame writes frame overrides atomically with magnetic
     // center snapping, and splitting a slide at a cursor preserves overrides in lockstep.
     void dragNudgeAndSplitSlideFrame()
@@ -2080,6 +2117,17 @@ private slots:
         const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
         QTest::mouseDClick(main, Qt::LeftButton, {}, boxCenter);
         QTRY_VERIFY(inlineEd->isVisible());
+        // The box draws behind the text being edited, in the same place, and its shadow is clipped
+        // only at the slide's edge, as on the outputs (#400).
+        QQuickItem *inlineBox = findItem(editView, "inlineBoxShape");
+        QVERIFY(inlineBox && inlineBox->isVisible());
+        QCOMPARE(inlineBox->mapRectToScene(QRectF(0, 0, inlineBox->width(), inlineBox->height())),
+                 regionBox->mapRectToScene(QRectF(0, 0, regionBox->width(), regionBox->height())));
+        QQuickItem *clipper = inlineBox;
+        while (clipper && !clipper->clip())
+            clipper = clipper->parentItem();
+        QVERIFY(clipper);
+        QCOMPARE(clipper->objectName(), QStringLiteral("canvasArtboardContent"));
         const QFont inlineFont = inlineEd->property("font").value<QFont>();
         QVERIFY(inlineFont.italic());
         QVERIFY(inlineFont.underline());

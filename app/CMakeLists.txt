@@ -49,7 +49,9 @@ qt_add_qml_module(visualis_ui
         qml/OutputWindow.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
+        qml/BoxShape.qml
         qml/RegionBox.qml
+        qml/ShadowEffect.qml
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
@@ -91,6 +93,8 @@ qt_add_qml_module(visualis_ui
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
+        qml/CollapsibleHeader.qml
+        qml/ShadowSection.qml
         qml/TextStylePanel.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml

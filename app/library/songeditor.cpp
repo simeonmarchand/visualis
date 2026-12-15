@@ -760,12 +760,13 @@ QString SongEditor::splitSlideText(const QString &key, const QString &text, int 
 }
 
 QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
-                                         bool snap, double snapThresholdX, double snapThresholdY) const
+                                         bool snap, double snapThresholdX, double snapThresholdY,
+                                         bool keepAspect) const
 {
     if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
         return {};
     const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
-                                                               snapThresholdX, snapThresholdY);
+                                                               snapThresholdX, snapThresholdY, keepAspect);
     if (!res)
         return {};
     return {
@@ -776,9 +777,10 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
 }
 
 QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
-                                       bool snap, double snapThresholdX, double snapThresholdY)
+                                       bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
 {
-    const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY);
+    const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY,
+                                                 keepAspect);
     if (preview.isEmpty())
         return {};
     const QRectF f = preview.value(QStringLiteral("frame")).toRectF();
@@ -825,6 +827,30 @@ void SongEditor::alignSelectedFrame(const QString &edge)
             return {};
         const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY);
         return overrides::setProperty(o, m_regionId, path, isHorizontal(*align) ? f.x() : f.y());
+    });
+}
+
+void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect)
+{
+    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+        return;
+    const Template t = songTemplate();
+    editSelected([&](QJsonObject &o) -> QString {
+        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        if (!style)
+            return {};
+        const std::optional<QRectF> f = resizedFrame(style->frame, orientation, size, keepAspect);
+        if (!f)
+            return QStringLiteral("%1 isn't a size").arg(size);
+        // With the lock off, only the field's side changes, so the other side keeps following the template.
+        if (keepAspect || orientation == Qt::Horizontal) {
+            if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("frame.w"), f->width());
+                !err.isEmpty())
+                return err;
+        }
+        if (keepAspect || orientation == Qt::Vertical)
+            return overrides::setProperty(o, m_regionId, QStringLiteral("frame.h"), f->height());
+        return {};
     });
 }
 

@@ -1019,6 +1019,33 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.3, 0.35, 0.4, 0.3));
     }
 
+    // With the aspect ratio locked, a canvas resize and the size fields keep the box's aspect ratio (#400).
+    void aLockedResizeKeepsTheBoxsShape()
+    {
+        m_editor->create("Ours");
+        const QRectF start(0.2, 0.2, 0.4, 0.2);
+        m_editor->setStyle({{"frame", QVariantMap{{"x", 0.2}, {"y", 0.2}, {"w", 0.4}, {"h", 0.2}}}});
+        const int corner = int(Qt::RightEdge | Qt::BottomEdge);
+        QCOMPARE(m_editor->previewDragFrame(start, corner, 0.1, 0.02, true, -1, -1, true)["frame"].toRectF(),
+                 QRectF(0.2, 0.2, 0.5, 0.25));
+        m_editor->dragFrame(start, corner, 0.1, 0.02, true, -1, -1, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["h"].toDouble(), 0.25);
+
+        m_editor->resizeFrame(Qt::Vertical, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["w"].toDouble(), 0.6);
+        m_editor->resizeFrame(Qt::Horizontal, 0.4, false);
+        m_editor->flush();
+        QCOMPARE(storedStyle().frame, QRectF(0.2, 0.2, 0.4, 0.3));
+    }
+
+    void aBuiltInCantBeResized()
+    {
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        const QVariant before = m_editor->style()["frame"];
+        m_editor->resizeFrame(Qt::Horizontal, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"], before);
+    }
+
     // Nothing to drag on a built-in, so no preview either.
     void aBuiltInHasNoDragPreview()
     {
@@ -1471,6 +1498,30 @@ private slots:
         click(window, scrolledTo(window, themeItem(window, "fillEnabledCheck")));
         QVERIFY(editor->style().value("fill").toMap().value("enabled").toBool());
         QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
+    }
+
+    // In Theme mode, the Box controls' lock makes the size fields keep the box's aspect ratio, and the
+    // Stroke and Shadow sections edit the box's stroke and shadow (#400).
+    void theThemeBoxLockStrokeAndShadowEditTheTemplate()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->setStyle(map("{'frame': {'x': 0.2, 'y': 0.2, 'w': 0.4, 'h': 0.2}}"));
+
+        click(window, scrolledTo(window, themeItem(window, "boxAspectLock")));
+        QTRY_VERIFY(themeItem(window, "boxAspectLock")->property("active").toBool());
+        QMetaObject::invokeMethod(themeItem(window, "boxStepper_w"), "valueEdited", Q_ARG(double, 960));   // of 1920
+        QCOMPARE(editor->style().value("frame").toMap().value("h").toDouble(), 0.25);
+
+        click(window, scrolledTo(window, themeItem(window, "strokeSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "strokeEnabledCheck")));
+        QVERIFY(editor->style().value("boxStroke").toMap().value("enabled").toBool());
+        click(window, scrolledTo(window, themeItem(window, "boxShadowSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "boxShadowEnabledCheck")));
+        QVERIFY(editor->style().value("boxShadow").toMap().value("enabled").toBool());
     }
 
     // A built-in template can't be edited, but its look can be copied for a template that can.

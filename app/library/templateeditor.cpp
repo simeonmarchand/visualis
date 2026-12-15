@@ -366,6 +366,17 @@ void TemplateEditor::alignFrame(const QString &edge)
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
+void TemplateEditor::resizeFrame(Qt::Orientation orientation, double size, bool keepAspect)
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r)
+        return;
+    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect);
+    if (!f)
+        return;
+    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}}}});
+}
+
 void TemplateEditor::setSafeArea(double x, double y)
 {
     if (!requireEditable())
@@ -583,12 +594,13 @@ void TemplateEditor::setBackgroundColor(const QString &color)
 }
 
 void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
-                               bool snap, double snapThresholdX, double snapThresholdY)
+                               bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
-    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
+                                        keepAspect);
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -596,11 +608,13 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
 }
 
 QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
-                                             bool snap, double snapThresholdX, double snapThresholdY) const
+                                             bool snap, double snapThresholdX, double snapThresholdY,
+                                             bool keepAspect) const
 {
     if (!m_tmpl.region(m_regionId) || builtIn())
         return {};
-    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
+                                        keepAspect);
     if (!res)
         return {};
     return {
