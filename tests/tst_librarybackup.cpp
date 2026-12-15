@@ -2,7 +2,9 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -149,6 +151,54 @@ private slots:
         LibraryBackup opened(m_songs);
         QTRY_COMPARE(backups(m_backups), 1);
         QTRY_VERIFY(!opened.running());
+    }
+
+    // In the app the singleton exists before the library opens (the menu bar uses it), so
+    // opening a library must start the check.
+    void openingALibraryChecksAtOnce()
+    {
+        m_backup->setSchedule("daily");
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_COMPARE(backups(m_backups), 1);
+        QTRY_VERIFY(!m_backup->running() && !m_backup->checking());
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(m_n) + "-second")));
+        QTRY_COMPARE(backups(m_backups), 1);   // the second library's own
+        QTRY_VERIFY(!m_backup->running() && !m_backup->checking());
+        QVERIFY(!m_backup->lastBackup().isEmpty());
+    }
+
+    // The Mac's clock was ahead at an earlier backup. That backup doesn't count as the last one,
+    // or every 15-minute check would back up again.
+    void aBackupDatedInTheFutureDoesntRepeatTheSchedule()
+    {
+        const visualis::BackupSource source{m_songs->library()->databasePath(), m_songs->library()->mediaPath(),
+                                            visualis::backupLibraryId(*m_songs->library())};
+        QVERIFY(visualis::backUpLibrary(source, m_backups, 10, QDateTime::currentDateTimeUtc().addYears(1)).ok());
+        m_backup->setSchedule("daily");
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_COMPARE(backups(m_backups), 2);
+        QTRY_VERIFY(!m_backup->running() && !m_backup->checking());
+
+        QVERIFY(m_backup->checkSchedule());
+        QTRY_VERIFY(!m_backup->checking());
+        QVERIFY(!m_backup->running());
+        QCOMPARE(backups(m_backups), 2);
+    }
+
+    // A backup folder Visualis can't read stops old media being cleaned up: the report says
+    // which, so the church can deal with it before the drive fills.
+    void blockedCleanupIsReported()
+    {
+        QVERIFY(QDir().mkpath(m_backups + "/Visualis Backups/2020-01-01 000000"));
+        QFile damaged(m_backups + "/Visualis Backups/2020-01-01 000000/manifest.json");
+        QVERIFY(damaged.open(QIODevice::WriteOnly) && damaged.write("{") == 1);
+        damaged.close();
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QVERIFY(m_backup->backUpNow());
+        QTRY_VERIFY(!m_backup->running());
+        QVERIFY(!m_backup->failed());
+        QVERIFY2(m_backup->report().contains("2020-01-01 000000"), qPrintable(m_backup->report()));
     }
 
     void aScheduledBackupWaitsWhileAServiceIsLive()

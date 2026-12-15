@@ -47,6 +47,24 @@ std::optional<BackupSchedule> scheduleNamed(const QString &name)
     return it == std::end(kSchedules) ? std::nullopt : std::optional(it->schedule);
 }
 
+// The outcome of a backup in a line or two, for the operator.
+QString backupReport(const visualis::BackupResult &result)
+{
+    if (result.cancelled)
+        return LibraryBackup::tr("The backup was stopped.");
+    if (!result.ok())
+        return LibraryBackup::tr("The backup failed: %1").arg(result.error);
+    QString report = result.filesCopied == 0 ? LibraryBackup::tr("Backed up. No new media to copy.")
+                     : result.filesCopied == 1
+                         ? LibraryBackup::tr("Backed up, with 1 new media file.")
+                         : LibraryBackup::tr("Backed up, with %1 new media files.").arg(result.filesCopied);
+    if (!result.cleanupBlockedBy.isEmpty())
+        report += u' ' + LibraryBackup::tr("Old media wasn't cleaned up, because the backup in \"%1\" can't be read. "
+                                          "If it's no longer needed, move it out of the Visualis Backups folder.")
+                             .arg(result.cleanupBlockedBy);
+    return report;
+}
+
 // Lowers the worker's disk priority so the outputs' video reads go first on a shared disk.
 // Time Machine does the same (#350).
 void yieldDiskToOthers()
@@ -69,6 +87,7 @@ struct LibraryBackup::Run {
     };
     bool backUp = false;
     QString folder;
+    QString libraryId;
     QThread *thread = nullptr;
     std::shared_ptr<State> state = std::make_shared<State>();
 };
@@ -84,8 +103,11 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
 
     connect(this, &LibraryBackup::runningChanged, this, &LibraryBackup::canBackUpChanged);
     connect(this, &LibraryBackup::settingsChanged, this, &LibraryBackup::canBackUpChanged);
-    if (m_songs)
+    if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryBackup::canBackUpChanged);
+        // In the app this object exists before the library opens: the menu bar uses it.
+        connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryBackup::checkSchedule);
+    }
     m_timer.setInterval(15min);
     connect(&m_timer, &QTimer::timeout, this, &LibraryBackup::checkSchedule);
     m_timer.start();
@@ -217,13 +239,21 @@ bool LibraryBackup::start(bool backUp)
     m_run = std::make_unique<Run>();
     m_run->backUp = backUp;
     m_run->folder = m_folder;
+    m_run->libraryId = id;
     m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
                                      source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
         yieldDiskToOthers();
         if (backUp)
             state->result = visualis::backUpLibrary(source, folder, keep, QDateTime::currentDateTimeUtc(), &state->stop);
-        const QList<visualis::BackupEntry> backups = visualis::listBackups(folder, source.libraryId);
-        state->last = backups.isEmpty() ? QDateTime() : backups.first().created;
+        // One dated in the future (the Mac's clock was ahead) isn't the last: it would make every
+        // check due.
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        for (const visualis::BackupEntry &b : visualis::listBackups(folder, source.libraryId)) {
+            if (b.created <= now) {
+                state->last = b.created;
+                break;
+            }
+        }
     });
     connect(m_run->thread, &QThread::finished, this, &LibraryBackup::finish);
     m_run->thread->start(QThread::LowPriority);
@@ -237,10 +267,14 @@ void LibraryBackup::finish()
     run->thread->wait();   // already finished: returns at once
     delete run->thread;
     bool backUpNext = std::exchange(m_backUpAfterRead, false);
-    // The folder changed while the worker ran. Its results describe the old folder, so read the
-    // new one.
-    bool startNext = run->folder != m_folder;
-    if (!startNext) {
+    // The folder or the library changed while the worker ran. Its results describe the old one,
+    // so read again.
+    visualis::Library *library = m_songs ? m_songs->library() : nullptr;
+    bool startNext = run->folder != m_folder || !library || run->libraryId != visualis::backupLibraryId(*library);
+    if (startNext) {
+        m_lastBackup.clear();
+        emit reportChanged();
+    } else {
         const Run::State &s = *run->state;
         m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
         if (!run->backUp) {
@@ -248,16 +282,8 @@ void LibraryBackup::finish()
             backUpNext = backUpNext || (!live && visualis::backupDue(m_schedule, s.last, QDateTime::currentDateTimeUtc()));
             startNext = backUpNext;
             emit reportChanged();
-        } else if (s.result.cancelled) {
-            setReport(tr("The backup was stopped."), true);
-        } else if (!s.result.ok()) {
-            setReport(tr("The backup failed: %1").arg(s.result.error), true);
-        } else if (s.result.filesCopied == 0) {
-            setReport(tr("Backed up. No new media to copy."), false);
-        } else if (s.result.filesCopied == 1) {
-            setReport(tr("Backed up, with 1 new media file."), false);
         } else {
-            setReport(tr("Backed up, with %1 new media files.").arg(s.result.filesCopied), false);
+            setReport(backupReport(s.result), !s.result.ok());
         }
     }
     if (startNext && !start(backUpNext) && backUpNext && !m_failed)
