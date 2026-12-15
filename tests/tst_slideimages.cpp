@@ -3,6 +3,7 @@
 #include "deck/slideimages.h"
 #include "media/mediafiles.h"
 
+#include <QColorSpace>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -138,6 +139,22 @@ private slots:
         // The 4:3 slide gets black bars at the sides.
         QVERIFY(near(QImage(result.slides[0].partial).pixel(5, 90), Qt::black));
         QVERIFY(!result.source.isNull());
+    }
+
+    // An image tagged with another colour space is converted to sRGB, so it shows as it did in
+    // the program that exported it. Mid-grey in linear light is about 188 in sRGB.
+    void anImageInAnotherColourSpaceIsConvertedToSrgb()
+    {
+        QImage image(64, 36, QImage::Format_RGB32);
+        image.fill(QColor(128, 128, 128));
+        image.setColorSpace(QColorSpace(QColorSpace::Primaries::SRgb, QColorSpace::TransferFunction::Linear));
+        QVERIFY(image.save(m_folder + "/Slide1.png"));
+        QVERIFY(QImage(m_folder + "/Slide1.png").colorSpace().isValid());
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(request(), cancel);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        const QRgb shown = QImage(result.slides[0].partial).pixel(160, 90);
+        QVERIFY2(std::abs(qGreen(shown) - 188) <= 3, qPrintable(QString::number(qGreen(shown))));
     }
 
     // An image over Qt's default 256 MB decode limit still imports, because slides use the media

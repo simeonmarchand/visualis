@@ -73,7 +73,7 @@ DeckKind kindOfLocal(const QUrl &file)
 {
     if (!file.isLocalFile())
         return DeckKind::None;
-    const QString path = file.toLocalFile();
+    const QString path = QDir::cleanPath(file.toLocalFile());   // a folder's URL may end in a slash
     return deckKindOf(path, QFileInfo(path).isDir());
 }
 
@@ -94,7 +94,7 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
     const std::optional<ServiceList::Placement> where = m_services->placementFor(serviceId, at);
     if (!where)
         return false;
-    const QFileInfo info(QDir::cleanPath(file.toLocalFile()));   // a folder's URL may end in a slash
+    const QFileInfo info(QDir::cleanPath(file.toLocalFile()));
     const QString title = kind == DeckKind::SlideImages ? info.fileName() : info.completeBaseName();
     m_job = Job{serviceId, *where, info.filePath(), kind, title, library->mediaPath()};
     start();

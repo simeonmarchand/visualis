@@ -382,9 +382,13 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         DeckImporter *importer = this->importer();
         const QUrl package = imageFolder("Sermon.key", 2);
-        QVERIFY(!importer->canImport(package));
-        QVERIFY(!importer->importDeck(m_services->openId(), package, -1));
-        QVERIFY(!importer->busy());
+        // Finder adds a trailing slash to a folder's URL.
+        const QUrl dragged = QUrl::fromLocalFile(package.toLocalFile() + "/");
+        for (const QUrl &url : {package, dragged}) {
+            QVERIFY2(!importer->canImport(url), qPrintable(url.toString()));
+            QVERIFY2(!importer->importDeck(m_services->openId(), url, -1), qPrintable(url.toString()));
+            QVERIFY(!importer->busy());
+        }
     }
 
     // The importer refuses a folder with no slide images, and the message says it has none.

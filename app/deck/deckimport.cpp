@@ -6,6 +6,7 @@
 #include "media/medialimits.h"
 
 #include <QBuffer>
+#include <QColorSpace>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -100,10 +101,14 @@ DrawnSlide fittedImage(const QString &path, QSize size)
         if (const QSize fitted = shown.scaled(size, Qt::KeepAspectRatio); fitted.width() < shown.width())
             reader.setScaledSize(turned ? fitted.transposed() : fitted);
     }
-    const QImage source = reader.read();
+    QImage source = reader.read();
     if (source.isNull())
         return {{}, DeckFailure::Unreadable,
                 QStringLiteral("\"%1\" couldn't be read: %2.").arg(QFileInfo(path).fileName(), reader.errorString())};
+    // QPainter doesn't convert colour spaces, so a Display P3 or Adobe RGB export would look
+    // duller on the output.
+    if (const QColorSpace space = source.colorSpace(); space.isValid() && space != QColorSpace::SRgb)
+        source.convertToColorSpace(QColorSpace::SRgb);
     QImage image(size, QImage::Format_RGB32);
     if (image.isNull())
         return {{}, DeckFailure::RenderFailed, QStringLiteral("\"%1\" couldn't be drawn.").arg(QFileInfo(path).fileName())};
