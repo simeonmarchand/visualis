@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Plays, pauses, and scrubs the live background video (#361). The buttons don't take focus,
-// like the rail's other controls, so the arrow keys and Space still control the slides.
+// Plays, pauses, and scrubs the live background video (#361), and sets it to loop or play once
+// (#495). The buttons don't take focus, like the rail's other controls, so the arrow keys and
+// Space still control the slides.
 RowLayout {
     id: transport
     objectName: "backgroundTransport"
@@ -53,5 +54,16 @@ RowLayout {
         font: Theme.fontMonoCaption
         color: Theme.textSecondary
         Layout.alignment: Qt.AlignVCenter
+    }
+
+    // Lit while the video loops. The choice is the asset's, so it's saved in the media library.
+    VIconButton {
+        objectName: "backgroundLoop"
+        iconName: "repeat"
+        active: !transport.player.playOnce
+        tooltipText: transport.player.playOnce ? "Plays once: click to loop" : "Loops: click to play once"
+        focusPolicy: Qt.NoFocus
+        Layout.alignment: Qt.AlignVCenter
+        onClicked: MediaLibrary.setPlayOnce(transport.player.showingId, !transport.player.playOnce)
     }
 }

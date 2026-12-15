@@ -7,6 +7,7 @@
 #include "service/servicestore.h"
 
 #include <QImage>
+#include <QQmlProperty>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -222,6 +223,44 @@ private slots:
         QTRY_VERIFY(marker->isVisible());
         QVERIFY(m_services->removeService(easter));
         QTRY_VERIFY(!marker->isVisible());
+    }
+
+    // #495: Play Once in a video tile's menu saves the choice on the asset. Videos don't import
+    // offscreen, so the menu is shown for an image and told it's a video.
+    void playOnceInTheMediaTileMenuSavesTheChoice()
+    {
+        const QString countdown = importImage("Countdown");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *playOnce = window->findChild<QObject *>("mediaPlayOnce");
+        QVERIFY(menu && playOnce);
+        click(window, item(window, "mediaTab"));
+        rightClick(window, mediaTile(window, countdown));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!playOnce->property("visible").toBool());   // an image has nothing to loop
+        menu->setProperty("isVideo", true);
+        QVERIFY(playOnce->property("visible").toBool());
+        QVERIFY(!playOnce->property("chosen").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
+        QVERIFY(media->asset(countdown).value("playOnce").toBool());
+    }
+
+    // #495: the loop button in the background transport sets the showing background to play once.
+    // The row shows over a still here, as videos don't decode offscreen.
+    void theLoopButtonSetsTheShowingBackgroundToPlayOnce()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        auto *player = m_engine->singletonInstance<QObject *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(m_live->pickBackground(sunrise));
+        QTRY_COMPARE(player->property("showingId").toString(), sunrise);
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+
+        click(window, "backgroundLoop");
+        QVERIFY(media->asset(sunrise).value("playOnce").toBool());
     }
 
     // #263: right-click a song or a media file to add it after the selected item of the open

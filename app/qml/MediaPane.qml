@@ -141,6 +141,8 @@ ColumnLayout {
                     }
                     tileMenu.assetId = tile.modelData.id
                     tileMenu.mediaTitle = dragged.mediaTitle
+                    tileMenu.isVideo = tile.modelData.kind === "video"
+                    tileMenu.playOnce = tile.modelData.playOnce
                     deleteDialog.assetId = tile.modelData.id
                     deleteDialog.assetName = tile.modelData.name
                     tileMenu.popup()
@@ -264,11 +266,23 @@ ColumnLayout {
         objectName: "mediaTileMenu"
         property string assetId: ""
         property string mediaTitle: ""
+        property bool isVideo: false
+        property bool playOnce: false
         VMenuItem {
             objectName: "addMediaToService"
             text: tileMenu.addToServiceText
             enabled: tileMenu.serviceId !== ""
             onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
+        }
+        // A video background loops unless it's set to play once and hold its last frame (#495).
+        VMenuItem {
+            objectName: "mediaPlayOnce"
+            text: "Play Once"
+            visible: tileMenu.isVideo
+            height: visible ? implicitHeight : 0
+            inChoiceList: true
+            chosen: tileMenu.playOnce
+            onTriggered: MediaLibrary.setPlayOnce(tileMenu.assetId, !tileMenu.playOnce)
         }
         VMenuItem { text: "Delete…"; onTriggered: deleteDialog.ask() }
     }
