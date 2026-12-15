@@ -176,6 +176,7 @@ private slots:
             {RegionSource::CurrentSlideImage, "current_slide_image"},
             {RegionSource::NextSlideImage, "next_slide_image"},
             {RegionSource::AudienceOutput, "audience_output"},
+            {RegionSource::FixedText, "fixed_text"},
         };
         Template t;
         t.name = "Stage";
@@ -193,14 +194,14 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
-    // How the stage draws each source (#391). Group names draw on pills, slide text and notes wrap,
-    // and the rest stay on one line.
+    // How the stage draws each source (#391). Group names draw on pills. Slide text, notes and fixed
+    // text (#395) wrap, and the rest stay on one line.
     void eachSourceHasALook()
     {
         for (RegionSource pill : {RegionSource::GroupName, RegionSource::NextSlideGroup, RegionSource::NextArrangementGroup})
             QCOMPARE(regionSourceLook(pill), SourceLook::Pill);
         for (RegionSource wrapped : {RegionSource::CurrentSlide, RegionSource::NextSlide, RegionSource::Notes,
-                                     RegionSource::NextSlideNotes, RegionSource::Message})
+                                     RegionSource::NextSlideNotes, RegionSource::Message, RegionSource::FixedText})
             QCOMPARE(regionSourceLook(wrapped), SourceLook::Wrapped);
         // A picture box (#392) shows a line of text when it has no picture: "(end of service)".
         for (RegionSource line : {RegionSource::ItemTitle, RegionSource::Clock, RegionSource::CurrentSlideImage,
@@ -218,6 +219,370 @@ private slots:
             const bool dims = source == RegionSource::CurrentSlide || source == RegionSource::CurrentSlideImage;
             QVERIFY2(regionSourceDimsWhenCleared(source) == dims, qPrintable(regionSourceName(source)));
         }
+    }
+
+    // What each clock option draws (#394). A 12-hour clock shows midnight and noon as 12.
+    void theClockFormatsTheTime_data()
+    {
+        QTest::addColumn<QTime>("time");
+        QTest::addColumn<bool>("twelveHour");
+        QTest::addColumn<bool>("amPm");
+        QTest::addColumn<bool>("seconds");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("24-hour") << QTime(13, 5, 9) << false << true << true << "13:05:09";
+        QTest::newRow("24-hour, no leading zero") << QTime(9, 5, 9) << false << true << true << "9:05:09";
+        QTest::newRow("24-hour without seconds") << QTime(13, 5, 9) << false << true << false << "13:05";
+        QTest::newRow("24-hour midnight") << QTime(0, 0, 0) << false << true << true << "0:00:00";
+        QTest::newRow("24-hour noon") << QTime(12, 0, 0) << false << true << true << "12:00:00";
+        QTest::newRow("24-hour has no AM/PM either way") << QTime(13, 5, 9) << false << false << true << "13:05:09";
+        QTest::newRow("12-hour afternoon") << QTime(13, 5, 9) << true << true << true << "1:05:09 PM";
+        QTest::newRow("12-hour morning without seconds") << QTime(9, 5, 9) << true << true << false << "9:05 AM";
+        QTest::newRow("12-hour midnight") << QTime(0, 0, 0) << true << true << false << "12:00 AM";
+        QTest::newRow("12-hour noon") << QTime(12, 0, 0) << true << true << false << "12:00 PM";
+        QTest::newRow("12-hour after noon") << QTime(12, 30, 15) << true << true << true << "12:30:15 PM";
+        QTest::newRow("12-hour before midnight") << QTime(23, 59, 59) << true << true << true << "11:59:59 PM";
+        QTest::newRow("12-hour without AM/PM") << QTime(13, 5, 9) << true << false << true << "1:05:09";
+        QTest::newRow("12-hour midnight without AM/PM") << QTime(0, 0, 0) << true << false << false << "12:00";
+    }
+    void theClockFormatsTheTime()
+    {
+        QFETCH(QTime, time);
+        QFETCH(bool, twelveHour);
+        QFETCH(bool, amPm);
+        QFETCH(bool, seconds);
+        QFETCH(QString, expected);
+        const QLocale en(QLocale::English, QLocale::UnitedStates);
+        QCOMPARE(formatClock(time, ClockFormat{twelveHour, amPm, seconds}, en), expected);
+    }
+
+    // Before #394 the stage drew Qt.formatTime(now, "h:mm:ss"), which is 24-hour because the format
+    // has no AP. A template with no clock format still draws that.
+    void theDefaultClockIsTheOldLook()
+    {
+        const QLocale en(QLocale::English, QLocale::UnitedStates);
+        for (const QTime time : {QTime(0, 0, 0), QTime(9, 5, 9), QTime(12, 0, 0), QTime(23, 59, 59)})
+            QCOMPARE(formatClock(time, ClockFormat{}, en), time.toString(u"h:mm:ss"));
+        QCOMPARE(formatClock(QTime(), ClockFormat{}, en), QString());
+    }
+
+    // The AM/PM text is the locale's. It goes before the time in locales that put it there.
+    void theAmPmTextAndPlaceFollowTheLocale()
+    {
+        const ClockFormat twelve{true, true, false};
+        const QLocale ko(QLocale::Korean, QLocale::SouthKorea);
+        QVERIFY(ko.pmText() != QStringLiteral("PM"));
+        QCOMPARE(formatClock(QTime(13, 5), twelve, ko), ko.pmText() + QStringLiteral(" 1:05"));
+        const QLocale es(QLocale::Spanish, QLocale::Spain);
+        QCOMPARE(formatClock(QTime(9, 5), twelve, es), QStringLiteral("9:05 ") + es.amText());
+    }
+
+    // The digits stay ASCII, as Qt.formatTime drew them before #394, even in a locale with its own
+    // digits.
+    void theClockKeepsAsciiDigitsInEveryLocale()
+    {
+        const QLocale ar(QLocale::Arabic, QLocale::Egypt);
+        QVERIFY(ar.toString(13) != QStringLiteral("13"));
+        QCOMPARE(formatClock(QTime(13, 5, 9), ClockFormat{}, ar), QStringLiteral("13:05:09"));
+        const QString twelve = formatClock(QTime(13, 5), ClockFormat{true, true, false}, ar);
+        QVERIFY2(twelve.contains(QStringLiteral("1:05")) && twelve.contains(ar.pmText()), qPrintable(twelve));
+    }
+
+    void theClockFormatRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        t.regions << TextRegion{"clock", "Clock", {}, {}, RegionSource::Clock, ClockFormat{true, false, false}};
+        const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
+        QCOMPARE(region["clock"].toObject(), (QJsonObject{{"twelveHour", true}, {"amPm", false}, {"seconds", false}}));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Old templates have no "clock" key. They read with no warning and keep the old look. A box
+    // that isn't a clock saves without the key.
+    void aTemplateWithoutAClockFormatKeepsTheOldClock()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].clock, ClockFormat{});
+        QCOMPARE(builtInStageTemplate().region("clock")->clock, ClockFormat{});
+
+        const QJsonObject lyrics = object(templateToJson(builtInLyricsTemplate()))["regions"].toArray()[0].toObject();
+        QVERIFY(!lyrics.contains("clock"));
+    }
+
+    void aBadClockFormatIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("clock");
+        QTest::newRow("not an object") << QJsonValue("12h");
+        QTest::newRow("12-hour not a bool") << QJsonValue(QJsonObject{{"twelveHour", 12}});
+        QTest::newRow("AM/PM not a bool") << QJsonValue(QJsonObject{{"amPm", "yes"}});
+        QTest::newRow("seconds not a bool") << QJsonValue(QJsonObject{{"seconds", 0}});
+    }
+    void aBadClockFormatIsReported()
+    {
+        QFETCH(QJsonValue, clock);
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"clock", clock}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("region \"clock\".clock"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->regions[0].clock, ClockFormat{});
+    }
+
+    // Saving writes back a format read from a file even after it returns to the default, so the file
+    // doesn't keep the old format. Saving also keeps keys this version doesn't read.
+    void anEditedClockFormatReplacesTheOneRead()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"},
+                                             {"clock", QJsonObject{{"twelveHour", true}, {"style", "digital"}}}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QVERIFY(r.tmpl->regions[0].clock.twelveHour);
+        r.tmpl->regions[0].clock = ClockFormat{};
+        const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject()["clock"].toObject();
+        QCOMPARE(out["twelveHour"].toBool(), false);
+        QCOMPARE(out["style"].toString(), QStringLiteral("digital"));
+    }
+
+    // A new box starts in the middle of the output, named for its source, in the style of
+    // Default's box for that source. A box on a pill starts like Default's group box, and a
+    // fixed-text box starts like Default's title, with text so it shows on the canvas (#395).
+    void aNewStageBoxStartsLikeDefaults()
+    {
+        const Template stage = builtInStageTemplate();
+        const TextRegion clock = newStageRegion(RegionSource::Clock);
+        QCOMPARE(clock.source, RegionSource::Clock);
+        QCOMPARE(clock.id, QStringLiteral("clock"));
+        QCOMPARE(clock.name, QStringLiteral("Clock"));
+        QCOMPARE(clock.style.fontFamily, stage.region("clock")->style.fontFamily);
+        QCOMPARE(clock.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+        QVERIFY(clock.text.isEmpty());
+
+        const TextRegion after = newStageRegion(RegionSource::NextArrangementGroup);
+        QCOMPARE(after.style.weight, stage.region("group")->style.weight);
+        QCOMPARE(after.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+
+        const TextRegion label = newStageRegion(RegionSource::FixedText);
+        QCOMPARE(label.id, QStringLiteral("fixed_text"));
+        QCOMPARE(label.name, QStringLiteral("Fixed text"));
+        QCOMPARE(label.style.color, stage.region("title")->style.color);
+        QCOMPARE(label.text, QStringLiteral("Text"));
+
+        // A source that Default has no box for starts in the plain style.
+        QCOMPARE(newStageRegion(RegionSource::Notes).style.color, RegionStyle{}.color);
+    }
+
+    // A text box added to a lyrics, scripture or title template shows fixed text (#397). It
+    // starts mid-screen in a smaller version of the main region's look, with text so it's visible.
+    void aNewTextBoxStartsInTheMainRegionsLook()
+    {
+        Template t = builtInLyricsTemplate();
+        t.regions[0].style.fontFamily = QStringLiteral("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+        const TextRegion box = newRegion(t, RegionSource::FixedText);
+        QCOMPARE(box.id, QStringLiteral("text"));
+        QCOMPARE(box.name, QStringLiteral("Text"));
+        QCOMPARE(box.source, RegionSource::FixedText);
+        QCOMPARE(box.text, QStringLiteral("Text"));
+        QCOMPARE(box.style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(box.style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(box.style.shadow, t.regions[0].style.shadow);
+        QCOMPARE(box.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+        QCOMPARE(box.style.maxSize, 0.05);
+        QVERIFY(box.style.minSize <= box.style.maxSize);
+
+        // A template with no main region gives the plain style.
+        Template bare = t;
+        bare.regions.clear();
+        QCOMPARE(newRegion(bare, RegionSource::FixedText).style.color, RegionStyle{}.color);
+
+        // A stage template gets the stage box for the source.
+        QCOMPARE(newRegion(builtInStageTemplate(), RegionSource::Clock), newStageRegion(RegionSource::Clock));
+    }
+
+    // A stage box shows any known source (#397). Other kinds' boxes show only fixed text, and
+    // those templates keep "main", where their slides' text goes.
+    void whatABoxCanShowAndWhichBoxMustStay()
+    {
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::Clock));
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::FixedText));
+        QVERIFY(!canShowSource(TemplateKind::Stage, RegionSource::Unknown));
+        for (TemplateKind kind : {TemplateKind::Lyrics, TemplateKind::Scripture, TemplateKind::Title}) {
+            QVERIFY(canShowSource(kind, RegionSource::FixedText));
+            QVERIFY(!canShowSource(kind, RegionSource::Clock));
+            QVERIFY(!canShowSource(kind, RegionSource::CurrentSlide));
+        }
+
+        QVERIFY(isRequiredRegion(builtInLyricsTemplate(), "main"));
+        QVERIFY(isRequiredRegion(builtInScriptureTemplate(), "main"));
+        QVERIFY(!isRequiredRegion(builtInScriptureTemplate(), "reference"));
+        QVERIFY(!isRequiredRegion(builtInLyricsTemplate(), "credit"));
+        Template stage = builtInStageTemplate();
+        stage.regions << TextRegion{"main", "Main", {}, {}};
+        QVERIFY(!isRequiredRegion(stage, "main"));
+    }
+
+    // A fixed-text box keeps its text in the region's "text" key (#395).
+    void aFixedTextBoxRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        TextRegion label{"label", "Label", {}, {}, RegionSource::FixedText};
+        label.text = "NEXT";
+        t.regions << label;
+        const QJsonObject region = object(templateToJson(t))["regions"].toArray()[0].toObject();
+        QCOMPARE(region["source"].toString(), QStringLiteral("fixed_text"));
+        QCOMPARE(region["text"].toString(), QStringLiteral("NEXT"));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // A lyrics template's added text boxes keep their text, names and order through a save, as a
+    // stage template's boxes do (#397).
+    void aLyricsTemplatesTextBoxesRoundTrip()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        TextRegion box = newRegion(t, RegionSource::FixedText);
+        box.name = "Sing along";
+        box.text = "Sing!";
+        t.regions.prepend(box);
+        t.regions[1].name = "Lyrics";
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+        QCOMPARE(r.tmpl->regions[0].text, QStringLiteral("Sing!"));
+        QCOMPARE(r.tmpl->regions[1].name, QStringLiteral("Lyrics"));
+    }
+
+    // Old templates have no "text" key and read without a warning. A box that has no text and
+    // isn't a fixed-text box saves without the key.
+    void aTemplateWithoutFixedTextReadsAsBefore()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "fixed_text"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].text, QString());
+        // An empty fixed-text box still saves the key, so it reads back the same.
+        const QJsonObject label = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject();
+        QCOMPARE(label["text"], QJsonValue(""));
+
+        const QJsonObject lyrics = object(templateToJson(builtInLyricsTemplate()))["regions"].toArray()[0].toObject();
+        QVERIFY(!lyrics.contains("text"));
+    }
+
+    void aBadFixedTextIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("text");
+        QTest::newRow("a number") << QJsonValue(5);
+        QTest::newRow("a list") << QJsonValue(QJsonArray{"NEXT"});
+        QTest::newRow("too long") << QJsonValue(QString(templatelimits::kTextLength + 1, u'x'));
+    }
+    void aBadFixedTextIsReported()
+    {
+        QFETCH(QJsonValue, text);
+        const QJsonArray regions{QJsonObject{{"id", "label"}, {"source", "fixed_text"}, {"text", text}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("region \"label\".text"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->regions[0].text, QString());
+    }
+
+    // Fixed text saves and loads as typed, spaces included. Text the reader would refuse
+    // isn't saved.
+    void fixedTextLoadsAsSaved()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        TextRegion label{"label", "Label", {}, {}, RegionSource::FixedText};
+        label.text = "  NEXT  ";
+        t.regions << label;
+        TemplateStore store(*m_library);
+        QVERIFY(store.save(t).ok);
+        QCOMPARE(store.load(t.id)->region("label")->text, QStringLiteral("  NEXT  "));
+
+        t.regions[0].text = QString(templatelimits::kTextLength + 1, u'x');
+        const TemplateStore::Result r = store.save(t);
+        QVERIFY(!r.ok);
+        QVERIFY2(r.error.contains("text"), qPrintable(r.error));
+        QCOMPARE(store.load(t.id)->region("label")->text, QStringLiteral("  NEXT  "));
+    }
+
+    // Clearing the text in the editor saves empty text, not the text read from the file.
+    void aClearedFixedTextReplacesTheOneRead()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "notes"}, {"source", "notes"}, {"text", "NEXT"}}};
+        TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].text, QStringLiteral("NEXT"));
+        r.tmpl->regions[0].text.clear();
+        const QJsonObject out = object(templateToJson(*r.tmpl))["regions"].toArray()[0].toObject();
+        QCOMPARE(out["text"], QJsonValue(""));
+    }
+
+    // A stage template keeps its background color (#395) in the template's "backgroundColor" key.
+    void theStageBackgroundRoundTrips()
+    {
+        Template t;
+        t.name = "Stage";
+        t.kind = TemplateKind::Stage;
+        t.backgroundColor = "#1a2b3c";
+        QCOMPARE(object(templateToJson(t))["backgroundColor"].toString(), QStringLiteral("#1a2b3c"));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Old templates have no "backgroundColor" key. They read without a warning and stay black. Only
+    // a stage template draws a background color, so the others save without the key.
+    void aTemplateWithoutABackgroundStaysBlack()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#000000"));
+        QCOMPARE(builtInStageTemplate().backgroundColor, QStringLiteral("#000000"));
+        QCOMPARE(object(templateToJson(*r.tmpl))["backgroundColor"].toString(), QStringLiteral("#000000"));
+        QVERIFY(!object(templateToJson(builtInLyricsTemplate())).contains("backgroundColor"));
+    }
+
+    void aBadBackgroundIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("color");
+        QTest::newRow("a name") << QJsonValue("red");
+        QTest::newRow("a number") << QJsonValue(0);
+        QTest::newRow("short hex") << QJsonValue("#fff");
+        // A background color must be opaque, so nothing shows through the output.
+        QTest::newRow("with alpha") << QJsonValue("#80ff0000");
+    }
+    void aBadBackgroundIsReported()
+    {
+        QFETCH(QJsonValue, color);
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"backgroundColor", color}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.backgroundColor"), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#000000"));
+    }
+
+    // A color read from a file is written back, even when the edit returns it to black.
+    void aBackgroundSetBackToBlackReplacesTheOneRead()
+    {
+        TemplateJsonResult r = templateFromJson(minimal({{"backgroundColor", "#336699"}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#336699"));
+        r.tmpl->backgroundColor = "#000000";
+        QCOMPARE(object(templateToJson(*r.tmpl))["backgroundColor"].toString(), QStringLiteral("#000000"));
+        // Upper-case hex reads as lower-case, as the style colors do.
+        r = templateFromJson(minimal({{"backgroundColor", "#ABCDEF"}}));
+        QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#abcdef"));
     }
 
     // #362: which of a song's slides show the credit region.
@@ -486,7 +851,7 @@ private slots:
     }
 
     // StageView draws the sources LiveState carries: Notes (#180), the look-ahead sources (#391), and
-    // the slide images and audience mirror (#392).
+    // the slide images and audience mirror (#392). It draws fixed text from the template (#395).
     void aStageTemplateWithOneLiveSourceDraws_data()
     {
         QTest::addColumn<RegionSource>("source");
@@ -497,6 +862,7 @@ private slots:
         QTest::newRow("current slide image") << RegionSource::CurrentSlideImage;
         QTest::newRow("next slide image") << RegionSource::NextSlideImage;
         QTest::newRow("audience output") << RegionSource::AudienceOutput;
+        QTest::newRow("fixed text") << RegionSource::FixedText;   // #395
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

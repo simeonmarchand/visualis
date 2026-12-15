@@ -234,6 +234,7 @@ Rectangle {
                         // The stage output's view, showing the regions of the chosen template.
                         sourceComponent: StageView {
                             regions: PreviewLayout.regions
+                            backgroundColor: PreviewLayout.backgroundColor
                         }
                     }
 

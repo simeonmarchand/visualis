@@ -6,16 +6,19 @@ import Visualis.Ui
 // its own: each region shows its source in its frame and style, shrinking its text to fit
 // between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
 // output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
-// it sample text. The clock is the only content StageRegions supplies itself. A picture box
-// shows a slide image or the audience mirror (#392). It draws the Component that `imageViews`
-// gives for its source, at the audience's shape. With no Component, it shows its text, as the
-// editor does.
+// it sample text. StageRegions supplies two kinds of content itself: the clock, in each clock box's
+// format (#394), and a fixed-text box's text (#395). It draws the template's background color behind
+// the boxes (#395). A picture box shows a slide image or the audience mirror (#392). It draws the
+// Component that `imageViews` gives for its source, at the audience's shape. With no Component, it
+// shows its text, as the editor does.
 Item {
     id: root
 
-    // {id, source, style, wraps, onPill, dimsWhenCleared} for each region, in drawing order, from
-    // stageRegionMaps.
+    // {id, source, style, clockFormat, text, wraps, onPill, dimsWhenCleared} for each region, in
+    // drawing order, from stageRegionMaps.
     property var regions: []
+    // The template's background color (#395).
+    property color backgroundColor: "black"
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
     property var texts: ({})
@@ -30,15 +33,12 @@ Item {
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
     property bool textCleared
 
-    property string clockText
+    // The time the clock boxes show.
+    property date now: new Date()
     // Draws region frameOverrideRegionId at frameOverride instead of its own frame; an empty
     // rect is none.
     property string frameOverrideRegionId
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
-
-    function textFor(source: string): string {
-        return source === "clock" ? root.clockText : root.texts[source] ?? ""
-    }
 
     // The header line: the title and where in it the slide is ("Amazing Grace   3 / 8").
     function titleLine(title: string, position: int, count: int): string {
@@ -47,7 +47,13 @@ Item {
 
     Timer {
         interval: 500; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: root.clockText = Qt.formatTime(new Date(), "h:mm:ss")
+        onTriggered: root.now = new Date()
+    }
+
+    Rectangle {
+        objectName: "stageBackground"
+        anchors.fill: parent
+        color: root.backgroundColor
     }
 
     Repeater {
@@ -59,6 +65,8 @@ Item {
             readonly property string regionId: modelData.id
             readonly property string source: modelData.source
             readonly property regionStyle textStyle: modelData.style
+            readonly property clockFormat clockFormat: modelData.clockFormat
+            readonly property string fixedText: modelData.text ?? ""
             readonly property bool wraps: modelData.wraps ?? false
             // Draw a group name on a pill in the group's color, the way the operator's slides show it.
             readonly property bool onPill: modelData.onPill ?? false
@@ -131,7 +139,9 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: region.pillPadding
                     anchors.rightMargin: region.pillPadding
-                    text: root.textFor(region.source)
+                    text: region.source === "clock" ? region.clockFormat.format(root.now)
+                        : region.source === "fixed_text" ? region.fixedText
+                        : root.texts[region.source] ?? ""
                     opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment
                     verticalAlignment: region.textStyle.verticalAlignment

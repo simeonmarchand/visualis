@@ -12,7 +12,8 @@ class QJSEngine;
 class QQmlEngine;
 class TemplateLibrary;
 
-// `tmpl`'s regions in drawing order, as {id, name, source, style, wraps, onPill, dimsWhenCleared}.
+// `tmpl`'s regions in drawing order, as {id, name, source, style, clockFormat, text, wraps, onPill,
+// dimsWhenCleared}.
 // StageView draws these. `wraps` and `onPill` come from the source's look in regionSourceLook.
 QVariantList stageRegionMaps(const visualis::Template &tmpl);
 
@@ -32,6 +33,8 @@ class StageLayout : public QObject
     Q_PROPERTY(QString name READ name NOTIFY changed)
     // Its regions in order, as {id, name, source, style}: what StageView draws.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
+    // What it draws behind them (#395), as "#rrggbb".
+    Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
     // Why the chosen template isn't the one drawn, for the operator; "" when it is.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
@@ -46,6 +49,7 @@ public:
     QString drawnId() const { return m_drawn.id.toString(QUuid::WithoutBraces); }
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
+    QString backgroundColor() const { return m_drawn.backgroundColor; }
     QString problem() const { return m_problem; }
 
 signals:

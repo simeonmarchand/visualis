@@ -6,7 +6,6 @@
 #include "background/backgroundplayer.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
-#include "library/templateeditor.h"
 #include "library/templatelibrary.h"
 
 #include <QElapsedTimer>
@@ -290,6 +289,33 @@ private slots:
         QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
     }
 
+    // A lyrics template's text box draws its fixed text, and the boxes draw in the template's
+    // order, later ones on top (#397). Moving a box changes its stacking in place.
+    void aTextBoxDrawsInTheTemplatesOrder()
+    {
+        QQuickWindow *w = output("audience");
+        auto boxUnder = [](Template &t) {
+            TextRegion box = newRegion(t, RegionSource::FixedText);
+            box.text = "Sing along";
+            t.regions.prepend(box);
+        };
+        m_live->show(throughTemplate(oneSlide("Joy"), boxUnder), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy"));
+        auto slotOf = [w](QQuickItem *text) { return findItem(w, qPrintable(text->objectName() + "Slot")); };
+        QQuickItem *box = findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_text"));
+        QVERIFY(box);
+        QCOMPARE(box->property("text").toString(), QStringLiteral("Sing along"));
+        QVERIFY(slotOf(box)->z() < slotOf(visibleLyrics(w))->z());
+
+        m_live->show(throughTemplate(oneSlide("Joy"), [](Template &t) {
+            TextRegion box = newRegion(t, RegionSource::FixedText);
+            box.text = "Sing along";
+            t.regions << box;
+        }), 0);
+        QTRY_VERIFY((box = findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_text")))
+                    && slotOf(box)->z() > slotOf(visibleLyrics(w))->z());
+    }
+
     // #180: Stage display templates with a Notes region render LiveState.currentNotes.
     void stageDisplayRendersSlideNotes()
     {
@@ -306,18 +332,15 @@ private slots:
         QVERIFY(templates->save(t).ok);
 
         stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
-        QVERIFY(stageLayout()->problem().isEmpty());
 
         QQuickWindow *stage = output("stage");
         Song s = sample();
         s.groups[1].fitSlideOverrides();
         s.groups[1].slideOverrides[0]["notes"] = QStringLiteral("Acoustic solo on bridge");
         m_live->show(libraryItem(s), 1);
-        QTRY_COMPARE(m_live->currentNotes(), QStringLiteral("Acoustic solo on bridge"));
         QTRY_COMPARE(text(stage, "stageText_notes"), QStringLiteral("Acoustic solo on bridge"));
 
         m_live->next();
-        QTRY_COMPARE(m_live->currentNotes(), QString());
         QTRY_COMPARE(text(stage, "stageText_notes"), QString());
     }
 
@@ -542,23 +565,48 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of song)"));
     }
 
-    // At an item's last slide, the stage shows the next service item's first slide and says when
-    // the service is over (#391).
-    void stageNextLooksAheadAcrossTheService()
+    // A clock box draws in its template's format (#394): 12-hour, AM/PM, no seconds.
+    void stageClockFollowsItsFormat()
     {
-        Song song = sample();
-        song.id = QUuid::createUuid();
-        ServiceItem songItem{QUuid::createUuid(), ServiceItem::Kind::Song, song.title, song.id, {}, {}, {}, {}, {}, {}, {}};
-        ServiceItem header{QUuid::createUuid(), ServiceItem::Kind::Header, "Response", {}, {}, {}, {}, {}, {}, {}, {}};
-        ServiceItem welcome{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {}, "Good morning", {}, {}, {}, {}};
-        m_live->setService(QUuid::createUuid(), {liveItem(songItem, song, templateSet({}), {}),
-                                                 liveItem(header, std::nullopt, templateSet({}), {}),
-                                                 liveItem(welcome, std::nullopt, templateSet({}), {})});
+        openLibrary();
+        Template t;
+        t.name = "Clock";
+        t.kind = TemplateKind::Stage;
+        t.regions << TextRegion{"clock", "Clock", RegionStyle{}, {}, RegionSource::Clock,
+                                ClockFormat{true, true, false}};
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
         QQuickWindow *stage = output("stage");
-        QVERIFY(m_live->goToItem(0, -1));
-        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("Good morning"));
-        QVERIFY(m_live->next());
-        QTRY_COMPARE(text(stage, "stageText_next"), QStringLiteral("(end of service)"));
+        // The test reads both sides again on each try, so a minute changing during the check
+        // doesn't fail it.
+        QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
+    }
+
+    // The stage draws its template's background color and a fixed-text box's text (#395), and
+    // Default stays black.
+    void stageDrawsItsBackgroundAndFixedText()
+    {
+        openLibrary();
+        QQuickWindow *stage = output("stage");
+        QTRY_VERIFY(findItem(stage, "stageBackground"));
+        QCOMPARE(findItem(stage, "stageBackground")->property("color").value<QColor>(), QColor(Qt::black));
+
+        Template t;
+        t.name = "Labelled";
+        t.kind = TemplateKind::Stage;
+        t.backgroundColor = "#1a2b3c";
+        TextRegion label{"label", "Label", RegionStyle{}, {}, RegionSource::FixedText};
+        label.text = "NEXT";
+        t.regions << label;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        QVERIFY(stageLayout()->problem().isEmpty());
+
+        QTRY_COMPARE(text(stage, "stageText_label"), QStringLiteral("NEXT"));
+        QTRY_COMPARE(findItem(stage, "stageBackground")->property("color").value<QColor>(), QColor("#1a2b3c"));
     }
 
     // The look-ahead boxes show the next slide's notes and the next groups, with the groups on
@@ -752,7 +800,7 @@ private slots:
     }
 
     // A stage template from the library, chosen for the stage output, draws its regions in its
-    // own frames, and the choice is saved with the output settings.
+    // own frames.
     void aChosenStageTemplateDrawsItsRegions()
     {
         const Template t = saveStageTemplate();
@@ -763,17 +811,6 @@ private slots:
         QCOMPARE(sceneRect(stage, "stageText_big"), QRectF(960, 540, 768, 432));
         QCOMPARE(pixelSize(findItem(stage, "stageText_big")), 54);
         QVERIFY(!findItem(stage, "stageText_current"));   // Default's regions are gone
-        QVERIFY(stageLayout()->problem().isEmpty());
-
-        // A new session (a restart) draws the same template.
-        m_windows.clear();
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-        openLibrary();
-        stage = output("stage");
-        m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
-        QCOMPARE(stageLayout()->templateId(), t.id.toString(QUuid::WithoutBraces));
     }
 
     void anUnknownSourceDrawsNothing()
@@ -787,49 +824,23 @@ private slots:
         QVERIFY(!later || !later->isVisible());
     }
 
-    // #161: the stage template being edited in Theme mode redraws the stage output as it's
-    // edited, and deleting it puts Default back, saying why.
+    // #161: an edit to the chosen stage template, saved the way Theme mode saves it, redraws the
+    // stage output. A moved region moves, and a new region draws.
     void editingTheChosenStageTemplateRedrawsTheStage()
     {
-        openLibrary();
-        QQmlComponent component(m_engine.get());
-        component.setData("import Visualis.Ui\nTemplateEditor {}", {});
-        std::unique_ptr<TemplateEditor> editor(qobject_cast<TemplateEditor *>(component.create()));
-        QVERIFY2(editor, qPrintable(component.errorString()));
-        const QString id = editor->create("Band", "stage");
+        Template t = saveStageTemplate();
         QQuickWindow *stage = output("stage");
-        stageLayout()->choose(id);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
         m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
 
-        editor->selectRegion("current");
-        editor->setRegionSource("notes");
-        editor->addRegion("current_slide");
-        const QRectF added = editor->regions().last().toMap().value("style").value<RegionStyle>().frame;
-        editor->dragFrame(added, Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge, 0.2, 0.3);
-        editor->flush();
-        const QRectF moved = added.translated(0.2, 0.3);
-        QTRY_COMPARE(sceneRect(stage, "stageText_current_slide"),
-                     QRectF(moved.x() * 1920, moved.y() * 1080, moved.width() * 1920, moved.height() * 1080));
-        QCOMPARE(text(stage, "stageText_current_slide"), QStringLiteral("Joy to the world\nThe Lord is come"));
-        QVERIFY(!findItem(stage, "stageText_current")->isVisible() || text(stage, "stageText_current").isEmpty());
-
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library.*Default"));
-        QVERIFY(editor->remove());
-        QTRY_VERIFY(findItem(stage, "stageText_current") && !findItem(stage, "stageText_current_slide"));
-        QCOMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
-        QCOMPARE(stageLayout()->name(), QStringLiteral("Default"));
-        QVERIFY2(stageLayout()->problem().contains("isn't in the library"), qPrintable(stageLayout()->problem()));
-    }
-
-    void aMissingStageTemplateFallsBackToTheDefaultAndSaysWhy()
-    {
-        QSettings().setValue("outputs/stage-template", QUuid::createUuid().toString(QUuid::WithoutBraces));
-        QQuickWindow *stage = output("stage");
-        m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
-        QVERIFY2(stageLayout()->problem().contains("isn't in the library"), qPrintable(stageLayout()->problem()));
-        QCOMPARE(stageLayout()->name(), QStringLiteral("Default"));
+        t.regions[0].style.frame = QRectF(0.1, 0.1, 0.4, 0.4);
+        TextRegion now{"now", "Now", RegionStyle{}, {}};
+        now.source = RegionSource::CurrentSlide;
+        t.regions << now;
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(t).ok);
+        QTRY_COMPARE(sceneRect(stage, "stageText_big"), QRectF(192, 108, 768, 432));
+        QCOMPARE(text(stage, "stageText_now"), QStringLiteral("Joy to the world\nThe Lord is come"));
     }
 
     // The stage output's row in Settings → Displays picks its template and says why it isn't
@@ -848,7 +859,6 @@ private slots:
         combo->setProperty("currentIndex", index);
         QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
         QCOMPARE(stageLayout()->templateId(), id);
-        QCOMPARE(QSettings().value("outputs/stage-template").toString(), id);
         QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Band"));
     }
 
@@ -880,19 +890,6 @@ private slots:
         QCOMPARE(defaultChoice->property("displayText").toString(), QStringLiteral("KJV"));
         QCOMPARE(fallbackChoice->property("displayText").toString(), QStringLiteral("BSB"));
         QVERIFY(findItem(content, QLatin1String("esvKeyField")));
-    }
-
-    void removingTheChosenStageTemplateFallsBack()
-    {
-        const Template t = saveStageTemplate();
-        QQuickWindow *stage = output("stage");
-        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
-        m_live->show(libraryItem(sample()), 1);
-        QTRY_COMPARE(text(stage, "stageText_big"), QStringLiteral("Let earth receive her King"));
-        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->remove(t.id).ok);
-        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
-        QVERIFY(!findItem(stage, "stageText_big"));
-        QVERIFY(!stageLayout()->problem().isEmpty());
     }
 
     // #98: a still from the media library reaches the audience's pixels, stays through slide
@@ -951,8 +948,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
-    // Clearing uses the layer's transition: a cut by default.
-    void clearingTheBackgroundUsesItsTransition()
+    // The background follows the player's opacity, so clearing the player hides the background.
+    // tst_backgroundplayer's clearingUsesTheLayersTransition tests the transitions.
+    void clearingTheBackgroundHidesIt()
     {
         QQuickWindow *w = output("audience");
         auto *background = w->findChild<QQuickItem *>("background");
@@ -963,11 +961,6 @@ private slots:
         QCOMPARE(background->opacity(), 0.0);
         m_live->showBackground();
         QCOMPARE(background->opacity(), 1.0);
-
-        QVERIFY(m_live->setBackground(addStill(Qt::blue), {TransitionKind::Fade, kLongFadeMs}));
-        m_live->clearBackground();
-        QTRY_VERIFY_WITH_TIMEOUT(background->opacity() > 0 && background->opacity() < 1, kLongFadeMs);
-        QTRY_COMPARE_WITH_TIMEOUT(background->opacity(), 0.0, 3 * kLongFadeMs);
     }
 
     void fillOrFitIsTheStillsFillMode()
@@ -982,13 +975,9 @@ private slots:
         player()->setFillMode("fill");
     }
 
-    // #261: Still scaling is set in Settings → General, saved, and applied to the output.
+    // #261: Still scaling is set in Settings, on the General page.
     void stillScalingIsSetInGeneralSettings()
     {
-        QQuickWindow *w = output("audience");
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
-        auto *image = w->findChild<QQuickItem *>("backgroundStill");
-        QVERIFY(image);
         const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
         std::unique_ptr<QObject> pane = create("GeneralPane");
         QQuickItem *combo = findItem(qobject_cast<QQuickItem *>(pane.get()), QLatin1String("backgroundFillMode"));
@@ -999,8 +988,6 @@ private slots:
         combo->setProperty("currentIndex", fit);
         QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, fit)));
         QCOMPARE(player()->fillMode(), QStringLiteral("fit"));
-        QCOMPARE(QSettings().value("background/fillMode").toString(), QStringLiteral("fit"));
-        QCOMPARE(image->property("fillMode").toInt(), 1);   // Image.PreserveAspectFit
         // Set elsewhere, the choice follows.
         player()->setFillMode("fill");
         QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Fill"));

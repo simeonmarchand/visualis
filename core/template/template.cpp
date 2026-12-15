@@ -1,6 +1,9 @@
 #include "template.h"
 #include "templatejson.h"
 
+#include <QLocale>
+#include <QTime>
+
 #include <algorithm>
 #include <cmath>
 
@@ -14,7 +17,8 @@ const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
 // draws nothing for now, the same as an unknown source. `dimsWhenCleared` is as in
-// regionSourceDimsWhenCleared.
+// regionSourceDimsWhenCleared. A new box starts in the style of Default's box for `styleFrom`,
+// or for its own source when `styleFrom` is Unknown (newStageRegion).
 struct SourceInfo {
     RegionSource source;
     const char *name;
@@ -22,6 +26,7 @@ struct SourceInfo {
     bool stageDraws;
     SourceLook look;
     bool dimsWhenCleared = false;
+    RegionSource styleFrom = RegionSource::Unknown;
 };
 constexpr SourceInfo kSources[] = {
     {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped, true},
@@ -31,12 +36,15 @@ constexpr SourceInfo kSources[] = {
     {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Line},
     {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
     {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
-    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill},
-    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill},
+    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill, false,
+     RegionSource::GroupName},
+    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill,
+     false, RegionSource::GroupName},
     {RegionSource::Clock, "clock", "Clock", true, SourceLook::Line},
     {RegionSource::Notes, "notes", "Notes", true, SourceLook::Wrapped},
     {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", true, SourceLook::Wrapped},
     {RegionSource::Message, "message", "Message", false, SourceLook::Wrapped},
+    {RegionSource::FixedText, "fixed_text", "Fixed text", true, SourceLook::Wrapped, false, RegionSource::ItemTitle},
 };
 
 constexpr bool inEnumOrder()
@@ -303,6 +311,102 @@ SourceLook regionSourceLook(RegionSource source)
 {
     const SourceInfo *info = sourceInfo(source);
     return info ? info->look : SourceLook::Line;
+}
+
+namespace {
+
+const QRectF kNewBoxFrame(0.3, 0.4, 0.4, 0.2);   // mid-screen, where it's seen and easy to grab
+
+} // namespace
+
+TextRegion newStageRegion(RegionSource source)
+{
+    TextRegion r;
+    r.source = source;
+    r.id = regionSourceName(source);
+    r.name = regionSourceLabel(source);
+    const SourceInfo *info = sourceInfo(source);
+    const RegionSource styleFrom = info && info->styleFrom != RegionSource::Unknown ? info->styleFrom : source;
+    for (const TextRegion &d : builtInStageTemplate().regions) {
+        if (d.source == styleFrom) {
+            r.style = d.style;
+            break;
+        }
+    }
+    r.style.frame = kNewBoxFrame;
+    if (source == RegionSource::FixedText)
+        r.text = QStringLiteral("Text");
+    return r;
+}
+
+TextRegion newRegion(const Template &tmpl, RegionSource source)
+{
+    if (tmpl.kind == TemplateKind::Stage)
+        return newStageRegion(source);
+    const TextRegion *main = tmpl.region(kMainRegionId);
+    TextRegion r{QStringLiteral("text"), QStringLiteral("Text"), main ? main->style : RegionStyle{}, {},
+                 RegionSource::FixedText};
+    r.text = QStringLiteral("Text");
+    r.style.frame = kNewBoxFrame;
+    r.style.maxSize = 0.05;
+    r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
+    return r;
+}
+
+bool canShowSource(TemplateKind kind, RegionSource source)
+{
+    if (kind == TemplateKind::Stage)
+        return source != RegionSource::Unknown;
+    return source == RegionSource::FixedText;
+}
+
+bool isRequiredRegion(const Template &tmpl, const QString &id)
+{
+    return tmpl.kind != TemplateKind::Stage && id == kMainRegionId;
+}
+
+namespace {
+
+// Whether `locale`'s short time format puts its AM/PM marker before the hour, as in "AP h:mm".
+// Quoted text in the format isn't a marker.
+bool amPmFirst(const QLocale &locale)
+{
+    bool quoted = false;
+    for (const QChar c : locale.timeFormat(QLocale::ShortFormat)) {
+        if (c == u'\'')
+            quoted = !quoted;
+        else if (!quoted && (c == u'a' || c == u'A'))
+            return true;
+        else if (!quoted && (c == u'h' || c == u'H'))
+            return false;
+    }
+    return false;
+}
+
+} // namespace
+
+QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale)
+{
+    if (!time.isValid())
+        return {};
+    const QString pattern = format.seconds ? QStringLiteral("H:mm:ss") : QStringLiteral("H:mm");
+    // ASCII digits in every locale, as Qt.formatTime drew the stage clock before #394.
+    const QLocale digits = QLocale::c();
+    if (!format.twelveHour)
+        return digits.toString(time, pattern);
+    // Use "H" for the 12-hour hour, because Qt's "h" is 12-hour only when the pattern has an AP
+    // marker.
+    const int hour = time.hour() % 12 == 0 ? 12 : time.hour() % 12;
+    const QString clock = digits.toString(QTime(hour, time.minute(), time.second()), pattern);
+    if (!format.amPm)
+        return clock;
+    const QString marker = time.hour() < 12 ? locale.amText() : locale.pmText();
+    return amPmFirst(locale) ? marker + u' ' + clock : clock + u' ' + marker;
+}
+
+QString ClockFormat::format(const QDateTime &now) const
+{
+    return formatClock(now.time(), *this, QLocale());
 }
 
 QString creditSlidesName(CreditSlides slides)

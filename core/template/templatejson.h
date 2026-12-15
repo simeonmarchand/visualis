@@ -19,13 +19,16 @@ namespace visualis {
 //   "revision": 1,
 //   "safeArea": {"x": 0.06, "y": 0.08},
 //   "transitions": {"content": {"kind": "cut", "ms": 300}, "background": {"kind": "cut", "ms": 600}},
+//   "backgroundColor": "#000000",   // what a stage template draws behind its boxes (#395), opaque.
+//                                // Absent means black. Saving writes it for stage templates.
 //   "creditSlides": "none",      // which of a song's slides show the "credit" region (#362):
 //                                // none, first, last or first_and_last. Absent means none.
 //   "regions": [{
 //     "id": "main", "name": "Lyrics",
 //     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|
 //                                  // group_name|clock|notes|message|next_slide_notes|
-//                                  // next_slide_group|next_arrangement_group; absent is current_slide
+//                                  // next_slide_group|next_arrangement_group|fixed_text; absent is
+//                                  // current_slide
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
 //     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",
@@ -33,7 +36,11 @@ namespace visualis {
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},
 //     "outline": {"color": "#000000", "width": 0},
-//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0}
+//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0},
+//     "clock": {"twelveHour": false, "amPm": true, "seconds": true},  // how a clock box shows the
+//                                  // time (#394). Absent means the default. Saving writes it for
+//                                  // clock boxes.
+//     "text": "NEXT"               // what a fixed_text box shows (#395). Absent means "".
 //   }],
 //   "created": "…", "updated": "…"
 // }
@@ -73,6 +80,16 @@ RegionStyle enforceRegionConstraints(RegionStyle style, const RegionStyle &fallb
                                      QStringList *warnings);
 // Both, for one layer over `base`, as reading a template does.
 RegionStyle applyRegionStyle(const RegionStyle &base, const QJsonObject &json, const QString &where,
+                             QStringList *warnings);
+
+// Whether `color` is "#rrggbb", as a stage background must be (#395).
+bool isOpaqueColor(const QString &color);
+
+// One clock format as JSON: {"twelveHour": true, "amPm": true, "seconds": false}.
+QJsonObject clockFormatToJson(const ClockFormat &format);
+// `base` with the valid keys of `json` applied. It reports problems in `warnings`, each
+// prefixed with `where`.
+ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
                              QStringList *warnings);
 
 // One transition as JSON: {"kind": "fade", "ms": 600}.

@@ -705,6 +705,77 @@ private slots:
         QVERIFY(warned(p, {"Psalm 117:3–4 are past the end"}));   // one line for the run
     }
 
+    // #340: a typed end past the counted end stops where the paste ends, as a bundled Bible
+    // stops at its last verse.
+    void aTypedEndPastTheCountStopsWhereThePasteEnds_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("verses");
+        QTest::newRow("at the count") << QStringLiteral("1 O praise the LORD.\n2 For his kindness is great.")
+                                      << QStringList{"PSA 117:1", "PSA 117:2"};
+        QTest::newRow("past the count") << QStringLiteral("1 O praise the LORD.\n2 For his kindness is great.\n"
+                                                          "3 Praise ye the LORD.")
+                                        << QStringList{"PSA 117:1", "PSA 117:2", "PSA 117:3"};
+    }
+
+    void aTypedEndPastTheCountStopsWhereThePasteEnds()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, verses);
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 117}, 2}};
+        const PastedPassage p = parsePastedPassage(text, ref("Psalm 117:1-9"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p), verses);
+    }
+
+    // #340, thermo: the start is also past the count, so there is no count to check against, and
+    // the range ends where the paste ends. NABRE numbers Malachi 3 to verse 24, and the KJV to 18.
+    void aRangeStartingPastTheCountStopsWhereThePasteEnds()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("MAL"), 3}, 18}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("19 For the day is coming.\n20 But for you the sun shall rise.\n21 You shall tread.\n"
+                           "22 Remember the law.\n23 I am sending you Elijah.\n24 He will turn the hearts."),
+            ref("Malachi 3:19-30"), lengths);
+        QVERIFY2(p.ok(), qPrintable(p.mismatches.join('\n')));
+        QCOMPARE(numbers(p).size(), 6);
+        QCOMPARE(numbers(p).last(), QStringLiteral("MAL 3:24"));
+    }
+
+    // #340 review: past the count the paste is still checked up to its last verse, so a verse
+    // lost in the copy is a mismatch, whether the start is before the count or past it.
+    void aGapPastTheCountIsAMismatch_data()
+    {
+        QTest::addColumn<QString>("reference");
+        QTest::newRow("start before the count") << QStringLiteral("Malachi 3:17-24");
+        QTest::newRow("start past the count") << QStringLiteral("Malachi 3:19-24");
+    }
+
+    void aGapPastTheCountIsAMismatch()
+    {
+        QFETCH(QString, reference);
+        const ChapterLengths lengths{{{QStringLiteral("MAL"), 3}, 18}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("17 They shall be mine.\n18 Then you shall see.\n19 For the day is coming.\n"
+                           "20 But for you the sun shall rise.\n22 Remember the law.\n23 I am sending Elijah.\n"
+                           "24 He will turn the hearts."),
+            ref(reference), lengths);
+        QCOMPARE(p.mismatches, QStringList{"Malachi 3:21 isn't in the pasted text."});
+    }
+
+    // #340: the count still checks a paste that stops before the count, as it does for a whole
+    // chapter.
+    void aTypedEndPastTheCountChecksThePasteReachesTheCount()
+    {
+        const ChapterLengths lengths{{{QStringLiteral("PSA"), 23}, 6}};
+        const PastedPassage p = parsePastedPassage(
+            QStringLiteral("2 He maketh me to lie down in green pastures.\n3 He restoreth my soul.\n"
+                           "4 Yea, though I walk through the valley of the shadow of death."),
+            ref("Psalm 23:2-9"), lengths);
+        QCOMPARE(p.mismatches, QStringList{"Psalm 23:5–6 isn't in the pasted text. If this translation ends Psalm 23 "
+                                           "at verse 4, type the reference as Psalm 23:2–4."});
+    }
+
     // #232 review round 5: with two chapters numbered further, one corrected reference keeps
     // every range, in order.
     void oneHintKeepsEveryRange()

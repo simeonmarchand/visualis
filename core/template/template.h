@@ -12,6 +12,9 @@
 
 #include <optional>
 
+class QLocale;
+class QTime;
+
 // Stored templates (plan 5.4) and the per-item and per-slide overrides on top of them
 // (plan 5.2). Everything is resolution-independent: positions and sizes are fractions of
 // the output (sizes and offsets of its height). The styles are Q_GADGETs so the outputs
@@ -123,11 +126,13 @@ public:
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
-// slide's text and ignore it. ItemTitle is the stage's header line: the item's title and its
-// position ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across
-// the service, and NextArrangementGroup shows the group after the current one (#391). The two
+// slide's text and ignore it, except FixedText, which shows in a box added to them (#397).
+// ItemTitle is the stage's header line: the item's title and its position
+// ("Amazing Grace   3 / 8"). The Next* sources show the slide Next goes to, across the
+// service, and NextArrangementGroup shows the group after the current one (#391). The two
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
-// audience output (#392). Visualis reads a source it doesn't know as Unknown, reports it, and draws
+// audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
+// (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws
 // nothing, so later sources such as a countdown or a service-item timer don't break older files.
 // Files store sources by name, never by number, so the enum can be reordered. The editor's
 // menu lists sources in enum order.
@@ -145,6 +150,7 @@ enum class RegionSource {
     Notes,
     NextSlideNotes,
     Message,
+    FixedText,
     Unknown
 };
 
@@ -162,12 +168,40 @@ SourceLook regionSourceLook(RegionSource source);
 // while the audience's text is cleared (#392).
 bool regionSourceDimsWhenCleared(RegionSource source);
 
+// How a stage clock box shows the time (#394). The default is the stage's clock from before
+// #394: 24-hour, the hour without a leading zero, with seconds, as in "9:05:09".
+struct ClockFormat {
+    Q_GADGET
+    Q_PROPERTY(bool twelveHour MEMBER twelveHour)
+    Q_PROPERTY(bool amPm MEMBER amPm)
+    Q_PROPERTY(bool seconds MEMBER seconds)
+
+public:
+    bool twelveHour = false;
+    bool amPm = true;               // only a 12-hour clock shows it
+    bool seconds = true;
+
+    bool operator==(const ClockFormat &) const = default;
+
+    // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
+    Q_INVOKABLE QString format(const QDateTime &now) const;
+};
+
+// `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight
+// and noon as 12. The AM/PM text is `locale`'s. It goes before the time when the locale's short
+// time format puts it there, as Korean's does, and after the time otherwise. A locale whose short
+// format is 24-hour (Chinese, or a Mac set to 24-hour time) has no marker there, so it goes after.
+// An invalid time gives "".
+QString formatClock(QTime time, const ClockFormat &format, const QLocale &locale);
+
 struct TextRegion {
     QString id;                     // stable within the template; overrides name it ("main")
     QString name;                   // for the editor
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
+    ClockFormat clock;              // used when `source` is Clock
+    QString text;                   // what a FixedText box shows (#395)
 
     bool operator==(const TextRegion &) const = default;
 };
@@ -205,6 +239,8 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name);
 
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
+// The id of the region a slide's own text goes in.
+inline const QString kMainRegionId = QStringLiteral("main");
 
 struct Template {
     QUuid id;                       // null until first saved
@@ -217,6 +253,9 @@ struct Template {
     // The credit shows only when the template has a region with id kCreditRegionId. Turning
     // it off keeps the region, so its style isn't lost.
     CreditSlides creditSlides = CreditSlides::None;
+    // What a stage template draws behind its boxes (#395), as "#rrggbb". Other kinds draw the
+    // live background instead.
+    QString backgroundColor = QStringLiteral("#000000");
     int revision = 0;               // bumped by every save, so a renderer can tell it changed
     QDateTime created;              // set by TemplateStore, UTC
     QDateTime updated;
@@ -266,6 +305,23 @@ bool showsCredit(const Template &tmpl);
 // strip along the bottom of `tmpl`'s safe area, in the main region's font, color and shadow,
 // but smaller and at regular weight.
 TextRegion creditRegion(const Template &tmpl);
+// A stage box for `source` as the editor adds one, before the editor makes the id unique. Its id is
+// the source's name and its name is the source's label. It sits in the middle of the output, styled
+// like Default's box for the source. A box on a pill starts like Default's group box, and a
+// fixed-text box starts like Default's title, with "Text" so it shows (#395).
+TextRegion newStageRegion(RegionSource source);
+// A box showing `source` as the editor adds one to `tmpl`, before the editor makes the id unique.
+// A stage template gets newStageRegion's box. Any other kind gets a text box (#397) with id
+// "text" and name "Text". It shows the fixed text "Text" on every slide, mid-screen, in a
+// smaller version of the main region's look. Call it only with a source canShowSource allows.
+TextRegion newRegion(const Template &tmpl, RegionSource source);
+// Whether a box in a template of `kind` can show `source`. A stage box can show any source this
+// version knows. Other kinds show the slide in "main", so an added box shows only FixedText.
+bool canShowSource(TemplateKind kind, RegionSource source);
+// Whether `tmpl` can't lose region `id`. Every kind except stage needs "main", the region where
+// songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
+// the built-in template.
+bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);

@@ -229,15 +229,7 @@ private slots:
     // keeps the text, its slides show it, and a paste the busy library refused isn't lost.
     void aTranslationsTextIsPastedInTheReadingTab()
     {
-        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
-        BibleTranslation nlt;
-        nlt.abbrev = QStringLiteral("NLT");
-        nlt.name = QStringLiteral("Pasted Test Bible");
-        nlt.source = QStringLiteral("pasted");
-        nlt.licenseBasis = QStringLiteral("quotation_limits");
-        nlt.attributionShort = QStringLiteral("NLT");
-        QVERIFY(TranslationStore(*m_songs->library()).save(nlt).ok);
-        bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
+        QVERIFY(addPastedNlt());
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:30")));
         QQuickWindow *window = activeOperatorWindow();
         click(window, item(window, "gridEdit0"));
@@ -304,6 +296,34 @@ private slots:
         click(window, item(window, "passagePasteRemove_NLT"));
         QTRY_VERIFY(itempassage::pastedText(storedReading().passage, QStringLiteral("NLT")).isEmpty());
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));
+    }
+
+    // #444: after an overlapping reference merges, the paste dialog opens on the stored text,
+    // with its repeated verses parsed against the reference it was pasted for, so the user can
+    // use it as it is. tst_pastepassagedialog and tst_biblelibrary test the cases.
+    void storedTextForAMergedReferenceOpensReadyToUse()
+    {
+        QVERIFY(addPastedNlt());
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:30-31; 8:31-32")));
+        const QString id = m_services->items().value(0).toMap().value("id").toString();
+        QVERIFY(m_services->chooseReadingTranslation(m_services->openId(), id, QStringLiteral("NLT"), true));
+        QVERIFY(m_services->setReadingPastedText(m_services->openId(), id, QStringLiteral("NLT"),
+                                                 QStringLiteral("30 Thirty.\n31 Thirty-one.\n31 Thirty-one.\n32 Thirty-two.")));
+        QVERIFY(m_services->setReadingReference(m_services->openId(), id, QStringLiteral("Rom 8:30-32")));
+        QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("NLT"));
+
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QTRY_VERIFY(item(window, "readingEditorShell")->isVisible());
+        click(window, item(window, "passagePaste_NLT"));
+        QObject *dialog = window->findChild<QObject *>("passagePasteDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *accept = dialog->findChild<QQuickItem *>("passageAccept");
+        QVERIFY(accept);
+        QTRY_VERIFY(accept->property("enabled").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
     }
 
     // #209. The layout buttons on the Reading tab set the reading's layout. The button picked is
@@ -621,6 +641,22 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // A translation the app can't look up, so the Reading tab offers to paste its text.
+    bool addPastedNlt()
+    {
+        BibleTranslation nlt;
+        nlt.abbrev = QStringLiteral("NLT");
+        nlt.name = QStringLiteral("Pasted Test Bible");
+        nlt.source = QStringLiteral("pasted");
+        nlt.licenseBasis = QStringLiteral("quotation_limits");
+        nlt.attributionShort = QStringLiteral("NLT");
+        if (!TranslationStore(*m_songs->library()).save(nlt).ok)
+            return false;
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
+        return true;
     }
 
     // A bibles.sqlite holding Romans 8:28–39 as each of `abbrevs`.

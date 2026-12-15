@@ -3,6 +3,7 @@
 #include "live/commandsqml.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
+#include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
 #include "pco/planimporter.h"
 #include "pco/planningcenter.h"
@@ -140,6 +141,10 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
+    // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;
+    // CoreMIDI starts up on its own thread.
+    if (auto *midi = engine.singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
+        midi->start();
     if (auto *commands = engine.singletonInstance<Commands *>("Visualis.Ui", "Commands")) {
         for (const QString &c : parser.values(commandOpt)) {
             const QString name = c.section('=', 0, 0);

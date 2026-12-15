@@ -30,6 +30,20 @@ QString show(const QJsonValue &v)
     return QStringLiteral("nothing");
 }
 
+bool isColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
+    return hex.match(color).hasMatch();
+}
+
+// Whether templateToJson writes a key: when it applies to what the template is, when its value
+// isn't the default, or when the file had it. Without the last, overlaying the JSON read would keep
+// the file's old value after an edit back to the default.
+bool writesKey(bool applies, bool notDefault, const QJsonObject &read, const char *key)
+{
+    return applies || notDefault || read.contains(QLatin1String(key));
+}
+
 // Reads properties of one JSON object onto values that already hold their fallbacks. A
 // missing key is silent (nothing to apply); a key with a bad value is reported.
 class Reader
@@ -84,16 +98,21 @@ public:
         out = s;
     }
 
-    void color(const char *key, QString &out)
+    // Text is shown as typed. It isn't trimmed, and it may be empty.
+    void textAsTyped(const char *key, QString &out)
     {
-        static const QRegularExpression hex(QStringLiteral("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"));
         const QJsonValue v = m_o.value(QLatin1String(key));
         if (v.isUndefined())
             return;
-        if (!v.isString() || !hex.match(v.toString()).hasMatch())
-            return bad(key, v, out);
-        out = v.toString().toLower();
+        if (!v.isString() || v.toString().size() > templatelimits::kTextLength)
+            return bad(key, v, QStringLiteral("\"%1\"").arg(out));
+        out = v.toString();
     }
+
+    // "#rrggbb" or "#aarrggbb".
+    void color(const char *key, QString &out) { colorWhere(key, out, isColor); }
+    // "#rrggbb" only.
+    void opaqueColor(const char *key, QString &out) { colorWhere(key, out, isOpaqueColor); }
 
     // One of `names`, whose index is the enum value.
     template <typename E>
@@ -126,6 +145,16 @@ public:
     }
 
 private:
+    void colorWhere(const char *key, QString &out, bool (*valid)(const QString &))
+    {
+        const QJsonValue v = m_o.value(QLatin1String(key));
+        if (v.isUndefined())
+            return;
+        if (!v.isString() || !valid(v.toString()))
+            return bad(key, v, out);
+        out = v.toString().toLower();
+    }
+
     void bad(const char *key, const QJsonValue &v, const QString &fallback)
     {
         report(QStringLiteral("%1 is %2, which isn't valid; using %3").arg(where(key), show(v), fallback));
@@ -177,6 +206,28 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
     }
     r.integer("ms", 0, templatelimits::kMaxTransitionMs, t.ms);
     return t;
+}
+
+bool isOpaqueColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+    return hex.match(color).hasMatch();
+}
+
+QJsonObject clockFormatToJson(const ClockFormat &format)
+{
+    return {{"twelveHour", format.twelveHour}, {"amPm", format.amPm}, {"seconds", format.seconds}};
+}
+
+ClockFormat applyClockFormat(const ClockFormat &base, const QJsonObject &json, const QString &where,
+                             QStringList *warnings)
+{
+    ClockFormat f = base;
+    Reader r(json, where, warnings);
+    r.boolean("twelveHour", f.twelveHour);
+    r.boolean("amPm", f.amPm);
+    r.boolean("seconds", f.seconds);
+    return f;
 }
 
 QJsonObject regionStyleToJson(const RegionStyle &s)
@@ -294,6 +345,11 @@ QByteArray templateToJson(const Template &t)
         // An unknown source isn't written, so the name it was read with (in `extra`) is kept.
         if (region.source != RegionSource::Unknown)
             known["source"] = regionSourceName(region.source);
+        // Overlaying the clock, rather than dropping the key, keeps unknown keys inside it.
+        if (writesKey(region.source == RegionSource::Clock, region.clock != ClockFormat{}, region.extra, "clock"))
+            known["clock"] = clockFormatToJson(region.clock);
+        if (writesKey(region.source == RegionSource::FixedText, !region.text.isEmpty(), region.extra, "text"))
+            known["text"] = region.text;
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -309,6 +365,8 @@ QByteArray templateToJson(const Template &t)
         {"creditSlides", creditSlidesName(t.creditSlides)},
         {"regions", regions},
     });
+    if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
+        o["backgroundColor"] = t.backgroundColor;
     o.remove("created");
     o.remove("updated");
     if (t.created.isValid())
@@ -388,6 +446,8 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
             r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
     }
 
+    r.opaqueColor("backgroundColor", t.backgroundColor);
+
     const QJsonValue regionsValue = o.value("regions");
     if (!regionsValue.isUndefined() && !regionsValue.isArray())
         r.report(QStringLiteral("template.regions is %1, which isn't a list; the template has no regions").arg(show(regionsValue)));
@@ -423,6 +483,8 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
                                    .arg(rr.where("source"), show(source));
         }
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
+        region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
+        rr.textAsTyped("text", region.text);
         region.extra = ro;
         t.regions << region;
     }

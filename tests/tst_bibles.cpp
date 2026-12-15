@@ -251,6 +251,11 @@ private slots:
                                         << QStringList{"8:36", "8:37?", "8:38", "8:39", "8:40", "9:1-2", "9:3", "9:4?", "9:5"};
         QTest::newRow("several ranges, in order")
             << QList{R("ACT", 9, 3, 9, 3), R("PSA", 2, 2, 2, 2)} << QStringList{"9:3", "2:2"};
+        // #340: only the end verse stops at the chapter's last verse.
+        QTest::newRow("an end verse past the end stops at the last verse")
+            << QList{R("PSA", 1, 1, 1, 5)} << QStringList{"1:0", "1:1", "1:2"};
+        QTest::newRow("an end verse past the end of the end chapter")
+            << QList{R("PSA", 1, 2, 2, 9)} << QStringList{"1:2", "2:1", "2:2"};
         // The ranges show as written (#307), so the verses that both ranges name appear twice.
         QTest::newRow("overlapping ranges, as written")
             << QList{R("ACT", 8, 38, 8, 39), R("ACT", 8, 39, 8, 40)} << QStringList{"8:38", "8:39", "8:39", "8:40"};
@@ -285,6 +290,28 @@ private slots:
         QCOMPARE(v.markup, QStringLiteral("Then <wj>words <i>of</i> red</wj> said he."));
     }
 
+    // #340: each translation stops at its own last verse. 3 John 1 has 15 verses in modern
+    // translations and 14 in the KJV.
+    void anEndVersePastTheEndStopsAtEachTranslationsLastVerse()
+    {
+        const QByteArray longer = "<usfx><book id=\"3JN\"><c id=\"1\"/><v id=\"1\"/>One<ve/><v id=\"2\"/>Two<ve/>"
+                                  "<v id=\"3\"/>Three<ve/></book></usfx>";
+        const QByteArray shorter = "<usfx><book id=\"3JN\"><c id=\"1\"/><v id=\"1\"/>One<ve/><v id=\"2\"/>Two<ve/>"
+                                   "</book></usfx>";
+        const QString path = writeDatabase({{QStringLiteral("LNG"), importText(longer)},
+                                            {QStringLiteral("SHT"), importText(shorter)}},
+                                           QStringLiteral("lengths.sqlite"));
+        QVERIFY(!path.isEmpty());
+        BundledSource source(path);
+        const QList<VerseRange> ranges{R("3JN", 1, 2, 1, 15)};
+        const PassageResult inLonger = source.verses(QStringLiteral("LNG"), ranges);
+        QVERIFY2(inLonger.ok(), qPrintable(inLonger.error));
+        QCOMPARE(numbers(inLonger.passage), (QStringList{"1:2", "1:3"}));
+        const PassageResult inShorter = source.verses(QStringLiteral("SHT"), ranges);
+        QVERIFY2(inShorter.ok(), qPrintable(inShorter.error));
+        QCOMPARE(numbers(inShorter.passage), QStringList{"1:2"});
+    }
+
     void reportsWhatTheTranslationLacks_data()
     {
         QTest::addColumn<QString>("translation");
@@ -298,8 +325,8 @@ private slots:
                                               << "Psalms has 2 chapters in TST, not 3.";
         QTest::newRow("end chapter past the end") << "TST" << QList{R("PSA", 1, 1, 4, 1)}
                                                   << "Psalms has 2 chapters in TST, not 4.";
-        QTest::newRow("verse past the end") << "TST" << QList{R("PSA", 1, 1, 1, 5)}
-                                            << "Psalm 1 has 2 verses in TST, not 5.";
+        QTest::newRow("start verse past the end, end verse too") << "TST" << QList{R("PSA", 1, 3, 1, 5)}
+                                                                 << "Psalm 1 has 2 verses in TST, not 3.";
         QTest::newRow("start verse past the end") << "TST" << QList{R("ACT", 9, 6, 9, 6)}
                                                   << "Acts 9 has 5 verses in TST, not 6.";
         QTest::newRow("a chapter the data starts after") << "TST" << QList{R("ACT", 7, 1, 7, 1)}

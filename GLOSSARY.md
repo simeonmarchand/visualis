@@ -43,3 +43,9 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 
 **Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
+
+**Fixed text**: a box that shows text saved in its template instead of text from a live source or the slide. The text is the same on every slide. Examples are a stage's "NEXT" label (#395) and a box added to a lyrics template (#397). Its source is `RegionSource::FixedText`, stored as `"fixed_text"`. Its text is `TextRegion::text`, stored in the region's `"text"` key. Users edit the text in Theme mode's box controls.
+
+**MIDI input**: a MIDI source that Visualis can listen to for cues. It can be Playback, a USB MIDI interface, an IAC bus, or the Visualis virtual destination (#380). Visualis keys each input by its name, so it finds a picked input again after the input disconnects or its app restarts. The operator picks inputs on the MIDI page in Settings, and Visualis saves the pick per computer. `MidiInputs` in `app/midi/midiinputs.h` keeps the pick. It emits each message from a picked input as a `MidiMessage`, defined in `core/midi/midimessage.h`, which carries the time the message arrived.
+
+**Virtual destination**: the MIDI destination named "Visualis" that Visualis creates while it runs. Playback or Ableton can send cues to it by name without an IAC bus. Visualis lists it as a MIDI input. Like the IAC bus, it is on until the operator turns it off.

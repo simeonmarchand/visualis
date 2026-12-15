@@ -569,12 +569,12 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     }
     const QString reference = formatReference(*ranges);
     if (!single) {
-        // Each translation was read up to its chapter's end (pairableVerses), so a range past
-        // the end in all of them comes back short: say so, as one translation's lookup does.
+        // A range into the next chapter, such as "John 3:40-4:3", may start past the end of its
+        // first chapter in every translation. pairableVerses then returns it without that chapter.
+        // Report this, as a single translation's lookup does. A range inside one chapter finds no
+        // verses and reports the lookup's error. In "reaches", a merged verse that covers the start
+        // counts. An end past a chapter's end stops at the last verse with no note (#340).
         for (const VerseRange &r : *ranges) {
-            // The start side, for a range into the next chapter ("John 3:40-4:3"): one inside
-            // a chapter that starts past its end finds nothing and reports the lookup's error.
-            // "Reaches": a merged verse covering the start counts.
             if (r.startVerse && r.endChapter > r.startChapter
                 && std::none_of(passages[0].verses.cbegin(), passages[0].verses.cend(), [&](const Verse &v) {
                        return v.book == r.book && v.chapter == r.startChapter
@@ -584,19 +584,6 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
                                                "%2 shows.")
                                     .arg(formatReference({r}),
                                          formatReference({VerseRange{r.book, r.startChapter, {}, r.startChapter, {}}}));
-            if (!r.endVerse)
-                continue;
-            int last = 0;
-            for (const Verse &v : passages[0].verses) {
-                if (v.book == r.book && v.chapter == r.endChapter)
-                    last = qMax(last, qMax(v.verse, v.verseEnd));
-            }
-            if (last > 0 && last < *r.endVerse)
-                out.warnings << QStringLiteral("%1 goes past the end of %2 in every translation shown, so it stops "
-                                               "at verse %3.")
-                                    .arg(formatReference({r}),
-                                         formatReference({VerseRange{r.book, r.endChapter, {}, r.endChapter, {}}}))
-                                    .arg(last);
         }
     }
     // Alternating shows each verse once per translation, so they share the cap and the song

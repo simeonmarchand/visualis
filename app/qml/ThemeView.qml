@@ -256,7 +256,7 @@ Item {
                 Layout.fillWidth: true
                 enabled: !editor.builtIn
                 placeholderText: "Name"
-                maximumLength: 200   // templatelimits::kTextLength
+                maximumLength: editor.maxTextLength
                 text: editor.name
                 onEditingFinished: editor.rename(text)
             }
@@ -350,13 +350,13 @@ Item {
                         Loader {
                             anchors.fill: parent
                             active: view.stageKind
-                            sourceComponent: Rectangle {
-                                color: "black"   // the stage output's background
+                            sourceComponent: Item {
                                 StageRegions {
                                     id: stagePreview
                                     objectName: "stageTemplatePreview"
                                     anchors.fill: parent
                                     regions: view.regions
+                                    backgroundColor: editor.backgroundColor
                                     texts: ({
                                         current_slide: editor.sampleText,
                                         next_slide: "Through many dangers, toils and snares",
@@ -540,9 +540,34 @@ Item {
                     width: parent.width
                     spacing: Theme.sm
 
-                    // A stage template's boxes: what the selected one shows, and adding or removing one.
-                    ColumnLayout {
+                    // A stage template's background (#395).
+                    RowLayout {
                         visible: view.stageKind
+                        enabled: !editor.builtIn
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
+                        Label { text: "Background"; color: Theme.textPrimary; Layout.fillWidth: true }
+                        VColorSwatch {
+                            objectName: "stageBackgroundSwatch"
+                            color: editor.backgroundColor
+                            tooltipText: "Stage background color"
+                            onClicked: {
+                                stageBackgroundDialog.selectedColor = color
+                                stageBackgroundDialog.open()
+                            }
+                        }
+                        // No alpha, so the stage output can't show through.
+                        VColorDialog {
+                            id: stageBackgroundDialog
+                            objectName: "stageBackgroundDialog"
+                            onAccepted: editor.setBackgroundColor(selectedColor.toString())
+                        }
+                    }
+
+                    // Controls for the template's boxes. They add, order, remove and name boxes (#397)
+                    // and set a fixed-text box's text (#395). The buttons don't take focus, so each
+                    // button first commits a name being typed.
+                    ColumnLayout {
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
@@ -550,23 +575,83 @@ Item {
                             Layout.fillWidth: true
                             spacing: Theme.sm
                             Label { text: "Box"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                            // A stage box can show any source. Any other kind's new box shows fixed text.
                             VButton {
                                 id: addBox
-                                objectName: "addStageBox"
+                                objectName: "addBox"
                                 compact: true
                                 iconName: "plus"
-                                text: "Add box"
-                                onClicked: addBoxMenu.popup(addBox, 0, addBox.height)
+                                text: view.stageKind ? "Add box" : "Add text box"
+                                onClicked: {
+                                    view.commitPending()
+                                    if (view.stageKind)
+                                        addBoxMenu.popup(addBox, 0, addBox.height)
+                                    else
+                                        editor.addRegion("fixed_text")
+                                }
+                            }
+                            // A box's place in the list is its drawing order, and later boxes draw on top.
+                            VIconButton {
+                                objectName: "moveBoxUp"
+                                iconName: "chevron-up"
+                                compact: true
+                                tooltipText: "Draw under the box before"
+                                enabled: editor.canMoveUp
+                                onClicked: { view.commitPending(); editor.moveRegion(-1) }
                             }
                             VIconButton {
-                                objectName: "removeStageBox"
+                                objectName: "moveBoxDown"
+                                iconName: "chevron-down"
+                                compact: true
+                                tooltipText: "Draw over the box after"
+                                enabled: editor.canMoveDown
+                                onClicked: { view.commitPending(); editor.moveRegion(1) }
+                            }
+                            VIconButton {
+                                objectName: "removeBox"
                                 iconName: "trash"
                                 tooltipText: "Delete box"
                                 danger: true
-                                enabled: view.regions.length > 1
-                                onClicked: editor.removeRegion()
+                                enabled: editor.regionRemovable
+                                onClicked: { view.commitPending(); editor.removeRegion() }
                             }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Name"; color: Theme.textPrimary }
+                            TextField {
+                                objectName: "regionName"
+                                Layout.fillWidth: true
+                                placeholderText: editor.regionId
+                                maximumLength: editor.maxTextLength
+                                text: editor.regionName
+                                onEditingFinished: editor.renameRegion(text)
+                            }
+                        }
+                        // What a fixed-text box shows (#395).
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "fixed_text"
+                            spacing: Theme.sm
+                            Label { text: "Text"; color: Theme.textPrimary }
+                            TextField {
+                                objectName: "fixedText"
+                                Layout.fillWidth: true
+                                placeholderText: view.stageKind ? "Shown on the stage" : "Shown on every slide"
+                                maximumLength: editor.maxTextLength
+                                text: editor.fixedText
+                                onTextEdited: editor.setFixedText(text)
+                            }
+                        }
+                    }
+
+                    // What a stage box shows: its source, and a clock box's format (#394).
+                    ColumnLayout {
+                        visible: view.stageKind
+                        enabled: !editor.builtIn
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.sm
@@ -590,17 +675,55 @@ Item {
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
-                        VMenu {
-                            id: addBoxMenu
-                            minimumWidth: 180
-                            Repeater {
-                                model: editor.sources
-                                delegate: VMenuItem {
-                                    required property var modelData
-                                    objectName: "addStageBox_" + modelData.source
-                                    text: modelData.name
-                                    onTriggered: editor.addRegion(modelData.source)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: editor.regionSource === "clock"
+                            spacing: Theme.sm
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.sm
+                                Label { text: "Clock"; color: Theme.textPrimary }
+                                VComboBox {
+                                    objectName: "clockHoursChoice"
+                                    Layout.fillWidth: true
+                                    model: [{text: "12-hour", twelveHour: true}, {text: "24-hour", twelveHour: false}]
+                                    textRole: "text"
+                                    valueRole: "twelveHour"
+                                    currentIndex: indexOfValue(editor.clockFormat.twelveHour)
+                                    onActivated: editor.setClockFormat({twelveHour: currentValue})
                                 }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.md
+                                // A 24-hour clock shows no AM/PM, so the AM/PM checkbox shows unchecked.
+                                VCheckBox {
+                                    objectName: "clockAmPm"
+                                    text: "AM/PM"
+                                    enabled: editor.clockFormat.twelveHour
+                                    checked: editor.clockFormat.twelveHour && editor.clockFormat.amPm
+                                    onClicked: editor.setClockFormat({amPm: checked})
+                                }
+                                VCheckBox {
+                                    objectName: "clockSeconds"
+                                    text: "Seconds"
+                                    checked: editor.clockFormat.seconds
+                                    onClicked: editor.setClockFormat({seconds: checked})
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                        }
+                    }
+                    VMenu {
+                        id: addBoxMenu
+                        minimumWidth: 180
+                        Repeater {
+                            model: editor.sources
+                            delegate: VMenuItem {
+                                required property var modelData
+                                objectName: "addStageBox_" + modelData.source
+                                text: modelData.name
+                                onTriggered: editor.addRegion(modelData.source)
                             }
                         }
                     }
@@ -618,7 +741,11 @@ Item {
                         // A built-in's look can still be copied.
                         editable: !editor.builtIn
                         refHeight: view.refHeight
-                        onRegionChosen: id => editor.regionId = id
+                        // A name being typed goes to the box it was typed for.
+                        onRegionChosen: id => {
+                            view.commitPending()
+                            editor.regionId = id
+                        }
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
                         onFixedScalingToggled: fixed => editor.setFixedScaling(fixed)

@@ -21,7 +21,8 @@ QVariantList stageRegionMaps(const Template &tmpl)
     for (const TextRegion &r : tmpl.regions) {
         const SourceLook look = regionSourceLook(r.source);
         regions.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
-                                   {"style", QVariant::fromValue(r.style)},
+                                   {"style", QVariant::fromValue(r.style)}, {"clockFormat", QVariant::fromValue(r.clock)},
+                                   {"text", r.text},
                                    {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill},
                                    {"dimsWhenCleared", regionSourceDimsWhenCleared(r.source)}});
     }
