@@ -1347,6 +1347,32 @@ private slots:
         QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->title, QStringLiteral("Amazing Grace"));
     }
 
+    // With nothing left to undo and the library refusing even the song as it was, a new edit
+    // turns Undo on, so it can be dropped.
+    void anEditJoiningARefusedStateTurnsUndoOn()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            m_editor->setTitle("Amazing Grace (My Chains Are Gone)");   // busy: recorded
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        m_editor->undo();   // back to the song as opened, whose save is refused too
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(!m_editor->canUndo());
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(history.count() > 0);
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+    }
+
     // The first edit after opening, refused, can be undone too: Undo is on while it shows.
     void aRefusedFirstEditCanBeUndone()
     {

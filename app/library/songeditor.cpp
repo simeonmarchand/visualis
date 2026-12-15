@@ -165,6 +165,8 @@ void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRe
     pruneSelection();
     // A style edit waiting is saved with the rest; or, if that failed, by the next save that works.
     setPending(r.ok ? Pending::None : r.busy ? Pending::SongBusy : Pending::SongRefused);
+    if (m_pending == Pending::SongRefused)
+        emit historyChanged();   // a refused edit, even one joining an earlier refusal, turns Undo on
     emit changed();
 }
 
@@ -1229,8 +1231,9 @@ void SongEditor::setSlideNotes(const QString &notes)
 
 void SongEditor::styleEdited(const QString &mergeKey)
 {
-    // After a refused whole-song edit, this edit joins it: the first undo drops both.
-    if (m_pending != Pending::SongRefused && m_history.commit(m_song, m_selected, mergeKey))
+    // After a refused whole-song edit, this edit joins it: the first undo drops both. Undo may
+    // turn on here, if the refused state matched the last step until now.
+    if (m_pending == Pending::SongRefused || m_history.commit(m_song, m_selected, mergeKey))
         emit historyChanged();
     m_warnings.clear();
     if (m_pending == Pending::None)
