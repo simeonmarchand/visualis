@@ -31,6 +31,14 @@ QString idText(const QUuid &id)
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
 }
 
+// The same song apart from when it was created and saved: the store sets those times.
+bool sameContent(Song a, Song b)
+{
+    a.created = b.created;
+    a.updated = b.updated;
+    return a == b;
+}
+
 // "groupId/index", for QML.
 QString slideKey(const QUuid &group, int index)
 {
@@ -49,8 +57,9 @@ SongEditor::SongEditor(QObject *parent)
     connect(&m_styleSave, &QTimer::timeout, this, &SongEditor::flush);
     m_songRetry.setSingleShot(true);
     m_songRetry.setInterval(kSaveDelayMs);
-    connect(&m_songRetry, &QTimer::timeout, this, &SongEditor::save);
+    connect(&m_songRetry, &QTimer::timeout, this, [this] { save(); });
     connect(this, &SongEditor::changed, this, &SongEditor::selectionChanged);
+    m_clock.start();
 }
 
 // At quit the outputs are closing too, so the last style edit waits out another program's
@@ -132,13 +141,15 @@ void SongEditor::setSongId(const QString &id)
     // Kept as stored, but left out of what shows: say so.
     m_warnings = oversizedSlideOverrideWarnings(m_song);
     m_error = song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library.");
+    resetHistory();
     emit changed();
     emit fieldsReset();
     emit lyricsReset();
 }
 
-void SongEditor::save()
+void SongEditor::save(const QString &mergeKey)
 {
+    recordEdit(mergeKey);
     SongLibrary *lib = library();
     // From the GUI thread, often mid-service: never wait on another program's lock.
     const SongStore::Result r = lib ? lib->saveSong(m_song)
@@ -149,6 +160,7 @@ void SongEditor::save()
         m_error = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
     else
         m_error = QStringLiteral("Couldn't save: %1").arg(r.error);
+    m_recorded = m_song;   // as the store left it: ids and override lists filled in
     pruneSelection();
     // A style edit waiting is saved with the rest; or, if that failed, by the next save that works.
     setPending(r.ok ? Pending::None : r.busy ? Pending::SongBusy : Pending::SongRefused);
@@ -259,7 +271,7 @@ void SongEditor::applyLyrics(const QString &text)
     m_selected = selected;
     if (!m_arrangement.isNull() && !m_song.arrangement(m_arrangement))
         m_arrangement = QUuid();
-    save();
+    save(QStringLiteral("lyrics"));   // Reflow applies typing at each pause: one step while it goes on
 }
 
 QString SongEditor::slideKeyAt(const QString &text, int position) const
@@ -545,12 +557,18 @@ bool SongEditor::commitSlideMutation(Song &&candidate, const QList<SlideRef> &ne
     }
     const Song prevSong = m_song;
     const QList<SlideRef> prevSelected = m_selected;
+    const bool recorded = !sameContent(candidate, m_recorded);
     m_song = std::move(candidate);
     m_selected = nextSelection;
     save();
     if (m_pending == Pending::SongRefused) {
         m_song = prevSong;
-        m_selected = prevSelected;
+        m_selected = m_recordedSelection = prevSelected;
+        m_recorded = m_song;
+        if (recorded) {
+            m_history.discardLast();
+            emit historyChanged();
+        }
         setPending(Pending::None);
         emit changed();
         return false;
@@ -568,6 +586,7 @@ void SongEditor::selectSlide(const QString &key, bool extend)
         m_selected = {*slide};
     else if (!m_selected.removeOne(*slide))
         m_selected << *slide;
+    m_recordedSelection = m_selected;
     emit selectionChanged();
 }
 
@@ -794,7 +813,7 @@ QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx
                 return err;
         }
         return {};
-    });
+    }, frameMergeKey());
     return preview;
 }
 
@@ -851,7 +870,7 @@ void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, b
         if (keepAspect || orientation == Qt::Vertical)
             return overrides::setProperty(o, m_regionId, QStringLiteral("frame.h"), f->height());
         return {};
-    });
+    }, frameMergeKey());
 }
 
 void SongEditor::resetSlideFrame()
@@ -929,7 +948,7 @@ void SongEditor::setSlideTextSize(double maxSize, bool fixed)
                 return err;
         }
         return {};
-    });
+    }, QStringLiteral("size:") + m_regionId);
 }
 
 void SongEditor::setSlideFixedScaling(bool fixed)
@@ -957,6 +976,7 @@ void SongEditor::clearSelection()
     if (m_selected.isEmpty())
         return;
     m_selected.clear();
+    m_recordedSelection.clear();
     emit selectionChanged();
 }
 
@@ -1095,7 +1115,7 @@ int SongEditor::maxSlideNotesLength() const
     return overrides::kMaxNotesLength;
 }
 
-bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
+bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey)
 {
     if (!loaded())
         return false;
@@ -1137,14 +1157,15 @@ bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit)
         g->fitSlideOverrides();
         g->slideOverrides[slide.index] = next;
     }
-    styleEdited();
+    styleEdited(mergeKey);
     return true;
 }
 
 void SongEditor::setSlideProperty(const QString &path, const QVariant &value)
 {
     const QJsonValue v = QJsonValue::fromVariant(value);
-    editSelected([&](QJsonObject &o) { return overrides::setProperty(o, m_regionId, path, v); });
+    editSelected([&](QJsonObject &o) { return overrides::setProperty(o, m_regionId, path, v); },
+                 QStringLiteral("style:%1:%2").arg(m_regionId, path));
 }
 
 void SongEditor::resetSlideProperty(const QString &path)
@@ -1166,7 +1187,8 @@ void SongEditor::resetSlides()
 void SongEditor::setSlideTransition(const QVariantMap &change)
 {
     const QJsonObject json = QJsonObject::fromVariantMap(change);
-    editSelected([&](QJsonObject &o) { return overrides::setTransition(o, json); });
+    editSelected([&](QJsonObject &o) { return overrides::setTransition(o, json); },
+                 QStringLiteral("transition:") + QStringList(change.keys()).join(QLatin1Char(',')));
 }
 
 void SongEditor::resetSlideTransition()
@@ -1201,11 +1223,12 @@ void SongEditor::setSlideNotes(const QString &notes)
     normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
     editSelected([&normalized](QJsonObject &o) {
         return overrides::setSlideNotes(o, normalized);
-    });
+    }, QStringLiteral("notes"));
 }
 
-void SongEditor::styleEdited()
+void SongEditor::styleEdited(const QString &mergeKey)
 {
+    recordEdit(mergeKey);
     m_warnings.clear();
     if (m_pending == Pending::None)
         setPending(Pending::Style);   // a save already waiting takes this edit too
@@ -1247,6 +1270,7 @@ bool SongEditor::flush()
     if (const std::optional<Song> stored = lib ? lib->loadSong(m_song.id) : std::nullopt)
         m_song = *stored;
     m_error = r.error;
+    resetHistory();
     pruneSelection();
     setPending(Pending::None);   // with m_error set, a song picked meanwhile is dropped
     emit changed();
@@ -1362,10 +1386,94 @@ bool SongEditor::deleteSong()
     m_song = Song{};
     m_arrangement = QUuid();
     m_selected.clear();
+    resetHistory();
     emit changed();
     emit fieldsReset();
     emit lyricsReset();
     if (!m_wantedSongId)
         emit emptied();
+    return true;
+}
+
+void SongEditor::recordEdit(const QString &mergeKey)
+{
+    if (sameContent(m_song, m_recorded))
+        return;   // a retry, or an edit that changed nothing
+    m_history.record({std::exchange(m_recorded, m_song), std::exchange(m_recordedSelection, m_selected)},
+                     mergeKey, m_clock.elapsed());
+    emit historyChanged();
+}
+
+void SongEditor::resetHistory()
+{
+    m_history.clear();
+    m_recorded = m_song;
+    m_recordedSelection = m_selected;
+    emit historyChanged();
+}
+
+void SongEditor::undo()
+{
+    stepHistory(false);
+}
+
+void SongEditor::redo()
+{
+    stepHistory(true);
+}
+
+void SongEditor::stepHistory(bool redo)
+{
+    if (!loaded() || !(redo ? canRedo() : canUndo()))
+        return;
+    flush();   // a style edit waiting is saved first, so the library's copy can be compared
+    if (reloadIfChangedOutside())
+        return;
+    EditState current{m_song, m_selected};
+    std::optional<EditState> next = redo ? m_history.redo(std::move(current)) : m_history.undo(std::move(current));
+    if (!next)
+        return;
+    next->song.created = m_song.created;
+    next->song.updated = m_song.updated;
+    m_song = std::move(next->song);
+    m_recorded = m_song;   // so the save below isn't recorded as an edit
+    m_selected = m_recordedSelection = next->selected;
+    if (!m_arrangement.isNull() && !m_song.arrangement(m_arrangement))
+        m_arrangement = m_song.defaultArrangement;
+    fitRegion();
+    m_warnings.clear();
+    save();
+    emit historyChanged();
+    emit fieldsReset();
+    emit lyricsReset();
+}
+
+bool SongEditor::reloadIfChangedOutside()
+{
+    // With an edit not yet saved the copies differ anyway, and the save that's waiting writes
+    // the whole song, as it would without undo.
+    SongLibrary *lib = library();
+    if (m_pending != Pending::None || !lib)
+        return false;
+    const std::optional<Song> stored = lib->loadSong(m_song.id);
+    if (stored && sameContent(*stored, m_song))
+        return false;
+    qCInfo(lcSongEditor).noquote() << QStringLiteral("\"%1\" changed outside the editor; its undo history is cleared").arg(m_song.title);
+    if (!stored) {
+        m_error = QStringLiteral("That song is no longer in the library.");
+        resetHistory();
+        emit changed();
+        return true;
+    }
+    m_song = *stored;
+    if (!m_arrangement.isNull() && !m_song.arrangement(m_arrangement))
+        m_arrangement = m_song.defaultArrangement;
+    pruneSelection();
+    fitRegion();
+    m_error = QStringLiteral("This song was changed outside the editor, so there's nothing to undo. It shows that version now.");
+    resetHistory();
+    emit changed();
+    emit fieldsReset();
+    emit lyricsReset();
     return true;
 }

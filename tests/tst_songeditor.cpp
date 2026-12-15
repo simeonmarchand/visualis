@@ -1187,6 +1187,123 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
     }
 
+    // #404: Edit > Undo takes back a style edit and saves it; Redo puts it back.
+    void aStyleEditIsUndoneAndRedone()
+    {
+        QVERIFY(!m_editor->canUndo());
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(!m_editor->canRedo());
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), QJsonObject());
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(m_editor->canRedo());
+        m_editor->redo();
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedColor(1), QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(!m_editor->canRedo());
+    }
+
+    // A slider dragged, or a box nudged key by key, undoes in one step; another property is its own.
+    void editsThatKeepComingAreOneStep()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        for (double opacity : {0.2, 0.3, 0.4})
+            m_editor->setSlideProperty("shadow.opacity", opacity);
+        for (int i = 0; i < 3; ++i)
+            m_editor->nudgeSlideFrame(0.01, 0);
+        const double x = previewStyle(1).frame.x();
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).frame.x(), builtInLyricsTemplate().regions[0].style.frame.x());
+        QCOMPARE(previewStyle(1).shadow.opacity, 0.4);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).shadow.opacity, builtInLyricsTemplate().regions[0].style.shadow.opacity);
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        m_editor->redo();
+        m_editor->redo();
+        QCOMPARE(previewStyle(1).frame.x(), x);
+    }
+
+    // Splitting, removing and moving slides, retyping one, and the arrangement each undo, saved.
+    void slideAndArrangementEditsAreUndone()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        const Song original = *m_songs->loadSong(id);
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        const QString chorus = strings(m_editor->groups(), "id")[2];
+        m_editor->selectSlide(verse + "/0", false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->flush());
+        const Song styled = *m_songs->loadSong(id);
+
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        QVERIFY(m_editor->moveSlide(verse + "/1", chorus, 0));
+        QVERIFY(m_editor->removeSlide(chorus + "/0"));
+        QVERIFY(m_editor->setSlideText(verse + "/0", "Amazing"));
+        m_editor->removeStep(0);
+        for (int i = 0; i < 5; ++i)
+            m_editor->undo();
+        const Song back = *m_songs->loadSong(id);
+        QCOMPARE(back.groups, styled.groups);
+        QCOMPARE(back.arrangements, styled.arrangements);
+        QCOMPARE(m_editor->lyrics(), lyricsText(original));
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_songs->loadSong(id)->groups, original.groups);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Reflow applies typing at each pause; the pauses of one burst undo together.
+    void lyricsTypedInOneGoAreOneStep()
+    {
+        const QString original = m_editor->lyrics();
+        m_editor->applyLyrics(QString(original).replace("set free", "set free!"));
+        m_editor->applyLyrics(QString(original).replace("set free", "set free!!"));
+        QSignalSpy reset(m_editor.get(), &SongEditor::lyricsReset);
+        m_editor->undo();
+        QCOMPARE(reset.count(), 1);   // Reflow's text shows it
+        QCOMPARE(m_editor->lyrics(), original);
+        QCOMPARE(lyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId()))), original);
+    }
+
+    void anotherSongStartsItsOwnHistory()
+    {
+        const QString first = m_editor->songId();
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->setSongId(m_songs->selectedId());
+        QVERIFY(history.count() > 0);
+        QVERIFY(!m_editor->canUndo());
+        m_editor->setSongId(first);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Another program (or a re-import) changed the song: undo would write over that, so the
+    // history goes and the editor shows the library's copy.
+    void aChangeFromOutsideClearsTheHistory()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        Song outside = *m_songs->loadSong(id);
+        outside.credits.copyright = "Public Domain";
+        QVERIFY(SongStore(*m_songs->library()).updatePcoLink(outside).ok);   // as a re-import: the song's times stay
+        m_editor->undo();
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY2(m_editor->error().contains("changed outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->credits().value("copyright").toString(), QStringLiteral("Public Domain"));
+        const Song stored = *m_songs->loadSong(id);
+        QCOMPARE(stored.title, QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+        QCOMPARE(stored.credits.copyright, QStringLiteral("Public Domain"));
+    }
+
     // The controls in Edit mode: select a tile, see its marker and the highlighted field, reset it.
     void editModeStylesASlide()
     {
