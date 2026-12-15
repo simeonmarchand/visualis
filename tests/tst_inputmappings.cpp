@@ -1,0 +1,348 @@
+#include "fakemidibackend.h"
+#include "input/inputmappings.h"
+#include "library/songlibrary.h"
+#include "live/livestate.h"
+#include "midi/midiinputs.h"
+#include "otherprogram.h"
+#include "testsettings.h"
+
+#include <QElapsedTimer>
+#include <QQmlApplicationEngine>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+using namespace visualis;
+
+namespace {
+
+QVariant roleData(const QAbstractItemModel *model, int row, const QByteArray &role)
+{
+    return model->data(model->index(row, 0), int(model->roleNames().key(role, -1)));
+}
+
+int rowWithKey(const InputMappings *mappings, const QString &key)
+{
+    for (int row = 0; row < mappings->rowCount(); ++row) {
+        if (roleData(mappings, row, "key").toString() == key)
+            return row;
+    }
+    return -1;
+}
+
+MidiMessage noteOn(int channel, int note, int velocity = 100)
+{
+    MidiMessage m;
+    m.kind = MidiMessage::Kind::NoteOn;
+    m.channel = channel;
+    m.data1 = note;
+    m.data2 = velocity;
+    return m;
+}
+
+const MidiInputInfo kVirtual{"virtual", "Visualis", true};
+
+} // namespace
+
+// The mapping profiles in the app (#381): the library stores them, Settings edits them, each
+// computer picks one, and MIDI cues run the commands they map to.
+class InputMappingsTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        QSettings().clear();
+        QVERIFY(m_dir.isValid());
+        m_folder = m_dir.filePath(QString::number(++m_n));
+        MidiInputs::setQmlBackendFactory([this] {
+            auto backend = std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{kVirtual});
+            m_backend = backend.get();
+            return backend;
+        });
+        startApp();
+    }
+
+    void cleanup()
+    {
+        m_engine.reset();
+        MidiInputs::setQmlBackendFactory(nullptr);
+    }
+
+    void aNewLibraryUsesTheDefaultProfile()
+    {
+        QCOMPARE(m_mappings->profileNames(), QStringList{"Default"});
+        QCOMPARE(m_mappings->activeIndex(), 0);
+        QCOMPARE(m_mappings->rowCount(), defaultProfile().mappings.size());
+        const int right = rowWithKey(m_mappings, "Right");
+        QVERIFY(right >= 0);
+        QCOMPARE(roleData(m_mappings, right, "source").toString(), "key");
+        QCOMPARE(roleData(m_mappings, right, "command").toString(), "next_slide");
+        QVERIFY(m_mappings->keyRows().contains(QVariantMap({{"key", "Right"}, {"command", "next_slide"}, {"argument", {}}})));
+    }
+
+    void editsAreKeptInTheLibrary()
+    {
+        const int c = rowWithKey(m_mappings, "C");
+        QVERIFY(m_mappings->setRow(c, {{"key", "T"}}));
+        const int midi = m_mappings->addMidiRow();
+        QVERIFY(midi >= 0);
+        QVERIFY(m_mappings->setRow(midi, {{"channel", 3}, {"number", 64}, {"command", "black"}}));
+        QVERIFY(m_mappings->report().isEmpty());
+
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(rowWithKey(m_mappings, "C"), -1);
+        QCOMPARE(roleData(m_mappings, rowWithKey(m_mappings, "T"), "command").toString(), "clear_text");
+        QCOMPARE(roleData(m_mappings, midi, "source").toString(), "note_on");
+        QCOMPARE(roleData(m_mappings, midi, "channel").toInt(), 3);
+        QCOMPARE(roleData(m_mappings, midi, "number").toInt(), 64);
+        QCOMPARE(roleData(m_mappings, midi, "command").toString(), "black");
+    }
+
+    // Settings keeps the other rows' fields and focus when one row changes.
+    void anEditChangesOnlyItsRow()
+    {
+        QSignalSpy changed(m_mappings, &QAbstractItemModel::dataChanged);
+        QSignalSpy reset(m_mappings, &QAbstractItemModel::modelReset);
+        QVERIFY(m_mappings->setRow(2, {{"command", "black"}}));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed[0][0].value<QModelIndex>().row(), 2);
+        QCOMPARE(reset.count(), 0);
+    }
+
+    void aRowCantAnswerWhatAnotherRowAnswers()
+    {
+        const int c = rowWithKey(m_mappings, "C");
+        QVERIFY(!m_mappings->setRow(c, {{"key", "B"}}));
+        QVERIFY(m_mappings->report().contains("already"));
+        QCOMPARE(roleData(m_mappings, c, "key").toString(), "C");
+
+        const int first = m_mappings->addMidiRow();
+        const int second = m_mappings->addMidiRow();
+        QVERIFY(roleData(m_mappings, first, "number") != roleData(m_mappings, second, "number"));
+        QVERIFY(!m_mappings->setRow(second, {{"number", roleData(m_mappings, first, "number")}}));
+    }
+
+    // Those keys mean something in the operator window already, and two shortcuts on one key
+    // would leave both dead.
+    void keysTheOperatorWindowUsesAreRefused_data()
+    {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<bool>("allowed");
+        QTest::newRow("Return goes live") << "Return" << false;
+        QTest::newRow("Enter") << "Enter" << false;
+        QTest::newRow("Cmd combos are the menus'") << "Ctrl+S" << false;
+        QTest::newRow("Option+Up moves an item") << "Alt+Up" << false;
+        QTest::newRow("Option+K opens Key Mappings") << "Alt+K" << false;
+        QTest::newRow("Shift+letter jumps to a group") << "Shift+C" << false;
+        QTest::newRow("two keys in a row") << "A, B" << false;
+        QTest::newRow("Option+F1") << "Alt+F1" << true;
+        QTest::newRow("a digit") << "3" << true;
+        QTest::newRow("Shift+Right") << "Shift+Right" << true;
+    }
+
+    void keysTheOperatorWindowUsesAreRefused()
+    {
+        QFETCH(QString, key);
+        QFETCH(bool, allowed);
+        const int row = m_mappings->addKeyRow();
+        QVERIFY(row >= 0);
+        QCOMPARE(m_mappings->setRow(row, {{"key", key}}), allowed);
+        QCOMPARE(m_mappings->report().isEmpty(), allowed);
+    }
+
+    void aKeyPressReadsAsItsKey_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<int>("modifiers");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("page down") << int(Qt::Key_PageDown) << 0 << "PgDown";
+        QTest::newRow("letter") << int(Qt::Key_N) << 0 << "N";
+        QTest::newRow("option") << int(Qt::Key_F1) << int(Qt::AltModifier) << "Alt+F1";
+        QTest::newRow("shift and a letter") << int(Qt::Key_C) << int(Qt::ShiftModifier) << "Shift+C";
+        QTest::newRow("shifted symbol") << int(Qt::Key_Exclam) << int(Qt::ShiftModifier) << "!";
+        QTest::newRow("keypad digit") << int(Qt::Key_5) << int(Qt::KeypadModifier) << "5";
+        QTest::newRow("shift alone") << int(Qt::Key_Shift) << int(Qt::ShiftModifier) << "";
+    }
+
+    void aKeyPressReadsAsItsKey()
+    {
+        QFETCH(int, key);
+        QFETCH(int, modifiers);
+        QFETCH(QString, text);
+        QCOMPARE(InputMappings::keyText(key, modifiers), text);
+    }
+
+    // The table offers only arguments that fit, so the operator can't save a row that would
+    // do nothing.
+    void changingTheCommandFitsItsArgument()
+    {
+        const int row = m_mappings->addKeyRow();
+        QVERIFY(m_mappings->setRow(row, {{"command", "goto_slide"}}));
+        QCOMPARE(roleData(m_mappings, row, "argument"), QVariant(0));
+        QVERIFY(m_mappings->setRow(row, {{"argument", 4}}));
+        QVERIFY(m_mappings->setRow(row, {{"command", "goto_group"}}));
+        QCOMPARE(roleData(m_mappings, row, "argument").toString(), "A");
+        QVERIFY(m_mappings->setRow(row, {{"command", "clear_all"}}));
+        QVERIFY(!roleData(m_mappings, row, "argument").isValid());
+
+        const int midi = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(midi, {{"command", "goto_item"}, {"pass", "item_and_slide"}, {"countFrom", 1}}));
+        QCOMPARE(roleData(m_mappings, midi, "pass").toString(), "item_and_slide");
+        QVERIFY(!roleData(m_mappings, midi, "argument").isValid());
+        // Only Go to Slide and Go to Item take a number from the message.
+        QVERIFY(m_mappings->setRow(midi, {{"command", "black"}}));
+        QCOMPARE(roleData(m_mappings, midi, "pass").toString(), "");
+        QCOMPARE(roleData(m_mappings, midi, "countFrom").toInt(), 0);
+    }
+
+    void profilesCanBeAddedDuplicatedRenamedAndRemoved()
+    {
+        QSignalSpy profilesChanged(m_mappings, &InputMappings::profilesChanged);
+        QCOMPARE(m_mappings->addProfile(), 1);
+        QCOMPARE(m_mappings->activeIndex(), 1);
+        QCOMPARE(m_mappings->rowCount(), defaultProfile().mappings.size());   // the default keys
+        QVERIFY(m_mappings->setRow(0, {{"command", "black"}}));
+
+        QCOMPARE(m_mappings->duplicateProfile(1), 2);
+        QCOMPARE(m_mappings->profileNames(), (QStringList{"Default", "New Profile", "New Profile Copy"}));
+        QCOMPARE(roleData(m_mappings, 0, "command").toString(), "black");
+
+        QVERIFY(!m_mappings->renameProfile(2, " default "));
+        QVERIFY(m_mappings->report().contains("already"));
+        QVERIFY(!m_mappings->renameProfile(2, "  "));
+        QVERIFY(m_mappings->renameProfile(2, " Rehearsal "));
+        QCOMPARE(m_mappings->profileNames().last(), "Rehearsal");
+
+        QVERIFY(m_mappings->removeProfile(0));
+        QVERIFY(m_mappings->removeProfile(0));
+        QCOMPARE(m_mappings->profileNames(), QStringList{"Rehearsal"});
+        QVERIFY(!m_mappings->removeProfile(0));   // the last one stays
+        QVERIFY(m_mappings->report().contains("last"));
+        QVERIFY(profilesChanged.count() >= 5);
+
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_mappings->profileNames(), QStringList{"Rehearsal"});
+    }
+
+    // A rehearsal laptop sharing the library can use another profile than the booth.
+    void eachComputerKeepsItsOwnPick()
+    {
+        QVERIFY(m_mappings->addProfile() >= 0);
+        QVERIFY(m_mappings->renameProfile(1, "Booth"));
+        startApp();   // as after a restart
+        QCOMPARE(m_mappings->profileNames(), (QStringList{"Default", "Booth"}));
+        QCOMPARE(m_mappings->activeIndex(), 1);
+
+        QSettings().clear();   // another computer
+        startApp();
+        QCOMPARE(m_mappings->activeIndex(), 0);
+    }
+
+    void removingTheProfileInUseFallsBackToTheFirst()
+    {
+        QVERIFY(m_mappings->addProfile() >= 0);
+        QVERIFY(m_mappings->addProfile() >= 0);
+        m_mappings->setActiveIndex(1);
+        QVERIFY(m_mappings->removeProfile(1));
+        QCOMPARE(m_mappings->activeIndex(), 0);
+        m_mappings->setActiveIndex(1);
+        QVERIFY(m_mappings->removeProfile(0));
+        QCOMPARE(m_mappings->activeIndex(), 0);   // the same profile, now first
+        QCOMPARE(m_mappings->profileNames(), QStringList{"New Profile 2"});
+    }
+
+    void switchingProfilesSwitchesTheKeys()
+    {
+        QVERIFY(m_mappings->addProfile() >= 0);
+        QVERIFY(m_mappings->setRow(rowWithKey(m_mappings, "C"), {{"key", "T"}}));
+        QSignalSpy keysChanged(m_mappings, &InputMappings::mappingsChanged);
+        m_mappings->setActiveIndex(0);
+        QCOMPARE(keysChanged.count(), 1);
+        QVERIFY(rowWithKey(m_mappings, "C") >= 0);
+        QCOMPARE(rowWithKey(m_mappings, "T"), -1);
+    }
+
+    void anEditTheLibraryCantTakeChangesNothingAndSaysSo()
+    {
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
+        QCOMPARE(m_mappings->addProfile(), -1);
+        QVERIFY(t.elapsed() < 1000);   // didn't wait on the lock
+        QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
+        QVERIFY(m_mappings->report().contains("in use"));
+        QVERIFY(other.releaseLock());
+    }
+
+    void anUnreadableStoredListFallsBackToTheDefault()
+    {
+        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("couldn't be read"));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
+    }
+
+    // From the MIDI input to the live service, through the same commands as the keys.
+    void aMidiCueRunsItsCommandOnTheLiveService()
+    {
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        auto *midi = m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
+        midi->start();
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n\nVerse 2\nThree\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"channel", 0}, {"number", 0}, {"command", "goto_slide"}, {"pass", "number"}}));
+
+        m_backend->send(kVirtual.key, noteOn(5, 2));
+        QTRY_COMPARE(live->slideIndex(), 2);
+        m_backend->send(kVirtual.key, noteOn(5, 1));
+        QTRY_COMPARE(live->slideIndex(), 1);
+    }
+
+    // A cue for a slide the song doesn't have changes nothing, and the log says why.
+    void aCueWithNothingToDoWarns()
+    {
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"number", 10}, {"command", "goto_item"}, {"argument", 40}}));
+        QStringList ran;
+        m_mappings->setRunner([&](const QString &command, const QVariant &argument) {
+            ran << command + " " + argument.toString();
+            return false;
+        });
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Note On 10.*goto_item.*40.*nothing to do"));
+        m_mappings->handleMidi(noteOn(1, 10));
+        QCOMPARE(ran, QStringList{"goto_item 40"});
+        m_mappings->handleMidi(noteOn(1, 11));   // no row: nothing runs, nothing is logged
+        QCOMPARE(ran.size(), 1);
+    }
+
+private:
+    // A fresh engine on the same library and computer settings, as after a restart.
+    void startApp()
+    {
+        m_engine.reset();
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        QVERIFY(m_songs->openLibrary(m_folder));
+        m_mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(m_mappings);
+    }
+
+    QTemporaryDir m_dir;
+    int m_n = 0;
+    QString m_folder;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    InputMappings *m_mappings = nullptr;
+    FakeMidiBackend *m_backend = nullptr;
+};
+
+QTEST_MAIN(InputMappingsTest)
+#include "tst_inputmappings.moc"
