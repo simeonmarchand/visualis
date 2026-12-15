@@ -47,10 +47,12 @@ Item {
         }
     }
 
-    // Created only while the shadow is enabled. An effect that always existed and was enabled while
-    // the audience layer was hidden drew nothing, because the box's rectangles never change and so
-    // never trigger a redraw. The box changes only when its frame or style changes, so this effect
-    // redraws less often than the text's shadow, which redraws on every slide.
+    // Created only while the shadow is enabled, so the effect itself is never hidden and shown again.
+    // On a GPU, an effect that always existed drew nothing at all when the audience revealed its idle
+    // layer and showed the effect in the same step, after a slide turned the shadow on. Shown while
+    // its box was visible, or created while its box was hidden, it drew fine. The box changes only
+    // when its frame or style changes, so this effect redraws less often than the text's shadow,
+    // which redraws on every slide.
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled

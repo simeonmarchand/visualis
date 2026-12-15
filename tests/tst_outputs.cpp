@@ -459,11 +459,45 @@ private slots:
         QTRY_VERIFY(findItem(stage, "stageBoxShadow_current") && findItem(stage, "stageBoxShadow_current")->isVisible());
         QQuickItem *stroke = findItem(stage, "stageStroke_current");
         QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
+        // Switched on while the box shows, the shadow draws the box through it. The software renderer
+        // the offscreen tests use runs no shader effects.
+        if (stage->rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
+            QTRY_VERIFY2(edgeIsOrange(stage, stroke), qPrintable(edgeColor(stage, stroke).name()));
         fill = findItem(stage, "stageFill_current");
 
         // Cleared text stays on the stage, dimmed, and its fill dims with it.
         m_live->clearText();
         QTRY_VERIFY(qAbs(fill->opacity() - 0.35 * 0.5 * 0.8) < 1e-4);
+    }
+
+    // A stage box with a shadow that starts empty draws its box once text arrives (#400). The stage
+    // window opens with nothing live, so the box is hidden when its shadow effect is made.
+    void aStageBoxThatStartsEmptyDrawsThroughItsShadow()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Shadowed stage";
+        t.kind = TemplateKind::Stage;
+        RegionStyle style;
+        style.frame = QRectF(0.05, 0.1, 0.9, 0.5);
+        style.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+        style.boxShadow = {true, QStringLiteral("#000000"), 1.0, 0.5, 0.01};
+        t.regions << TextRegion{"current", "Current", style, {}};
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        QQuickItem *stroke = findItem(stage, "stageStroke_current");
+        QTRY_VERIFY(stroke);
+        QVERIFY(!stroke->isVisible());   // nothing live yet
+        QTest::qWait(200);   // a frame or two drawn with the box hidden
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(findItem(stage, "stageBoxShadow_current"));
+        // The software renderer the offscreen tests use runs no shader effects.
+        if (stage->rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
+            QTRY_VERIFY2(edgeIsOrange(stage, stroke), qPrintable(edgeColor(stage, stroke).name()));
     }
 
     void theFadeTransitionCrossfades()
