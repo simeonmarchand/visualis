@@ -1451,6 +1451,28 @@ private slots:
         QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
     }
 
+    // #404: Edit > Undo and Redo reach the template editor in Theme mode.
+    void theEditMenusUndoReachesTheTemplateEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        window->contentItem()->forceActiveFocus();
+        QObject *undo = window->findChild<QObject *>("undoAction");
+        QObject *redo = window->findChild<QObject *>("redoAction");
+        QVERIFY(undo && redo);
+        QTRY_VERIFY(undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+        QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
+        QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+    }
+
     void themeModeLoadsAndAFrameDragMovesTheRegion()
     {
         QQuickWindow *window = themeMode();

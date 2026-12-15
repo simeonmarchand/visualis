@@ -1360,6 +1360,38 @@ private slots:
         QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
     }
 
+    // #404: Edit > Undo and Redo reach the song in Edit mode when no field is typed in, and a
+    // field being typed in keeps its own.
+    void theEditMenusUndoReachesTheSongEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *song = session(main);
+        QObject *undo = main->findChild<QObject *>("undoAction");
+        QObject *redo = main->findChild<QObject *>("redoAction");
+        QVERIFY(undo && redo);
+        QVERIFY(!undo->property("enabled").toBool());
+        song->selectSlide(song->previewSlides().value(1).toMap().value("key").toString(), false);
+        song->setSlideProperty("color", "#ffcc00");
+        main->contentItem()->forceActiveFocus();
+        QTRY_VERIFY(undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QVERIFY(!song->canUndo());
+        QVERIFY(redo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
+        QVERIFY(song->canUndo());
+
+        // Typing in the title field: its own undo comes first.
+        auto *title = qobject_cast<QQuickItem *>(findItem(view(main, "editView"), "songTitle"));
+        QVERIFY(title);
+        title->forceActiveFocus();
+        QTRY_VERIFY(title->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        QVERIFY(title->property("canUndo").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
+        QVERIFY(song->canUndo());   // the song's edit is still there
+    }
+
     // #177: direct per-slide CRUD on SongEditor keeps Group::slides and Group::slideOverrides
     // in lockstep (ADR 0002), preserves overrides on in-place text edits, and syncs lyrics().
     void directSlideCrudKeepsOverridesInStep()

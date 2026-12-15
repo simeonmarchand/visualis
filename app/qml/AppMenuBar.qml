@@ -27,6 +27,12 @@ MenuBar {
         const f = frontWindow ? frontWindow.activeFocusItem : null
         return f instanceof TextInput || f instanceof TextEdit ? f : null
     }
+    // The editor of the operator window's mode, with its own undo history (#404), or null: a
+    // SongEditor or TemplateEditor, which share no type. Main sets it.
+    property var editHistory: null
+    // Undo and Redo go to the field being typed in while it has something to undo or redo, then
+    // to that editor.
+    readonly property var _history: frontWindow === operatorWindow ? editHistory : null
 
     Menu {
         title: "&File"
@@ -67,8 +73,30 @@ MenuBar {
     }
     Menu {
         title: "&Edit"
-        Action { text: "Undo"; shortcut: StandardKey.Undo; enabled: bar.focusedText?.canUndo ?? false; onTriggered: bar.focusedText.undo() }
-        Action { text: "Redo"; shortcut: StandardKey.Redo; enabled: bar.focusedText?.canRedo ?? false; onTriggered: bar.focusedText.redo() }
+        Action {
+            objectName: "undoAction"
+            text: "Undo"
+            shortcut: StandardKey.Undo
+            enabled: (bar.focusedText?.canUndo ?? false) || (bar._history?.canUndo ?? false)
+            onTriggered: {
+                if (bar.focusedText?.canUndo ?? false)
+                    bar.focusedText.undo()
+                else
+                    bar._history.undo()
+            }
+        }
+        Action {
+            objectName: "redoAction"
+            text: "Redo"
+            shortcut: StandardKey.Redo
+            enabled: (bar.focusedText?.canRedo ?? false) || (bar._history?.canRedo ?? false)
+            onTriggered: {
+                if (bar.focusedText?.canRedo ?? false)
+                    bar.focusedText.redo()
+                else
+                    bar._history.redo()
+            }
+        }
         MenuSeparator {}
         Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.cut() }
         Action { text: "Copy"; shortcut: StandardKey.Copy; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.copy() }
