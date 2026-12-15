@@ -141,21 +141,23 @@ private slots:
     }
 
     // From Show too, the song opened with Edit… or search stays: the grid's highlight is only
-    // what the operator picked before, or where the live item went since.
+    // what the operator picked before, or where the live item or the service moved it since.
+    // The service moving it emits itemPicked, which Edit must ignore (a1fde0f).
     void showAndBackKeepsTheSongOpened_data()
     {
         QTest::addColumn<QString>("open");
-        QTest::addColumn<bool>("pickFirst");
-        QTest::newRow("search, after a pick") << "search" << true;
-        QTest::newRow("Edit…, after a pick") << "button" << true;
-        QTest::newRow("search, live moved the highlight") << "search" << false;
+        QTest::addColumn<QString>("highlight");
+        QTest::newRow("search, after a pick") << "search" << "pick";
+        QTest::newRow("Edit…, after a pick") << "button" << "pick";
+        QTest::newRow("search, live moved the highlight") << "search" << "live";
+        QTest::newRow("search, the live service reopened") << "search" << "reopen";
     }
     void showAndBackKeepsTheSongOpened()
     {
         QFETCH(QString, open);
-        QFETCH(bool, pickFirst);
+        QFETCH(QString, highlight);
         QQuickWindow *window = serviceWindow();
-        if (pickFirst)
+        if (highlight == "pick")
             QVERIFY(pickRow(window, kSong2Item));
         if (open == "search") {
             const QVariantMap row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
@@ -170,10 +172,16 @@ private slots:
         QVERIFY(!key.isEmpty());
         session(window)->selectSlide(key, false);
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        if (!pickFirst) {
+        if (highlight != "pick") {
             QVERIFY(m_services->goLive(kSong2Item));
             QTRY_COMPARE(m_services->selectedIndex(), kSong2Item);
             QVERIFY(m_services->inGrid());
+        }
+        if (highlight == "reopen") {
+            QSignalSpy moved(m_services, &ServiceList::itemPicked);
+            QVERIFY(m_services->openService(m_services->openId()));
+            QVERIFY(!moved.isEmpty());
+            QVERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
         }
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
