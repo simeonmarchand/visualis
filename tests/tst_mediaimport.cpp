@@ -774,20 +774,23 @@ private slots:
     // asset, and the background player hears of it so it applies at once.
     void playOnceIsSavedAndAnnounced()
     {
-        QTemporaryDir in;
-        QImage image(8, 8, QImage::Format_RGB32);
-        QVERIFY(image.save(in.filePath("Cross.png")));
-        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
-        const QString id = asset("Cross.png").value("id").toString();
-        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(false));
+        // Videos don't import offscreen, so the row is saved as an import would leave it.
+        MediaStore store(*m_songs->library());
+        MediaAsset video;
+        video.contentHash = QString(64, 'a');
+        video.file = mediaFileFor(video.contentHash, "mp4");
+        video.originalName = "Countdown.mp4";
+        video.kind = MediaAsset::Kind::Video;
+        QVERIFY(store.save(video).ok);
+        const QString id = video.id.toString(QUuid::WithoutBraces);
         QSignalSpy announced(m_media.get(), &MediaLibrary::playOnceChanged);
 
         QVERIFY(m_media->setPlayOnce(id, true));
-        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(true));
-        QVERIFY(m_media->snapshot().assets.value(QUuid::fromString(id)).playOnce);
-        QVERIFY(MediaStore(*m_songs->library()).load(QUuid::fromString(id))->playOnce);
+        QCOMPARE(asset("Countdown.mp4").value("playOnce"), QVariant(true));
+        QVERIFY(m_media->snapshot().assets.value(video.id).playOnce);
+        QVERIFY(store.load(video.id)->playOnce);
         QCOMPARE(announced.count(), 1);
-        QCOMPARE(announced.first(), (QVariantList{QUuid::fromString(id), true}));
+        QCOMPARE(announced.first(), (QVariantList{video.id, true}));
 
         // Never lost silently: a library another program holds says so, and nothing changes.
         {
@@ -795,11 +798,14 @@ private slots:
             QVERIFY(other.holdWriteLock());
             QVERIFY(!m_media->setPlayOnce(id, false));
         }
-        QVERIFY2(m_media->report().contains("Couldn't change \"Cross.png\""), qPrintable(m_media->report()));
-        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(true));
+        QVERIFY2(m_media->report().contains("Couldn't change \"Countdown.mp4\" to loop: another program"),
+                 qPrintable(m_media->report()));
+        QCOMPARE(asset("Countdown.mp4").value("playOnce"), QVariant(true));
         QCOMPARE(announced.count(), 1);
 
+        // Nor when the asset was deleted meanwhile.
         QVERIFY(!m_media->setPlayOnce(QUuid::createUuid().toString(), true));
+        QVERIFY2(m_media->report().contains("no longer in the library"), qPrintable(m_media->report()));
         QCOMPARE(announced.count(), 1);
     }
 

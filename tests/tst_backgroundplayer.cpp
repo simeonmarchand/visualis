@@ -524,12 +524,10 @@ private slots:
         m_playOnce << once;
         show(once, kCut);
         QVERIFY(sourceFor("/media/once")->playOnce);
-        QVERIFY(m_player->playOnce());
         QCOMPARE(m_player->showingId(), once.toString(QUuid::WithoutBraces));
 
         show(looping, kCut);
         QVERIFY(!sourceFor("/media/loop")->playOnce);
-        QVERIFY(!m_player->playOnce());
         show(once, kCut);   // the slot that played it before
         QVERIFY(sourceFor("/media/once")->playOnce);
     }
@@ -562,24 +560,20 @@ private slots:
         show(a, kCut);
         FakeSource *showing = sourceFor("/media/a");
         const int loads = showing->loads;
-        QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
 
         m_player->setPlayOnce(other, true);   // not showing: nothing to change
         QVERIFY(!showing->playOnce);
-        QCOMPARE(changed.count(), 0);
 
         m_player->setPlayOnce(a, true);
         QVERIFY(showing->playOnce);
-        QVERIFY(m_player->playOnce());
-        QCOMPARE(changed.count(), 1);
         QCOMPARE(showing->loads, loads);
 
         QVERIFY(m_live->setBackground(b, kCut));
         m_player->setPlayOnce(b, true);
         QVERIFY(sourceFor("/media/b")->playOnce);
-        QVERIFY(m_player->playOnce());   // still a's: b is loading
         m_player->setPlayOnce(a, false);
-        QVERIFY(!m_player->playOnce());
+        QVERIFY(!showing->playOnce);
+        QVERIFY(sourceFor("/media/b")->playOnce);
     }
 
     // #361: fade_background clears and shows the layer with a fade as long as the layer's

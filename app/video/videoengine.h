@@ -118,7 +118,7 @@ private:
     int m_restartCount = 0;
     bool m_paused = false;
     bool m_playOnce = false;
-    bool m_ended = false;   // played once to its end, holding the last frame
+    bool m_ended = false;   // the player played once to its end and holds the last frame
     int m_failuresInARow = 0;
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 

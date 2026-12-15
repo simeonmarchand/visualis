@@ -107,14 +107,15 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
 MediaStore::Result MediaStore::setPlayOnce(const QUuid &id, bool playOnce)
 {
     QSqlQuery q(m_library.database());
-    q.prepare("UPDATE media_asset SET play_once = ? WHERE id = ?");
+    q.prepare("UPDATE media_asset SET play_once = ? WHERE id = ? AND kind = 'video'");
     q.addBindValue(playOnce ? 1 : 0);
     q.addBindValue(key(id));
     int rows = 0;
     if (Result r = write(m_library.database(), q, &rows); !r.ok)
         return r;
     if (rows == 0)
-        return {false, QStringLiteral("This media is no longer in the library.")};
+        return {false, load(id) ? QStringLiteral("Only a video can play once.")
+                                : QStringLiteral("This media is no longer in the library.")};
     return {};
 }
 

@@ -13,6 +13,8 @@ RowLayout {
     spacing: Theme.xs + 2
 
     required property BackgroundPlayer player
+    // The showing background's asset, read again whenever the library's assets change.
+    readonly property var asset: MediaLibrary.revision >= 0 ? MediaLibrary.asset(player.showingId) : ({})
 
     VIconButton {
         objectName: "backgroundPlayPause"
@@ -57,13 +59,24 @@ RowLayout {
     }
 
     // Lit while the video loops. The choice is the asset's, so it's saved in the media library.
+    // A change that couldn't be saved says why in the tooltip, where the operator is looking,
+    // until the next click or another background.
     VIconButton {
         objectName: "backgroundLoop"
+        readonly property bool playsOnce: transport.asset.playOnce === true
+        property string failure: ""
+        property string failedFor: ""
         iconName: "repeat"
-        active: !transport.player.playOnce
-        tooltipText: transport.player.playOnce ? "Plays once: click to loop" : "Loops: click to play once"
+        active: !playsOnce
+        tooltipText: failedFor !== "" && failedFor === transport.player.showingId
+                     ? failure : playsOnce ? "Plays once: click to loop" : "Loops: click to play once"
         focusPolicy: Qt.NoFocus
         Layout.alignment: Qt.AlignVCenter
-        onClicked: MediaLibrary.setPlayOnce(transport.player.showingId, !transport.player.playOnce)
+        onClicked: {
+            const id = transport.player.showingId
+            const saved = MediaLibrary.setPlayOnce(id, !playsOnce)
+            failedFor = saved ? "" : id
+            failure = saved ? "" : MediaLibrary.report
+        }
     }
 }

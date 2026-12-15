@@ -155,6 +155,12 @@ QString details(const MediaAsset &a)
     return parts.join(QStringLiteral(" · "));
 }
 
+// Why a write to the library failed, for the operator.
+QString whyNotSaved(const MediaStore::Result &r)
+{
+    return r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error;
+}
+
 } // namespace
 
 struct MediaLibrary::ImportState {
@@ -510,7 +516,7 @@ bool MediaLibrary::removeAsset(const QString &id)
     // On the GUI thread, like every import's publish and save, so a delete can't interleave
     // with them: a pending import of the same content publishes its own copy afterwards.
     if (const MediaStore::Result r = m_store->remove(QUuid::fromString(id)); !r.ok) {
-        setReport(r.busy ? QStringLiteral("Couldn't delete it: another program is using the library. Try again.") : r.error);
+        setReport(r.busy ? QStringLiteral("Couldn't delete it: %1").arg(whyNotSaved(r)) : r.error);
         return false;
     }
     reloadAssets();
@@ -519,14 +525,14 @@ bool MediaLibrary::removeAsset(const QString &id)
 
 bool MediaLibrary::setPlayOnce(const QString &id, bool playOnce)
 {
-    const QUuid asset = QUuid::fromString(id);
-    const auto found = m_snapshot.assets.constFind(asset);
-    if (!m_store || found == m_snapshot.assets.cend())
+    if (!m_store)
         return false;
+    const QUuid asset = QUuid::fromString(id);
     if (const MediaStore::Result r = m_store->setPlayOnce(asset, playOnce); !r.ok) {
+        const std::optional<MediaAsset> found = m_store->load(asset);
+        const QString choice = playOnce ? QStringLiteral("play once") : QStringLiteral("loop");
         setReport(QStringLiteral("Couldn't change \"%1\" to %2: %3")
-                      .arg(found->originalName, playOnce ? QStringLiteral("play once") : QStringLiteral("loop"),
-                           r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error));
+                      .arg(found ? found->originalName : QStringLiteral("it"), choice, whyNotSaved(r)));
         return false;
     }
     reloadAssets();

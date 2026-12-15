@@ -75,8 +75,7 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
-    // The showing video loops or plays once (#495), and which asset it is, for the loop button.
-    Q_PROPERTY(bool playOnce READ playOnce NOTIFY transportChanged)
+    // The showing background's asset, for the loop button (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
 
 public:
@@ -109,8 +108,6 @@ public:
     QString timeText() const;
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
-    // Whether the showing video plays once (#495); false for a still or nothing showing.
-    bool playOnce() const;
     // The showing background's asset id without braces; empty when nothing shows.
     QString showingId() const;
     // The asset's play-once choice changed in the media library: it applies to the asset's
@@ -162,6 +159,8 @@ private:
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
+    // Whether `source` is what slot n plays, and slot n is the one showing.
+    bool isShowing(int n, const BackgroundSource *source) const;
     // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;
     // Pauses or plays the front video to match the layer's paused state, if the video belongs to

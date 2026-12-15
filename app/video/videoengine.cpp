@@ -133,7 +133,6 @@ void VideoEngine::startPlayer()
     m_player->setSource(m_source);   // no audio output: backgrounds are silent
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
-    m_ended = false;
     // If the engine was paused while a restart was pending, the new player starts from the
     // beginning and pauses on its first frame.
     applyPlayState();
@@ -170,6 +169,7 @@ void VideoEngine::stopPlayer()
         m_player->stop();
         delete m_player;   // before the hub it renders into
         m_player = nullptr;
+        m_ended = false;
         emit transportChanged();
     }
     m_hub.reset();

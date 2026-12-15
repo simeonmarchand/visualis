@@ -35,6 +35,7 @@ public:
     // Refuses a second asset with the same content hash, and a file that isn't the hash's.
     Result save(MediaAsset &asset);
     // Sets whether the video plays once or loops (#495), changing nothing else on the row.
+    // Refuses a still.
     Result setPlayOnce(const QUuid &id, bool playOnce);
     // Loading checks each row: one whose file isn't exactly its hash's path ("../..", an
     // absolute path) comes back with an empty `file`, so nothing is ever opened or deleted

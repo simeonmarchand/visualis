@@ -494,6 +494,14 @@ private slots:
         const MediaStore::Result gone = store.setPlayOnce(QUuid::createUuid(), true);
         QVERIFY(!gone.ok);
         QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
+
+        // A still has nothing to loop.
+        MediaAsset still = asset("Cross.png");
+        QVERIFY(store.save(still).ok);
+        const MediaStore::Result refused = store.setPlayOnce(still.id, true);
+        QVERIFY(!refused.ok);
+        QVERIFY2(refused.error.contains("Only a video"), qPrintable(refused.error));
+        QVERIFY(!store.load(still.id)->playOnce);
     }
 
     // H1: another program holding the write lock makes a save fail at once with `busy`, so the

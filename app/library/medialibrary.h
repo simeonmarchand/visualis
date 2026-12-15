@@ -69,8 +69,8 @@ public:
     // asset has that id.
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
-    // Sets whether the video plays once or loops (#495), and emits playOnceChanged. When the
-    // library is busy or the asset is gone, the report says the change wasn't saved.
+    // Sets whether the video plays once or loops (#495), and emits playOnceChanged. When it
+    // can't (the library is busy, the asset is gone or isn't a video), the report says why.
     Q_INVOKABLE bool setPlayOnce(const QString &id, bool playOnce);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The

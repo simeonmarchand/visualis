@@ -14,7 +14,6 @@ struct BackgroundPlayer::Slot {
     std::unique_ptr<BackgroundSource> still;
     QUuid asset;   // null when empty
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
-    bool playOnce = false;
     double opacity = 0;
     Transition transition;          // the one it arrived with, for LiveState if the next fails
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
@@ -71,16 +70,16 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
                     [this, n, source](const QString &why) { sourceFailed(n, source, why); });
             connect(source, &BackgroundSource::statusChanged, this, &BackgroundPlayer::statusChanged);
             connect(source, &BackgroundSource::transportChanged, this, [this, n, source] {
-                if (n == m_front && m_slots[n]->source() == source)
+                if (isShowing(n, source))
                     emit transportChanged();
             });
             connect(source, &BackgroundSource::positionChanged, this, [this, n, source] {
-                if (n == m_front && m_slots[n]->source() == source)
+                if (isShowing(n, source))
                     emit positionChanged();
             });
             // LiveState ignores the end of a video that isn't the layer's any more.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
-                if (m_live && n == m_front && m_slots[n]->source() == source)
+                if (m_live && isShowing(n, source))
                     m_live->backgroundEnded(m_slots[n]->asset);
             });
         }
@@ -239,7 +238,6 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     next.asset = asset;
     next.kind = check.kind;
-    next.playOnce = check.playOnce;
     next.video->setPlayOnce(check.playOnce);
     m_pending = Pending{asset, transition};
     next.source()->load(check.path);
@@ -414,11 +412,6 @@ void BackgroundPlayer::seek(qint64 ms)
         t->seek(ms);
 }
 
-bool BackgroundPlayer::playOnce() const
-{
-    return transport() && m_slots[m_front]->playOnce;
-}
-
 QString BackgroundPlayer::showingId() const
 {
     return showing().isNull() ? QString() : showing().toString(QUuid::WithoutBraces);
@@ -426,17 +419,15 @@ QString BackgroundPlayer::showingId() const
 
 void BackgroundPlayer::setPlayOnce(const QUuid &asset, bool playOnce)
 {
-    if (asset.isNull())
-        return;
-    const bool before = this->playOnce();
     for (const auto &s : m_slots) {
-        if (s->asset == asset) {
-            s->playOnce = playOnce;
+        if (!asset.isNull() && s->asset == asset)
             s->video->setPlayOnce(playOnce);
-        }
     }
-    if (this->playOnce() != before)
-        emit transportChanged();
+}
+
+bool BackgroundPlayer::isShowing(int n, const BackgroundSource *source) const
+{
+    return n == m_front && m_slots[n]->source() == source;
 }
 
 QImage BackgroundPlayer::image(int n) const
