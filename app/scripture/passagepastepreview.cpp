@@ -2,6 +2,7 @@
 
 #include "biblelibrary.h"
 #include "scripture/bundledsource.h"
+#include "scripture/reference.h"
 
 #include <QFileInfo>
 #include <QSet>
@@ -32,8 +33,7 @@ void PassagePastePreview::setReference(const QString &reference)
         return;
     m_reference = reference;
     emit referenceChanged();
-    countChapters();
-    parse();
+    reparse();
 }
 
 void PassagePastePreview::setText(const QString &text)
@@ -42,7 +42,25 @@ void PassagePastePreview::setText(const QString &text)
         return;
     m_text = text;
     emit textChanged();
-    parse();
+    reparse();
+}
+
+void PassagePastePreview::setStoredText(const QString &text)
+{
+    if (text == m_storedText)
+        return;
+    m_storedText = text;
+    emit storedTextChanged();
+    reparse();
+}
+
+void PassagePastePreview::setStoredFor(const QString &reference)
+{
+    if (reference == m_storedFor)
+        return;
+    m_storedFor = reference;
+    emit storedForChanged();
+    reparse();
 }
 
 void PassagePastePreview::setBiblesPath(const QString &path)
@@ -55,14 +73,33 @@ void PassagePastePreview::setBiblesPath(const QString &path)
     parse();
 }
 
-// Reads the reference, and counts the verses of each chapter it touches, in the bundled KJV
-// (or the first bundled translation): a whole chapter is checked to that end, and a verse
-// past it under a typed end is warned about. Done when the reference changes, not per keystroke.
+// The reference the text is parsed against: the one the stored text was pasted for while the
+// text is unchanged and that reference still names the reading's verses (itempassage::pastedFits),
+// else the reading's.
+QString PassagePastePreview::parsedAgainst() const
+{
+    const bool stored = !m_storedText.isEmpty() && m_text == m_storedText && !m_storedFor.isEmpty()
+                        && sameVerses(m_storedFor, m_reference);
+    return stored ? m_storedFor : m_reference;
+}
+
+void PassagePastePreview::reparse()
+{
+    if (parsedAgainst() != m_against)
+        countChapters();
+    parse();
+}
+
+// Reads the reference parsed against, and counts the verses of each chapter it touches, in the
+// bundled KJV (or the first bundled translation): a whole chapter is checked to that end, and a
+// verse past it under a typed end is warned about. Done when that reference changes, not per
+// keystroke.
 void PassagePastePreview::countChapters()
 {
-    const ParsedReference parsed = parseReference(m_reference);
+    m_against = parsedAgainst();
+    const ParsedReference parsed = parseReference(m_against);
     m_ranges = parsed.ranges;
-    m_referenceError = m_reference.trimmed().isEmpty() ? QString() : parsed.error;
+    m_referenceError = m_against.trimmed().isEmpty() ? QString() : parsed.error;
     m_lengths.clear();
     if (m_ranges.isEmpty() || !QFileInfo::exists(m_biblesPath))
         return;

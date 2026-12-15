@@ -9,13 +9,20 @@
 #include <QtQml/qqmlregistration.h>
 
 // PastePassageDialog's preview (Phase 4 spec, section 7): parses the pasted text against the
-// reading's reference each time either changes.
+// reading's reference each time either changes. The reading's stored text, unchanged, is parsed
+// against the reference it was pasted for instead, as the slides parse it (#444).
 class PassagePastePreview : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString reference READ reference WRITE setReference NOTIFY referenceChanged)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
+    // The text the reading keeps and the reference it was pasted for (itempassage::pastedFor).
+    // While `text` is that text and that reference names the same verses as `reference`, the
+    // text is parsed against it, so the repeats of an overlapping reference still match after the
+    // reference merges. Empty for a new paste, or for text with no recorded reference.
+    Q_PROPERTY(QString storedText READ storedText WRITE setStoredText NOTIFY storedTextChanged)
+    Q_PROPERTY(QString storedFor READ storedFor WRITE setStoredFor NOTIFY storedForChanged)
     // The bibles.sqlite whose versification says where a whole chapter ends; the bundled one
     // unless set. Without it, a whole chapter's end isn't checked, with a warning.
     Q_PROPERTY(QString biblesPath READ biblesPath WRITE setBiblesPath NOTIFY biblesPathChanged)
@@ -36,6 +43,10 @@ public:
     void setReference(const QString &reference);
     QString text() const { return m_text; }
     void setText(const QString &text);
+    QString storedText() const { return m_storedText; }
+    void setStoredText(const QString &text);
+    QString storedFor() const { return m_storedFor; }
+    void setStoredFor(const QString &reference);
     QString biblesPath() const { return m_biblesPath; }
     void setBiblesPath(const QString &path);
 
@@ -47,17 +58,24 @@ public:
 signals:
     void referenceChanged();
     void textChanged();
+    void storedTextChanged();
+    void storedForChanged();
     void biblesPathChanged();
     // Only when the parse comes out different, so typing doesn't rebuild the preview's rows.
     void resultChanged();
 
 private:
+    QString parsedAgainst() const;
+    void reparse();
     void countChapters();
     void parse();
 
     QString m_reference;
     QString m_text;
+    QString m_storedText;
+    QString m_storedFor;
     QString m_biblesPath;
+    QString m_against;   // what countChapters last read
     QList<visualis::VerseRange> m_ranges;
     QString m_referenceError;
     visualis::ChapterLengths m_lengths;   // every chapter the reference touches

@@ -246,6 +246,42 @@ private slots:
         preview.setText(QStringLiteral("16 For God so loved the world, that"));
         QCOMPARE(changed.size(), 1);
     }
+
+    // #444: the reading's stored text, opened unchanged, is read against the reference it was
+    // pasted for, as the slides read it. Its repeats of an overlapping reference then match
+    // after the reference merges. Once edited, it's read against the reference as it is now.
+    void storedTextIsReadAgainstWhatItWasPastedForUntilEdited()
+    {
+        const QString stored = QStringLiteral("16 Sixteen.\n17 Seventeen.\n18 Eighteen.\n17 Seventeen.\n18 Eighteen.\n"
+                                              "19 Nineteen.\n20 Twenty.");
+        PassagePastePreview preview;
+        preview.setReference(QStringLiteral("John 3:16-20"));
+        preview.setStoredText(stored);
+        preview.setStoredFor(QStringLiteral("John 3:16-18; 3:17-20"));
+        preview.setText(stored);
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+        QCOMPARE(preview.verses().size(), 7);
+
+        preview.setText(stored + QStringLiteral(" Amen."));
+        QVERIFY(!preview.ok());
+        QVERIFY2(preview.mismatches().join('\n').contains("John 3:17 comes twice in the pasted text."),
+                 qPrintable(preview.mismatches().join('\n')));
+
+        // Undoing the edit gives the stored text back.
+        preview.setText(stored);
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+
+        // A reference that no longer names the verses it was pasted for (a re-import while the
+        // dialog is open): the paste would be saved for the new one, so it's checked against it.
+        preview.setReference(QStringLiteral("John 4:16-20"));
+        QVERIFY(!preview.ok());
+        preview.setReference(QStringLiteral("John 3:16-20"));
+        QVERIFY(preview.ok());
+
+        // Text with no recorded reference (pasted before #210) is read against the reading's.
+        preview.setStoredFor(QString());
+        QVERIFY(!preview.ok());
+    }
 };
 
 QTEST_MAIN(PastePassageDialogTest)
