@@ -16,6 +16,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Expansion**: turning a scripture item into a Song before `liveItem` runs: the passage looked up, split into slides, one group per slide. The journal keeps that Song, so recovery needs no lookup. `expandScripture` in `core/scripture/expansion.h`.
 
+**Passage lookup**: a passage taken live from search without adding it to a service (#416). It goes live as a reading in no service, so it expands and recovers like one, and Next stops at its end. Search lists the last 20 when nothing is typed. `PassageLookup` in `app/scripture/passagelookup.h`.
+
 **Override**: a stored partial set of template properties, on a service item or a slide. An overridden property sticks and everything else follows the template. Written only through `core/template/overrides.h`, which documents the format.
 
 **Media snapshot**: the library's assets and media folder as a value, safe to read on any thread. `MediaSnapshot` in `core/media/mediaresolve.h`.
