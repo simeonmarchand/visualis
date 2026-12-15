@@ -7,7 +7,8 @@ import Visualis.Ui
 // One search over the libraries (#160, #183): a reading (#206), songs, verses (#239) and media, best match first. A popover
 // off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
-// never takes anything live; only Show does.
+// never takes anything live; only Show does. With nothing typed, it lists the passages looked
+// up last (#416).
 Popup {
     id: panel
     objectName: "searchPanel"
@@ -44,6 +45,7 @@ Popup {
     // icon (media picks by kind) and `scripture` rows go into a service as a Scripture item.
     // Apart from `groups`, so a lookup doesn't depend on the results.
     readonly property var _groupInfo: ({
+        recent: { label: "Recent passages", prefix: "searchRecent", icon: "file-text", scripture: true },
         bible: { label: "Bible", prefix: "searchBible", icon: "file-text", scripture: true },
         songs: { label: "Songs", prefix: "searchSong", icon: "music", scripture: false },
         verses: { label: "Verses", prefix: "searchVerse", icon: "file-text", scripture: true },
@@ -52,7 +54,11 @@ Popup {
     function groupOf(group: string): var {
         return _groupInfo[group]
     }
+    // Not field.text itself: a new groups list on each key would move the highlight to the top.
+    readonly property bool _nothingTyped: field.text === ""
     readonly property var groups: {
+        if (_nothingTyped)
+            return [{ group: "recent", list: PassageLookup.history }]
         const bible = { group: "bible", list: GlobalSearch.bible }
         const songs = { group: "songs", list: GlobalSearch.songs }
         const verses = { group: "verses", list: GlobalSearch.verses }
@@ -125,10 +131,14 @@ Popup {
     }
 
     // Show mode, then a song live from its first slide, the way a click on that slide in
-    // Show takes a library song.
+    // Show takes a library song; a reading or verse live as a passage looked up, in no service.
     function show(row: var) {
         leaveRequested()
         showRequested()
+        if (isScripture(row)) {
+            PassageLookup.show(row.data.query)
+            return
+        }
         SongLibrary.select(row.data.id)
         ServiceList.showLibrarySong()
         SongLibrary.goLive(0)
@@ -145,16 +155,17 @@ Popup {
             ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
     }
 
-    // Up while the field is typed in and has something to search for.
+    // Up while the field is typed in and has something to search for, or recent passages.
+    readonly property bool _hasRows: field.text !== "" || PassageLookup.history.length > 0
     function sync() {
-        if (field.activeFocus && field.text !== "")
+        if (field.activeFocus && _hasRows)
             open()
         else
             close()
     }
     // A press outside closed it: the operator has moved on, so the field lets go of the keys.
     onClosed: {
-        if (field.activeFocus && field.text !== "")
+        if (field.activeFocus && _hasRows)
             leaveRequested()
     }
     Connections {
@@ -168,6 +179,8 @@ Popup {
     }
 
     function titleOf(row: var): string {
+        if (row.group === "recent")
+            return row.data.reference
         if (row.group === "bible")
             return "Add " + row.data.reference + " (" + row.data.translation + ")"
         if (row.group === "verses")
@@ -176,6 +189,8 @@ Popup {
     }
 
     function detailOf(row: var): string {
+        if (row.group === "recent")
+            return ServiceList.openId !== "" ? "" : "Open a service to add it"
         if (row.group === "bible")
             return ServiceList.openId !== "" ? "A reading, after the selected item" : "Open a service to add it"
         if (row.group === "verses" && ServiceList.openId === "")
@@ -310,7 +325,7 @@ Popup {
 
                     VIconButton {
                         objectName: "searchShow"
-                        visible: row.modelData.group === "songs"
+                        visible: row.modelData.group !== "media"
                         iconName: "play"
                         iconSize: 14
                         implicitWidth: 22

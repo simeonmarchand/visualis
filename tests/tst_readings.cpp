@@ -8,12 +8,14 @@
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
 #include "scripture/itempassage.h"
+#include "scripture/passagelookup.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 #include "service/servicestore.h"
 
 #include <QBuffer>
 #include <QElapsedTimer>
+#include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 
 #include <algorithm>
@@ -69,9 +71,88 @@ private slots:
         QVERIFY(!path.isEmpty());
         bibles->setBiblesPath(path);
         QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QSettings().remove(QStringLiteral("scripture/lookupHistory"));
     }
 
     void cleanup() { m_engine.reset(); }
+
+    PassageLookup *lookup() const { return m_engine->singletonInstance<PassageLookup *>("Visualis.Ui", "PassageLookup"); }
+
+    QString liveReference() const { return m_live->content().regions.value("reference").text; }
+
+    // #416: Show on the Bible row takes the passage live in Show mode without adding it to the
+    // service. A tile picks its slide, and Add to service keeps it. With the service back in
+    // view, the operator is told what's live.
+    void showOnTheBibleRowLooksUpThePassage()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("Rom 8:28-39"))
+            QTest::keyClick(window, ch.toLatin1());
+        click(window, findItem(item(window, "searchBible0"), "searchShow"));
+
+        QTRY_COMPARE(liveReference().left(9), QStringLiteral("Romans 8:"));
+        QVERIFY(m_services->items().isEmpty());
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(!field->hasActiveFocus());
+        QVERIFY(lookup()->shown());
+        QVERIFY(m_live->slideCount() > 1);
+
+        QQuickItem *second = tile(window, 1);
+        QVERIFY(second);
+        click(window, second);
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->itemIdString(), lookup()->itemId());
+
+        click(window, "addPassageToService");
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:28–39"));
+        QCOMPARE(m_live->slideIndex(), 1);   // still the lookup on screen
+
+        m_services->select(0);
+        QQuickItem *callout = item(window, "liveElsewhere");
+        QTRY_VERIFY(callout->isVisible());
+        QCOMPARE(callout->property("text").toString(), QStringLiteral("Live: Romans 8:28–39, looked up"));
+    }
+
+    // #416: Show on a verse found by its words takes that verse live.
+    void showOnAVerseRowLooksUpTheVerse()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(item(window, "globalSearchField")->hasActiveFocus());
+        for (const QChar ch : QStringLiteral("all things work together"))
+            QTest::keyClick(window, ch.toLatin1());
+        QTRY_VERIFY(findItem(window->contentItem(), "searchVerse0"));
+        click(window, findItem(item(window, "searchVerse0"), "searchShow"));
+
+        QTRY_COMPARE(liveReference(), QStringLiteral("Romans 8:28"));
+        QVERIFY(m_services->items().isEmpty());
+    }
+
+    // #416: with nothing typed, search lists the passages looked up last; Show takes one live
+    // and Add puts it in the service.
+    void recentPassagesAreListedWithNothingTyped()
+    {
+        QVERIFY(lookup()->show(QStringLiteral("Rom 8:31")));
+        QVERIFY(lookup()->show(QStringLiteral("Rom 8:28")));
+        QQuickWindow *window = activeOperatorWindow();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(item(window, "globalSearchField")->hasActiveFocus());
+        QTRY_VERIFY(window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        QCOMPARE(item(window, "searchGroup_recent")->property("visible").toBool(), true);
+
+        click(window, findItem(item(window, "searchRecent1"), "searchShow"));
+        QTRY_COMPARE(liveReference(), QStringLiteral("Romans 8:31"));
+
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        click(window, findItem(item(window, "searchRecent1"), "searchAdd"));
+        QTRY_COMPARE(m_services->items().size(), 1);
+        QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:28"));
+    }
 
     // Acceptance test. Typing "Rom 8:28-39" in search and choosing the Bible row adds the
     // reading in under 2 seconds. Nothing goes live. tst_biblelibrary tests how the reading is
