@@ -42,24 +42,29 @@ Item {
     function incomingImage(): url {
         return root.cleared ? "" : root.content.image
     }
-    // {id, text, style, styled} for each region but main that has text, by id; none when cleared.
+    // {id, text, style, styled, order} for each region except main that has text, in drawing
+    // order. Empty when the output is cleared.
     function otherRegions(): var {
         if (root.cleared)
             return []
         const regions = root.content.regions
-        return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").sort().map(id => ({
-            id: id, text: regions[id].text, style: regions[id].style, styled: regions[id].styled
-        }))
+        return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").map(id => ({
+            id: id, text: regions[id].text, style: regions[id].style, styled: regions[id].styled,
+            order: regions[id].order
+        })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
-    // What tells one slide's text from another's, in every region.
     // Whether two regions lists draw the same, styles included, so a restyle that changes
     // nothing doesn't rebuild the regions' items.
     function sameRegions(a: var, b: var): bool {
         return a.length === b.length && a.every((r, i) => r.id === b[i].id && r.text === b[i].text
-                                                && r.styled === b[i].styled && r.style == b[i].style)
+                                                && r.styled === b[i].styled && r.style == b[i].style
+                                                && r.order === b[i].order)
     }
+    // The key that tells one slide's text from another's, in every region. It uses the id, not the
+    // drawing order, so moving a box changes only its stacking, with no transition.
     function textKey(main: string, others: var, image: url): string {
-        return JSON.stringify([main, others.map(r => [r.id, r.text, r.styled]), image.toString()])
+        const byId = others.slice().sort((a, b) => a.id.localeCompare(b.id))
+        return JSON.stringify([main, byId.map(r => [r.id, r.text, r.styled]), image.toString()])
     }
 
     // Brings the layers up to date with `content`. Reads everything from `content` itself,
@@ -74,6 +79,7 @@ Item {
         if (key === shown.textKey) {
             root.revealPending = false   // back to the slide on screen before the next one loaded
             shown.textStyle = region.style   // a template edit: restyle in place
+            shown.textOrder = region.order
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -130,6 +136,7 @@ Item {
     component RegionText: Item {
         id: slot
         required property string textName
+        objectName: textName + "Slot"   // the item that stacks, for the tests
         property string text
         property regionStyle textStyle
         property bool styled
@@ -190,6 +197,7 @@ Item {
         required property string lyricName
         property string text
         property regionStyle textStyle
+        property int textOrder   // main's place in the template; regions draw in that order
         property bool styled
         property var others: []
         property string textKey
@@ -205,6 +213,7 @@ Item {
         function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
             textLayer.text = main
             textLayer.textStyle = region.style
+            textLayer.textOrder = region.order
             textLayer.styled = region.styled
             textLayer.others = regions
             textLayer.textKey = key
@@ -225,6 +234,7 @@ Item {
         }
 
         RegionText {
+            z: textLayer.textOrder
             textName: textLayer.lyricName
             text: textLayer.text
             textStyle: textLayer.textStyle
@@ -237,6 +247,7 @@ Item {
             model: textLayer.others
             delegate: RegionText {
                 required property var modelData
+                z: modelData.order
                 textName: textLayer.lyricName + "_" + modelData.id
                 text: modelData.text
                 textStyle: modelData.style

@@ -78,16 +78,20 @@ const std::pair<QString, QString> kPassageAttributions[] = {
     {QStringLiteral("main_2"), QStringLiteral("attribution_2")},
 };
 
-// The text of `regionId` on slide `s`: its group's region text, as StyledText, else for "main"
-// the slide's own plain text. A template with no region for a passage's attribution gets it at
-// the end of the passage (#205), so it can't silently disappear.
-ContentRegion regionText(const Template &t, const SongSlide &s, const QString &regionId)
+// The text of `region` on slide `s`. This is the group's region text as StyledText, if the
+// group has any. Otherwise it is the slide's own plain text for "main", and the region's own
+// text for a fixed-text region (#397). A template with no region for a passage's attribution
+// gets the attribution at the end of the passage (#205), so the attribution always shows.
+ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region)
 {
+    const QString &regionId = region.id;
     ContentRegion out;
     if (const auto it = s.regionText.constFind(regionId); it != s.regionText.cend())
         out = {*it, {}, true};
     else if (regionId == QLatin1String("main"))
         out.text = s.text;
+    else if (region.source == RegionSource::FixedText)
+        out.text = region.text;
     for (const auto &[passageId, attributionId] : kPassageAttributions) {
         const QString attribution = s.regionText.value(attributionId);
         if (regionId == passageId && !attribution.isEmpty() && !t.region(attributionId)) {
@@ -154,9 +158,11 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         content.image = s.image;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
-        for (const TextRegion &region : t.regions) {
-            ContentRegion r = regionText(t, s, region.id);
+        for (int i = 0; i < t.regions.size(); ++i) {
+            const TextRegion &region = t.regions[i];
+            ContentRegion r = regionText(t, s, region);
             r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
+            r.order = i;
             content.regions.insert(region.id, r);
         }
         live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
@@ -186,8 +192,9 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
     const Template builtIn = builtInTemplateFor(kind);
     const QUuid id = wanted.isNull() ? builtIn.id : wanted;
     const auto found = templates.constFind(id);
-    // The text goes in "main": a template without one can't hold it.
-    if (found != templates.cend() && found->region(QStringLiteral("main")))
+    // The text goes in "main", which isRequiredRegion keeps a template from losing. A template
+    // without "main" can't hold the text.
+    if (found != templates.cend() && found->region(kMainRegionId))
         return {*found, {}};
     return {builtIn, found == templates.cend()
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)

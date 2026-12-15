@@ -289,6 +289,33 @@ private slots:
         QVERIFY(!findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_reference")));
     }
 
+    // A lyrics template's text box draws its fixed text, and the boxes draw in the template's
+    // order, later ones on top (#397). Moving a box changes its stacking in place.
+    void aTextBoxDrawsInTheTemplatesOrder()
+    {
+        QQuickWindow *w = output("audience");
+        auto boxUnder = [](Template &t) {
+            TextRegion box = newRegion(t, RegionSource::FixedText);
+            box.text = "Sing along";
+            t.regions.prepend(box);
+        };
+        m_live->show(throughTemplate(oneSlide("Joy"), boxUnder), 0);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy"));
+        auto slotOf = [w](QQuickItem *text) { return findItem(w, qPrintable(text->objectName() + "Slot")); };
+        QQuickItem *box = findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_text"));
+        QVERIFY(box);
+        QCOMPARE(box->property("text").toString(), QStringLiteral("Sing along"));
+        QVERIFY(slotOf(box)->z() < slotOf(visibleLyrics(w))->z());
+
+        m_live->show(throughTemplate(oneSlide("Joy"), [](Template &t) {
+            TextRegion box = newRegion(t, RegionSource::FixedText);
+            box.text = "Sing along";
+            t.regions << box;
+        }), 0);
+        QTRY_VERIFY((box = findItem(w, qPrintable(visibleLyrics(w)->objectName() + "_text")))
+                    && slotOf(box)->z() > slotOf(visibleLyrics(w))->z());
+    }
+
     // #180: Stage display templates with a Notes region render LiveState.currentNotes.
     void stageDisplayRendersSlideNotes()
     {
