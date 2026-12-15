@@ -92,8 +92,8 @@ public:
     // Takes the item live at the given slide (liveSong() for a song from the library). Shows
     // the text again if it was cleared. Returns false, with no slide showing, when the index
     // is out of range or the item has no slides; the item is still live so the operator can
-    // pick another slide. An item that isn't in the service (a library song) stops Next at
-    // its last slide. An item with an error (a song over the size limits, songlimits.h)
+    // pick another slide. An item that isn't in the service (a library song, or a passage
+    // looked up, #416) stops Next at its last slide and names no service. An item with an error (a song over the size limits, songlimits.h)
     // isn't taken live at all: what's live stays, refused() says why, and it returns false.
     bool show(const LiveItem &item, int index = 0);
 

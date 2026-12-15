@@ -974,6 +974,12 @@ private slots:
 
         live.show(libraryItem(sample()));
         QCOMPARE(live.liveServiceIdString(), QString());
+        // Nor does a service item that's in no service: a passage looked up (#416).
+        QVERIFY(live.goToItem(1));
+        LiveItem lookedUp = service().value(1);
+        lookedUp.source->id = QUuid::createUuid();
+        QVERIFY(live.show(lookedUp));
+        QCOMPARE(live.liveServiceIdString(), QString());
 
         // A recovery names the service the item came from.
         const QList<LiveItem> items = service();

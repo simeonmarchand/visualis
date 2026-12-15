@@ -731,6 +731,20 @@ std::optional<ServiceList::Reading> ServiceList::reading(const QUuid &itemId) co
     return expandReading(m_open->items[i], m_songs ? m_songs->templates() : templateSet({}));
 }
 
+std::optional<ServiceList::Reading> ServiceList::lookUp(const QString &reference)
+{
+    const ReadReference read = readReference(reference);
+    if (!read.ok()) {
+        setReport(tr("Nothing was shown: %1").arg(read.error));
+        return std::nullopt;
+    }
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Scripture;
+    visualis::setReadingReference(item, read);
+    return expandReading(item, m_songs ? m_songs->templates() : templateSet({}));
+}
+
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
 {
     return linkSongImpl(serviceId, itemId, songId, /*allowRelink=*/false, /*keptInLibrary=*/false);
