@@ -6,6 +6,8 @@ PowerPoint can save a deck's fonts inside the .pptx ("Embed fonts in the file").
 
 ## How PowerPoint stores them
 
+From ECMA-376 (`CT_Presentation`, `CT_EmbeddedFontList`) and what LibreOffice writes and reads. No deck saved by PowerPoint was on hand (see Risks).
+
 - `ppt/presentation.xml` has `embedTrueTypeFonts="1"` on `<p:presentation>` and an `<p:embeddedFontLst>`. Each `<p:embeddedFont>` names a `typeface` and points to up to four parts (`regular`, `bold`, `italic`, `boldItalic`) through font relationships (`…/relationships/font`).
 - The parts are `ppt/fonts/*.fntdata`, content type `application/x-fontdata`. They are **Embedded OpenType (EOT)** files: a header with names and the embedding flags, then the font. The header's flags can say the font is compressed with MicroType Express (MTX) or XOR-encrypted with 0x50.
 - The issue guessed that the fonts are obfuscated with a GUID key (ECMA-376 Part 1 §17.8.1). That is Word's `.odttf` scheme, keyed by `w:fontKey`. PresentationML has no font key, and .pptx doesn't use that scheme.
@@ -15,10 +17,10 @@ PowerPoint can save a deck's fonts inside the .pptx ("Embed fonts in the file").
 `embedfonts.py make` builds one-slide decks with synthetic text in **Lobster** (SIL OFL, `brew fetch --cask font-lobster` downloads the .ttf without installing it). Lobster is not installed on this Mac. Each deck also has an Arial line as a control. Every deck was converted the way the app converts (`core/deck/deckconvert.cpp`): a fresh `-env:UserInstallation` profile per run, `FONTCONFIG_FILE` pointing at `fonts.conf`. The PDF's `/BaseFont` entries and a rendered page show which font was drawn.
 
 ```sh
-python3 -m venv venv && venv/bin/pip install python-pptx fonttools
-venv/bin/python3 embedfonts.py make "$(brew --cache --cask font-lobster)" decks/lobster-eot.pptx [--format …] [--fstype …] [--no-flag]
+python3 -m venv /tmp/embedfonts-venv && /tmp/embedfonts-venv/bin/pip install python-pptx fonttools
+/tmp/embedfonts-venv/bin/python3 embedfonts.py make "$(brew --cache --cask font-lobster)" decks/lobster-eot.pptx [--format …] [--fstype …] [--no-flag]
 FONTCONFIG_FILE=$PWD/fonts.conf /Applications/LibreOffice.app/Contents/MacOS/soffice --headless --norestore \
-  -env:UserInstallation=file:///tmp/lo-profile --convert-to pdf --outdir out decks/lobster-eot.pptx
+  -env:UserInstallation=file://$(mktemp -d)/lo-profile --convert-to pdf --outdir out decks/lobster-eot.pptx
 grep -a -o '/BaseFont */[A-Za-z0-9+_-]*' out/lobster-eot.pdf | sort -u
 ```
 
@@ -39,10 +41,10 @@ Nothing is installed for the user. LibreOffice unpacks the fonts into `<profile>
 
 ## The questions
 
-1. **Does LibreOffice use the embedded fonts? Yes,** when the deck sets `embedTrueTypeFonts="1"` and the parts are EOT. PowerPoint sets both. The `lzcomp.c` assertion shows LibreOffice includes an MTX decoder (from libeot), so it should also read MTX-compressed EOT. That is untested: no tool here writes real MTX.
+1. **Does LibreOffice use the embedded fonts? Yes,** when the deck sets `embedTrueTypeFonts="1"` and the parts are EOT. The spec puts both in a deck saved with embedded fonts, so PowerPoint should set both; not checked against a PowerPoint deck (see Risks). The `lzcomp.c` assertion shows LibreOffice includes an MTX decoder (from libeot), so it should also read MTX-compressed EOT. That is untested: no tool here writes real MTX.
 2. **Could the app give LibreOffice the fonts itself? Yes, but it doesn't need to.** `embedfonts.py extract` unwraps the EOT to a .ttf. With that folder added as a `<dir>` in the run's fonts config, the `--no-flag` deck, which LibreOffice ignores by itself, drew in Lobster. That is a fallback if a LibreOffice version stops reading embedded fonts. It would mean the app parsing EOT, and decoding MTX for compressed fonts. Not worth building now.
-3. **#484's missing-font report.** `checkFonts` (`core/deck/deckfonts.cpp`) compares the deck's fonts only with the installed ones. A font that is embedded but not installed is reported as "missing, LibreOffice replaced it", which is now wrong. The report should read `<p:embeddedFontLst>` from `ppt/presentation.xml`, only when `embedTrueTypeFonts="1"`, and leave those typefaces out of `missing`. The typeface names in the list are the names the slides use ("Open Sans Semibold" stays "Open Sans Semibold"), so a case-insensitive name match is enough.
-4. **Licences.** A font's OS/2 `fsType` says what embedding it allows: 0 installable, 0x2 restricted (must not be embedded), 0x4 preview and print (show and print only, no editing), 0x8 editable (may be loaded temporarily for editing), 0x100 no subsetting, 0x200 bitmap only. LibreOffice ignores these when it imports a deck. It drew Lobster even with fsType 0x2. The app only shows the slides, which every flag except 0x2 allows. It uses the font only for that conversion and never installs it or copies it out. PowerPoint won't embed a restricted font, so a 0x2 font in a deck came from some other tool, and the deck's author put it there. Recommendation: render with what LibreOffice reads, and add no licence logic. The app must never install, copy or reuse an embedded font outside that conversion's work folder.
+3. **#484's missing-font report.** `checkFonts` (`core/deck/deckfonts.cpp`) compares the deck's fonts only with the installed ones. A font that is embedded but not installed is reported as "missing, LibreOffice replaced it", which is now wrong. The report should read `<p:embeddedFontLst>` from `ppt/presentation.xml`, only when `embedTrueTypeFonts="1"`, and leave those typefaces out of `missing`. In the decks tested, the list's typeface is the name the slides use. Compare with `key()` in `core/deck/deckfonts.cpp`, as `resolveFont` does, rather than with a second comparison. Whether PowerPoint keeps "Family Style" names such as "Open Sans Semibold" in the list is not checked.
+4. **Licences.** A font's OS/2 `fsType` says what embedding it allows: 0 installable, 0x2 restricted (must not be embedded), 0x4 preview and print (show and print only, no editing), 0x8 editable (may be loaded temporarily for editing), 0x100 no subsetting, 0x200 bitmap only. LibreOffice ignores these when it imports a deck. It drew Lobster even with fsType 0x2. The app only shows the slides, which every flag except 0x2 allows. It uses the font only for that conversion and never installs it or copies it out. Microsoft's documentation says PowerPoint won't embed a restricted font (not checked here), so a 0x2 font in a deck most likely came from some other tool. Recommendation: render with what LibreOffice reads, and add no licence logic. The app must never install, copy or reuse an embedded font outside that conversion's work folder.
 
 ## Risks
 
