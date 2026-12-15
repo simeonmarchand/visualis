@@ -523,20 +523,6 @@ private slots:
         QVERIFY(m_editor->songId().isEmpty());
     }
 
-    // A service item can still name a deleted song: opening it says why nothing opened, so Edit
-    // shows that instead of "No song selected". Opening no song says nothing.
-    void aSongNoLongerInTheLibrarySaysSo()
-    {
-        const QString deleted = m_editor->songId();
-        QVERIFY(m_editor->deleteSong());
-        m_editor->setSongId(deleted);
-        QVERIFY(!m_editor->loaded());
-        QCOMPARE(m_editor->error(), QStringLiteral("That song is no longer in the library."));
-        m_editor->setSongId(QString());
-        QVERIFY(!m_editor->loaded());
-        QCOMPARE(m_editor->error(), QString());
-    }
-
     // Thermo: with no song picked meanwhile, deleting empties the editor; with nothing left to
     // edit, the operator window goes back to Show (#158).
     void deletingTheOnlySongGoesBackToShow()
@@ -689,13 +675,17 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // Edit shows this reason in place of "No song selected", for a service item whose song was deleted.
     void aSongThatsGoneIsReported()
     {
         const QString id = m_editor->songId();
         QVERIFY(m_songs->removeSong(id));
         m_editor->setSongId(id);
         QVERIFY(!m_editor->loaded());
-        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->error(), QStringLiteral("That song is no longer in the library."));
+        m_editor->setSongId(QString());   // no song picked isn't an error
+        QVERIFY(!m_editor->loaded());
+        QCOMPARE(m_editor->error(), QString());
     }
 
     // While editing, operator keys don't fire: Esc in the editor must never clear the screen.

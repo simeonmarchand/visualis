@@ -278,8 +278,10 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
-    // With no window: what Cmd+2 and Cmd+3 read from ServiceList after a pick. Edit opens
-    // ServiceList.selectedSongId when ServiceList.inGrid, and keeps its song when that's "".
+    // C++ facts the entry points rely on, tested with no window.
+
+    // What Cmd+2 and Cmd+3 read from ServiceList: the song of the selected item, or "" for any
+    // other item.
     void aServiceItemNamesItsSongOnlyIfItIsASong_data()
     {
         QTest::addColumn<int>("index");
@@ -332,7 +334,6 @@ private slots:
         sundayService();
         const QString song3 = makeSongs({"Song 3"}).value(0);
         QVERIFY(m_services->goLive(kSong2Item));
-        m_services->showLibrarySong();   // as search opening a library song in Edit leaves it
         const QString service = m_services->openId();
         QSignalSpy moved(m_services, &ServiceList::itemPicked);
         QSignalSpy operatorPicked(m_services, &ServiceList::operatorPicked);
@@ -349,7 +350,7 @@ private slots:
         QCOMPARE(!operatorPicked.isEmpty(), picked);
     }
 
-    // So Edit opens it and says it's gone (tst_songeditor's aSongNoLongerInTheLibrarySaysSo),
+    // So Edit opens it and says it's gone (tst_songeditor's aSongThatsGoneIsReported),
     // instead of opening an earlier pick or saying no song is selected.
     void aSongItemStillNamesItsDeletedSong()
     {
