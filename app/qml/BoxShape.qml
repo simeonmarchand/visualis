@@ -48,8 +48,10 @@ Item {
         }
     }
 
-    // The box changes only with its frame or style, so the effect redraws far less often than the
-    // text's shadow, which redraws with every slide. Made only while the shadow is on.
+    // Made only while the shadow is on. An effect that was always there and switched on while the
+    // audience's layer was hidden drew nothing, since the box's rectangles never change to make it
+    // redraw. The box changes only with its frame or style, so the effect redraws far less often
+    // than the text's shadow, which redraws with every slide.
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled
