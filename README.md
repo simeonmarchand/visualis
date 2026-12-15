@@ -67,6 +67,7 @@ To install a self-contained build in `/Applications`, double-click `install-mac.
 - `core/`: data model, parsing, and storage, with no UI.
 - `tests/`: automated tests.
 - `docs/DEVELOPMENT_PLAN.md`: product goal, roadmap, architecture.
+- [`docs/operator-quick-start.md`](docs/operator-quick-start.md): how to run a service, for volunteer operators.
 - `docs/adr/`: architecture decision records.
 - `spikes/`: throwaway prototypes that answer the risks in plan section 6.
 
