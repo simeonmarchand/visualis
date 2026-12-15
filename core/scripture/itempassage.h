@@ -64,7 +64,9 @@ constexpr int kMaxBreaks = 1'000;
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
 // Text pasted while the reading's reference is `reference`. Empty text takes the
-// translation's pasted text out. Over the caps it changes nothing and says why.
+// translation's pasted text out. Over the caps, it changes nothing and says why. While the text
+// it already keeps fits `reference`, as pastedFits checks, that text stays for the reference it
+// was pasted for.
 [[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text,
                                     const QString &reference);
 // The reading's reference when the translation's text was pasted; empty for none, or for text
@@ -75,6 +77,12 @@ QString pastedFor(const QJsonObject &passage, const QString &abbrev);
 // that doesn't fit is kept, but never shown: paste it again for this reference. Text from
 // before #210 is given what it's for at the reading's next change to other verses.
 bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference);
+// The reference the translation's pasted text is parsed against while the reading's reference is
+// `reference`. It is the reference the text was pasted for, so the repeated verses of an
+// overlapping reference still match after the reference merges (#331, #444). For text from
+// before #210, it is `reference`. Empty when the text doesn't fit, as pastedFits checks, or when
+// there is no text.
+QString pastedAgainst(const QJsonObject &passage, const QString &abbrev, const QString &reference);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // No break: the splitter decides there again. False, changing nothing, for a new break past
