@@ -8,6 +8,7 @@
 #include "media/mediafiles.h"
 #include "presentation/presentation.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -66,7 +67,12 @@ QStringList DeckImporter::nameFilters() const
 
 bool DeckImporter::canImport(const QUrl &file) const
 {
-    return file.isLocalFile() && isPresentationFile(file.toLocalFile());
+    if (!file.isLocalFile())
+        return false;
+    // A folder of slide images (#515). Only a drop or a folder dialog asks, so the folder is there
+    // and answers at once.
+    const QString path = file.toLocalFile();
+    return isPresentationFile(path) || QFileInfo(path).isDir();
 }
 
 bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at)
@@ -78,8 +84,9 @@ bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at
     const std::optional<ServiceList::Placement> where = m_services->placementFor(serviceId, at);
     if (!where)
         return false;
-    const QString path = file.toLocalFile();
-    m_job = Job{serviceId, *where, path, QFileInfo(path).completeBaseName(), library->mediaPath()};
+    const QFileInfo info(QDir::cleanPath(file.toLocalFile()));   // a folder's URL may end in a slash
+    const QString title = info.isDir() ? info.fileName() : info.completeBaseName();
+    m_job = Job{serviceId, *where, info.filePath(), title, library->mediaPath()};
     start();
     return true;
 }
@@ -103,8 +110,8 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
 void DeckImporter::start()
 {
     emit busyChanged();
-    if (isPdfFile(m_job->deck)) {
-        convert({});   // drawn with no converter
+    if (!isDeckFile(m_job->deck)) {
+        convert({});   // a PDF or a folder of slide images, drawn with no converter
         return;
     }
     if (m_converters) {
@@ -176,7 +183,9 @@ void DeckImporter::save()
         },
         m_job->target);
     if (r.ok) {
-        m_services->reportPresentationSaved(saveKind(), m_job->title, deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem()));
+        const QString warnings = m_deck.imageFolder() ? imageFolderWarnings(m_deck.skipped())
+                                                      : deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem());
+        m_services->reportPresentationSaved(saveKind(), m_job->title, warnings);
         drop();   // nothing left to remove: every copy was published
         return;
     }

@@ -349,6 +349,79 @@ private slots:
         QCOMPARE(partials(), QStringList());
     }
 
+    // A folder of slide images becomes one presentation item named for the folder, with no
+    // converter (#515). The report lists the files left out and says there are no notes.
+    void aFolderOfSlideImagesIsAddedAsAPresentationItem()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        importer->setConverters(std::nullopt);
+        const QUrl folder = imageFolder("Easter 2027.final", 3);
+        QFile other(folder.toLocalFile() + "/notes.txt");
+        QVERIFY(other.open(QIODevice::WriteOnly) && other.write("not a slide") > 0);
+        other.close();
+        QVERIFY(importer->canImport(folder));
+        // Finder gives a folder's URL with a slash at the end.
+        QVERIFY(importer->importDeck(m_services->openId(), QUrl::fromLocalFile(folder.toLocalFile() + "/"), -1));
+        QCOMPARE(importer->deck()->status(), DeckImport::Rendering);
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 1);
+        QCOMPARE(row(0).value("title").toString(), QStringLiteral("Easter 2027.final"));
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QCOMPARE(partials(), QStringList());
+        QCOMPARE(m_services->report(), QStringLiteral("The presentation \"Easter 2027.final\" was added, with warnings."));
+        QCOMPARE(m_services->reportDetails(), m_services->report() + "\n\n" + imageFolderWarnings({"notes.txt"}));
+    }
+
+    // A folder with no slide images is refused with a message that says so.
+    void aFolderWithNoSlideImagesIsRefused()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QUrl folder = imageFolder("Empty", 0);
+        QVERIFY(importer->importDeck(m_services->openId(), folder, -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(m_services->items().size(), 0);
+        QCOMPARE(m_services->report(),
+                 QStringLiteral("The presentation \"Empty\" wasn't added: \"Empty\" has no PNG or JPEG slide images."));
+    }
+
+    // Re-import (#347) reads the same folder again: a slide added to it shows as a change, and
+    // the item gets the new slides.
+    void aFolderOfSlideImagesIsReimportedFromTheSameFolder()
+    {
+        m_services->setDeckCheckInterval(20);
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        DeckImporter *importer = this->importer();
+        QVERIFY(importer->importDeck(sunday, imageFolder("Sermon", 2), -1));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        const QString itemId = row(0).value("id").toString();
+        QCOMPARE(row(0).value("canReimport").toBool(), true);
+
+        imageFolder("Sermon", 3);   // the pastor exports again with one more slide
+        QTRY_VERIFY(row(0).value("deckWarning").toString() != "");
+        QVERIFY(importer->reimportDeck(sunday, itemId));
+        QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
+        QCOMPARE(row(0).value("id").toString(), itemId);
+        m_services->select(0);
+        QCOMPARE(m_services->selectedSlides().size(), 3);
+        QTRY_COMPARE(row(0).value("deckWarning").toString(), QString());
+        QCOMPARE(m_services->report(), QStringLiteral("\"Sermon\" was re-imported from its deck, with warnings."));
+    }
+
+    // Smoke test that a folder of slide images dropped on the service list reaches
+    // DeckImporter::importDeck (#515).
+    void aFolderDroppedOnTheServiceIsImported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        importer();
+        QVERIFY(dropOnTheServiceList(imageFolder("Sermon", 2)));
+        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
+        QCOMPARE(row(0).value("kind").toString(), QStringLiteral("presentation"));
+    }
+
     // Smoke test that a deck dropped on the service list reaches DeckImporter::importDeck.
     void aDeckDroppedOnTheServiceIsImported()
     {
@@ -387,6 +460,28 @@ private slots:
         QMetaObject::invokeMethod(dialog, "close");
         dialog->setProperty("selectedFile", file);
         QMetaObject::invokeMethod(dialog, "accepted");
+        QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
+    }
+
+    // Smoke test that the + menu's Folder of slide images… item opens a folder dialog, and that
+    // the folder chosen there reaches DeckImporter::importDeck (#515).
+    void slideImagesInTheAddMenuImportsTheChosenFolder()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        importer();
+        const QUrl folder = imageFolder("Sermon", 2);
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("addMenu");
+        QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+        QObject *menuItem = window->findChild<QObject *>("addSlideImages");
+        QVERIFY(menuItem);
+        QVERIFY(menuItem->property("enabled").toBool());
+        QMetaObject::invokeMethod(menuItem, "triggered");
+        QObject *dialog = window->findChild<QObject *>("slideImagesDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", folder));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QTRY_COMPARE_WITH_TIMEOUT(m_services->items().size(), 1, 60000);
     }
 
