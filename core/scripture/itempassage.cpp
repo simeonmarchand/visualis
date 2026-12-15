@@ -50,8 +50,9 @@ void setOrRemove(QJsonObject &o, const QString &key, const QJsonValue &value)
         o.insert(key, value);
 }
 
-// Text pasted before #210 recorded what for: it was for the reference the reading had,
-// `before`. With no `before`, nothing says which verses it was for, so it fits none from now on.
+// Text pasted before #210 didn't record which reference it was for. It was for `before`,
+// the reference the reading had. With no `before`, nothing records its verses, so it fits
+// none from now on.
 void recordPastedBefore210(QJsonObject &passage, const QString &before)
 {
     if (!passage.value(kPasted).isObject())
@@ -242,8 +243,8 @@ void clearBreaks(QJsonObject &passage)
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after)
 {
     ReferenceChange change;
-    // Even for the same verses: the repeats of an overlapping reference then still match after it
-    // merges (#447).
+    // Record `before` even when `after` names the same verses. The repeats of an overlapping
+    // reference then still match after the reference merges (#447).
     recordPastedBefore210(passage, before);
     if (sameVerses(before, after))
         return change;

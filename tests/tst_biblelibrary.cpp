@@ -878,7 +878,7 @@ private slots:
         QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
         QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
 
-        // #447: once that reference merges, the text records the reference it had, so the slides
+        // Covers #447. Once that reference merges, the text keeps the reference it had. The slides
         // and the dialog both still match its repeated verses.
         QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));

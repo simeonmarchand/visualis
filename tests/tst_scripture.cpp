@@ -1021,9 +1021,9 @@ private slots:
         QCOMPARE(handEdited, (QJsonObject{{"pasted", "not an object"}}));
     }
 
-    // #447: text pasted before #210 records the reference it had even when the new one names the
-    // same verses. Its repeated verses from an overlapping reference then still match after the
-    // reference merges, as for text pasted since (#331).
+    // Covers #447. Text pasted before #210 records the reference it had, even when the new reference
+    // names the same verses. Its repeated verses from an overlapping reference then still match
+    // after the reference merges, as they do for text pasted after #210 (#331).
     void textFromBefore210RecordsItsReferenceForTheSameVerses()
     {
         QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
