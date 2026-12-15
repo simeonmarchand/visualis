@@ -100,6 +100,18 @@ private slots:
         m_dir.reset();
     }
 
+    // A box changed through region() changes only that copy of the template, not a copy that
+    // shares its regions, such as the library's snapshot or an editor's undo history (#404).
+    void changingARegionLeavesOtherCopiesAlone()
+    {
+        const Template original = builtInLyricsTemplate();
+        Template copy = original;
+        copy.region(QStringLiteral("main"))->style.color = QStringLiteral("#ffcc00");
+        QCOMPARE(copy.region(QStringLiteral("main"))->style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(original.region(QStringLiteral("main"))->style.color, builtInLyricsTemplate().region(QStringLiteral("main"))->style.color);
+        QVERIFY(original != copy);
+    }
+
     // Simeon's rule (plan 5.4): cuts by default, on both layers; fades are an option.
     void bothLayersCutByDefault()
     {
