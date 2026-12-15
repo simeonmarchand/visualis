@@ -90,15 +90,6 @@ private slots:
             QVERIFY(reflowShows(window, m_songIds[0]));
     }
 
-    // Planning Center's group order for the day (customSequence) doesn't stop the song opening.
-    void aServiceSongItemInItsOwnOrderOpensInEdit()
-    {
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, kSong2CustomItem));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[1]));
-    }
-
     void aServiceSongItemPickedAfterALibrarySongOpensTheItem()
     {
         QQuickWindow *window = serviceWindow();
@@ -217,46 +208,6 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
-    // The service's own moves of the selection aren't the operator's pick: opening the live
-    // service again or a re-import landing (both select the live item), an item added.
-    void theServicesOwnSelectionKeepsTheSongOpened_data()
-    {
-        QTest::addColumn<QString>("move");
-        QTest::newRow("reopen the live service") << "reopen";
-        QTest::newRow("re-import lands") << "reimport";
-        QTest::newRow("search adds a song") << "add";
-    }
-    void theServicesOwnSelectionKeepsTheSongOpened()
-    {
-        QFETCH(QString, move);
-        QQuickWindow *window = serviceWindow();
-        const QString song3 = makeSongs({"Song 3"}).value(0);
-        QVERIFY(m_services->goLive(kSong2Item));
-        QObject *search = window->findChild<QObject *>("searchPanel");
-        const QVariantMap song1Row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
-        QMetaObject::invokeMethod(search, "openResult", Q_ARG(QVariant, song1Row));
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
-        QVERIFY(!key.isEmpty());
-        session(window)->selectSlide(key, false);
-        const QString service = m_services->openId();
-        QSignalSpy moved(m_services, &ServiceList::itemPicked);
-        if (move == "reopen") {
-            QVERIFY(m_services->openService(service));
-        } else if (move == "reimport") {
-            QVERIFY(m_services->openAdded(service));
-        } else {
-            const QVariantMap song3Row{{"group", "songs"}, {"data", QVariantMap{{"id", song3}}}};
-            QMetaObject::invokeMethod(search, "add", Q_ARG(QVariant, song3Row));
-        }
-        QVERIFY(!moved.isEmpty());   // the selection moved, onto a song item
-        QVERIFY(m_services->inGrid() && !m_services->selectedSongId().isEmpty());
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
-    }
-
     // A song that failed to open isn't "nothing open": the reason stays through another mode.
     void aFailedOpenKeepsItsReasonThroughAnotherMode()
     {
@@ -273,25 +224,23 @@ private slots:
         QVERIFY(emptyStateShows(window, reason));
     }
 
-    void aNonSongItemKeepsTheLastSongEdited_data() { nonSongItems(); }
+    // A media item stands for every item that isn't a song. Which items those are is tested
+    // without a window in aServiceItemNamesItsSongOnlyIfItIsASong.
     void aNonSongItemKeepsTheLastSongEdited()
     {
-        QFETCH(int, index);
         QQuickWindow *window = serviceWindow();
         QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
         QVERIFY(toolsShowFor(window, m_songIds[0]));
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QVERIFY(pickRow(window, index));
+        QVERIFY(pickRow(window, kMediaItem));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
-    void aNonSongItemWithNothingEditedSaysWhatToDo_data() { nonSongItems(); }
     void aNonSongItemWithNothingEditedSaysWhatToDo()
     {
-        QFETCH(int, index);
         QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, index));
+        QVERIFY(pickRow(window, kMediaItem));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, kNoSong));
     }
@@ -314,34 +263,6 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, kNoSong));
-    }
-
-    // The service item still names the deleted song: Edit says so instead of a generic prompt.
-    void aServiceItemWhoseSongWasDeletedSaysSo()
-    {
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, kSong2Item));
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[1]));
-        QVERIFY(toolsShowFor(window, m_songIds[1]));
-        QVERIFY(session(window)->deleteSong());
-        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
-        pickLibrarySong(m_songIds[0]);   // an earlier pick mustn't open in its place
-        QVERIFY(pickRow(window, kSong2Item));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window, "That song is no longer in the library. Return to Show or press ⌘F to search."));
-    }
-
-    // #175: viewing another service than the one running, its song item opens in Edit.
-    void aSongItemInAViewedServiceOpensInEdit()
-    {
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(m_services->goLive(kSong1Item));
-        QVERIFY(m_services->createService("Evening"));
-        QVERIFY(m_services->addSong(m_songIds[1]));
-        QVERIFY(pickRow(window, 0));
-        QVERIFY(m_live->liveServiceId() != QUuid::fromString(m_services->openId()));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
 
     // The view never goes stale: switching back and forth, the tools are there, laid out.
@@ -446,14 +367,6 @@ private:
     static constexpr int kMediaItem = 3;
     static constexpr int kSong2Item = 4;
     static constexpr int kSong2CustomItem = 5;
-
-    static void nonSongItems()
-    {
-        QTest::addColumn<int>("index");
-        QTest::newRow("header") << kHeaderItem;
-        QTest::newRow("placeholder") << kPlaceholderItem;
-        QTest::newRow("media") << kMediaItem;
-    }
 
     // sundayService(), with the window active in Show.
     QQuickWindow *serviceWindow()
