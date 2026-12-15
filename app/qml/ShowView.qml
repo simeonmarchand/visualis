@@ -64,6 +64,17 @@ Rectangle {
         text: view.liveElsewhereText
         font: Theme.fontBodyMedium
         singleLine: true
+
+        // Its slides back in view where the reader is, without taking it live again (#416).
+        VButton {
+            objectName: "listLivePassage"
+            visible: LiveState.fromNoService
+            text: "Show slides"
+            variant: "secondary"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            onClicked: PassageLookup.listLive()
+        }
     }
 
     ServiceGridView {

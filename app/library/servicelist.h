@@ -78,14 +78,14 @@ class ServiceList : public QObject
     Q_PROPERTY(QString selectedSongId READ selectedSongId NOTIFY selectionChanged)
     // {text, groupLabel, groupColor} per slide of the selected item, as LiveState steps them.
     Q_PROPERTY(QVariantList selectedSlides READ selectedSlides NOTIFY selectionChanged)
-    // Whether an item is selected and the operator hasn't picked a library song since: what
-    // Return takes live.
+    // Whether an item is selected and Show mode lists the service, not a library song or a
+    // looked-up passage picked since: what Return takes live.
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
     // Show mode lists one of these: the whole open service (#156), the library song the
     // operator picked, or a looked-up passage (#416). It goes back to the service when the
-    // operator picks a service item or opens a service.
+    // operator picks a service item or opens a service, when a service item goes live, or
+    // when another library opens.
     Q_PROPERTY(ShowSource showSource READ showSource NOTIFY selectionChanged)
-    Q_PROPERTY(bool showsLibrarySong READ showsLibrarySong NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The full text for `report` when the line alone is incomplete (#348). It holds advice for
@@ -232,9 +232,6 @@ public:
     // A reading expanded and rendered with the library's templates, the same way the service's
     // readings are. It also works for a reading in no service (#416).
     Reading expandReading(const visualis::ServiceItem &item) const;
-    // The report line for actions the operator took outside ServiceList. PassageLookup reports
-    // its lookups here.
-    void setReport(const QString &report, const QString &details = {});
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
     // imported song remembers its Planning Center id on the library song, so it matches at
@@ -460,6 +457,7 @@ private:
     void biblesChanged();
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
+    void setReport(const QString &report, const QString &details = {});
     void show(ShowSource source);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();

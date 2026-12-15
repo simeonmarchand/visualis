@@ -96,10 +96,19 @@ private slots:
         QVERIFY(app.songs.openLibrary(newLibrary()));
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
         const LiveItem shown = app.live.item();
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
 
         QVERIFY(!app.lookup.show(QStringLiteral("Hezekiah 3:1")));
         QCOMPARE(app.live.item(), shown);
-        QVERIFY2(app.services.report().startsWith(QStringLiteral("Nothing was shown")), qPrintable(app.services.report()));
+        QCOMPARE(reported.size(), 1);
+        const QString why = reported.first().first().toString();
+        QVERIFY2(why.startsWith(QStringLiteral("Nothing was shown")), qPrintable(why));
+
+        // A lookup that goes live with nothing to say clears it, so it isn't read as about
+        // the new passage (review).
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:37")));
+        QCOMPARE(reported.size(), 2);
+        QCOMPARE(reported.last().first().toString(), QString());
     }
 
     // A reference that reads but has no text in the translation, such as a verse past the
@@ -110,16 +119,19 @@ private slots:
         QVERIFY(app.songs.openLibrary(newLibrary()));
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
         const LiveItem shown = app.live.item();
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
 
         QVERIFY(!app.lookup.show(QStringLiteral("Ps 1:9")));
         QCOMPARE(app.live.item(), shown);
         QVERIFY(app.live.hasSlide());
-        QVERIFY2(app.services.report().startsWith(QStringLiteral("Nothing was shown")), qPrintable(app.services.report()));
+        QCOMPARE(reported.size(), 1);
+        const QString why = reported.first().first().toString();
+        QVERIFY2(why.startsWith(QStringLiteral("Nothing was shown")), qPrintable(why));
         QCOMPARE(app.lookup.history().size(), 1);
     }
 
-    // A lookup's warnings, here the fallback, go to the report. A reading in a service keeps
-    // its warnings on its item, and a looked-up passage has no item.
+    // A lookup's warnings, here the fallback, are reported with it. A reading in a service
+    // keeps its warnings on its item, and a looked-up passage has no item.
     void whatALookupWarnsAboutIsReported()
     {
         App fresh(buildBibles({"KJV", "BSB"}));
@@ -132,9 +144,12 @@ private slots:
         pasted.attributionShort = QStringLiteral("NIV");
         QVERIFY(TranslationStore(*fresh.songs.library()).save(pasted).ok);
         QVERIFY(fresh.bibles.setDefaultTranslation("NIV"));
+        QSignalSpy reported(&fresh.lookup, &PassageLookup::reported);
         QVERIFY(fresh.lookup.show(QStringLiteral("Acts 8:36")));
         QCOMPARE(fresh.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
-        QVERIFY2(fresh.services.report().contains(QStringLiteral("shows in BSB")), qPrintable(fresh.services.report()));
+        QCOMPARE(reported.size(), 1);
+        const QString warning = reported.first().first().toString();
+        QVERIFY2(warning.contains(QStringLiteral("shows in BSB")), qPrintable(warning));
     }
 
     // Show mode lists the looked-up passage, as it lists a library song, until the operator
@@ -230,6 +245,66 @@ private slots:
         QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
     }
 
+    // Review: the live passage is listed again where the reader is, without going live again
+    // from its first slide, after the operator picked a service item to cue it.
+    void theLivePassageIsListedAgainWhereItIs()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(!app.lookup.listLive());   // nothing looked up is live
+        QVERIFY(app.lookup.show(QStringLiteral("Ps 1:1-2")));
+        const QString itemId = app.live.itemIdString();
+        app.services.select(0);
+        QVERIFY(!app.lookup.shown());
+
+        QVERIFY(app.lookup.listLive());
+        QVERIFY(app.lookup.shown());
+        QCOMPARE(app.lookup.itemId(), itemId);
+        QCOMPARE(app.live.itemIdString(), itemId);
+        QCOMPARE(app.lookup.title(), QStringLiteral("Psalm 1:1–2"));
+    }
+
+    // Review: Show mode's grid isn't rebuilt (and scrolled to the top) by a service rebuild
+    // while the passage stays listed, such as one a song save brings.
+    void aServiceRebuildLeavesTheListedPassageAlone()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        QSignalSpy changed(&app.lookup, &PassageLookup::changed);
+        QSignalSpy selection(&app.services, &ServiceList::selectionChanged);
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        QVERIFY(!selection.isEmpty());   // the rebuild announced itself
+        QVERIFY(app.lookup.shown());
+        QCOMPARE(changed.size(), 0);
+
+        app.services.select(0);
+        QCOMPARE(changed.size(), 1);
+    }
+
+    // Review: a stored history that isn't what Visualis writes (another version, a hand edit)
+    // shows only the entries that can be looked up, at most 20.
+    void aBadStoredHistoryIsFilteredAndCapped()
+    {
+        QVariantList stored{42, QStringLiteral("Acts 8:36"), QVariantMap{{"reference", ""}, {"query", "Acts 8:36"}},
+                            QVariantMap{{"reference", "Acts 8:36"}}};
+        for (int i = 0; i < 25; ++i)
+            stored << QVariantMap{{"reference", QStringLiteral("Psalm 1:%1").arg(i)}, {"query", QStringLiteral("Ps 1:%1").arg(i)}};
+        QSettings().setValue(QStringLiteral("scripture/lookupHistory"), stored);
+        App app(buildBibles({"KJV"}));
+
+        const QVariantList history = app.lookup.history();
+        QCOMPARE(history.size(), 20);
+        QCOMPARE(history.first().toMap().value("reference").toString(), QStringLiteral("Psalm 1:0"));
+    }
+
     // Add puts the listed passage into the open service as a reading, after the selected item.
     void thePassageShownIsAddedToTheService()
     {
@@ -278,6 +353,36 @@ private slots:
         QCOMPARE(app.services.items().size(), 1);   // the welcome; the passage didn't join
         QVERIFY(app.live.fromNoService());
         QCOMPARE(app.live.liveServiceIdString(), QString());
+    }
+
+    // Review: with no service running, the passage comes back after a crash too, and no
+    // service is opened for it.
+    void aPassageComesBackAfterACrashWithNoService()
+    {
+        const QString library = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString bibles = buildBibles({"KJV"});
+        Content shown;
+        {
+            App app(bibles);
+            QVERIFY(app.songs.openLibrary(library));
+            Recovery recovery;
+            recovery.start(journal, &app.live);
+            QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
+            shown = app.live.content();
+        }   // no finish(): the process died
+
+        App app(bibles);
+        QVERIFY(app.songs.openLibrary(library));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &app.live));
+        app.services.resumeLive();
+        QCOMPARE(app.live.content(), shown);
+        QVERIFY(app.live.fromNoService());
+        QCOMPARE(app.services.openId(), QString());
+        // Its slides can be listed again, as recovered.
+        QVERIFY(app.lookup.listLive());
+        QCOMPARE(app.lookup.title(), QStringLiteral("Acts 8:36–38"));
     }
 
     static QStringList referencesIn(const QVariantList &history)

@@ -20,8 +20,15 @@ const QString kHistoryKey = QStringLiteral("scripture/lookupHistory");
 PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrary *bibles, QObject *parent)
     : QObject(parent), m_services(services), m_live(live)
 {
+    // Only when the passage comes or goes: every service rebuild announces a selection, and
+    // a grid read again starts from the top.
     if (services)
-        connect(services, &ServiceList::selectionChanged, this, &PassageLookup::changed);
+        connect(services, &ServiceList::selectionChanged, this, [this] {
+            if (shown() != m_wasShown) {
+                m_wasShown = shown();
+                emit changed();
+            }
+        });
     if (bibles)   // the previews; what's on screen stays, as a live reading does
         connect(bibles, &BibleLibrary::changed, this, &PassageLookup::changed);
 }
@@ -39,7 +46,7 @@ bool PassageLookup::show(const QString &reference)
         return false;
     const ReadReference read = readReference(reference);
     if (!read.ok()) {
-        m_services->setReport(tr("Nothing was shown: %1").arg(read.error));
+        emit reported(tr("Nothing was shown: %1").arg(read.error));
         return false;
     }
     ServiceItem item;
@@ -49,14 +56,13 @@ bool PassageLookup::show(const QString &reference)
     QString refusal;
     const LiveItem live = render(item, &refusal);
     if (!refusal.isEmpty()) {
-        m_services->setReport(tr("Nothing was shown: %1").arg(refusal));
+        emit reported(tr("Nothing was shown: %1").arg(refusal));
         return false;
     }
     if (!m_live->show(live))   // LiveState says why itself (refused)
         return false;
     // A reading in a service keeps these on its item. A looked-up passage has no item.
-    if (!live.warnings.isEmpty())
-        m_services->setReport(live.warnings.join(QLatin1Char(' ')));
+    emit reported(live.warnings.join(QLatin1Char(' ')));
     remember(item.title, item.body);
     m_item = item;
     m_services->showPassage();
@@ -86,6 +92,16 @@ bool PassageLookup::goLive(int slide)
     return refusal.isEmpty() && slide < live.slides.size() && m_live->show(live, slide);
 }
 
+bool PassageLookup::listLive()
+{
+    if (!m_live || !m_services || !m_live->fromNoService())
+        return false;
+    m_item = *m_live->item().source;   // after a crash, the one recovered
+    m_services->showPassage();
+    emit changed();
+    return true;
+}
+
 bool PassageLookup::addToService()
 {
     return shown() && m_services->addScripture(m_services->openId(), m_item.body);
@@ -93,7 +109,16 @@ bool PassageLookup::addToService()
 
 QVariantList PassageLookup::history() const
 {
-    return QSettings().value(kHistoryKey).toList();
+    // Only what can be looked up again: another version or a hand edit may have left more.
+    QVariantList kept;
+    for (const QVariant &entry : QSettings().value(kHistoryKey).toList()) {
+        const QVariantMap e = entry.toMap();
+        if (!e.value("reference").toString().isEmpty() && !e.value("query").toString().isEmpty())
+            kept << QVariantMap{{"reference", e.value("reference").toString()}, {"query", e.value("query").toString()}};
+        if (kept.size() == kMaxHistory)
+            break;
+    }
+    return kept;
 }
 
 bool PassageLookup::shown() const

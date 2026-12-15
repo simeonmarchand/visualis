@@ -47,12 +47,15 @@ public:
 
     // Takes `reference`, as typed, live from its first slide in the church's default
     // translation. Adds it to the history and lists it in Show mode. Returns false when the
-    // reference can't be read or has nothing to show. Then nothing changes, and ServiceList's
-    // report says why.
+    // reference can't be read or has nothing to show. Then nothing changes, and reported() says
+    // why.
     Q_INVOKABLE bool show(const QString &reference);
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
     // there's no such slide.
     Q_INVOKABLE bool goLive(int slide);
+    // Lists the passage looked up that's live in Show mode again, at no cost to what's on
+    // screen. False when what's live isn't one.
+    Q_INVOKABLE bool listLive();
     // Adds the listed passage to the open service as a reading, after the selected item.
     Q_INVOKABLE bool addToService();
 
@@ -65,6 +68,10 @@ public:
 signals:
     void historyChanged();
     void changed();
+    // What the operator should see about the last lookup: why it was refused, or what its
+    // expansion warned about. Empty when it went live with nothing to say. The banner shows it,
+    // as it shows LiveState's refusals, whatever page the sidebar is on.
+    void reported(const QString &message);
 
 private:
     // Expands and renders the passage now. `refusal`, when given, says why it can't go live and
@@ -74,5 +81,6 @@ private:
 
     QPointer<ServiceList> m_services;
     QPointer<visualis::LiveState> m_live;
+    bool m_wasShown = false;   // what `changed` last announced
     visualis::ServiceItem m_item;   // the passage looked up last; a null id before the first
 };

@@ -115,6 +115,22 @@ private slots:
         QQuickItem *callout = item(window, "liveElsewhere");
         QTRY_VERIFY(callout->isVisible());
         QCOMPARE(callout->property("text").toString(), QStringLiteral("Live: Romans 8:28–39, looked up"));
+
+        // Its button lists the passage again where the reader is (review).
+        click(window, "listLivePassage");
+        QTRY_VERIFY(lookup()->shown());
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #416 review: a lookup that can't go live says why in the banner, whatever page the
+    // sidebar is on.
+    void aRefusedLookupIsShownInTheBanner()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(!lookup()->show(QStringLiteral("Hezekiah 3:1")));
+        QQuickItem *banner = item(window, "liveRefusal");
+        QTRY_VERIFY(banner->isVisible());
+        QVERIFY(banner->property("text").toString().startsWith(QStringLiteral("Nothing was shown")));
     }
 
     // #416: Show on a verse found by searching its words takes that verse live.
@@ -152,6 +168,19 @@ private slots:
         click(window, findItem(item(window, "searchRecent1"), "searchAdd"));
         QTRY_COMPARE(m_services->items().size(), 1);
         QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:28"));
+
+        // Review: Return in the empty field adds nothing, as before #416; Down picks the
+        // newest, and Return adds it.
+        QQuickItem *field = item(window, "globalSearchField");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTRY_VERIFY(window->findChild<QObject *>("searchPanel")->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(100);   // to show that nothing is added
+        QCOMPARE(m_services->items().size(), 1);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(m_services->items().size(), 2);
     }
 
     // Acceptance test. Typing "Rom 8:28-39" in search and choosing the Bible row adds the

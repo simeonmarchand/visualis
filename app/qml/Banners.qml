@@ -53,6 +53,11 @@ Rectangle {
             target: LiveState
             function onRefused(reason: string) { liveRefusal.reason = reason }
         }
+        // A passage looked up that couldn't go live, or what it warned about (#416).
+        Connections {
+            target: PassageLookup
+            function onReported(message: string) { liveRefusal.reason = message }
+        }
         VCallout {
             id: liveRefusal
             property string reason: ""

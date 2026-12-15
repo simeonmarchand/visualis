@@ -78,7 +78,9 @@ Popup {
 
     // The highlighted result: the first after each search, then where Down and Up move it.
     property int current: -1
-    onRowsChanged: current = rows.length > 0 ? 0 : -1
+    // Nothing highlighted in the recent passages, so a Return in the empty field adds nothing
+    // to the service; Down picks the first.
+    onRowsChanged: current = rows.length > 0 && !_nothingTyped ? 0 : -1
 
     function move(by: int) {
         current = Math.max(0, Math.min(rows.length - 1, current + by))
