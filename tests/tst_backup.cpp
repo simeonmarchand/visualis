@@ -207,9 +207,12 @@ private slots:
         QVERIFY(writeFile(first.snapshot + u'/' + file, contents));
 
         QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + video));
-        QVERIFY(lib.backUp(backupDir.path(), 10, kMonday.addDays(1)).ok());
+        const auto second = lib.backUp(backupDir.path(), 10, kMonday.addDays(1));
+        QVERIFY2(second.ok(), qPrintable(second.error));
         QCOMPARE(readAll(pool(backupDir) + u'/' + video), QByteArray("video bytes"));
         QVERIFY(QFileInfo::exists(first.snapshot));
+        // Said, so a pool that stops shrinking has a reason the church can act on.
+        QCOMPARE(second.cleanupBlockedBy, QFileInfo(first.snapshot).fileName());
     }
 
     // Two libraries back up into one folder, for example from a second Mac on a synced folder.
@@ -228,6 +231,63 @@ private slots:
         QCOMPARE(bs.size(), 1);
         QCOMPARE(bs[0].created, kMonday);
         QCOMPARE(readAll(pool(backupDir) + u'/' + onlyB), QByteArray("only in b"));
+    }
+
+    // The Mac's clock was ahead at an earlier backup. The new backup is kept, even with keep 1,
+    // and the future-dated one goes.
+    void aBackupDatedInTheFutureDoesntPushOutTheNewOne()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        QVERIFY(lib.backUp(backupDir.path(), 1, kMonday.addYears(1)).ok());
+        const auto now = lib.backUp(backupDir.path(), 1, kMonday);
+        QVERIFY2(now.ok(), qPrintable(now.error));
+        QVERIFY(QFileInfo::exists(now.snapshot));
+        const QList<visualis::BackupEntry> kept = visualis::listBackups(backupDir.path(), "library-a");
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept[0].path, now.snapshot);
+    }
+
+    void twoBackupsWithTheSameTimeKeepTheNewOne()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        for (int i = 0; i < 5; ++i) {
+            const auto result = lib.backUp(backupDir.path(), 1, kMonday);
+            QVERIFY2(result.ok(), qPrintable(result.error));
+            QVERIFY(QFileInfo::exists(result.snapshot));
+        }
+    }
+
+    // An old backup that can't be deleted (locked files, another user's on a shared drive) stays
+    // whole, with its media.
+    void anOldBackupItCantDeleteKeepsItsMedia()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString video = lib.addMedia("video bytes");
+        const auto old = lib.backUp(backupDir.path(), 1, kMonday);
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + video));
+        const auto readOnly = QFileDevice::ReadOwner | QFileDevice::ExeOwner;
+        QVERIFY(QFile::setPermissions(old.snapshot, readOnly));
+        const auto next = lib.backUp(backupDir.path(), 1, kMonday.addDays(1));
+        QFile::setPermissions(old.snapshot, readOnly | QFileDevice::WriteOwner);
+        QVERIFY2(next.ok(), qPrintable(next.error));
+        QVERIFY(QFileInfo::exists(old.snapshot + "/manifest.json"));
+        QCOMPARE(readAll(pool(backupDir) + u'/' + video), QByteArray("video bytes"));
+    }
+
+    // The library's media folder is a link to a drive that's unplugged: a backup without media
+    // would, after N of them, let the shared media go.
+    void aMissingMediaFolderFailsTheBackup()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const visualis::BackupSource source{lib.library->databasePath(), lib.dir.filePath("gone/media"), "library-a"};
+        const auto result = visualis::backUpLibrary(source, backupDir.path(), 10, kMonday);
+        QVERIFY(!result.ok());
+        QVERIFY2(result.error.contains("media folder"), qPrintable(result.error));
+        QVERIFY(visualis::listBackups(backupDir.path(), "library-a").isEmpty());
     }
 
     // An unplugged drive's path under /Volumes is a missing folder. Creating it would put the
@@ -290,6 +350,39 @@ private slots:
         QVERIFY(!result.ok());
         QVERIFY2(result.error.contains("another backup", Qt::CaseInsensitive), qPrintable(result.error));
         QVERIFY(visualis::listBackups(backupDir.path(), "library-a").isEmpty());
+    }
+
+    // A long first backup holds the lock for minutes. QLockFile's default would call it stale
+    // after 30 s and let another Visualis take it.
+    void aLongRunningBackupKeepsItsLock()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        QVERIFY(QDir().mkpath(backupDir.filePath("Visualis Backups")));
+        const QString lockPath = backupDir.filePath("Visualis Backups/backup.lock");
+        QLockFile other(lockPath);
+        QVERIFY(other.tryLock(0));
+        QFile file(lockPath);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-120), QFileDevice::FileModificationTime));
+        file.close();
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
+        QVERIFY(!result.ok());
+        QVERIFY2(result.error.contains("another backup", Qt::CaseInsensitive), qPrintable(result.error));
+    }
+
+    // A drive macOS mounted read-only: nothing is running, the folder just can't be written.
+    void aReadOnlyFolderIsReportedAsSuch()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString root = backupDir.filePath("Visualis Backups");
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(QFile::setPermissions(root, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
+        QFile::setPermissions(root, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QVERIFY(!result.ok());
+        QVERIFY2(result.error.contains("can't write", Qt::CaseInsensitive), qPrintable(result.error));
     }
 
     void aStoppedBackupLeavesNothing()

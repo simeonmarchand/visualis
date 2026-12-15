@@ -31,6 +31,9 @@ struct BackupResult {
     bool cancelled = false;
     QString snapshot;     // the new backup's folder, absolute; empty unless ok()
     int filesCopied = 0;  // media files that weren't in the backup folder yet
+    // A backup folder whose manifest can't be read, so shared media wasn't cleaned up; empty
+    // when it was.
+    QString cleanupBlockedBy;
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 

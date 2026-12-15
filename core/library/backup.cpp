@@ -18,9 +18,16 @@
 #include <QStorageInfo>
 #include <QUuid>
 
+#include <QSysInfo>
+
 #include <algorithm>
 #include <chrono>
 #include <limits>
+
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace visualis {
 
@@ -140,6 +147,8 @@ struct MediaCopy {
     QString error;
     bool cancelled = false;
     int filesCopied = 0;
+    QSet<QString> gone;      // deleted from the library since it was listed: no longer in it
+    QSet<QString> folders;   // the folders of `pool` that files were moved into
 };
 
 // Copies the files of `media` that `pool` doesn't have yet. Like an import into a library, it
@@ -159,12 +168,19 @@ MediaCopy copyNewMedia(const QList<MediaFile> &media, const QString &mediaFolder
             return out;
         }
         const QString error = copy.ok() ? publishPartial(copy.path, pool, m.file).error : copy.error;
+        if (!copy.ok() && !QFileInfo::exists(source)) {
+            out.gone.insert(m.file);
+            continue;
+        }
         if (!error.isEmpty()) {
             out.error = QStringLiteral("couldn't copy %1: %2").arg(QDir::toNativeSeparators(source), error);
             return out;
         }
         ++out.filesCopied;
+        out.folders.insert(QFileInfo(QDir(pool).filePath(m.file)).absolutePath());
     }
+    if (!out.folders.isEmpty())
+        out.folders.insert(QDir(pool).absolutePath());   // it may have new subfolders
     return out;
 }
 
@@ -185,12 +201,12 @@ struct Snapshot {
     Manifest manifest;
 };
 
-// The backups of every library in `root`, newest first. Sets `unreadable` when a folder looks
+// The backups of every library in `root`, newest first. Names in `unreadable` a folder that looks
 // like a backup but its manifest can't be read, because a newer Visualis wrote it, it is
 // damaged, or a synced folder hasn't downloaded it yet. That backup may still need its media.
 struct Scan {
     QList<Snapshot> backups;
-    bool unreadable = false;
+    QString unreadable;   // the first such folder's name, or empty
 };
 
 Scan scan(const QDir &root)
@@ -213,35 +229,62 @@ Scan scan(const QDir &root)
         m.created = QDateTime::fromString(o.value(QStringLiteral("created")).toString(), Qt::ISODate);
         if (o.value(QStringLiteral("format")).toInt() != kManifestFormat || !m.created.isValid()
             || m.libraryId.isEmpty() || !names.contains(kDatabaseFile)) {
-            out.unreadable = true;
+            if (out.unreadable.isEmpty())
+                out.unreadable = dir.fileName();
             continue;
         }
         for (const QJsonValue &v : o.value(QStringLiteral("media")).toArray())
             m.hashes.insert(hashOf(v.toObject().value(QStringLiteral("file")).toString()));
         out.backups << Snapshot{folder.absolutePath(), m};
     }
-    std::sort(out.backups.begin(), out.backups.end(), [](const Snapshot &a, const Snapshot &b) {
+    std::stable_sort(out.backups.begin(), out.backups.end(), [](const Snapshot &a, const Snapshot &b) {
         return a.manifest.created > b.manifest.created;
     });
     return out;
 }
 
-// Removes all but the newest `keep` backups of `libraryId`. Then removes the shared media files
-// that no remaining backup lists, unless some backup's manifest can't be read. Runs only after a
-// backup succeeds, so a failing drive never loses the old backups.
-void prune(const QDir &root, const QString &libraryId, int keep)
+// Keeps the backup `made` just now and the newest `keep` - 1 other backups of `libraryId`, and
+// removes the rest. The new one counts first, whatever the dates of the others: one dated in the
+// future (the Mac's clock was ahead) never pushes it out. Then removes the shared media files
+// that no remaining backup lists, unless some backup's manifest can't be read; returns that
+// backup's folder name. Runs only after a backup succeeds, so a failing drive never loses the old
+// backups.
+QString prune(const QDir &root, const QString &libraryId, int keep, const QString &made)
 {
     const Scan found = scan(root);
     QSet<QString> needed;
-    int ours = 0;
+    int ours = 1;   // the new one
     for (const Snapshot &s : found.backups) {
-        if (s.manifest.libraryId == libraryId && ++ours > keep)
-            QDir(s.path).removeRecursively();
-        else
-            needed.unite(s.manifest.hashes);
+        const bool isNew = QFileInfo(s.path).fileName() == made;
+        // One that can't be removed (locked files, another user's) stays whole, with its media.
+        if (!isNew && s.manifest.libraryId == libraryId && ++ours > keep && QDir(s.path).removeRecursively())
+            continue;
+        needed.unite(s.manifest.hashes);
     }
-    if (!found.unreadable)
+    if (found.unreadable.isEmpty())
         removeUnusedMediaFiles(root.filePath(kPoolFolder), needed);
+    return found.unreadable;
+}
+
+// Waits until the entries of `folder` (a file renamed into it, say) are on the disk, as
+// syncToDisk does for a file's data. A volunteer may pull the drive as soon as "Backed up" shows.
+bool syncFolder(const QString &folder)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(folder);
+    return true;   // Windows has no directory sync; NTFS journals the rename
+#else
+    const int fd = ::open(QFile::encodeName(folder).constData(), O_RDONLY);
+    if (fd < 0)
+        return false;
+    bool ok = false;
+#ifdef F_FULLFSYNC
+    ok = ::fcntl(fd, F_FULLFSYNC) == 0;
+#endif
+    ok = ok || ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+#endif
 }
 
 } // namespace
@@ -268,19 +311,37 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
                            .arg(QDir::toNativeSeparators(backupFolder));
         return result;
     }
+    // A media folder on an unplugged drive: a backup without media would, after `keep` of them,
+    // let the shared media go.
+    if (!QFileInfo(library.mediaFolder).isDir()) {
+        result.error = QStringLiteral("the library's media folder %1 isn't there. If it's on a drive, plug the drive in.")
+                           .arg(QDir::toNativeSeparators(library.mediaFolder));
+        return result;
+    }
     const QDir root(QDir(backupFolder).filePath(kBackupsFolder));
     const QString pool = root.filePath(kPoolFolder);
     if (!QDir().mkpath(root.path())) {
         result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(root.path()));
         return result;
     }
-    // Hold the lock for the whole backup. Otherwise another Visualis on this Mac, backing up into
-    // this folder, would take this backup's parts for leftovers and remove them. This backup takes
-    // over a lock that a crashed Visualis left.
+    // Hold the lock for the whole backup. Otherwise another Visualis backing up into this folder
+    // would take this backup's parts for leftovers and remove them. Stale only when the process
+    // that took it is gone, never by age, as a first backup can run for many minutes; a crashed
+    // Visualis's lock is taken over.
     QLockFile lock(root.filePath(kLockFile));
+    lock.setStaleLockTime(0);
     if (!lock.tryLock(0)) {
-        result.error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
-                           .arg(QDir::toNativeSeparators(backupFolder));
+        QString host;
+        if (lock.error() != QLockFile::LockFailedError)
+            result.error = QStringLiteral("can't write to %1. The drive may be read-only.")
+                               .arg(QDir::toNativeSeparators(backupFolder));
+        else if (lock.getLockInfo(nullptr, &host, nullptr) && !host.isEmpty() && host != QSysInfo::machineHostName())
+            result.error = QStringLiteral("another backup into %1 is running on %2. If that Mac isn't running "
+                                          "Visualis, delete backup.lock in the Visualis Backups folder.")
+                               .arg(QDir::toNativeSeparators(backupFolder), host);
+        else
+            result.error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
+                               .arg(QDir::toNativeSeparators(backupFolder));
         return result;
     }
     // The parts an interrupted backup left behind, for example when the Mac slept or someone
@@ -333,11 +394,17 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         return stopped();
     if (!copied.error.isEmpty())
         return fail(copied.error);
+    for (const QString &folder : copied.folders) {
+        if (!syncFolder(folder))
+            return fail(QStringLiteral("couldn't write %1 to the disk").arg(QDir::toNativeSeparators(folder)));
+    }
     result.filesCopied = copied.filesCopied;
 
     QJsonArray listed;
-    for (const MediaFile &m : media)
-        listed.append(QJsonObject{{QStringLiteral("file"), m.file}, {QStringLiteral("size"), m.size}});
+    for (const MediaFile &m : media) {
+        if (!copied.gone.contains(m.file))
+            listed.append(QJsonObject{{QStringLiteral("file"), m.file}, {QStringLiteral("size"), m.size}});
+    }
     const QJsonObject manifest{
         {QStringLiteral("format"), kManifestFormat},
         {QStringLiteral("library"), library.libraryId},
@@ -350,8 +417,10 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     const QString final = root.filePath(name);
     if (!QDir().rename(partial, final))
         return fail(QStringLiteral("couldn't finish the backup in %1").arg(QDir::toNativeSeparators(root.path())));
+    if (!syncFolder(root.path()))
+        return fail(QStringLiteral("couldn't write the backup to the disk in %1").arg(QDir::toNativeSeparators(root.path())));
     result.snapshot = final;
-    prune(root, library.libraryId, std::max(keep, 1));
+    result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), name);
     return result;
 }
 
