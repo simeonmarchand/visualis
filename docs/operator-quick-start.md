@@ -4,9 +4,9 @@ This guide is for the volunteer running Visualis during a service. It covers the
 
 The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
 
-The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window before you press a key or the clicker.
+The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window's title bar before you press a key or the clicker.
 
-If the right rail with the preview and the clear buttons is hidden, click the right-most button in the toolbar to show it.
+Edit mode never shows the right rail with the preview and the clear buttons. Press ⌘1 to get back to Show mode. If the rail is hidden in Show mode, click the toolbar button whose tooltip says **Show Preview & Outputs**.
 
 **Headers and items.** A service is a list of items, such as songs, readings, media and presentations. Headers are dividers that group the items, for example "Worship" or "Sermon". A header never shows on the audience or stage output, and Next skips over it. In the sidebar, click the arrow next to a header to hide or show the items under it. In the center, click the arrow on an item's title row to hide or show its slides.
 
@@ -26,11 +26,11 @@ If the right rail with the preview and the clear buttons is hidden, click the ri
 
    After the last slide of an item, Next moves to the first slide of the next item. Most clickers send Page Down and Page Up, so they work without any setup.
 3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
-4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Hover a result to see its buttons:
-   - **Show** (the play button) takes a song live at once.
+4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Each result has buttons on its right:
+   - **Show** (the play button) takes a song live at once. The song isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
    - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
 
-   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode.
+   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible reference, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search box keeps the keys, so press Esc before you use the slide keys or the clicker.
 
 ## Clearing the screen
 
