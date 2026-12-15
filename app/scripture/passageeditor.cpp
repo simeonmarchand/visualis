@@ -299,6 +299,11 @@ QString PassageEditor::pastedText(const QString &abbrev) const
     return itempassage::pastedText(m_reading->item.passage, abbrev);
 }
 
+QString PassageEditor::pastedFor(const QString &abbrev) const
+{
+    return pastedText(abbrev).isEmpty() ? QString() : itempassage::pastedFor(m_reading->item.passage, abbrev);
+}
+
 QString PassageEditor::activeSlideKey() const
 {
     if (!m_selected.isEmpty())
