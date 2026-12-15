@@ -1,5 +1,6 @@
 #include "library/mediapreflight.h"
 
+#include "library/diskio.h"
 #include "media/mediaprobe.h"
 
 #include <QFutureWatcher>
@@ -78,6 +79,7 @@ void MediaPreflight::start(const QList<QUuid> &assets)
     }
     QThread *thread = QThread::create([promise, snapshot = m_snapshot(), assets, decode = m_decode, known,
                                        stop = m_stop] {
+        throttleThreadDiskIo();
         promise->start();
         for (const QUuid &id : assets) {
             if (*stop)

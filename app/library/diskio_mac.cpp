@@ -1,0 +1,17 @@
+#include "library/diskio.h"
+
+#include <QLoggingCategory>
+
+#include <cerrno>
+#include <cstring>
+#include <sys/resource.h>
+
+Q_LOGGING_CATEGORY(lcDiskIo, "visualis.diskio")
+
+bool throttleThreadDiskIo()
+{
+    if (setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE) == 0)
+        return true;
+    qCWarning(lcDiskIo).noquote() << "failed to throttle thread disk I/O:" << std::strerror(errno);
+    return false;
+}

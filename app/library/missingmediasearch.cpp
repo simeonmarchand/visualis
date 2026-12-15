@@ -1,4 +1,5 @@
 #include "library/missingmediasearch.h"
+#include "library/diskio.h"
 #include "library/medialibrary.h"
 #include "media/mediafiles.h"
 #include "media/medialimits.h"
@@ -158,6 +159,7 @@ bool MissingMediaSearch::start(const std::optional<QList<QUuid>> &assets)
     m_run->folders = m_folders;
     m_run->assets = assets;
     m_run->thread = QThread::create([state = m_run->state, snapshot, assets, folders = m_folders] {
+        throttleThreadDiskIo();
         QList<Found> found;
         QStringList names;
         for (const MediaAsset &asset : std::as_const(snapshot.assets)) {
