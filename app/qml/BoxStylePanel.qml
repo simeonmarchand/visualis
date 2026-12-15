@@ -40,9 +40,8 @@ ColumnLayout {
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
     readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h"].some(p => panel.overridden.includes(p))
-    readonly property bool fillOverridden: ["fill.enabled", "fill.color", "fill.opacity", "fill.radius", "fill.padding"].some(p => panel.overridden.includes(p))
+    readonly property bool fillOverridden: panel.overridden.some(p => p.startsWith("fill."))
     readonly property bool strokeOverridden: panel.overridden.some(p => p.startsWith("boxStroke."))
-    readonly property bool shadowOverridden: panel.overridden.some(p => p.startsWith("boxShadow."))
 
     VColorDialog {
         id: colorDialog
@@ -516,131 +515,18 @@ ColumnLayout {
         }
     }
 
-    CollapsibleHeader {
-        objectName: "boxShadowSectionHeader"
-        title: "Shadow"
+    ShadowSection {
+        prefix: "boxShadow"
+        colorTooltip: "Box shadow color"
+        value: panel.style.boxShadow
+        overridden: panel.overridden
+        mixed: panel.mixed
         expanded: panel.shadowExpanded
-        hasOverride: panel.shadowOverridden
+        refHeight: panel.refHeight
         onToggled: panel.shadowToggled()
-    }
-
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.xs
-        visible: panel.shadowExpanded
-        spacing: Theme.xs
-
-        VInspectorRow {
-            Layout.fillWidth: true
-            label: "Enabled"
-            labelWidth: 64
-            overridden: panel.isOverridden("boxShadow.enabled")
-            mixed: panel.isMixed("boxShadow.enabled")
-            resetObjectName: "reset_boxShadow.enabled"
-            onResetRequested: panel.resetRequested("boxShadow.enabled")
-
-            VCheckBox {
-                objectName: "boxShadowEnabledCheck"
-                checked: panel.style.boxShadow?.enabled ?? false
-                onClicked: panel.edited("boxShadow.enabled", checked)
-            }
-            Item { Layout.fillWidth: true }
-        }
-
-        VInspectorRow {
-            Layout.fillWidth: true
-            label: "Color"
-            labelWidth: 64
-            overridden: panel.isOverridden("boxShadow.color")
-            mixed: panel.isMixed("boxShadow.color")
-            resetObjectName: "reset_boxShadow.color"
-            onResetRequested: panel.resetRequested("boxShadow.color")
-
-            VColorSwatch {
-                objectName: "boxShadowColorSwatch"
-                color: panel.style.boxShadow?.color ?? "#000000"
-                tooltipText: "Box shadow color"
-                onClicked: panel.pickColor("boxShadow.color", color)
-            }
-            Label {
-                Layout.fillWidth: true
-                text: String(panel.style.boxShadow?.color ?? "#000000").toUpperCase()
-                font: Theme.fontMonoCaption
-                color: Theme.textSecondary
-            }
-        }
-
-        VInspectorRow {
-            Layout.fillWidth: true
-            label: "Opacity"
-            labelWidth: 64
-            overridden: panel.isOverridden("boxShadow.opacity")
-            mixed: panel.isMixed("boxShadow.opacity")
-            resetObjectName: "reset_boxShadow.opacity"
-            onResetRequested: panel.resetRequested("boxShadow.opacity")
-
-            VSlider {
-                Layout.fillWidth: true
-                from: 0
-                to: 1
-                value: panel.style.boxShadow?.opacity ?? 1
-                onMoved: panel.edited("boxShadow.opacity", Math.round(value * 100) / 100)
-            }
-            Label {
-                text: Math.round((panel.style.boxShadow?.opacity ?? 1) * 100) + "%"
-                font: Theme.fontMonoCaption
-                color: Theme.textSecondary
-                Layout.preferredWidth: 42
-            }
-        }
-
-        VInspectorRow {
-            Layout.fillWidth: true
-            label: "Blur"
-            labelWidth: 64
-            overridden: panel.isOverridden("boxShadow.blur")
-            mixed: panel.isMixed("boxShadow.blur")
-            resetObjectName: "reset_boxShadow.blur"
-            onResetRequested: panel.resetRequested("boxShadow.blur")
-
-            VSlider {
-                Layout.fillWidth: true
-                from: 0
-                to: 1
-                value: panel.style.boxShadow?.blur ?? 0
-                onMoved: panel.edited("boxShadow.blur", Math.round(value * 100) / 100)
-            }
-            Label {
-                text: Math.round((panel.style.boxShadow?.blur ?? 0) * 100) + "%"
-                font: Theme.fontMonoCaption
-                color: Theme.textSecondary
-                Layout.preferredWidth: 42
-            }
-        }
-
-        VInspectorRow {
-            Layout.fillWidth: true
-            label: "Offset"
-            labelWidth: 64
-            overridden: panel.isOverridden("boxShadow.offset")
-            mixed: panel.isMixed("boxShadow.offset")
-            resetObjectName: "reset_boxShadow.offset"
-            onResetRequested: panel.resetRequested("boxShadow.offset")
-
-            VSlider {
-                Layout.fillWidth: true
-                from: -0.05
-                to: 0.05
-                value: panel.style.boxShadow?.offset ?? 0
-                onMoved: panel.edited("boxShadow.offset", Math.round(value * 10000) / 10000)
-            }
-            Label {
-                text: Math.round((panel.style.boxShadow?.offset ?? 0) * panel.refHeight) + " px"
-                font: Theme.fontMonoCaption
-                color: Theme.textSecondary
-                Layout.preferredWidth: 42
-            }
-        }
+        onEdited: (path, value) => panel.edited(path, value)
+        onResetRequested: path => panel.resetRequested(path)
+        onColorRequested: (path, current) => panel.pickColor(path, current)
     }
 
     RowLayout {

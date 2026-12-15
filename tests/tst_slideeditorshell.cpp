@@ -497,6 +497,23 @@ private slots:
         QCOMPARE(m_session->editedPaths, (QStringList{"boxStroke.enabled", "boxShadow.enabled"}));
     }
 
+    // The Text tab's shadow and the Box tab's share their controls (#400); each edits its own.
+    void theTextTabsShadowEditsTheTextShadow()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *text = findItem(m_shell, "textInspectorTab");
+        QVERIFY(text);
+        QTRY_VERIFY(text->isVisible());
+        // At the foot of the tab, below the fold: the header's and the box's own signals.
+        QVERIFY(QMetaObject::invokeMethod(findItem(text, "shadowSectionHeader"), "toggled"));
+        QQuickItem *check = findItem(text, "shadowEnabledCheck");
+        QTRY_VERIFY(check && check->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
+        QCOMPARE(m_session->editedPaths, QStringList{"shadow.enabled"});
+    }
+
     // Unlocked, a canvas resize keeps the shape only while Shift is held.
     void shiftKeepsTheShapeOnAnUnlockedCanvas()
     {

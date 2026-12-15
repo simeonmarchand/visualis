@@ -94,6 +94,7 @@ qt_add_qml_module(visualis_ui
         qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
         qml/CollapsibleHeader.qml
+        qml/ShadowSection.qml
         qml/TextStylePanel.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml
