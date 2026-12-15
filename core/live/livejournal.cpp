@@ -96,9 +96,9 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
         }
         // Where it stacks (#397). A bad value draws it first, under the rest, and says so.
         int order = 0;
-        if (const QJsonValue o = ro.value("order"); !o.isUndefined()) {
-            const double d = o.toDouble(-1);
-            if (o.isDouble() && d == std::floor(d) && d >= 0 && d < templatelimits::kRegions)
+        if (const QJsonValue orderVal = ro.value("order"); !orderVal.isUndefined()) {
+            const double d = orderVal.toDouble(-1);
+            if (orderVal.isDouble() && d == std::floor(d) && d >= 0 && d < templatelimits::kRegions)
                 order = int(d);
             else
                 warn(QStringLiteral("held content region \"%1\" order isn't 0 to %2; drawing it first")
