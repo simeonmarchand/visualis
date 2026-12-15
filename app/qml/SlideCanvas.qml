@@ -406,16 +406,16 @@ FocusScope {
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                                 : 0
 
-                            Rectangle {
+                            // The box as the outputs draw it, behind the text being edited.
+                            Loader {
                                 anchors.fill: parent
-                                visible: inlineContainer.styleObj && inlineContainer.styleObj.fill && inlineContainer.styleObj.fill.enabled
-                                color: inlineContainer.styleObj && inlineContainer.styleObj.fill ? inlineContainer.styleObj.fill.color : "#000000"
-                                opacity: inlineContainer.styleObj && inlineContainer.styleObj.fill
-                                         ? inlineContainer.styleObj.opacity * inlineContainer.styleObj.fill.opacity
-                                         : 0.6
-                                radius: inlineContainer.styleObj && inlineContainer.styleObj.fill
-                                        ? Math.round(slideArtboard.height * inlineContainer.styleObj.fill.radius)
-                                        : 0
+                                active: inlineContainer.styleObj !== null
+                                sourceComponent: BoxShape {
+                                    objectName: "inlineBoxShape"
+                                    boxStyle: inlineContainer.styleObj
+                                    outputHeight: slideArtboard.height
+                                    dim: inlineContainer.styleObj.opacity
+                                }
                             }
 
                             TextEdit {

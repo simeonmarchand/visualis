@@ -49,6 +49,8 @@ public:
     QString lastRegionEdited;
     QStringList framedRegions;   // the region each drag or nudge moved
     QList<int> draggedEdges;     // the edges each committed drag moved
+    QList<bool> draggedKeepingAspect;   // whether each committed drag kept the aspect ratio (#400)
+    QList<QVariantList> resizes;        // each size field edit: orientation, size, keepAspect (#400)
     QRectF draggedFrame;         // where the last committed drag put the frame
     QStringList textWrites;      // "<document>: <text>" per setSlideText
 
@@ -143,20 +145,25 @@ public:
     }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                               double thresholdX, double thresholdY) override
+                               double thresholdX, double thresholdY, bool keepAspect) override
     {
         framedRegions << m_regionId;
         draggedEdges << edges;
-        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY);
+        draggedKeepingAspect << keepAspect;
+        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect);
         draggedFrame = preview.value("frame").toRectF();
         return preview;
     }
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                                 double thresholdX, double thresholdY) const override
+                                 double thresholdX, double thresholdY, bool) const override
     {
         const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
                                                      snap ? thresholdX : 0, snap ? thresholdY : 0);
         return {{"frame", res.frame}, {"snapX", res.snapX}, {"snapY", res.snapY}};
+    }
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override
+    {
+        resizes << QVariantList{int(orientation), size, keepAspect};
     }
     QVariantMap nudgeSlideFrame(double, double, bool) override
     {

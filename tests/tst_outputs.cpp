@@ -247,6 +247,53 @@ private slots:
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
     }
 
+    // #400: a box draws its own stroke and shadow, apart from the text's, and neither when it's off.
+    void aBoxDrawsItsStrokeAndShadow()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(oneSlide("Stroked"), [](Template &t) {
+            RegionStyle &s = t.regions[0].style;
+            s.opacity = 0.5;
+            s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+            s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+            s.boxShadow = {true, QStringLiteral("#102030"), 0.6, 0.3, 0.01};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Stroked");
+        const QString name = visibleLyrics(w)->objectName();
+        QQuickItem *fill = findItem(w, qPrintable(name + "Fill"));
+        QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
+        QVERIFY(fill && stroke);
+        // Drawn through the box's shadow effect, the stroke shows on its left edge, half-opaque orange.
+        QTest::qWait(LyricsFadeWaitMs);
+        const QImage shot = w->grabWindow();
+        const qreal dpr = shot.devicePixelRatio();
+        const QRectF frame = stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height()));
+        const QColor edge = shot.pixelColor(QPointF(frame.left() + 2, frame.center().y()).toPoint() * dpr);
+        QVERIFY2(edge.red() > 100 && edge.red() > 2 * edge.blue(), qPrintable(edge.name()));
+        QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
+        QCOMPARE(qRound(stroke->property("border").value<QObject *>()->property("width").toReal()), qRound(1080 * 0.005));
+        QCOMPARE(stroke->property("radius").toReal(), fill->property("radius").toReal());
+        QCOMPARE(stroke->opacity(), 0.5);
+        QCOMPARE(stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height())),
+                 fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())));
+        QQuickItem *boxShadow = findItem(w, qPrintable(name + "BoxShadow"));
+        QVERIFY(boxShadow && boxShadow->isVisible());
+        QCOMPARE(boxShadow->property("shadowColor").value<QColor>(), QColor("#102030"));
+        QCOMPARE(boxShadow->property("shadowOpacity").toReal(), 0.6);
+        QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
+        snapshot(w, "audience-box-stroke-shadow");
+
+        // Off, as every template saved before #400 is: no stroke and no box shadow.
+        m_live->show(throughTemplate(oneSlide("Plain"), [](Template &t) {
+            t.regions[0].style.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Plain");
+        const QString plain = visibleLyrics(w)->objectName();
+        QVERIFY(!findItem(w, qPrintable(plain + "Stroke"))->isVisible());
+        QVERIFY(!findItem(w, qPrintable(plain + "BoxShadow")));   // made only while it's on
+        QVERIFY(findItem(w, qPrintable(plain + "Fill"))->isVisible());
+    }
+
     // #205: every text region of the template draws, each in its own frame and style, and
     // scripture's passage draws its markup. A lyric stays plain text.
     void everyRegionDrawsAndScriptureKeepsItsMarkup()
@@ -380,6 +427,16 @@ private slots:
         QCOMPARE(shadow->property("shadowOpacity").toReal(), 0.7);
         QVERIFY(!label->parentItem()->isVisible());   // drawn through the shadow instead
         snapshot(stage, "stage-fill-shadow");
+        QVERIFY(!findItem(stage, "stageStroke_current")->isVisible());
+
+        // And its own stroke and shadow (#400).
+        t.region("current")->style.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+        t.region("current")->style.boxShadow = {true, QStringLiteral("#000000"), 1.0, 0.5, 0.01};
+        QVERIFY(templates->save(t).ok);
+        QTRY_VERIFY(findItem(stage, "stageBoxShadow_current") && findItem(stage, "stageBoxShadow_current")->isVisible());
+        QQuickItem *stroke = findItem(stage, "stageStroke_current");
+        QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
+        fill = findItem(stage, "stageFill_current");
 
         // Cleared text stays on the stage, dimmed, and its fill dims with it.
         m_live->clearText();
