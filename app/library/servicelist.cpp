@@ -279,7 +279,7 @@ void ServiceList::libraryChanged()
         m_otherCheck->cancel();
     closeOpenService();
     dropKeptLive();
-    m_libraryShown = false;
+    m_shows = ShowSource::Service;
     if (m_live && !m_live->serviceId().isNull())
         m_live->clearService();
     Library *library = m_songs ? m_songs->library() : nullptr;
@@ -342,7 +342,7 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
         dropReportedCheck();   // its run stops here, so it'll never say what it found
     m_open = std::move(s);
     m_selected = -1;
-    m_libraryShown = false;
+    m_shows = ShowSource::Service;
     if (const Library::WriteNow saved = m_songs->library()->setSetting(kLastServiceSetting, braceless(m_open->id));
         !saved.ok()) {
         *warning = saved.busy()
@@ -722,37 +722,18 @@ ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const T
     return r;
 }
 
+ServiceList::Reading ServiceList::expandReading(const ServiceItem &item) const
+{
+    return expandReading(item, m_songs ? m_songs->templates() : templateSet({}));
+}
+
 std::optional<ServiceList::Reading> ServiceList::reading(const QUuid &itemId) const
 {
     const qsizetype i = m_open ? findItem(m_open->items, itemId) : -1;
     if (i < 0 || m_open->items[i].kind != ServiceItem::Kind::Scripture)
         return std::nullopt;
     // The expander keeps each expansion, so this is the one the service's slides came from.
-    return expandReading(m_open->items[i], m_songs ? m_songs->templates() : templateSet({}));
-}
-
-std::optional<ServiceList::Reading> ServiceList::lookUp(const QString &reference)
-{
-    const ReadReference read = readReference(reference);
-    if (!read.ok()) {
-        setReport(tr("Nothing was shown: %1").arg(read.error));
-        return std::nullopt;
-    }
-    ServiceItem item;
-    item.id = QUuid::createUuid();
-    item.kind = ServiceItem::Kind::Scripture;
-    visualis::setReadingReference(item, read);
-    Reading reading = expandReading(item, m_songs ? m_songs->templates() : templateSet({}));
-    // No slide would blank the screen, so what's live stays.
-    if (reading.live.slides.isEmpty()) {
-        const QString why = reading.live.warnings.isEmpty() ? tr("%1 has no text to show.").arg(read.display)
-                                                            : reading.live.warnings.join(QLatin1Char(' '));
-        setReport(tr("Nothing was shown: %1").arg(why));
-        return std::nullopt;
-    }
-    if (!reading.live.warnings.isEmpty())
-        setReport(reading.live.warnings.join(QLatin1Char(' ')));
-    return reading;
+    return expandReading(m_open->items[i]);
 }
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
@@ -1428,15 +1409,25 @@ std::optional<LiveItem> ServiceList::keptLive(bool render) const
 void ServiceList::setSelection(int index)
 {
     m_selected = m_open && index >= 0 && index < m_open->items.size() ? index : -1;
-    m_libraryShown = false;
+    m_shows = ShowSource::Service;
     emit selectionChanged();
 }
 
 void ServiceList::showLibrarySong()
 {
-    if (m_libraryShown)
+    show(ShowSource::LibrarySong);
+}
+
+void ServiceList::showPassage()
+{
+    show(ShowSource::Passage);
+}
+
+void ServiceList::show(ShowSource source)
+{
+    if (m_shows == source)
         return;
-    m_libraryShown = true;
+    m_shows = source;
     emit selectionChanged();
 }
 

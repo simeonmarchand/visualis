@@ -25,14 +25,14 @@ Rectangle {
             return ServiceList.totals   // as the sidebar counts them: headers aren't items (#409)
         const parts = []
         if (slideGrid.title !== "")
-            parts.push(PassageLookup.shown ? "Looked up" : "Library")
+            parts.push(slideGrid.passage ? "Looked up" : "Library")
         const count = slideGrid.slides ? slideGrid.slides.length : 0
         if (count > 0)
             parts.push(count === 1 ? "1 slide" : count + " slides")
         return parts.join("  \u00b7  ")
     }
 
-    readonly property bool showsService: ServiceList.openId !== "" && !ServiceList.showsLibrarySong
+    readonly property bool showsService: ServiceList.openId !== "" && ServiceList.showSource === ServiceList.Service
 
     // What's on screen when it isn't from this service: another service's item (still up after
     // that one was closed for this), a library song or a passage looked up. Next steps through
@@ -42,7 +42,7 @@ Rectangle {
         if (LiveState.itemId === "")
             return LiveState.songId !== "" ? "Live: " + LiveState.songTitle + ", from the library" : ""
         const id = LiveState.liveServiceId
-        if (id === "" && LiveState.itemIndex < 0)
+        if (LiveState.fromNoService)
             return "Live: " + LiveState.songTitle + ", looked up"
         if (id === "" || id === ServiceList.openId)
             return ""
@@ -134,7 +134,7 @@ Rectangle {
     // A library song or a passage looked up (the whole service shows its items).
     SlideGrid {
         id: slideGrid
-        readonly property bool passage: PassageLookup.shown
+        readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
         anchors.fill: parent
         anchors.margins: Theme.md

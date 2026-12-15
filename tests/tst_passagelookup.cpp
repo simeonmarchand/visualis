@@ -7,9 +7,9 @@
 #include "scripture/biblelibrary.h"
 #include "scripture/passagelookup.h"
 #include "scripture/translationstore.h"
-#include "scripture/usfx.h"
 
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -26,15 +26,8 @@ class PassageLookupTest : public QObject
     // A bibles.sqlite holding the tiny synthetic fixture as each of `abbrevs`.
     QString buildBibles(const QStringList &abbrevs)
     {
-        QList<std::pair<QString, UsfxImport>> bibles;
-        for (const QString &abbrev : abbrevs) {
-            QFile f(QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"));
-            if (!f.open(QIODevice::ReadOnly))
-                return {};
-            bibles.append({abbrev, importUsfx(f)});
-        }
-        const QString path = m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries));
-        return writeTestBibles(path, bibles).isEmpty() ? path : QString();
+        return writeTestBiblesFrom(m_dir.filePath(QStringLiteral("bibles-%1.sqlite").arg(++m_libraries)),
+                                   QStringLiteral(FIXTURES_DIR "/scripture/tiny_usfx.xml"), abbrevs);
     }
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
@@ -48,7 +41,7 @@ class PassageLookupTest : public QObject
         PassageLookup lookup;
 
         App(const QString &biblesPath)
-            : bibles(&songs, biblesPath), services(&songs, &live), lookup(&services, &live, &songs)
+            : bibles(&songs, biblesPath), services(&songs, &live), lookup(&services, &live, &bibles)
         {
             services.followBibles(&bibles);
         }
@@ -157,7 +150,7 @@ private slots:
 
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
         QVERIFY(app.lookup.shown());
-        QVERIFY(app.services.showsLibrarySong());   // the service grid steps aside
+        QCOMPARE(app.services.showSource(), ServiceList::ShowSource::Passage);   // the service grid steps aside
         QCOMPARE(app.lookup.title(), QStringLiteral("Acts 8:36–38"));
         QCOMPARE(app.lookup.slides().size(), app.live.slideCount());
         QCOMPARE(app.lookup.itemId(), app.live.itemIdString());
@@ -183,8 +176,57 @@ private slots:
         song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
         QVERIFY(app.songs.saveSong(song).ok);
         QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
-        app.songs.select(song.id.toString(QUuid::WithoutBraces));
+        app.songs.select(song.id.toString(QUuid::WithoutBraces));   // as the song list picks one
+        app.services.showLibrarySong();
         QVERIFY(!app.lookup.shown());
+        QCOMPARE(app.services.showSource(), ServiceList::ShowSource::LibrarySong);
+        // The song already picked, picked again.
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        app.services.showLibrarySong();
+        QVERIFY(!app.lookup.shown());
+    }
+
+    // Review: a library song still picked from earlier doesn't take the passage's place when
+    // the library says it changed (a song saved, a template edited), only when it's picked.
+    void aLibraryChangeKeepsThePassageShown()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        app.songs.select(song.id.toString(QUuid::WithoutBraces));
+        app.services.showLibrarySong();
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+
+        song.title = QStringLiteral("Joy to the World (Isaac Watts)");
+        QVERIFY(app.songs.saveSong(song).ok);
+        QVERIFY(app.lookup.shown());
+        QCOMPARE(app.services.showSource(), ServiceList::ShowSource::Passage);
+    }
+
+    // Review: the passage listed follows the church's translation as it is now. Its previews
+    // change at once; on screen it stays as it went live, as a live reading does, so no
+    // verse moves under the reader. A tile takes the new translation live.
+    void theListedPassageFollowsANewDefaultTranslation()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
+        const auto attribution = [](const QVariantList &slides) {
+            return slides.value(0).toMap().value("content").value<Content>().regions.value("attribution").text;
+        };
+        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("KJV"));
+        QSignalSpy changed(&app.lookup, &PassageLookup::changed);
+
+        QVERIFY(app.bibles.setDefaultTranslation("BSB"));
+
+        QVERIFY(!changed.isEmpty());
+        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("BSB"));
+        QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+        QVERIFY(app.lookup.goLive(0));
+        QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
     }
 
     // The passage shown goes into the open service as a reading, after the selected item.
@@ -215,6 +257,10 @@ private slots:
         {
             App app(buildBibles({"KJV"}));
             QVERIFY(app.songs.openLibrary(library));
+            // A service open and running: the passage still came from none (review).
+            QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+            QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+            QVERIFY(app.services.goLive(0));
             Recovery recovery;
             recovery.start(journal, &app.live);
             QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
@@ -228,7 +274,9 @@ private slots:
         app.services.resumeLive();
         QVERIFY(app.live.hasSlide());
         QCOMPARE(app.live.content(), shown);
-        QVERIFY(app.services.items().isEmpty());
+        QCOMPARE(app.services.items().size(), 1);   // the welcome; the passage didn't join
+        QVERIFY(app.live.fromNoService());
+        QCOMPARE(app.live.liveServiceIdString(), QString());
     }
 
     static QStringList referencesIn(const QVariantList &history)

@@ -156,7 +156,7 @@ Popup {
     }
 
     // Up while the field is typed in and has something to search for, or recent passages.
-    readonly property bool _hasRows: field.text !== "" || PassageLookup.history.length > 0
+    readonly property bool _hasRows: !_nothingTyped || PassageLookup.history.length > 0
     function sync() {
         if (field.activeFocus && _hasRows)
             open()

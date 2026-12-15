@@ -38,7 +38,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
                         const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService,
-                        Cover cover)
+                        Cover cover, bool fromNoService)
 {
     if (!acceptable(item))
         return false;
@@ -49,7 +49,7 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     }
     m_serviceId = service;
     m_live = item;
-    m_liveService = item.source ? (liveService.isNull() ? service : liveService) : QUuid();
+    m_liveService = item.source && !fromNoService ? (liveService.isNull() ? service : liveService) : QUuid();
     m_heldBack.clear();
     // A Logo cover with no logo set would have nothing to press to take it down.
     m_cover = cover == Cover::Logo && m_logo.isNull() ? Cover::Black : cover;

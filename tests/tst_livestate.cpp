@@ -980,6 +980,11 @@ private slots:
         lookedUp.source->id = QUuid::createUuid();
         QVERIFY(live.show(lookedUp));
         QCOMPARE(live.liveServiceIdString(), QString());
+        QVERIFY(live.fromNoService());
+        QVERIFY(live.goToItem(1));
+        QVERIFY(!live.fromNoService());
+        live.show(libraryItem(sample()));
+        QVERIFY(!live.fromNoService());   // a library song isn't a service item at all
 
         // A recovery names the service the item came from.
         const QList<LiveItem> items = service();
