@@ -12,6 +12,7 @@
 #include "scripture/bundledsource.h"
 #include "scripture/scriptureexpander.h"
 #include "scripture/passageeditor.h"
+#include "scripture/passagepastepreview.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 
@@ -862,7 +863,7 @@ private slots:
         QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
 
         // Text from before #210 records no reference, so the dialog parses it against the
-        // reading's reference as that changes, as the slides do.
+        // reading's reference until the reference changes, as the slides do.
         ServiceItem older;
         older.id = QUuid::createUuid();
         older.kind = ServiceItem::Kind::Scripture;
@@ -876,6 +877,20 @@ private slots:
         editor.setItemId(older.id.toString(QUuid::WithoutBraces));
         QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
         QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
+
+        // Covers #447. Once that reference merges, the text keeps the reference it had. The slides
+        // and the dialog both still match its repeated verses.
+        QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QCOMPARE(editor.pastedFor(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        PassagePastePreview preview;
+        preview.setReference(QStringLiteral("Acts 8:36-38"));
+        preview.setStoredText(editor.pastedText(QStringLiteral("NLT")));
+        preview.setStoredFor(editor.pastedFor(QStringLiteral("NLT")));
+        preview.setText(editor.pastedText(QStringLiteral("NLT")));
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
     }
 
     // Review #235: pasted text shows in a column of side by side too, where verses are paired
