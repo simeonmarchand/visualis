@@ -47,7 +47,7 @@ const MidiInputInfo kVirtual{"virtual", "Visualis", true};
 
 } // namespace
 
-// The mapping profiles in the app (#381): the library stores them, Settings edits them, each
+// The mapping profiles in the app (#381). The library stores them, Settings edits them, each
 // computer picks one, and MIDI cues run the commands they map to.
 class InputMappingsTest : public QObject
 {
@@ -127,8 +127,8 @@ private slots:
         QVERIFY(!m_mappings->setRow(second, {{"number", roleData(m_mappings, first, "number")}}));
     }
 
-    // Those keys mean something in the operator window already, and two shortcuts on one key
-    // would leave both dead.
+    // Those keys already mean something in the operator window, and Qt fires neither of two
+    // shortcuts on one key.
     void keysTheOperatorWindowUsesAreRefused_data()
     {
         QTest::addColumn<QString>("key");
@@ -229,7 +229,7 @@ private slots:
         QCOMPARE(m_mappings->profileNames(), QStringList{"Rehearsal"});
     }
 
-    // A rehearsal laptop sharing the library can use another profile than the booth.
+    // A rehearsal laptop sharing the library can use a different profile from the booth computer.
     void eachComputerKeepsItsOwnPick()
     {
         QVERIFY(m_mappings->addProfile() >= 0);
@@ -289,7 +289,7 @@ private slots:
         QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
     }
 
-    // From the MIDI input to the live service, through the same commands as the keys.
+    // A MIDI message reaches the live service through the same commands as the keys.
     void aMidiCueRunsItsCommandOnTheLiveService()
     {
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
@@ -321,7 +321,7 @@ private slots:
         m_mappings->handleMidi(noteOn(1, 11));   // no row: nothing runs, nothing is logged
     }
 
-    // thermo #1: changing an item-and-slide row's command to Go to Slide used to be refused.
+    // thermo #1: InputMappings used to refuse changing an item-and-slide row's command to Go to Slide.
     void changingAPassRowsCommandKeepsWhatStillFits()
     {
         const int row = m_mappings->addMidiRow();

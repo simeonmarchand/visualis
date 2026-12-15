@@ -18,7 +18,7 @@ Q_LOGGING_CATEGORY(lcMappings, "visualis.mappings")
 namespace {
 
 const QString kSettingKey = QStringLiteral("input_mappings");
-// The profile this computer uses, beside its MIDI inputs (plan 7).
+// The profile this computer uses, stored beside its MIDI inputs (plan 7).
 const QString kActiveKey = QStringLiteral("input/profile");
 
 using Source = Mapping::Source;
@@ -53,7 +53,7 @@ int unusedNote(const QList<Mapping> &rows)
     return 60;
 }
 
-// What a cue was, for the log.
+// A description of the cue, for the log.
 QString cueText(const MidiMessage &m)
 {
     switch (m.kind) {
@@ -80,7 +80,7 @@ QString InputMappings::reservedKeyProblem(const QString &key)
     const QKeyCombination combo = seq[0];
     const Qt::KeyboardModifiers mods = combo.keyboardModifiers();
     const Qt::Key k = combo.key();
-    // Cmd (Ctrl in Qt's names) is for the menus and the hard-coded keys, such as Cmd+1 to 4.
+    // Cmd, which Qt calls Ctrl, is for the menus and the hard-coded keys, such as Cmd+1 to 4.
     if (mods & Qt::ControlModifier)
         return QStringLiteral("Keys with Cmd are kept for the menus.");
     if (mods == Qt::NoModifier && (k == Qt::Key_Return || k == Qt::Key_Enter))
@@ -139,8 +139,9 @@ void InputMappings::reload()
 
 void InputMappings::dropUnusableKeys(MappingProfile &profile, QStringList *warnings)
 {
-    // A library edited by hand or by another version may hold any key. Two enabled shortcuts on
-    // one key are ambiguous to Qt and neither fires, which could take Return or a clicker away.
+    // A library edited by hand or by another version may hold any key. Qt treats two enabled
+    // shortcuts on one key as ambiguous and fires neither, so the operator could lose Return or
+    // a clicker's keys.
     QStringList seen;
     for (qsizetype i = 0; i < profile.mappings.size(); ++i) {
         Mapping &m = profile.mappings[i];
@@ -416,7 +417,7 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
 {
     if (row < 0 || row >= rowCount())
         return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
-    // Settings sends only the field that changed. fitted() brings the rest of the row in line.
+    // Settings sends only the field that changed. fitted() adjusts the rest of the row to match.
     Mapping m = activeProfile().mappings[row];
     if (fields.contains("source")) {
         const auto source = sourceFromName(fields["source"].toString());
@@ -464,7 +465,7 @@ QString InputMappings::keyText(int key, int modifiers)
         break;
     }
     Qt::KeyboardModifiers mods = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
-    // Shift with a symbol is the symbol itself: Shift+1 arrives as "!".
+    // Shift with a symbol arrives as the symbol itself, so Shift+1 arrives as "!".
     const bool letter = key >= Qt::Key_A && key <= Qt::Key_Z;
     if (!letter && key >= Qt::Key_Space && key <= Qt::Key_AsciiTilde)
         mods &= ~Qt::ShiftModifier;

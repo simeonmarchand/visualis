@@ -425,8 +425,8 @@ private slots:
     }
 
     // The keys fixed in Main.qml and the menus can't be mapped, or two shortcuts would share a key
-    // and neither would fire (thermo #3). A fixed key may only be one the profile in use maps,
-    // like Esc, which leaves a text field while typing and clears all otherwise.
+    // and neither would fire (thermo #3). A fixed key must be one the profile in use maps, such as
+    // Esc. Esc leaves a text field while the operator types and clears all otherwise.
     void theFixedKeysAreTheOnesMappingsRefuse()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -4028,7 +4028,7 @@ private slots:
         QVERIFY(!focused->property("checked").toBool());
     }
 
-    // #381: File > Key Mappings… opens Settings at the Mappings pane, where a key row takes the
+    // #381: File > Key Mappings… opens Settings at the Mappings pane. There a key row takes the
     // next key pressed, and the buttons and the profile choice reach InputMappings.
     void keyMappingsEditsTheProfileInUse()
     {
@@ -4045,7 +4045,7 @@ private slots:
         QQuickItem *stack = pane->parentItem();
         QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
 
-        // The first row is Right: click it, then press N. A modifier on its own waits for the key.
+        // The first row is Right. Click it, then press N. A modifier pressed alone waits for the key.
         QQuickItem *key = findItem(pane, "mappingKey0");
         QVERIFY(key);
         QCOMPARE(key->property("text").toString(), "Right");
@@ -4055,7 +4055,7 @@ private slots:
         QTest::keyClick(settings, Qt::Key_N);
         QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
         QCOMPARE(key->property("text").toString(), "N");
-        // The next keys type nowhere and change nothing.
+        // The keys pressed after that type nothing and change nothing.
         QTest::keyClick(settings, Qt::Key_M);
         QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
 

@@ -164,10 +164,10 @@ ApplicationWindow {
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
     onModeChanged: OpenDialogs.cancelColorPickers()
 
-    // The live keys come from the mapping profile this computer uses (#381), which Settings >
-    // Mappings edits. The default profile has the keys Visualis always had: the arrows, Space
-    // and Page Down/Up (which clickers send) step; C, B and Esc clear; period is black; F12
-    // and L the logo.
+    // The live keys come from the mapping profile this computer uses (#381), which the Mappings
+    // pane in Settings edits. The default profile has the keys Visualis always had. The arrows,
+    // Space, Page Down and Page Up step, and clickers send Page Down and Page Up. C, B and Esc
+    // clear, period shows black, and F12 and L show the logo.
     Instantiator {
         model: InputMappings.keyRows
         delegate: Shortcut {

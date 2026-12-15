@@ -27,7 +27,7 @@ bool answers(Source source, Kind kind)
     return false;
 }
 
-// How closely the row matches the message: 0 is the closest, -1 no match.
+// How closely the row matches the message. 0 is the closest, and -1 is no match.
 int matchRank(const Mapping &m, const MidiMessage &message)
 {
     if (!answers(m.source, message.kind))

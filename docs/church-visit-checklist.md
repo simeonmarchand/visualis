@@ -67,7 +67,7 @@ Each run ends with a summary of dropped frames and stalls. Without the developer
 ## E. If there's time
 
 - [ ] **Sermon decks (#7).** Get 2–5 recent decks, each with a PDF exported from PowerPoint, and list the fonts they use. Install any missing fonts on this Mac.
-- [ ] **MIDI (#5).** If a rehearsal is on, log what Ableton or Playback sends (see `spikes/midi/README.md`). For Playback's ProPresenter cues, note whether the note is the playlist item and the velocity the slide, and whether the first item and slide are 0 or 1. A Settings > Mappings row with "The note is the item, the velocity the slide" needs that count (#381).
+- [ ] **MIDI (#5).** If a rehearsal is on, log what Ableton or Playback sends (see `spikes/midi/README.md`). For Playback's ProPresenter cues, note whether the note is the playlist item and the velocity is the slide. Also note whether the first item and the first slide are numbered 0 or 1. A row on the Mappings page in Settings that uses "The note is the item, the velocity the slide" needs that starting number (#381).
 
 ## Bring home
 

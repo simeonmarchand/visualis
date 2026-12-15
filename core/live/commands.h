@@ -27,10 +27,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
 
-// What a command's argument is, for Settings (#381) to offer the right field.
+// What a command's argument is, so Settings (#381) can offer the right field.
 enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey };
 CommandArgument commandArgument(const QString &name);
-// The command's name as the operator reads it, e.g. "Next Slide"; "" for an unknown name.
+// The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
 
 } // namespace visualis

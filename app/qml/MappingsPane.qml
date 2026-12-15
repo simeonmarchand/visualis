@@ -123,8 +123,8 @@ ColumnLayout {
             width: ListView.view.width - Theme.md
             spacing: Theme.xs
 
-            // The model fits the rest of the row to the edit, or refuses it, so a control may not
-            // end up showing what was picked. Each combo binds again to what the model has.
+            // The model fits the rest of the row to the edit or refuses the edit, so a control may
+            // not show what the operator picked. Each combo binds again to what the model has.
             function set(fields: var) {
                 InputMappings.setRow(index, fields)
             }
@@ -133,7 +133,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
 
-                // A key row: click, then press the key.
+                // A key row. Click it, then press the key.
                 VButton {
                     id: keyCapture
                     objectName: "mappingKey" + row.index
@@ -158,7 +158,7 @@ ColumnLayout {
                     }
                 }
 
-                // A MIDI row: the message, its channel, and its number.
+                // A MIDI row has the message, its channel, and its number.
                 VComboBox {
                     objectName: "mappingSource" + row.index
                     visible: row.isMidi
@@ -223,7 +223,7 @@ ColumnLayout {
                 }
             }
 
-            // The command's argument: a set slide, item or group, or for MIDI the number in the
+            // The command's argument is a set slide, item or group, or for MIDI the number in the
             // message.
             RowLayout {
                 visible: row.argumentKind !== ""

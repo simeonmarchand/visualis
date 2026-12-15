@@ -67,8 +67,8 @@ QString commandRun(const MappingProfile &profile, const MidiMessage &m)
 
 } // namespace
 
-// The mapping table (#381): which command a key or MIDI message runs, per profile, and how
-// profiles are stored in the library.
+// The mapping table (#381). It tests which command a key or MIDI message runs in each profile,
+// and how the library stores profiles.
 class MappingProfileTest : public QObject
 {
     Q_OBJECT
@@ -103,7 +103,7 @@ private slots:
 
     void theMostSpecificRowWins()
     {
-        // Listed least specific first, so table order can't be what decides.
+        // Listed least specific first, so table order can't decide the match.
         const MappingProfile p = profileOf({
             passRow(Source::NoteOn, 0, Pass::Number, "goto_slide"),
             passRow(Source::NoteOn, 1, Pass::Number, "goto_item"),
@@ -116,7 +116,7 @@ private slots:
         QCOMPARE(commandRun(p, message(Kind::NoteOn, 2, 61)), "goto_slide");
     }
 
-    // Plan 5.8's scheme: the note or program number is the slide or item.
+    // Plan 5.8's scheme, where the note or program number is the slide or item.
     void aPassRowTakesTheNumberFromTheMessage()
     {
         const MappingProfile p = profileOf({
@@ -126,7 +126,7 @@ private slots:
         });
         QCOMPARE(commandFor(p, message(Kind::NoteOn, 1, 3)), (CommandCall{"goto_slide", 3}));
         QCOMPARE(commandFor(p, message(Kind::NoteOn, 1, 0)), (CommandCall{"goto_slide", 0}));
-        // Counting from 1: program 1 is the first item, and program 0 runs nothing.
+        // Counting from 1, program 1 is the first item, and program 0 runs nothing.
         QCOMPARE(commandFor(p, message(Kind::ProgramChange, 1, 1, 0)), (CommandCall{"goto_item", 0}));
         QCOMPARE(commandFor(p, message(Kind::ProgramChange, 1, 0, 0)), std::nullopt);
         // A control change's value is the number, and 0 counts.
@@ -135,8 +135,8 @@ private slots:
         QCOMPARE(commandFor(p, message(Kind::ControlChange, 1, 21, 7)), std::nullopt);
     }
 
-    // ProPresenter's slide controls, which Playback's ProPresenter cues use: the note is the
-    // item and the velocity the slide.
+    // ProPresenter's slide controls, which Playback's ProPresenter cues use. The note is the
+    // item and the velocity is the slide.
     void anItemAndSlideRowTakesTheItemFromTheNoteAndTheSlideFromTheVelocity()
     {
         const MappingProfile from0 = profileOf({passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item")});
@@ -186,7 +186,7 @@ private slots:
         QCOMPARE(allowedPasses(Source::ControlChange, Arg::ItemIndex), (QList<Pass>{Pass::None, Pass::Number}));
     }
 
-    // Settings changes one field at a time, so the rest of the row follows: a row never ends up
+    // Settings changes one field at a time, so the rest of the row adjusts to match. A row is never
     // refused because of a field the operator didn't touch (thermo #1).
     void anEditedRowIsFittedToWhatItCanTake_data()
     {
@@ -307,7 +307,7 @@ private slots:
         QVERIFY(!warnings.isEmpty());
     }
 
-    // One bad row costs only that row, and says so.
+    // A bad row is skipped with a warning, and the other rows still load.
     void badRowsAreSkippedWithAWarning()
     {
         const QString json = R"({"profiles": [

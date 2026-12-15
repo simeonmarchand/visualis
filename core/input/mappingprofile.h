@@ -12,15 +12,15 @@
 
 namespace visualis {
 
-// One row of a mapping profile (#381): a key or a MIDI message, and the operator command it runs
-// (core/live/commands.h).
+// One row of a mapping profile (#381). It holds a key or a MIDI message and the operator command it
+// runs, from core/live/commands.h.
 struct Mapping
 {
     enum class Source { Key, NoteOn, ProgramChange, ControlChange };
     // Where the command's argument comes from. With None it's `argument`. With Number it's the
     // note or program number, or a control change's value. ItemAndSlide is ProPresenter's slide
-    // controls, which Playback's ProPresenter cues use: a Note On's note picks the service item
-    // and its velocity the slide, for goto_item.
+    // controls, which Playback's ProPresenter cues use. A Note On's note picks the service item
+    // and its velocity picks the slide, for goto_item.
     enum class Pass { None, Number, ItemAndSlide };
 
     Source source = Source::Key;
@@ -29,8 +29,8 @@ struct Mapping
     int number = 0;     // MIDI: the note, program or controller number. A Note On or Program
                         // Change row with a pass matches any number, so this is unused there.
     Pass pass = Pass::None;
-    // With a pass, the MIDI value that means the first item or slide: 0 or 1. A Note On with
-    // velocity 0 is a Note Off, so a sender that puts the slide in the velocity counts from 1.
+    // With a pass, the MIDI value that means the first item or slide, either 0 or 1. A Note On
+    // with velocity 0 is a Note Off, so a sender that puts the slide in the velocity counts from 1.
     int countFrom = 0;
     QString command;
     QVariant argument;  // the command's argument with Pass::None, as commands.h takes it
@@ -58,11 +58,11 @@ std::optional<Mapping::Source> sourceFromName(const QString &name);
 QString passName(Mapping::Pass pass);
 std::optional<Mapping::Pass> passFromName(const QString &name);
 
-// The profile a library starts with: the keys Visualis had before #381, and no MIDI rows.
+// The profile a library starts with. It has the keys Visualis had before #381 and no MIDI rows.
 MappingProfile defaultProfile();
 
-// Whether the row answers every note or program number: a Note On or Program Change row with a
-// pass. A control change row always has its controller number, and passes on its value.
+// Whether the row answers every note or program number, which a Note On or Program Change row
+// with a pass does. A control change row always has its controller number and passes its value.
 bool answersAnyNumber(const Mapping &mapping);
 
 // The passes a row from `source` can use for a command that takes `argument`. Every row can use
@@ -72,14 +72,14 @@ QList<Mapping::Pass> allowedPasses(Mapping::Source source, CommandArgument argum
 
 // `edited` made into a row that can be used, so changing one field in Settings never leaves a
 // row refused for a field the operator didn't touch. `before` is the row before the edit. A key
-// row loses its MIDI fields and a MIDI row its key. A pass the row can't use falls back to
-// Pass::Number, then Pass::None. An argument the command doesn't take is dropped, one of another
-// kind than before is reset, and a missing one gets slide or item 1 or group A. A field the row
-// doesn't use is zeroed.
+// row loses its MIDI fields and a MIDI row loses its key. A pass the row can't use falls back to
+// Pass::Number, then Pass::None. An argument the command doesn't take is dropped, and one of a
+// different kind than before is reset. A missing argument becomes slide 1, item 1 or group A.
+// A field the row doesn't use is zeroed.
 Mapping fitted(Mapping edited, const Mapping &before);
 
 // Why the row can't be used, for Settings to show; "" when it can. A key row with no key yet is
-// fine: it does nothing until the operator gives it one.
+// valid. It does nothing until the operator gives it a key.
 QString mappingProblem(const Mapping &mapping);
 
 // Whether the two rows answer the same key or message, so a profile can't hold both.
@@ -102,9 +102,9 @@ std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiM
 
 // As stored in the library's settings: {"profiles": [{"id", "name", "mappings": [...]}]}.
 QString profilesToJson(const MappingProfiles &profiles);
-// Fails soft and adds a warning for each problem: a row that can't be used, or that answers the
-// same trigger as an earlier row, is skipped, and a profile with no id is skipped. Text that
-// isn't a profile list, or a list with no profiles, gives {defaultProfile()}.
+// Never fails. It adds a warning for each problem and skips the row or profile. A row that can't
+// be used, a row that answers the same trigger as an earlier row, and a profile with no id are
+// all skipped. Text that isn't a profile list, or a list with no profiles, gives {defaultProfile()}.
 MappingProfiles profilesFromJson(const QString &json, QStringList *warnings = nullptr);
 
 } // namespace visualis
