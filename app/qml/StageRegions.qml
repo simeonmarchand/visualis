@@ -75,6 +75,7 @@ Item {
             // The Component a picture source draws. Null draws its text.
             readonly property Component imageView: root.imageViews[source] ?? null
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
+            readonly property color pillFill: Theme.groupFill(root.groupColors[source] ?? "")
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId
                                           && root.frameOverride.width > 0 && root.frameOverride.height > 0
@@ -112,10 +113,9 @@ Item {
                 shadowName: "stageShadow_" + region.regionId
 
                 Rectangle {
-                    id: pill
                     objectName: "stagePill_" + region.regionId
                     visible: region.onPill && label.text !== ""
-                    color: Theme.groupFill(root.groupColors[region.source] ?? "")
+                    color: region.pillFill
                     radius: root.height * 0.01
                     height: parent.height
                     width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
@@ -164,8 +164,9 @@ Item {
                     font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
                     lineHeight: region.textStyle.lineHeight
                     // A pill's label contrasts with the pill's fill, as the operator UI's slide labels do (#379).
-                    color: region.onPill ? Theme.textOn(pill.color) : region.textStyle.color
-                    style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
+                    // The template's outline could undo that contrast, so a pill drops it.
+                    color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
+                    style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color
                 }
             }
