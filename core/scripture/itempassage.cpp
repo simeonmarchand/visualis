@@ -224,10 +224,10 @@ void clearBreaks(QJsonObject &passage)
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after)
 {
     ReferenceChange change;
-    if (sameVerses(before, after))
-        return change;
     // Text pasted before #210 recorded what for: it was for the reference the reading had. If
     // that can't be read, nothing says which verses it was for, so it fits none from now on.
+    // This comes first even for the same verses, so the repeats of an overlapping reference
+    // still match after it merges (#447).
     if (passage.value(kPasted).isObject()) {
         const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
         QJsonObject pasted = passage.value(kPasted).toObject();
@@ -240,6 +240,8 @@ ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, co
         }
         passage.insert(kPasted, pasted);
     }
+    if (sameVerses(before, after))
+        return change;
     for (const QString &abbrev : pastedTranslations(passage)) {
         if (!pastedFits(passage, abbrev, after))
             change.pastedForOtherVerses << abbrev;

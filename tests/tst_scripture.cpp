@@ -1021,6 +1021,27 @@ private slots:
         QCOMPARE(handEdited, (QJsonObject{{"pasted", "not an object"}}));
     }
 
+    // #447: text pasted before #210 records the reference it had even when the new one names the
+    // same verses. Its repeated verses from an overlapping reference then still match after the
+    // reference merges, as for text pasted since (#331).
+    void textFromBefore210RecordsItsReferenceForTheSameVerses()
+    {
+        QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        itempassage::setBreak(older, "JHN.3.17", SlideBreak::Before);
+        const itempassage::ReferenceChange merged =
+            itempassage::referenceChanged(older, "John 3:16-18; 3:17-20 ", "John 3:16-20");
+        QCOMPARE(itempassage::pastedFor(older, "NLT"), QStringLiteral("John 3:16-18; 3:17-20"));
+        QCOMPARE(itempassage::pastedAgainst(older, "NLT", "John 3:16-20"), QStringLiteral("John 3:16-18; 3:17-20"));
+        QVERIFY(merged.pastedForOtherVerses.isEmpty());
+        QVERIFY(!merged.breaksReset);
+        QCOMPARE(itempassage::breaks(older).size(), 1);   // same verses: breaks stay
+
+        QJsonObject respelled{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        itempassage::referenceChanged(respelled, "John 3:16", "Jn 3.16");
+        QCOMPARE(itempassage::pastedFor(respelled, "NLT"), QStringLiteral("John 3:16"));
+        QVERIFY(itempassage::pastedFits(respelled, "NLT", "Jn 3.16"));
+    }
+
     // Stored by an older or newer Visualis, or edited by hand: what can't be read is the default.
     void aPassageReadsWhatItCan()
     {
