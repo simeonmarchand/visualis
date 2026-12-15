@@ -50,6 +50,25 @@ void setOrRemove(QJsonObject &o, const QString &key, const QJsonValue &value)
         o.insert(key, value);
 }
 
+// Text pasted before #210 didn't record which reference it was for. It was for `before`,
+// the reference the reading had. With no `before`, nothing records its verses, so it fits
+// none from now on.
+void recordPastedBefore210(QJsonObject &passage, const QString &before)
+{
+    if (!passage.value(kPasted).isObject())
+        return;
+    const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
+    QJsonObject pasted = passage.value(kPasted).toObject();
+    for (auto it = pasted.begin(); it != pasted.end(); ++it) {
+        QJsonObject entry = it.value().toObject();
+        if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
+            entry.insert(kFor, pastedWith);
+            it.value() = entry;
+        }
+    }
+    passage.insert(kPasted, pasted);
+}
+
 } // namespace
 
 QString layoutName(PassageLayout layout)
@@ -149,11 +168,16 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
     if (!text.isEmpty() && old.isEmpty() && pastedTranslations(passage).size() >= kMaxPastedTranslations)
         return QStringLiteral("A reading keeps pasted text for at most %1 translations.").arg(kMaxPastedTranslations);
     QJsonObject entry = old.isEmpty() ? QJsonObject() : pasted.value(old).toObject();   // keeps keys this version doesn't know
+    // The text the reading already keeps stays for the reference it was pasted for. Its
+    // repeated verses are parsed against that reference (#444).
+    const bool keepsFor = text == entry.value(kText).toString() && !entry.value(kFor).toString().isEmpty()
+                          && pastedFits(passage, abbrev, reference);
     if (!old.isEmpty())
         pasted.remove(old);
     if (!text.isEmpty()) {
         entry.insert(kText, text);
-        entry.insert(kFor, reference.trimmed());
+        if (!keepsFor)
+            entry.insert(kFor, reference.trimmed());
         pasted.insert(abbrev.toUpper(), entry);
     }
     setOrRemove(passage, kPasted, pasted);
@@ -173,6 +197,14 @@ bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString
         return false;
     const QString pastedWith = pastedFor(passage, abbrev);
     return pastedWith.isEmpty() || sameVerses(pastedWith, reference);
+}
+
+QString pastedAgainst(const QJsonObject &passage, const QString &abbrev, const QString &reference)
+{
+    if (!pastedFits(passage, abbrev, reference))
+        return {};
+    const QString pastedWith = pastedFor(passage, abbrev);
+    return pastedWith.isEmpty() ? reference : pastedWith;
 }
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage)
@@ -211,22 +243,11 @@ void clearBreaks(QJsonObject &passage)
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after)
 {
     ReferenceChange change;
+    // Record `before` even when `after` names the same verses. The repeats of an overlapping
+    // reference then still match after the reference merges (#447).
+    recordPastedBefore210(passage, before);
     if (sameVerses(before, after))
         return change;
-    // Text pasted before #210 recorded what for: it was for the reference the reading had. If
-    // that can't be read, nothing says which verses it was for, so it fits none from now on.
-    if (passage.value(kPasted).isObject()) {
-        const QString pastedWith = before.trimmed().isEmpty() ? kEarlierReference : before.trimmed();
-        QJsonObject pasted = passage.value(kPasted).toObject();
-        for (auto it = pasted.begin(); it != pasted.end(); ++it) {
-            QJsonObject entry = it.value().toObject();
-            if (it.value().isObject() && !entry.value(kText).toString().isEmpty() && entry.value(kFor).toString().isEmpty()) {
-                entry.insert(kFor, pastedWith);
-                it.value() = entry;
-            }
-        }
-        passage.insert(kPasted, pasted);
-    }
     for (const QString &abbrev : pastedTranslations(passage)) {
         if (!pastedFits(passage, abbrev, after))
             change.pastedForOtherVerses << abbrev;

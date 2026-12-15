@@ -161,6 +161,8 @@ qt_add_qml_module(visualis_ui
         library/medialibrary.h
         library/mediapreflight.cpp
         library/mediapreflight.h
+        library/missingmediasearch.cpp
+        library/missingmediasearch.h
         library/servicemediacheck.cpp
         library/servicemediacheck.h
         library/servicegridmodel.cpp

@@ -12,6 +12,7 @@
 #include "scripture/bundledsource.h"
 #include "scripture/scriptureexpander.h"
 #include "scripture/passageeditor.h"
+#include "scripture/passagepastepreview.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 
@@ -73,6 +74,18 @@ class BibleLibraryTest : public QObject
     }
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
+
+    // A translation the app can't look up, so the user pastes its text.
+    static bool savePastedNlt(SongLibrary &songs)
+    {
+        BibleTranslation nlt;
+        nlt.abbrev = QStringLiteral("NLT");
+        nlt.name = QStringLiteral("Pasted Test Bible");
+        nlt.source = QStringLiteral("pasted");
+        nlt.licenseBasis = QStringLiteral("quotation_limits");
+        nlt.attributionShort = QStringLiteral("NLT");
+        return TranslationStore(*songs.library()).save(nlt).ok;
+    }
 
     // Saves a service holding one scripture item for `reference` and opens it in `services`.
     // A body-less reading, as a service file can hold, is titled with its reference alone.
@@ -738,13 +751,7 @@ private slots:
         {
             SongLibrary songs;
             QVERIFY(songs.openLibrary(folder));
-            BibleTranslation nlt;
-            nlt.abbrev = QStringLiteral("NLT");
-            nlt.name = QStringLiteral("Pasted Test Bible");
-            nlt.source = QStringLiteral("pasted");
-            nlt.licenseBasis = QStringLiteral("quotation_limits");
-            nlt.attributionShort = QStringLiteral("NLT");
-            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+            QVERIFY(savePastedNlt(songs));
         }
         SongLibrary songs;
         LiveState live;
@@ -814,6 +821,78 @@ private slots:
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Showing the fallback, BSB"));
     }
 
+    // #444: after an overlapping reference merges, the paste dialog gets the reference the stored
+    // text was pasted for, to parse its repeated verses against. Saving that text unchanged keeps
+    // it showing.
+    void pastedTextForAMergedReferenceOpensWithWhatItWasPastedFor()
+    {
+        const QString folder = newLibrary();
+        {
+            SongLibrary songs;
+            QVERIFY(songs.openLibrary(folder));
+            QVERIFY(savePastedNlt(songs));
+        }
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36-37; 8:37-38")));
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(services.items().value(0).toMap().value("id").toString());
+        QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());   // nothing pasted
+
+        const QString text = QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n37 Pasted thirty-seven.\n"
+                                            "38 Pasted thirty-eight.");
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
+        QCOMPARE(editor.pastedFor(QStringLiteral("nlt")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+
+        QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QCOMPARE(editor.pastedFor(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+
+        // For other verses, the dialog opens empty, with no reference to parse the text against.
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
+        QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
+
+        // Text from before #210 records no reference, so the dialog parses it against the
+        // reading's reference until the reference changes, as the slides do.
+        ServiceItem older;
+        older.id = QUuid::createUuid();
+        older.kind = ServiceItem::Kind::Scripture;
+        older.body = QStringLiteral("Acts 8:36-37; 8:37-38");
+        older.passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", text}}}}}};
+        Service service;
+        service.title = QStringLiteral("Older");
+        service.items = {older};
+        QVERIFY(ServiceStore(*songs.library()).save(service).ok);
+        QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+        editor.setItemId(older.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
+
+        // Covers #447. Once that reference merges, the text keeps the reference it had. The slides
+        // and the dialog both still match its repeated verses.
+        QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
+        QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
+        QCOMPARE(editor.pastedFor(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        PassagePastePreview preview;
+        preview.setReference(QStringLiteral("Acts 8:36-38"));
+        preview.setStoredText(editor.pastedText(QStringLiteral("NLT")));
+        preview.setStoredFor(editor.pastedFor(QStringLiteral("NLT")));
+        preview.setText(editor.pastedText(QStringLiteral("NLT")));
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+    }
+
     // Review #235: pasted text shows in a column of side by side too, where verses are paired
     // by number and the source may be asked for whole chapters.
     void pastedTextShowsSideBySide()
@@ -822,13 +901,7 @@ private slots:
         {
             SongLibrary songs;
             QVERIFY(songs.openLibrary(folder));
-            BibleTranslation nlt;
-            nlt.abbrev = QStringLiteral("NLT");
-            nlt.name = QStringLiteral("Pasted Test Bible");
-            nlt.source = QStringLiteral("pasted");
-            nlt.licenseBasis = QStringLiteral("quotation_limits");
-            nlt.attributionShort = QStringLiteral("NLT");
-            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+            QVERIFY(savePastedNlt(songs));
         }
         SongLibrary songs;
         LiveState live;

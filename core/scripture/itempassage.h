@@ -64,7 +64,9 @@ constexpr int kMaxBreaks = 1'000;
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
 // Text pasted while the reading's reference is `reference`. Empty text takes the
-// translation's pasted text out. Over the caps it changes nothing and says why.
+// translation's pasted text out. Over the caps, it changes nothing and says why. While the text
+// it already keeps fits `reference`, as pastedFits checks, that text stays for the reference it
+// was pasted for.
 [[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text,
                                     const QString &reference);
 // The reading's reference when the translation's text was pasted; empty for none, or for text
@@ -73,8 +75,14 @@ QString pastedFor(const QJsonObject &passage, const QString &abbrev);
 // Whether the translation's pasted text is for the reading's verses: `reference` names the
 // same verses as pastedFor (sameVerses). Text from before #210 is taken as fitting. Text
 // that doesn't fit is kept, but never shown: paste it again for this reference. Text from
-// before #210 is given what it's for at the reading's next change to other verses.
+// before #210 is given its reference at the reading's next reference change.
 bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference);
+// The reference the translation's pasted text is parsed against while the reading's reference is
+// `reference`. It is the reference the text was pasted for, so the repeated verses of an
+// overlapping reference still match after the reference merges (#331, #444). For text from
+// before #210, it is `reference`. Empty when the text doesn't fit, as pastedFits checks, or when
+// there is no text.
+QString pastedAgainst(const QJsonObject &passage, const QString &abbrev, const QString &reference);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // No break: the splitter decides there again. False, changing nothing, for a new break past
@@ -88,11 +96,14 @@ struct ReferenceChange {
     bool breaksReset = false;
 };
 // The reading's reference went from `before` to `after`, typed by the operator or taken from
-// Planning Center (#210). If it names other verses (sameVerses), moved slide breaks name the
-// old ones, so they're cleared, and text pasted before #210 recorded what for is recorded as
-// for `before` ("an earlier reference" when there was none, so it fits no verses). Pasted
-// text is otherwise never changed: whether it shows follows from what it
-// was pasted for (pastedFits). Translations and layout stay.
+// Planning Center (#210). Text pasted before #210 without a recorded reference is recorded as
+// pasted for `before`. With no `before`, it is recorded as "an earlier reference", which fits
+// no verses. An unreadable `before` also fits no verses. This applies even when `after` names
+// the same verses, so the repeats of an overlapping reference still match after the reference
+// merges (#447). If sameVerses finds that `after` names other verses, the moved slide breaks
+// name the old verses, so this clears them. Otherwise this never changes pasted text. pastedFits
+// decides whether pasted text shows, from the reference it was pasted for. Translations and
+// layout stay.
 ReferenceChange referenceChanged(QJsonObject &passage, const QString &before, const QString &after);
 
 // For a passage read from a file or the journal: drops what's over the caps, with a line for

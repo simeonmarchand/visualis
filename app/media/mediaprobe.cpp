@@ -1,6 +1,8 @@
 #include "media/mediaprobe.h"
+#include "media/mediafiles.h"
 #include "media/medialimits.h"
 
+#include <QFile>
 #include <QImageReader>
 
 namespace visualis {
@@ -78,6 +80,15 @@ QString codecName(quint32 code)
         out += (c >= 0x20 && c < 0x7f) ? QChar(c) : QChar('?');
     }
     return out;
+}
+
+QString saveThumbnailPartial(const QImage &thumbnail, const QString &mediaFolder)
+{
+    const QString path = newPartialPath(mediaFolder, QStringLiteral(".jpg"));
+    if (thumbnail.save(path, "JPG", 85))
+        return path;
+    QFile::remove(path);
+    return {};
 }
 
 } // namespace visualis
