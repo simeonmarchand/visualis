@@ -25,6 +25,7 @@ class BibleLibrary;
 class DeckWatch;
 class MediaLibrary;
 class MediaPreflight;
+class MissingMediaSearch;
 class ServiceMediaCheck;
 class QJSEngine;
 class QQmlEngine;
@@ -108,6 +109,9 @@ public:
     // have no slides. A change to the church's translations shows at once, except in a reading
     // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
+    // The search for files the preflight finds missing (#421). The search's result becomes the
+    // report line. Until this is set, the preflight doesn't search.
+    void followMissingSearch(MissingMediaSearch *search);
 
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
@@ -463,6 +467,7 @@ private:
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
     std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
     QMetaObject::Connection m_biblesChanged;
+    QPointer<MissingMediaSearch> m_missingSearch;
     visualis::MediaSnapshot m_media;   // the media library's assets as last read, for running times
     std::optional<visualis::Service> m_open;
     QList<visualis::LiveItem> m_liveItems;   // one per item of m_open

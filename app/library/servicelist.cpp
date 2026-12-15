@@ -6,6 +6,7 @@
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediapreflight.h"
+#include "library/missingmediasearch.h"
 #include "library/servicemediacheck.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
@@ -98,6 +99,16 @@ void keepIn(QList<LiveItem> &items, const LiveItem *keep)
     }
 }
 
+QList<QUuid> missingAssets(const MediaChecks &checks)
+{
+    QList<QUuid> out;
+    for (auto it = checks.cbegin(); it != checks.cend(); ++it) {
+        if (it->status == MediaStatus::Missing)
+            out << it.key();
+    }
+    return out;
+}
+
 QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
@@ -120,12 +131,19 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
                 emit serviceChanged();
             m_summary = preflightSummary();
             emit preflightChanged();
-            if (!m_reportedCheck.isNull() && !m_preflight->checking()) {
+            if (m_preflight->checking())
+                return;
+            if (!m_reportedCheck.isNull()) {
                 // Another service opened, or this one closed, before the check ended: nothing to say.
                 setReport(isOpenService(m_reportedCheck) ? ServiceMediaCheck::resultLine(m_open->title, m_summary)
                                                          : QString());
                 m_reportedCheck = QUuid();
             }
+            // When the search ends, its report line replaces the check's line. The search's
+            // line says what happened to the missing files. The banner still counts the files
+            // that remain missing after the check reruns.
+            if (m_missingSearch)
+                m_missingSearch->searchFor(missingAssets(m_preflight->checks()));
         });
         m_otherCheck = new ServiceMediaCheck(snapshot, this);
         connect(m_otherCheck, &ServiceMediaCheck::reported, this, [this](const QString &line) { setReport(line); });
@@ -181,7 +199,17 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
     auto *list = new ServiceList(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
                                  qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"), media);
     list->followBibles(qml->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary"));
+    list->followMissingSearch(qml->singletonInstance<MissingMediaSearch *>("Visualis.Ui", "MissingMediaSearch"));
     return list;
+}
+
+void ServiceList::followMissingSearch(MissingMediaSearch *search)
+{
+    if (m_missingSearch)
+        disconnect(m_missingSearch, nullptr, this, nullptr);
+    m_missingSearch = search;
+    if (search)
+        connect(search, &MissingMediaSearch::finished, this, [this, search] { setReport(search->report(), search->details()); });
 }
 
 void ServiceList::followBibles(BibleLibrary *bibles)
@@ -1765,6 +1793,8 @@ bool ServiceList::runPreflight(const QString &serviceId)
     if (isOpenService(id)) {
         // Its banner is hidden on the Services page, where the row's menu is, so the report
         // line says what was found too.
+        if (m_missingSearch)
+            m_missingSearch->retryFailed();   // the operator may have fixed what made a copy fail
         if (m_preflight) {
             if (m_otherCheck)
                 m_otherCheck->cancel();   // the newer request has the line

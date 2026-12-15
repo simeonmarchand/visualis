@@ -67,11 +67,6 @@ void removeUnsaved(const MediaImportFile &f, const QString &mediaFolder)
     }
 }
 
-qint64 sizeLimit(MediaAsset::Kind kind)
-{
-    return kind == MediaAsset::Kind::Video ? medialimits::kVideoBytes : medialimits::kImageBytes;
-}
-
 // The worker's files: those given, and the images and videos directly inside given folders.
 QStringList expand(const QStringList &paths)
 {
@@ -100,7 +95,7 @@ MediaImportFile readOne(const QString &path, const QString &mediaFolder, const s
         out.skipped = QStringLiteral("not an image or video Visualis can show");
         return out;
     }
-    const PartialCopy copy = copyToPartial(path, mediaFolder, sizeLimit(*kind), &stop);
+    const PartialCopy copy = copyToPartial(path, mediaFolder, medialimits::bytesFor(*kind), &stop);
     if (copy.cancelled) {
         *cancelled = true;
         return out;
@@ -118,17 +113,30 @@ MediaImportFile readOne(const QString &path, const QString &mediaFolder, const s
     out.partial = copy.path;
     out.extension = copy.extension;
     if (!probe.thumbnail.isNull()) {
-        out.thumbnailPartial = newPartialPath(mediaFolder, QStringLiteral(".jpg"));
-        if (!probe.thumbnail.save(out.thumbnailPartial, "JPG", 85)) {
-            QFile::remove(out.thumbnailPartial);
-            out.thumbnailPartial.clear();
+        out.thumbnailPartial = saveThumbnailPartial(probe.thumbnail, mediaFolder);
+        if (out.thumbnailPartial.isEmpty())
             probe.warnings << QStringLiteral("no thumbnail could be saved");
-        }
     }
     out.warnings = probe.warnings;
     out.asset = MediaAsset{{}, copy.hash, {}, out.name, *kind, probe.width, probe.height,
                            probe.durationMs, probe.frameRate, probe.codec, {}};
     return out;
+}
+
+// Restores a row whose file went missing or was truncated (#113, #421). Puts the content copy
+// in `existing` in place as the file, and the thumbnail copy, if there is one, as the
+// thumbnail. Each copy is either used or removed.
+Publish putBack(const QString &mediaFolder, const MediaAsset &existing, const QString &partial,
+                const QString &thumbnailPartial)
+{
+    const Publish published = publishPartial(partial, mediaFolder, existing.file);
+    if (thumbnailPartial.isEmpty())
+        return published;
+    if (published.ok())
+        publishPartial(thumbnailPartial, mediaFolder, thumbnailFile(existing.contentHash));
+    else
+        QFile::remove(thumbnailPartial);
+    return published;
 }
 
 QString details(const MediaAsset &a)
@@ -362,16 +370,11 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         }
         // A crash or power loss left the row without its whole file (#113). This copy has the
         // same content, so it takes the file's place under the existing row.
-        const Publish published = publishPartial(f.partial, m_import->mediaFolder, existing->file);
-        f.partial.clear();
+        const Publish published = putBack(m_import->mediaFolder, *existing, std::exchange(f.partial, {}),
+                                          std::exchange(f.thumbnailPartial, {}));
         if (!published.ok()) {
-            removePartials(f);
             summary.failed << std::pair{f.name, published.error};
             return true;
-        }
-        if (!f.thumbnailPartial.isEmpty()) {
-            publishPartial(f.thumbnailPartial, m_import->mediaFolder, thumbnailFile(existing->contentHash));
-            f.thumbnailPartial.clear();
         }
         summary.imported << f.name;
         summary.warnings << QStringLiteral("%1: replaced the library's missing or damaged copy of \"%2\"")
@@ -512,6 +515,35 @@ bool MediaLibrary::removeAsset(const QString &id)
     }
     reloadAssets();
     return true;
+}
+
+QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
+{
+    QStringList errors;
+    bool restored = false;
+    for (const RestoreCopy &c : copies) {
+        // The asset was deleted after the search began, or it now belongs to another library.
+        const auto asset = m_snapshot.assets.constFind(c.asset.id);
+        if (!m_store || asset == m_snapshot.assets.cend() || asset->contentHash != c.asset.contentHash
+            || asset->file.isEmpty()) {
+            QFile::remove(c.partial);
+            if (!c.thumbnailPartial.isEmpty())
+                QFile::remove(c.thumbnailPartial);
+            errors << QStringLiteral("it's no longer in the library");
+            continue;
+        }
+        const Publish published = putBack(m_snapshot.folder, *asset, c.partial, c.thumbnailPartial);
+        errors << published.error;
+        restored = restored || published.ok();
+    }
+    if (restored) {
+        // The rows are unchanged, but what they show changed. A row may now have a thumbnail,
+        // and the preflight should now find its file.
+        ++m_revision;
+        emit assetsChanged();
+        emit snapshotChanged();
+    }
+    return errors;
 }
 
 void MediaLibrary::reloadAssets()
