@@ -27,12 +27,12 @@ MenuBar {
         const f = frontWindow ? frontWindow.activeFocusItem : null
         return f instanceof TextInput || f instanceof TextEdit ? f : null
     }
-    // The editor of the operator window's mode, with its own undo history (#404), or null: a
-    // SongEditor or TemplateEditor, which share no type. Main sets it.
+    // The editor for the operator window's current mode, which has its own undo history (#404),
+    // or null. It is a SongEditor or a TemplateEditor, and the two share no type. Main sets it.
     property var editHistory: null
     readonly property var _history: frontWindow === operatorWindow ? editHistory : null
-    // What Undo and Redo act on: the field being typed in while it has something to undo or
-    // redo, else that editor; null when neither has.
+    // Undo and Redo act on the field being typed in while it has something to undo or redo, else
+    // on that editor. This is null when neither has anything to undo or redo.
     readonly property var _undoTarget: (focusedText?.canUndo ?? false) ? focusedText
                                        : (_history?.canUndo ?? false) ? _history : null
     readonly property var _redoTarget: (focusedText?.canRedo ?? false) ? focusedText

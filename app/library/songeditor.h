@@ -58,8 +58,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
-    // Edit > Undo and Redo (#404): the song's edits since it opened, saved as they're stepped
-    // through. Another song, or the song changed outside the editor, starts the history again.
+    // Edit > Undo and Redo (#404) step through the song's edits since it opened and save each
+    // step. Opening another song, or a change to this song outside the editor, resets the history.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
 
@@ -117,11 +117,11 @@ public:
     bool canUndo() const { return m_history.canUndo(); }
     bool canRedo() const { return m_history.canRedo(); }
 
-    // Puts the song back as it was before the last edit, or after the last undone one, with the
-    // slides that edit was on selected, and saves it. An edit is recorded once it's kept (saved,
-    // or waiting on a busy library); a refused one isn't. If the library's copy changed outside
-    // the editor, the editor shows that copy and starts its history again instead, so an undo
-    // never writes over another program's change.
+    // Restores the song to its state before the last edit, or after the last undone edit, selects
+    // the slides that edit changed, and saves the song. The editor records an edit once the
+    // library keeps it, either saved or waiting on a busy library. It doesn't record an edit the
+    // library refuses. If the library's copy changed outside the editor, the editor shows that
+    // copy and resets its history instead, so an undo never overwrites another program's change.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
@@ -248,8 +248,8 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
-    // Saves m_song whole and, unless the save was refused, records the edit with the slides
-    // selected for it: `selectedBefore`, or those selected now.
+    // Saves all of m_song. Unless the library refused the save, records the edit with
+    // `selectedBefore` as its selection, or else the slides selected now.
     void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {});
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
@@ -264,16 +264,18 @@ private:
     void fitRegion();        // m_regionId to one the song's template has
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);
-    // Drags, nudges and the size fields move the same box: one step while they keep coming.
+    // Drags, nudges and size field changes that move the same box make one undo step while they
+    // come in quick succession.
     QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
 
     using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
     void resetHistory();   // another song, or another copy of this one
     void showStep(std::optional<History::Step> step);
-    // Saves an edit that's waiting, then compares the library's copy with m_song. True, after
-    // showing the library's copy, when it was changed outside the editor (or deleted).
+    // Saves a pending edit, then compares the library's copy with m_song. If something outside the
+    // editor changed or deleted the song, shows the library's copy and returns true.
     bool takeOutsideChange();
-    // Shows the library's copy (none: the song is gone) with `error`, and starts the history again.
+    // Shows the library's copy with `error` and resets the history. If the library has no copy,
+    // the song was deleted.
     void showStored(const std::optional<visualis::Song> &stored, const QString &error);
 
     // What of m_song the library doesn't have yet.

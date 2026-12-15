@@ -9,12 +9,12 @@
 
 namespace visualis {
 
-// An editor's undo and redo (#404), as snapshots of the document it edits. The history keeps the
-// document as of the last step (its baseline): the editor commits the document after each kept
-// edit, with what was selected for it, and the history records a step if the content changed.
-// Edits with the same merge key that keep coming (a slider dragged, a box nudged key by key,
-// typing applied as it goes) are one step: each within kMergeMs of the one before, with no
-// undo, redo or breakMerge between them.
+// Undo and redo for an editor (#404), stored as snapshots of the document it edits. The history
+// keeps a baseline, which is the document as of the last step. After each kept edit, the editor
+// commits the document with the selection for that edit. The history records a step if the
+// content changed. Edits with the same merge key make one step when each comes within kMergeMs
+// of the one before, with no undo, redo or breakMerge between them. Dragging a slider, nudging
+// a box key by key, and typing that Reflow applies at each pause all produce such edits.
 template <typename Doc, typename Selection>
 class EditHistory
 {
@@ -26,7 +26,8 @@ public:
         Doc doc;
         Selection selection;
     };
-    // Whether two documents hold the same content, apart from what the store sets on save.
+    // Returns whether two documents have the same content, ignoring the fields the store sets
+    // on save.
     using SameContent = std::function<bool(const Doc &, const Doc &)>;
     using Clock = std::function<qint64()>;   // milliseconds, monotonic
 
@@ -39,7 +40,7 @@ public:
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
 
-    // Starts again from `doc`, with nothing to undo or redo.
+    // Resets to `doc`, with nothing to undo or redo.
     void reset(const Doc &doc)
     {
         m_undo.clear();
@@ -48,8 +49,9 @@ public:
         breakMerge();
     }
 
-    // `now` is the document after a kept edit, and `selectionBefore` what was selected for it.
-    // True if it recorded a step (or merged into the last one): the content changed.
+    // `now` is the document after a kept edit, and `selectionBefore` is the selection for that edit.
+    // Returns true if the content changed, which means the history recorded a step or merged the
+    // edit into the last step.
     bool commit(const Doc &now, Selection selectionBefore, const QString &mergeKey)
     {
         if (m_sameContent(now, m_baseline))
@@ -67,11 +69,13 @@ public:
         return true;
     }
 
-    // The step to show, or nullopt with nothing to undo; `current` becomes the redo.
+    // Returns the step to show, or nullopt if there is nothing to undo. `current` becomes the redo
+    // step.
     std::optional<Step> undo(Step current) { return step(m_undo, m_redo, std::move(current)); }
     std::optional<Step> redo(Step current) { return step(m_redo, m_undo, std::move(current)); }
 
-    // The next commit starts a step of its own, such as after another slide is selected.
+    // Makes the next commit start a new step. The editor calls this when the user selects another
+    // slide, for example.
     void breakMerge() { m_lastKey.clear(); }
 
 private:

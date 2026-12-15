@@ -100,8 +100,8 @@ private slots:
         m_dir.reset();
     }
 
-    // A box changed through region() changes only that copy of the template, not a copy that
-    // shares its regions, such as the library's snapshot or an editor's undo history (#404).
+    // Changing a box through region() changes only that copy of the template. A copy that shares
+    // its regions, such as the library's snapshot or an editor's undo history, stays the same (#404).
     void changingARegionLeavesOtherCopiesAlone()
     {
         const Template original = builtInLyricsTemplate();

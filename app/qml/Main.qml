@@ -292,7 +292,7 @@ ApplicationWindow {
         // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
         // keep an imported service, as for the Services +.
         importEnabled: !root.dialogOpen && SongLibrary.error === ""
-        // A reading's slides aren't edited, so it has no history.
+        // A reading's slides aren't editable, so a reading has no undo history.
         editHistory: root.mode === "theme" ? themeView.templateEditor
             : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
         // Both open dialogs in this window: bring it forward first, or they open behind Settings.

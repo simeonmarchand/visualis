@@ -6,15 +6,15 @@ using namespace visualis;
 
 namespace {
 
-// Documents are ints whose tens are content and units what the store sets, so 21 and 22 are
-// the same content saved twice. Selections are strings.
+// Documents are ints. The tens digit is the content and the units digit is the field the store
+// sets, so 21 and 22 are the same content saved twice. Selections are strings.
 using History = EditHistory<int, QString>;
 
 bool sameTens(const int &a, const int &b) { return a / 10 == b / 10; }
 
 } // namespace
 
-// The undo history behind the song and template editors (#404).
+// Tests the undo history that the song and template editors use (#404).
 class EditHistoryTest : public QObject
 {
     Q_OBJECT
@@ -39,7 +39,7 @@ private slots:
         QVERIFY(!h.redo({30, "now"}));
     }
 
-    // What the store sets on save isn't an edit.
+    // A change to the fields the store sets on save isn't an edit.
     void onlyAChangedContentIsAStep()
     {
         History h(sameTens, clock());
@@ -63,7 +63,7 @@ private slots:
         QCOMPARE(undo(h, 50, "a"), (std::pair<int, QString>{10, "a"}));
     }
 
-    // A slider dragged, or a box nudged key by key, is one step.
+    // Dragging a slider, or nudging a box key by key, makes one step.
     void editsOfTheSameKeyMergeWhileTheyKeepComing()
     {
         History h(sameTens, clock());

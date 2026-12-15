@@ -31,7 +31,8 @@ QString idText(const QUuid &id)
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
 }
 
-// The arrangement a song opens with: its default, else its first, else none (the play order).
+// A song opens with its default arrangement, else its first arrangement, else none, which
+// means the song's play order.
 QUuid openingArrangement(const Song &song)
 {
     return song.defaultArrangement.isNull() && !song.arrangements.isEmpty() ? song.arrangements.first().id
@@ -269,7 +270,7 @@ void SongEditor::applyLyrics(const QString &text)
     }
     m_selected = selected;
     fitArrangement();
-    // Reflow applies typing at each pause: one step while it goes on.
+    // Reflow applies typing at each pause. The pauses of one burst of typing make one undo step.
     save(QStringLiteral("lyrics"), selectedBefore);
 }
 
@@ -1423,8 +1424,8 @@ void SongEditor::showStep(std::optional<History::Step> step)
 bool SongEditor::takeOutsideChange()
 {
     flush();
-    // With an edit not yet saved the copies differ anyway, and the save that's waiting writes
-    // the whole song, as it would without undo.
+    // With an unsaved edit the copies differ anyway. The pending save writes the whole song, as it
+    // would without undo.
     SongLibrary *lib = library();
     if (m_pending != Pending::None || !lib)
         return false;

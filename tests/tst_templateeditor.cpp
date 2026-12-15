@@ -1307,7 +1307,7 @@ private slots:
         QCOMPARE(entries.count(), 1);
     }
 
-    // #404: Edit > Undo takes back a style edit and saves it; Redo puts it back.
+    // Edit > Undo reverts a style edit and saves the template, and Redo reapplies it (#404).
     void aStyleEditIsUndoneAndRedone()
     {
         m_editor->create("Ours");
@@ -1327,7 +1327,7 @@ private slots:
         QVERIFY(!m_editor->canRedo());
     }
 
-    // A slider dragged, or a frame dragged then nudged, is one step.
+    // Dragging a slider, or dragging a frame and then nudging it, makes one step.
     void editsThatKeepComingAreOneStep()
     {
         m_editor->create("Ours");
@@ -1347,7 +1347,7 @@ private slots:
         QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
     }
 
-    // Adding, naming, moving and removing boxes undo, selecting the box each one changed.
+    // Undo reverts adding, naming, moving and removing boxes, and selects the box each edit changed.
     void boxEditsAreUndone()
     {
         m_editor->create("Band", "stage");
@@ -1398,8 +1398,9 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Saved elsewhere (another window's editor, a song's template change): undo would write
-    // over it, so the history goes. Saved by another program: found when undo reads it back.
+    // If another window's editor or a song's template change saves the template, undo would
+    // overwrite that save, so the editor resets its history. The editor finds a save by another
+    // program when undo rereads the library.
     void aChangeFromOutsideClearsTheHistory()
     {
         m_editor->create("Ours");
@@ -1424,8 +1425,8 @@ private slots:
         QCOMPARE(storedStyle().color, QStringLiteral("#00ff00"));
     }
 
-    // A save the library refuses shows its copy, and the history starts again from it: undo
-    // never goes back past what the library holds.
+    // When the library refuses a save, the editor shows the library's copy and resets the history
+    // to it. Undo never goes back past what the library holds.
     void aRefusedSaveStartsTheHistoryAgain()
     {
         m_editor->create("Ours");
@@ -1442,7 +1443,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Removed by another program: undo lets it go instead of writing it back.
+    // If another program removes the template, undo leaves it removed instead of writing it back.
     void aTemplateRemovedOutsideIsntWrittenBack()
     {
         const QUuid id = QUuid::fromString(m_editor->create("Ours"));
@@ -1483,7 +1484,7 @@ private slots:
         QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
     }
 
-    // #404: Edit > Undo and Redo reach the template editor in Theme mode.
+    // In Theme mode, Edit > Undo and Redo act on the template editor (#404).
     void theEditMenusUndoReachesTheTemplateEditor()
     {
         QQuickWindow *window = themeMode();

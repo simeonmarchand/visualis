@@ -368,7 +368,8 @@ double shrinkToFitMinSize(double maxSize)
 
 TextRegion *Template::region(const QString &id)
 {
-    // Through the non-const list, so a copy sharing it is detached before the box changes.
+    // Goes through the non-const list, which detaches this copy from any copy sharing the list
+    // before the box changes.
     const auto it = std::find_if(regions.begin(), regions.end(), [&id](const TextRegion &r) { return r.id == id; });
     return it == regions.end() ? nullptr : &*it;
 }

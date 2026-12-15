@@ -49,8 +49,8 @@ public:
     visualis::TemplateStore::Result save(visualis::Template &tmpl,
                                          visualis::TemplateStore::Lock lock = visualis::TemplateStore::Lock::NowOrBusy);
     visualis::TemplateStore::Result remove(const QUuid &id);
-    // Reads the templates again, so the snapshot has another program's changes too, and
-    // signals templatesChanged (and entriesChanged if the list changed).
+    // Rereads the templates so the snapshot includes another program's changes. Emits
+    // templatesChanged, and emits entriesChanged if the list changed.
     void reload();
 
 signals:

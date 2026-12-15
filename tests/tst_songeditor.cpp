@@ -1188,7 +1188,7 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
     }
 
-    // #404: Edit > Undo takes back a style edit and saves it; Redo puts it back.
+    // Edit > Undo reverts a style edit and saves the song, and Redo reapplies it (#404).
     void aStyleEditIsUndoneAndRedone()
     {
         QVERIFY(!m_editor->canUndo());
@@ -1210,7 +1210,8 @@ private slots:
         QVERIFY(!m_editor->canRedo());
     }
 
-    // A slider dragged, or a box nudged key by key, undoes in one step; another property is its own.
+    // Dragging a slider, or nudging a box key by key, undoes in one step. An edit to another
+    // property is a separate step.
     void editsThatKeepComingAreOneStep()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -1231,7 +1232,7 @@ private slots:
         QCOMPARE(previewStyle(1).frame.x(), x);
     }
 
-    // The same property set on another slide, however soon, is a step of its own.
+    // Setting the same property on another slide is a separate step, however soon it follows.
     void styleEditsOnAnotherSlideAreTheirOwnStep()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -1247,7 +1248,7 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(1)});
     }
 
-    // A slide edit the library refuses isn't a step, and what can be redone stays.
+    // A slide edit the library refuses doesn't record a step, and the redo steps stay.
     void aRefusedSlideEditLeavesTheHistory()
     {
         const QString verse = strings(m_editor->groups(), "id")[1];
@@ -1267,7 +1268,8 @@ private slots:
         QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->title, QStringLiteral("Amazing Grace (My Chains Are Gone)"));
     }
 
-    // Undo doesn't wait for a busy library: the song shows the step and saves it once it can.
+    // Undo doesn't wait for a busy library. The editor shows the undone state at once and saves
+    // it when the library is free.
     void anUndoWhileTheLibraryIsBusySavesLater()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -1288,7 +1290,7 @@ private slots:
         QVERIFY(m_editor->canRedo());
     }
 
-    // A song deleted outside the editor isn't put back by undo or a later edit.
+    // Neither undo nor a later edit restores a song deleted outside the editor.
     void aSongDeletedOutsideIsntWrittenBack()
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
@@ -1302,7 +1304,8 @@ private slots:
         QVERIFY(!m_songs->loadSong(id));
     }
 
-    // Splitting, removing and moving slides, retyping one, and the arrangement each undo, saved.
+    // Undo reverts and saves each of these edits: splitting, removing and moving slides, retyping
+    // a slide, and changing the arrangement.
     void slideAndArrangementEditsAreUndone()
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
@@ -1331,7 +1334,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Reflow applies typing at each pause; the pauses of one burst undo together.
+    // Reflow applies typing at each pause, and one undo reverts all the pauses of one burst.
     void lyricsTypedInOneGoAreOneStep()
     {
         const QString original = m_editor->lyrics();
@@ -1358,8 +1361,8 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Another program (or a re-import) changed the song: undo would write over that, so the
-    // history goes and the editor shows the library's copy.
+    // Another program or a re-import changed the song. Undo would overwrite that change, so the
+    // editor resets its history and shows the library's copy.
     void aChangeFromOutsideClearsTheHistory()
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
@@ -1432,8 +1435,8 @@ private slots:
         QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
     }
 
-    // #404: Edit > Undo and Redo reach the song in Edit mode when no field is typed in, and a
-    // field being typed in keeps its own.
+    // In Edit mode, Edit > Undo and Redo act on the song when the user isn't typing in a field
+    // (#404). A field being typed in keeps its own undo and redo.
     void theEditMenusUndoReachesTheSongEditor()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -1452,7 +1455,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
         QVERIFY(song->canUndo());
 
-        // Typing in the title field: its own undo comes first.
+        // While the user types in the title field, the field's own undo comes first.
         auto *title = qobject_cast<QQuickItem *>(findItem(view(main, "editView"), "songTitle"));
         QVERIFY(title);
         title->forceActiveFocus();
