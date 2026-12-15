@@ -45,8 +45,8 @@ MenuBar {
             onTriggered: bar.importPowerPointRequested()
         }
         MenuSeparator {}
-        // Brings up Settings' Backup tab, which shows how it went, or where to choose a folder
-        // when none is chosen yet (#350).
+        // Opens the Backup tab of Settings. It shows the backup's outcome, or the place to choose a
+        // folder when none is chosen yet (#350).
         Action {
             objectName: "backUpLibraryAction"
             text: "Back Up Library Now"

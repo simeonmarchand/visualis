@@ -71,7 +71,7 @@ private slots:
     void cleanup()
     {
         m_engine.reset();
-        // The backup tests (#350) choose a temporary folder, gone after them.
+        // The backup tests (#350) choose a temporary folder that is deleted after they finish.
         QSettings().remove("backup");
     }
 
@@ -554,7 +554,7 @@ private slots:
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
 
-    // #350 added a seventh Settings tab: the tabs still fit the window at its narrowest.
+    // #350 added a seventh Settings tab. The tabs still fit the window at its narrowest width.
     void settingsTabsFitTheNarrowestWindow()
     {
         QQuickWindow *window = loadOperatorWindow();
@@ -569,7 +569,8 @@ private slots:
         settings->close();
     }
 
-    // #350: File > Back Up Library Now backs up and shows Settings' Backup tab with the outcome.
+    // #350. File > Back Up Library Now backs up the library and opens the Backup tab of Settings
+    // with the outcome.
     void backUpLibraryMenuBacksUp()
     {
         QTemporaryDir folder;

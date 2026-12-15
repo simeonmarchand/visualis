@@ -40,7 +40,7 @@ QString hashOf(const QByteArray &bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-// A library open in a temporary folder, with media files named as imports name them.
+// A library opened in a temporary folder, with media files named the way imports name them.
 struct TestLibrary {
     QTemporaryDir dir;
     std::unique_ptr<Library> library;
@@ -74,8 +74,8 @@ QString pool(const QTemporaryDir &backupDir)
     return backupDir.filePath("Visualis Backups/media");
 }
 
-// What #351 will do: a library folder from a snapshot's database and the media its manifest
-// lists, taken from the backup's shared media folder.
+// Does what the restore in #351 will do. It builds a library folder from a snapshot's database
+// and the media its manifest lists, copied from the backup's shared media folder.
 bool restoreInto(const QString &snapshot, const QString &folder)
 {
     QDir().mkpath(folder + "/media");
@@ -110,7 +110,7 @@ private slots:
         const visualis::BackupResult result = lib.backUp(backupDir.path(), 10, kMonday);
         QVERIFY2(result.ok(), qPrintable(result.error));
         QVERIFY(restoreInto(result.snapshot, restoreDir.path()));
-        // So a restore can refuse a backup from a newer Visualis.
+        // This lets a restore refuse a backup from a newer Visualis.
         const QJsonObject manifest = QJsonDocument::fromJson(readAll(result.snapshot + "/manifest.json")).object();
         QCOMPARE(manifest.value("schemaVersion").toInt(), Library::latestVersion());
 
@@ -137,7 +137,7 @@ private slots:
         QVERIFY(first.snapshot != second.snapshot);
     }
 
-    // Imports in progress, and anything in media/ that Visualis didn't name.
+    // Covers imports in progress and files in media/ that Visualis didn't name.
     void onlyTheLibrarysOwnMediaIsBackedUp()
     {
         TestLibrary lib;
@@ -183,8 +183,9 @@ private slots:
         QVERIFY(QFileInfo::exists(backupDir.filePath("Visualis Backups/Photos/a.jpg")));
     }
 
-    // A backup whose manifest this Visualis can't read may still need its media: one from a
-    // newer Visualis, a damaged one, or one a synced folder hasn't downloaded yet.
+    // A backup whose manifest this Visualis can't read may still need its media. The manifest can
+    // be unreadable because a newer Visualis wrote it, because it is damaged, or because a synced
+    // folder hasn't downloaded it yet.
     void aBackupItCantReadKeepsItsMedia_data()
     {
         QTest::addColumn<QString>("file");
@@ -211,8 +212,8 @@ private slots:
         QVERIFY(QFileInfo::exists(first.snapshot));
     }
 
-    // Two libraries backed up into one folder (a second Mac on a synced folder, say): each keeps
-    // its own N, its own last backup, and the media its backups need.
+    // Two libraries back up into one folder, for example from a second Mac on a synced folder.
+    // Each library keeps its own `keep` count, its own last backup and the media its backups need.
     void anotherLibrarysBackupsAreLeftAlone()
     {
         TestLibrary a, b;
@@ -229,8 +230,8 @@ private slots:
         QCOMPARE(readAll(pool(backupDir) + u'/' + onlyB), QByteArray("only in b"));
     }
 
-    // An unplugged drive's path under /Volumes is just a missing folder: creating it would put
-    // the backup on the Mac's own disk, where it'd be lost with the Mac.
+    // An unplugged drive's path under /Volumes is a missing folder. Creating it would put the
+    // backup on the Mac's own disk, and the backup would be lost along with the Mac.
     void aMissingFolderIsReportedNotCreated()
     {
         TestLibrary lib;
@@ -263,7 +264,8 @@ private slots:
         QVERIFY2(!left.join(u',').contains(".partial"), qPrintable(left.join(u',')));
     }
 
-    // A backup cut short (the Mac slept, the drive was pulled) leaves parts behind.
+    // An interrupted backup leaves parts behind, for example when the Mac sleeps or someone pulls
+    // the drive.
     void removesWhatAnInterruptedBackupLeft()
     {
         TestLibrary lib;
@@ -302,7 +304,7 @@ private slots:
         QCOMPARE(QDir(backupDir.filePath("Visualis Backups")).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList());
     }
 
-    // The operator keeps editing during a backup: it reads a snapshot and never takes the
+    // The operator keeps editing during a backup. The backup reads a snapshot and never takes the
     // library's write lock.
     void backsUpWhileTheLibraryIsBeingWritten()
     {
@@ -323,7 +325,8 @@ private slots:
         QCOMPARE(restored.library->setting("church.name"), QStringLiteral("Grace Church"));
     }
 
-    // Back Up Now pressed twice, or the clock set back to an earlier backup's time.
+    // The operator presses Back Up Now twice, or someone sets the clock back to an earlier
+    // backup's time.
     void twoBackupsWithTheSameTimeAreBothKept()
     {
         TestLibrary lib;
@@ -335,8 +338,8 @@ private slots:
         QCOMPARE(visualis::listBackups(backupDir.path(), "library-a").size(), 2);
     }
 
-    // The id backups are filed under is made once and kept in the library, so a restored copy
-    // carries on the same backups.
+    // Visualis makes the id that files backups once and keeps it in the library, so a restored
+    // copy continues the same backups.
     void aLibrarysBackupIdIsKept()
     {
         TestLibrary lib;
@@ -361,7 +364,8 @@ private slots:
         QTest::newRow("daily, yesterday a little later") << S::Daily << sunday << sunday.addSecs(23 * 3600) << true;
         QTest::newRow("weekly, yesterday") << S::Weekly << sunday << sunday.addDays(1) << false;
         QTest::newRow("weekly, next Sunday a little earlier") << S::Weekly << sunday << sunday.addDays(7).addSecs(-3600) << true;
-        // The Mac's clock was wrong at the last backup: a backup "in the future" doesn't stop them forever.
+        // The Mac's clock was wrong at the last backup. A backup dated in the future doesn't stop
+        // scheduled backups forever.
         QTest::newRow("daily, last one in the future") << S::Daily << sunday.addDays(30) << sunday << true;
     }
 

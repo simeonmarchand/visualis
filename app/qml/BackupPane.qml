@@ -6,8 +6,8 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The Backup pane of Settings (#350): where the library is backed up, how often, and how many
-// backups are kept. File > Back Up Library Now brings it up too.
+// The Backup pane of Settings (#350). It sets the backup folder, the schedule and the number of
+// backups kept. File > Back Up Library Now also opens it.
 ScrollView {
     id: pane
     objectName: "backupPane"

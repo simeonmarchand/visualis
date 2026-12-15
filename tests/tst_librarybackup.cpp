@@ -11,8 +11,8 @@
 
 #include <memory>
 
-// Backing up the open library by hand or on a schedule (#350), as Settings and the File menu
-// drive it. What a backup holds is tested in tst_backup.
+// Tests backing up the open library by hand or on a schedule (#350), the way Settings and the
+// File menu start it. tst_backup tests what a backup contains.
 class LibraryBackupTest : public QObject
 {
     Q_OBJECT
@@ -67,8 +67,8 @@ private slots:
         QCOMPARE(backups(m_backups), 1);
     }
 
-    // Reading the folder for the last backup's time isn't backing up: Back Up Now stays
-    // available meanwhile.
+    // Reading the last backup's time from the folder is not a backup, so Back Up Now stays
+    // available during the read.
     void readingTheFolderIsntBackingUp()
     {
         QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
@@ -78,7 +78,7 @@ private slots:
         QTRY_VERIFY(!m_backup->checking());
     }
 
-    // An unplugged drive: the folder was chosen, then went away.
+    // The operator chose a folder on a drive that was then unplugged.
     void aFailedBackupIsReported()
     {
         QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
@@ -89,7 +89,8 @@ private slots:
         QVERIFY2(m_backup->report().contains("plug the drive in"), qPrintable(m_backup->report()));
     }
 
-    // The church picks another folder while a backup runs: what's shown is about the new one.
+    // The church picks another folder while a backup runs. What Visualis shows afterward describes
+    // the new folder.
     void aFolderChosenDuringABackupIsTheOneShown()
     {
         const QString other = m_dir.filePath(QString::number(m_n) + "-other");
@@ -129,14 +130,14 @@ private slots:
         QTRY_COMPARE(backups(m_backups), 1);
         QTRY_VERIFY(!m_backup->running());
 
-        // Just backed up: not due again yet.
+        // A backup just ran, so the next one isn't due yet.
         QVERIFY(m_backup->checkSchedule());
         QTRY_VERIFY(!m_backup->checking());
         QVERIFY(!m_backup->running());
         QCOMPARE(backups(m_backups), 1);
     }
 
-    // Visualis was opened: the first check doesn't wait for the 15-minute timer.
+    // When Visualis opens, the first check runs without waiting for the 15-minute timer.
     void aDueBackupRunsSoonAfterOpening()
     {
         m_backup->setSchedule("daily");

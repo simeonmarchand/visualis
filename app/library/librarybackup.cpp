@@ -29,7 +29,7 @@ const QString kFolderKey = QStringLiteral("backup/folder");
 const QString kScheduleKey = QStringLiteral("backup/schedule");
 const QString kKeepKey = QStringLiteral("backup/keep");
 
-// The schedule's names in QSettings and QML.
+// The names QSettings and QML use for each schedule.
 struct ScheduleName {
     BackupSchedule schedule;
     const char *name;
@@ -47,7 +47,8 @@ std::optional<BackupSchedule> scheduleNamed(const QString &name)
     return it == std::end(kSchedules) ? std::nullopt : std::optional(it->schedule);
 }
 
-// Lets the outputs' video reads go first on a shared disk, as Time Machine does (#350).
+// Lowers the worker's disk priority so the outputs' video reads go first on a shared disk.
+// Time Machine does the same (#350).
 void yieldDiskToOthers()
 {
 #ifdef Q_OS_MACOS
@@ -57,12 +58,12 @@ void yieldDiskToOthers()
 
 } // namespace
 
-// A worker reading the folder or making a backup. It touches only its captures and `state`,
-// so it can be left to finish on its own at quit.
+// A worker that reads the folder or makes a backup. It uses only its lambda captures and
+// `state`, so Visualis can quit without waiting for it to finish.
 struct LibraryBackup::Run {
     struct State {
         std::atomic_bool stop = false;
-        // Written by the worker before it finishes; read after.
+        // The worker writes these before it finishes, and they are read only after it finishes.
         visualis::BackupResult result;
         QDateTime last;   // the newest backup's time, or invalid
     };
@@ -88,7 +89,8 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
     m_timer.setInterval(15min);
     connect(&m_timer, &QTimer::timeout, this, &LibraryBackup::checkSchedule);
     m_timer.start();
-    // Not after the first 15 minutes: Visualis may open only shortly before a service.
+    // The first check runs at once, not after 15 minutes, because the operator may open Visualis
+    // only shortly before a service.
     checkSchedule();
 }
 
@@ -96,9 +98,9 @@ LibraryBackup::~LibraryBackup()
 {
     if (!m_run)
         return;
-    // Left to finish on its own: copying the database, or reading a stalled network drive,
-    // can't be stopped part-way, and quitting mustn't wait for it. What a stopped backup leaves
-    // half-made, the next one removes.
+    // Visualis leaves the worker to finish on its own. Copying the database or reading a stalled
+    // network drive can't be stopped part-way, and quitting must not wait for it. The next backup
+    // removes the parts a stopped backup left half-made.
     m_run->state->stop = true;
     QThread *thread = m_run->thread;
     disconnect(thread, nullptr, this, nullptr);
@@ -112,7 +114,7 @@ LibraryBackup *LibraryBackup::create(QQmlEngine *qml, QJSEngine *)
     auto *backup = new LibraryBackup(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
     QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
     QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    // Live: an output is up and a slide or a background is on it.
+    // A service is live when an output is showing and has a slide or a background on it.
     backup->setLiveCheck([live, outputs] {
         if (!live || !outputs || outputs->onDisplay().isEmpty())
             return false;
@@ -134,7 +136,7 @@ bool LibraryBackup::setFolder(const QUrl &folder)
         m_lastBackup.clear();
         emit settingsChanged();
         setReport({}, false);
-        // While a backup or a read runs, finish() reads the new folder after it.
+        // If a backup or a read is running, finish() reads the new folder once it ends.
         checkSchedule();
     }
     return true;
@@ -235,7 +237,8 @@ void LibraryBackup::finish()
     run->thread->wait();   // already finished: returns at once
     delete run->thread;
     bool backUpNext = std::exchange(m_backUpAfterRead, false);
-    // The folder changed while it ran: what it found is about the old one, so read the new one.
+    // The folder changed while the worker ran. Its results describe the old folder, so read the
+    // new one.
     bool startNext = run->folder != m_folder;
     if (!startNext) {
         const Run::State &s = *run->state;

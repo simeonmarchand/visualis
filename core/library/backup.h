@@ -9,12 +9,14 @@ namespace visualis {
 
 class Library;
 
-// Library backups to a folder the church chooses (#350, plan 5.9). Inside that folder, in
-// "Visualis Backups":
-//   media/…              every backed-up media file, at its path in the library's media/,
-//                        shared by all backups: a file is copied once (it's named by its hash)
-//   <yyyy-MM-dd HHmmss>/ one backup: library.sqlite and manifest.json, which lists the media
-//                        files it needs from media/ and the library it came from
+// Library backups to a folder the church chooses (#350, plan 5.9). Inside that folder,
+// "Visualis Backups" holds:
+//   media/…              every backed-up media file, at its path in the library's media/. All
+//                        backups share these files, and each is copied once because its name
+//                        is its hash.
+//   <yyyy-MM-dd HHmmss>/ one backup, holding library.sqlite and manifest.json. The manifest
+//                        lists the media files the backup needs from media/ and names the
+//                        library it came from.
 // Restoring (#351) copies a backup's library.sqlite and the files its manifest lists into a
 // new library folder.
 
@@ -32,14 +34,15 @@ struct BackupResult {
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 
-// The id this library's backups are filed under, made and saved in the library's settings the
-// first time. It travels with the database, so a restored library carries on the same backups.
-// Empty when it couldn't be saved (another program holds the library's write lock).
+// The id that files this library's backups. The first call makes it and saves it in the
+// library's settings. The id is stored in the database, so a restored library continues the same
+// backups. Empty when it couldn't be saved because another program holds the library's write
+// lock.
 QString backupLibraryId(Library &library);
 
 // Backs up `library` into `backupFolder`, then keeps only its newest `keep` backups. Reads the
-// database through its own connection, so the library stays open and writable meanwhile.
-// Everything it writes is on the disk before it reports success. Safe to call from any thread.
+// database through its own connection, so the library stays open and writable meanwhile. Writes
+// everything to the disk before it reports success. Safe to call from any thread.
 BackupResult backUpLibrary(const BackupSource &library, const QString &backupFolder, int keep, const QDateTime &now,
                            const std::atomic_bool *stop = nullptr);
 
@@ -48,17 +51,17 @@ struct BackupEntry {
     QDateTime created;   // UTC
 };
 
-// The complete backups of library `libraryId` in `backupFolder`, newest first. A folder
-// without a readable manifest isn't one: a backup in progress, or something Visualis didn't
+// The complete backups of library `libraryId` in `backupFolder`, newest first. A folder without
+// a readable manifest doesn't count. It is a backup in progress, or something Visualis didn't
 // write.
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
 
 enum class BackupSchedule { Off, Daily, Weekly };
 
-// Whether a scheduled backup is due, given the newest backup's time (invalid when there's none).
-// The Mac may be off at any set hour, so it's due once enough time has passed, checked while
-// Visualis runs. A few hours' slack lets this Sunday's session back up even when it starts a
-// little earlier than last week's.
+// Whether a scheduled backup is due, given the newest backup's time. The time is invalid when
+// there is no backup. The Mac may be off at any fixed hour, so a backup is due once enough time
+// has passed, and Visualis checks while it runs. A few hours of slack let this Sunday's session
+// back up even when it starts a little earlier than last week's.
 bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &now);
 
 } // namespace visualis

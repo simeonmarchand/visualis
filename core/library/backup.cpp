@@ -40,15 +40,15 @@ struct MediaFile {
     qint64 size = 0;
 };
 
-// The hash a media file or thumbnail is named by.
+// The hash in a media file's or thumbnail's name.
 QString hashOf(const QString &file)
 {
     return file.section(u'/', -1).section(u'.', 0, 0);
 }
 
-// The library's media files, relative to media/: the names Visualis gives them ("ab/<hash>.ext",
-// "thumbs/<hash>.jpg"), which removeUnusedMediaFiles also goes by. Not imports in progress in
-// .partial, links, or anything else in the folder.
+// The library's media files, as paths relative to media/. It matches only the names Visualis
+// gives them, such as "ab/<hash>.ext" and "thumbs/<hash>.jpg", which removeUnusedMediaFiles also
+// matches. It skips imports in progress in .partial, links, and anything else in the folder.
 QList<MediaFile> mediaFiles(const QString &mediaFolder)
 {
     QList<MediaFile> files;
@@ -68,8 +68,8 @@ QList<MediaFile> mediaFiles(const QString &mediaFolder)
     return files;
 }
 
-// Opens the database at `path` on a connection of its own, runs `use` on it and closes it.
-// Returns empty or the reason it failed.
+// Opens the database at `path` on its own connection, runs `use` on it and closes it. Returns
+// an empty string on success, or the reason it failed.
 template <typename Use>
 QString withConnection(const QString &path, const QString &options, Use use)
 {
@@ -91,9 +91,9 @@ struct DatabaseCopy {
     int schemaVersion = 0;
 };
 
-// Writes a consistent copy of the database at `databasePath` to `target` with VACUUM INTO, on
-// a read-only connection of its own: in WAL mode the library's writes go on meanwhile. Then
-// checks the copy is a whole database and returns its schema version, for the manifest.
+// Writes a consistent copy of the database at `databasePath` to `target` with VACUUM INTO, on its
+// own read-only connection. In WAL mode the library can keep writing meanwhile. Then checks that
+// the copy is a complete database and returns its schema version for the manifest.
 DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
 {
     DatabaseCopy copy;
@@ -108,8 +108,8 @@ DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
         copy.error = QStringLiteral("couldn't copy the library: %1").arg(copy.error);
         return copy;
     }
-    // VACUUM INTO leaves the file in the OS's cache: a drive pulled after "Backed up" could
-    // come back with it empty.
+    // VACUUM INTO leaves the file in the OS's cache. If someone pulls the drive after "Backed up"
+    // appears, the file could come back empty.
     if (QFile f(target); !f.open(QIODevice::ReadWrite) || !syncToDisk(f)) {
         copy.error = QStringLiteral("couldn't write the copy of the library to the disk");
         return copy;
@@ -128,8 +128,8 @@ DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
     return copy;
 }
 
-// Whether the shared folder `pool` has `m` already: the same name and size is the same file,
-// as names are content hashes.
+// Whether the shared folder `pool` already has `m`. Names are content hashes, so a file with the
+// same name and size is the same file.
 bool inPool(const QString &pool, const MediaFile &m)
 {
     const QFileInfo there(QDir(pool).filePath(m.file));
@@ -142,8 +142,9 @@ struct MediaCopy {
     int filesCopied = 0;
 };
 
-// Copies the files of `media` that `pool` doesn't have yet, through its .partial folder and
-// synced to the disk, as imports copy into a library (mediafiles.h).
+// Copies the files of `media` that `pool` doesn't have yet. Like an import into a library, it
+// copies each file through the .partial folder of `pool` and syncs it to the disk. See
+// mediafiles.h.
 MediaCopy copyNewMedia(const QList<MediaFile> &media, const QString &mediaFolder, const QString &pool,
                        const std::atomic_bool *stop)
 {
@@ -184,9 +185,9 @@ struct Snapshot {
     Manifest manifest;
 };
 
-// The backups in `root`, of every library, newest first. `unreadable` is set when a folder
-// looks like a backup but its manifest can't be read: one from a newer Visualis, a damaged
-// one, or one a synced folder hasn't downloaded yet. Its media may still be needed.
+// The backups of every library in `root`, newest first. Sets `unreadable` when a folder looks
+// like a backup but its manifest can't be read, because a newer Visualis wrote it, it is
+// damaged, or a synced folder hasn't downloaded it yet. That backup may still need its media.
 struct Scan {
     QList<Snapshot> backups;
     bool unreadable = false;
@@ -225,9 +226,9 @@ Scan scan(const QDir &root)
     return out;
 }
 
-// Removes all but the newest `keep` backups of `libraryId`, then the shared media files no
-// remaining backup lists, unless a backup's manifest can't be read. Runs only after a backup
-// succeeded, so a failing drive never loses the old ones.
+// Removes all but the newest `keep` backups of `libraryId`. Then removes the shared media files
+// that no remaining backup lists, unless some backup's manifest can't be read. Runs only after a
+// backup succeeds, so a failing drive never loses the old backups.
 void prune(const QDir &root, const QString &libraryId, int keep)
 {
     const Scan found = scan(root);
@@ -260,7 +261,8 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
                            const std::atomic_bool *stop)
 {
     BackupResult result;
-    // Never created: an unplugged drive's path would put the backup on the Mac's own disk.
+    // Never create the folder. If its drive is unplugged, creating the path would put the backup
+    // on the Mac's own disk.
     if (!QFileInfo(backupFolder).isDir()) {
         result.error = QStringLiteral("the backup folder %1 isn't there. If it's on a drive, plug the drive in.")
                            .arg(QDir::toNativeSeparators(backupFolder));
@@ -272,15 +274,17 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(root.path()));
         return result;
     }
-    // Held for the whole backup: another Visualis on this Mac backing up into this folder would
-    // remove this one's parts as left behind. A crashed one's lock is taken over.
+    // Hold the lock for the whole backup. Otherwise another Visualis on this Mac, backing up into
+    // this folder, would take this backup's parts for leftovers and remove them. This backup takes
+    // over a lock that a crashed Visualis left.
     QLockFile lock(root.filePath(kLockFile));
     if (!lock.tryLock(0)) {
         result.error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
                            .arg(QDir::toNativeSeparators(backupFolder));
         return result;
     }
-    // What a backup cut short left behind (the Mac slept, the drive was pulled).
+    // The parts an interrupted backup left behind, for example when the Mac slept or someone
+    // pulled the drive.
     for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks))
         QDir(dir.absoluteFilePath()).removeRecursively();
     removeStalePartialCopies(pool, std::chrono::seconds(0));
@@ -294,7 +298,7 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(partial));
         return result;
     }
-    // Every early return leaves no part of this backup behind.
+    // No early return leaves part of this backup behind.
     auto fail = [&](const QString &error) {
         QDir(partial).removeRecursively();
         result.error = error;

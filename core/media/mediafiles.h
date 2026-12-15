@@ -49,8 +49,8 @@ PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qin
 // thread.
 PartialCopy writeToPartial(QByteArrayView bytes, const QString &mediaFolder, const QString &extension);
 
-// Waits until `file`'s data is on the disk, not just in the OS's cache (#113). On macOS it uses
-// F_FULLFSYNC, which flushes the drive's own cache too. `file` must be open.
+// Waits until the data of `file` is on the disk rather than only in the OS's cache (#113). On
+// macOS it uses F_FULLFSYNC, which also flushes the drive's own cache. `file` must be open.
 bool syncToDisk(QFile &file);
 
 struct FileHash {

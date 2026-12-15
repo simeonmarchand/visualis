@@ -74,9 +74,10 @@ QString extensionOf(const QString &fileName)
 }
 } // namespace
 
-// Waits until the file's data is on the disk, not just in the OS's cache. Its row is committed
-// right after it's published, so without this a power loss can leave a row whose file came
-// back empty (#113). On macOS only F_FULLFSYNC flushes the drive's own cache too.
+// Waits until the file's data is on the disk rather than only in the OS's cache. The import
+// commits the file's row right after publishing the file, so without this sync a power loss can
+// leave a row whose file came back empty (#113). On macOS, only F_FULLFSYNC also flushes the
+// drive's own cache.
 bool syncToDisk(QFile &file)
 {
 #ifdef Q_OS_WIN
