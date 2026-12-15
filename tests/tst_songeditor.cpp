@@ -1361,8 +1361,6 @@ private slots:
             QCOMPARE(g.slideOverrides.size(), g.slides.size());
     }
 
-    // #178: dragging/nudging a slide frame writes frame overrides atomically with magnetic
-    // center snapping, and splitting a slide at a cursor preserves overrides in lockstep.
     // #400: the size fields resize the box on every selected slide, each from its own frame, and
     // with the aspect ratio locked each keeps its own shape.
     void theSizeFieldsResizeEachSelectedSlide()
@@ -1400,6 +1398,8 @@ private slots:
         QCOMPARE(previewStyle(1).frame, QRectF(0.1, 0.2, 0.5, 0.25));
     }
 
+    // #178: dragging/nudging a slide frame writes frame overrides atomically with magnetic
+    // center snapping, and splitting a slide at a cursor preserves overrides in lockstep.
     void dragNudgeAndSplitSlideFrame()
     {
         constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);

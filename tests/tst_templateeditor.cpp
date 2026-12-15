@@ -1019,7 +1019,6 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.3, 0.35, 0.4, 0.3));
     }
 
-    // Nothing to drag on a built-in, so no preview either.
     // #400: with the aspect ratio locked, a canvas resize and the size fields keep the box's shape.
     void aLockedResizeKeepsTheBoxsShape()
     {
@@ -1047,6 +1046,7 @@ private slots:
         QCOMPARE(m_editor->style()["frame"], before);
     }
 
+    // Nothing to drag on a built-in, so no preview either.
     void aBuiltInHasNoDragPreview()
     {
         m_editor->select(idText(builtInLyricsTemplateId()));
