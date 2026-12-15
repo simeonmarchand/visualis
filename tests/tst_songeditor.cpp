@@ -1325,6 +1325,43 @@ private slots:
         QCOMPARE(m_editor->lyrics(), original);
     }
 
+    // An edit recorded while the library was busy, then refused on the retry: undo goes back past
+    // it to what the library has, instead of showing the refused title again.
+    void aBusyEditRefusedLaterIsUndone()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->title, QStringLiteral("Amazing Grace"));
+    }
+
+    // The first edit after opening, refused, can be undone too: Undo is on while it shows.
+    void aRefusedFirstEditCanBeUndone()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(history.count() > 0);   // the menu item follows
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
     // Another library, even a copy holding this song, starts the history again: undo mustn't
     // write this library's edits into it.
     void anotherLibraryStartsTheHistoryAgain()

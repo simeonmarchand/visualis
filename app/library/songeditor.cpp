@@ -170,7 +170,10 @@ void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRe
 
 void SongEditor::setPending(Pending next)
 {
-    const bool again = std::exchange(m_pending, next) == next;
+    const Pending was = std::exchange(m_pending, next);
+    const bool again = was == next;
+    if ((was == Pending::SongRefused) != (next == Pending::SongRefused))
+        emit historyChanged();   // canUndo follows a refused edit
     const auto backOff = [again](QTimer &timer) {
         timer.setInterval(again ? std::min(timer.interval() * 2, kMaxRetryMs) : 2 * kSaveDelayMs);
         timer.start();
@@ -1398,16 +1401,23 @@ void SongEditor::resetHistory()
     emit historyChanged();
 }
 
+bool SongEditor::hasRefusedEdit() const
+{
+    // The baseline itself can be refused: an edit recorded while the library was busy and refused
+    // on the retry, or an undo whose save was refused. Undo then steps back past it.
+    return m_pending == Pending::SongRefused && !sameContent(m_song, m_history.baseline());
+}
+
 void SongEditor::undo()
 {
-    if (!canUndo())
-        return;
     // A whole-song edit the library refused is in m_song but not in the history: undo drops it
     // first, back to the last step, rather than taking the step before with it.
-    if (m_pending == Pending::SongRefused)
+    if (hasRefusedEdit()) {
+        m_history.breakMerge();
         showStep(History::Step{m_history.baseline(), m_selected});
-    else if (!takeOutsideChange())
+    } else if (m_history.canUndo() && !takeOutsideChange()) {
         showStep(m_history.undo({m_song, m_selected}));
+    }
 }
 
 void SongEditor::endTypingStep()

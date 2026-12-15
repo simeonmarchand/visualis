@@ -114,7 +114,7 @@ public:
     int maxSlideNotesLength() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
-    bool canUndo() const { return m_history.canUndo(); }
+    bool canUndo() const { return m_history.canUndo() || hasRefusedEdit(); }
     bool canRedo() const { return m_history.canRedo(); }
 
     // Restores the song to its state before the last edit, or after the last undone edit, selects
@@ -297,6 +297,8 @@ private:
     // m_error first: it says whether a save that ended was refused.
     void setPending(Pending next);
     bool holdsBusyEdit() const;   // an edit the busy library hasn't taken yet keeps the editor here
+    // A whole-song edit the library refused, in m_song but not in the history, which undo drops.
+    bool hasRefusedEdit() const;
     void openWantedSong();        // the song picked while a busy save held the editor here
 
     visualis::Song m_song;

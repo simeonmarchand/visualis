@@ -111,6 +111,22 @@ private slots:
         QVERIFY(session(window)->lyrics().contains("xthird verse"));
     }
 
+    // A new slide being typed waits for the typing pause like any typing: its first key doesn't
+    // apply the text at once (#404), so the step doesn't end one key into the slide.
+    void typingANewSlideWaitsForThePause()
+    {
+        QQuickWindow *window = reflowWindow();
+        const QString before = session(window)->lyrics();
+        QQuickItem *text = lyricsText(window);
+        text->forceActiveFocus();
+        text->setProperty("cursorPosition", text->property("length"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, 'n');
+        QCOMPARE(session(window)->lyrics(), before);   // not yet
+        QTRY_VERIFY(session(window)->lyrics().endsWith("\n\nn"));
+    }
+
     // Moving through the text never touches what's live, and the live keys stay off.
     void nothingGoesLive()
     {
