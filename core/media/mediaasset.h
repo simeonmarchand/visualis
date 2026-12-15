@@ -22,8 +22,8 @@ struct MediaAsset {
     qint64 durationMs = 0;  // videos
     double frameRate = 0;   // videos
     QString codec;          // videos: "H.264", "HEVC", or the FourCC
-    bool playOnce = false;  // videos: a background plays once and holds its last frame, or loops (#495)
     QDateTime created;
+    bool playOnce = false;  // videos: a background plays once and holds its last frame, or loops (#495)
 };
 
 QString kindName(MediaAsset::Kind kind);

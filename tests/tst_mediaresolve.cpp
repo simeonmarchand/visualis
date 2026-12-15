@@ -81,6 +81,16 @@ private slots:
         QVERIFY(c.message.isEmpty());
     }
 
+    // #495: the background player learns from the check whether a video loops.
+    void theCheckSaysWhetherAVideoPlaysOnce()
+    {
+        const MediaAsset looping = add("Loop.mp4", "loop frames", MediaAsset::Kind::Video);
+        const MediaAsset once = add("Countdown.mp4", "countdown frames", MediaAsset::Kind::Video);
+        m_assets.last().playOnce = true;
+        QVERIFY(!checkMedia(snapshot(), looping.id).playOnce);
+        QVERIFY(checkMedia(snapshot(), once.id).playOnce);
+    }
+
     void anUnknownIdSaysSo()
     {
         add("Sunrise.jpg", "sunrise pixels");
