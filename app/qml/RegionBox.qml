@@ -25,10 +25,9 @@ Item {
 
     // The opacity for the caller's text, so the text fades and dims with the box.
     readonly property real contentOpacity: dim * textStyle.opacity
-    // The fill's padding, capped so the content keeps some room.
-    readonly property real padPx: textStyle.fill.enabled
-        ? Math.min(Math.round(outputHeight * textStyle.fill.padding), Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
-        : 0
+    // The box's padding, capped so the content keeps some room. layouttextmeasure.cpp matches it.
+    readonly property real padPx: Math.min(Math.round(outputHeight * textStyle.boxPadding),
+                                           Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
 
     BoxShape {
         anchors.fill: parent

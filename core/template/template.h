@@ -114,6 +114,8 @@ struct RegionStyle {
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
     Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
     Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
+    // The fill's padding when the box draws a fill or a stroke, so text stays off a stroke; else 0.
+    Q_PROPERTY(double boxPadding READ boxPadding)
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
@@ -144,6 +146,7 @@ public:
     int horizontalAlignment() const;
     int verticalAlignment() const;
     int fontCapitalization() const;
+    double boxPadding() const;
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their

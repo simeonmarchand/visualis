@@ -102,6 +102,11 @@ int RegionStyle::fontCapitalization() const
     return 0;
 }
 
+double RegionStyle::boxPadding() const
+{
+    return fill.enabled || boxStroke.enabled ? fill.padding : 0.0;
+}
+
 const TextRegion *Template::region(const QString &id) const
 {
     for (const TextRegion &r : regions) {

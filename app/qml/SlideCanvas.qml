@@ -404,8 +404,9 @@ FocusScope {
                             readonly property var styleObj: canvas.activeRegionContent ? canvas.activeRegionContent.style : null
                             readonly property int vAlign: styleObj ? styleObj.verticalAlignment : Text.AlignVCenter
                             readonly property real scaledFontPx: Math.max(12, Math.round(slideArtboard.height * (styleObj ? styleObj.maxSize : 0.085)))
-                            readonly property real fillPadPx: styleObj && styleObj.fill && styleObj.fill.enabled
-                                ? Math.min(Math.round(slideArtboard.height * styleObj.fill.padding),
+                            // As RegionBox's padPx.
+                            readonly property real boxPadPx: styleObj
+                                ? Math.min(Math.round(slideArtboard.height * styleObj.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                                 : 0
 
@@ -425,7 +426,7 @@ FocusScope {
                                 id: inlineEditor
                                 objectName: "inlineSlideEditor"
                                 anchors.fill: parent
-                                anchors.margins: inlineContainer.fillPadPx
+                                anchors.margins: inlineContainer.boxPadPx
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.WordWrap
                                 selectByMouse: true

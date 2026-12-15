@@ -256,14 +256,14 @@ private slots:
         m_live->show(throughTemplate(oneSlide("Stroked"), [](Template &t) {
             RegionStyle &s = t.regions[0].style;
             s.opacity = 0.5;
-            s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+            s.fill = {false, QStringLiteral("#223344"), 0.8, 0.03, 0.02};   // a stroke alone
             s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
         }), 0);
         QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Stroked");
         const QString name = visibleLyrics(w)->objectName();
         QQuickItem *fill = findItem(w, qPrintable(name + "Fill"));
         QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
-        QVERIFY(fill && stroke && stroke->isVisible());
+        QVERIFY(fill && stroke && stroke->isVisible() && !fill->isVisible());
         QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
         QCOMPARE(qRound(stroke->property("border").value<QObject *>()->property("width").toReal()), qRound(1080 * 0.005));
         QCOMPARE(stroke->property("radius").toReal(), fill->property("radius").toReal());
@@ -272,6 +272,10 @@ private slots:
                  fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())));
         // On the box's left edge, half-opaque orange.
         QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
+        // The text sits inside the padding, 2% of 1080 or 22 px, with no fill behind it.
+        const QRectF frame = stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height()));
+        QQuickItem *lyric = visibleLyrics(w);
+        QCOMPARE(lyric->mapRectToScene(QRectF(0, 0, lyric->width(), lyric->height())), frame.adjusted(22, 22, -22, -22));
         QVERIFY(!findItem(w, qPrintable(name + "BoxShadow")));   // made only while it's on
 
         // Off, as in every template saved before #400.

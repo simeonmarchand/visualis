@@ -13,11 +13,9 @@ LayoutTextMeasure::LayoutTextMeasure(const RegionStyle &style, QSize outputSize)
 {
     const double width = outputSize.width() * style.frame.width();
     const double height = outputSize.height() * style.frame.height();
-    // As AudienceLyrics.qml's padPx: the fill's padding, capped so some frame is left.
-    const double padding = style.fill.enabled
-        ? std::min(std::round(m_outputHeight * style.fill.padding),
-                   std::floor(std::max(0.0, std::min(width, height) - 2) / 2))
-        : 0.0;
+    // As RegionBox.qml's padPx: the box's padding, capped so some frame is left.
+    const double padding = std::min(std::round(m_outputHeight * style.boxPadding()),
+                                    std::floor(std::max(0.0, std::min(width, height) - 2) / 2));
     m_area = QSizeF(width - 2 * padding, height - 2 * padding);
 
     if (!style.fontFamily.isEmpty())

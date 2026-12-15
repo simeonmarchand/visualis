@@ -605,6 +605,24 @@ private slots:
         }
     }
 
+    // The box pads its text in when it draws a fill or a stroke, so text doesn't run over a
+    // stroke with no fill behind it.
+    void theBoxPadsTextWhenItDrawsAnything()
+    {
+        RegionStyle s;
+        s.fill.padding = 0.03;
+        QCOMPARE(s.boxPadding(), 0.0);
+        s.boxStroke.enabled = true;
+        QCOMPARE(s.boxPadding(), 0.03);
+        s.boxStroke.enabled = false;
+        s.fill.enabled = true;
+        QCOMPARE(s.boxPadding(), 0.03);
+        // A shadow alone draws nothing to pad from.
+        s.fill.enabled = false;
+        s.boxShadow.enabled = true;
+        QCOMPARE(s.boxPadding(), 0.0);
+    }
+
     void aBadBoxStrokeOrShadowIsReported_data()
     {
         QTest::addColumn<QString>("key");
