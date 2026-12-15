@@ -675,7 +675,7 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
-    // Edit shows this reason in place of "No song selected", for a service item whose song was deleted.
+    // When a service item's song was deleted, Edit shows this reason instead of "No song selected".
     void aSongThatsGoneIsReported()
     {
         const QString id = m_editor->songId();

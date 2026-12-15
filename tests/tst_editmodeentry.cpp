@@ -224,8 +224,8 @@ private slots:
         QVERIFY(emptyStateShows(window, reason));
     }
 
-    // A media item stands for every item that isn't a song. Which items those are is tested
-    // without a window in aServiceItemNamesItsSongOnlyIfItIsASong.
+    // The media item is the test case for every item that isn't a song.
+    // aServiceItemNamesItsSongOnlyIfItIsASong tests which items those are, without a window.
     void aNonSongItemKeepsTheLastSongEdited()
     {
         QQuickWindow *window = serviceWindow();
@@ -278,10 +278,10 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
-    // C++ facts the entry points rely on, tested with no window.
+    // These tests check the C++ behavior that the entry points rely on, with no window.
 
-    // What Cmd+2 and Cmd+3 read from ServiceList: the song of the selected item, or "" for any
-    // other item.
+    // ServiceList gives Cmd+2 and Cmd+3 the song of the selected item, or "" if the item
+    // isn't a song.
     void aServiceItemNamesItsSongOnlyIfItIsASong_data()
     {
         QTest::addColumn<int>("index");
@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(m_services->selectedSongId(), song < 0 ? QString() : m_songIds[song]);
     }
 
-    // #175: a song item of a service viewed while another one runs.
+    // #175: a song item in a service the operator is viewing while a different service runs.
     void aSongItemInAViewedServiceNamesItsSong()
     {
         sundayService();
@@ -315,9 +315,9 @@ private slots:
         QCOMPARE(m_services->selectedSongId(), m_songIds[1]);
     }
 
-    // Only operatorPicked replaces the song Edit has open. The service's own moves of the
-    // selection onto a song item (opening the live service again, a re-import landing, search
-    // adding a song) emit only itemPicked.
+    // Only operatorPicked replaces the song open in Edit. When the service itself moves the
+    // selection onto a song item, it emits only itemPicked. This happens when the live service
+    // opens again, when a re-import lands, and when search adds a song.
     void onlyTheOperatorsPickIsAPick_data()
     {
         QTest::addColumn<QString>("move");
@@ -350,8 +350,8 @@ private slots:
         QCOMPARE(!operatorPicked.isEmpty(), picked);
     }
 
-    // So Edit opens it and says it's gone (tst_songeditor's aSongThatsGoneIsReported),
-    // instead of opening an earlier pick or saying no song is selected.
+    // So Edit opens the song and reports that it's gone, instead of opening an earlier pick or
+    // saying no song is selected. tst_songeditor's aSongThatsGoneIsReported tests that report.
     void aSongItemStillNamesItsDeletedSong()
     {
         sundayService();
@@ -369,7 +369,7 @@ private:
     static constexpr int kSong2Item = 4;
     static constexpr int kSong2CustomItem = 5;
 
-    // sundayService(), with the window active in Show.
+    // Uses sundayService(), with the window active in Show.
     QQuickWindow *serviceWindow()
     {
         sundayService();
@@ -380,8 +380,9 @@ private:
         return window;
     }
 
-    // Song 1, a header, a song placeholder, a media item, Song 2, Song 2 again in Planning
-    // Center's own group order; the service open, nothing selected in it or in the library.
+    // Song 1, a header, a song placeholder, a media item, Song 2, and Song 2 again with its
+    // groups in Planning Center's order. The service is open, and nothing is selected in it or
+    // in the library.
     void sundayService()
     {
         m_songIds = makeSongs({"Song 1", "Song 2"});
