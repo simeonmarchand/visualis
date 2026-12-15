@@ -309,8 +309,7 @@ private slots:
         QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
         snapshot(w, "audience-box-stroke-shadow");
         // The offscreen tests use the software renderer, which runs no shader effects, so the box
-        // drawn through its shadow shows only on a GPU. A shadow enabled while its layer was hidden
-        // used to draw nothing at all.
+        // drawn through its shadow shows only on a GPU.
         if (w->rendererInterface()->graphicsApi() != QSGRendererInterface::Software) {
             QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
             QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));

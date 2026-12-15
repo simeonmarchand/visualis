@@ -2113,12 +2113,17 @@ private slots:
         const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
         QTest::mouseDClick(main, Qt::LeftButton, {}, boxCenter);
         QTRY_VERIFY(inlineEd->isVisible());
-        // The box draws behind the text being edited, and nothing inside the frame clips its shadow
-        // (#400).
-        QQuickItem *inlineBox = findItem(regionBox, "inlineBoxShape");
+        // The box draws behind the text being edited, in the same place, and its shadow is clipped
+        // only at the slide's edge, as on the outputs (#400).
+        QQuickItem *inlineBox = findItem(editView, "inlineBoxShape");
         QVERIFY(inlineBox && inlineBox->isVisible());
-        for (QQuickItem *p = inlineBox; p && p != regionBox; p = p->parentItem())
-            QVERIFY2(!p->clip(), qPrintable(p->objectName()));
+        QCOMPARE(inlineBox->mapRectToScene(QRectF(0, 0, inlineBox->width(), inlineBox->height())),
+                 regionBox->mapRectToScene(QRectF(0, 0, regionBox->width(), regionBox->height())));
+        QQuickItem *clipper = inlineBox;
+        while (clipper && !clipper->clip())
+            clipper = clipper->parentItem();
+        QVERIFY(clipper);
+        QCOMPARE(clipper->objectName(), QStringLiteral("canvasArtboardContent"));
         const QFont inlineFont = inlineEd->property("font").value<QFont>();
         QVERIFY(inlineFont.italic());
         QVERIFY(inlineFont.underline());

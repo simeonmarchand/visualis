@@ -255,6 +255,7 @@ FocusScope {
 
                     Item {
                         id: artboardContent
+                        objectName: "canvasArtboardContent"
                         anchors.fill: parent
                         clip: true
 
@@ -311,6 +312,24 @@ FocusScope {
                             frameOverride: mainRegionDragging && !regionBox.dragIsMove
                                 ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
                             showsLive: false
+                        }
+
+                        // The box as the outputs draw it, behind the text being edited, which
+                        // AudienceLyrics stops drawing meanwhile. Here and not in regionBox, so the
+                        // box's shadow falls past its frame but stops at the slide's edge.
+                        Loader {
+                            x: regionBox.x
+                            y: regionBox.y
+                            width: regionBox.width
+                            height: regionBox.height
+                            visible: canvas.editingText
+                            active: inlineContainer.styleObj !== null
+                            sourceComponent: BoxShape {
+                                objectName: "inlineBoxShape"
+                                boxStyle: inlineContainer.styleObj
+                                outputHeight: slideArtboard.height
+                                dim: inlineContainer.styleObj?.opacity ?? 1
+                            }
                         }
 
                         // Safe-area guide matching template safeAreaX / safeAreaY.
@@ -393,20 +412,6 @@ FocusScope {
                             canvas.focusCanvasRequested()
                         }
                         onDoubleClicked: canvas.startInlineEdit()
-
-                        // The box as the outputs draw it, behind the text being edited. Outside the
-                        // editor's clip, so the box's shadow can fall past the frame.
-                        Loader {
-                            anchors.fill: parent
-                            visible: canvas.editingText
-                            active: inlineContainer.styleObj !== null
-                            sourceComponent: BoxShape {
-                                objectName: "inlineBoxShape"
-                                boxStyle: inlineContainer.styleObj
-                                outputHeight: slideArtboard.height
-                                dim: inlineContainer.styleObj?.opacity ?? 1
-                            }
-                        }
 
                         // Inline WYSIWYG text editor filling the box so clicks inside never fall through.
                         Item {
