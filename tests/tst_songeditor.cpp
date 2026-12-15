@@ -675,13 +675,17 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // When a service item's song was deleted, Edit shows this reason instead of "No song selected".
     void aSongThatsGoneIsReported()
     {
         const QString id = m_editor->songId();
         QVERIFY(m_songs->removeSong(id));
         m_editor->setSongId(id);
         QVERIFY(!m_editor->loaded());
-        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->error(), QStringLiteral("That song is no longer in the library."));
+        m_editor->setSongId(QString());   // no song picked isn't an error
+        QVERIFY(!m_editor->loaded());
+        QCOMPARE(m_editor->error(), QString());
     }
 
     // While editing, operator keys don't fire: Esc in the editor must never clear the screen.
