@@ -1307,6 +1307,129 @@ private slots:
         QCOMPARE(entries.count(), 1);
     }
 
+    // #404: Edit > Undo takes back a style edit and saves it; Redo puts it back.
+    void aStyleEditIsUndoneAndRedone()
+    {
+        m_editor->create("Ours");
+        QVERIFY(!m_editor->canUndo());
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffffff"));
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(m_editor->canRedo());
+        m_editor->redo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
+        QVERIFY(!m_editor->canRedo());
+    }
+
+    // A slider dragged, or a frame dragged then nudged, is one step.
+    void editsThatKeepComingAreOneStep()
+    {
+        m_editor->create("Ours");
+        const QRectF start = storedStyle().frame;
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        for (double h : {1.1, 1.2, 1.3})
+            m_editor->setStyle({{"lineHeight", h}});
+        for (double dx : {0.01, 0.02})
+            m_editor->dragFrame(start, kAllEdges, dx, 0, false);
+        m_editor->resizeFrame(Qt::Horizontal, 0.5, false);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("frame").toMap().value("x").toDouble(), start.x());
+        QCOMPARE(m_editor->style().value("frame").toMap().value("w").toDouble(), start.width());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.3);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), builtInLyricsTemplate().regions[0].style.lineHeight);
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+    }
+
+    // Adding, naming, moving and removing boxes undo, selecting the box each one changed.
+    void boxEditsAreUndone()
+    {
+        m_editor->create("Band", "stage");
+        const QStringList ids = regionIds(*m_editor);
+        m_editor->addRegion("fixed_text");
+        m_editor->renameRegion("Count-in");
+        m_editor->moveRegion(-1);
+        m_editor->selectRegion(ids.first());
+        m_editor->removeRegion();
+        QVERIFY(m_editor->flush());
+        QVERIFY(!regionIds(*m_editor).contains(ids.first()));
+
+        m_editor->undo();
+        QCOMPARE(m_editor->regionId(), ids.first());
+        QVERIFY(regionIds(*m_editor).contains(ids.first()));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor).last(), QStringLiteral("fixed_text"));
+        m_editor->undo();
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Fixed text"));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), ids);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions.size(), ids.size());
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    void renamingTheTemplateIsUndone()
+    {
+        m_editor->create("Ours");
+        m_editor->rename("Christmas");
+        QSignalSpy named(m_editor.get(), &TemplateEditor::nameChanged);
+        m_editor->undo();
+        QCOMPARE(m_editor->name(), QStringLiteral("Ours"));
+        QVERIFY(named.count() > 0);   // the name field shows it
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().name, QStringLiteral("Ours"));
+    }
+
+    void anotherTemplateStartsItsOwnHistory()
+    {
+        const QString ours = m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        m_editor->create("Another");
+        QVERIFY(!m_editor->canUndo());
+        m_editor->select(ours);
+        QVERIFY(!m_editor->canUndo());
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Saved elsewhere (another window's editor, a song's template change): undo would write
+    // over it, so the history goes. Saved by another program: found when undo reads it back.
+    void aChangeFromOutsideClearsTheHistory()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(m_editor->canUndo());
+        Template outside = stored();
+        outside.regions[0].style.lineHeight = 1.5;
+        QVERIFY(m_templates->save(outside).ok);
+        QVERIFY(!m_editor->canUndo());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.5);
+
+        m_editor->setStyle(map("{'color': '#00ff00'}"));
+        QVERIFY(m_editor->flush());
+        outside = stored();
+        outside.regions[0].style.lineHeight = 1.7;
+        QVERIFY(TemplateStore(*m_songs->library()).save(outside).ok);   // the editor isn't told
+        m_editor->undo();
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY2(m_editor->error().contains("changed outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.7);
+        QCOMPARE(storedStyle().color, QStringLiteral("#00ff00"));
+    }
+
+    void aBuiltInHasNothingToUndo()
+    {
+        m_editor->setStyle(map("{'color': '#ff0000'}"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
     // #362: the Credit line choice reaches the editor.
     void theCreditLineChoiceTurnsTheCreditOn()
     {

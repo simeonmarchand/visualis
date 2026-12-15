@@ -9,6 +9,8 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -49,6 +51,9 @@ public:
     visualis::TemplateStore::Result save(visualis::Template &tmpl,
                                          visualis::TemplateStore::Lock lock = visualis::TemplateStore::Lock::NowOrBusy);
     visualis::TemplateStore::Result remove(const QUuid &id);
+    // The template as the library has it now, read again rather than from the snapshot, which
+    // misses another program's change. Nullopt when the library isn't open or has no such template.
+    std::optional<visualis::Template> loadStored(const QUuid &id) const;
 
 signals:
     // Another library is open (or none): sent before its templates are read.

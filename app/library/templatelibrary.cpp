@@ -36,6 +36,12 @@ Library *TemplateLibrary::library() const
     return m_songs ? m_songs->library() : nullptr;
 }
 
+std::optional<Template> TemplateLibrary::loadStored(const QUuid &id) const
+{
+    Library *lib = library();
+    return lib ? TemplateStore(*lib).load(id) : std::nullopt;
+}
+
 TemplateStore::Result TemplateLibrary::save(Template &tmpl, TemplateStore::Lock lock)
 {
     Library *lib = library();

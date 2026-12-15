@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 
 #include <cmath>
+#include <utility>
 
 using namespace visualis;
 
@@ -25,6 +26,15 @@ const QUuid kSampleGroup{QStringLiteral("{b0f9c2a4-6a52-4d1e-9a39-3f0c4a1d7e21}"
 QString idText(const QUuid &id)
 {
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
+}
+
+// The same template apart from what the store sets on each save.
+bool sameContent(Template a, Template b)
+{
+    a.revision = b.revision;
+    a.created = b.created;
+    a.updated = b.updated;
+    return a == b;
 }
 
 QString notASource(const QString &source)
@@ -52,6 +62,7 @@ TemplateEditor::TemplateEditor(QObject *parent)
             emit regionNameChanged();
         }
     });
+    m_clock.start();
     load(builtInLyricsTemplate());
 }
 
@@ -81,7 +92,10 @@ void TemplateEditor::componentComplete()
     if (m_library) {
         // Before the new library's templates are read: an edit made in the old one stays there,
         // even if the new one has a template with the same id (a copy).
-        connect(m_library, &TemplateLibrary::libraryChanged, this, &TemplateEditor::discardPending);
+        connect(m_library, &TemplateLibrary::libraryChanged, this, [this] {
+            discardPending();
+            resetHistory();   // undo mustn't write the old library's edits into this one
+        });
         connect(m_library, &TemplateLibrary::templatesChanged, this, &TemplateEditor::follow);
     }
     follow();
@@ -99,8 +113,11 @@ void TemplateEditor::follow()
     } else if (!m_pending) {   // an edit waiting here wins over the copy just read
         const QString regionId = m_regionId;
         const QString name = m_tmpl.name;
+        const bool changedOutside = !sameContent(*it, m_tmpl);   // not this editor's own save
         m_tmpl = *it;
         m_regionId = m_tmpl.region(regionId) ? regionId : m_tmpl.regions.value(0).id;
+        if (changedOutside)
+            resetHistory();
         emit templateChanged();
         if (m_tmpl.name != name)
             emit nameChanged();
@@ -111,6 +128,7 @@ void TemplateEditor::load(const Template &tmpl)
 {
     m_tmpl = tmpl;
     m_regionId = m_tmpl.regions.value(0).id;
+    resetHistory();
     emit templateChanged();
     emit nameChanged();
 }
@@ -154,7 +172,7 @@ void TemplateEditor::selectRegion(const QString &id)
 {
     if (id == m_regionId || !m_tmpl.region(id))
         return;
-    m_regionId = id;
+    m_regionId = m_recordedRegion = id;
     setProblems({}, m_error);
     emit templateChanged();
 }
@@ -284,8 +302,9 @@ bool TemplateEditor::requireEditable()
     return false;
 }
 
-void TemplateEditor::edited()
+void TemplateEditor::edited(const QString &mergeKey)
 {
+    recordEdit(mergeKey);
     setProblems({}, {});
     m_pending = true;
     if (!m_save.isActive())
@@ -312,7 +331,9 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
         return;
     }
     r->style = style;
-    edited();
+    QStringList keys = properties.keys();
+    keys.sort();
+    edited(QStringLiteral("style:%1:%2").arg(m_regionId, keys.join(QLatin1Char(','))));
 }
 
 void TemplateEditor::copyStyle()
@@ -390,7 +411,7 @@ void TemplateEditor::setSafeArea(double x, double y)
     }
     m_tmpl.safeAreaX = x;
     m_tmpl.safeAreaY = y;
-    edited();
+    edited(QStringLiteral("safeArea"));
 }
 
 void TemplateEditor::setTransition(const QString &layer, const QVariantMap &change)
@@ -412,7 +433,9 @@ void TemplateEditor::setTransition(const QString &layer, const QVariantMap &chan
         return;
     }
     *t = next;
-    edited();
+    QStringList keys = change.keys();
+    keys.sort();
+    edited(QStringLiteral("transition:%1:%2").arg(layer, keys.join(QLatin1Char(','))));
 }
 
 void TemplateEditor::setCreditSlides(const QString &slides)
@@ -577,7 +600,7 @@ void TemplateEditor::setFixedText(const QString &text)
         return;
     }
     r->text = text;
-    edited();
+    edited(QStringLiteral("text:") + m_regionId);
 }
 
 void TemplateEditor::setBackgroundColor(const QString &color)
@@ -590,7 +613,7 @@ void TemplateEditor::setBackgroundColor(const QString &color)
         return;
     }
     m_tmpl.backgroundColor = color.toLower();
-    edited();
+    edited(QStringLiteral("backgroundColor"));
 }
 
 void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
@@ -604,7 +627,7 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
     if (!res)
         return;
     r->style.frame = res->frame;
-    edited();
+    edited(frameMergeKey());
 }
 
 QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
@@ -635,6 +658,7 @@ bool TemplateEditor::commit()
     const TemplateStore::Result r = m_library ? m_library->save(m_tmpl)
                                               : TemplateStore::Result{false, QStringLiteral("The library isn't open.")};
     if (r.ok) {
+        m_recorded = m_tmpl;   // as the store tidied it
         m_save.setInterval(kSaveDelayMs);
         setProblems({}, {});
         return true;
@@ -705,6 +729,7 @@ void TemplateEditor::rename(const QString &name)
         return;   // refused, and back to what's stored
     }
     m_tmpl.name = name.trimmed();
+    recordEdit({});
     emit nameChanged();
     if (saved)
         commit();
@@ -723,4 +748,88 @@ bool TemplateEditor::remove()
         return false;
     }
     return true;   // follow() has gone back to the built-in
+}
+
+QString TemplateEditor::frameMergeKey() const
+{
+    return QStringLiteral("style:%1:frame").arg(m_regionId);   // as setStyle keys a frame change
+}
+
+void TemplateEditor::recordEdit(const QString &mergeKey)
+{
+    if (sameContent(m_tmpl, m_recorded))
+        return;
+    m_history.record({std::exchange(m_recorded, m_tmpl), std::exchange(m_recordedRegion, m_regionId)},
+                     mergeKey, m_clock.elapsed());
+    emit historyChanged();
+}
+
+void TemplateEditor::resetHistory()
+{
+    m_history.clear();
+    m_recorded = m_tmpl;
+    m_recordedRegion = m_regionId;
+    emit historyChanged();
+}
+
+void TemplateEditor::undo()
+{
+    stepHistory(false);
+}
+
+void TemplateEditor::redo()
+{
+    stepHistory(true);
+}
+
+void TemplateEditor::stepHistory(bool redo)
+{
+    if (!(redo ? canRedo() : canUndo()))
+        return;
+    flush();   // an edit waiting is saved first, so the library's copy can be compared
+    if (reloadIfChangedOutside())
+        return;
+    std::optional<EditState> next = redo ? m_history.redo({m_tmpl, m_regionId}) : m_history.undo({m_tmpl, m_regionId});
+    if (!next)
+        return;
+    // What the store sets stays as it is now.
+    next->tmpl.revision = m_tmpl.revision;
+    next->tmpl.created = m_tmpl.created;
+    next->tmpl.updated = m_tmpl.updated;
+    const bool renamed = next->tmpl.name != m_tmpl.name;
+    m_tmpl = std::move(next->tmpl);
+    m_regionId = m_tmpl.region(next->regionId) ? next->regionId : m_tmpl.regions.value(0).id;
+    m_recorded = m_tmpl;   // so edited() below doesn't record it as an edit
+    m_recordedRegion = m_regionId;
+    edited();
+    emit historyChanged();
+    if (renamed)
+        emit nameChanged();
+}
+
+bool TemplateEditor::reloadIfChangedOutside()
+{
+    // With an edit not yet saved the copies differ anyway, and the save that's waiting writes
+    // the whole template, as it would without undo.
+    if (m_pending || !m_library)
+        return false;
+    const std::optional<Template> stored = m_library->loadStored(m_tmpl.id);
+    if (stored && sameContent(*stored, m_tmpl))
+        return false;
+    qCInfo(lcTemplateEditor).noquote() << QStringLiteral("\"%1\" changed outside the editor; its undo history is cleared").arg(m_tmpl.name);
+    if (!stored) {
+        resetHistory();
+        setProblems({}, QStringLiteral("This template was removed outside the editor, so there's nothing to undo."));
+        return true;
+    }
+    const QString name = m_tmpl.name;
+    m_tmpl = *stored;
+    if (!m_tmpl.region(m_regionId))
+        m_regionId = m_tmpl.regions.value(0).id;
+    resetHistory();
+    setProblems({}, QStringLiteral("This template was changed outside the editor, so there's nothing to undo. It shows that version now."));
+    emit templateChanged();
+    if (m_tmpl.name != name)
+        emit nameChanged();
+    return true;
 }
