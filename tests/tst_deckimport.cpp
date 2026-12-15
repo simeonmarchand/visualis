@@ -130,6 +130,14 @@ bool near(QRgb actual, QColor expected)
         && std::abs(qBlue(actual) - expected.blue()) < 16;
 }
 
+// A slide image as PowerPoint's File > Export > PNG writes it (#515).
+void writeImage(const QString &path, QColor color, QSize size = {640, 360})
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(color);
+    QVERIFY2(image.save(path), qPrintable(path));
+}
+
 QStringList partials(const QString &mediaFolder)
 {
     return QDir(mediaFolder + "/.partial").entryList(QDir::Files);
@@ -566,6 +574,116 @@ private slots:
         QVERIFY(stampOf(r.deck) != before);
     }
 
+    // A folder of slide images becomes one slide per image in natural name order, each fitted
+    // to the output on black as a PDF page is (#515). It needs no LibreOffice: the fake soffice
+    // fails. Other files are skipped and named, and the slides have no notes.
+    void aFolderOfImagesBecomesOneSlidePerImage()
+    {
+        qputenv(fakesoffice::kMode, "fail");
+        const QString folder = m_dir.filePath("Sermon slides");
+        QVERIFY(QDir().mkpath(folder));
+        writeImage(folder + "/Slide10.png", Qt::blue);
+        writeImage(folder + "/Slide2.jpg", Qt::green);
+        writeImage(folder + "/Slide1.png", Qt::red, {400, 300});   // 4:3
+        QFile notes(folder + "/notes.txt");
+        QVERIFY(notes.open(QIODevice::WriteOnly) && notes.write("not a slide") > 0);
+        notes.close();
+        DeckRequest r = request();
+        r.deck = folder;
+        QList<std::pair<int, int>> progress;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel, [&](int done, int total) { progress << std::pair{done, total}; });
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY(result.imageFolder);
+        QCOMPARE(result.skipped, QStringList{"notes.txt"});
+        QCOMPARE(progress, (QList<std::pair<int, int>>{{0, 3}, {1, 3}, {2, 3}, {3, 3}}));
+        QCOMPARE(result.slides.size(), 3);
+        const QList<QColor> colors{Qt::red, Qt::green, Qt::blue};
+        for (int i = 0; i < 3; ++i) {
+            const DeckSlide &slide = result.slides[i];
+            QVERIFY2(slide.partial.startsWith(m_media + "/.partial/") && slide.partial.endsWith(".png"), qPrintable(slide.partial));
+            QCOMPARE(slide.size, kOutput);
+            QCOMPARE(slide.notes, QString());
+            const QImage image(slide.partial);
+            QCOMPARE(image.size(), kOutput);
+            QVERIFY2(near(image.pixel(160, 90), colors[i]), qPrintable(QString::number(i)));
+        }
+        // The 4:3 slide gets bars at the sides.
+        QVERIFY(near(QImage(result.slides[0].partial).pixel(5, 90), Qt::black));
+        QVERIFY(!result.source.isNull());
+    }
+
+    // A folder with no PNG or JPEG images is refused with a message that says so.
+    void aFolderWithNoImagesIsRefused()
+    {
+        const QString folder = m_dir.filePath("Empty");
+        QVERIFY(QDir().mkpath(folder));
+        QFile other(folder + "/Sermon.gif");
+        QVERIFY(other.open(QIODevice::WriteOnly) && other.write("GIF89a") > 0);
+        other.close();
+        DeckRequest r = request();
+        r.deck = folder;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::NotADeck);
+        QCOMPARE(result.error, QStringLiteral("\"Empty\" has no PNG or JPEG slide images."));
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    // An image that can't be read stops the import rather than leave a slide out of the sermon.
+    // The slides already written are removed.
+    void aSlideImageThatCantBeReadIsReported()
+    {
+        const QString folder = m_dir.filePath("Slides");
+        QVERIFY(QDir().mkpath(folder));
+        writeImage(folder + "/Slide1.png", Qt::red);
+        QFile broken(folder + "/Slide2.png");
+        QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write("not a PNG") > 0);
+        broken.close();
+        DeckRequest r = request();
+        r.deck = folder;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::Unreadable);
+        QVERIFY2(result.error.startsWith("\"Slide2.png\" couldn't be read"), qPrintable(result.error));
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    void cancellingAFolderImportRemovesTheSlidesWritten()
+    {
+        const QString folder = m_dir.filePath("Slides");
+        QVERIFY(QDir().mkpath(folder));
+        for (int i = 1; i <= 3; ++i)
+            writeImage(folder + QStringLiteral("/Slide%1.png").arg(i), Qt::red);
+        DeckRequest r = request();
+        r.deck = folder;
+        std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
+            if (done == 1)
+                cancel = true;
+        });
+        QCOMPARE(result.failure, DeckFailure::Cancelled);
+        QVERIFY(result.slides.isEmpty());
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
+    void aFolderWithTooManyImagesIsRefusedBeforeAnyIsDrawn()
+    {
+        const QString folder = m_dir.filePath("Slides");
+        QVERIFY(QDir().mkpath(folder));
+        for (int i = 1; i <= kMaxDeckSlides + 1; ++i) {
+            QFile f(folder + QStringLiteral("/Slide%1.png").arg(i));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write("x") > 0);
+        }
+        DeckRequest r = request();
+        r.deck = folder;
+        const std::atomic_bool cancel = false;
+        const DeckResult result = convertDeck(r, cancel);
+        QCOMPARE(result.failure, DeckFailure::TooManyPages);
+        QVERIFY2(result.error.contains(QString::number(kMaxDeckSlides + 1)), qPrintable(result.error));
+        QVERIFY(partials(m_media).isEmpty());
+    }
+
     // A PDF exported from PowerPoint, Keynote or Google Slides needs no LibreOffice. The fake
     // soffice fails, so any successful result means LibreOffice never ran.
     void aPdfBecomesSlidesWithoutLibreOffice()
@@ -762,6 +880,29 @@ private slots:
         QCOMPARE(import.fontCheckError(), QString());
     }
 
+    // A folder of slide images needs no converter either (#515), and the import keeps the files
+    // it skipped for the report.
+    void aFolderOfImagesImportsWithNoConverterInstalled()
+    {
+        const QString folder = m_dir.filePath("Slides");
+        QVERIFY(QDir().mkpath(folder));
+        writeImage(folder + "/Slide1.png", Qt::red);
+        writeImage(folder + "/Slide2.png", Qt::blue);
+        QFile other(folder + "/Slide3.gif");
+        QVERIFY(other.open(QIODevice::WriteOnly) && other.write("GIF89a") > 0);
+        other.close();
+        DeckImport import;
+        QList<DeckImport::Status> statuses;
+        connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
+        import.start(folder, {}, m_media, kOutput);
+        QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Rendering, 60000);
+        QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Rendering, DeckImport::Finished}));
+        QCOMPARE(import.slides().size(), 2);
+        QVERIFY(import.imageFolder());
+        QCOMPARE(import.skipped(), QStringList{"Slide3.gif"});
+        QVERIFY(!import.sourceStamp().isNull());
+    }
+
     void withoutLibreOfficeTheImportFailsAndSaysWhatToInstall()
     {
         DeckImport import;
@@ -827,6 +968,20 @@ private slots:
                                 "Slides 2 and 3 have notes over 2000 characters."));
         QCOMPARE(deckWarnings("Sermon.pptx", {{}, "Couldn't check the deck's fonts: it's damaged."}, {}),
                  QStringLiteral("Couldn't check the deck's fonts: it's damaged."));
+    }
+
+    // A folder of slide images lists the files it left out, and says once that there are no
+    // speaker notes (#515).
+    void aFoldersWarningsListTheSkippedFilesAndSayThereAreNoNotes()
+    {
+        const QString noNotes = QStringLiteral("Slide images have no speaker notes, so the stage display shows none "
+                                               "for these slides.");
+        QCOMPARE(imageFolderWarnings({"notes.txt", "Slide3.gif"}),
+                 QStringLiteral("These files in the folder aren't PNG or JPEG images, so they were left out:\n"
+                                "    notes.txt\n"
+                                "    Slide3.gif\n\n")
+                     + noNotes);
+        QCOMPARE(imageFolderWarnings({}), noNotes);
     }
 
     // A PowerPoint deck whose package can't be read gives one reason for its fonts and notes.

@@ -1,11 +1,14 @@
 #include "deck/deckimport.h"
 #include "deck/installedfonts.h"
 #include "deck/pdfpages.h"
+#include "deck/slideimages.h"
 #include "media/mediafiles.h"
 
 #include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
+#include <QPainter>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -16,24 +19,31 @@ namespace visualis {
 
 namespace {
 
-// Draws and writes every page. Removes what it wrote unless every page was written.
-DeckResult renderSlides(const PdfPages &pages, const DeckRequest &request, const std::atomic_bool &cancel,
-                        const std::function<void(int done, int total)> &onPage)
+// One slide image drawn at the output size, or why it couldn't be.
+struct DrawnSlide {
+    QImage image;
+    DeckFailure failure = DeckFailure::None;
+    QString error;
+};
+
+// Draws and writes slides 0 to `total` - 1. Removes what it wrote unless every slide was written.
+DeckResult renderSlides(int total, const std::function<DrawnSlide(int index)> &draw, const DeckRequest &request,
+                        const std::atomic_bool &cancel, const std::function<void(int done, int total)> &onPage)
 {
     QList<DeckSlide> slides;
     auto removeWritten = qScopeGuard([&] {
         for (const DeckSlide &slide : std::as_const(slides))
             QFile::remove(slide.partial);
     });
-    const int total = pages.count();
     if (onPage)
         onPage(0, total);
     for (int i = 0; i < total; ++i) {
         if (cancel)
             return {{}, DeckFailure::Cancelled, QStringLiteral("Cancelled.")};
-        const QImage image = pages.render(i, request.outputSize).convertToFormat(QImage::Format_RGB888);
-        if (image.isNull())
-            return {{}, DeckFailure::RenderFailed, QStringLiteral("Slide %1 couldn't be drawn.").arg(i + 1)};
+        const DrawnSlide drawn = draw(i);
+        if (drawn.image.isNull())
+            return {{}, drawn.failure, drawn.error};
+        const QImage image = drawn.image.convertToFormat(QImage::Format_RGB888);
         QByteArray png;
         QBuffer buffer(&png);
         buffer.open(QIODevice::WriteOnly);
@@ -62,7 +72,58 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
     if (pages.count() > kMaxDeckSlides)
         return {{}, DeckFailure::TooManyPages,
                 QStringLiteral("The presentation has %1 slides; Visualis takes at most %2.").arg(pages.count()).arg(kMaxDeckSlides)};
-    return renderSlides(pages, request, cancel, onPage);
+    const auto draw = [&](int i) -> DrawnSlide {
+        if (QImage image = pages.render(i, request.outputSize); !image.isNull())
+            return {image};
+        return {{}, DeckFailure::RenderFailed, QStringLiteral("Slide %1 couldn't be drawn.").arg(i + 1)};
+    };
+    return renderSlides(pages.count(), draw, request, cancel, onPage);
+}
+
+// The image at `path` scaled to fit inside `size` and centred on black, as PdfPages draws a page.
+DrawnSlide fittedImage(const QString &path, QSize size)
+{
+    // Checked before opening: an iCloud file that isn't downloaded would block past any cancel.
+    if (const QString blocks = readWouldBlock(path); !blocks.isEmpty())
+        return {{}, DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be read: %2.").arg(QFileInfo(path).fileName(), blocks)};
+    QImageReader reader(path);
+    reader.setAutoTransform(true);   // a JPEG's EXIF rotation
+    const QImage source = reader.read();
+    if (source.isNull())
+        return {{}, DeckFailure::Unreadable,
+                QStringLiteral("\"%1\" couldn't be read: %2").arg(QFileInfo(path).fileName(), reader.errorString())};
+    QImage image(size, QImage::Format_RGB32);
+    if (image.isNull())
+        return {{}, DeckFailure::RenderFailed, QStringLiteral("\"%1\" couldn't be drawn.").arg(QFileInfo(path).fileName())};
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QSize fitted = source.size().scaled(size, Qt::KeepAspectRatio);
+    painter.drawImage(QRect(QPoint((size.width() - fitted.width()) / 2, (size.height() - fitted.height()) / 2), fitted),
+                      source);
+    return {image};
+}
+
+// A folder of slide images (#515), one slide per PNG or JPEG in natural name order. The other
+// files are skipped and named in the result. Images have no notes.
+DeckResult slidesFromImages(const DeckRequest &request, const std::atomic_bool &cancel,
+                            const std::function<void(int done, int total)> &onPage)
+{
+    const SlideImageFolder folder = listSlideImages(request.deck);
+    const QString name = QFileInfo(request.deck).fileName();
+    if (folder.images.isEmpty())
+        return {{}, DeckFailure::NotADeck, QStringLiteral("\"%1\" has no PNG or JPEG slide images.").arg(name)};
+    if (folder.images.size() > kMaxDeckSlides)
+        return {{}, DeckFailure::TooManyPages,
+                QStringLiteral("\"%1\" has %2 slide images; Visualis takes at most %3.")
+                    .arg(name)
+                    .arg(folder.images.size())
+                    .arg(kMaxDeckSlides)};
+    const auto draw = [&](int i) { return fittedImage(folder.images[i], request.outputSize); };
+    DeckResult result = renderSlides(int(folder.images.size()), draw, request, cancel, onPage);
+    result.imageFolder = true;
+    result.skipped = folder.skipped;
+    return result;
 }
 
 // Gives each slide its notes when there's one set of notes per slide, and returns which slides'
@@ -111,8 +172,9 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (source.isNull())   // a deck moved or deleted since it was chosen, or before a re-import
         return {{}, DeckFailure::Unreadable,
                 QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(request.deck).fileName())};
-    DeckResult result = isPdfFile(request.deck) ? slidesFromPdf(request.deck, request, cancel, onPage)
-                                                : slidesThroughLibreOffice(request, cancel, onPage);
+    DeckResult result = QFileInfo(request.deck).isDir() ? slidesFromImages(request, cancel, onPage)
+                        : isPdfFile(request.deck)       ? slidesFromPdf(request.deck, request, cancel, onPage)
+                                                        : slidesThroughLibreOffice(request, cancel, onPage);
     result.source = source;
     return result;
 }
@@ -141,9 +203,12 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_source = {};
     m_slidesDone = 0;
     m_slideCount = 0;
+    m_imageFolder = false;
+    m_skipped.clear();
     emit progressChanged();
-    const bool pdf = isPdfFile(deck);
-    if (!pdf && !converters.libreOffice.found()) {
+    // A PDF or a folder of slide images (#515) is drawn as it is.
+    const bool needsConverter = isDeckFile(deck);
+    if (needsConverter && !converters.libreOffice.found()) {
         // Visualis doesn't drive PowerPoint for Mac yet (#485).
         setStatus(Failed, DeckFailure::NoConverter,
                   converters.powerPoint.found()
@@ -151,7 +216,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
                       : QStringLiteral("Converting a deck needs LibreOffice, which isn't installed."));
         return;
     }
-    setStatus(pdf ? Rendering : Converting);
+    setStatus(needsConverter ? Converting : Rendering);
 
     DeckRequest request{deck, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
@@ -191,6 +256,8 @@ void DeckImport::finish(DeckResult result)
     m_fonts = std::move(result.fonts);
     m_notesProblem = std::move(result.notesProblem);
     m_source = result.source;
+    m_imageFolder = result.imageFolder;
+    m_skipped = std::move(result.skipped);
     setStatus(Finished);
 }
 

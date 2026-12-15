@@ -16,7 +16,7 @@ namespace visualis {
 enum class DeckFailure {
     None,
     NoConverter,       // no LibreOffice installed
-    NotADeck,          // a file kind LibreOffice isn't given
+    NotADeck,          // a file kind LibreOffice isn't given, or a folder with no slide images
     Unreadable,        // the file is missing, or LibreOffice couldn't open it
     ConverterFailed,   // LibreOffice couldn't start, crashed, or exited with an error
     TimedOut,

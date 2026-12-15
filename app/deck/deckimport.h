@@ -47,6 +47,8 @@ struct DeckResult {
     // notes were cut at the slide-notes limit or couldn't be read.
     QString notesProblem;
     DeckStamp source;   // the deck as it was before it was read (#347)
+    bool imageFolder = false;   // made from a folder of slide images (#515)
+    QStringList skipped;        // that folder's files that aren't slide images, by name
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -55,7 +57,9 @@ struct DeckResult {
 // `outputSize`, and writeToPartial writes each image to media/.partial/. Each slide gets the
 // speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
 // notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
-// skips LibreOffice and the font check and draws the pages as they are (#344). Calls
+// skips LibreOffice and the font check and draws the pages as they are (#344). A folder of PNG
+// and JPEG slide images (slideimages.h) needs no LibreOffice either: each image is fitted to
+// `outputSize` as a PDF page is, and the folder's other files are listed in `skipped` (#515). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
 // is written. The import stamps the deck before reading it, so a save during the conversion
 // shows as a change later (#347). A failed or cancelled conversion removes the files it wrote. Blocks for seconds, so
@@ -103,7 +107,8 @@ public:
     ~DeckImport() override;
 
     // Converts `deck` with the LibreOffice in `converters`, drawing slides at `outputSize`. A PDF
-    // needs no converter, so its status goes straight to Rendering and no font check runs.
+    // or a folder of slide images needs no converter, so its status goes straight to Rendering
+    // and no font check runs.
     // Does nothing while a conversion is running.
     void start(const QString &deck, const visualis::Converters &converters, const QString &mediaFolder,
                QSize outputSize);
@@ -125,6 +130,10 @@ public:
     QString notesProblem() const { return m_notesProblem; }
     // The deck's stamp from before it was read (#347). Valid once Finished.
     visualis::DeckStamp sourceStamp() const { return m_source; }
+    // Once Finished: whether the slides came from a folder of slide images (#515), and the
+    // folder's files that weren't slide images.
+    bool imageFolder() const { return m_imageFolder; }
+    QStringList skipped() const { return m_skipped; }
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
@@ -147,6 +156,8 @@ private:
     visualis::FontReport m_fonts;
     QString m_notesProblem;
     visualis::DeckStamp m_source;
+    bool m_imageFolder = false;
+    QStringList m_skipped;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.
