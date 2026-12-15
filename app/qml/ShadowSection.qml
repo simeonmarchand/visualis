@@ -4,9 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A shadow's controls in a style panel, folding open under its header: the text's shadow in the Text
-// tab, the box's in the Box tab (#400). Paths are `prefix` + "." + the shadow's key ("shadow.blur",
-// "boxShadow.blur"), and object names start with `prefix` ("boxShadowEnabledCheck").
+// A shadow's controls in a style panel, which expand under the section header. The Text tab uses it
+// for the text's shadow and the Box tab for the box's shadow (#400). Each path is `prefix`, a dot,
+// and the shadow's key, for example "shadow.blur" or "boxShadow.blur". Object names start with
+// `prefix`, for example "boxShadowEnabledCheck".
 ColumnLayout {
     id: section
 
@@ -138,7 +139,7 @@ ColumnLayout {
             }
         }
 
-        // Down and right, in reference pixels: ±2% of the output's height.
+        // The offset in reference pixels, from -2% to 2% of the output's height. Positive values point down and right.
         VInspectorRow {
             Layout.fillWidth: true
             label: "Offset"

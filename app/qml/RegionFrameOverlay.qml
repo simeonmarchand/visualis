@@ -14,7 +14,7 @@ Item {
     required property Item artboard
     // The frame when no drag is under way, as fractions of `artboard`.
     property rect frame
-    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect) => {frame, snapX, snapY},
+    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect) returning {frame, snapX, snapY},
     // changing nothing; an empty result is no drag (nothing editable).
     property var preview: null
     // Takes the same arguments as `preview` and makes the edit.
@@ -23,7 +23,7 @@ Item {
     // refresh that leaves it the same doesn't.
     property string dragKey
     property bool snapEnabled: true
-    // A resize keeps the frame's aspect ratio (#400). Holding Shift while dragging does too.
+    // When true, a resize keeps the frame's aspect ratio (#400). Holding Shift while dragging also keeps it.
     property bool aspectLocked: false
     // In pixels, so a tiny frame can still be grabbed.
     property real minimumSize: 16

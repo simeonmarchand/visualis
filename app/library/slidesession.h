@@ -97,8 +97,8 @@ public:
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
-    // Below 0, X snaps at the default distance and Y at X's. `keepAspect` as canvasDraggedFrame
-    // takes it (#400).
+    // Below 0, X snaps at the default distance and Y snaps at X's distance. `keepAspect` works
+    // as it does in canvasDraggedFrame (#400).
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                                    bool snap = true, double snapThresholdX = -1.0,
                                                    double snapThresholdY = -1.0, bool keepAspect = false) = 0;
@@ -107,8 +107,8 @@ public:
     Q_INVOKABLE virtual QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                                      bool snap = true, double snapThresholdX = -1.0,
                                                      double snapThresholdY = -1.0, bool keepAspect = false) const = 0;
-    // The Box tab's Width or Height field (#400): the active region's width or height on every
-    // selected slide, each slide's frame resized from its own as resizedFrame does.
+    // Sets the active region's width or height on every selected slide from the Box tab's Width
+    // or Height field (#400). resizedFrame resizes each slide's frame from that slide's own frame.
     Q_INVOKABLE virtual void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) = 0;
     Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
     Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;

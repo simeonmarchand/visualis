@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Effects
 import Visualis.Ui
 
-// A text's or a box's shadow (#390, #400): draws `source` with `shadow` under it. Offsets are
-// fractions of the output's height, down and right.
+// Draws a text's or a box's shadow (#390, #400). It draws `source` with `shadow` under it. Offsets
+// point down and right, as fractions of the output's height.
 MultiEffect {
     id: effect
 

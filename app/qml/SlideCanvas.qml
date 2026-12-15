@@ -23,7 +23,7 @@ FocusScope {
     property var activeSlide: null
     property int activeSlideIndex: -1
     property bool objectSelected: false
-    // Whether a resize keeps the box's shape (#400), shared with the Box tab.
+    // Whether a resize keeps the box's aspect ratio (#400). The Box tab shares this setting.
     property bool aspectLocked: false
     property string problems: ""
     property slideContent emptyContent
@@ -404,7 +404,7 @@ FocusScope {
                             readonly property var styleObj: canvas.activeRegionContent ? canvas.activeRegionContent.style : null
                             readonly property int vAlign: styleObj ? styleObj.verticalAlignment : Text.AlignVCenter
                             readonly property real scaledFontPx: Math.max(12, Math.round(slideArtboard.height * (styleObj ? styleObj.maxSize : 0.085)))
-                            // As RegionBox's padPx.
+                            // Matches RegionBox's padPx.
                             readonly property real boxPadPx: styleObj
                                 ? Math.min(Math.round(slideArtboard.height * styleObj.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))

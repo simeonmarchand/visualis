@@ -1019,7 +1019,7 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.3, 0.35, 0.4, 0.3));
     }
 
-    // #400: with the aspect ratio locked, a canvas resize and the size fields keep the box's shape.
+    // With the aspect ratio locked, a canvas resize and the size fields keep the box's aspect ratio (#400).
     void aLockedResizeKeepsTheBoxsShape()
     {
         m_editor->create("Ours");
@@ -1500,8 +1500,8 @@ private slots:
         QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
     }
 
-    // #400: in Theme mode the Box controls' lock keeps the box's shape in the size fields, and the
-    // Stroke and Shadow sections edit the box's own.
+    // In Theme mode, the Box controls' lock makes the size fields keep the box's aspect ratio, and the
+    // Stroke and Shadow sections edit the box's stroke and shadow (#400).
     void theThemeBoxLockStrokeAndShadowEditTheTemplate()
     {
         QQuickWindow *window = themeMode();

@@ -842,7 +842,7 @@ void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, b
         const std::optional<QRectF> f = resizedFrame(style->frame, orientation, size, keepAspect);
         if (!f)
             return QStringLiteral("%1 isn't a size").arg(size);
-        // Unlocked, only the field's own side changes, so the other keeps following the template.
+        // With the lock off, only the field's side changes, so the other side keeps following the template.
         if (keepAspect || orientation == Qt::Horizontal) {
             if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("frame.w"), f->width());
                 !err.isEmpty())

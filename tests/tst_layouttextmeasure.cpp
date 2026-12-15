@@ -78,7 +78,7 @@ private slots:
         padded.fill.padding = 0.2;
         QVERIFY(!LayoutTextMeasure(padded, kOutput).fits(text, 0.1));
 
-        // A stroke with no fill pads the text in too, so it doesn't run over the stroke (#400).
+        // A stroke with no fill also pads the text, so the text doesn't overlap the stroke (#400).
         RegionStyle stroked = fullFrame();
         stroked.fill.padding = 0.2;
         stroked.boxStroke.enabled = true;

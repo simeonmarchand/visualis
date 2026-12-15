@@ -186,7 +186,7 @@ QJsonObject overlay(QJsonObject kept, const QJsonObject &known)
 
 QString time(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
-// The text's shadow and the box's (#400) are the same kind of value.
+// The text's shadow and the box's shadow (#400) have the same JSON format.
 QJsonObject shadowToJson(const Shadow &s)
 {
     return {{"enabled", s.enabled}, {"color", s.color}, {"opacity", s.opacity}, {"blur", s.blur}, {"offset", s.offset}};

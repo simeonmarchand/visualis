@@ -1361,8 +1361,8 @@ private slots:
             QCOMPARE(g.slideOverrides.size(), g.slides.size());
     }
 
-    // #400: the size fields resize the box on every selected slide, each from its own frame, and
-    // with the aspect ratio locked each keeps its own shape.
+    // The size fields resize the box on every selected slide, each from that slide's frame (#400).
+    // With the aspect ratio locked, each box keeps its own aspect ratio.
     void theSizeFieldsResizeEachSelectedSlide()
     {
         const QString a = slideKey(1), b = slideKey(2);

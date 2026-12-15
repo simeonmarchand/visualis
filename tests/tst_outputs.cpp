@@ -248,8 +248,8 @@ private slots:
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
     }
 
-    // #400: a box draws its own stroke, apart from the text's outline, inside its frame with the
-    // fill's corners, and dims with the text.
+    // A box draws its stroke separately from the text's outline (#400). The stroke sits inside the
+    // frame, uses the fill's corner radius, and dims with the text.
     void aBoxDrawsItsStroke()
     {
         QQuickWindow *w = output("audience");
@@ -270,9 +270,9 @@ private slots:
         QCOMPARE(stroke->opacity(), 0.5);
         QCOMPARE(stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height())),
                  fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())));
-        // On the box's left edge, half-opaque orange.
+        // The box's left edge is orange at 50% opacity.
         QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
-        // The text sits inside the padding, 2% of 1080 or 22 px, with no fill behind it.
+        // The text sits inside the padding, which is 2% of 1080, or 22 pixels, with no fill behind it.
         const QRectF frame = stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height()));
         QQuickItem *lyric = visibleLyrics(w);
         QCOMPARE(lyric->mapRectToScene(QRectF(0, 0, lyric->width(), lyric->height())), frame.adjusted(22, 22, -22, -22));
@@ -288,7 +288,7 @@ private slots:
         QVERIFY(findItem(w, qPrintable(plain + "Fill"))->isVisible());
     }
 
-    // #400: the box's own shadow falls from its fill and stroke, which it draws through.
+    // The box's fill and stroke cast the box's shadow, and the box draws them through the shadow effect (#400).
     void aBoxDrawsItsShadow()
     {
         QQuickWindow *w = output("audience");
@@ -308,9 +308,9 @@ private slots:
         QCOMPARE(boxShadow->property("shadowBlur").toReal(), 0.3);
         QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
         snapshot(w, "audience-box-stroke-shadow");
-        // The software renderer the offscreen tests use runs no shader effects, so the box drawn
-        // through its shadow shows only on a GPU. A shadow switched on while its layer was hidden
-        // once drew nothing at all.
+        // The offscreen tests use the software renderer, which runs no shader effects, so the box
+        // drawn through its shadow shows only on a GPU. A shadow enabled while its layer was hidden
+        // used to draw nothing at all.
         if (w->rendererInterface()->graphicsApi() != QSGRendererInterface::Software) {
             QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
             QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
@@ -452,7 +452,7 @@ private slots:
         snapshot(stage, "stage-fill-shadow");
         QVERIFY(!findItem(stage, "stageStroke_current")->isVisible());
 
-        // And its own stroke and shadow (#400).
+        // And the box's stroke and shadow (#400).
         t.region("current")->style.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
         t.region("current")->style.boxShadow = {true, QStringLiteral("#000000"), 1.0, 0.5, 0.01};
         QVERIFY(templates->save(t).ok);

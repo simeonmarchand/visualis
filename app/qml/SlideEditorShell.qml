@@ -17,7 +17,7 @@ FocusScope {
     required property SlideSession session
     property real aspect: 16 / 9
     property bool objectSelected: false
-    // The Box tab's aspect-ratio lock (#400), for the canvas and the size fields alike. Not saved.
+    // The Box tab's aspect-ratio lock (#400). It applies to both the canvas and the size fields and isn't saved.
     property bool aspectLocked: false
     property string problems
     property slideContent emptyContent

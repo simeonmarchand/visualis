@@ -263,7 +263,7 @@ private slots:
         QCOMPARE(o, QJsonObject());
     }
 
-    // #400: a slide overrides its box's stroke and shadow key by key, as it does the fill.
+    // A slide overrides its box's stroke and shadow one key at a time, as it does the fill (#400).
     void boxStrokeAndShadowOverrides()
     {
         QJsonObject o;

@@ -587,8 +587,8 @@ private slots:
         QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#abcdef"));
     }
 
-    // #400: a box's own stroke and shadow. Templates saved before them have neither key, read
-    // without a warning, and draw no stroke or box shadow.
+    // A box's stroke and shadow (#400). Templates saved before #400 have neither key. They load
+    // without a warning and draw no stroke or box shadow.
     void aTemplateWithoutBoxStrokeOrShadowDrawsNone()
     {
         const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{
@@ -605,8 +605,8 @@ private slots:
         }
     }
 
-    // The box pads its text in when it draws a fill or a stroke, so text doesn't run over a
-    // stroke with no fill behind it.
+    // The box pads its text when it draws a fill or a stroke, so text doesn't overlap a stroke that
+    // has no fill behind it.
     void theBoxPadsTextWhenItDrawsAnything()
     {
         RegionStyle s;
@@ -617,7 +617,7 @@ private slots:
         s.boxStroke.enabled = false;
         s.fill.enabled = true;
         QCOMPARE(s.boxPadding(), 0.03);
-        // A shadow alone draws nothing to pad from.
+        // A shadow alone gets no padding, since it draws no edge to keep text off.
         s.fill.enabled = false;
         s.boxShadow.enabled = true;
         QCOMPARE(s.boxPadding(), 0.0);
@@ -719,7 +719,7 @@ private slots:
         t.safeAreaY = 0.05;
         t.regions[0].style.fontFamily = "Avenir Next";
         t.regions[0].style.color = "#ffeedd";
-        // The credit line takes main's text look, not its box (#400).
+        // The credit line copies the main region's text style but not its box (#400).
         t.regions[0].style.fill.enabled = true;
         t.regions[0].style.boxStroke.enabled = true;
         t.regions[0].style.boxShadow.enabled = true;
@@ -1701,9 +1701,10 @@ private slots:
         QVERIFY(!canvasDraggedFrame(QRectF(qInf(), 0, 0.4, 0.3), kAll, {0, 0}, true, 0.005, 0.005));
     }
 
-    // #400: with the aspect ratio locked, a resize scales the box by one factor. A corner scales
-    // by the side that moved more, from the opposite corner. A side scales from the opposite side,
-    // and the other axis grows evenly about the box's centre.
+    // With the aspect ratio locked, a resize scales the box by one factor on both axes (#400).
+    // Dragging a corner scales by the side that moved more, with the opposite corner fixed. Dragging
+    // a side scales with the opposite side fixed, and the other axis grows equally on both sides of
+    // the box's center.
     void aLockedResizeKeepsTheAspectRatio_data()
     {
         QTest::addColumn<QRectF>("start");
@@ -1719,13 +1720,13 @@ private slots:
                                     << QRectF(0.2, 0.15, 0.6, 0.3);
         QTest::newRow("bottom side") << box << int(Qt::BottomEdge) << QPointF(0.0, -0.1)
                                      << QRectF(0.3, 0.2, 0.2, 0.1);
-        // Stops where the first side meets the output's edge.
+        // Scaling stops when the first side reaches the output's edge.
         QTest::newRow("stops at the bottom") << QRectF(0.1, 0.7, 0.4, 0.2) << int(Qt::RightEdge | Qt::BottomEdge)
                                              << QPointF(0.3, 0.0) << QRectF(0.1, 0.7, 0.6, 0.3);
-        // And where its shorter side reaches the smallest size.
+        // It also stops when the shorter side reaches kMinFrameSize.
         QTest::newRow("stops at the smallest") << box << int(Qt::RightEdge | Qt::BottomEdge)
                                                << QPointF(-0.5, 0.0) << QRectF(0.2, 0.2, 0.1, 0.05);
-        // A move is a move.
+        // Dragging all four edges moves the box without scaling it.
         QTest::newRow("move") << box << int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge)
                               << QPointF(0.1, 0.1) << QRectF(0.3, 0.3, 0.4, 0.2);
     }
@@ -1740,7 +1741,7 @@ private slots:
         QCOMPARE(res->frame, expected);
     }
 
-    // A locked resize doesn't snap to the centre, which would break the ratio.
+    // A locked resize doesn't snap to the center, because snapping would change the aspect ratio.
     void aLockedResizeDoesntSnap()
     {
         const QRectF box(0.2, 0.2, 0.4, 0.2);
@@ -1751,8 +1752,8 @@ private slots:
         QCOMPARE(locked->frame, QRectF(0.2, 0.1505, 0.598, 0.299));
     }
 
-    // The Width and Height fields (#400): the box keeps its place and stays on the output and no
-    // smaller than kMinFrameSize. Locked, the other side follows.
+    // With the Width and Height fields (#400), the box keeps its position, stays on the output, and
+    // is no smaller than kMinFrameSize. With the lock on, the other side scales with it.
     void theSizeFieldsResizeTheBox_data()
     {
         QTest::addColumn<int>("orientation");

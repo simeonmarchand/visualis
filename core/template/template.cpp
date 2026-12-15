@@ -13,7 +13,7 @@ namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 
-// A drag of all four edges moves a frame; fewer resize it.
+// Dragging all four edges moves a frame. Dragging fewer edges resizes it.
 constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
@@ -211,16 +211,16 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
 
 namespace {
 
-// Where a frame scaled by aspectScaledFrame stays put on one axis, as a fraction of its size
-// along it: 0 holds its start edge, 0.5 its center, 1 its end edge.
+// The point on one axis that stays fixed when aspectScaledFrame scales a frame, as a fraction of the
+// frame's size along that axis. 0 fixes the start edge, 0.5 the center, and 1 the end edge.
 constexpr double kHoldStart = 0.0, kHoldCenter = 0.5, kHoldEnd = 1.0;
 
-// A frame's size, never 0, to scale by.
+// A frame's size to scale by, never 0.
 double scalable(double size) { return std::max(size, 1e-9); }
 
-// `start` scaled by `scale` on both axes, holding the point at `holdX` and `holdY`. The scale is
-// first kept between the smallest that leaves both sides at least kMinFrameSize and the largest
-// that keeps the frame on the output.
+// `start` scaled by `scale` on both axes, with the point at `holdX` and `holdY` fixed. The scale is
+// clamped first. The smallest allowed scale leaves both sides at least kMinFrameSize, and the
+// largest keeps the frame on the output.
 QRectF aspectScaledFrame(const QRectF &start, double scale, double holdX, double holdY)
 {
     // The largest size along an axis that keeps the frame on the output with its point at `t` fixed.
@@ -248,7 +248,7 @@ QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
     const double sy = free.height() / scalable(start.height());
     const double scale = horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy)
                                                 : (horizontal ? sx : sy);
-    // The edge opposite the dragged one holds; with neither dragged, the center does.
+    // The edge opposite the dragged edge stays fixed. When neither edge is dragged, the center stays fixed.
     const auto hold = [](bool startEdge, bool endEdge) {
         return startEdge ? kHoldEnd : (endEdge ? kHoldStart : kHoldCenter);
     };
@@ -258,7 +258,7 @@ QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
 
 double round4(double v) { return std::round(v * 10000.0) / 10000.0; }
 
-// `frame` rounded to 4 places, on the output and no smaller than kMinFrameSize.
+// `frame` rounded to 4 decimal places, kept on the output and no smaller than kMinFrameSize.
 QRectF roundedOnOutput(const QRectF &frame)
 {
     const double x = std::clamp(round4(frame.x()), 0.0, 1.0 - kMinFrameSize);

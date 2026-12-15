@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A section header in the style panels that folds its section open or shut: Outline and Shadow in
-// the Text tab, Fill, Stroke and Shadow in the Box tab. It marks a section with an override.
+// A style panel section header that expands or collapses its section. The Text tab uses it for
+// Outline and Shadow, and the Box tab for Fill, Stroke and Shadow. It marks a section that has an override.
 Rectangle {
     id: hdr
     required property string title

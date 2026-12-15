@@ -32,7 +32,7 @@ Rectangle {
     property bool fillExpanded: false
     property bool strokeExpanded: false
     property bool boxShadowExpanded: false
-    // Whether a box resize keeps its shape (#400), shared with the canvas.
+    // Whether a box resize keeps its aspect ratio (#400). The canvas shares this setting.
     property bool aspectLocked: false
     property bool notesExpanded: false
     property bool _syncingNotes: false

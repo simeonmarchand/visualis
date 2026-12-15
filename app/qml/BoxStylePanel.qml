@@ -5,10 +5,11 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The Box tab of Edit mode's Right Inspector (#179, #180), and Theme mode's box controls (#390):
-// Quick 6-way alignment bar, reference-pixel Position (X/Y) & Size (W/H) steppers with an
-// aspect-ratio lock (#400), region Opacity slider, and collapsible Fill, Stroke and Shadow
-// controls (#400) with template-override highlights.
+// The Box tab of Edit mode's Right Inspector (#179, #180), and Theme mode's box controls (#390).
+// The box style panel has a six-way alignment bar, Position steppers for X and Y and Size steppers
+// for width and height in reference pixels with an aspect-ratio lock (#400), a region Opacity
+// slider, and collapsible Fill, Stroke and Shadow sections (#400). A control is highlighted when
+// it overrides the template.
 ColumnLayout {
     id: panel
     objectName: "boxStylePanel"
@@ -22,7 +23,7 @@ ColumnLayout {
     property bool fillExpanded: false
     property bool strokeExpanded: false
     property bool shadowExpanded: false
-    // Whether the size fields, and the canvas the panel's owner draws, keep the box's shape (#400).
+    // Whether the size fields and the canvas drawn by the panel's owner keep the box's aspect ratio (#400).
     property bool aspectLocked: false
     // False when there is nothing to reset to, as for a template. When false, the panel hides Reset box.
     property bool resettable: true
@@ -35,7 +36,7 @@ ColumnLayout {
     signal strokeToggled()
     signal shadowToggled()
     signal aspectLockToggled()
-    // A size field's new width (Qt.Horizontal) or height, as a fraction of the output.
+    // A size field's new width or height, as a fraction of the output. Qt.Horizontal means the width.
     signal resizeRequested(int orientation, real size)
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
@@ -434,7 +435,7 @@ ColumnLayout {
         }
     }
 
-    // The box's own stroke and shadow (#400), apart from the text's outline and shadow.
+    // The box's stroke and shadow (#400), separate from the text's outline and shadow.
     CollapsibleHeader {
         objectName: "strokeSectionHeader"
         title: "Stroke"

@@ -457,8 +457,8 @@ private slots:
         QCOMPARE(m_session->draggedEdges, QList<int>{edges});
     }
 
-    // #400: the Box tab's lock makes the size fields and the canvas keep the box's shape, and its
-    // Stroke and Shadow sections edit the box's own.
+    // The Box tab's lock makes the size fields and the canvas keep the box's aspect ratio, and the
+    // tab's Stroke and Shadow sections edit the box's stroke and shadow (#400).
     void theBoxTabsLockStrokeAndShadowReachTheSession()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
@@ -497,7 +497,7 @@ private slots:
         QCOMPARE(m_session->editedPaths, (QStringList{"boxStroke.enabled", "boxShadow.enabled"}));
     }
 
-    // The Text tab's shadow and the Box tab's share their controls (#400); each edits its own.
+    // The Text tab and the Box tab use the same shadow controls (#400), and each tab edits its own shadow.
     void theTextTabsShadowEditsTheTextShadow()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
@@ -506,7 +506,7 @@ private slots:
         QQuickItem *text = findItem(m_shell, "textInspectorTab");
         QVERIFY(text);
         QTRY_VERIFY(text->isVisible());
-        // At the foot of the tab, below the fold: the header's and the box's own signals.
+        // The section sits at the bottom of the tab, out of view, so the test uses the header's signals and the box's signals.
         QVERIFY(QMetaObject::invokeMethod(findItem(text, "shadowSectionHeader"), "toggled"));
         QQuickItem *check = findItem(text, "shadowEnabledCheck");
         QTRY_VERIFY(check && check->isVisible());
@@ -514,7 +514,7 @@ private slots:
         QCOMPARE(m_session->editedPaths, QStringList{"shadow.enabled"});
     }
 
-    // Unlocked, a canvas resize keeps the shape only while Shift is held.
+    // With the lock off, a canvas resize keeps the aspect ratio only while Shift is held.
     void shiftKeepsTheShapeOnAnUnlockedCanvas()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
