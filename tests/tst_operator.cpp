@@ -550,6 +550,21 @@ private slots:
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
 
+    // #350 added a seventh Settings tab: the tabs still fit the window at its narrowest.
+    void settingsTabsFitTheNarrowestWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        settings->setWidth(settings->minimumWidth());
+        QQuickItem *tabs = findItem(settings->contentItem(), "settingsTabs");
+        QTRY_COMPARE(settings->width(), settings->minimumWidth());
+        const QRectF onWindow = tabs->mapRectToScene(QRectF(0, 0, tabs->width(), tabs->height()));
+        QVERIFY2(onWindow.left() >= 0 && onWindow.right() <= settings->width(),
+                 qPrintable(QStringLiteral("tabs span %1 to %2 in %3").arg(onWindow.left()).arg(onWindow.right()).arg(settings->width())));
+        settings->close();
+    }
+
     // #350: File > Back Up Library Now backs up and shows Settings' Backup tab with the outcome.
     void backUpLibraryMenuBacksUp()
     {

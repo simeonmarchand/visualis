@@ -12,7 +12,8 @@ Window {
     title: "Settings"
     width: 680
     height: 560
-    minimumWidth: 560
+    // Never narrower than its tabs (#350).
+    minimumWidth: Math.max(560, tabs.implicitWidth + Theme.lg * 2)
     minimumHeight: 420
     color: Theme.bgWindow
     // Its own window, not one tied to the operator window: either can be in front.
