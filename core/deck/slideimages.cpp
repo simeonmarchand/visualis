@@ -1,0 +1,82 @@
+#include "deck/slideimages.h"
+
+#include <QDir>
+#include <QFileInfo>
+
+#include <algorithm>
+
+namespace visualis {
+
+namespace {
+
+bool isAsciiDigit(QChar c)
+{
+    return c >= u'0' && c <= u'9';
+}
+
+// The run of digits in `s` from `from`, and where it ends.
+QStringView digitsAt(const QString &s, qsizetype from, qsizetype *end)
+{
+    qsizetype e = from;
+    while (e < s.size() && isAsciiDigit(s[e]))
+        ++e;
+    *end = e;
+    return QStringView(s).sliced(from, e - from);
+}
+
+QStringView withoutLeadingZeros(QStringView digits)
+{
+    while (digits.size() > 1 && digits.front() == u'0')
+        digits = digits.sliced(1);
+    return digits;
+}
+
+} // namespace
+
+bool isSlideImageFile(const QString &fileName)
+{
+    static const QStringList kExtensions{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg")};
+    return kExtensions.contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
+}
+
+bool naturalLess(const QString &a, const QString &b)
+{
+    qsizetype i = 0;
+    qsizetype j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (isAsciiDigit(a[i]) && isAsciiDigit(b[j])) {
+            // Compared as text once the zeros are gone, so a number of any length can't overflow.
+            const QStringView x = withoutLeadingZeros(digitsAt(a, i, &i));
+            const QStringView y = withoutLeadingZeros(digitsAt(b, j, &j));
+            if (x.size() != y.size())
+                return x.size() < y.size();
+            if (const int c = x.compare(y); c != 0)
+                return c < 0;
+            continue;
+        }
+        const QChar x = a[i++].toCaseFolded();
+        const QChar y = b[j++].toCaseFolded();
+        if (x != y)
+            return x < y;
+    }
+    if (a.size() - i != b.size() - j)
+        return a.size() - i < b.size() - j;
+    return a < b;   // "Slide1" and "slide01" still get one order
+}
+
+SlideImageFolder listSlideImages(const QString &folder)
+{
+    SlideImageFolder out;
+    QList<QFileInfo> files = QDir(folder).entryInfoList(QDir::Files);
+    std::sort(files.begin(), files.end(),
+              [](const QFileInfo &a, const QFileInfo &b) { return naturalLess(a.fileName(), b.fileName()); });
+    for (const QFileInfo &file : std::as_const(files)) {
+        if (isSlideImageFile(file.fileName()))
+            out.images << file.absoluteFilePath();
+        else
+            out.skipped << file.fileName();
+    }
+    return out;
+}
+
+} // namespace visualis

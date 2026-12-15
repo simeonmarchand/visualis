@@ -1,4 +1,5 @@
 #include "presentation/decksource.h"
+#include "deck/slideimages.h"
 
 #include <QFileInfo>
 #include <QTimeZone>
@@ -8,7 +9,24 @@ namespace visualis {
 DeckStamp stampOf(const QString &path)
 {
     const QFileInfo info(path);
-    if (path.isEmpty() || !info.isFile())
+    if (path.isEmpty())
+        return {};
+    if (info.isDir()) {
+        // A folder of slide images (#515): their total size and the latest of their times, so an
+        // image exported again, added or removed changes it, and other files don't.
+        DeckStamp stamp{0, info.lastModified(QTimeZone::UTC)};
+        QDateTime latest;
+        for (const QString &image : listSlideImages(path).images) {
+            const QFileInfo file(image);
+            stamp.size += file.size();
+            if (const QDateTime t = file.lastModified(QTimeZone::UTC); !latest.isValid() || t > latest)
+                latest = t;
+        }
+        if (latest.isValid())
+            stamp.modified = latest;
+        return stamp;
+    }
+    if (!info.isFile())
         return {};
     return {info.size(), info.lastModified(QTimeZone::UTC)};
 }

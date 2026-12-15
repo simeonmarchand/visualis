@@ -1,4 +1,5 @@
 #include "deck/deckconvert.h"
+#include "deck/slideimages.h"
 #include "fakesoffice.h"
 #include "syntheticdeck.h"
 
@@ -124,6 +125,33 @@ private slots:
         QVERIFY(!isPresentationFile("Sermon.mp4"));
         QVERIFY(presentationExtensions().contains("pdf"));
         QVERIFY(presentationExtensions().contains("odp"));
+    }
+
+    // PowerPoint exports Slide1.png … Slide12.png, so the numbers sort as numbers (#515).
+    void aFoldersSlideImagesAreInNaturalNameOrder()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"Slide10.png", "Slide2.PNG", "slide1.jpg", "Slide1.jpeg", "Slide02b.png", "Intro.png"})
+            writeFile(dir.filePath(name), "image");
+        QStringList names;
+        for (const QString &path : listSlideImages(dir.path()).images) {
+            QCOMPARE(QFileInfo(path).absolutePath(), QFileInfo(dir.path()).absoluteFilePath());
+            names << QFileInfo(path).fileName();
+        }
+        QCOMPARE(names, (QStringList{"Intro.png", "Slide1.jpeg", "slide1.jpg", "Slide2.PNG", "Slide02b.png", "Slide10.png"}));
+    }
+
+    // Files that aren't PNG or JPEG are named, so the report can list them. Hidden files, such
+    // as Finder's .DS_Store, and subfolders aren't.
+    void aFoldersOtherFilesAreSkipped()
+    {
+        QTemporaryDir dir;
+        for (const char *name : {"Slide1.png", "notes.txt", "Slide2.gif", ".DS_Store", "Slide3.png.zip"})
+            writeFile(dir.filePath(name), "file");
+        QVERIFY(QDir(dir.path()).mkdir("Slide4.png"));
+        const SlideImageFolder folder = listSlideImages(dir.path());
+        QCOMPARE(folder.images.size(), 1);
+        QCOMPARE(folder.skipped, (QStringList{"notes.txt", "Slide2.gif", "Slide3.png.zip"}));
     }
 
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.

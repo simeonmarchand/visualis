@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -164,6 +165,39 @@ private slots:
 
         QVERIFY(QFile::remove(path));
         QVERIFY(stampOf(path).isNull());
+        QCOMPARE(deckState(source), DeckState::Missing);
+    }
+
+    // A folder of slide images (#515) changes when an image in it is exported again, added or
+    // removed. Other files in it don't count, so Finder writing .DS_Store isn't a change.
+    void aSlideImageFolderChangesWhenItsImagesDo()
+    {
+        QTemporaryDir dir;
+        const QString slide1 = dir.filePath("Slide1.png");
+        const QString slide2 = dir.filePath("Slide2.png");
+        writeFile(slide1, "red");
+        writeFile(slide2, "blue");
+        const DeckStamp stamp = stampOf(dir.path());
+        QVERIFY(!stamp.isNull());
+        DeckSource source{QUuid::createUuid(), QUuid::createUuid(), QStringLiteral("Sermon"), dir.path(), stamp};
+        QCOMPARE(deckState(source), DeckState::Unchanged);
+
+        writeFile(dir.filePath(".DS_Store"), "Finder's view settings");
+        writeFile(dir.filePath("notes.txt"), "not a slide");
+        QCOMPARE(deckState(source), DeckState::Unchanged);
+
+        setModified(slide2, QFileInfo(slide2).lastModified().addSecs(60));   // exported again
+        QCOMPARE(deckState(source), DeckState::Changed);
+        source.imported = stampOf(dir.path());
+
+        writeFile(dir.filePath("Slide3.png"), "green");
+        QCOMPARE(deckState(source), DeckState::Changed);
+        source.imported = stampOf(dir.path());
+
+        QVERIFY(QFile::remove(slide1));
+        QCOMPARE(deckState(source), DeckState::Changed);
+
+        QVERIFY(QDir(dir.path()).removeRecursively());
         QCOMPARE(deckState(source), DeckState::Missing);
     }
 

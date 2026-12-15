@@ -23,6 +23,7 @@ qt_add_library(visualis_core STATIC
     deck/decknotes.h deck/decknotes.cpp
     deck/pptxpackage.h deck/pptxpackage.cpp
     deck/process.h deck/process.cpp
+    deck/slideimages.h deck/slideimages.cpp
     deck/zipreader.h deck/zipreader.cpp
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
