@@ -235,17 +235,15 @@ bool InputMappings::write(const MappingProfiles &next)
     return true;
 }
 
-int InputMappings::addProfile()
+int InputMappings::appendProfile(MappingProfile profile, const QString &baseName)
 {
-    QStringList names = profileNames();
-    QString name = QStringLiteral("New Profile");
-    for (int n = 2; names.contains(name, Qt::CaseInsensitive); ++n)
-        name = QStringLiteral("New Profile %1").arg(n);
-    MappingProfile p = defaultProfile();
-    p.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    p.name = name;
+    const QStringList names = profileNames();
+    profile.name = baseName;
+    for (int n = 2; names.contains(profile.name, Qt::CaseInsensitive); ++n)
+        profile.name = QStringLiteral("%1 %2").arg(baseName).arg(n);
+    profile.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     MappingProfiles next = m_profiles;
-    next << p;
+    next << profile;
     if (!write(next))
         return -1;
     m_profiles = next;
@@ -253,24 +251,18 @@ int InputMappings::addProfile()
     return m_active;
 }
 
+int InputMappings::addProfile()
+{
+    return appendProfile(defaultProfile(), QStringLiteral("New Profile"));
+}
+
 int InputMappings::duplicateProfile(int index)
 {
-    if (index < 0 || index >= m_profiles.size())
-        return refuse(QStringLiteral("There's no profile %1.").arg(index + 1)), -1;
-    MappingProfile p = m_profiles[index];
-    const QStringList names = profileNames();
-    QString name = QStringLiteral("%1 Copy").arg(p.name);
-    for (int n = 2; names.contains(name, Qt::CaseInsensitive); ++n)
-        name = QStringLiteral("%1 Copy %2").arg(p.name).arg(n);
-    p.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    p.name = name;
-    MappingProfiles next = m_profiles;
-    next << p;
-    if (!write(next))
+    if (index < 0 || index >= m_profiles.size()) {
+        refuse(QStringLiteral("There's no profile %1.").arg(index + 1));
         return -1;
-    m_profiles = next;
-    setActiveIndex(int(next.size()) - 1);
-    return m_active;
+    }
+    return appendProfile(m_profiles[index], QStringLiteral("%1 Copy").arg(m_profiles[index].name));
 }
 
 bool InputMappings::renameProfile(int index, const QString &name)

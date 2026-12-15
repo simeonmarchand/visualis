@@ -107,6 +107,9 @@ private:
     visualis::Library *library() const;
     void setReport(const QString &why);
     bool refuse(const QString &why);
+    // Saves `profile` at the end with a new id, named `baseName` or, if that's taken, `baseName`
+    // and a number, and makes it active. Returns its index, or -1.
+    int appendProfile(visualis::MappingProfile profile, const QString &baseName);
     // Saves `next` to the library. The caller then shows it.
     bool write(const visualis::MappingProfiles &next);
     // Why `mapping` can't be row `row` of the active profile; "" when it can.
