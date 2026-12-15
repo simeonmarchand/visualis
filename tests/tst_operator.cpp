@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "input/inputmappings.h"
 #include "library/cclilicense.h"
 #include "library/churchlogo.h"
 #include "library/grouplibrary.h"
@@ -403,6 +404,24 @@ private slots:
         QVERIFY(!m_live->textCleared());
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(m_live->textCleared() && m_live->backgroundCleared());
+    }
+
+    // #381: the live keys come from the mapping profile in use, so an edit in Settings changes
+    // them at once.
+    void aRemappedKeyRunsItsCommand()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        int right = -1;
+        for (int row = 0; row < mappings->rowCount(); ++row) {
+            if (mappings->profiles()[0].mappings[row].key == "Right")
+                right = row;
+        }
+        QVERIFY(mappings->setRow(right, {{"key", "N"}}));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_N);
+        QCOMPARE(m_live->slideIndex(), 1);
     }
 
     // #360. This has one smoke test per entry point, and LiveState's tests cover the cases.
