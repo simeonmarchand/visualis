@@ -20,14 +20,14 @@ namespace visualis {
 
 namespace {
 
-// One slide image drawn at the output size, or why it couldn't be.
+// One slide image drawn at the output size, or the reason it couldn't be drawn.
 struct DrawnSlide {
     QImage image;
     DeckFailure failure = DeckFailure::None;
     QString error;
 };
 
-// Draws and writes slides 0 to `total` - 1. Removes what it wrote unless every slide was written.
+// Draws and writes slides 0 to `total` - 1. If any slide fails, removes the slides it wrote.
 DeckResult renderSlides(int total, const std::function<DrawnSlide(int index)> &draw, const DeckRequest &request,
                         const std::atomic_bool &cancel, const std::function<void(int done, int total)> &onPage)
 {
@@ -84,15 +84,16 @@ DeckResult slidesFromPdf(const QString &pdf, const DeckRequest &request, const s
 // The image at `path` scaled to fit inside `size` and centred on black, as PdfPages draws a page.
 DrawnSlide fittedImage(const QString &path, QSize size)
 {
-    // Checked before opening: an iCloud file that isn't downloaded would block past any cancel.
+    // Checked before opening the file. Opening an iCloud file that isn't downloaded blocks, and a
+    // cancel can't interrupt it.
     if (const QString blocks = readWouldBlock(path); !blocks.isEmpty())
         return {{}, DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be read: %2.").arg(QFileInfo(path).fileName(), blocks)};
     QImageReader reader(path);
-    // The media import's limit, so an image that imports as media imports as a slide too.
+    // The media import's limit, so an image that imports as media also imports as a slide.
     reader.setAllocationLimit(medialimits::kImageAllocationMb);
     reader.setAutoTransform(true);   // a JPEG's EXIF rotation
-    // A JPEG larger than the output decodes scaled. The reader scales before it turns the image,
-    // so the scaled size is in stored orientation.
+    // The reader decodes a JPEG larger than the output at the scaled size. It scales before it
+    // rotates the image, so the scaled size is in stored orientation.
     if (const QSize stored = reader.size(); stored.isValid()) {
         const bool turned = reader.transformation() & QImageIOHandler::TransformationRotate90;
         const QSize shown = turned ? stored.transposed() : stored;
@@ -115,8 +116,8 @@ DrawnSlide fittedImage(const QString &path, QSize size)
     return {image};
 }
 
-// A folder of slide images (#515), one slide per PNG or JPEG in natural name order. The other
-// files are skipped and named in the result. Images have no notes.
+// A folder of slide images (#515), with one slide per PNG or JPEG in natural name order. The
+// result names the other files, which are skipped. The slides have no speaker notes.
 DeckResult slidesFromImages(const DeckRequest &request, const std::atomic_bool &cancel,
                             const std::function<void(int done, int total)> &onPage)
 {
@@ -179,8 +180,8 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
     const DeckStamp source = stampOf(request.deck);
-    // A deck moved or deleted since it was chosen, or before a re-import, or replaced by
-    // something of another kind.
+    // The user moved or deleted the deck after choosing it or before a re-import, or replaced it
+    // with something of another kind.
     if (source.isNull() || deckKindOf(request.deck, QFileInfo(request.deck).isDir()) != request.kind)
         return {{}, DeckFailure::Unreadable,
                 QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(request.deck).fileName())};

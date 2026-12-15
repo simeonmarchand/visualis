@@ -376,8 +376,8 @@ ColumnLayout {
         }
 
         // Accepts a song or media item dragged from the library, and a deck, PDF or folder of slide
-        // images dragged in from Finder (#345, #344, #515). It becomes a presentation item at the
-        // drop position.
+        // images dragged in from Finder (#345, #344, #515). A deck, PDF or folder becomes a
+        // presentation item at the drop position.
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
@@ -695,8 +695,8 @@ ColumnLayout {
                 deckDialog.open()
             }
         }
-        // A folder of PNG or JPEG slides exported by the program that made the deck, so the
-        // slides keep its fonts (#515).
+        // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
+        // keep the deck's fonts (#515).
         VMenuItem {
             objectName: "addSlideImages"
             text: "Folder of slide images…"

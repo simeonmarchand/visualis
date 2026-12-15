@@ -169,7 +169,7 @@ private slots:
     }
 
     // A folder of slide images (#515) changes when an image in it is exported again, added or
-    // removed. Other files in it don't count, so Finder writing .DS_Store isn't a change.
+    // removed. Other files don't count, so a .DS_Store that Finder writes isn't a change.
     void aSlideImageFolderChangesWhenItsImagesDo()
     {
         QTemporaryDir dir;

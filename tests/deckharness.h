@@ -88,8 +88,8 @@ protected:
     // A PDF exported from a presentation program. The import needs no converter (#344).
     QUrl pdf(int pages) { return QUrl::fromLocalFile(writePdf(QStringLiteral("Announcements.pdf"), pages)); }
 
-    // A folder of `images` slide images as PowerPoint's File > Export > PNG writes them (#515),
-    // Slide1.png to Slide<images>.png, each a single color.
+    // A folder of `images` slide images, laid out as PowerPoint's File > Export > PNG writes them
+    // (#515). The files are Slide1.png to Slide<images>.png, and each is one solid color.
     QUrl imageFolder(const QString &name, int images)
     {
         const QString folder = m_decks.filePath(name);

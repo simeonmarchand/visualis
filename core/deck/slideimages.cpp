@@ -48,7 +48,7 @@ bool naturalLess(const QString &a, const QString &b)
             const QStringView yDigits = digitsAt(b, j);
             i += xDigits.size();
             j += yDigits.size();
-            // Compared as text once the zeros are gone, so a number of any length can't overflow.
+            // Compared as text after stripping leading zeros, so a number of any length can't overflow.
             const QStringView x = withoutLeadingZeros(xDigits);
             const QStringView y = withoutLeadingZeros(yDigits);
             if (x.size() != y.size())

@@ -16,9 +16,9 @@ DeckStamp stampOf(const QString &path)
     if (kind == DeckKind::None)
         return {};
     if (kind == DeckKind::SlideImages) {
-        // A folder of slide images (#515): their total size and the latest of their times, so an
-        // image exported again, added or removed changes it, and other files don't. Renaming
-        // images to reorder them changes neither, so it isn't noticed.
+        // For a folder of slide images (#515), the images' total size and latest modification time.
+        // Exporting an image again, adding one or removing one changes them. Other files don't.
+        // Renaming images to reorder them changes neither value, so a reorder goes undetected.
         DeckStamp stamp{0, info.lastModified(QTimeZone::UTC)};
         QDateTime latest;
         for (const QString &image : listSlideImages(path).images) {

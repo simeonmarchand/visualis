@@ -58,8 +58,9 @@ struct DeckResult {
 // speaker notes convertToPdf read (#346), but only when there's one set of notes per slide, so
 // notes never show with the wrong slide. A PDF has no notes. For a PDF, DeckImport
 // skips LibreOffice and the font check and draws the pages as they are (#344). A folder of PNG
-// and JPEG slide images (slideimages.h) needs no LibreOffice either: each image is fitted to
-// `outputSize` as a PDF page is, and the folder's other files are listed in `skipped` (#515). Calls
+// and JPEG slide images (slideimages.h) needs no LibreOffice either. DeckImport fits each image
+// to `outputSize` the same way it fits a PDF page, and lists the folder's other files in
+// `skipped` (#515). Calls
 // `onPage(done, total)` with done 0 once the slide count is known, then again after each slide
 // is written. The import stamps the deck before reading it, so a save during the conversion
 // shows as a change later (#347). A failed or cancelled conversion removes the files it wrote. Blocks for seconds, so
@@ -106,9 +107,9 @@ public:
     explicit DeckImport(QObject *parent = nullptr);
     ~DeckImport() override;
 
-    // Converts `deck`, a source of `kind`, with the LibreOffice in `converters`, drawing slides at
-    // `outputSize`. A PDF or a folder of slide images needs no converter, so its status goes straight to Rendering
-    // and no font check runs.
+    // Converts `deck`, a source of `kind`, with the LibreOffice in `converters`, and draws slides
+    // at `outputSize`. A PDF or a folder of slide images needs no converter. Its status goes
+    // straight to Rendering, and no font check runs.
     // Does nothing while a conversion is running.
     void start(const QString &deck, visualis::DeckKind kind, const visualis::Converters &converters,
                const QString &mediaFolder, QSize outputSize);
@@ -130,7 +131,8 @@ public:
     QString notesProblem() const { return m_notesProblem; }
     // The deck's stamp from before it was read (#347). Valid once Finished.
     visualis::DeckStamp sourceStamp() const { return m_source; }
-    // Once Finished: a folder of slide images' files that weren't slide images (#515).
+    // Set once Finished. For a folder of slide images, the files in it that weren't slide
+    // images (#515).
     QStringList skipped() const { return m_skipped; }
 
     // How long LibreOffice may take. Only tests set it.

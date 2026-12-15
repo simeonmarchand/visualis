@@ -350,7 +350,7 @@ private slots:
     }
 
     // A folder of slide images becomes one presentation item named for the folder, with no
-    // converter (#515). The report lists the files left out and says there are no notes.
+    // converter (#515). The report lists the skipped files and says the slides have no speaker notes.
     void aFolderOfSlideImagesIsAddedAsAPresentationItem()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -361,7 +361,7 @@ private slots:
         QVERIFY(other.open(QIODevice::WriteOnly) && other.write("not a slide") > 0);
         other.close();
         QVERIFY(importer->canImport(folder));
-        // Finder gives a folder's URL with a slash at the end.
+        // Finder adds a trailing slash to a folder's URL.
         QVERIFY(importer->importDeck(m_services->openId(), QUrl::fromLocalFile(folder.toLocalFile() + "/"), -1));
         QCOMPARE(importer->deck()->status(), DeckImport::Rendering);
         QTRY_VERIFY_WITH_TIMEOUT(!importer->busy(), 60000);
@@ -374,8 +374,9 @@ private slots:
         QCOMPARE(m_services->reportDetails(), m_services->report() + "\n\n" + imageFolderWarnings({"notes.txt"}));
     }
 
-    // Keynote can save a deck as a package, a folder named Sermon.key with preview images in it.
-    // It isn't taken as a folder of slide images, so the previews never become slides.
+    // Keynote can save a deck as a package, which is a folder named Sermon.key that holds preview
+    // images. The importer doesn't treat the package as a folder of slide images, so the previews
+    // never become slides.
     void aKeynotePackageIsntTakenAsSlideImages()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -386,7 +387,7 @@ private slots:
         QVERIFY(!importer->busy());
     }
 
-    // A folder with no slide images is refused with a message that says so.
+    // The importer refuses a folder with no slide images, and the message says it has none.
     void aFolderWithNoSlideImagesIsRefused()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -399,8 +400,8 @@ private slots:
                  QStringLiteral("The presentation \"Empty\" wasn't added: \"Empty\" has no PNG or JPEG slide images."));
     }
 
-    // Re-import (#347) reads the same folder again: a slide added to it shows as a change, and
-    // the item gets the new slides.
+    // Re-import (#347) reads the same folder again. A slide added to the folder shows as a change,
+    // and the item gets the new slides.
     void aFolderOfSlideImagesIsReimportedFromTheSameFolder()
     {
         m_services->setDeckCheckInterval(20);

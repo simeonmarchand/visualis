@@ -38,9 +38,9 @@ bool near(QRgb actual, QColor expected)
 
 } // namespace
 
-// Tests a folder of slide images exported by PowerPoint, Keynote or Google Slides becoming a
-// presentation's slides (#515): listing and ordering the images, and drawing them into the
-// media folder as convertDeck and DeckImport do for a deck.
+// Tests turning a folder of slide images exported by PowerPoint, Keynote or Google Slides into
+// a presentation's slides (#515). Covers listing and ordering the images, and convertDeck and
+// DeckImport drawing them into the media folder as they do for a deck.
 class SlideImagesTest : public QObject
 {
     Q_OBJECT
@@ -71,7 +71,7 @@ private slots:
 
     // --- listSlideImages ---
 
-    // PowerPoint exports Slide1.png … Slide12.png, so the numbers sort as numbers.
+    // PowerPoint exports Slide1.png through Slide12.png, so the numbers must sort as numbers.
     void aFoldersSlideImagesAreInNaturalNameOrder()
     {
         for (const char *name : {"Slide10.png", "Slide2.PNG", "slide1.jpg", "Slide1.jpeg", "Slide02b.png", "Intro.png"})
@@ -84,8 +84,8 @@ private slots:
         QCOMPARE(names, (QStringList{"Intro.png", "Slide1.jpeg", "slide1.jpg", "Slide2.PNG", "Slide02b.png", "Slide10.png"}));
     }
 
-    // A number too long for any integer type still compares by value, and names that differ
-    // only in leading zeros or case still get one order.
+    // A number too long for any integer type still compares by value. Names that differ only in
+    // leading zeros or case still sort in a consistent order.
     void longNumbersAndTiesStillHaveAnOrder()
     {
         QVERIFY(naturalLess("Slide9999999999999999999999999.png", "Slide10000000000000000000000000.png"));
@@ -95,8 +95,8 @@ private slots:
         QVERIFY(!naturalLess("Slide1", "Slide1"));
     }
 
-    // Files that aren't PNG or JPEG are named, so the report can list them. Hidden files, such
-    // as Finder's .DS_Store, and subfolders aren't.
+    // Files that aren't PNG or JPEG are listed as skipped, so the report can name them. Hidden
+    // files, such as Finder's .DS_Store, and subfolders aren't.
     void aFoldersOtherFilesAreSkipped()
     {
         for (const char *name : {"Slide1.png", "notes.txt", "Slide2.gif", ".DS_Store", "Slide3.png.zip"})
@@ -109,9 +109,9 @@ private slots:
 
     // --- convertDeck ---
 
-    // Each image becomes a slide, in natural name order, fitted to the output on black as a PDF
-    // page is. No soffice is given, so LibreOffice can't have run. Other files are skipped and
-    // named, and the slides have no notes.
+    // Each image becomes a slide in natural name order, fitted to the output on black the same
+    // way as a PDF page. The test passes no soffice, so LibreOffice can't have run. The result
+    // names the skipped files, and the slides have no speaker notes.
     void aFolderOfImagesBecomesOneSlidePerImage()
     {
         writeImage(m_folder + "/Slide10.png", Qt::blue);
@@ -135,12 +135,12 @@ private slots:
             QCOMPARE(image.size(), kOutput);
             QVERIFY2(near(image.pixel(160, 90), colors[i]), qPrintable(QString::number(i)));
         }
-        // The 4:3 slide gets bars at the sides.
+        // The 4:3 slide gets black bars at the sides.
         QVERIFY(near(QImage(result.slides[0].partial).pixel(5, 90), Qt::black));
         QVERIFY(!result.source.isNull());
     }
 
-    // An image over Qt's default 256 MB decode limit imports, because a slide gets the media
+    // An image over Qt's default 256 MB decode limit still imports, because slides use the media
     // import's limit (medialimits.h).
     void anImageAsLargeAsMediaTakesBecomesASlide()
     {
@@ -151,7 +151,7 @@ private slots:
         QVERIFY(near(QImage(result.slides[0].partial).pixel(160, 90), Qt::red));
     }
 
-    // A folder with no PNG or JPEG images is refused with a message that says so.
+    // The importer refuses a folder with no PNG or JPEG images, and the message says it has none.
     void aFolderWithNoImagesIsRefused()
     {
         writeFile(m_folder + "/Sermon.gif", "GIF89a");
@@ -162,8 +162,8 @@ private slots:
         QVERIFY(partials().isEmpty());
     }
 
-    // An image that can't be read stops the import rather than leave a slide out of the sermon.
-    // The slides already written are removed.
+    // An unreadable image stops the import, so no slide goes missing from the sermon. The import
+    // removes the slides it already wrote.
     void aSlideImageThatCantBeReadIsReported()
     {
         writeImage(m_folder + "/Slide1.png", Qt::red);
@@ -201,8 +201,8 @@ private slots:
         QVERIFY(partials().isEmpty());
     }
 
-    // A source that's no longer the kind it was imported as isn't read as that kind: a re-import
-    // of a folder that became a file reports it as not found.
+    // A source that changed kind since its import isn't read as its old kind. A re-import of a
+    // folder that became a file reports the source as not found.
     void aSourceOfAnotherKindIsNotFound()
     {
         QVERIFY(QDir(m_folder).removeRecursively());
@@ -215,8 +215,8 @@ private slots:
 
     // --- DeckImport ---
 
-    // A folder of slide images needs no converter, and the import keeps the files it skipped for
-    // the report.
+    // A folder of slide images needs no converter. The import keeps the skipped files for the
+    // report.
     void aFolderOfImagesImportsWithNoConverterInstalled()
     {
         writeImage(m_folder + "/Slide1.png", Qt::red);
@@ -235,7 +235,7 @@ private slots:
 
     // --- imageFolderWarnings ---
 
-    // The report lists the files left out, and says once that there are no speaker notes.
+    // The report lists the skipped files and says once that the slides have no speaker notes.
     void theWarningsListTheSkippedFilesAndSayThereAreNoNotes()
     {
         const QString noNotes = QStringLiteral("Slide images have no speaker notes, so the stage display shows none "

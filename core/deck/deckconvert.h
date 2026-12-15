@@ -50,8 +50,9 @@ enum class DeckKind {
     Pdf,           // drawn as it is (#344)
     SlideImages,   // a folder of PNG or JPEG slides, drawn as they are (#515)
 };
-// The kind of `path`, given whether it's a folder: a deck or PDF file by its extension, or a
-// folder of slide images. A folder named like a deck or PDF, such as a Keynote package, is None.
+// The kind of `path`, given whether it's a folder. A file is a deck or PDF by its extension. A
+// folder is a folder of slide images. A folder named like a deck or PDF, such as a Keynote
+// package, is None.
 DeckKind deckKindOf(const QString &path, bool isFolder);
 
 // The font folders headless LibreOffice on macOS draws with: the Mac's font folders and

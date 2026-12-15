@@ -126,8 +126,8 @@ private slots:
         QVERIFY(presentationExtensions().contains("odp"));
     }
 
-    // A folder is a folder of slide images (#515), unless it's named like a deck or PDF: Keynote
-    // can save a deck as a package, a folder named Sermon.key.
+    // A folder is a folder of slide images (#515) unless it's named like a deck or PDF. Keynote
+    // can save a deck as a package, which is a folder named like Sermon.key.
     void theKindOfAPresentationSourceComesFromItsNameAndWhetherItsAFolder()
     {
         QCOMPARE(deckKindOf("/decks/Sermon.pptx", false), DeckKind::Deck);

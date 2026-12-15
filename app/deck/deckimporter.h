@@ -27,12 +27,12 @@ class SongLibrary;
 // the GUI thread with DeckImport. It then passes the slides to ServiceList::addPresentation,
 // which publishes them and saves the item in one step. The importer handles a PDF the same way,
 // with no converter. DeckImport draws its pages (#344). A folder of PNG or JPEG slide images
-// needs no converter either, and becomes one item named for the folder (#515). When the library is busy, the importer
-// retries for a limited time and doesn't block. It imports one deck at a time. While a deck
-// converts, `progress` describes the current stage, and the operator can cancel the import
-// (#348). The service's report line shows whether the deck was added. The line's details hold
-// the deck report from deckreport.h, which gives advice for a failure or lists the warnings
-// for an added deck.
+// needs no converter either. It becomes one item named for the folder (#515). When the
+// library is busy, the importer retries for a limited time and doesn't block. It imports one
+// deck at a time. While a deck converts, `progress` describes the current stage, and the
+// operator can cancel the import (#348). The service's report line shows whether the deck was
+// added. The line's details hold the deck report from deckreport.h, which gives advice for a
+// failure or lists the warnings for an added deck.
 class DeckImporter : public QObject
 {
     Q_OBJECT
@@ -46,8 +46,8 @@ class DeckImporter : public QObject
     // The current stage of the deck import, as text for the operator (#348). Empty when the
     // importer isn't busy.
     Q_PROPERTY(QString progress READ progress NOTIFY progressChanged)
-    // The kinds of deck the importer converts, and PDFs, for a file dialog. Folders of slide
-    // images are chosen in a folder dialog.
+    // The kinds of deck the importer converts, and PDF, for a file dialog. The user chooses a
+    // folder of slide images in a folder dialog.
     Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
 
 public:
@@ -55,13 +55,14 @@ public:
     ~DeckImporter() override;
     static DeckImporter *create(QQmlEngine *qml, QJSEngine *);
 
-    // Whether `file` is a local deck, PDF or folder of slide images (deckKindOf), for drop
-    // targets. A folder's images are checked when it's imported.
+    // Whether `file` is a local deck, PDF or folder of slide images (deckKindOf). Drop targets
+    // use it. The import checks a folder's images.
     Q_INVOKABLE bool canImport(const QUrl &file) const;
-    // Converts `file` and adds it to service `serviceId` at position `at`, named for the file or folder.
+    // Converts `file` and adds it to service `serviceId` at position `at`, with the name of the
+    // file or folder.
     // An `at` of -1 means after the item selected now. The place is kept by the item it
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
-    // while another deck is in progress, or when canImport doesn't take it.
+    // while another deck is in progress, or when canImport rejects it.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
     // Converts presentation item `itemId`'s deck again from its file and replaces the item's
     // slides (#347). The item keeps its place and its settings. The service's report line

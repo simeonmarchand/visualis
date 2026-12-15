@@ -67,8 +67,8 @@ QStringList DeckImporter::nameFilters() const
 
 namespace {
 
-// The kind of a dropped or chosen file or folder. Only a drop or a dialog asks, so the path is
-// there and answers at once.
+// The kind of a dropped or chosen file or folder. Only a drop or a dialog calls this, so the
+// path exists and reading it doesn't block.
 DeckKind kindOfLocal(const QUrl &file)
 {
     if (!file.isLocalFile())
@@ -112,9 +112,9 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
                                                tr("Visualis doesn't know which deck file it came from."));
         return false;
     }
-    // Read from the name, so a deck on a volume that stopped answering can't block the GUI thread.
-    // Only a folder of slide images was imported without a deck or PDF extension. The conversion
-    // checks the path against this kind.
+    // Uses only the file name, so a deck on an unresponsive volume can't block the GUI thread.
+    // Only a folder of slide images gets imported without a deck or PDF extension. The
+    // conversion checks that the path is still this kind.
     const DeckKind kind = deckKindOf(source->path, !isPresentationFile(source->path));
     m_job = Job{serviceId, source->presentation, source->path, kind, source->title, library->mediaPath()};
     start();
