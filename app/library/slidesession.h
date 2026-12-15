@@ -97,15 +97,19 @@ public:
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
-    // Below 0, X snaps at the default distance and Y at X's.
+    // Below 0, X snaps at the default distance and Y snaps at X's distance. `keepAspect` works
+    // as it does in canvasDraggedFrame (#400).
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                                    bool snap = true, double snapThresholdX = -1.0,
-                                                   double snapThresholdY = -1.0) = 0;
+                                                   double snapThresholdY = -1.0, bool keepAspect = false) = 0;
     // What dragSlideFrame would return, changing nothing and signalling nothing, so a drag
     // previews on the canvas and saves once on release.
     Q_INVOKABLE virtual QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                                      bool snap = true, double snapThresholdX = -1.0,
-                                                     double snapThresholdY = -1.0) const = 0;
+                                                     double snapThresholdY = -1.0, bool keepAspect = false) const = 0;
+    // Sets the active region's width or height on every selected slide from the Box tab's Width
+    // or Height field (#400). resizedFrame resizes each slide's frame from that slide's own frame.
+    Q_INVOKABLE virtual void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) = 0;
     Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
     Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;
     Q_INVOKABLE virtual void resetSlideFrame() = 0;
@@ -174,8 +178,9 @@ public:
     bool removeSlide(const QString &) override { return false; }
     bool setSlideText(const QString &, const QString &) override { return false; }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
-    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double) override { return {}; }
-    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double) const override { return {}; }
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double, bool) override { return {}; }
+    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double, bool) const override { return {}; }
+    void resizeSelectedFrame(Qt::Orientation, double, bool) override {}
     QVariantMap nudgeSlideFrame(double, double, bool) override { return {}; }
     void alignSelectedFrame(const QString &) override {}
     void resetSlideFrame() override {}

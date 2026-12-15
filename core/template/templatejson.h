@@ -37,6 +37,9 @@ namespace visualis {
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},
 //     "outline": {"color": "#000000", "width": 0},
 //     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0},
+//     "boxStroke": {"enabled": false, "color": "#ffffff", "width": 0.002},   // the box's stroke
+//     "boxShadow": {"enabled": false, "color": "#000000", "opacity": 0.6, "blur": 0.4, "offset": 0.005},
+//                                  // and shadow (#400), separate from the text's. A missing key means none.
 //     "clock": {"twelveHour": false, "amPm": true, "seconds": true},  // how a clock box shows the
 //                                  // time (#394). Absent means the default. Saving writes it for
 //                                  // clock boxes.

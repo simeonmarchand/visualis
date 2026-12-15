@@ -107,6 +107,8 @@ Item {
                 dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
                 hasContent: image.active || label.text !== ""
                 fillName: "stageFill_" + region.regionId
+                strokeName: "stageStroke_" + region.regionId
+                boxShadowName: "stageBoxShadow_" + region.regionId
                 shadowName: "stageShadow_" + region.regionId
 
                 Rectangle {

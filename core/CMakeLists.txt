@@ -41,6 +41,8 @@ qt_add_library(visualis_core STATIC
     media/mediafiles.h
     media/mediaresolve.cpp
     media/mediaresolve.h
+    media/mediasearch.cpp
+    media/mediasearch.h
     media/medialimits.h
     media/mediastore.cpp
     media/mediastore.h

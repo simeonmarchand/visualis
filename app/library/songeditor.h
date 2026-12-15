@@ -152,12 +152,13 @@ public:
     // so QML canvas drags stay silky smooth without rebuilding SlideStrip thumbnails mid-drag.
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                  bool snap = true, double snapThresholdX = -1.0,
-                                 double snapThresholdY = -1.0) const override;
+                                 double snapThresholdY = -1.0, bool keepAspect = false) const override;
     // Drags or resizes the active region's frame on all selected slides with optional magnetic
     // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = true, double snapThresholdX = -1.0,
-                               double snapThresholdY = -1.0) override;
+                               double snapThresholdY = -1.0, bool keepAspect = false) override;
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override;
     // Nudges the active region's frame on all selected slides by (dx, dy) fractions.
     QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) override;
     // Aligns the active region's frame on all selected slides ("left", "centerH", "right",

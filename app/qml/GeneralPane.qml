@@ -2,11 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
 // The General pane of Settings (#261) holds defaults that are set once and left alone: how
-// stills fill the outputs, and the church logo that go to logo shows (#360).
+// stills fill the outputs, the church logo that go to logo shows (#360), and the folders
+// searched for missing media files (#421).
 ScrollView {
     id: pane
     objectName: "generalPane"
@@ -159,6 +161,78 @@ ScrollView {
             color: Theme.textTertiary
             wrapMode: Text.WordWrap
         }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Missing media"
+        }
+
+        Repeater {
+            model: MissingMediaSearch.folders
+
+            RowLayout {
+                id: folderRow
+                required property string modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: Theme.sm
+
+                Label {
+                    Layout.fillWidth: true
+                    text: folderRow.modelData
+                    font: Theme.fontBody
+                    color: Theme.textPrimary
+                    elide: Text.ElideMiddle
+                }
+                VIconButton {
+                    objectName: "searchFolderRemove" + folderRow.index
+                    iconName: "x"
+                    tooltipText: "Stop searching this folder"
+                    onClicked: MissingMediaSearch.removeFolder(folderRow.modelData)
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.sm
+
+            VButton {
+                objectName: "addSearchFolder"
+                Layout.fillWidth: true
+                text: "Add folder…"
+                iconName: "folder"
+                compact: true
+                onClicked: searchFolderDialog.open()
+            }
+            VButton {
+                objectName: "searchMissingMedia"
+                Layout.fillWidth: true
+                text: MissingMediaSearch.searching ? "Searching…" : "Search now"
+                iconName: "search"
+                compact: true
+                enabled: MissingMediaSearch.canSearch
+                onClicked: MissingMediaSearch.searchLibrary()
+            }
+        }
+
+        Label {
+            objectName: "missingSearchReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: MissingMediaSearch.report
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "When a media file is missing from the library, Visualis looks in these folders and their subfolders for a file with the same name. It puts the file back only if it's exactly the one that was imported. This runs after each media check, or now with Search now."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
     }
 
     BackgroundPicker {
@@ -166,5 +240,12 @@ ScrollView {
         objectName: "logoPicker"
         title: "Choose Logo"
         imagesOnly: true
+    }
+
+    FolderDialog {
+        id: searchFolderDialog
+        objectName: "searchFolderDialog"
+        title: "Choose a folder to search for missing media"
+        onAccepted: MissingMediaSearch.addFolder(selectedFolder)
     }
 }

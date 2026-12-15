@@ -189,14 +189,18 @@ public:
     // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
-    // (dx, dy) from `start`, the frame when the drag began, with `snap` and the thresholds as
-    // canvasDraggedFrame takes them.
+    // (dx, dy) from `start`, the frame when the drag began. `snap`, the thresholds and
+    // `keepAspect` work as they do in canvasDraggedFrame.
     Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy,
-                               bool snap = false, double snapThresholdX = -1, double snapThresholdY = -1);
+                               bool snap = true, double snapThresholdX = -1, double snapThresholdY = -1,
+                               bool keepAspect = false);
     // What dragFrame would set, as {frame, snapX, snapY}, changing nothing: the canvas shows
     // this while a drag is under way and calls dragFrame once on release. Empty on a built-in.
     Q_INVOKABLE QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
-                                             bool snap, double snapThresholdX, double snapThresholdY) const;
+                                             bool snap = true, double snapThresholdX = -1,
+                                             double snapThresholdY = -1, bool keepAspect = false) const;
+    // Sets the region's frame from the Box tab's Width or Height field (#400), as resizedFrame does.
+    Q_INVOKABLE void resizeFrame(Qt::Orientation orientation, double size, bool keepAspect);
 
     // Saves an edit that's waiting to. False if it couldn't be saved; the edit then stays
     // here, and a busy library is tried again.
