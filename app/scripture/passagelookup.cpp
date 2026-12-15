@@ -16,8 +16,19 @@ const QString kHistoryKey = QStringLiteral("scripture/lookupHistory");
 } // namespace
 
 PassageLookup::PassageLookup(ServiceList *services, LiveState *live, SongLibrary *songs, QObject *parent)
-    : QObject(parent), m_services(services), m_live(live), m_songs(songs)
+    : QObject(parent), m_services(services), m_live(live)
 {
+    // Picking a service item or a library song is what Show mode lists from then on.
+    if (services)
+        connect(services, &ServiceList::selectionChanged, this, [this] {
+            if (!m_services->showsLibrarySong())
+                hide();
+        });
+    if (songs)
+        connect(songs, &SongLibrary::selectionChanged, this, [this, songs] {
+            if (!songs->selectedId().isEmpty())
+                hide();
+        });
 }
 
 PassageLookup *PassageLookup::create(QQmlEngine *qml, QJSEngine *)
@@ -35,7 +46,46 @@ bool PassageLookup::show(const QString &reference, int slide)
     if (!reading)
         return false;
     remember(reading->item.title, reading->item.body);
-    return m_live->show(reading->live, slide);
+    const bool shownAtSlide = m_live->show(reading->live, slide);
+    m_shown = reading->live;
+    m_services->showLibrarySong();
+    emit shownChanged();
+    return shownAtSlide;
+}
+
+bool PassageLookup::goLive(int slide)
+{
+    if (!m_shown || !m_live || slide < 0 || slide >= m_shown->slides.size())
+        return false;
+    return m_live->show(*m_shown, slide);
+}
+
+bool PassageLookup::addToService()
+{
+    return m_shown && m_services && m_services->addScripture(m_services->openId(), m_shown->source->body);
+}
+
+QString PassageLookup::title() const
+{
+    return m_shown ? m_shown->source->title : QString();
+}
+
+QVariantList PassageLookup::slides() const
+{
+    return m_shown ? slideMaps(m_shown->slides, /*songGroups=*/false) : QVariantList();
+}
+
+QString PassageLookup::itemId() const
+{
+    return m_shown ? m_shown->id().toString(QUuid::WithoutBraces) : QString();
+}
+
+void PassageLookup::hide()
+{
+    if (!m_shown)
+        return;
+    m_shown.reset();
+    emit shownChanged();
 }
 
 QVariantList PassageLookup::history() const

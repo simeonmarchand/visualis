@@ -3,6 +3,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "live/recovery.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/passagelookup.h"
 #include "scripture/translationstore.h"
@@ -141,6 +142,93 @@ private slots:
         QVERIFY(fresh.lookup.show(QStringLiteral("Acts 8:36")));
         QCOMPARE(fresh.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
         QVERIFY2(fresh.services.report().contains(QStringLiteral("shows in BSB")), qPrintable(fresh.services.report()));
+    }
+
+    // Show mode lists the passage looked up, as it lists a library song, until the operator
+    // picks a service item or a library song, or a service item goes live. A tile takes its
+    // slide live.
+    void showModeListsThePassageUntilSomethingElseIsPicked()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(!app.lookup.shown());
+
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
+        QVERIFY(app.lookup.shown());
+        QVERIFY(app.services.showsLibrarySong());   // the service grid steps aside
+        QCOMPARE(app.lookup.title(), QStringLiteral("Acts 8:36–38"));
+        QCOMPARE(app.lookup.slides().size(), app.live.slideCount());
+        QCOMPARE(app.lookup.itemId(), app.live.itemIdString());
+
+        app.live.clearAll();
+        QVERIFY(app.lookup.goLive(0));
+        QVERIFY(!app.live.textCleared());
+        QCOMPARE(app.live.itemIdString(), app.lookup.itemId());
+        QVERIFY(!app.lookup.goLive(app.live.slideCount()));   // no such slide: nothing changes
+        QCOMPARE(app.live.itemIdString(), app.lookup.itemId());
+
+        app.services.select(0);
+        QVERIFY(!app.lookup.shown());
+        QVERIFY(!app.lookup.goLive(0));
+
+        // A service item going live brings its slides back into view.
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        QVERIFY(app.services.goLive(0));
+        QVERIFY(!app.lookup.shown());
+
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        app.songs.select(song.id.toString(QUuid::WithoutBraces));
+        QVERIFY(!app.lookup.shown());
+    }
+
+    // The passage shown goes into the open service as a reading, after the selected item.
+    void thePassageShownIsAddedToTheService()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("acts 8:36-38")));
+        QVERIFY(!app.lookup.addToService());   // no service open
+
+        QVERIFY(app.services.createService(QStringLiteral("Sunday")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY(app.services.addText(app.services.openId(), QStringLiteral("Notices"), QStringLiteral("Lunch after")));
+        app.services.select(0);
+        QVERIFY(app.lookup.show(QStringLiteral("acts 8:36-38")));
+        QVERIFY(app.lookup.addToService());
+        QCOMPARE(app.services.items().size(), 3);
+        QCOMPARE(app.services.items().value(1).toMap().value("title").toString(), QStringLiteral("Acts 8:36–38"));
+    }
+
+    // After a crash the passage comes back on screen at its slide without the Bibles, as a
+    // reading does: the journal keeps the item and the song it expanded to.
+    void aPassageComesBackAfterACrashWithoutTheBibles()
+    {
+        const QString library = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        Content shown;
+        {
+            App app(buildBibles({"KJV"}));
+            QVERIFY(app.songs.openLibrary(library));
+            Recovery recovery;
+            recovery.start(journal, &app.live);
+            QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
+            shown = app.live.content();
+        }   // no finish(): the process died
+
+        App app(m_dir.filePath(QStringLiteral("no-bibles.sqlite")));
+        QVERIFY(app.songs.openLibrary(library));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &app.live));
+        app.services.resumeLive();
+        QVERIFY(app.live.hasSlide());
+        QCOMPARE(app.live.content(), shown);
+        QVERIFY(app.services.items().isEmpty());
     }
 
     static QStringList referencesIn(const QVariantList &history)
