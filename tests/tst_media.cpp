@@ -468,6 +468,34 @@ private slots:
         QCOMPARE(store.load(a.id)->originalName, a.originalName);
     }
 
+    // #495: whether a video background loops or plays once is the asset's, and loops unless the
+    // operator says otherwise.
+    void aVideoLoopsUntilSetToPlayOnce()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset a = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        QVERIFY(store.save(a).ok);
+        QVERIFY(!store.load(a.id)->playOnce);
+
+        QVERIFY(store.setPlayOnce(a.id, true).ok);
+        QVERIFY(store.load(a.id)->playOnce);
+        QVERIFY(store.list().first().playOnce);
+        // A later save of the asset keeps what it carries.
+        a = *store.load(a.id);
+        a.originalName = "Countdown 5 min.mp4";
+        QVERIFY(store.save(a).ok);
+        QVERIFY(store.load(a.id)->playOnce);
+
+        QVERIFY(store.setPlayOnce(a.id, false).ok);
+        QVERIFY(!store.load(a.id)->playOnce);
+
+        const MediaStore::Result gone = store.setPlayOnce(QUuid::createUuid(), true);
+        QVERIFY(!gone.ok);
+        QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
+    }
+
     // H1: another program holding the write lock makes a save fail at once with `busy`, so the
     // GUI thread retries later instead of waiting out the 5 s busy timeout.
     void aSaveWhileAnotherProgramWritesIsBusyAtOnce()
@@ -687,6 +715,35 @@ private slots:
         QVERIFY(store.list().isEmpty());
         MediaAsset a = asset("Cross.png");
         QVERIFY(store.save(a).ok);
+    }
+
+    // #495: videos imported before the play-once choice existed keep looping.
+    void videosFromBeforePlayOnceKeepLooping()
+    {
+        QTemporaryDir dir;
+        const std::vector<Migration> &all = Library::migrations();
+        const auto before = std::find_if(all.begin(), all.end(), [](const Migration &m) {
+            return m.statements.join(' ').contains("play_once");
+        });
+        QVERIFY(before != all.end());
+        const QUuid id = QUuid::createUuid();
+        {
+            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), before));
+            QVERIFY2(old.library, qPrintable(old.message));
+            const QString hash = sha256("old video");
+            QSqlQuery q(old.library->database());
+            q.prepare("INSERT INTO media_asset (id, content_hash, file, kind, created_at) VALUES (?, ?, ?, 'video', '')");
+            q.addBindValue(id.toString(QUuid::WithoutBraces));
+            q.addBindValue(hash);
+            q.addBindValue(mediaFileFor(hash, "mp4"));
+            QVERIFY(q.exec());
+        }
+        auto now = Library::open(dir.path());
+        QVERIFY2(now.library, qPrintable(now.message));
+        const std::optional<MediaAsset> loaded = MediaStore(*now.library).load(id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->kind, MediaAsset::Kind::Video);
+        QVERIFY(!loaded->playOnce);
     }
 };
 

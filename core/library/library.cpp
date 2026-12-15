@@ -299,6 +299,9 @@ const std::vector<Migration> &Library::migrations()
         // file shows. A deck imported before #347 has -1 and '', meaning not known.
         {15, {"ALTER TABLE presentation ADD COLUMN source_size INTEGER NOT NULL DEFAULT -1",
               "ALTER TABLE presentation ADD COLUMN source_modified TEXT NOT NULL DEFAULT ''"}},
+        // Whether a video background plays once instead of looping (#495). 0, looping, for every
+        // video imported before.
+        {16, {"ALTER TABLE media_asset ADD COLUMN play_once INTEGER NOT NULL DEFAULT 0"}},
     };
     return all;
 }
