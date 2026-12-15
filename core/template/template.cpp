@@ -202,25 +202,114 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
     return out;
 }
 
-std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY)
+namespace {
+
+// Where a frame scaled by aspectScaledFrame stays put on one axis.
+enum class Anchor { Start, Center, End };
+
+// `start` scaled by `scale` on both axes, holding each axis at its anchor. The scale is first
+// kept between the smallest that leaves both sides at least kMinFrameSize and the largest that
+// keeps the frame on the output.
+QRectF aspectScaledFrame(const QRectF &start, double scale, Anchor anchorX, Anchor anchorY)
 {
-    for (const double v : {start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()})
-        if (!std::isfinite(v))
-            return std::nullopt;
-    const double threshX = !snap ? 0.0
-        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
-    const double threshY = !snap ? 0.0
-        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
-    SnappedFrame res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
-    const auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
-    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
+    const auto room = [](double lo, double hi, Anchor a) {
+        switch (a) {
+        case Anchor::Start: return 1.0 - lo;
+        case Anchor::End: return hi;
+        case Anchor::Center: return 2.0 * std::min((lo + hi) / 2.0, 1.0 - (lo + hi) / 2.0);
+        }
+        return hi - lo;
+    };
+    const double w = std::max(start.width(), 1e-9), h = std::max(start.height(), 1e-9);
+    const double most = std::min(room(start.left(), start.right(), anchorX) / w,
+                                 room(start.top(), start.bottom(), anchorY) / h);
+    const double least = std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h));
+    const double s = std::clamp(scale, least, most);
+    const auto place = [](double lo, double hi, double size, Anchor a) {
+        switch (a) {
+        case Anchor::Start: return lo;
+        case Anchor::End: return hi - size;
+        case Anchor::Center: return (lo + hi - size) / 2.0;
+        }
+        return lo;
+    };
+    return QRectF(place(start.left(), start.right(), w * s, anchorX), place(start.top(), start.bottom(), h * s, anchorY),
+                  w * s, h * s);
+}
+
+// A resize of `start` by `edges` and `delta` that keeps its aspect ratio.
+QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
+{
+    const QRectF free = draggedFrame(start, edges, delta);
+    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
+    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
+    const double sx = free.width() / start.width();
+    const double sy = free.height() / start.height();
+    const double scale = horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy)
+                                                : (horizontal ? sx : sy);
+    const auto anchor = [](bool startEdge, bool endEdge) {
+        return startEdge ? Anchor::End : (endEdge ? Anchor::Start : Anchor::Center);
+    };
+    return aspectScaledFrame(start, scale, anchor(edges & Qt::LeftEdge, edges & Qt::RightEdge),
+                             anchor(edges & Qt::TopEdge, edges & Qt::BottomEdge));
+}
+
+double round4(double v) { return std::round(v * 10000.0) / 10000.0; }
+
+// `frame` rounded to 4 places, on the output and no smaller than kMinFrameSize.
+QRectF roundedOnOutput(const QRectF &frame)
+{
+    const double x = std::clamp(round4(frame.x()), 0.0, 1.0 - kMinFrameSize);
+    const double y = std::clamp(round4(frame.y()), 0.0, 1.0 - kMinFrameSize);
     const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
     const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
-    res.frame = QRectF(x, y, std::clamp(round4(res.frame.width()), kMinFrameSize, maxW),
-                       std::clamp(round4(res.frame.height()), kMinFrameSize, maxH));
+    return QRectF(x, y, std::clamp(round4(frame.width()), kMinFrameSize, maxW),
+                  std::clamp(round4(frame.height()), kMinFrameSize, maxH));
+}
+
+bool allFinite(std::initializer_list<double> values)
+{
+    return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
+}
+
+} // namespace
+
+std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                               bool snap, double snapThresholdX, double snapThresholdY,
+                                               bool keepAspect)
+{
+    if (!allFinite({start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()}))
+        return std::nullopt;
+    constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
+    SnappedFrame res;
+    if (keepAspect && edges != kAll && edges) {
+        res.frame = aspectDraggedFrame(start, edges, delta);
+    } else {
+        const double threshX = !snap ? 0.0
+            : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
+        const double threshY = !snap ? 0.0
+            : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
+        res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
+    }
+    res.frame = roundedOnOutput(res.frame);
     return res;
+}
+
+std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect)
+{
+    if (!allFinite({frame.x(), frame.y(), frame.width(), frame.height(), size}))
+        return std::nullopt;
+    const bool horizontal = orientation == Qt::Horizontal;
+    if (keepAspect) {
+        const double scale = size / (horizontal ? frame.width() : frame.height());
+        return roundedOnOutput(aspectScaledFrame(frame, scale, Anchor::Start, Anchor::Start));
+    }
+    QRectF out = frame;
+    if (horizontal)
+        out.setWidth(size);
+    else
+        out.setHeight(size);
+    return roundedOnOutput(out);
 }
 
 std::optional<FrameAlign> frameAlignFromName(const QString &name)

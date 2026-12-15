@@ -52,6 +52,8 @@ Template sample()
     a.shadow = {true, QStringLiteral("#102030"), 0.4, 0.2, -0.01};
     a.outline = {QStringLiteral("#ffffff"), 0.002};
     a.fill = {true, QStringLiteral("#112233"), 0.75, 0.04, 0.02};
+    a.boxStroke = {true, QStringLiteral("#80ff0000"), 0.004};
+    a.boxShadow = {true, QStringLiteral("#203040"), 0.5, 0.3, 0.01};
     RegionStyle b;
     b.frame = QRectF(0.1, 0.9, 0.5, 0.05);
     b.capitalization = Capitalization::TitleCase;
@@ -583,6 +585,53 @@ private slots:
         // Upper-case hex reads as lower-case, as the style colors do.
         r = templateFromJson(minimal({{"backgroundColor", "#ABCDEF"}}));
         QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#abcdef"));
+    }
+
+    // #400: a box's own stroke and shadow. Templates saved before them have neither key, read
+    // without a warning, and draw no stroke or box shadow.
+    void aTemplateWithoutBoxStrokeOrShadowDrawsNone()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{
+            {"id", "main"}, {"fill", QJsonObject{{"enabled", true}}}}}}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        const RegionStyle &s = r.tmpl->regions[0].style;
+        QVERIFY(!s.boxStroke.enabled);
+        QVERIFY(!s.boxShadow.enabled);
+        for (const Template &t : builtInTemplates()) {
+            for (const TextRegion &region : t.regions) {
+                QVERIFY(!region.style.boxStroke.enabled);
+                QVERIFY(!region.style.boxShadow.enabled);
+            }
+        }
+    }
+
+    void aBadBoxStrokeOrShadowIsReported_data()
+    {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<QString>("where");
+        QTest::newRow("stroke not an object") << "boxStroke" << QJsonValue("thick") << "boxStroke";
+        QTest::newRow("stroke enabled") << "boxStroke" << QJsonValue(QJsonObject{{"enabled", "yes"}}) << "boxStroke.enabled";
+        QTest::newRow("stroke color") << "boxStroke" << QJsonValue(QJsonObject{{"color", "red"}}) << "boxStroke.color";
+        QTest::newRow("stroke too wide") << "boxStroke" << QJsonValue(QJsonObject{{"width", 0.2}}) << "boxStroke.width";
+        QTest::newRow("stroke negative") << "boxStroke" << QJsonValue(QJsonObject{{"width", -0.01}}) << "boxStroke.width";
+        QTest::newRow("shadow enabled") << "boxShadow" << QJsonValue(QJsonObject{{"enabled", 1}}) << "boxShadow.enabled";
+        QTest::newRow("shadow color") << "boxShadow" << QJsonValue(QJsonObject{{"color", "#fff"}}) << "boxShadow.color";
+        QTest::newRow("shadow opacity") << "boxShadow" << QJsonValue(QJsonObject{{"opacity", 1.5}}) << "boxShadow.opacity";
+        QTest::newRow("shadow blur") << "boxShadow" << QJsonValue(QJsonObject{{"blur", 2}}) << "boxShadow.blur";
+        QTest::newRow("shadow offset") << "boxShadow" << QJsonValue(QJsonObject{{"offset", 0.5}}) << "boxShadow.offset";
+    }
+    void aBadBoxStrokeOrShadowIsReported()
+    {
+        QFETCH(QString, key);
+        QFETCH(QJsonValue, value);
+        QFETCH(QString, where);
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{
+            {"id", "main"}, {key, value}}}}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains(where), qPrintable(r.warnings[0]));
+        QCOMPARE(r.tmpl->regions[0].style, RegionStyle{});
     }
 
     // #362: which of a song's slides show the credit region.
@@ -1625,6 +1674,92 @@ private slots:
         // Not a drag at all.
         QVERIFY(!canvasDraggedFrame(start, kAll, {qQNaN(), 0}, true, 0.005, 0.005));
         QVERIFY(!canvasDraggedFrame(QRectF(qInf(), 0, 0.4, 0.3), kAll, {0, 0}, true, 0.005, 0.005));
+    }
+
+    // #400: with the aspect ratio locked, a resize scales the box by one factor. A corner scales
+    // by the side that moved more, from the opposite corner. A side scales from the opposite side,
+    // and the other axis grows evenly about the box's centre.
+    void aLockedResizeKeepsTheAspectRatio_data()
+    {
+        QTest::addColumn<QRectF>("start");
+        QTest::addColumn<int>("edges");
+        QTest::addColumn<QPointF>("delta");
+        QTest::addColumn<QRectF>("expected");
+        const QRectF box(0.2, 0.2, 0.4, 0.2);   // twice as wide as high, in fractions
+        QTest::newRow("bottom-right, x moved more") << box << int(Qt::RightEdge | Qt::BottomEdge)
+                                                    << QPointF(0.1, 0.02) << QRectF(0.2, 0.2, 0.5, 0.25);
+        QTest::newRow("top-left, y moved more") << box << int(Qt::LeftEdge | Qt::TopEdge)
+                                                << QPointF(-0.02, -0.1) << QRectF(0.0, 0.1, 0.6, 0.3);
+        QTest::newRow("right side") << box << int(Qt::RightEdge) << QPointF(0.2, 0.0)
+                                    << QRectF(0.2, 0.15, 0.6, 0.3);
+        QTest::newRow("bottom side") << box << int(Qt::BottomEdge) << QPointF(0.0, -0.1)
+                                     << QRectF(0.3, 0.2, 0.2, 0.1);
+        // Stops where the first side meets the output's edge.
+        QTest::newRow("stops at the bottom") << QRectF(0.1, 0.7, 0.4, 0.2) << int(Qt::RightEdge | Qt::BottomEdge)
+                                             << QPointF(0.3, 0.0) << QRectF(0.1, 0.7, 0.6, 0.3);
+        // And where its shorter side reaches the smallest size.
+        QTest::newRow("stops at the smallest") << box << int(Qt::RightEdge | Qt::BottomEdge)
+                                               << QPointF(-0.5, 0.0) << QRectF(0.2, 0.2, 0.1, 0.05);
+        // A move is a move.
+        QTest::newRow("move") << box << int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge)
+                              << QPointF(0.1, 0.1) << QRectF(0.3, 0.3, 0.4, 0.2);
+    }
+    void aLockedResizeKeepsTheAspectRatio()
+    {
+        QFETCH(QRectF, start);
+        QFETCH(int, edges);
+        QFETCH(QPointF, delta);
+        QFETCH(QRectF, expected);
+        const auto res = canvasDraggedFrame(start, Qt::Edges(edges), delta, false, -1, -1, true);
+        QVERIFY(res);
+        QCOMPARE(res->frame, expected);
+    }
+
+    // A locked resize doesn't snap to the centre, which would break the ratio.
+    void aLockedResizeDoesntSnap()
+    {
+        const QRectF box(0.2, 0.2, 0.4, 0.2);
+        const auto unlocked = canvasDraggedFrame(box, Qt::RightEdge, {0.198, 0}, true, 0.005, 0.005);
+        QVERIFY(unlocked && unlocked->snapX);
+        const auto locked = canvasDraggedFrame(box, Qt::RightEdge, {0.198, 0}, true, 0.005, 0.005, true);
+        QVERIFY(locked && !locked->snapX && !locked->snapY);
+        QCOMPARE(locked->frame, QRectF(0.2, 0.1505, 0.598, 0.299));
+    }
+
+    // The Width and Height fields (#400): the box keeps its place and stays on the output and no
+    // smaller than kMinFrameSize. Locked, the other side follows.
+    void theSizeFieldsResizeTheBox_data()
+    {
+        QTest::addColumn<int>("orientation");
+        QTest::addColumn<double>("size");
+        QTest::addColumn<bool>("locked");
+        QTest::addColumn<QRectF>("expected");
+        const int h = Qt::Horizontal, v = Qt::Vertical;
+        QTest::newRow("width") << h << 0.5 << false << QRectF(0.2, 0.2, 0.5, 0.2);
+        QTest::newRow("width, locked") << h << 0.5 << true << QRectF(0.2, 0.2, 0.5, 0.25);
+        QTest::newRow("height, locked") << v << 0.3 << true << QRectF(0.2, 0.2, 0.6, 0.3);
+        QTest::newRow("too wide") << h << 0.9 << false << QRectF(0.2, 0.2, 0.8, 0.2);
+        QTest::newRow("too wide, locked") << h << 0.9 << true << QRectF(0.2, 0.2, 0.8, 0.4);
+        QTest::newRow("too tall, locked") << v << 0.7 << true << QRectF(0.2, 0.2, 0.8, 0.4);
+        QTest::newRow("too narrow") << h << 0.01 << false << QRectF(0.2, 0.2, 0.05, 0.2);
+        QTest::newRow("too narrow, locked") << h << 0.01 << true << QRectF(0.2, 0.2, 0.1, 0.05);
+        QTest::newRow("rounded") << h << 0.123456 << false << QRectF(0.2, 0.2, 0.1235, 0.2);
+    }
+    void theSizeFieldsResizeTheBox()
+    {
+        QFETCH(int, orientation);
+        QFETCH(double, size);
+        QFETCH(bool, locked);
+        QFETCH(QRectF, expected);
+        const auto res = resizedFrame(QRectF(0.2, 0.2, 0.4, 0.2), Qt::Orientation(orientation), size, locked);
+        QVERIFY(res);
+        QCOMPARE(*res, expected);
+    }
+
+    void aSizeThatIsntANumberChangesNothing()
+    {
+        QVERIFY(!resizedFrame(QRectF(0.2, 0.2, 0.4, 0.2), Qt::Horizontal, qQNaN(), true));
+        QVERIFY(!resizedFrame(QRectF(0.2, 0.2, 0.4, qInf()), Qt::Horizontal, 0.5, false));
     }
 
 private:

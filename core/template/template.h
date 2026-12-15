@@ -74,6 +74,21 @@ public:
     bool operator==(const BoxFill &) const = default;
 };
 
+// A line around a region's box (#400), drawn inside its frame with the fill's corner radius.
+struct BoxStroke {
+    Q_GADGET
+    Q_PROPERTY(bool enabled MEMBER enabled)
+    Q_PROPERTY(QString color MEMBER color)
+    Q_PROPERTY(double width MEMBER width)
+
+public:
+    bool enabled = false;
+    QString color = QStringLiteral("#ffffff");
+    double width = 0.002;    // 0–0.05 of the output's height
+
+    bool operator==(const BoxStroke &) const = default;
+};
+
 // How one text region looks. Colors are "#rrggbb" or "#aarrggbb".
 struct RegionStyle {
     Q_GADGET
@@ -97,6 +112,8 @@ struct RegionStyle {
     Q_PROPERTY(visualis::Shadow shadow MEMBER shadow)
     Q_PROPERTY(visualis::Outline outline MEMBER outline)
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
+    Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
+    Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
@@ -117,6 +134,10 @@ public:
     Shadow shadow;
     Outline outline;
     BoxFill fill;
+    // The box's own stroke and shadow (#400), apart from the text's outline and shadow. The box
+    // shadow falls from the fill and stroke.
+    BoxStroke boxStroke;
+    Shadow boxShadow;
 
     bool operator==(const RegionStyle &) const = default;
 
@@ -352,10 +373,19 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
                                  double snapThresholdY = -1.0);
 // A drag as an editor's canvas sends it (#200), the same for every editor: with `snap`, the
 // center snaps within each axis's threshold (one that isn't finite or is below zero takes
-// the default; Y's, X's); without it, never. The frame is rounded to 4 places and kept on
-// the output. nullopt if any input isn't finite.
+// the default; Y's, X's); without it, never. With `keepAspect` (#400), a resize keeps
+// `start`'s aspect ratio and doesn't snap: a corner scales by the side that moved more, from the
+// opposite corner, and a side scales from the opposite side with the other axis growing evenly
+// about the center. The frame is rounded to 4 places and kept on the output. nullopt if any
+// input isn't finite.
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY);
+                                               bool snap, double snapThresholdX, double snapThresholdY,
+                                               bool keepAspect = false);
+// `frame` with its width (Qt::Horizontal) or height set to `size`, as the Box tab's size fields
+// set it (#400). The frame keeps its x and y. With `keepAspect` the other side scales with it.
+// The result stays on the output and no smaller than kMinFrameSize, and is rounded to 4 places.
+// nullopt if any input isn't finite.
+std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect);
 
 // The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
 // it on the output.

@@ -263,6 +263,35 @@ private slots:
         QCOMPARE(o, QJsonObject());
     }
 
+    // #400: a slide overrides its box's stroke and shadow key by key, as it does the fill.
+    void boxStrokeAndShadowOverrides()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "boxStroke.enabled", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "boxStroke.color", "#ff0000"), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "boxStroke.width", 0.01), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "boxShadow.enabled", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "boxShadow.blur", 0.4), QString());
+
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "boxStroke.width", 0.5).isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "boxStroke.color", "red").isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "boxShadow.offset", 1.0).isEmpty());
+        QCOMPARE(o, valid);
+        QCOMPARE(overrides::overriddenProperties(o, "main"),
+                 (QStringList{"boxShadow.blur", "boxShadow.enabled", "boxStroke.color", "boxStroke.enabled",
+                              "boxStroke.width"}));
+
+        const RegionStyle styled = *effectiveStyle(builtInLyricsTemplate(), "main", o);
+        QVERIFY(styled.boxStroke.enabled);
+        QCOMPARE(styled.boxStroke.color, QStringLiteral("#ff0000"));
+        QCOMPARE(styled.boxStroke.width, 0.01);
+        QVERIFY(styled.boxShadow.enabled);
+        QCOMPARE(styled.boxShadow.blur, 0.4);
+        // The text's shadow follows the template.
+        QCOMPARE(styled.shadow, builtInLyricsTemplate().region("main")->style.shadow);
+    }
+
     // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
     void slideEnabledAndNotesMetadata()
     {
