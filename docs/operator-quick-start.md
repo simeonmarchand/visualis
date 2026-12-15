@@ -2,16 +2,20 @@
 
 This guide is for the volunteer running Visualis during a service. It covers the controls you need on a Sunday morning. Keys are for a Mac keyboard. ⌘ is Command, ⌥ is Option, and ⇧ is Shift.
 
-The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. The ⌘ keys work in every mode, even while you type.
+The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
+
+The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window before you press a key or the clicker.
+
+If the right rail with the preview and the clear buttons is hidden, click the right-most button in the toolbar to show it.
 
 **Headers and items.** A service is a list of items, such as songs, readings, media and presentations. Headers are dividers that group the items, for example "Worship" or "Sermon". A header never shows on the audience or stage output, and Next skips over it. In the sidebar, click the arrow next to a header to hide or show the items under it. In the center, click the arrow on an item's title row to hide or show its slides.
 
 ## Before the service
 
 1. **Check the outputs.** In the toolbar, the **Audience** and **Stage** buttons are green when each output is on its display. If either button is amber and reads "Off", click it to turn the output back on. If either is grey, Visualis can't find its display. Check the cable. To pick which display each output uses, open Settings (⌘,) and choose Displays.
-2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, click **Show** in the toolbar or press ⌘1.
-3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file, and click it to fix the problem. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
-4. **Pick a background** if the first item doesn't have its own. In the right rail, under **Background**, click **Choose…**.
+2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, press ⌘1, or click the first mode button in the toolbar (its tooltip says Show).
+3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
+4. **Pick a background** if the first item doesn't have its own. In the right rail, under **Background**, click **Choose…**. The background you pick goes on the audience output at once.
 
 ## Running the service
 
@@ -21,8 +25,12 @@ The slide keys work only in Show mode (⌘1), and only when you aren't typing in
    - Previous slide: Left Arrow, Up Arrow or Page Up
 
    After the last slide of an item, Next moves to the first slide of the next item. Most clickers send Page Down and Page Up, so they work without any setup.
-3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Song tiles show each group's hot key.
-4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses.
+3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
+4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Hover a result to see its buttons:
+   - **Show** (the play button) takes a song live at once.
+   - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
+
+   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode.
 
 ## Clearing the screen
 
@@ -40,9 +48,9 @@ Taking any slide live also turns off black or the logo. Black and the logo never
 
 The **Logo** button reads **No Logo** until someone sets a logo in Settings, under General. If it reads **Logo Missing**, the logo's file is gone, and the audience output shows black instead of the logo.
 
-On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't work. The blank button on most clickers sends a period, so it goes to black.
+On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't work. On many clickers the blank button sends a period, so it goes to black. If yours removes the background instead, it sends B: use the **Black** button or the period key.
 
-The toolbar also has a **Clear All** button, next to the search field.
+The toolbar also has a red **Clear All** icon near its right end.
 
 ## Backgrounds and video
 
@@ -73,18 +81,19 @@ Check these in order:
 
 1. **Black or the logo is on.** The **Black** or **Logo** button is red. Press the same key again, or take the next slide live. If the Logo button reads **Logo Missing**, the logo's file is gone, so the audience output shows black. Fix it in Settings, under General, after the service.
 2. **The output is turned off.** The **Audience** or **Stage** button in the toolbar is amber and reads "Off". Click it, or press ⌘⇧1 for the audience output or ⌘⇧2 for the stage output.
-3. **Everything is cleared.** The preview says **Output Clear**. Take a slide live, or click **Show Bg** to bring the background back.
+3. **Everything is cleared.** The preview says **Output Clear** (when the menu above the preview is set to the audience). Take a slide live, or click **Show Bg** to bring the background back.
 4. **The background file is missing or won't play.** A banner above the panes says so. Choose another background with **Choose…**.
+5. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending it. Check that the projector or TV is on and on the right input, and that its cable is in.
 
 ### A display is unplugged
 
-The other outputs keep running. A banner tells you which output stopped, for example "Stage isn't showing: its display isn't connected." When you plug the display back in, a banner says "Displays are reconnecting…", and the output returns to that display on its own. If it doesn't, click **Displays…** in the banner and check which display the output uses.
+The other outputs keep running. A banner tells you which output stopped, for example "Stage isn't showing: its display isn't connected." When you plug the display back in, a banner says "Displays are reconnecting…", and the output returns to that display on its own. If it doesn't, click **Displays…** in the banner and check which display the output uses. Then close Settings, so the keys and the clicker work again.
 
 If a banner says "Identical displays", two displays report the same name, so Visualis may mix them up. Click **Displays…** and check that each output is on the right display. If they are, click **They're right**.
 
-### Visualis quit or crashed
+### Visualis froze, quit or crashed
 
-1. Open Visualis again.
+1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
 2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. A banner starts with "Visualis didn't quit normally last time" and names the slide it reopened on.
 3. Check the preview, then click **OK** on the banner and carry on.
 
