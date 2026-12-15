@@ -267,6 +267,18 @@ private slots:
         QFETCH(bool, due);
         QCOMPARE(visualis::backupDue(schedule, last, now), due);
     }
+
+    // Back Up Now pressed twice, or the clock set back to an earlier backup's time.
+    void twoBackupsWithTheSameTimeAreBothKept()
+    {
+        QTemporaryDir libDir, backupDir;
+        auto r = Library::open(libDir.path());
+        const auto first = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        const auto second = visualis::backUpLibrary(r.library->databasePath(), r.library->mediaPath(), backupDir.path(), 10, kMonday);
+        QVERIFY2(second.ok(), qPrintable(second.error));
+        QVERIFY(first.snapshot != second.snapshot);
+        QCOMPARE(visualis::listBackups(backupDir.path()).size(), 2);
+    }
 };
 
 QTEST_GUILESS_MAIN(BackupTest)

@@ -33,8 +33,6 @@ const QString kLockFile = QStringLiteral("backup.lock");
 const QString kPartialSuffix = QStringLiteral(".partial");
 constexpr int kManifestFormat = 1;
 
-QList<BackupEntry> backupsIn(const QDir &root);
-
 struct MediaFile {
     QString file;   // relative to media/
     qint64 size = 0;
@@ -180,6 +178,22 @@ std::optional<Manifest> readManifest(const QString &snapshot)
     return m;
 }
 
+// The complete backups in the "Visualis Backups" folder `root`, newest first.
+QList<BackupEntry> backupsIn(const QDir &root)
+{
+    QList<BackupEntry> entries;
+    for (const QFileInfo &dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+        if (dir.fileName() == kPoolFolder)
+            continue;
+        if (const std::optional<Manifest> m = readManifest(dir.absoluteFilePath()))
+            entries << BackupEntry{dir.absoluteFilePath(), m->created};
+    }
+    std::sort(entries.begin(), entries.end(), [](const BackupEntry &a, const BackupEntry &b) {
+        return a.created > b.created;
+    });
+    return entries;
+}
+
 // Removes all but the newest `keep` backups, then the shared media files no remaining backup
 // lists. Runs only after a backup succeeded, so a failing drive never loses the old ones.
 void prune(const QDir &root, int keep)
@@ -219,7 +233,7 @@ BackupResult backUpLibrary(const QString &databasePath, const QString &mediaFold
     BackupResult result;
     // Never created: an unplugged drive's path would put the backup on the Mac's own disk.
     if (!QFileInfo(backupFolder).isDir()) {
-        result.error = QStringLiteral("The backup folder %1 isn't there. If it's on a drive, plug the drive in.")
+        result.error = QStringLiteral("the backup folder %1 isn't there. If it's on a drive, plug the drive in.")
                            .arg(QDir::toNativeSeparators(backupFolder));
         return result;
     }
@@ -233,14 +247,17 @@ BackupResult backUpLibrary(const QString &databasePath, const QString &mediaFold
     // taken over.
     QLockFile lock(root.filePath(kLockFile));
     if (!lock.tryLock(0)) {
-        result.error = QStringLiteral("Another backup into %1 is running. Try again when it's done.")
+        result.error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
                            .arg(QDir::toNativeSeparators(backupFolder));
         return result;
     }
     // What a backup cut short left behind (the Mac slept, the drive was pulled).
     for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks))
         QDir(dir.absoluteFilePath()).removeRecursively();
-    const QString name = now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss"));
+    const QString stamp = now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss"));
+    QString name = stamp;
+    for (int n = 2; QFileInfo::exists(root.filePath(name)); ++n)
+        name = stamp + QStringLiteral(" %1").arg(n);
     const QString partial = root.filePath(name + kPartialSuffix);
     QDir().mkpath(partial);
     auto fail = [&](const QString &error) {
@@ -276,7 +293,7 @@ BackupResult backUpLibrary(const QString &databasePath, const QString &mediaFold
         needed += inPool(m) ? 0 : m.size;
     if (const qint64 free = QStorageInfo(root.path()).bytesAvailable(); free >= 0 && needed > free) {
         const QLocale locale;
-        return fail(QStringLiteral("There isn't room in %1: the media needs %2 and %3 is free.")
+        return fail(QStringLiteral("there isn't room in %1: the media needs %2 and %3 is free.")
                         .arg(QDir::toNativeSeparators(backupFolder), locale.formattedDataSize(needed),
                              locale.formattedDataSize(free)));
     }
@@ -313,25 +330,6 @@ QList<BackupEntry> listBackups(const QString &backupFolder)
 {
     return backupsIn(QDir(QDir(backupFolder).filePath(kBackupsFolder)));
 }
-
-namespace {
-
-QList<BackupEntry> backupsIn(const QDir &root)
-{
-    QList<BackupEntry> entries;
-    for (const QFileInfo &dir : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
-        if (dir.fileName() == kPoolFolder)
-            continue;
-        if (const std::optional<Manifest> m = readManifest(dir.absoluteFilePath()))
-            entries << BackupEntry{dir.absoluteFilePath(), m->created};
-    }
-    std::sort(entries.begin(), entries.end(), [](const BackupEntry &a, const BackupEntry &b) {
-        return a.created > b.created;
-    });
-    return entries;
-}
-
-} // namespace
 
 bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &now)
 {
