@@ -376,6 +376,56 @@ private slots:
         QCOMPARE(newStageRegion(RegionSource::Notes).style.color, RegionStyle{}.color);
     }
 
+    // A text box added to a lyrics, scripture or title template shows fixed text (#397). It
+    // starts mid-screen in a smaller version of the main region's look, with text so it's visible.
+    void aNewTextBoxStartsInTheMainRegionsLook()
+    {
+        Template t = builtInLyricsTemplate();
+        t.regions[0].style.fontFamily = QStringLiteral("Georgia");
+        t.regions[0].style.color = QStringLiteral("#ffcc00");
+        const TextRegion box = newRegion(t, RegionSource::FixedText);
+        QCOMPARE(box.id, QStringLiteral("text"));
+        QCOMPARE(box.name, QStringLiteral("Text"));
+        QCOMPARE(box.source, RegionSource::FixedText);
+        QCOMPARE(box.text, QStringLiteral("Text"));
+        QCOMPARE(box.style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(box.style.color, QStringLiteral("#ffcc00"));
+        QCOMPARE(box.style.shadow, t.regions[0].style.shadow);
+        QCOMPARE(box.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+        QCOMPARE(box.style.maxSize, 0.05);
+        QVERIFY(box.style.minSize <= box.style.maxSize);
+
+        // A template with no main region gives the plain style.
+        Template bare = t;
+        bare.regions.clear();
+        QCOMPARE(newRegion(bare, RegionSource::FixedText).style.color, RegionStyle{}.color);
+
+        // A stage template gets the stage box for the source.
+        QCOMPARE(newRegion(builtInStageTemplate(), RegionSource::Clock), newStageRegion(RegionSource::Clock));
+    }
+
+    // A stage box shows any known source (#397). Other kinds' boxes show only fixed text, and
+    // those templates keep "main", where their slides' text goes.
+    void whatABoxCanShowAndWhichBoxMustStay()
+    {
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::Clock));
+        QVERIFY(canShowSource(TemplateKind::Stage, RegionSource::FixedText));
+        QVERIFY(!canShowSource(TemplateKind::Stage, RegionSource::Unknown));
+        for (TemplateKind kind : {TemplateKind::Lyrics, TemplateKind::Scripture, TemplateKind::Title}) {
+            QVERIFY(canShowSource(kind, RegionSource::FixedText));
+            QVERIFY(!canShowSource(kind, RegionSource::Clock));
+            QVERIFY(!canShowSource(kind, RegionSource::CurrentSlide));
+        }
+
+        QVERIFY(isRequiredRegion(builtInLyricsTemplate(), "main"));
+        QVERIFY(isRequiredRegion(builtInScriptureTemplate(), "main"));
+        QVERIFY(!isRequiredRegion(builtInScriptureTemplate(), "reference"));
+        QVERIFY(!isRequiredRegion(builtInLyricsTemplate(), "credit"));
+        Template stage = builtInStageTemplate();
+        stage.regions << TextRegion{"main", "Main", {}, {}};
+        QVERIFY(!isRequiredRegion(stage, "main"));
+    }
+
     // A fixed-text box keeps its text in the region's "text" key (#395).
     void aFixedTextBoxRoundTrips()
     {
@@ -391,6 +441,24 @@ private slots:
         const TemplateJsonResult r = templateFromJson(templateToJson(t));
         QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
         compareTemplates(*r.tmpl, t);
+    }
+
+    // A lyrics template's added text boxes keep their text, names and order through a save, as a
+    // stage template's boxes do (#397).
+    void aLyricsTemplatesTextBoxesRoundTrip()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        TextRegion box = newRegion(t, RegionSource::FixedText);
+        box.name = "Sing along";
+        box.text = "Sing!";
+        t.regions.prepend(box);
+        t.regions[1].name = "Lyrics";
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+        QCOMPARE(r.tmpl->regions[0].text, QStringLiteral("Sing!"));
+        QCOMPARE(r.tmpl->regions[1].name, QStringLiteral("Lyrics"));
     }
 
     // Old templates have no "text" key and read without a warning. A box that has no text and

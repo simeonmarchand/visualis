@@ -313,6 +313,12 @@ SourceLook regionSourceLook(RegionSource source)
     return info ? info->look : SourceLook::Line;
 }
 
+namespace {
+
+const QRectF kNewBoxFrame(0.3, 0.4, 0.4, 0.2);   // mid-screen, where it's seen and easy to grab
+
+} // namespace
+
 TextRegion newStageRegion(RegionSource source)
 {
     TextRegion r;
@@ -327,10 +333,36 @@ TextRegion newStageRegion(RegionSource source)
             break;
         }
     }
-    r.style.frame = QRectF(0.3, 0.4, 0.4, 0.2);   // mid-screen, where it's seen and easy to grab
+    r.style.frame = kNewBoxFrame;
     if (source == RegionSource::FixedText)
         r.text = QStringLiteral("Text");
     return r;
+}
+
+TextRegion newRegion(const Template &tmpl, RegionSource source)
+{
+    if (tmpl.kind == TemplateKind::Stage)
+        return newStageRegion(source);
+    const TextRegion *main = tmpl.region(kMainRegionId);
+    TextRegion r{QStringLiteral("text"), QStringLiteral("Text"), main ? main->style : RegionStyle{}, {},
+                 RegionSource::FixedText};
+    r.text = QStringLiteral("Text");
+    r.style.frame = kNewBoxFrame;
+    r.style.maxSize = 0.05;
+    r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
+    return r;
+}
+
+bool canShowSource(TemplateKind kind, RegionSource source)
+{
+    if (kind == TemplateKind::Stage)
+        return source != RegionSource::Unknown;
+    return source == RegionSource::FixedText;
+}
+
+bool isRequiredRegion(const Template &tmpl, const QString &id)
+{
+    return tmpl.kind != TemplateKind::Stage && id == kMainRegionId;
 }
 
 namespace {

@@ -11,6 +11,8 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
+#include <cmath>
+
 namespace visualis {
 
 namespace {
@@ -26,6 +28,8 @@ QJsonObject contentToJson(const Content &content)
         };
         if (it.value().styled)
             region["styled"] = true;
+        if (it.value().order != 0)
+            region["order"] = it.value().order;
         regions[it.key()] = region;
     }
     QJsonObject o{
@@ -90,7 +94,17 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
                 warn(QStringLiteral("held content region \"%1\" style isn't an object; using defaults").arg(id));
             }
         }
-        content.regions.insert(id, {text, style, ro.value("styled").toBool()});
+        // Where it stacks (#397). A bad value draws it first, under the rest, and says so.
+        int order = 0;
+        if (const QJsonValue orderVal = ro.value("order"); !orderVal.isUndefined()) {
+            const double d = orderVal.toDouble(-1);
+            if (orderVal.isDouble() && d == std::floor(d) && d >= 0 && d < templatelimits::kRegions)
+                order = int(d);
+            else
+                warn(QStringLiteral("held content region \"%1\" order isn't 0 to %2; drawing it first")
+                         .arg(id).arg(templatelimits::kRegions - 1));
+        }
+        content.regions.insert(id, {text, style, ro.value("styled").toBool(), order});
     };
 
     // Take "main" first so extra keys sorting before 'm' cannot crowd out the lyrics.
