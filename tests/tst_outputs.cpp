@@ -17,6 +17,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QScreen>
 #include <QScopeGuard>
 #include <QSettings>
@@ -247,8 +248,9 @@ private slots:
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
     }
 
-    // #400: a box draws its own stroke and shadow, apart from the text's, and neither when it's off.
-    void aBoxDrawsItsStrokeAndShadow()
+    // #400: a box draws its own stroke, apart from the text's outline, inside its frame with the
+    // fill's corners, and dims with the text.
+    void aBoxDrawsItsStroke()
     {
         QQuickWindow *w = output("audience");
         m_live->show(throughTemplate(oneSlide("Stroked"), [](Template &t) {
@@ -256,42 +258,59 @@ private slots:
             s.opacity = 0.5;
             s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
             s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
-            s.boxShadow = {true, QStringLiteral("#102030"), 0.6, 0.3, 0.01};
         }), 0);
         QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Stroked");
         const QString name = visibleLyrics(w)->objectName();
         QQuickItem *fill = findItem(w, qPrintable(name + "Fill"));
         QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
-        QVERIFY(fill && stroke);
-        // Drawn through the box's shadow effect, the stroke shows on its left edge, half-opaque orange.
-        QTest::qWait(LyricsFadeWaitMs);
-        const QImage shot = w->grabWindow();
-        const qreal dpr = shot.devicePixelRatio();
-        const QRectF frame = stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height()));
-        const QColor edge = shot.pixelColor(QPointF(frame.left() + 2, frame.center().y()).toPoint() * dpr);
-        QVERIFY2(edge.red() > 100 && edge.red() > 2 * edge.blue(), qPrintable(edge.name()));
+        QVERIFY(fill && stroke && stroke->isVisible());
         QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
         QCOMPARE(qRound(stroke->property("border").value<QObject *>()->property("width").toReal()), qRound(1080 * 0.005));
         QCOMPARE(stroke->property("radius").toReal(), fill->property("radius").toReal());
         QCOMPARE(stroke->opacity(), 0.5);
         QCOMPARE(stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height())),
                  fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())));
-        QQuickItem *boxShadow = findItem(w, qPrintable(name + "BoxShadow"));
-        QVERIFY(boxShadow && boxShadow->isVisible());
-        QCOMPARE(boxShadow->property("shadowColor").value<QColor>(), QColor("#102030"));
-        QCOMPARE(boxShadow->property("shadowOpacity").toReal(), 0.6);
-        QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
-        snapshot(w, "audience-box-stroke-shadow");
+        // On the box's left edge, half-opaque orange.
+        QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
+        QVERIFY(!findItem(w, qPrintable(name + "BoxShadow")));   // made only while it's on
 
-        // Off, as every template saved before #400 is: no stroke and no box shadow.
+        // Off, as in every template saved before #400.
         m_live->show(throughTemplate(oneSlide("Plain"), [](Template &t) {
             t.regions[0].style.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
         }), 0);
         QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Plain");
         const QString plain = visibleLyrics(w)->objectName();
         QVERIFY(!findItem(w, qPrintable(plain + "Stroke"))->isVisible());
-        QVERIFY(!findItem(w, qPrintable(plain + "BoxShadow")));   // made only while it's on
         QVERIFY(findItem(w, qPrintable(plain + "Fill"))->isVisible());
+    }
+
+    // #400: the box's own shadow falls from its fill and stroke, which it draws through.
+    void aBoxDrawsItsShadow()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(oneSlide("Shadowed"), [](Template &t) {
+            RegionStyle &s = t.regions[0].style;
+            s.opacity = 0.5;
+            s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+            s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+            s.boxShadow = {true, QStringLiteral("#102030"), 0.6, 0.3, 0.01};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Shadowed");
+        const QString name = visibleLyrics(w)->objectName();
+        QQuickItem *boxShadow = findItem(w, qPrintable(name + "BoxShadow"));
+        QVERIFY(boxShadow && boxShadow->isVisible());
+        QCOMPARE(boxShadow->property("shadowColor").value<QColor>(), QColor("#102030"));
+        QCOMPARE(boxShadow->property("shadowOpacity").toReal(), 0.6);
+        QCOMPARE(boxShadow->property("shadowBlur").toReal(), 0.3);
+        QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
+        snapshot(w, "audience-box-stroke-shadow");
+        // The software renderer the offscreen tests use runs no shader effects, so the box drawn
+        // through its shadow shows only on a GPU. A shadow switched on while its layer was hidden
+        // once drew nothing at all.
+        if (w->rendererInterface()->graphicsApi() != QSGRendererInterface::Software) {
+            QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
+            QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
+        }
     }
 
     // #205: every text region of the template draws, each in its own frame and style, and
@@ -1441,6 +1460,19 @@ private:
     {
         auto *o = findItem(w, name);
         return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
+    }
+
+    // The color drawn just inside `item`'s left edge, halfway down.
+    static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
+    {
+        const QImage shot = w->grabWindow();
+        const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        return shot.pixelColor((QPointF(r.left() + 2, r.center().y()) * shot.devicePixelRatio()).toPoint());
+    }
+    static bool edgeIsOrange(QQuickWindow *w, QQuickItem *item)
+    {
+        const QColor c = edgeColor(w, item);
+        return c.red() > 100 && c.red() > 2 * c.blue();
     }
 
     static void snapshot(QQuickWindow *w, const QString &name)
