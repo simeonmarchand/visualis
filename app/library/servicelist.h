@@ -227,7 +227,8 @@ public:
     // Reading `itemId` of the open service, for the passage editor; none for another kind.
     std::optional<Reading> reading(const QUuid &itemId) const;
     // `reference` as written, read as a reading in no service (#416), expanded and rendered as
-    // a reading of the service would be. None, with `report` saying why, when it can't be read.
+    // a reading of the service would be. None, with `report` saying why, when it can't be read
+    // or has no slides.
     std::optional<Reading> lookUp(const QString &reference);
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an

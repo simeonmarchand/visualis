@@ -5,6 +5,7 @@
 #include "live/livestate.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/passagelookup.h"
+#include "scripture/translationstore.h"
 #include "scripture/usfx.h"
 
 #include <QSettings>
@@ -105,6 +106,87 @@ private slots:
         QVERIFY(!app.lookup.show(QStringLiteral("Hezekiah 3:1")));
         QCOMPARE(app.live.item(), shown);
         QVERIFY2(app.services.report().startsWith(QStringLiteral("Nothing was shown")), qPrintable(app.services.report()));
+    }
+
+    // A reference that reads but has no text in the translation (a verse past the chapter's
+    // end) is refused the same way: going live with no slide would blank the screen.
+    void aPassageWithNoTextChangesNothingLive()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        const LiveItem shown = app.live.item();
+
+        QVERIFY(!app.lookup.show(QStringLiteral("Ps 1:9")));
+        QCOMPARE(app.live.item(), shown);
+        QVERIFY(app.live.hasSlide());
+        QVERIFY2(app.services.report().startsWith(QStringLiteral("Nothing was shown")), qPrintable(app.services.report()));
+        QCOMPARE(app.lookup.history().size(), 1);
+    }
+
+    // What a lookup warns about (here, the fallback) is reported: a reading in a service
+    // keeps it on its item, and a lookup has none.
+    void whatALookupWarnsAboutIsReported()
+    {
+        App fresh(buildBibles({"KJV", "BSB"}));
+        QVERIFY(fresh.songs.openLibrary(newLibrary()));
+        BibleTranslation pasted;
+        pasted.abbrev = QStringLiteral("NIV");
+        pasted.name = QStringLiteral("Pasted");
+        pasted.source = QStringLiteral("pasted");
+        pasted.licenseBasis = QStringLiteral("quotation_limits");
+        pasted.attributionShort = QStringLiteral("NIV");
+        QVERIFY(TranslationStore(*fresh.songs.library()).save(pasted).ok);
+        QVERIFY(fresh.bibles.setDefaultTranslation("NIV"));
+        QVERIFY(fresh.lookup.show(QStringLiteral("Acts 8:36")));
+        QCOMPARE(fresh.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+        QVERIFY2(fresh.services.report().contains(QStringLiteral("shows in BSB")), qPrintable(fresh.services.report()));
+    }
+
+    static QStringList referencesIn(const QVariantList &history)
+    {
+        QStringList out;
+        for (const QVariant &entry : history)
+            out << entry.toMap().value("reference").toString();
+        return out;
+    }
+
+    // What was looked up, newest first, each passage once however it was typed. Kept across
+    // launches, up to 20.
+    void theHistoryKeepsWhatWasLookedUp()
+    {
+        const QString bibles = buildBibles({"KJV"});
+        const QString library = newLibrary();
+        {
+            App app(bibles);
+            QVERIFY(app.songs.openLibrary(library));
+            QVERIFY(app.lookup.history().isEmpty());
+            QVERIFY(app.lookup.show(QStringLiteral("acts 8:36-38")));
+            QVERIFY(app.lookup.show(QStringLiteral("Ps 1:1")));
+            QVERIFY(!app.lookup.show(QStringLiteral("Hezekiah 3:1")));
+            QCOMPARE(referencesIn(app.lookup.history()), (QStringList{"Psalm 1:1", "Acts 8:36–38"}));
+            QCOMPARE(app.lookup.history().value(0).toMap().value("query").toString(), QStringLiteral("Ps 1:1"));
+
+            QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36–38")));   // again, moved up
+            QCOMPARE(referencesIn(app.lookup.history()), (QStringList{"Acts 8:36–38", "Psalm 1:1"}));
+        }
+
+        App app(bibles);
+        QVERIFY(app.songs.openLibrary(library));
+        QCOMPARE(referencesIn(app.lookup.history()), (QStringList{"Acts 8:36–38", "Psalm 1:1"}));
+        // 21 more passages the fixture has: the oldest drop off.
+        QStringList more;
+        for (int from = 36; from <= 40; ++from)
+            for (int to = from; to <= 40; ++to)
+                more << QStringLiteral("Acts 8:%1-%2").arg(from).arg(to);
+        more << "Ps 1:1-2" << "Ps 2:1" << "Ps 2:2" << "Ps 2:1-2" << "Ps 1:2" << "Ps 1:1";
+        QCOMPARE(more.size(), 21);
+        for (const QString &reference : more)
+            QVERIFY2(app.lookup.show(reference), qPrintable(reference));
+        const QStringList kept = referencesIn(app.lookup.history());
+        QCOMPARE(kept.size(), 20);
+        QCOMPARE(kept.first(), QStringLiteral("Psalm 1:1"));
+        QCOMPARE(kept.last(), QStringLiteral("Acts 8:36–37"));   // "Acts 8:36" dropped
     }
 };
 

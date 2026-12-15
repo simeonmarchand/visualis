@@ -742,7 +742,17 @@ std::optional<ServiceList::Reading> ServiceList::lookUp(const QString &reference
     item.id = QUuid::createUuid();
     item.kind = ServiceItem::Kind::Scripture;
     visualis::setReadingReference(item, read);
-    return expandReading(item, m_songs ? m_songs->templates() : templateSet({}));
+    Reading reading = expandReading(item, m_songs ? m_songs->templates() : templateSet({}));
+    // No slide would blank the screen, so what's live stays.
+    if (reading.live.slides.isEmpty()) {
+        const QString why = reading.live.warnings.isEmpty() ? tr("%1 has no text to show.").arg(read.display)
+                                                            : reading.live.warnings.join(QLatin1Char(' '));
+        setReport(tr("Nothing was shown: %1").arg(why));
+        return std::nullopt;
+    }
+    if (!reading.live.warnings.isEmpty())
+        setReport(reading.live.warnings.join(QLatin1Char(' ')));
+    return reading;
 }
 
 bool ServiceList::linkSong(const QString &serviceId, const QString &itemId, const QString &songId)
