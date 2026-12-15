@@ -23,8 +23,8 @@ VDialog {
     property string translation: ""
     // The text to open on: what the reading keeps, to edit it (#207); empty for a new paste.
     property string initialText: ""
-    // The reference the slides parse initialText against. The preview parses the text against
-    // it until the user edits the text (#444).
+    // The reference initialText was pasted for. The preview parses the text against it until
+    // the user edits the text, as the slides do (#444). Empty for text from before #210.
     property string initialFor: ""
     // On OK, the text as pasted: what the reading keeps, and expansion parses again. The
     // dialog stays open: the handler closes it once the text is saved, or sets `problem`.

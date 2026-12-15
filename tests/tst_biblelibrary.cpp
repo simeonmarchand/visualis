@@ -842,7 +842,7 @@ private slots:
         PassageEditor editor(&songs, &services, &bibles);
         editor.setItemId(services.items().value(0).toMap().value("id").toString());
         QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
-        QVERIFY(editor.pastedAgainst(QStringLiteral("NLT")).isEmpty());   // nothing pasted
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());   // nothing pasted
 
         const QString text = QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n37 Pasted thirty-seven.\n"
                                             "38 Pasted thirty-eight.");
@@ -850,16 +850,32 @@ private slots:
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
         QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
-        QCOMPARE(editor.pastedAgainst(QStringLiteral("nlt")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        QCOMPARE(editor.pastedFor(QStringLiteral("nlt")), QStringLiteral("Acts 8:36-37; 8:37-38"));
 
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
-        QCOMPARE(editor.pastedAgainst(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        QCOMPARE(editor.pastedFor(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
 
         // For other verses, the dialog opens empty, with no reference to parse the text against.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
         QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
-        QVERIFY(editor.pastedAgainst(QStringLiteral("NLT")).isEmpty());
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
+
+        // Text from before #210 records no reference, so the dialog parses it against the
+        // reading's reference as that changes, as the slides do.
+        ServiceItem older;
+        older.id = QUuid::createUuid();
+        older.kind = ServiceItem::Kind::Scripture;
+        older.body = QStringLiteral("Acts 8:36-37; 8:37-38");
+        older.passage = QJsonObject{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", text}}}}}};
+        Service service;
+        service.title = QStringLiteral("Older");
+        service.items = {older};
+        QVERIFY(ServiceStore(*songs.library()).save(service).ok);
+        QVERIFY(services.openService(service.id.toString(QUuid::WithoutBraces)));
+        editor.setItemId(older.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
+        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
     }
 
     // Review #235: pasted text shows in a column of side by side too, where verses are paired

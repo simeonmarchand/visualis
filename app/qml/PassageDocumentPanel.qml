@@ -75,7 +75,7 @@ ColumnLayout {
         applyPendingFields()
         pasteDialog.translation = abbrev
         pasteDialog.initialText = panel.session.pastedText(abbrev)
-        pasteDialog.initialFor = panel.session.pastedAgainst(abbrev)
+        pasteDialog.initialFor = panel.session.pastedFor(abbrev)
         pasteDialog.open()
     }
 

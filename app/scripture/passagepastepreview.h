@@ -17,10 +17,11 @@ class PassagePastePreview : public QObject
     QML_ELEMENT
     Q_PROPERTY(QString reference READ reference WRITE setReference NOTIFY referenceChanged)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
-    // The text the reading keeps, and the reference the slides parse it against, from
-    // itempassage::pastedAgainst. While `text` is that stored text and that reference names the
-    // same verses as `reference`, the preview parses the text against it. The repeated verses of
-    // an overlapping reference then still match after the reference merges. Empty for a new paste.
+    // The text the reading keeps, and the reference it was pasted for (itempassage::pastedFor,
+    // empty for text from before #210). While `text` is that stored text and that reference
+    // names the same verses as `reference`, the preview parses the text against it. The repeated
+    // verses of an overlapping reference then still match after the reference merges. Empty for
+    // a new paste.
     Q_PROPERTY(QString storedText READ storedText WRITE setStoredText NOTIFY storedTextChanged)
     Q_PROPERTY(QString storedFor READ storedFor WRITE setStoredFor NOTIFY storedForChanged)
     // The bibles.sqlite whose versification says where a whole chapter ends; the bundled one
