@@ -701,7 +701,14 @@ private slots:
         t.safeAreaY = 0.05;
         t.regions[0].style.fontFamily = "Avenir Next";
         t.regions[0].style.color = "#ffeedd";
+        // The credit line takes main's text look, not its box (#400).
+        t.regions[0].style.fill.enabled = true;
+        t.regions[0].style.boxStroke.enabled = true;
+        t.regions[0].style.boxShadow.enabled = true;
         const TextRegion credit = creditRegion(t);
+        QCOMPARE(credit.style.fill, BoxFill{});
+        QCOMPARE(credit.style.boxStroke, BoxStroke{});
+        QCOMPARE(credit.style.boxShadow, Shadow{});
         QCOMPARE(credit.id, QStringLiteral("credit"));
         QCOMPARE(credit.name, QStringLiteral("Credit"));
         QCOMPARE(credit.style.frame.left(), 0.1);

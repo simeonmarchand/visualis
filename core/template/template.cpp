@@ -719,6 +719,8 @@ TextRegion creditRegion(const Template &tmpl)
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;
     s.fill = {};
+    s.boxStroke = {};
+    s.boxShadow = {};
     return {kCreditRegionId, QStringLiteral("Credit"), s, {}};
 }
 

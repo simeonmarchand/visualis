@@ -323,8 +323,8 @@ Template builtInTitleTemplate();
 // with its credit turned on and a region to put it in.
 bool showsCredit(const Template &tmpl);
 // The credit region a lyrics template gets when its credit is turned on (#362). It is a
-// strip along the bottom of `tmpl`'s safe area, in the main region's font, color and shadow,
-// but smaller and at regular weight.
+// strip along the bottom of `tmpl`'s safe area, in the main region's font, color and text shadow,
+// but smaller and at regular weight, with no fill, stroke or box shadow.
 TextRegion creditRegion(const Template &tmpl);
 // A stage box for `source` as the editor adds one, before the editor makes the id unique. Its id is
 // the source's name and its name is the source's label. It sits in the middle of the output, styled
