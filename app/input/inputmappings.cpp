@@ -146,12 +146,17 @@ void InputMappings::dropUnusableKeys(MappingProfile &profile, QStringList *warni
         if (m.isMidi() || m.key.isEmpty())
             continue;
         const QString key = normalizedKey(m.key);
-        QString why = key.isEmpty() ? QStringLiteral("it isn't a key") : reservedKeyProblem(key);
-        if (why.isEmpty() && seen.contains(key))
-            why = QStringLiteral("an earlier row has the same key");
+        const QString why = key.isEmpty() ? QStringLiteral("it isn't a key") : reservedKeyProblem(key);
         if (!why.isEmpty()) {
             *warnings << QStringLiteral("Skipped the key \"%1\" in mapping profile \"%2\": %3").arg(m.key, profile.name, why);
-            profile.keptRows << mappingToJson(m);   // written back unchanged, never used
+            profile.keptRows << mappingToJson(m);   // written back, never used
+            profile.mappings.removeAt(i--);
+            continue;
+        }
+        // A repeat is dropped, not kept, for the reason profilesFromJson gives.
+        if (seen.contains(key)) {
+            *warnings << QStringLiteral("Dropped the key \"%1\" in mapping profile \"%2\": an earlier row has the same key")
+                             .arg(m.key, profile.name);
             profile.mappings.removeAt(i--);
             continue;
         }

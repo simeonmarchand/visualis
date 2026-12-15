@@ -362,11 +362,16 @@ MappingProfiles profilesFromJson(const QString &json, QStringList *warnings)
         for (qsizetype i = 0; i < rows.size(); ++i) {
             QString why;
             const std::optional<Mapping> m = mappingFromJson(rows[i].toObject(), &why);
-            if (m && std::any_of(p.mappings.cbegin(), p.mappings.cend(), [&](const Mapping &o) { return sameTrigger(o, *m); }))
-                why = QStringLiteral("an earlier row has the same trigger");
             if (!why.isEmpty()) {
                 warn(QStringLiteral("Skipped row %1 of mapping profile \"%2\": %3").arg(i + 1).arg(p.name, why));
                 p.keptRows << rows[i].toObject();
+                continue;
+            }
+            // Dropped, not kept: a repeat is dead under these matching rules, and kept it would
+            // start to run once the operator removed the row it repeats.
+            if (std::any_of(p.mappings.cbegin(), p.mappings.cend(), [&](const Mapping &o) { return sameTrigger(o, *m); })) {
+                warn(QStringLiteral("Dropped row %1 of mapping profile \"%2\": an earlier row has the same trigger")
+                         .arg(i + 1).arg(p.name));
                 continue;
             }
             p.mappings << *m;

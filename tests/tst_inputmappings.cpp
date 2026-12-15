@@ -358,8 +358,16 @@ private slots:
         // They're kept, not deleted for every computer on the next edit (review r1 #4).
         QVERIFY(m_mappings->setRow(0, {{"command", "black"}}));
         const QString stored = m_songs->library()->setting("input_mappings");
-        QVERIFY(stored.contains("pgdown") && stored.contains("Return") && stored.contains("Ctrl+B"));
+        QVERIFY(stored.contains("Return") && stored.contains("Ctrl+B"));
         QCOMPARE(m_mappings->rowCount(), 2);
+
+        // A repeated key is dropped, not kept: once PgDown's row is gone, the operator's clicker
+        // mustn't start going to black after a reopen (review r2).
+        QVERIFY(!stored.contains("pgdown"));
+        QVERIFY(m_mappings->removeRow(0));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        for (const QVariant &row : m_mappings->keyRows())
+            QVERIFY(row.toMap()["key"].toString().compare("pgdown", Qt::CaseInsensitive) != 0);
     }
 
 private:

@@ -47,8 +47,10 @@ struct MappingProfile
     QString id;
     QString name;
     QList<Mapping> mappings;
-    // Rows this version can't use, as the library had them. A newer version sharing the library
-    // may have written them, so they're written back unchanged and never run.
+    // Rows this version can't use. A newer version sharing the library may have written them, so
+    // they're written back and never run. A row profilesFromJson can't read is kept as the
+    // library had it; a key row dropped for its key is kept as this version reads it. A row
+    // that only repeats an earlier row's trigger isn't kept.
     QList<QJsonObject> keptRows;
 
     friend bool operator==(const MappingProfile &, const MappingProfile &) = default;

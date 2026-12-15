@@ -148,8 +148,10 @@ ColumnLayout {
                     }
                     onActiveFocusChanged: if (!activeFocus) capturing = false
                     Keys.onPressed: event => {
-                        if (!capturing)
+                        if (!capturing) {
+                            event.accepted = false   // Tab and Space work as on any button
                             return
+                        }
                         const text = InputMappings.keyText(event.key, event.modifiers)
                         if (text === "")
                             return   // a modifier on its own: wait for the key

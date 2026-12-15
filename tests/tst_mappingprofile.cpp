@@ -336,8 +336,9 @@ private slots:
         QCOMPARE(warnings.size(), 6);
 
         // A row this version can't use may come from a newer one sharing the library, so it's
-        // kept and written back as it was (review r1 #4).
-        QCOMPARE(profiles[0].keptRows.size(), 5);
+        // kept and written back as it was (review r1 #4). A row that only repeats an earlier
+        // trigger is dropped: kept, it would start to run once the earlier row is gone (r2).
+        QCOMPARE(profiles[0].keptRows.size(), 4);
         QCOMPARE(profiles[0].keptRows[0]["command"].toString(), "launch_rockets");
         const MappingProfiles again = profilesFromJson(profilesToJson(profiles));
         QCOMPARE(again[0].mappings, profiles[0].mappings);

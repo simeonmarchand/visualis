@@ -120,9 +120,9 @@ private:
     // Saves `next` as the active profile's rows, then runs `announce`, which shows them in the model.
     bool editRows(const QList<visualis::Mapping> &next, const std::function<void()> &announce);
     void saveActive() const;
-    // Moves each key row that would break the operator window's keys to the profile's kept rows,
-    // and warns for each. A row breaks them when its key isn't a valid key, is reserved, or
-    // belongs to an earlier row.
+    // Takes out each key row that would break the operator window's keys, and warns for each. A
+    // row whose key isn't a valid key or is reserved moves to the profile's kept rows. A row whose
+    // key an earlier row has is dropped.
     static void dropUnusableKeys(visualis::MappingProfile &profile, QStringList *warnings);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);
