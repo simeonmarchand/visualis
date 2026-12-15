@@ -2,6 +2,7 @@
 #include "library/library.h"
 #include "media/mediafiles.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,15 +11,15 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QLockFile>
+#include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStorageInfo>
-#include <QUuid>
-
 #include <QSysInfo>
+#include <QUuid>
 
 #include <algorithm>
 #include <chrono>
@@ -268,24 +269,84 @@ QString prune(const QDir &root, const QString &libraryId, int keep, const QStrin
 
 // Waits until the entries of `folder` (a file renamed into it, say) are on the disk, as
 // syncToDisk does for a file's data. A volunteer may pull the drive as soon as "Backed up" shows.
-bool syncFolder(const QString &folder)
+// Best effort, as SQLite treats it: some filesystems (FUSE, some cloud folders) can't sync a
+// folder, and failing every backup there would be worse.
+void syncFolder(const QString &folder)
 {
 #ifdef Q_OS_WIN
-    Q_UNUSED(folder);
-    return true;   // Windows has no directory sync; NTFS journals the rename
+    Q_UNUSED(folder);   // not done on Windows yet: it needs FlushFileBuffers on a folder handle
 #else
     const int fd = ::open(QFile::encodeName(folder).constData(), O_RDONLY);
-    if (fd < 0)
-        return false;
     bool ok = false;
+    if (fd >= 0) {
 #ifdef F_FULLFSYNC
-    ok = ::fcntl(fd, F_FULLFSYNC) == 0;
+        ok = ::fcntl(fd, F_FULLFSYNC) == 0;
 #endif
-    ok = ok || ::fsync(fd) == 0;
-    ::close(fd);
-    return ok;
+        ok = ok || ::fsync(fd) == 0;
+        ::close(fd);
+    }
+    if (!ok)
+        qWarning("backup: couldn't sync the folder %s to the disk", qPrintable(QDir::toNativeSeparators(folder)));
 #endif
 }
+
+// The backup folders whose lock this process holds. A lock naming this process that isn't in
+// here was left behind, because the drive went away before the lock could be deleted.
+QMutex g_lockedMutex;
+QSet<QString> g_locked;   // guarded by g_lockedMutex
+
+// Holds backup.lock in `root` until destroyed, or says why it couldn't.
+class RootLock
+{
+public:
+    RootLock(const QDir &root, const QString &backupFolder)
+        : m_lock(root.filePath(kLockFile))
+        , m_root(QFileInfo(root.path()).canonicalFilePath())
+    {
+        // Stale only when the process that took it is gone, never by age: a first backup can run
+        // for many minutes. A crashed Visualis's lock is taken over.
+        m_lock.setStaleLockTime(0);
+        QMutexLocker locked(&g_lockedMutex);
+        qint64 pid = 0;
+        QString host;
+        bool held = m_lock.tryLock(0);
+        if (!held && m_lock.error() == QLockFile::LockFailedError && m_lock.getLockInfo(&pid, &host, nullptr)
+            && pid == QCoreApplication::applicationPid() && host == QSysInfo::machineHostName()
+            && !g_locked.contains(m_root)) {
+            m_lock.removeStaleLockFile();
+            held = m_lock.tryLock(0);
+        }
+        if (held) {
+            g_locked.insert(m_root);
+        } else if (m_lock.error() != QLockFile::LockFailedError) {
+            m_error = QStringLiteral("can't write to %1. The drive may be read-only.").arg(QDir::toNativeSeparators(backupFolder));
+        } else if (!host.isEmpty() && host != QSysInfo::machineHostName()) {
+            m_error = QStringLiteral("another backup into %1 is running on %2. If that Mac isn't running "
+                                     "Visualis, delete backup.lock in the Visualis Backups folder.")
+                          .arg(QDir::toNativeSeparators(backupFolder), host);
+        } else {
+            m_error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
+                          .arg(QDir::toNativeSeparators(backupFolder));
+        }
+    }
+    ~RootLock()
+    {
+        if (!m_error.isEmpty())
+            return;
+        QMutexLocker locked(&g_lockedMutex);
+        m_lock.unlock();
+        g_locked.remove(m_root);
+    }
+    RootLock(const RootLock &) = delete;
+    RootLock &operator=(const RootLock &) = delete;
+
+    QString error() const { return m_error; }
+
+private:
+    QLockFile m_lock;
+    QString m_root;
+    QString m_error;
+};
 
 } // namespace
 
@@ -320,28 +381,18 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     }
     const QDir root(QDir(backupFolder).filePath(kBackupsFolder));
     const QString pool = root.filePath(kPoolFolder);
+    const bool firstBackup = !QFileInfo::exists(root.path());
     if (!QDir().mkpath(root.path())) {
         result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(root.path()));
         return result;
     }
+    if (firstBackup)
+        syncFolder(backupFolder);
     // Hold the lock for the whole backup. Otherwise another Visualis backing up into this folder
-    // would take this backup's parts for leftovers and remove them. Stale only when the process
-    // that took it is gone, never by age, as a first backup can run for many minutes; a crashed
-    // Visualis's lock is taken over.
-    QLockFile lock(root.filePath(kLockFile));
-    lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) {
-        QString host;
-        if (lock.error() != QLockFile::LockFailedError)
-            result.error = QStringLiteral("can't write to %1. The drive may be read-only.")
-                               .arg(QDir::toNativeSeparators(backupFolder));
-        else if (lock.getLockInfo(nullptr, &host, nullptr) && !host.isEmpty() && host != QSysInfo::machineHostName())
-            result.error = QStringLiteral("another backup into %1 is running on %2. If that Mac isn't running "
-                                          "Visualis, delete backup.lock in the Visualis Backups folder.")
-                               .arg(QDir::toNativeSeparators(backupFolder), host);
-        else
-            result.error = QStringLiteral("another backup into %1 is running. Try again when it's done.")
-                               .arg(QDir::toNativeSeparators(backupFolder));
+    // would take this backup's parts for leftovers and remove them.
+    const RootLock lock(root, backupFolder);
+    if (!lock.error().isEmpty()) {
+        result.error = lock.error();
         return result;
     }
     // The parts an interrupted backup left behind, for example when the Mac slept or someone
@@ -394,10 +445,8 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         return stopped();
     if (!copied.error.isEmpty())
         return fail(copied.error);
-    for (const QString &folder : copied.folders) {
-        if (!syncFolder(folder))
-            return fail(QStringLiteral("couldn't write %1 to the disk").arg(QDir::toNativeSeparators(folder)));
-    }
+    for (const QString &folder : copied.folders)
+        syncFolder(folder);
     result.filesCopied = copied.filesCopied;
 
     QJsonArray listed;
@@ -414,11 +463,11 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     };
     if (!writeSynced(QDir(partial).filePath(kManifestFile), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the backup's manifest"));
+    syncFolder(partial);
     const QString final = root.filePath(name);
     if (!QDir().rename(partial, final))
         return fail(QStringLiteral("couldn't finish the backup in %1").arg(QDir::toNativeSeparators(root.path())));
-    if (!syncFolder(root.path()))
-        return fail(QStringLiteral("couldn't write the backup to the disk in %1").arg(QDir::toNativeSeparators(root.path())));
+    syncFolder(root.path());
     result.snapshot = final;
     result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), name);
     return result;

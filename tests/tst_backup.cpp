@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -33,6 +34,28 @@ QByteArray readAll(const QString &path)
 {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// Writes the lock file QLockFile would write for process `pid` named `app` (this one's when
+// empty) on this Mac, but without holding it: what a process leaves when the lock can't be
+// deleted, or what another Mac's lock looks like on a shared folder.
+bool writeLeftLock(const QString &path, qint64 pid, const QString &app)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QByteArray contents;
+    {
+        QLockFile model(path);
+        if (!model.tryLock(0))
+            return false;
+        contents = readAll(path);
+    }   // unlocked and deleted
+    QList<QByteArray> lines = contents.split('\n');
+    if (lines.size() < 3)
+        return false;
+    lines[0] = QByteArray::number(pid);
+    if (!app.isEmpty())
+        lines[1] = app.toUtf8();
+    return writeFile(path, lines.join('\n'));
 }
 
 QString hashOf(const QByteArray &bytes)
@@ -353,22 +376,39 @@ private slots:
     }
 
     // A long first backup holds the lock for minutes. QLockFile's default would call it stale
-    // after 30 s and let another Visualis take it.
+    // after 30 s and let another Visualis take it. That Visualis is another live process whose
+    // lock has no flock, as on a network or synced folder.
     void aLongRunningBackupKeepsItsLock()
     {
         TestLibrary lib;
         QTemporaryDir backupDir;
-        QVERIFY(QDir().mkpath(backupDir.filePath("Visualis Backups")));
+        QProcess other;
+        other.start("sleep", {"60"});
+        QVERIFY(other.waitForStarted());
         const QString lockPath = backupDir.filePath("Visualis Backups/backup.lock");
-        QLockFile other(lockPath);
-        QVERIFY(other.tryLock(0));
+        QVERIFY(writeLeftLock(lockPath, other.processId(), "sleep"));
         QFile file(lockPath);
         QVERIFY(file.open(QIODevice::ReadWrite));
         QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(-120), QFileDevice::FileModificationTime));
         file.close();
         const auto result = lib.backUp(backupDir.path(), 10, kMonday);
+        other.kill();
+        other.waitForFinished();
         QVERIFY(!result.ok());
         QVERIFY2(result.error.contains("another backup", Qt::CaseInsensitive), qPrintable(result.error));
+    }
+
+    // A backup this Visualis ran left its lock behind: the drive went away before it could be
+    // deleted. Visualis is still running, so the lock never looks stale; it mustn't block every
+    // backup until Visualis quits.
+    void aLockThisVisualisLeftBehindIsTakenOver()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString lockPath = backupDir.filePath("Visualis Backups/backup.lock");
+        QVERIFY(writeLeftLock(lockPath, QCoreApplication::applicationPid(), QString()));
+        const auto result = lib.backUp(backupDir.path(), 10, kMonday);
+        QVERIFY2(result.ok(), qPrintable(result.error));
     }
 
     // A drive macOS mounted read-only: nothing is running, the folder just can't be written.
