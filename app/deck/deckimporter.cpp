@@ -74,7 +74,12 @@ DeckKind kindOfLocal(const QUrl &file)
     if (!file.isLocalFile())
         return DeckKind::None;
     const QString path = QDir::cleanPath(file.toLocalFile());   // a folder's URL may end in a slash
-    return deckKindOf(path, QFileInfo(path).isDir());
+    const QFileInfo info(path);
+    // A macOS package (an app, a Pages document) is a file to the operator, though it's a
+    // folder with preview images in it. isBundle is false elsewhere.
+    if (info.isBundle())
+        return DeckKind::None;
+    return deckKindOf(path, info.isDir());
 }
 
 } // namespace

@@ -391,6 +391,19 @@ private slots:
         }
     }
 
+    // Any other macOS package, such as an app or a Pages document with preview images, is a
+    // file to the operator, so its images never become slides either.
+    void aMacPackageIsntTakenAsSlideImages()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("packages are a macOS idea");
+#endif
+        DeckImporter *importer = this->importer();
+        const QUrl package = imageFolder("Thing.app", 1);
+        QVERIFY(!importer->canImport(package));
+        QVERIFY(!importer->canImport(QUrl::fromLocalFile(package.toLocalFile() + "/")));
+    }
+
     // The importer refuses a folder with no slide images, and the message says it has none.
     void aFolderWithNoSlideImagesIsRefused()
     {
