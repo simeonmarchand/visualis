@@ -74,7 +74,7 @@ class BibleLibraryTest : public QObject
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
 
-    // A translation the app can't look up, so its text is pasted.
+    // A translation the app can't look up, so the user pastes its text.
     static bool savePastedNlt(SongLibrary &songs)
     {
         BibleTranslation nlt;
@@ -820,9 +820,9 @@ private slots:
         QCOMPARE(row("NLT").value("status").toString(), QStringLiteral("Showing the fallback, BSB"));
     }
 
-    // #444: after an overlapping reference merges, the paste dialog gets the reference the
-    // stored text was pasted for, to read its repeats against, and saving that text unchanged
-    // keeps it showing.
+    // #444: after an overlapping reference merges, the paste dialog gets the reference the stored
+    // text was pasted for, to parse its repeated verses against. Saving that text unchanged keeps
+    // it showing.
     void pastedTextForAMergedReferenceOpensWithWhatItWasPastedFor()
     {
         const QString folder = newLibrary();
@@ -856,7 +856,7 @@ private slots:
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
         QCOMPARE(editor.pastedAgainst(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
 
-        // For other verses, the dialog opens empty, with no reference to read it against.
+        // For other verses, the dialog opens empty, with no reference to parse the text against.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
         QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
         QVERIFY(editor.pastedAgainst(QStringLiteral("NLT")).isEmpty());

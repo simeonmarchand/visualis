@@ -298,9 +298,9 @@ private slots:
         QTRY_COMPARE(regionText(m_services->slidesFor(0).value(0), "attribution"), QStringLiteral("BSB"));
     }
 
-    // #444: after an overlapping reference merges, the paste dialog opens on the stored text
-    // with its repeated verses read against the reference it was pasted for, so it can be used
-    // as it is. tst_pastepassagedialog and tst_biblelibrary test the cases.
+    // #444: after an overlapping reference merges, the paste dialog opens on the stored text,
+    // with its repeated verses parsed against the reference it was pasted for, so the user can
+    // use it as it is. tst_pastepassagedialog and tst_biblelibrary test the cases.
     void storedTextForAMergedReferenceOpensReadyToUse()
     {
         QVERIFY(addPastedNlt());

@@ -247,9 +247,10 @@ private slots:
         QCOMPARE(changed.size(), 1);
     }
 
-    // #444: the reading's stored text, opened unchanged, is read against the reference it was
-    // pasted for, as the slides read it. Its repeats of an overlapping reference then match
-    // after the reference merges. Once edited, it's read against the reference as it is now.
+    // #444: the reading's stored text, opened unchanged, is parsed against the reference it was
+    // pasted for, as the slides parse it. Its repeated verses from an overlapping reference then
+    // match after the reference merges. Once the user edits the text, the dialog parses it against
+    // the current reference.
     void storedTextIsReadAgainstWhatItWasPastedForUntilEdited()
     {
         const QString stored = QStringLiteral("16 Sixteen.\n17 Seventeen.\n18 Eighteen.\n17 Seventeen.\n18 Eighteen.\n"
@@ -267,18 +268,19 @@ private slots:
         QVERIFY2(preview.mismatches().join('\n').contains("John 3:17 comes twice in the pasted text."),
                  qPrintable(preview.mismatches().join('\n')));
 
-        // Undoing the edit gives the stored text back.
+        // Undoing the edit restores the stored text.
         preview.setText(stored);
         QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
 
-        // A reference that no longer names the verses it was pasted for (a re-import while the
-        // dialog is open): the paste would be saved for the new one, so it's checked against it.
+        // A re-import while the dialog is open can leave a reference that no longer names the
+        // verses the text was pasted for. The paste would be saved for the new reference, so the
+        // dialog checks the text against it.
         preview.setReference(QStringLiteral("John 4:16-20"));
         QVERIFY(!preview.ok());
         preview.setReference(QStringLiteral("John 3:16-20"));
         QVERIFY(preview.ok());
 
-        // With no reference to read it against, it's read against the reading's.
+        // With no stored reference, the dialog parses the text against the reading's reference.
         preview.setStoredFor(QString());
         QVERIFY(!preview.ok());
     }

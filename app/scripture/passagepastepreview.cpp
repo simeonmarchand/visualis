@@ -73,9 +73,10 @@ void PassagePastePreview::setBiblesPath(const QString &path)
     parse();
 }
 
-// The reference the text is parsed against: storedFor while the text is the stored text and
-// storedFor still names the reading's verses, else the reading's. A reference changed while the
-// dialog is open (a re-import) may name other verses; the text would be saved for those.
+// The reference the text is parsed against. It is storedFor while the text is the stored text
+// and storedFor still names the reading's verses. Otherwise it is the reading's reference. A
+// re-import while the dialog is open may change the reference to name other verses. The text
+// would then be saved for those verses.
 QString PassagePastePreview::parsedAgainst() const
 {
     const bool stored =
@@ -91,11 +92,12 @@ void PassagePastePreview::reparse()
     parse();
 }
 
-// Reads the reference parsed against, and counts the verses of each chapter it touches, in the
-// bundled KJV (or the first bundled translation): a whole chapter is checked to that end, and a
-// verse past it under a typed end is warned about. Done when that reference changes: when the
-// reading's does, and when the stored text is first edited or the edit is undone. Not per
-// keystroke.
+// Parses the reference the text is parsed against, and counts the verses of each chapter it
+// touches in the bundled KJV, or in the first bundled translation if the KJV is missing. The
+// preview checks a whole chapter up to its last verse. It warns about a verse past that last
+// verse in a range with a typed end. This runs when that reference changes, which happens when
+// the reading's reference changes and when the user first edits the stored text or undoes the
+// edit. It doesn't run on each keystroke.
 void PassagePastePreview::countChapters(const QString &against)
 {
     m_against = against;

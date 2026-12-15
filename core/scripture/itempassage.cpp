@@ -149,8 +149,8 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
     if (!text.isEmpty() && old.isEmpty() && pastedTranslations(passage).size() >= kMaxPastedTranslations)
         return QStringLiteral("A reading keeps pasted text for at most %1 translations.").arg(kMaxPastedTranslations);
     QJsonObject entry = old.isEmpty() ? QJsonObject() : pasted.value(old).toObject();   // keeps keys this version doesn't know
-    // The text it already keeps stays for the reference it was pasted for, which its repeated
-    // verses are read against (#444).
+    // The text the reading already keeps stays for the reference it was pasted for. Its
+    // repeated verses are parsed against that reference (#444).
     const bool keepsFor = text == entry.value(kText).toString() && !entry.value(kFor).toString().isEmpty()
                           && pastedFits(passage, abbrev, reference);
     if (!old.isEmpty())

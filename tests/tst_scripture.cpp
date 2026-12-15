@@ -1240,9 +1240,9 @@ private slots:
         QCOMPARE(p, QJsonObject());
     }
 
-    // #444: the paste dialog lets text pasted for an overlapping reference be saved again
-    // unchanged after the reference merges. It stays for the reference it was pasted for, which
-    // is the reference its repeated verses are read against.
+    // #444: the paste dialog lets the user save text pasted for an overlapping reference again,
+    // unchanged, after the reference merges. The text stays for the reference it was pasted for,
+    // and its repeated verses are parsed against that reference.
     void pastedTextSavedAgainUnchangedKeepsItsReference()
     {
         const QString text = QStringLiteral("16 For God 17 For God sent 18 He that 17 For God sent 18 He that 19 And this "
@@ -1252,11 +1252,11 @@ private slots:
         QVERIFY(itempassage::setPastedText(p, "nlt", text, "John 3:16-20").isEmpty());
         QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 3:16-18; 3:17-20"));
 
-        // Edited, it's for the reference as it is now.
+        // Edited text is recorded as pasted for the current reference.
         QVERIFY(itempassage::setPastedText(p, "NLT", text + " that doeth evil", "John 3:16-20").isEmpty());
         QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 3:16-20"));
 
-        // Unchanged text for other verses is pasted for the new ones.
+        // Unchanged text for other verses is recorded as pasted for the new verses.
         QVERIFY(itempassage::setPastedText(p, "NLT", text + " that doeth evil", "John 4:16-20").isEmpty());
         QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 4:16-20"));
 
@@ -1266,8 +1266,9 @@ private slots:
         QCOMPARE(itempassage::pastedFor(older, "NLT"), QStringLiteral("John 3:16"));
     }
 
-    // #444: what pasted text is read against: the reference it was pasted for, the reading's for
-    // text from before #210, and nothing for text that doesn't fit or isn't there.
+    // #444: what pasted text is parsed against. Text pasted since #210 uses the reference it was
+    // pasted for, and text from before #210 uses the reading's reference. Text that doesn't fit or
+    // isn't there gets no reference.
     void pastedTextIsReadAgainstTheReferenceItWasPastedFor()
     {
         QJsonObject p;
