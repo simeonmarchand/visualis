@@ -77,6 +77,32 @@ private slots:
         QVERIFY(!h.canUndo());
     }
 
+    // A slider dragged away and back leaves no step that changes nothing.
+    void aMergedEditBackWhereItStartedIsNoStep()
+    {
+        History h(sameTens, clock());
+        h.reset(10);
+        h.commit(20, "a", {});
+        h.commit(30, "a", "size");
+        h.commit(20, "a", "size");
+        QCOMPARE(undo(h, 20, "a"), (std::pair<int, QString>{10, "a"}));
+        QVERIFY(!h.canUndo());
+        QVERIFY(h.redo({10, "a"}));
+        h.commit(40, "a", "size");   // a new step, not merged into the one removed
+        QCOMPARE(undo(h, 40, "a").first, 20);
+    }
+
+    // Some edits keep merging over a longer window, such as typing applied at each pause.
+    void aLongerWindowMergesSlowerEdits()
+    {
+        History h(sameTens, clock());
+        h.reset(10);
+        h.commit(20, "a", "lyrics", 5000);
+        m_ms += 3000;
+        h.commit(30, "a", "lyrics", 5000);
+        QCOMPARE(undo(h, 30, "a").first, 10);
+    }
+
     void editsDontMergeAcrossKeysPausesUndoOrABreak()
     {
         History h(sameTens, clock());

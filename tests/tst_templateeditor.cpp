@@ -1504,6 +1504,15 @@ private slots:
         QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffffff"));
         QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
         QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+
+        // A modal dialog doesn't block the native menu bar, so Undo is off while one is open.
+        auto *dialog = window->findChild<QObject *>("styleColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+        QVERIFY(!undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(undo->property("enabled").toBool());
     }
 
     void themeModeLoadsAndAFrameDragMovesTheRegion()

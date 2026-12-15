@@ -117,6 +117,8 @@ void SongEditor::setSongId(const QString &id)
             emit changed();
         });
         connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
+        // Undo mustn't write the old library's edits into another one, even one with this song.
+        connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
         m_followsTemplates = true;
         m_library = lib;
     }
@@ -146,7 +148,7 @@ void SongEditor::setSongId(const QString &id)
     emit lyricsReset();
 }
 
-void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRef>> &selectedBefore)
+void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs)
 {
     SongLibrary *lib = library();
     // From the GUI thread, often mid-service: never wait on another program's lock.
@@ -158,7 +160,7 @@ void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRe
         m_error = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
     else
         m_error = QStringLiteral("Couldn't save: %1").arg(r.error);
-    if ((r.ok || r.busy) && m_history.commit(m_song, selectedBefore.value_or(m_selected), mergeKey))
+    if ((r.ok || r.busy) && m_history.commit(m_song, selectedBefore.value_or(m_selected), mergeKey, mergeMs))
         emit historyChanged();
     pruneSelection();
     // A style edit waiting is saved with the rest; or, if that failed, by the next save that works.
@@ -271,7 +273,7 @@ void SongEditor::applyLyrics(const QString &text)
     m_selected = selected;
     fitArrangement();
     // Reflow applies typing at each pause. The pauses of one burst of typing make one undo step.
-    save(QStringLiteral("lyrics"), selectedBefore);
+    save(QStringLiteral("lyrics"), selectedBefore, kTypingMergeMs);
 }
 
 QString SongEditor::slideKeyAt(const QString &text, int position) const
@@ -1395,13 +1397,26 @@ void SongEditor::resetHistory()
 
 void SongEditor::undo()
 {
-    if (canUndo() && !takeOutsideChange())
+    if (!canUndo())
+        return;
+    // A whole-song edit the library refused is in m_song but not in the history: undo drops it
+    // first, back to the last step, rather than taking the step before with it.
+    if (m_pending == Pending::SongRefused)
+        showStep(History::Step{m_history.baseline(), m_selected});
+    else if (!takeOutsideChange())
         showStep(m_history.undo({m_song, m_selected}));
 }
 
 void SongEditor::redo()
 {
-    if (canRedo() && !takeOutsideChange())
+    if (!canRedo())
+        return;
+    if (m_pending == Pending::SongRefused) {   // the refused edit isn't a step to come back to
+        Song last = m_history.baseline();
+        keepStoreFields(last, m_song);
+        m_song = std::move(last);
+    }
+    if (!takeOutsideChange())
         showStep(m_history.redo({m_song, m_selected}));
 }
 

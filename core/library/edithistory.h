@@ -39,6 +39,8 @@ public:
 
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
+    // The document as of the last step.
+    const Doc &baseline() const { return m_baseline; }
 
     // Resets to `doc`, with nothing to undo or redo.
     void reset(const Doc &doc)
@@ -50,15 +52,18 @@ public:
     }
 
     // `now` is the document after a kept edit, and `selectionBefore` is the selection for that edit.
+    // An edit merges into the last step when it comes within `mergeMs` of the one before.
     // Returns true if the content changed, which means the history recorded a step or merged the
     // edit into the last step.
-    bool commit(const Doc &now, Selection selectionBefore, const QString &mergeKey)
+    bool commit(const Doc &now, Selection selectionBefore, const QString &mergeKey, qint64 mergeMs = kMergeMs)
     {
         if (m_sameContent(now, m_baseline))
             return false;
         m_redo.clear();
         const qint64 ms = m_clock();
-        if (mergeKey.isEmpty() || mergeKey != m_lastKey || ms - m_lastMs > kMergeMs) {
+        const bool merges = !mergeKey.isEmpty() && mergeKey == m_lastKey && ms - m_lastMs <= mergeMs
+                            && !m_undo.isEmpty();
+        if (!merges) {
             m_undo.append({m_baseline, std::move(selectionBefore)});
             if (m_undo.size() > kMaxSteps)
                 m_undo.removeFirst();
@@ -66,6 +71,11 @@ public:
         m_baseline = now;
         m_lastKey = mergeKey;
         m_lastMs = ms;
+        if (merges && m_sameContent(now, m_undo.last().doc)) {
+            // Back where the step started, such as a slider dragged away and back: nothing to undo.
+            m_undo.removeLast();
+            breakMerge();
+        }
         return true;
     }
 

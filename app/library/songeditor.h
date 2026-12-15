@@ -248,9 +248,14 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
+    using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
+    // Reflow applies typing 600 ms after each pause, so the gap between two applies is the typing
+    // time plus that. Applies within this window make one undo step.
+    static constexpr int kTypingMergeMs = 5000;
     // Saves all of m_song. Unless the library refused the save, records the edit with
     // `selectedBefore` as its selection, or else the slides selected now.
-    void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {});
+    void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {},
+              qint64 mergeMs = History::kMergeMs);
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const;
@@ -268,7 +273,6 @@ private:
     // come in quick succession.
     QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
 
-    using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
     void resetHistory();   // another song, or another copy of this one
     void showStep(std::optional<History::Step> step);
     // Saves a pending edit, then compares the library's copy with m_song. If something outside the

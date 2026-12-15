@@ -1249,6 +1249,41 @@ private slots:
     }
 
     // A slide edit the library refuses doesn't record a step, and the redo steps stay.
+    // A title the library refused is undone alone; the edit saved before it stays.
+    void anUndoAfterARefusedSaveDropsOnlyThatEdit()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY2(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"),
+                 qPrintable(q.lastError().text()));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(lyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId()))), split);
+        QVERIFY(m_editor->canUndo());   // the split is still a step
+    }
+
+    // Another library, even a copy holding this song, starts the history again: undo mustn't
+    // write this library's edits into it.
+    void anotherLibraryStartsTheHistoryAgain()
+    {
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        const QString copy = m_dir.filePath("copy");
+        QVERIFY(QDir().mkpath(copy));
+        QSqlQuery vacuum(m_songs->library()->database());
+        QVERIFY2(vacuum.exec(QStringLiteral("VACUUM INTO '%1'").arg(copy + "/library.sqlite")),
+                 qPrintable(vacuum.lastError().text()));
+        QVERIFY(m_songs->openLibrary(copy));
+        QVERIFY(!m_editor->canUndo());
+    }
+
     void aRefusedSlideEditLeavesTheHistory()
     {
         const QString verse = strings(m_editor->groups(), "id")[1];
