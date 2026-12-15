@@ -597,6 +597,9 @@ private slots:
         const RegionStyle &s = r.tmpl->regions[0].style;
         QVERIFY(!s.boxStroke.enabled);
         QVERIFY(!s.boxShadow.enabled);
+        // Off, but set so that turning it on shows a shadow straight away, not one hidden right
+        // behind the box.
+        QVERIFY(s.boxShadow.opacity > 0 && s.boxShadow.blur > 0 && s.boxShadow.offset > 0);
         for (const Template &t : builtInTemplates()) {
             for (const TextRegion &region : t.regions) {
                 QVERIFY(!region.style.boxStroke.enabled);
@@ -617,6 +620,10 @@ private slots:
         s.boxStroke.enabled = false;
         s.fill.enabled = true;
         QCOMPARE(s.boxPadding(), 0.03);
+        // A stroke 0 wide draws nothing, so it gets no padding either.
+        s.fill.enabled = false;
+        s.boxStroke = {true, QStringLiteral("#ffffff"), 0.0};
+        QCOMPARE(s.boxPadding(), 0.0);
         // A shadow alone gets no padding, since it draws no edge to keep text off.
         s.fill.enabled = false;
         s.boxShadow.enabled = true;
@@ -726,7 +733,7 @@ private slots:
         const TextRegion credit = creditRegion(t);
         QCOMPARE(credit.style.fill, BoxFill{});
         QCOMPARE(credit.style.boxStroke, BoxStroke{});
-        QCOMPARE(credit.style.boxShadow, Shadow{});
+        QCOMPARE(credit.style.boxShadow, RegionStyle{}.boxShadow);
         QCOMPARE(credit.id, QStringLiteral("credit"));
         QCOMPARE(credit.name, QStringLiteral("Credit"));
         QCOMPARE(credit.style.frame.left(), 0.1);

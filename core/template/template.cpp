@@ -108,7 +108,7 @@ int RegionStyle::fontCapitalization() const
 
 double RegionStyle::boxPadding() const
 {
-    return fill.enabled || boxStroke.enabled ? fill.padding : 0.0;
+    return fill.enabled || (boxStroke.enabled && boxStroke.width > 0) ? fill.padding : 0.0;
 }
 
 const TextRegion *Template::region(const QString &id) const
@@ -720,8 +720,8 @@ TextRegion creditRegion(const Template &tmpl)
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;
     s.fill = {};
-    s.boxStroke = {};
-    s.boxShadow = {};
+    s.boxStroke = RegionStyle{}.boxStroke;
+    s.boxShadow = RegionStyle{}.boxShadow;
     return {kCreditRegionId, QStringLiteral("Credit"), s, {}};
 }
 

@@ -114,7 +114,8 @@ struct RegionStyle {
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
     Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
     Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
-    // The fill's padding when the box draws a fill or a stroke, so text doesn't overlap a stroke. Otherwise 0.
+    // The fill's padding when the box draws a fill or a stroke wider than 0, so text doesn't overlap
+    // a stroke. Otherwise 0.
     Q_PROPERTY(double boxPadding READ boxPadding)
 
 public:
@@ -139,7 +140,8 @@ public:
     // The box's stroke and shadow (#400), separate from the text's outline and shadow. The fill and
     // stroke cast the box shadow.
     BoxStroke boxStroke;
-    Shadow boxShadow;
+    // Off, but soft and offset so that turning it on shows a shadow, not one right behind the box.
+    Shadow boxShadow{false, QStringLiteral("#000000"), 0.6, 0.4, 0.005};
 
     bool operator==(const RegionStyle &) const = default;
 
