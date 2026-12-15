@@ -12,8 +12,8 @@
 
 class QVideoSink;
 
-// What plays one slot of the background player (GLOSSARY.md "Background player"): a looping
-// video or a still image. The player has a video and a still source for each of its two slots,
+// What plays one slot of the background player (GLOSSARY.md "Background player"): a video or
+// a still image. The player has a video and a still source for each of its two slots,
 // and tests swap in fakes.
 class BackgroundSource : public QObject
 {
@@ -43,6 +43,8 @@ public:
     virtual qint64 position() const { return 0; }
     virtual qint64 duration() const { return 0; }
     virtual void seek(qint64) {}
+    // A video plays once and holds its last frame instead of looping (#495).
+    virtual void setPlayOnce(bool) {}
 
 signals:
     void ready();
@@ -51,12 +53,14 @@ signals:
     // Emitted when the paused state or the duration changes.
     void transportChanged();
     void positionChanged();
+    // A video set to play once reached its end.
+    void ended();
 };
 
-// A looping video through its own VideoEngine (ADR 0001: one decoder per background). It's
-// ready at its first frame, so a cut or a fade never shows a blank in between. A video that
-// never delivers one (no output to show it in, or a file that won't play) stays loading, with
-// VideoEngine's watchdog alert saying why.
+// A video, looping or played once, through its own VideoEngine (ADR 0001: one decoder per
+// background). It's ready at its first frame, so a cut or a fade never shows a blank in
+// between. A video that never delivers one (no output to show it in, or a file that won't
+// play) stays loading, with VideoEngine's watchdog alert saying why.
 class VideoSource : public BackgroundSource
 {
     Q_OBJECT
@@ -75,6 +79,7 @@ public:
     qint64 position() const override { return m_engine.position(); }
     qint64 duration() const override { return m_engine.duration(); }
     void seek(qint64 ms) override { m_engine.seek(ms); }
+    void setPlayOnce(bool playOnce) override { m_engine.setPlayOnce(playOnce); }
 
 private:
     VideoEngine m_engine;

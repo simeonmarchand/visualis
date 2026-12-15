@@ -517,6 +517,23 @@ bool MediaLibrary::removeAsset(const QString &id)
     return true;
 }
 
+bool MediaLibrary::setPlayOnce(const QString &id, bool playOnce)
+{
+    const QUuid asset = QUuid::fromString(id);
+    const auto found = m_snapshot.assets.constFind(asset);
+    if (!m_store || found == m_snapshot.assets.cend())
+        return false;
+    if (const MediaStore::Result r = m_store->setPlayOnce(asset, playOnce); !r.ok) {
+        setReport(QStringLiteral("Couldn't change \"%1\" to %2: %3")
+                      .arg(found->originalName, playOnce ? QStringLiteral("play once") : QStringLiteral("loop"),
+                           r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error));
+        return false;
+    }
+    reloadAssets();
+    emit playOnceChanged(asset, playOnce);
+    return true;
+}
+
 QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
 {
     QStringList errors;
@@ -595,6 +612,7 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
         {"kind", kindName(a.kind)},
         {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},
+        {"playOnce", a.playOnce},
     };
 }
 

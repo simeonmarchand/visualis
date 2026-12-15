@@ -75,6 +75,9 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
+    // The showing video loops or plays once (#495), and which asset it is, for the loop button.
+    Q_PROPERTY(bool playOnce READ playOnce NOTIFY transportChanged)
+    Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
 
 public:
     using SourceFactory = std::function<std::unique_ptr<BackgroundSource>(visualis::MediaAsset::Kind)>;
@@ -106,6 +109,13 @@ public:
     QString timeText() const;
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
+    // Whether the showing video plays once (#495); false for a still or nothing showing.
+    bool playOnce() const;
+    // The showing background's asset id without braces; empty when nothing shows.
+    QString showingId() const;
+    // The asset's play-once choice changed in the media library: it applies to the asset's
+    // video at once, showing or loading, with no reload.
+    void setPlayOnce(const QUuid &asset, bool playOnce);
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.

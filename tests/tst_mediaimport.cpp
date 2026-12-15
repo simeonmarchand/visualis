@@ -770,6 +770,39 @@ private slots:
         QVERIFY(m_media->removeAsset(id));
     }
 
+    // #495: the media tile's Play Once and the transport's loop button save the choice on the
+    // asset, and the background player hears of it so it applies at once.
+    void playOnceIsSavedAndAnnounced()
+    {
+        QTemporaryDir in;
+        QImage image(8, 8, QImage::Format_RGB32);
+        QVERIFY(image.save(in.filePath("Cross.png")));
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
+        const QString id = asset("Cross.png").value("id").toString();
+        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(false));
+        QSignalSpy announced(m_media.get(), &MediaLibrary::playOnceChanged);
+
+        QVERIFY(m_media->setPlayOnce(id, true));
+        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(true));
+        QVERIFY(m_media->snapshot().assets.value(QUuid::fromString(id)).playOnce);
+        QVERIFY(MediaStore(*m_songs->library()).load(QUuid::fromString(id))->playOnce);
+        QCOMPARE(announced.count(), 1);
+        QCOMPARE(announced.first(), (QVariantList{QUuid::fromString(id), true}));
+
+        // Never lost silently: a library another program holds says so, and nothing changes.
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!m_media->setPlayOnce(id, false));
+        }
+        QVERIFY2(m_media->report().contains("Couldn't change \"Cross.png\""), qPrintable(m_media->report()));
+        QCOMPARE(asset("Cross.png").value("playOnce"), QVariant(true));
+        QCOMPARE(announced.count(), 1);
+
+        QVERIFY(!m_media->setPlayOnce(QUuid::createUuid().toString(), true));
+        QCOMPARE(announced.count(), 1);
+    }
+
     // Opening another library mid-import drops what's left for the old one.
     void switchingLibrariesStopsTheImport()
     {
