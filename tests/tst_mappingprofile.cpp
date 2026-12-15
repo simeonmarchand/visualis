@@ -1,0 +1,274 @@
+#include "input/mappingprofile.h"
+
+#include <QtTest>
+
+using namespace visualis;
+
+namespace {
+
+using Kind = MidiMessage::Kind;
+using Source = Mapping::Source;
+using Pass = Mapping::Pass;
+
+MidiMessage message(Kind kind, int channel, int data1, int data2 = 100)
+{
+    MidiMessage m;
+    m.kind = kind;
+    m.channel = channel;
+    m.data1 = data1;
+    m.data2 = data2;
+    return m;
+}
+
+Mapping passRow(Source source, int channel, Pass pass, const QString &command, int countFrom = 0, int number = 0)
+{
+    Mapping m;
+    m.source = source;
+    m.channel = channel;
+    m.number = number;
+    m.pass = pass;
+    m.countFrom = countFrom;
+    m.command = command;
+    return m;
+}
+
+Mapping keyRow(const QString &key, const QString &command, const QVariant &argument = {})
+{
+    Mapping m;
+    m.key = key;
+    m.command = command;
+    m.argument = argument;
+    return m;
+}
+
+Mapping midiRow(Source source, int channel, int number, const QString &command, const QVariant &argument = {})
+{
+    Mapping m;
+    m.source = source;
+    m.channel = channel;
+    m.number = number;
+    m.command = command;
+    m.argument = argument;
+    return m;
+}
+
+MappingProfile profileOf(const QList<Mapping> &rows)
+{
+    return {"p", "Test", rows};
+}
+
+QString commandRun(const MappingProfile &profile, const MidiMessage &m)
+{
+    const auto call = commandFor(profile, m);
+    return call ? call->command : QString();
+}
+
+} // namespace
+
+// The mapping table (#381): which command a key or MIDI message runs, per profile, and how
+// profiles are stored in the library.
+class MappingProfileTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void aNoteOnRunsTheRowForItsNoteAndChannel()
+    {
+        const MappingProfile p = profileOf({midiRow(Source::NoteOn, 2, 60, "clear_all")});
+        QCOMPARE(commandFor(p, message(Kind::NoteOn, 2, 60)), (CommandCall{"clear_all", {}}));
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 3, 60)), QString());
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 2, 61)), QString());
+        QCOMPARE(commandRun(p, message(Kind::NoteOff, 2, 60)), QString());
+        QCOMPARE(commandRun(p, message(Kind::ControlChange, 2, 60)), QString());
+    }
+
+    void aRowForAnyChannelMatchesEveryChannel()
+    {
+        const MappingProfile p = profileOf({midiRow(Source::ProgramChange, 0, 5, "black")});
+        QCOMPARE(commandRun(p, message(Kind::ProgramChange, 1, 5, 0)), "black");
+        QCOMPARE(commandRun(p, message(Kind::ProgramChange, 16, 5, 0)), "black");
+        QCOMPARE(commandRun(p, message(Kind::ProgramChange, 16, 6, 0)), QString());
+    }
+
+    // A button that sends 127 on press and 0 on release runs its command once.
+    void aControlChangeRunsOnlyWhenItsValueIsntZero()
+    {
+        const MappingProfile p = profileOf({midiRow(Source::ControlChange, 1, 20, "next_slide")});
+        QCOMPARE(commandRun(p, message(Kind::ControlChange, 1, 20, 127)), "next_slide");
+        QCOMPARE(commandRun(p, message(Kind::ControlChange, 1, 20, 1)), "next_slide");
+        QCOMPARE(commandRun(p, message(Kind::ControlChange, 1, 20, 0)), QString());
+    }
+
+    void theMostSpecificRowWins()
+    {
+        // Listed least specific first, so table order can't be what decides.
+        const MappingProfile p = profileOf({
+            passRow(Source::NoteOn, 0, Pass::Number, "goto_slide"),
+            passRow(Source::NoteOn, 1, Pass::Number, "goto_item"),
+            midiRow(Source::NoteOn, 0, 60, "black"),
+            midiRow(Source::NoteOn, 1, 60, "clear_all"),
+        });
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 1, 60)), "clear_all");
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 2, 60)), "black");
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 1, 61)), "goto_item");
+        QCOMPARE(commandRun(p, message(Kind::NoteOn, 2, 61)), "goto_slide");
+    }
+
+    // Plan 5.8's scheme: the note or program number is the slide or item.
+    void aPassRowTakesTheNumberFromTheMessage()
+    {
+        const MappingProfile p = profileOf({
+            passRow(Source::NoteOn, 1, Pass::Number, "goto_slide"),
+            passRow(Source::ProgramChange, 1, Pass::Number, "goto_item", 1),
+            passRow(Source::ControlChange, 1, Pass::Number, "goto_slide", 0, 20),
+        });
+        QCOMPARE(commandFor(p, message(Kind::NoteOn, 1, 3)), (CommandCall{"goto_slide", 3}));
+        QCOMPARE(commandFor(p, message(Kind::NoteOn, 1, 0)), (CommandCall{"goto_slide", 0}));
+        // Counting from 1: program 1 is the first item, and program 0 runs nothing.
+        QCOMPARE(commandFor(p, message(Kind::ProgramChange, 1, 1, 0)), (CommandCall{"goto_item", 0}));
+        QCOMPARE(commandFor(p, message(Kind::ProgramChange, 1, 0, 0)), std::nullopt);
+        // A control change's value is the number, and 0 counts.
+        QCOMPARE(commandFor(p, message(Kind::ControlChange, 1, 20, 7)), (CommandCall{"goto_slide", 7}));
+        QCOMPARE(commandFor(p, message(Kind::ControlChange, 1, 20, 0)), (CommandCall{"goto_slide", 0}));
+        QCOMPARE(commandFor(p, message(Kind::ControlChange, 1, 21, 7)), std::nullopt);
+    }
+
+    // ProPresenter's slide controls, which Playback's ProPresenter cues use: the note is the
+    // item and the velocity the slide.
+    void anItemAndSlideRowTakesTheItemFromTheNoteAndTheSlideFromTheVelocity()
+    {
+        const MappingProfile from0 = profileOf({passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item")});
+        QCOMPARE(commandFor(from0, message(Kind::NoteOn, 1, 2, 5)), (CommandCall{"goto_item", QVariantList{2, 5}}));
+        const MappingProfile from1 = profileOf({passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item", 1)});
+        QCOMPARE(commandFor(from1, message(Kind::NoteOn, 1, 1, 1)), (CommandCall{"goto_item", QVariantList{0, 0}}));
+        QCOMPARE(commandFor(from1, message(Kind::NoteOn, 1, 0, 1)), std::nullopt);
+    }
+
+    void rowsThatCantBeUsedAreExplained_data()
+    {
+        QTest::addColumn<Mapping>("row");
+        QTest::addColumn<bool>("usable");
+        QTest::newRow("key") << keyRow("PgDown", "next_slide") << true;
+        QTest::newRow("key not set yet") << keyRow("", "next_slide") << true;
+        QTest::newRow("no command") << keyRow("X", "") << false;
+        QTest::newRow("unknown command") << keyRow("X", "launch_rockets") << false;
+        QTest::newRow("slide number") << keyRow("X", "goto_slide", 2) << true;
+        QTest::newRow("no slide number") << keyRow("X", "goto_slide") << false;
+        QTest::newRow("slide number as text") << keyRow("X", "goto_slide", "2") << false;
+        QTest::newRow("negative item") << keyRow("X", "goto_item", -1) << false;
+        QTest::newRow("group key") << keyRow("X", "goto_group", "C") << true;
+        QTest::newRow("group key not a letter") << keyRow("X", "goto_group", "1") << false;
+        QTest::newRow("channel 17") << midiRow(Source::NoteOn, 17, 60, "black") << false;
+        QTest::newRow("note 128") << midiRow(Source::NoteOn, 1, 128, "black") << false;
+        QTest::newRow("pass on a key") << [] { Mapping m = keyRow("X", "goto_slide"); m.pass = Pass::Number; return m; }() << false;
+        QTest::newRow("pass for clear") << passRow(Source::NoteOn, 1, Pass::Number, "clear_all") << false;
+        QTest::newRow("item and slide from a program") << passRow(Source::ProgramChange, 1, Pass::ItemAndSlide, "goto_item") << false;
+        QTest::newRow("count from 2") << passRow(Source::NoteOn, 1, Pass::Number, "goto_slide", 2) << false;
+    }
+
+    void rowsThatCantBeUsedAreExplained()
+    {
+        QFETCH(Mapping, row);
+        QFETCH(bool, usable);
+        QCOMPARE(mappingProblem(row).isEmpty(), usable);
+    }
+
+    void rowsWithTheSameTriggerAreFound()
+    {
+        QVERIFY(sameTrigger(keyRow("C", "clear_text"), keyRow("C", "black")));
+        QVERIFY(!sameTrigger(keyRow("C", "clear_text"), keyRow("B", "clear_text")));
+        QVERIFY(!sameTrigger(keyRow("", "clear_text"), keyRow("", "black")));   // keys not set yet
+        QVERIFY(sameTrigger(midiRow(Source::NoteOn, 1, 60, "black"), midiRow(Source::NoteOn, 1, 60, "logo")));
+        QVERIFY(!sameTrigger(midiRow(Source::NoteOn, 1, 60, "black"), midiRow(Source::NoteOn, 0, 60, "logo")));
+        QVERIFY(!sameTrigger(midiRow(Source::NoteOn, 1, 60, "black"), midiRow(Source::ControlChange, 1, 60, "logo")));
+        QVERIFY(sameTrigger(passRow(Source::NoteOn, 1, Pass::Number, "goto_slide"),
+                            passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item")));
+        QVERIFY(!sameTrigger(passRow(Source::NoteOn, 1, Pass::Number, "goto_slide"), midiRow(Source::NoteOn, 1, 60, "black")));
+        QVERIFY(sameTrigger(passRow(Source::ControlChange, 1, Pass::Number, "goto_slide", 0, 20),
+                            midiRow(Source::ControlChange, 1, 20, "black")));
+    }
+
+    // The keys Visualis had before #381, so nothing changes until the operator edits them.
+    void theDefaultProfileHasTheKeysVisualisAlwaysHad()
+    {
+        const MappingProfile p = defaultProfile();
+        QCOMPARE(p.name, "Default");
+        QHash<QString, QString> keys;
+        for (const Mapping &m : p.mappings) {
+            QVERIFY(!m.isMidi());
+            QVERIFY(mappingProblem(m).isEmpty());
+            keys.insert(m.key, m.command);
+        }
+        const QHash<QString, QString> expected = {
+            {"Right", "next_slide"}, {"Down", "next_slide"}, {"Space", "next_slide"}, {"PgDown", "next_slide"},
+            {"Left", "prev_slide"}, {"Up", "prev_slide"}, {"PgUp", "prev_slide"}, {"C", "clear_text"},
+            {"B", "clear_background"}, {"Esc", "clear_all"}, {".", "black"}, {"F12", "logo"}, {"L", "logo"},
+        };
+        QCOMPARE(keys, expected);
+        QCOMPARE(p.mappings.size(), expected.size());
+    }
+
+    void profilesRoundTripThroughJson()
+    {
+        MappingProfile service = defaultProfile();
+        service.mappings << midiRow(Source::NoteOn, 1, 60, "clear_all")
+                         << midiRow(Source::ControlChange, 0, 7, "goto_group", "C")
+                         << passRow(Source::NoteOn, 2, Pass::ItemAndSlide, "goto_item", 1)
+                         << passRow(Source::ControlChange, 3, Pass::Number, "goto_slide", 0, 21)
+                         << keyRow("G", "goto_item", 2)
+                         << keyRow("H", "goto_slide", 4)
+                         << keyRow("", "black");
+        const MappingProfile rehearsal{"r-1", "Rehearsal", {keyRow("N", "next_slide")}};
+        QStringList warnings;
+        QCOMPARE(profilesFromJson(profilesToJson({service, rehearsal}), &warnings), (MappingProfiles{service, rehearsal}));
+        QCOMPARE(warnings, QStringList());
+    }
+
+    void unreadableProfilesGiveTheDefault_data()
+    {
+        QTest::addColumn<QString>("json");
+        QTest::newRow("empty") << "";
+        QTest::newRow("not JSON") << "{profiles";
+        QTest::newRow("an array") << "[]";
+        QTest::newRow("no profile list") << R"({"profiles": 3})";
+        QTest::newRow("no profiles") << R"({"profiles": []})";
+        QTest::newRow("profiles without ids") << R"({"profiles": [{"name": "A", "mappings": []}]})";
+    }
+
+    void unreadableProfilesGiveTheDefault()
+    {
+        QFETCH(QString, json);
+        QStringList warnings;
+        QCOMPARE(profilesFromJson(json, &warnings), MappingProfiles{defaultProfile()});
+        QVERIFY(!warnings.isEmpty());
+    }
+
+    // One bad row costs only that row, and says so.
+    void badRowsAreSkippedWithAWarning()
+    {
+        const QString json = R"({"profiles": [
+            {"id": "a", "name": "A", "mappings": [
+                {"key": "N", "command": "next_slide"},
+                {"key": "M", "command": "launch_rockets"},
+                {"midi": "pitch_bend", "number": 1, "command": "black"},
+                {"midi": "note_on", "number": 300, "command": "black"},
+                {"midi": "note_on", "pass": "sideways", "command": "goto_slide"},
+                {"key": "N", "command": "black"},
+                {"midi": "program_change", "channel": 2, "number": 4, "command": "logo"}
+            ]},
+            {"id": "a", "name": "Same id", "mappings": []},
+            {"id": "b", "mappings": "none"}
+        ]})";
+        QStringList warnings;
+        const MappingProfiles profiles = profilesFromJson(json, &warnings);
+        QCOMPARE(profiles.size(), 2);
+        QCOMPARE(profiles[0].mappings, (QList<Mapping>{keyRow("N", "next_slide"), midiRow(Source::ProgramChange, 2, 4, "logo")}));
+        QCOMPARE(profiles[1].id, "b");
+        QVERIFY(!profiles[1].name.isEmpty());
+        QCOMPARE(profiles[1].mappings, QList<Mapping>());
+        QCOMPARE(warnings.size(), 6);
+    }
+};
+
+QTEST_GUILESS_MAIN(MappingProfileTest)
+#include "tst_mappingprofile.moc"

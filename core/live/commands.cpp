@@ -2,6 +2,8 @@
 
 #include "live/livestate.h"
 
+#include <QHash>
+
 namespace visualis {
 
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
@@ -56,6 +58,37 @@ QStringList commandNames()
     return {"next_slide", "prev_slide", "goto_slide", "goto_group", "goto_item",
             "clear_text", "clear_background", "show_background", "fade_background", "play_pause_background",
             "clear_all", "black", "logo"};
+}
+
+CommandArgument commandArgument(const QString &name)
+{
+    if (name == "goto_slide")
+        return CommandArgument::SlideIndex;
+    if (name == "goto_item")
+        return CommandArgument::ItemIndex;
+    if (name == "goto_group")
+        return CommandArgument::GroupKey;
+    return CommandArgument::None;
+}
+
+QString commandTitle(const QString &name)
+{
+    static const QHash<QString, QString> titles = {
+        {"next_slide", "Next Slide"},
+        {"prev_slide", "Previous Slide"},
+        {"goto_slide", "Go to Slide"},
+        {"goto_group", "Go to Group"},
+        {"goto_item", "Go to Item"},
+        {"clear_text", "Clear Text"},
+        {"clear_background", "Clear Background"},
+        {"show_background", "Show Background"},
+        {"fade_background", "Fade Background"},
+        {"play_pause_background", "Play/Pause Background"},
+        {"clear_all", "Clear All"},
+        {"black", "Black"},
+        {"logo", "Logo"},
+    };
+    return titles.value(name);
 }
 
 } // namespace visualis

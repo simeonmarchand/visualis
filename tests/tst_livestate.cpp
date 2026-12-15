@@ -510,6 +510,15 @@ private slots:
         QCOMPARE(commandNames().size(), 13);
     }
 
+    // Settings lists every command by its title (#381).
+    void everyCommandHasATitle()
+    {
+        for (const QString &name : commandNames())
+            QVERIFY2(!commandTitle(name).isEmpty(), qPrintable(name));
+        QCOMPARE(commandTitle("prev_slide"), "Previous Slide");
+        QCOMPARE(commandTitle("launch_rockets"), QString());
+    }
+
     void songIdNamesTheLiveSong()
     {
         LiveState live;

@@ -1,0 +1,344 @@
+#include "input/mappingprofile.h"
+
+#include "live/commands.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include <algorithm>
+
+namespace visualis {
+
+namespace {
+
+using Kind = MidiMessage::Kind;
+using Source = Mapping::Source;
+using Pass = Mapping::Pass;
+
+bool answers(Source source, Kind kind)
+{
+    switch (source) {
+    case Source::NoteOn: return kind == Kind::NoteOn;
+    case Source::ProgramChange: return kind == Kind::ProgramChange;
+    case Source::ControlChange: return kind == Kind::ControlChange;
+    case Source::Key: return false;
+    }
+    return false;
+}
+
+// Whether the row answers every note or program number. A control change row always has its
+// controller number: with a pass, the value is the argument.
+bool anyNumber(const Mapping &m)
+{
+    return m.pass != Pass::None && m.source != Source::ControlChange;
+}
+
+// How closely the row matches the message: 0 is the closest, -1 no match.
+int matchRank(const Mapping &m, const MidiMessage &message)
+{
+    if (!answers(m.source, message.kind))
+        return -1;
+    if (m.channel != 0 && m.channel != message.channel)
+        return -1;
+    if (!anyNumber(m) && m.number != message.data1)
+        return -1;
+    if (m.source == Source::ControlChange && m.pass == Pass::None && message.data2 == 0)
+        return -1;
+    return (anyNumber(m) ? 2 : 0) + (m.channel == 0 ? 1 : 0);
+}
+
+std::optional<CommandCall> callFor(const Mapping &m, const MidiMessage &message)
+{
+    switch (m.pass) {
+    case Pass::None:
+        return CommandCall{m.command, m.argument};
+    case Pass::Number: {
+        const int value = (m.source == Source::ControlChange ? message.data2 : message.data1) - m.countFrom;
+        if (value < 0)
+            return std::nullopt;
+        return CommandCall{m.command, value};
+    }
+    case Pass::ItemAndSlide: {
+        const int item = message.data1 - m.countFrom;
+        const int slide = message.data2 - m.countFrom;
+        if (item < 0 || slide < 0)
+            return std::nullopt;
+        return CommandCall{m.command, QVariantList{item, slide}};
+    }
+    }
+    return std::nullopt;
+}
+
+const QList<std::pair<Source, QString>> kSources = {
+    {Source::Key, "key"},
+    {Source::NoteOn, "note_on"},
+    {Source::ProgramChange, "program_change"},
+    {Source::ControlChange, "control_change"},
+};
+const QList<std::pair<Pass, QString>> kPasses = {
+    {Pass::None, ""},
+    {Pass::Number, "number"},
+    {Pass::ItemAndSlide, "item_and_slide"},
+};
+
+template<typename E>
+QString nameOf(const QList<std::pair<E, QString>> &names, E value)
+{
+    for (const auto &[v, name] : names) {
+        if (v == value)
+            return name;
+    }
+    return {};
+}
+
+template<typename E>
+std::optional<E> valueOf(const QList<std::pair<E, QString>> &names, const QString &name)
+{
+    for (const auto &[v, n] : names) {
+        if (n == name)
+            return v;
+    }
+    return std::nullopt;
+}
+
+bool isIndex(const QVariant &v)
+{
+    bool ok = false;
+    return v.typeId() != QMetaType::QString && v.toInt(&ok) >= 0 && ok;
+}
+
+QString argumentProblem(const Mapping &m)
+{
+    if (m.pass != Pass::None)
+        return {};
+    switch (commandArgument(m.command)) {
+    case CommandArgument::None:
+        return {};
+    case CommandArgument::SlideIndex:
+        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Slide needs a slide number.");
+    case CommandArgument::ItemIndex:
+        return isIndex(m.argument) ? QString() : QStringLiteral("Go to Item needs an item number.");
+    case CommandArgument::GroupKey: {
+        const QString key = m.argument.toString();
+        return key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' ? QString()
+                                                                 : QStringLiteral("Go to Group needs a hot key, A to Z.");
+    }
+    }
+    return {};
+}
+
+QJsonValue argumentToJson(const QVariant &argument)
+{
+    return argument.isValid() ? QJsonValue::fromVariant(argument) : QJsonValue();
+}
+
+// A whole number as an int, so a row read back equals the row saved.
+QVariant argumentFromJson(const QJsonValue &v)
+{
+    if (v.isDouble() && v.toDouble() == double(v.toInt()))
+        return v.toInt();
+    if (v.isString())
+        return v.toString();
+    if (v.isUndefined() || v.isNull())
+        return {};
+    return v.toVariant();   // anything else fails mappingProblem
+}
+
+QJsonObject mappingToJson(const Mapping &m)
+{
+    QJsonObject o;
+    if (m.isMidi()) {
+        o["midi"] = sourceName(m.source);
+        if (m.channel != 0)
+            o["channel"] = m.channel;
+        if (!anyNumber(m))
+            o["number"] = m.number;
+        if (m.pass != Pass::None) {
+            o["pass"] = passName(m.pass);
+            if (m.countFrom != 0)
+                o["countFrom"] = m.countFrom;
+        }
+    } else {
+        o["key"] = m.key;
+    }
+    o["command"] = m.command;
+    if (m.argument.isValid() && m.pass == Pass::None)
+        o["argument"] = argumentToJson(m.argument);
+    return o;
+}
+
+// The row, or why it can't be read.
+std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
+{
+    Mapping m;
+    m.command = o["command"].toString();
+    if (o.contains("midi")) {
+        const auto source = sourceFromName(o["midi"].toString());
+        if (!source || *source == Source::Key) {
+            *why = QStringLiteral("\"%1\" isn't a MIDI message Visualis maps").arg(o["midi"].toString());
+            return std::nullopt;
+        }
+        m.source = *source;
+        m.channel = o["channel"].toInt(0);
+        m.number = o["number"].toInt(0);
+        if (o.contains("pass")) {
+            const auto pass = passFromName(o["pass"].toString());
+            if (!pass) {
+                *why = QStringLiteral("\"%1\" isn't a way to pass a number on").arg(o["pass"].toString());
+                return std::nullopt;
+            }
+            m.pass = *pass;
+            m.countFrom = o["countFrom"].toInt(0);
+            if (anyNumber(m))
+                m.number = 0;
+        }
+    } else {
+        m.key = o["key"].toString();
+    }
+    m.argument = argumentFromJson(o["argument"]);
+    if (const QString problem = mappingProblem(m); !problem.isEmpty()) {
+        *why = problem;
+        return std::nullopt;
+    }
+    return m;
+}
+
+} // namespace
+
+QString sourceName(Mapping::Source source) { return nameOf(kSources, source); }
+std::optional<Mapping::Source> sourceFromName(const QString &name) { return valueOf(kSources, name); }
+QString passName(Mapping::Pass pass) { return nameOf(kPasses, pass); }
+std::optional<Mapping::Pass> passFromName(const QString &name) { return valueOf(kPasses, name); }
+
+MappingProfile defaultProfile()
+{
+    const QList<std::pair<QString, QString>> keys = {
+        // Clickers send Page Down and Page Up.
+        {"Right", "next_slide"}, {"Down", "next_slide"}, {"Space", "next_slide"}, {"PgDown", "next_slide"},
+        {"Left", "prev_slide"},  {"Up", "prev_slide"},   {"PgUp", "prev_slide"},
+        {"C", "clear_text"},
+        {"B", "clear_background"},
+        {"Esc", "clear_all"},   // the panic key
+        // The blank button on clickers often sends a period. F12 is ProPresenter's logo key, and a
+        // Mac sends it only with Fn held, so L works too.
+        {".", "black"},
+        {"F12", "logo"}, {"L", "logo"},
+    };
+    MappingProfile p{QStringLiteral("default"), QStringLiteral("Default"), {}};
+    for (const auto &[key, command] : keys) {
+        Mapping m;
+        m.key = key;
+        m.command = command;
+        p.mappings << m;
+    }
+    return p;
+}
+
+QString mappingProblem(const Mapping &m)
+{
+    if (commandTitle(m.command).isEmpty())
+        return m.command.isEmpty() ? QStringLiteral("Choose a command.")
+                                   : QStringLiteral("\"%1\" isn't a command.").arg(m.command);
+    if (m.isMidi()) {
+        if (m.channel < 0 || m.channel > 16)
+            return QStringLiteral("A MIDI channel is 1 to 16.");
+        if (m.number < 0 || m.number > 127)
+            return QStringLiteral("A MIDI note, program or controller number is 0 to 127.");
+        if (m.countFrom != 0 && m.countFrom != 1)
+            return QStringLiteral("Numbers count from 0 or 1.");
+    } else if (m.pass != Pass::None) {
+        return QStringLiteral("Only a MIDI row can pass a number on.");
+    }
+    if (m.pass == Pass::Number && commandArgument(m.command) != CommandArgument::SlideIndex
+        && commandArgument(m.command) != CommandArgument::ItemIndex)
+        return QStringLiteral("Only Go to Slide and Go to Item take a number from the message.");
+    if (m.pass == Pass::ItemAndSlide && (m.source != Source::NoteOn || m.command != "goto_item"))
+        return QStringLiteral("Only a Note On row for Go to Item takes the item and slide from the message.");
+    return argumentProblem(m);
+}
+
+bool sameTrigger(const Mapping &a, const Mapping &b)
+{
+    if (a.source != b.source)
+        return false;
+    if (!a.isMidi())
+        return !a.key.isEmpty() && a.key == b.key;
+    if (a.channel != b.channel || anyNumber(a) != anyNumber(b))
+        return false;
+    return anyNumber(a) || a.number == b.number;
+}
+
+std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiMessage &message)
+{
+    const Mapping *best = nullptr;
+    int bestRank = -1;
+    for (const Mapping &m : profile.mappings) {
+        const int rank = matchRank(m, message);
+        if (rank >= 0 && (!best || rank < bestRank)) {
+            best = &m;
+            bestRank = rank;
+        }
+    }
+    return best ? callFor(*best, message) : std::nullopt;
+}
+
+QString profilesToJson(const MappingProfiles &profiles)
+{
+    QJsonArray list;
+    for (const MappingProfile &p : profiles) {
+        QJsonArray rows;
+        for (const Mapping &m : p.mappings)
+            rows << mappingToJson(m);
+        list << QJsonObject{{"id", p.id}, {"name", p.name}, {"mappings", rows}};
+    }
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"profiles", list}}).toJson(QJsonDocument::Compact));
+}
+
+MappingProfiles profilesFromJson(const QString &json, QStringList *warnings)
+{
+    const auto warn = [&](const QString &w) {
+        if (warnings)
+            *warnings << w;
+    };
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8(), &error);
+    if (!doc.isObject() || !doc.object()["profiles"].isArray()) {
+        warn(QStringLiteral("The mapping profiles couldn't be read, so the default profile is used: %1")
+                 .arg(error.error != QJsonParseError::NoError ? error.errorString() : QStringLiteral("no profile list")));
+        return {defaultProfile()};
+    }
+    MappingProfiles profiles;
+    QStringList ids;
+    for (const QJsonValue &pv : doc.object()["profiles"].toArray()) {
+        const QJsonObject po = pv.toObject();
+        MappingProfile p{po["id"].toString(), po["name"].toString().trimmed(), {}};
+        if (p.id.isEmpty() || ids.contains(p.id)) {
+            warn(QStringLiteral("Skipped mapping profile \"%1\": it has no id, or the id of another profile.").arg(p.name));
+            continue;
+        }
+        if (p.name.isEmpty())
+            p.name = QStringLiteral("Unnamed");
+        const QJsonArray rows = po["mappings"].toArray();
+        for (qsizetype i = 0; i < rows.size(); ++i) {
+            QString why;
+            const std::optional<Mapping> m = mappingFromJson(rows[i].toObject(), &why);
+            if (m && std::any_of(p.mappings.cbegin(), p.mappings.cend(), [&](const Mapping &o) { return sameTrigger(o, *m); }))
+                why = QStringLiteral("an earlier row has the same trigger");
+            if (!why.isEmpty()) {
+                warn(QStringLiteral("Skipped row %1 of mapping profile \"%2\": %3").arg(i + 1).arg(p.name, why));
+                continue;
+            }
+            p.mappings << *m;
+        }
+        ids << p.id;
+        profiles << p;
+    }
+    if (profiles.isEmpty()) {
+        warn(QStringLiteral("The library has no mapping profile, so the default profile is used."));
+        return {defaultProfile()};
+    }
+    return profiles;
+}
+
+} // namespace visualis
