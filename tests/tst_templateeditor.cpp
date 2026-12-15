@@ -1020,6 +1020,33 @@ private slots:
     }
 
     // Nothing to drag on a built-in, so no preview either.
+    // #400: with the aspect ratio locked, a canvas resize and the size fields keep the box's shape.
+    void aLockedResizeKeepsTheBoxsShape()
+    {
+        m_editor->create("Ours");
+        const QRectF start(0.2, 0.2, 0.4, 0.2);
+        m_editor->setStyle({{"frame", QVariantMap{{"x", 0.2}, {"y", 0.2}, {"w", 0.4}, {"h", 0.2}}}});
+        const int corner = int(Qt::RightEdge | Qt::BottomEdge);
+        QCOMPARE(m_editor->previewDragFrame(start, corner, 0.1, 0.02, true, -1, -1, true)["frame"].toRectF(),
+                 QRectF(0.2, 0.2, 0.5, 0.25));
+        m_editor->dragFrame(start, corner, 0.1, 0.02, true, -1, -1, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["h"].toDouble(), 0.25);
+
+        m_editor->resizeFrame(Qt::Vertical, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["w"].toDouble(), 0.6);
+        m_editor->resizeFrame(Qt::Horizontal, 0.4, false);
+        m_editor->flush();
+        QCOMPARE(storedStyle().frame, QRectF(0.2, 0.2, 0.4, 0.3));
+    }
+
+    void aBuiltInCantBeResized()
+    {
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        const QVariant before = m_editor->style()["frame"];
+        m_editor->resizeFrame(Qt::Horizontal, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"], before);
+    }
+
     void aBuiltInHasNoDragPreview()
     {
         m_editor->select(idText(builtInLyricsTemplateId()));

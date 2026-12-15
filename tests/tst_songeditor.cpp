@@ -1363,6 +1363,43 @@ private slots:
 
     // #178: dragging/nudging a slide frame writes frame overrides atomically with magnetic
     // center snapping, and splitting a slide at a cursor preserves overrides in lockstep.
+    // #400: the size fields resize the box on every selected slide, each from its own frame, and
+    // with the aspect ratio locked each keeps its own shape.
+    void theSizeFieldsResizeEachSelectedSlide()
+    {
+        const QString a = slideKey(1), b = slideKey(2);
+        m_editor->selectSlide(a, false);
+        m_editor->setSlideProperty("frame.w", 0.4);
+        m_editor->setSlideProperty("frame.h", 0.2);
+        m_editor->selectSlide(b, false);
+        m_editor->setSlideProperty("frame.w", 0.3);
+        m_editor->setSlideProperty("frame.h", 0.3);
+        m_editor->selectSlide(a, true);
+
+        QSignalSpy changedSpy(m_editor.get(), &SongEditor::changed);
+        m_editor->resizeSelectedFrame(Qt::Horizontal, 0.6, true);
+        QCOMPARE(changedSpy.count(), 1);
+        QCOMPARE(previewStyle(1).frame.size(), QSizeF(0.6, 0.3));
+        QCOMPARE(previewStyle(2).frame.size(), QSizeF(0.6, 0.6));
+
+        m_editor->resizeSelectedFrame(Qt::Vertical, 0.4, false);
+        QCOMPARE(previewStyle(1).frame.size(), QSizeF(0.6, 0.4));
+        QCOMPARE(previewStyle(2).frame.size(), QSizeF(0.6, 0.4));
+        QCOMPARE(m_editor->overriddenProperties(), (QStringList{"frame.h", "frame.w"}));
+    }
+
+    void aLockedCanvasResizeKeepsTheShape()
+    {
+        const QString key = slideKey(1);
+        m_editor->selectSlide(key, false);
+        const QRectF start(0.1, 0.2, 0.4, 0.2);
+        const int corner = int(Qt::RightEdge | Qt::BottomEdge);
+        QCOMPARE(m_editor->previewDragFrame(start, corner, 0.1, 0.0, true, -1, -1, true)["frame"].toRectF(),
+                 QRectF(0.1, 0.2, 0.5, 0.25));
+        m_editor->dragSlideFrame(start, corner, 0.1, 0.0, true, -1, -1, true);
+        QCOMPARE(previewStyle(1).frame, QRectF(0.1, 0.2, 0.5, 0.25));
+    }
+
     void dragNudgeAndSplitSlideFrame()
     {
         constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
