@@ -186,6 +186,36 @@ private slots:
         QCOMPARE(backups(m_backups), 2);
     }
 
+    // Another library opens: what Settings shows about the last one goes.
+    void openingALibraryClearsTheLastOnesReport()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        QVERIFY(m_backup->backUpNow());
+        QTRY_VERIFY(!m_backup->running());
+        QVERIFY(!m_backup->report().isEmpty());
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(m_n) + "-second")));
+        QVERIFY(m_backup->report().isEmpty());
+        QVERIFY(m_backup->lastBackup().isEmpty());
+        QTRY_VERIFY(!m_backup->checking());
+        QVERIFY(m_backup->lastBackup().isEmpty());
+    }
+
+    // A backup that fails while another library opens is still reported, naming its library:
+    // otherwise the church would never hear of it.
+    void aBackupThatFailsAsAnotherLibraryOpensIsReported()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        QVERIFY(QDir(m_backups).removeRecursively());
+        QVERIFY(m_backup->backUpNow());
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(m_n) + "-second")));
+        QTRY_VERIFY(!m_backup->running() && !m_backup->checking());
+        QVERIFY(m_backup->failed());
+        QVERIFY2(m_backup->report().contains(QDir::toNativeSeparators(m_folder)), qPrintable(m_backup->report()));
+    }
+
     // A backup folder Visualis can't read stops old media being cleaned up: the report says
     // which, so the church can deal with it before the drive fills.
     void blockedCleanupIsReported()

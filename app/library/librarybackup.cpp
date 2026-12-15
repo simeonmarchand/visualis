@@ -88,6 +88,7 @@ struct LibraryBackup::Run {
     bool backUp = false;
     QString folder;
     QString libraryId;
+    QString libraryFolder;   // for a report about it after another library opens
     QThread *thread = nullptr;
     std::shared_ptr<State> state = std::make_shared<State>();
 };
@@ -106,7 +107,11 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryBackup::canBackUpChanged);
         // In the app this object exists before the library opens: the menu bar uses it.
-        connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryBackup::checkSchedule);
+        connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
+            m_lastBackup.clear();
+            setReport({}, false);   // about the library that was open
+            checkSchedule();
+        });
     }
     m_timer.setInterval(15min);
     connect(&m_timer, &QTimer::timeout, this, &LibraryBackup::checkSchedule);
@@ -240,6 +245,7 @@ bool LibraryBackup::start(bool backUp)
     m_run->backUp = backUp;
     m_run->folder = m_folder;
     m_run->libraryId = id;
+    m_run->libraryFolder = QFileInfo(library.databasePath()).absolutePath();
     m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
                                      source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
         yieldDiskToOthers();
@@ -273,7 +279,15 @@ void LibraryBackup::finish()
     bool startNext = run->folder != m_folder || !library || run->libraryId != visualis::backupLibraryId(*library);
     if (startNext) {
         m_lastBackup.clear();
-        emit reportChanged();
+        const visualis::BackupResult &result = run->state->result;
+        // A backup that failed as another library opened is still the church's to know about.
+        if (run->backUp && !result.ok())
+            setReport(tr("The backup of the library in %1 failed: %2")
+                          .arg(QDir::toNativeSeparators(run->libraryFolder),
+                               result.cancelled ? tr("it was stopped.") : result.error),
+                      true);
+        else
+            emit reportChanged();
     } else {
         const Run::State &s = *run->state;
         m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
