@@ -14,7 +14,7 @@ Item {
     required property Item artboard
     // The frame when no drag is under way, as fractions of `artboard`.
     property rect frame
-    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY) => {frame, snapX, snapY},
+    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect) => {frame, snapX, snapY},
     // changing nothing; an empty result is no drag (nothing editable).
     property var preview: null
     // Takes the same arguments as `preview` and makes the edit.
@@ -23,6 +23,8 @@ Item {
     // refresh that leaves it the same doesn't.
     property string dragKey
     property bool snapEnabled: true
+    // A resize keeps the frame's aspect ratio (#400). Holding Shift while dragging does too.
+    property bool aspectLocked: false
     // In pixels, so a tiny frame can still be grabbed.
     property real minimumSize: 16
     property bool handlesVisible: true
@@ -85,7 +87,8 @@ Item {
         if (!dragging && Math.abs(dxPx) < 4 && Math.abs(dyPx) < 4)
             return
         const args = [_dragStart, edges, dxPx / artboard.width, dyPx / artboard.height,
-                      snapEnabled && (modifiers & Qt.AltModifier) === 0, snapThresholdX, snapThresholdY]
+                      snapEnabled && (modifiers & Qt.AltModifier) === 0, snapThresholdX, snapThresholdY,
+                      aspectLocked || (modifiers & Qt.ShiftModifier) !== 0]
         const res = preview ? preview(...args) : null
         if (!res || res.frame === undefined)
             return

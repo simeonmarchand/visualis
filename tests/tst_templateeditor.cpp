@@ -1500,6 +1500,30 @@ private slots:
         QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
     }
 
+    // #400: in Theme mode the Box controls' lock keeps the box's shape in the size fields, and the
+    // Stroke and Shadow sections edit the box's own.
+    void theThemeBoxLockStrokeAndShadowEditTheTemplate()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->setStyle(map("{'frame': {'x': 0.2, 'y': 0.2, 'w': 0.4, 'h': 0.2}}"));
+
+        click(window, scrolledTo(window, themeItem(window, "boxAspectLock")));
+        QTRY_VERIFY(themeItem(window, "boxAspectLock")->property("active").toBool());
+        QMetaObject::invokeMethod(themeItem(window, "boxStepper_w"), "valueEdited", Q_ARG(double, 960));   // of 1920
+        QCOMPARE(editor->style().value("frame").toMap().value("h").toDouble(), 0.25);
+
+        click(window, scrolledTo(window, themeItem(window, "strokeSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "strokeEnabledCheck")));
+        QVERIFY(editor->style().value("boxStroke").toMap().value("enabled").toBool());
+        click(window, scrolledTo(window, themeItem(window, "boxShadowSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "boxShadowEnabledCheck")));
+        QVERIFY(editor->style().value("boxShadow").toMap().value("enabled").toBool());
+    }
+
     // A built-in template can't be edited, but its look can be copied for a template that can.
     void aBuiltInsStyleCanBeCopiedInThemeMode()
     {

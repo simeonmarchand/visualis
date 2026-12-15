@@ -17,6 +17,8 @@ FocusScope {
     required property SlideSession session
     property real aspect: 16 / 9
     property bool objectSelected: false
+    // The Box tab's aspect-ratio lock (#400), for the canvas and the size fields alike. Not saved.
+    property bool aspectLocked: false
     property string problems
     property slideContent emptyContent
     // The inspector's first tab. Its item must have applyPendingFields(), which applies what's
@@ -140,6 +142,7 @@ FocusScope {
             SplitView.minimumWidth: 380
             session: shell.session
             aspect: shell.aspect
+            aspectLocked: shell.aspectLocked
             activeSlide: shell.activeSlide
             activeSlideIndex: shell.activeSlideIndex
             objectSelected: shell.objectSelected
@@ -167,6 +170,8 @@ FocusScope {
             SplitView.maximumWidth: 440
             session: shell.session
             aspect: shell.aspect
+            aspectLocked: shell.aspectLocked
+            onAspectLockToggled: shell.aspectLocked = !shell.aspectLocked
             objectSelected: shell.objectSelected
             documentPanel: shell.documentPanel
             documentTabTitle: shell.documentTabTitle

@@ -23,6 +23,8 @@ FocusScope {
     property var activeSlide: null
     property int activeSlideIndex: -1
     property bool objectSelected: false
+    // Whether a resize keeps the box's shape (#400), shared with the Box tab.
+    property bool aspectLocked: false
     property string problems: ""
     property slideContent emptyContent
 
@@ -371,6 +373,7 @@ FocusScope {
                         dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
                                  + "|" + canvas.session.selectedKeys.join(",")
                         snapEnabled: canvas.guidesVisible
+                        aspectLocked: canvas.aspectLocked
                         handlesVisible: canvas.objectSelected && !canvas.editingText
                         moveEnabled: !canvas.editingText && canvas.session.slidesEditable
                         moveCursor: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
