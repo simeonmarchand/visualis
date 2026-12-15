@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/commands.h"
 #include "midi/midimessage.h"
 
 #include <QList>
@@ -59,6 +60,23 @@ std::optional<Mapping::Pass> passFromName(const QString &name);
 
 // The profile a library starts with: the keys Visualis had before #381, and no MIDI rows.
 MappingProfile defaultProfile();
+
+// Whether the row answers every note or program number: a Note On or Program Change row with a
+// pass. A control change row always has its controller number, and passes on its value.
+bool answersAnyNumber(const Mapping &mapping);
+
+// The passes a row from `source` can use for a command that takes `argument`. Every row can use
+// Pass::None. Only Go to Slide and Go to Item take a number, and only a Note On row for Go to
+// Item takes the item and the slide.
+QList<Mapping::Pass> allowedPasses(Mapping::Source source, CommandArgument argument);
+
+// `edited` made into a row that can be used, so changing one field in Settings never leaves a
+// row refused for a field the operator didn't touch. `before` is the row before the edit. A key
+// row loses its MIDI fields and a MIDI row its key. A pass the row can't use falls back to
+// Pass::Number, then Pass::None. An argument the command doesn't take is dropped, one of another
+// kind than before is reset, and a missing one gets slide or item 1 or group A. A field the row
+// doesn't use is zeroed.
+Mapping fitted(Mapping edited, const Mapping &before);
 
 // Why the row can't be used, for Settings to show; "" when it can. A key row with no key yet is
 // fine: it does nothing until the operator gives it one.

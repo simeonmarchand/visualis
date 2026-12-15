@@ -306,21 +306,54 @@ private slots:
         QTRY_COMPARE(live->slideIndex(), 1);
     }
 
-    // A cue for a slide the song doesn't have changes nothing, and the log says why.
+    // A cue for an item the service doesn't have changes nothing, and the log says why.
     void aCueWithNothingToDoWarns()
     {
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         const int row = m_mappings->addMidiRow();
         QVERIFY(m_mappings->setRow(row, {{"number", 10}, {"command", "goto_item"}, {"argument", 40}}));
-        QStringList ran;
-        m_mappings->setRunner([&](const QString &command, const QVariant &argument) {
-            ran << command + " " + argument.toString();
-            return false;
-        });
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Note On 10.*goto_item.*40.*nothing to do"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Note On 10.*goto_item 40 \\(nothing to do\\)"));
         m_mappings->handleMidi(noteOn(1, 10));
-        QCOMPARE(ran, QStringList{"goto_item 40"});
+        QCOMPARE(live->slideIndex(), 0);
+        QTest::failOnWarning(QRegularExpression(".*"));
         m_mappings->handleMidi(noteOn(1, 11));   // no row: nothing runs, nothing is logged
-        QCOMPARE(ran.size(), 1);
+    }
+
+    // thermo #1: changing an item-and-slide row's command to Go to Slide used to be refused.
+    void changingAPassRowsCommandKeepsWhatStillFits()
+    {
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"command", "goto_item"}, {"pass", "item_and_slide"}, {"countFrom", 1}}));
+        QCOMPARE(roleData(m_mappings, row, "passes").toStringList(), (QStringList{"", "number", "item_and_slide"}));
+        QVERIFY(roleData(m_mappings, row, "anyNumber").toBool());
+        QVERIFY(m_mappings->setRow(row, {{"command", "goto_slide"}}));
+        QCOMPARE(roleData(m_mappings, row, "pass").toString(), "number");
+        QCOMPARE(roleData(m_mappings, row, "countFrom").toInt(), 1);
+        QCOMPARE(roleData(m_mappings, row, "passes").toStringList(), (QStringList{"", "number"}));
+    }
+
+    // A library edited by hand or by another version can't take Return away from the operator,
+    // or leave two shortcuts on one key so that neither fires.
+    void storedKeysThatWouldBreakTheOperatorKeysAreSkipped()
+    {
+        const QString json = R"({"profiles": [{"id": "a", "name": "A", "mappings": [
+            {"key": "PgDown", "command": "next_slide"},
+            {"key": "pgdown", "command": "black"},
+            {"key": "Return", "command": "clear_all"},
+            {"key": "Ctrl+B", "command": "black"},
+            {"key": "N", "command": "next_slide"}
+        ]}]})";
+        QVERIFY(m_songs->library()->setSetting("input_mappings", json).ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("pgdown.*same key"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Return.*live"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ctrl\\+B.*Cmd"));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_mappings->keyRows(), (QVariantList{
+                     QVariantMap{{"key", "PgDown"}, {"command", "next_slide"}, {"argument", {}}},
+                     QVariantMap{{"key", "N"}, {"command", "next_slide"}, {"argument", {}}},
+                 }));
     }
 
 private:

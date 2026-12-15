@@ -54,7 +54,10 @@ ColumnLayout {
             Layout.fillWidth: true
             model: InputMappings.profileNames
             currentIndex: InputMappings.activeIndex
-            onActivated: index => InputMappings.activeIndex = index
+            onActivated: index => {
+                InputMappings.activeIndex = index
+                currentIndex = Qt.binding(() => InputMappings.activeIndex)
+            }
         }
         VIconButton {
             objectName: "addMappingProfile"
@@ -113,14 +116,15 @@ ColumnLayout {
             required property int countFrom
             required property string command
             required property var argument
+            required property bool anyNumber
+            required property list<string> passes
             readonly property bool isMidi: source !== "key"
             readonly property string argumentKind: InputMappings.commands[pane.commandIndex(command)]?.argument ?? ""
-            // A Note On or Program Change row that takes its number from the message answers
-            // every number. A control change keeps its controller and passes on its value.
-            readonly property bool anyNumber: pass !== "" && source !== "control_change"
             width: ListView.view.width - Theme.md
             spacing: Theme.xs
 
+            // The model fits the rest of the row to the edit, or refuses it, so a control may not
+            // end up showing what was picked. Each combo binds again to what the model has.
             function set(fields: var) {
                 InputMappings.setRow(index, fields)
             }
@@ -161,8 +165,12 @@ ColumnLayout {
                     Layout.preferredWidth: 150
                     model: pane.sourceChoices
                     textRole: "text"
-                    currentIndex: pane.sourceChoices.findIndex(c => c.value === row.source)
-                    onActivated: index => row.set({ source: pane.sourceChoices[index].value })
+                    function shown(): int { return pane.sourceChoices.findIndex(c => c.value === row.source) }
+                    currentIndex: shown()
+                    onActivated: index => {
+                        row.set({ source: pane.sourceChoices[index].value })
+                        currentIndex = Qt.binding(() => shown())
+                    }
                 }
                 VComboBox {
                     objectName: "mappingChannel" + row.index
@@ -170,7 +178,10 @@ ColumnLayout {
                     Layout.preferredWidth: 120
                     model: pane.channelChoices
                     currentIndex: row.channel
-                    onActivated: index => row.set({ channel: index })
+                    onActivated: index => {
+                        row.set({ channel: index })
+                        currentIndex = Qt.binding(() => row.channel)
+                    }
                 }
                 VStepper {
                     objectName: "mappingNumber" + row.index
@@ -199,7 +210,10 @@ ColumnLayout {
                     model: InputMappings.commands
                     textRole: "title"
                     currentIndex: pane.commandIndex(row.command)
-                    onActivated: index => row.set({ command: InputMappings.commands[index].name })
+                    onActivated: index => {
+                        row.set({ command: InputMappings.commands[index].name })
+                        currentIndex = Qt.binding(() => pane.commandIndex(row.command))
+                    }
                 }
                 VIconButton {
                     objectName: "mappingRemove" + row.index
@@ -220,20 +234,27 @@ ColumnLayout {
                 VComboBox {
                     id: passChoice
                     objectName: "mappingPass" + row.index
+                    // The passes the row can use come from the model; this only names them.
                     readonly property var choices: {
                         const what = row.argumentKind === "slide" ? "slide" : "item"
                         const from = row.source === "control_change" ? "the value" : row.source === "note_on" ? "the note" : "the program"
-                        const list = [{ value: "", text: "Set " + what }, { value: "number", text: "The " + what + " is " + from }]
-                        if (row.source === "note_on" && row.argumentKind === "item")
-                            list.push({ value: "item_and_slide", text: "The note is the item, the velocity the slide" })
-                        return list
+                        const labels = {
+                            "": "Set " + what,
+                            "number": "The " + what + " is " + from,
+                            "item_and_slide": "The note is the item, the velocity the slide",
+                        }
+                        return row.passes.map(p => ({ value: p, text: labels[p] }))
                     }
-                    visible: row.isMidi && row.argumentKind !== "group"
+                    function shown(): int { return Math.max(0, choices.findIndex(c => c.value === row.pass)) }
+                    visible: row.passes.length > 1
                     Layout.preferredWidth: 290
                     model: choices
                     textRole: "text"
-                    currentIndex: Math.max(0, choices.findIndex(c => c.value === row.pass))
-                    onActivated: index => row.set({ pass: choices[index].value })
+                    currentIndex: shown()
+                    onActivated: index => {
+                        row.set({ pass: choices[index].value })
+                        currentIndex = Qt.binding(() => shown())
+                    }
                 }
                 // Shown counting from 1, as the operator numbers slides and items.
                 VStepper {
@@ -267,7 +288,10 @@ ColumnLayout {
                     Layout.preferredWidth: 140
                     model: ["0 is the first", "1 is the first"]
                     currentIndex: row.countFrom
-                    onActivated: index => row.set({ countFrom: index })
+                    onActivated: index => {
+                        row.set({ countFrom: index })
+                        currentIndex = Qt.binding(() => row.countFrom)
+                    }
                 }
                 Item {
                     Layout.fillWidth: true

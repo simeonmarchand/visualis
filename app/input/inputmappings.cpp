@@ -35,8 +35,42 @@ QString argumentKind(const QString &command)
     return {};
 }
 
-// Why the operator window can't use `key` for a mapping: it already means something there.
-QString reservedKeyProblem(const QString &key)
+// A key as QKeySequence writes it, so "pgdown" and "PgDown" are one key; "" if it isn't a key.
+QString normalizedKey(const QString &key)
+{
+    return QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::PortableText);
+}
+
+int unusedNote(const QList<Mapping> &rows)
+{
+    for (int note = 60; note < 60 + 128; ++note) {
+        Mapping m;
+        m.source = Source::NoteOn;
+        m.number = note % 128;
+        if (std::none_of(rows.cbegin(), rows.cend(), [&](const Mapping &o) { return sameTrigger(o, m); }))
+            return note % 128;
+    }
+    return 60;
+}
+
+// What a cue was, for the log.
+QString cueText(const MidiMessage &m)
+{
+    switch (m.kind) {
+    case MidiMessage::Kind::NoteOn:
+        return QStringLiteral("Note On %1 (velocity %2), channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    case MidiMessage::Kind::ProgramChange:
+        return QStringLiteral("Program Change %1, channel %2").arg(m.data1).arg(m.channel);
+    case MidiMessage::Kind::ControlChange:
+        return QStringLiteral("Control Change %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    default:
+        return QStringLiteral("MIDI message");
+    }
+}
+
+} // namespace
+
+QString InputMappings::reservedKeyProblem(const QString &key)
 {
     const QKeySequence seq = QKeySequence::fromString(key, QKeySequence::PortableText);
     if (seq.isEmpty())
@@ -60,34 +94,6 @@ QString reservedKeyProblem(const QString &key)
     return {};
 }
 
-int unusedNote(const QList<Mapping> &rows)
-{
-    for (int note = 60; note < 60 + 128; ++note) {
-        Mapping m;
-        m.source = Source::NoteOn;
-        m.number = note % 128;
-        if (std::none_of(rows.cbegin(), rows.cend(), [&](const Mapping &o) { return sameTrigger(o, m); }))
-            return note % 128;
-    }
-    return 60;
-}
-
-QString describe(const MidiMessage &m)
-{
-    switch (m.kind) {
-    case MidiMessage::Kind::NoteOn:
-        return QStringLiteral("Note On %1 (velocity %2), channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
-    case MidiMessage::Kind::ProgramChange:
-        return QStringLiteral("Program Change %1, channel %2").arg(m.data1).arg(m.channel);
-    case MidiMessage::Kind::ControlChange:
-        return QStringLiteral("Control Change %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
-    default:
-        return QStringLiteral("MIDI message");
-    }
-}
-
-} // namespace
-
 InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     : QAbstractListModel(parent)
     , m_songs(songs)
@@ -100,10 +106,7 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
 InputMappings *InputMappings::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *mappings = new InputMappings(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
-    QPointer<Commands> commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
-    mappings->setRunner([commands](const QString &command, const QVariant &argument) {
-        return commands && commands->run(command, argument);
-    });
+    mappings->m_commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
     if (auto *midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
         connect(midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
     return mappings;
@@ -121,6 +124,8 @@ void InputMappings::reload()
     QStringList warnings;
     beginResetModel();
     m_profiles = json.isEmpty() ? MappingProfiles{defaultProfile()} : profilesFromJson(json, &warnings);
+    for (MappingProfile &p : m_profiles)
+        dropUnusableKeys(p, &warnings);
     const QString picked = QSettings().value(kActiveKey).toString();
     const auto it = std::find_if(m_profiles.cbegin(), m_profiles.cend(), [&](const MappingProfile &p) { return p.id == picked; });
     m_active = it == m_profiles.cend() ? 0 : int(it - m_profiles.cbegin());
@@ -130,6 +135,29 @@ void InputMappings::reload()
         qCWarning(lcMappings).noquote() << w;
     emit profilesChanged();
     emit mappingsChanged();
+}
+
+void InputMappings::dropUnusableKeys(MappingProfile &profile, QStringList *warnings)
+{
+    // A library edited by hand or by another version may hold any key. Two enabled shortcuts on
+    // one key are ambiguous to Qt and neither fires, which could take Return or a clicker away.
+    QStringList seen;
+    for (qsizetype i = 0; i < profile.mappings.size(); ++i) {
+        Mapping &m = profile.mappings[i];
+        if (m.isMidi() || m.key.isEmpty())
+            continue;
+        const QString key = normalizedKey(m.key);
+        QString why = key.isEmpty() ? QStringLiteral("it isn't a key") : reservedKeyProblem(key);
+        if (why.isEmpty() && seen.contains(key))
+            why = QStringLiteral("an earlier row has the same key");
+        if (!why.isEmpty()) {
+            *warnings << QStringLiteral("Skipped the key \"%1\" in mapping profile \"%2\": %3").arg(m.key, profile.name, why);
+            profile.mappings.removeAt(i--);
+            continue;
+        }
+        m.key = key;
+        seen << key;
+    }
 }
 
 QStringList InputMappings::profileNames() const
@@ -195,6 +223,13 @@ QVariant InputMappings::data(const QModelIndex &index, int role) const
     case CountFromRole: return m.countFrom;
     case CommandRole: return m.command;
     case ArgumentRole: return m.argument;
+    case AnyNumberRole: return answersAnyNumber(m);
+    case PassesRole: {
+        QStringList names;
+        for (const Pass pass : allowedPasses(m.source, commandArgument(m.command)))
+            names << passName(pass);
+        return names;
+    }
     default: return {};
     }
 }
@@ -203,7 +238,8 @@ QHash<int, QByteArray> InputMappings::roleNames() const
 {
     return {{SourceRole, "source"}, {KeyRole, "key"},         {ChannelRole, "channel"},
             {NumberRole, "number"}, {PassRole, "pass"},       {CountFromRole, "countFrom"},
-            {CommandRole, "command"}, {ArgumentRole, "argument"}};
+            {CommandRole, "command"}, {ArgumentRole, "argument"}, {AnyNumberRole, "anyNumber"},
+            {PassesRole, "passes"}};
 }
 
 void InputMappings::setReport(const QString &why)
@@ -334,12 +370,10 @@ bool InputMappings::editRows(const QList<Mapping> &next, const std::function<voi
     return true;
 }
 
-int InputMappings::addKeyRow()
+int InputMappings::appendRow(const Mapping &mapping)
 {
-    Mapping m;
-    m.command = QStringLiteral("next_slide");
     QList<Mapping> next = activeProfile().mappings;
-    next << m;
+    next << mapping;
     const int row = int(next.size()) - 1;
     const bool ok = editRows(next, [&] {
         beginInsertRows({}, row, row);
@@ -349,21 +383,20 @@ int InputMappings::addKeyRow()
     return ok ? row : -1;
 }
 
+int InputMappings::addKeyRow()
+{
+    Mapping m;
+    m.command = QStringLiteral("next_slide");
+    return appendRow(m);
+}
+
 int InputMappings::addMidiRow()
 {
     Mapping m;
     m.source = Source::NoteOn;
     m.number = unusedNote(activeProfile().mappings);
     m.command = QStringLiteral("next_slide");
-    QList<Mapping> next = activeProfile().mappings;
-    next << m;
-    const int row = int(next.size()) - 1;
-    const bool ok = editRows(next, [&] {
-        beginInsertRows({}, row, row);
-        m_profiles[m_active].mappings = next;
-        endInsertRows();
-    });
-    return ok ? row : -1;
+    return appendRow(m);
 }
 
 bool InputMappings::removeRow(int row)
@@ -383,6 +416,7 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
 {
     if (row < 0 || row >= rowCount())
         return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    // Settings sends only the field that changed. fitted() brings the rest of the row in line.
     Mapping m = activeProfile().mappings[row];
     if (fields.contains("source")) {
         const auto source = sourceFromName(fields["source"].toString());
@@ -391,7 +425,7 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
         m.source = *source;
     }
     if (fields.contains("key"))
-        m.key = fields["key"].toString();
+        m.key = normalizedKey(fields["key"].toString());
     if (fields.contains("channel"))
         m.channel = fields["channel"].toInt();
     if (fields.contains("number"))
@@ -409,28 +443,7 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
     if (fields.contains("argument"))
         m.argument = fields["argument"];
 
-    // A key row has no MIDI fields, and a command keeps only an argument it takes.
-    if (!m.isMidi()) {
-        m.channel = m.number = m.countFrom = 0;
-        m.pass = Pass::None;
-    } else {
-        m.key.clear();
-    }
-    const CommandArgument takes = commandArgument(m.command);
-    // Another kind of argument: a slide number doesn't carry over as a group key.
-    if (takes != commandArgument(activeProfile().mappings[row].command) && !fields.contains("argument"))
-        m.argument = {};
-    if (m.pass == Pass::ItemAndSlide && m.source != Source::NoteOn)
-        m.pass = Pass::None;
-    if (m.pass != Pass::None && takes != CommandArgument::SlideIndex && takes != CommandArgument::ItemIndex)
-        m.pass = Pass::None;
-    if (m.pass != Pass::None || takes == CommandArgument::None)
-        m.argument = {};
-    else if (!m.argument.isValid())
-        m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
-    if (m.pass == Pass::None)
-        m.countFrom = 0;
-
+    m = fitted(m, activeProfile().mappings[row]);
     if (const QString problem = rowProblem(m, row); !problem.isEmpty())
         return refuse(problem);
     QList<Mapping> next = activeProfile().mappings;
@@ -461,11 +474,6 @@ QString InputMappings::keyText(int key, int modifiers)
 void InputMappings::handleMidi(const MidiMessage &message)
 {
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
-    if (!call || !m_run)
-        return;
-    if (!m_run(call->command, call->argument)) {
-        const QVariant &arg = call->argument;
-        const QString argText = arg.typeId() == QMetaType::QVariantList ? arg.toStringList().join(QLatin1Char(' ')) : arg.toString();
-        qCWarning(lcMappings).noquote() << describe(message) << "ran" << call->command << argText << "with nothing to do";
-    }
+    if (call && m_commands)
+        m_commands->runCue(cueText(message), call->command, call->argument);
 }

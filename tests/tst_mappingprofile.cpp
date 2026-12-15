@@ -1,5 +1,7 @@
 #include "input/mappingprofile.h"
 
+#include "live/commands.h"
+
 #include <QtTest>
 
 using namespace visualis;
@@ -171,6 +173,68 @@ private slots:
         QFETCH(Mapping, row);
         QFETCH(bool, usable);
         QCOMPARE(mappingProblem(row).isEmpty(), usable);
+    }
+
+    void thePassesARowCanUseFollowItsSourceAndCommand()
+    {
+        using Arg = CommandArgument;
+        QCOMPARE(allowedPasses(Source::Key, Arg::ItemIndex), QList<Pass>{Pass::None});
+        QCOMPARE(allowedPasses(Source::NoteOn, Arg::None), QList<Pass>{Pass::None});
+        QCOMPARE(allowedPasses(Source::NoteOn, Arg::GroupKey), QList<Pass>{Pass::None});
+        QCOMPARE(allowedPasses(Source::NoteOn, Arg::SlideIndex), (QList<Pass>{Pass::None, Pass::Number}));
+        QCOMPARE(allowedPasses(Source::NoteOn, Arg::ItemIndex), (QList<Pass>{Pass::None, Pass::Number, Pass::ItemAndSlide}));
+        QCOMPARE(allowedPasses(Source::ControlChange, Arg::ItemIndex), (QList<Pass>{Pass::None, Pass::Number}));
+    }
+
+    // Settings changes one field at a time, so the rest of the row follows: a row never ends up
+    // refused because of a field the operator didn't touch (thermo #1).
+    void anEditedRowIsFittedToWhatItCanTake_data()
+    {
+        QTest::addColumn<Mapping>("before");
+        QTest::addColumn<Mapping>("edited");
+        QTest::addColumn<Mapping>("expected");
+
+        const Mapping itemAndSlide = passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item", 1);
+        QTest::newRow("item and slide, then Go to Slide")
+            << itemAndSlide << [&] { Mapping m = itemAndSlide; m.command = "goto_slide"; return m; }()
+            << passRow(Source::NoteOn, 1, Pass::Number, "goto_slide", 1);
+        QTest::newRow("item and slide, then a program change")
+            << itemAndSlide << [&] { Mapping m = itemAndSlide; m.source = Source::ProgramChange; return m; }()
+            << passRow(Source::ProgramChange, 1, Pass::Number, "goto_item", 1);
+        const Mapping slideFromNote = passRow(Source::NoteOn, 1, Pass::Number, "goto_slide", 1);
+        QTest::newRow("a pass, then Clear All")
+            << slideFromNote << [&] { Mapping m = slideFromNote; m.command = "clear_all"; return m; }()
+            << midiRow(Source::NoteOn, 1, 0, "clear_all");
+        const Mapping slideFromCc = passRow(Source::ControlChange, 1, Pass::Number, "goto_slide", 0, 20);
+        QTest::newRow("a control change keeps its controller")
+            << slideFromCc << slideFromCc << slideFromCc;
+        QTest::newRow("a pass that answers any note drops its number")
+            << midiRow(Source::NoteOn, 1, 64, "goto_slide", 3)
+            << [] { Mapping m = midiRow(Source::NoteOn, 1, 64, "goto_slide", 3); m.pass = Pass::Number; return m; }()
+            << passRow(Source::NoteOn, 1, Pass::Number, "goto_slide");
+        const Mapping slide4 = keyRow("G", "goto_slide", 4);
+        QTest::newRow("a slide, then Go to Group")
+            << slide4 << [&] { Mapping m = slide4; m.command = "goto_group"; return m; }() << keyRow("G", "goto_group", "A");
+        QTest::newRow("a slide, then Go to Item")
+            << slide4 << [&] { Mapping m = slide4; m.command = "goto_item"; return m; }() << keyRow("G", "goto_item", 0);
+        QTest::newRow("a slide, then another slide")
+            << slide4 << keyRow("G", "goto_slide", 6) << keyRow("G", "goto_slide", 6);
+        QTest::newRow("a slide, then Clear All")
+            << slide4 << [&] { Mapping m = slide4; m.command = "clear_all"; return m; }() << keyRow("G", "clear_all");
+        QTest::newRow("MIDI, then a key")
+            << slideFromNote << [&] { Mapping m = slideFromNote; m.source = Source::Key; return m; }() << keyRow("", "goto_slide", 0);
+        QTest::newRow("a key, then MIDI")
+            << slide4 << [&] { Mapping m = slide4; m.source = Source::NoteOn; return m; }() << midiRow(Source::NoteOn, 0, 0, "goto_slide", 4);
+    }
+
+    void anEditedRowIsFittedToWhatItCanTake()
+    {
+        QFETCH(Mapping, before);
+        QFETCH(Mapping, edited);
+        QFETCH(Mapping, expected);
+        const Mapping row = fitted(edited, before);
+        QCOMPARE(row, expected);
+        QCOMPARE(mappingProblem(row), QString());
     }
 
     void rowsWithTheSameTriggerAreFound()

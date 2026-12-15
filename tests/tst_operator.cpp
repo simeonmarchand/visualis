@@ -424,6 +424,40 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // The keys fixed in Main.qml and the menus can't be mapped, or two shortcuts would share a key
+    // and neither would fire (thermo #3). A fixed key may only be one the profile in use maps,
+    // like Esc, which leaves a text field while typing and clears all otherwise.
+    void theFixedKeysAreTheOnesMappingsRefuse()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QStringList mapped;
+        for (const QVariant &row : mappings->keyRows())
+            mapped << row.toMap()["key"].toString();
+        QStringList fixed;
+        const auto addKey = [&](const QVariant &v) {
+            if (v.metaType().id() == QMetaType::QString)
+                fixed << QKeySequence(v.toString()).toString(QKeySequence::PortableText);
+            else if (v.metaType().id() == QMetaType::QKeySequence)
+                fixed << v.value<QKeySequence>().toString(QKeySequence::PortableText);
+        };
+        for (QObject *o : window->findChildren<QObject *>()) {
+            if (o->inherits("QQuickShortcut")) {
+                addKey(o->property("sequence"));
+                for (const QVariant &v : o->property("sequences").toList())
+                    addKey(v);
+            } else if (o->inherits("QQuickAction")) {
+                addKey(o->property("shortcut"));   // a StandardKey comes as an int: those all use Cmd
+            }
+        }
+        fixed.removeAll(QString());
+        QVERIFY(fixed.contains("Return") && fixed.contains("Alt+K") && fixed.contains("Shift+C"));
+        for (const QString &key : std::as_const(fixed)) {
+            if (!mapped.contains(key))
+                QVERIFY2(!InputMappings::reservedKeyProblem(key).isEmpty(), qPrintable(key));
+        }
+    }
+
     // #360. This has one smoke test per entry point, and LiveState's tests cover the cases.
     // Period goes to black, and F12 and L go to the logo. A second press of each uncovers. The
     // audience output and the preview show the cover. The stage display doesn't.

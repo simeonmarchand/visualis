@@ -11,6 +11,7 @@
 
 #include <functional>
 
+class Commands;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -49,10 +50,9 @@ public:
         CountFromRole,
         CommandRole,
         ArgumentRole,
+        AnyNumberRole,                  // answersAnyNumber
+        PassesRole,                     // the pass names allowedPasses gives the row
     };
-
-    // Runs a command with its argument and says whether it did anything.
-    using Runner = std::function<bool(const QString &command, const QVariant &argument)>;
 
     explicit InputMappings(SongLibrary *songs, QObject *parent = nullptr);
     // Wires MIDI cues to the app's Commands, so they run the way keys and buttons do.
@@ -89,12 +89,14 @@ public:
     // command resets an argument it doesn't take, and gives one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
+    // Why the operator window can't use `key` for a mapping, because it already means something
+    // there (Return, Cmd combos, Option+Up/Down, Option+K, Shift and a letter); "" when it can.
+    // These keys are fixed in Main.qml and AppMenuBar.qml; tst_operator checks the two agree.
+    static QString reservedKeyProblem(const QString &key);
     // A key press as a mapping row's key, e.g. "PgDown" or "Alt+F1"; "" for a modifier alone.
     Q_INVOKABLE static QString keyText(int key, int modifiers);
 
-    void setRunner(Runner run) { m_run = std::move(run); }
-    // Runs the command the active profile maps the message to. One with nothing to do, such as
-    // an item the service doesn't have, does nothing and is logged as a warning.
+    // Runs the command the active profile maps the message to, through Commands::runCue.
     void handleMidi(const visualis::MidiMessage &message);
 
 signals:
@@ -117,10 +119,15 @@ private:
     // Saves `next` as the active profile's rows, then runs `announce`, which shows them in the model.
     bool editRows(const QList<visualis::Mapping> &next, const std::function<void()> &announce);
     void saveActive() const;
+    // Removes the key rows that would break the operator window's keys, with a warning each:
+    // a key that isn't one, a reserved key, or a key an earlier row has.
+    static void dropUnusableKeys(visualis::MappingProfile &profile, QStringList *warnings);
+    // Adds `mapping` at the end of the active profile and returns its row, or -1.
+    int appendRow(const visualis::Mapping &mapping);
 
     QPointer<SongLibrary> m_songs;
     visualis::MappingProfiles m_profiles;
     int m_active = 0;
     QString m_report;
-    Runner m_run;
+    QPointer<Commands> m_commands;
 };

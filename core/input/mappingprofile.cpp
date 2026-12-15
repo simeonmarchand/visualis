@@ -27,13 +27,6 @@ bool answers(Source source, Kind kind)
     return false;
 }
 
-// Whether the row answers every note or program number. A control change row always has its
-// controller number: with a pass, the value is the argument.
-bool anyNumber(const Mapping &m)
-{
-    return m.pass != Pass::None && m.source != Source::ControlChange;
-}
-
 // How closely the row matches the message: 0 is the closest, -1 no match.
 int matchRank(const Mapping &m, const MidiMessage &message)
 {
@@ -41,11 +34,11 @@ int matchRank(const Mapping &m, const MidiMessage &message)
         return -1;
     if (m.channel != 0 && m.channel != message.channel)
         return -1;
-    if (!anyNumber(m) && m.number != message.data1)
+    if (!answersAnyNumber(m) && m.number != message.data1)
         return -1;
     if (m.source == Source::ControlChange && m.pass == Pass::None && message.data2 == 0)
         return -1;
-    return (anyNumber(m) ? 2 : 0) + (m.channel == 0 ? 1 : 0);
+    return (answersAnyNumber(m) ? 2 : 0) + (m.channel == 0 ? 1 : 0);
 }
 
 std::optional<CommandCall> callFor(const Mapping &m, const MidiMessage &message)
@@ -152,7 +145,7 @@ QJsonObject mappingToJson(const Mapping &m)
         o["midi"] = sourceName(m.source);
         if (m.channel != 0)
             o["channel"] = m.channel;
-        if (!anyNumber(m))
+        if (!answersAnyNumber(m))
             o["number"] = m.number;
         if (m.pass != Pass::None) {
             o["pass"] = passName(m.pass);
@@ -190,8 +183,6 @@ std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
             }
             m.pass = *pass;
             m.countFrom = o["countFrom"].toInt(0);
-            if (anyNumber(m))
-                m.number = 0;
         }
     } else {
         m.key = o["key"].toString();
@@ -201,7 +192,7 @@ std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
         *why = problem;
         return std::nullopt;
     }
-    return m;
+    return fitted(m, m);   // zeroes the fields the row doesn't use, so it reads back as saved
 }
 
 } // namespace
@@ -235,6 +226,51 @@ MappingProfile defaultProfile()
     return p;
 }
 
+bool answersAnyNumber(const Mapping &m)
+{
+    return m.pass != Pass::None && m.source != Source::ControlChange;
+}
+
+QList<Mapping::Pass> allowedPasses(Mapping::Source source, CommandArgument argument)
+{
+    QList<Pass> passes{Pass::None};
+    if (source == Source::Key)
+        return passes;
+    if (argument == CommandArgument::SlideIndex || argument == CommandArgument::ItemIndex)
+        passes << Pass::Number;
+    if (source == Source::NoteOn && argument == CommandArgument::ItemIndex)
+        passes << Pass::ItemAndSlide;
+    return passes;
+}
+
+Mapping fitted(Mapping m, const Mapping &before)
+{
+    const CommandArgument takes = commandArgument(m.command);
+    if (m.isMidi()) {
+        m.key.clear();
+    } else {
+        m.channel = 0;
+        m.number = 0;
+    }
+    const QList<Pass> passes = allowedPasses(m.source, takes);
+    if (!passes.contains(m.pass))
+        m.pass = m.pass == Pass::ItemAndSlide && passes.contains(Pass::Number) ? Pass::Number : Pass::None;
+    if (m.pass == Pass::None)
+        m.countFrom = 0;
+    if (answersAnyNumber(m))
+        m.number = 0;
+    if (m.pass != Pass::None || takes == CommandArgument::None) {
+        m.argument = {};
+    } else {
+        // A slide number doesn't carry over as a group key or an item.
+        if (takes != commandArgument(before.command) && m.argument == before.argument)
+            m.argument = {};
+        if (!m.argument.isValid())
+            m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
+    }
+    return m;
+}
+
 QString mappingProblem(const Mapping &m)
 {
     if (commandTitle(m.command).isEmpty())
@@ -247,14 +283,14 @@ QString mappingProblem(const Mapping &m)
             return QStringLiteral("A MIDI note, program or controller number is 0 to 127.");
         if (m.countFrom != 0 && m.countFrom != 1)
             return QStringLiteral("Numbers count from 0 or 1.");
-    } else if (m.pass != Pass::None) {
-        return QStringLiteral("Only a MIDI row can pass a number on.");
     }
-    if (m.pass == Pass::Number && commandArgument(m.command) != CommandArgument::SlideIndex
-        && commandArgument(m.command) != CommandArgument::ItemIndex)
-        return QStringLiteral("Only Go to Slide and Go to Item take a number from the message.");
-    if (m.pass == Pass::ItemAndSlide && (m.source != Source::NoteOn || m.command != "goto_item"))
-        return QStringLiteral("Only a Note On row for Go to Item takes the item and slide from the message.");
+    if (!allowedPasses(m.source, commandArgument(m.command)).contains(m.pass)) {
+        if (!m.isMidi())
+            return QStringLiteral("Only a MIDI row can pass a number on.");
+        return m.pass == Pass::ItemAndSlide
+                   ? QStringLiteral("Only a Note On row for Go to Item takes the item and slide from the message.")
+                   : QStringLiteral("Only Go to Slide and Go to Item take a number from the message.");
+    }
     return argumentProblem(m);
 }
 
@@ -264,9 +300,9 @@ bool sameTrigger(const Mapping &a, const Mapping &b)
         return false;
     if (!a.isMidi())
         return !a.key.isEmpty() && a.key == b.key;
-    if (a.channel != b.channel || anyNumber(a) != anyNumber(b))
+    if (a.channel != b.channel || answersAnyNumber(a) != answersAnyNumber(b))
         return false;
-    return anyNumber(a) || a.number == b.number;
+    return answersAnyNumber(a) || a.number == b.number;
 }
 
 std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiMessage &message)
