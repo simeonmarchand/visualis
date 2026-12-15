@@ -2,7 +2,6 @@
 
 #include "live/livestate.h"
 
-
 namespace visualis {
 
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg)

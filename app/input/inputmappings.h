@@ -90,7 +90,7 @@ public:
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
     // Why the operator window can't use `key` for a mapping, because the key already means
-    // something there, such as Return, a Cmd combination, Option+Up/Down, Option+K, or Shift and
+    // something there, such as Return, a Cmd combination, Option+Up/Down, or Shift and
     // a letter. Returns "" when the window can use it.
     // Main.qml and AppMenuBar.qml fix these keys; tst_operator checks that the two agree.
     static QString reservedKeyProblem(const QString &key);
@@ -120,8 +120,9 @@ private:
     // Saves `next` as the active profile's rows, then runs `announce`, which shows them in the model.
     bool editRows(const QList<visualis::Mapping> &next, const std::function<void()> &announce);
     void saveActive() const;
-    // Removes each key row that would break the operator window's keys, and warns for each. A row
-    // breaks them when its key isn't a valid key, is reserved, or belongs to an earlier row.
+    // Moves each key row that would break the operator window's keys to the profile's kept rows,
+    // and warns for each. A row breaks them when its key isn't a valid key, is reserved, or
+    // belongs to an earlier row.
     static void dropUnusableKeys(visualis::MappingProfile &profile, QStringList *warnings);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);

@@ -51,10 +51,11 @@ MenuBar {
             onTriggered: bar.settingsWindow.bringToFront("")
         }
         // ProPresenter has this in the app menu, but Qt moves only Settings…, About and Quit there.
+        // ProPresenter's Option+K would stop "˚" being typed in text fields, so it's Cmd+Option+K.
         Action {
             objectName: "keyMappingsAction"
             text: "Key Mappings…"
-            shortcut: "Alt+K"
+            shortcut: "Ctrl+Alt+K"
             onTriggered: bar.settingsWindow.bringToFront("Mappings")
         }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.

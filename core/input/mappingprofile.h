@@ -3,6 +3,7 @@
 #include "live/commands.h"
 #include "midi/midimessage.h"
 
+#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -20,7 +21,7 @@ struct Mapping
     // Where the command's argument comes from. With None it's `argument`. With Number it's the
     // note or program number, or a control change's value. ItemAndSlide is ProPresenter's slide
     // controls, which Playback's ProPresenter cues use. A Note On's note picks the service item
-    // and its velocity picks the slide, for goto_item.
+    // and its velocity picks the slide (velocity 1 is the first), for goto_item.
     enum class Pass { None, Number, ItemAndSlide };
 
     Source source = Source::Key;
@@ -29,8 +30,9 @@ struct Mapping
     int number = 0;     // MIDI: the note, program or controller number. A Note On or Program
                         // Change row with a pass matches any number, so this is unused there.
     Pass pass = Pass::None;
-    // With a pass, the MIDI value that means the first item or slide, either 0 or 1. A Note On
-    // with velocity 0 is a Note Off, so a sender that puts the slide in the velocity counts from 1.
+    // With a pass, the MIDI value that means the first item or slide, either 0 or 1. With
+    // ItemAndSlide it's for the item only: a Note On with velocity 0 is a Note Off, so velocity 1
+    // is always the first slide.
     int countFrom = 0;
     QString command;
     QVariant argument;  // the command's argument with Pass::None, as commands.h takes it
@@ -45,6 +47,9 @@ struct MappingProfile
     QString id;
     QString name;
     QList<Mapping> mappings;
+    // Rows this version can't use, as the library had them. A newer version sharing the library
+    // may have written them, so they're written back unchanged and never run.
+    QList<QJsonObject> keptRows;
 
     friend bool operator==(const MappingProfile &, const MappingProfile &) = default;
 };
@@ -99,6 +104,9 @@ struct CommandCall
 // rows match, the most specific wins: a set number before a pass, then a set channel before any.
 // A pass value below countFrom runs nothing.
 std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiMessage &message);
+
+// One row as profilesToJson writes it.
+QJsonObject mappingToJson(const Mapping &mapping);
 
 // As stored in the library's settings: {"profiles": [{"id", "name", "mappings": [...]}]}.
 QString profilesToJson(const MappingProfiles &profiles);

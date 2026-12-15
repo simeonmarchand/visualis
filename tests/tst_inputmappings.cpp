@@ -137,7 +137,8 @@ private slots:
         QTest::newRow("Enter") << "Enter" << false;
         QTest::newRow("Cmd combos are the menus'") << "Ctrl+S" << false;
         QTest::newRow("Option+Up moves an item") << "Alt+Up" << false;
-        QTest::newRow("Option+K opens Key Mappings") << "Alt+K" << false;
+        QTest::newRow("Cmd+Option+K opens Key Mappings") << "Ctrl+Alt+K" << false;
+        QTest::newRow("Option+K") << "Alt+K" << true;
         QTest::newRow("Shift+letter jumps to a group") << "Shift+C" << false;
         QTest::newRow("two keys in a row") << "A, B" << false;
         QTest::newRow("Option+F1") << "Alt+F1" << true;
@@ -354,6 +355,11 @@ private slots:
                      QVariantMap{{"key", "PgDown"}, {"command", "next_slide"}, {"argument", {}}},
                      QVariantMap{{"key", "N"}, {"command", "next_slide"}, {"argument", {}}},
                  }));
+        // They're kept, not deleted for every computer on the next edit (review r1 #4).
+        QVERIFY(m_mappings->setRow(0, {{"command", "black"}}));
+        const QString stored = m_songs->library()->setting("input_mappings");
+        QVERIFY(stored.contains("pgdown") && stored.contains("Return") && stored.contains("Ctrl+B"));
+        QCOMPARE(m_mappings->rowCount(), 2);
     }
 
 private:

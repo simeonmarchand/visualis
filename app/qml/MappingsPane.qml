@@ -133,7 +133,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.sm
 
-                // A key row. Click it, then press the key.
+                // A key row. Click it, then press the key. A second click cancels.
                 VButton {
                     id: keyCapture
                     objectName: "mappingKey" + row.index
@@ -142,8 +142,9 @@ ColumnLayout {
                     Layout.preferredWidth: 150
                     text: capturing ? "Press a key…" : row.key !== "" ? row.key : "No key"
                     onClicked: {
-                        capturing = true
-                        forceActiveFocus()
+                        capturing = !capturing
+                        if (capturing)
+                            forceActiveFocus()
                     }
                     onActiveFocusChanged: if (!activeFocus) capturing = false
                     Keys.onPressed: event => {
@@ -285,8 +286,10 @@ ColumnLayout {
                 VComboBox {
                     objectName: "mappingCountFrom" + row.index
                     visible: row.pass !== ""
-                    Layout.preferredWidth: 140
-                    model: ["0 is the first", "1 is the first"]
+                    Layout.preferredWidth: 150
+                    // With item and slide this counts only the item: velocity 1 is the first slide.
+                    model: row.pass === "item_and_slide" ? ["Note 0 is item 1", "Note 1 is item 1"]
+                                                         : ["0 is the first", "1 is the first"]
                     currentIndex: row.countFrom
                     onActivated: index => {
                         row.set({ countFrom: index })

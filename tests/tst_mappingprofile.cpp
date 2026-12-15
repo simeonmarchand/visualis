@@ -139,8 +139,11 @@ private slots:
     // item and the velocity is the slide.
     void anItemAndSlideRowTakesTheItemFromTheNoteAndTheSlideFromTheVelocity()
     {
+        // A velocity of 0 is a Note Off, so velocity 1 is always the first slide. countFrom is for
+        // the item only, since a sender may number items from 0 and slides from 1 (review r1 #1).
         const MappingProfile from0 = profileOf({passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item")});
-        QCOMPARE(commandFor(from0, message(Kind::NoteOn, 1, 2, 5)), (CommandCall{"goto_item", QVariantList{2, 5}}));
+        QCOMPARE(commandFor(from0, message(Kind::NoteOn, 1, 0, 1)), (CommandCall{"goto_item", QVariantList{0, 0}}));
+        QCOMPARE(commandFor(from0, message(Kind::NoteOn, 1, 2, 5)), (CommandCall{"goto_item", QVariantList{2, 4}}));
         const MappingProfile from1 = profileOf({passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item", 1)});
         QCOMPARE(commandFor(from1, message(Kind::NoteOn, 1, 1, 1)), (CommandCall{"goto_item", QVariantList{0, 0}}));
         QCOMPARE(commandFor(from1, message(Kind::NoteOn, 1, 0, 1)), std::nullopt);
@@ -331,6 +334,14 @@ private slots:
         QVERIFY(!profiles[1].name.isEmpty());
         QCOMPARE(profiles[1].mappings, QList<Mapping>());
         QCOMPARE(warnings.size(), 6);
+
+        // A row this version can't use may come from a newer one sharing the library, so it's
+        // kept and written back as it was (review r1 #4).
+        QCOMPARE(profiles[0].keptRows.size(), 5);
+        QCOMPARE(profiles[0].keptRows[0]["command"].toString(), "launch_rockets");
+        const MappingProfiles again = profilesFromJson(profilesToJson(profiles));
+        QCOMPARE(again[0].mappings, profiles[0].mappings);
+        QCOMPARE(again[0].keptRows, profiles[0].keptRows);
     }
 };
 

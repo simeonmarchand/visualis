@@ -16,6 +16,7 @@
 #include "service/servicejson.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "live/commands.h"
 #include "live/livestate.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
@@ -451,7 +452,7 @@ private slots:
             }
         }
         fixed.removeAll(QString());
-        QVERIFY(fixed.contains("Return") && fixed.contains("Alt+K") && fixed.contains("Shift+C"));
+        QVERIFY(fixed.contains("Return") && fixed.contains("Ctrl+Alt+K") && fixed.contains("Shift+C"));
         for (const QString &key : std::as_const(fixed)) {
             if (!mapped.contains(key))
                 QVERIFY2(!InputMappings::reservedKeyProblem(key).isEmpty(), qPrintable(key));
@@ -4035,7 +4036,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("keyMappingsAction"), "trigger"));
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier | Qt::AltModifier);
         QTRY_VERIFY(settings->isVisible());
         QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
         QVERIFY(pane);
@@ -4069,6 +4070,75 @@ private slots:
         QCOMPARE(findItem(pane, "mappingProfileChoice")->property("currentIndex").toInt(), 1);
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "mappingProfileChoice"), "activated", Q_ARG(int, 0)));
         QCOMPARE(mappings->activeIndex(), 0);
+
+        click(settings, findItem(pane, "duplicateMappingProfile"));
+        QCOMPARE(mappings->profileNames().last(), "Default Copy");
+        QCOMPARE(mappings->activeIndex(), 2);
+        auto *rename = pane->findChild<QObject *>("renameProfileDialog");
+        click(settings, findItem(pane, "renameMappingProfile"));
+        QTRY_VERIFY(rename->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(rename, "chosen", Q_ARG(QString, "Rehearsal"), Q_ARG(QString, QString())));
+        QCOMPARE(mappings->profileNames().last(), "Rehearsal");
+        QVERIFY(QMetaObject::invokeMethod(rename, "reject"));
+        auto *remove = pane->findChild<QObject *>("deleteProfileDialog");
+        click(settings, findItem(pane, "deleteMappingProfile"));
+        QTRY_VERIFY(remove->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(remove, "accept"));
+        QCOMPARE(mappings->profileNames(), (QStringList{"Default", "New Profile"}));
+        settings->close();
+    }
+
+    // #381: each control on a mapping row reaches InputMappings. InputMappings' own tests cover
+    // what each edit does.
+    void mappingRowControlsEditTheirRow()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+        const auto row = [&](int r) { return mappings->activeProfile().mappings.value(r); };
+        const auto control = [&](const QString &name, int r) { return findItem(pane, name + QString::number(r)); };
+        const auto activate = [&](const QString &name, int r, int index) {
+            QVERIFY(QMetaObject::invokeMethod(control(name, r), "activated", Q_ARG(int, index)));
+        };
+
+        click(settings, findItem(pane, "addKeyMapping"));
+        const int key = mappings->rowCount() - 1;
+        QVERIFY(!row(key).isMidi());
+        QTRY_VERIFY(control("mappingCommand", key));
+        activate("mappingCommand", key, int(commandNames().indexOf("goto_slide")));
+        QCOMPARE(row(key).command, "goto_slide");
+        QVERIFY(QMetaObject::invokeMethod(control("mappingArgument", key), "valueEdited", Q_ARG(double, 3)));
+        QCOMPARE(row(key).argument, QVariant(2));   // shown counting from 1
+        activate("mappingCommand", key, int(commandNames().indexOf("goto_group")));
+        QQuickItem *group = control("mappingGroupKey", key);
+        group->setProperty("text", "c");
+        QVERIFY(QMetaObject::invokeMethod(group, "editingFinished"));
+        QCOMPARE(row(key).argument, QVariant("C"));
+
+        click(settings, findItem(pane, "addMidiMapping"));
+        const int midi = mappings->rowCount() - 1;
+        QTRY_VERIFY(control("mappingSource", midi));
+        activate("mappingChannel", midi, 3);
+        QCOMPARE(row(midi).channel, 3);
+        QVERIFY(QMetaObject::invokeMethod(control("mappingNumber", midi), "valueEdited", Q_ARG(double, 70)));
+        QCOMPARE(row(midi).number, 70);
+        activate("mappingCommand", midi, int(commandNames().indexOf("goto_item")));
+        QCOMPARE(row(midi).command, "goto_item");
+        activate("mappingPass", midi, 2);
+        QCOMPARE(row(midi).pass, Mapping::Pass::ItemAndSlide);
+        activate("mappingCountFrom", midi, 1);
+        QCOMPARE(row(midi).countFrom, 1);
+        activate("mappingSource", midi, 2);
+        QCOMPARE(row(midi).source, Mapping::Source::ControlChange);
+
+        QVERIFY(QMetaObject::invokeMethod(control("mappingRemove", midi), "clicked"));
+        QCOMPARE(mappings->rowCount(), midi);
         settings->close();
     }
 

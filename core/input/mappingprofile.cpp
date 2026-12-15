@@ -54,7 +54,7 @@ std::optional<CommandCall> callFor(const Mapping &m, const MidiMessage &message)
     }
     case Pass::ItemAndSlide: {
         const int item = message.data1 - m.countFrom;
-        const int slide = message.data2 - m.countFrom;
+        const int slide = message.data2 - 1;   // velocity 0 is a Note Off, so 1 is the first slide
         if (item < 0 || slide < 0)
             return std::nullopt;
         return CommandCall{m.command, QVariantList{item, slide}};
@@ -138,28 +138,6 @@ QVariant argumentFromJson(const QJsonValue &v)
     return v.toVariant();   // anything else fails mappingProblem
 }
 
-QJsonObject mappingToJson(const Mapping &m)
-{
-    QJsonObject o;
-    if (m.isMidi()) {
-        o["midi"] = sourceName(m.source);
-        if (m.channel != 0)
-            o["channel"] = m.channel;
-        if (!answersAnyNumber(m))
-            o["number"] = m.number;
-        if (m.pass != Pass::None) {
-            o["pass"] = passName(m.pass);
-            if (m.countFrom != 0)
-                o["countFrom"] = m.countFrom;
-        }
-    } else {
-        o["key"] = m.key;
-    }
-    o["command"] = m.command;
-    if (m.argument.isValid() && m.pass == Pass::None)
-        o["argument"] = argumentToJson(m.argument);
-    return o;
-}
 
 // The row, or why it can't be read.
 std::optional<Mapping> mappingFromJson(const QJsonObject &o, QString *why)
@@ -319,6 +297,29 @@ std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiM
     return best ? callFor(*best, message) : std::nullopt;
 }
 
+QJsonObject mappingToJson(const Mapping &m)
+{
+    QJsonObject o;
+    if (m.isMidi()) {
+        o["midi"] = sourceName(m.source);
+        if (m.channel != 0)
+            o["channel"] = m.channel;
+        if (!answersAnyNumber(m))
+            o["number"] = m.number;
+        if (m.pass != Pass::None) {
+            o["pass"] = passName(m.pass);
+            if (m.countFrom != 0)
+                o["countFrom"] = m.countFrom;
+        }
+    } else {
+        o["key"] = m.key;
+    }
+    o["command"] = m.command;
+    if (m.argument.isValid() && m.pass == Pass::None)
+        o["argument"] = argumentToJson(m.argument);
+    return o;
+}
+
 QString profilesToJson(const MappingProfiles &profiles)
 {
     QJsonArray list;
@@ -326,6 +327,8 @@ QString profilesToJson(const MappingProfiles &profiles)
         QJsonArray rows;
         for (const Mapping &m : p.mappings)
             rows << mappingToJson(m);
+        for (const QJsonObject &kept : p.keptRows)
+            rows << kept;
         list << QJsonObject{{"id", p.id}, {"name", p.name}, {"mappings", rows}};
     }
     return QString::fromUtf8(QJsonDocument(QJsonObject{{"profiles", list}}).toJson(QJsonDocument::Compact));
@@ -363,6 +366,7 @@ MappingProfiles profilesFromJson(const QString &json, QStringList *warnings)
                 why = QStringLiteral("an earlier row has the same trigger");
             if (!why.isEmpty()) {
                 warn(QStringLiteral("Skipped row %1 of mapping profile \"%2\": %3").arg(i + 1).arg(p.name, why));
+                p.keptRows << rows[i].toObject();
                 continue;
             }
             p.mappings << *m;
