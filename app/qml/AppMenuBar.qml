@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import Visualis.Ui
 
 // The menu bar (#260): the native one at the top of the screen on macOS, where Qt moves About,
 // Settings… and Quit into the app menu by their text; drawn in the window elsewhere.
@@ -42,6 +43,18 @@ MenuBar {
             text: "Import PowerPoint…"
             enabled: bar.importEnabled
             onTriggered: bar.importPowerPointRequested()
+        }
+        MenuSeparator {}
+        // Brings up Settings' Backup tab, which shows how it went, or where to choose a folder
+        // when none is chosen yet (#350).
+        Action {
+            objectName: "backUpLibraryAction"
+            text: "Back Up Library Now"
+            enabled: !LibraryBackup.running
+            onTriggered: {
+                LibraryBackup.backUpNow()
+                bar.settingsWindow.bringToFront("Backup")
+            }
         }
         MenuSeparator {}
         Action {

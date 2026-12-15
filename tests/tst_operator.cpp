@@ -1,7 +1,9 @@
 #include "background/backgroundplayer.h"
 #include "library/cclilicense.h"
 #include "library/churchlogo.h"
+#include "library/backup.h"
 #include "library/grouplibrary.h"
+#include "library/librarybackup.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
@@ -520,6 +522,49 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "searchFolderRemove0"), "clicked"));
         QVERIFY(search->folders().isEmpty());
         QVERIFY(!searchNow->isEnabled());
+    }
+
+    // #350. In the Backup pane the operator chooses a backup folder from the folder dialog and
+    // backs up with Back Up Now.
+    void settingsBackupPaneBacksUp()
+    {
+        QSettings().remove("backup");
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "chooseBackupFolder"), "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("backupFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTemporaryDir folder;
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(backup->folder(), folder.path());
+
+        QQuickItem *backUpNow = findItem(settings->contentItem(), "backUpNow");
+        QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
+        QTRY_VERIFY(!backup->running());
+        QCOMPARE(visualis::listBackups(folder.path()).size(), 1);
+        QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
+    }
+
+    // #350: File > Back Up Library Now backs up and shows Settings' Backup tab with the outcome.
+    void backUpLibraryMenuBacksUp()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
+        QTRY_VERIFY(backup->canBackUp());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
+        QTRY_VERIFY(!backup->running());
+        QCOMPARE(visualis::listBackups(folder.path()).size(), 1);
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(),
+                 findItem(settings->contentItem(), "settingsTabs")->property("model").toStringList().indexOf("Backup"));
     }
 
     // #362: the General pane in Settings sets the CCLI license number.
@@ -3929,7 +3974,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General", "Backup"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);

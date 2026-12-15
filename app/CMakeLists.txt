@@ -69,6 +69,7 @@ qt_add_qml_module(visualis_ui
         qml/DisplaysPane.qml
         qml/MidiPane.qml
         qml/GeneralPane.qml
+        qml/BackupPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
@@ -157,6 +158,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
+        library/librarybackup.h library/librarybackup.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

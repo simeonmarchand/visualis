@@ -63,7 +63,7 @@ Window {
             id: tabs
             objectName: "settingsTabs"
             Layout.alignment: Qt.AlignHCenter
-            model: ["Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General"]
+            model: ["Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General", "Backup"]
             segmentFocusPolicy: Qt.NoFocus
             onActivated: index => currentIndex = index
         }
@@ -93,6 +93,9 @@ Window {
                 enabled: StackLayout.isCurrentItem
             }
             GeneralPane {
+                enabled: StackLayout.isCurrentItem
+            }
+            BackupPane {
                 enabled: StackLayout.isCurrentItem
             }
         }
