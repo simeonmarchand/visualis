@@ -64,7 +64,8 @@ constexpr int kMaxBreaks = 1'000;
 QStringList pastedTranslations(const QJsonObject &passage);
 QString pastedText(const QJsonObject &passage, const QString &abbrev);
 // Text pasted while the reading's reference is `reference`. Empty text takes the
-// translation's pasted text out. Over the caps it changes nothing and says why.
+// translation's pasted text out. Over the caps it changes nothing and says why. The text it
+// already keeps, while it fits `reference` (pastedFits), stays for the reference it was pasted for.
 [[nodiscard]] QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString &text,
                                     const QString &reference);
 // The reading's reference when the translation's text was pasted; empty for none, or for text

@@ -1240,6 +1240,27 @@ private slots:
         QCOMPARE(p, QJsonObject());
     }
 
+    // #444: the paste dialog lets text pasted for an overlapping reference be saved again
+    // unchanged after the reference merges. It stays for the reference it was pasted for, which
+    // is the reference its repeated verses are read against.
+    void pastedTextSavedAgainUnchangedKeepsItsReference()
+    {
+        const QString text = QStringLiteral("16 For God 17 For God sent 18 He that 17 For God sent 18 He that 19 And this "
+                                            "20 For every one");
+        QJsonObject p;
+        QVERIFY(itempassage::setPastedText(p, "NLT", text, "John 3:16-18; 3:17-20").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "nlt", text, "John 3:16-20").isEmpty());
+        QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 3:16-18; 3:17-20"));
+
+        // Edited, it's for the reference as it is now.
+        QVERIFY(itempassage::setPastedText(p, "NLT", text + " that doeth evil", "John 3:16-20").isEmpty());
+        QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 3:16-20"));
+
+        // Unchanged text for other verses is pasted for the new ones.
+        QVERIFY(itempassage::setPastedText(p, "NLT", text + " that doeth evil", "John 4:16-20").isEmpty());
+        QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 4:16-20"));
+    }
+
     // The translations a reading shows: its own choices (the first only, in the single layout),
     // else the church's default, each then the fallback if that can't give the passage.
     void aReadingsTranslations_data()
