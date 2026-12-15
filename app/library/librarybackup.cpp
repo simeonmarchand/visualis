@@ -1,5 +1,4 @@
 #include "library/librarybackup.h"
-#include "library/backup.h"
 #include "library/library.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
@@ -13,8 +12,9 @@
 #include <QSettings>
 #include <QThread>
 
-#include <atomic>
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 
 #ifdef Q_OS_MACOS
 #include <sys/resource.h>
@@ -28,11 +28,23 @@ namespace {
 const QString kFolderKey = QStringLiteral("backup/folder");
 const QString kScheduleKey = QStringLiteral("backup/schedule");
 const QString kKeepKey = QStringLiteral("backup/keep");
-const QStringList kSchedules = {QStringLiteral("off"), QStringLiteral("daily"), QStringLiteral("weekly")};
 
-BackupSchedule scheduleFor(const QString &name)
+// The schedule's names in QSettings and QML.
+struct ScheduleName {
+    BackupSchedule schedule;
+    const char *name;
+};
+constexpr ScheduleName kSchedules[] = {
+    {BackupSchedule::Off, "off"},
+    {BackupSchedule::Daily, "daily"},
+    {BackupSchedule::Weekly, "weekly"},
+};
+
+std::optional<BackupSchedule> scheduleNamed(const QString &name)
 {
-    return name == u"daily" ? BackupSchedule::Daily : name == u"weekly" ? BackupSchedule::Weekly : BackupSchedule::Off;
+    const auto *it = std::find_if(std::begin(kSchedules), std::end(kSchedules),
+                                  [&](const ScheduleName &s) { return name == QLatin1String(s.name); });
+    return it == std::end(kSchedules) ? std::nullopt : std::optional(it->schedule);
 }
 
 // Lets the outputs' video reads go first on a shared disk, as Time Machine does (#350).
@@ -45,18 +57,19 @@ void yieldDiskToOthers()
 
 } // namespace
 
+// A worker reading the folder or making a backup. It touches only its captures and `state`,
+// so it can be left to finish on its own at quit.
 struct LibraryBackup::Run {
     struct State {
         std::atomic_bool stop = false;
         // Written by the worker before it finishes; read after.
         visualis::BackupResult result;
-        bool backedUp = false;    // false when the schedule said none was due
-        QDateTime last;           // the newest backup's time, or invalid
+        QDateTime last;   // the newest backup's time, or invalid
     };
+    bool backUp = false;
+    QString folder;
     QThread *thread = nullptr;
     std::shared_ptr<State> state = std::make_shared<State>();
-    Mode mode = Mode::StatusOnly;
-    QString folder;
 };
 
 LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
@@ -65,9 +78,7 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
 {
     QSettings settings;
     m_folder = settings.value(kFolderKey).toString();
-    m_schedule = settings.value(kScheduleKey).toString();
-    if (!kSchedules.contains(m_schedule))
-        m_schedule = kSchedules.first();
+    m_schedule = scheduleNamed(settings.value(kScheduleKey).toString()).value_or(BackupSchedule::Off);
     m_keep = std::clamp(settings.value(kKeepKey, kDefaultKeep).toInt(), 1, kMaxKeep);
 
     connect(this, &LibraryBackup::runningChanged, this, &LibraryBackup::canBackUpChanged);
@@ -77,18 +88,23 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
     m_timer.setInterval(15min);
     connect(&m_timer, &QTimer::timeout, this, &LibraryBackup::checkSchedule);
     m_timer.start();
-    start(Mode::StatusOnly);
+    // Not after the first 15 minutes: Visualis may open only shortly before a service.
+    checkSchedule();
 }
 
 LibraryBackup::~LibraryBackup()
 {
     if (!m_run)
         return;
-    // The worker checks between chunks of a copy, so this returns quickly; what it leaves
-    // half-made is removed by the next backup.
+    // Left to finish on its own: copying the database, or reading a stalled network drive,
+    // can't be stopped part-way, and quitting mustn't wait for it. What a stopped backup leaves
+    // half-made, the next one removes.
     m_run->state->stop = true;
-    m_run->thread->wait();
-    delete m_run->thread;
+    QThread *thread = m_run->thread;
+    disconnect(thread, nullptr, this, nullptr);
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    if (thread->isFinished())
+        thread->deleteLater();
 }
 
 LibraryBackup *LibraryBackup::create(QQmlEngine *qml, QJSEngine *)
@@ -116,21 +132,30 @@ bool LibraryBackup::setFolder(const QUrl &folder)
         m_folder = path;
         QSettings().setValue(kFolderKey, m_folder);
         m_lastBackup.clear();
-        m_report.clear();
-        m_failed = false;
         emit settingsChanged();
-        emit reportChanged();
-        start(Mode::StatusOnly);
+        setReport({}, false);
+        // While a backup or a read runs, finish() reads the new folder after it.
+        checkSchedule();
     }
     return true;
 }
 
+QString LibraryBackup::schedule() const
+{
+    for (const ScheduleName &s : kSchedules) {
+        if (s.schedule == m_schedule)
+            return QLatin1String(s.name);
+    }
+    return {};
+}
+
 void LibraryBackup::setSchedule(const QString &schedule)
 {
-    if (!kSchedules.contains(schedule) || schedule == m_schedule)
+    const std::optional<BackupSchedule> named = scheduleNamed(schedule);
+    if (!named || *named == m_schedule)
         return;
-    m_schedule = schedule;
-    QSettings().setValue(kScheduleKey, m_schedule);
+    m_schedule = *named;
+    QSettings().setValue(kScheduleKey, schedule);
     emit settingsChanged();
 }
 
@@ -146,7 +171,12 @@ void LibraryBackup::setKeep(int keep)
 
 bool LibraryBackup::running() const
 {
-    return m_queued || (m_run && m_run->mode != Mode::StatusOnly);
+    return m_backUpAfterRead || (m_run && m_run->backUp);
+}
+
+bool LibraryBackup::checking() const
+{
+    return m_run && !m_run->backUp;
 }
 
 bool LibraryBackup::canBackUp() const
@@ -156,84 +186,86 @@ bool LibraryBackup::canBackUp() const
 
 bool LibraryBackup::backUpNow()
 {
-    return start(Mode::Now);
+    if (!canBackUp())
+        return false;
+    if (m_run)
+        m_backUpAfterRead = true;
+    else if (!start(true))
+        return false;
+    emit runningChanged();
+    return true;
 }
 
 bool LibraryBackup::checkSchedule()
 {
-    if (scheduleFor(m_schedule) == BackupSchedule::Off || (m_isLive && m_isLive()))
-        return false;
-    return start(Mode::IfDue);
+    return start(false);
 }
 
-bool LibraryBackup::start(Mode mode)
+bool LibraryBackup::start(bool backUp)
 {
-    if (running() || m_folder.isEmpty() || !m_songs || !m_songs->library())
+    if (m_run || m_folder.isEmpty() || !m_songs || !m_songs->library())
         return false;
-    if (m_run) {
-        // Reading the newest backup's time; finish() starts this after it. A second read
-        // isn't needed: finish() reads again if the folder changed.
-        if (mode == Mode::StatusOnly)
-            return false;
-        m_queued = mode;
-        emit runningChanged();
-        return true;
+    visualis::Library &library = *m_songs->library();
+    const QString id = visualis::backupLibraryId(library);
+    if (id.isEmpty()) {
+        if (backUp)
+            setReport(tr("The backup couldn't start: another program is using the library. Try again in a moment."), true);
+        return false;
     }
-    const visualis::Library *library = m_songs->library();
     m_run = std::make_unique<Run>();
-    m_run->mode = mode;
+    m_run->backUp = backUp;
     m_run->folder = m_folder;
-    m_run->thread = QThread::create([state = m_run->state, mode, database = library->databasePath(),
-                                     media = library->mediaPath(), folder = m_folder, keep = m_keep,
-                                     schedule = scheduleFor(m_schedule)] {
+    m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
+                                     source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
         yieldDiskToOthers();
-        const QList<visualis::BackupEntry> backups = visualis::listBackups(folder);
+        if (backUp)
+            state->result = visualis::backUpLibrary(source, folder, keep, QDateTime::currentDateTimeUtc(), &state->stop);
+        const QList<visualis::BackupEntry> backups = visualis::listBackups(folder, source.libraryId);
         state->last = backups.isEmpty() ? QDateTime() : backups.first().created;
-        const QDateTime now = QDateTime::currentDateTimeUtc();
-        if (mode == Mode::StatusOnly || (mode == Mode::IfDue && !visualis::backupDue(schedule, state->last, now)))
-            return;
-        state->backedUp = true;
-        state->result = visualis::backUpLibrary(database, media, folder, keep, now, &state->stop);
-        if (state->result.ok())
-            state->last = now;
     });
     connect(m_run->thread, &QThread::finished, this, &LibraryBackup::finish);
     m_run->thread->start(QThread::LowPriority);
-    emit runningChanged();
     return true;
 }
 
 void LibraryBackup::finish()
 {
-    std::unique_ptr<Run> run = std::move(m_run);
+    const bool wasRunning = running();
+    const std::unique_ptr<Run> run = std::move(m_run);
     run->thread->wait();   // already finished: returns at once
     delete run->thread;
-    const std::optional<Mode> queued = std::exchange(m_queued, std::nullopt);
-    if (run->mode != Mode::StatusOnly || queued)
+    bool backUpNext = std::exchange(m_backUpAfterRead, false);
+    // The folder changed while it ran: what it found is about the old one, so read the new one.
+    bool startNext = run->folder != m_folder;
+    if (!startNext) {
+        const Run::State &s = *run->state;
+        m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
+        if (!run->backUp) {
+            const bool live = m_isLive && m_isLive();
+            backUpNext = backUpNext || (!live && visualis::backupDue(m_schedule, s.last, QDateTime::currentDateTimeUtc()));
+            startNext = backUpNext;
+            emit reportChanged();
+        } else if (s.result.cancelled) {
+            setReport(tr("The backup was stopped."), true);
+        } else if (!s.result.ok()) {
+            setReport(tr("The backup failed: %1").arg(s.result.error), true);
+        } else if (s.result.filesCopied == 0) {
+            setReport(tr("Backed up. No new media to copy."), false);
+        } else if (s.result.filesCopied == 1) {
+            setReport(tr("Backed up, with 1 new media file."), false);
+        } else {
+            setReport(tr("Backed up, with %1 new media files.").arg(s.result.filesCopied), false);
+        }
+    }
+    if (startNext && !start(backUpNext) && backUpNext && !m_failed)
+        setReport(tr("The backup couldn't start: no library is open."), true);
+    if (running() != wasRunning)
         emit runningChanged();
-    if (queued) {
-        start(*queued);
-        return;
-    }
-    // The folder changed while it ran: what it found is about the old one.
-    if (run->folder != m_folder) {
-        start(Mode::StatusOnly);
-        return;
-    }
-    const Run::State &s = *run->state;
-    m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
-    if (s.backedUp) {
-        m_failed = !s.result.ok();
-        if (s.result.cancelled)
-            m_report = tr("The backup was stopped.");
-        else if (m_failed)
-            m_report = tr("The backup failed: %1").arg(s.result.error);
-        else if (s.result.filesCopied == 0)
-            m_report = tr("Backed up. No new media to copy.");
-        else if (s.result.filesCopied == 1)
-            m_report = tr("Backed up, with 1 new media file.");
-        else
-            m_report = tr("Backed up, with %1 new media files.").arg(s.result.filesCopied);
-    }
+}
+
+void LibraryBackup::setReport(const QString &report, bool failed)
+{
+    m_report = report;
+    m_failed = failed;
     emit reportChanged();
 }

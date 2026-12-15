@@ -68,7 +68,12 @@ class OperatorTest : public OperatorHarness
 private slots:
     void init() { QVERIFY(initHarness()); }
 
-    void cleanup() { m_engine.reset(); }
+    void cleanup()
+    {
+        m_engine.reset();
+        // The backup tests (#350) choose a temporary folder, gone after them.
+        QSettings().remove("backup");
+    }
 
     void aNewLibraryIsEmpty()
     {
@@ -528,7 +533,6 @@ private slots:
     // backs up with Back Up Now.
     void settingsBackupPaneBacksUp()
     {
-        QSettings().remove("backup");
         QQuickWindow *window = loadOperatorWindow();
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
@@ -546,7 +550,7 @@ private slots:
         QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
         QTRY_VERIFY(!backup->running());
-        QCOMPARE(visualis::listBackups(folder.path()).size(), 1);
+        QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
 
@@ -575,7 +579,7 @@ private slots:
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
         QTRY_VERIFY(!backup->running());
-        QCOMPARE(visualis::listBackups(folder.path()).size(), 1);
+        QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QTRY_VERIFY(settings->isVisible());
         QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(),
