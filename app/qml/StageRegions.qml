@@ -163,8 +163,8 @@ Item {
                     font.capitalization: region.textStyle.capitalization
                     font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
                     lineHeight: region.textStyle.lineHeight
-                    // A pill's label contrasts with the pill's fill, as the operator UI's slide labels do (#379).
-                    // The template's outline could undo that contrast, so a pill drops it.
+                    // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
+                    // A template's outline can lower that contrast, so a label on a pill has no outline.
                     color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
                     style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color

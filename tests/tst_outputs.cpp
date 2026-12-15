@@ -876,8 +876,8 @@ private slots:
                  theme->property("groupNone").value<QColor>());
     }
 
-    // #379: a group label on a pill picks dark or light text from the pill's fill, as the operator
-    // UI's slide labels do. Text off a pill keeps the template's color.
+    // #379: a group label on a pill picks dark or light text from the pill's fill, like the operator
+    // UI's slide labels. A label off a pill keeps the template's color.
     void stagePillLabelContrastsWithItsFill()
     {
         QQuickWindow *stage = output("stage");
@@ -901,8 +901,8 @@ private slots:
         QCOMPARE(labelColor("stageText_title"), QColor("#9aa4b2"));
     }
 
-    // #379: a template's outline could undo a pill label's contrast, so a pill drops it. Text off
-    // a pill keeps its outline.
+    // #379: a template's outline can lower the contrast of a label on a pill, so that label has no
+    // outline. A label off a pill keeps the template's outline.
     void aStagePillLabelDrawsNoOutline()
     {
         openLibrary();
