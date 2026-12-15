@@ -17,10 +17,10 @@ class PassagePastePreview : public QObject
     QML_ELEMENT
     Q_PROPERTY(QString reference READ reference WRITE setReference NOTIFY referenceChanged)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
-    // The text the reading keeps and the reference it was pasted for (itempassage::pastedFor).
-    // While `text` is that text and that reference names the same verses as `reference`, the
-    // text is parsed against it, so the repeats of an overlapping reference still match after the
-    // reference merges. Empty for a new paste, or for text with no recorded reference.
+    // The text the reading keeps and the reference the slides read it against
+    // (itempassage::pastedAgainst). While `text` is that text and that reference names the same
+    // verses as `reference`, the text is parsed against it, so the repeats of an overlapping
+    // reference still match after the reference merges. Empty for a new paste.
     Q_PROPERTY(QString storedText READ storedText WRITE setStoredText NOTIFY storedTextChanged)
     Q_PROPERTY(QString storedFor READ storedFor WRITE setStoredFor NOTIFY storedForChanged)
     // The bibles.sqlite whose versification says where a whole chapter ends; the bundled one
@@ -67,7 +67,7 @@ signals:
 private:
     QString parsedAgainst() const;
     void reparse();
-    void countChapters();
+    void countChapters(const QString &against);
     void parse();
 
     QString m_reference;
@@ -75,7 +75,7 @@ private:
     QString m_storedText;
     QString m_storedFor;
     QString m_biblesPath;
-    QString m_against;   // what countChapters last read
+    QString m_against;   // the reference countChapters last read
     QList<visualis::VerseRange> m_ranges;
     QString m_referenceError;
     visualis::ChapterLengths m_lengths;   // every chapter the reference touches

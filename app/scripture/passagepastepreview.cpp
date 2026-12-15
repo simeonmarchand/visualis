@@ -23,7 +23,7 @@ PassagePastePreview::PassagePastePreview(QObject *parent)
     : QObject(parent)
     , m_biblesPath(BibleLibrary::bundledPath())
 {
-    countChapters();
+    countChapters(parsedAgainst());
     parse();
 }
 
@@ -69,34 +69,36 @@ void PassagePastePreview::setBiblesPath(const QString &path)
         return;
     m_biblesPath = path;
     emit biblesPathChanged();
-    countChapters();
+    countChapters(parsedAgainst());
     parse();
 }
 
-// The reference the text is parsed against: the one the stored text was pasted for while the
-// text is unchanged and that reference still names the reading's verses (itempassage::pastedFits),
-// else the reading's.
+// The reference the text is parsed against: storedFor while the text is the stored text and
+// storedFor still names the reading's verses, else the reading's. A reference changed while the
+// dialog is open (a re-import) may name other verses; the text would be saved for those.
 QString PassagePastePreview::parsedAgainst() const
 {
-    const bool stored = !m_storedText.isEmpty() && m_text == m_storedText && !m_storedFor.isEmpty()
-                        && sameVerses(m_storedFor, m_reference);
+    const bool stored =
+        !m_storedText.isEmpty() && m_text == m_storedText && sameVerses(m_storedFor, m_reference);
     return stored ? m_storedFor : m_reference;
 }
 
 void PassagePastePreview::reparse()
 {
-    if (parsedAgainst() != m_against)
-        countChapters();
+    const QString against = parsedAgainst();
+    if (against != m_against)
+        countChapters(against);
     parse();
 }
 
 // Reads the reference parsed against, and counts the verses of each chapter it touches, in the
 // bundled KJV (or the first bundled translation): a whole chapter is checked to that end, and a
-// verse past it under a typed end is warned about. Done when that reference changes, not per
+// verse past it under a typed end is warned about. Done when that reference changes: when the
+// reading's does, and when the stored text is first edited or the edit is undone. Not per
 // keystroke.
-void PassagePastePreview::countChapters()
+void PassagePastePreview::countChapters(const QString &against)
 {
-    m_against = parsedAgainst();
+    m_against = against;
     const ParsedReference parsed = parseReference(m_against);
     m_ranges = parsed.ranges;
     m_referenceError = m_against.trimmed().isEmpty() ? QString() : parsed.error;

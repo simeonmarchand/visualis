@@ -1259,6 +1259,25 @@ private slots:
         // Unchanged text for other verses is pasted for the new ones.
         QVERIFY(itempassage::setPastedText(p, "NLT", text + " that doeth evil", "John 4:16-20").isEmpty());
         QCOMPARE(itempassage::pastedFor(p, "NLT"), QStringLiteral("John 4:16-20"));
+
+        // Text from before #210, saved again unchanged, records the reference it's saved with.
+        QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        QVERIFY(itempassage::setPastedText(older, "NLT", "16 For God", "John 3:16").isEmpty());
+        QCOMPARE(itempassage::pastedFor(older, "NLT"), QStringLiteral("John 3:16"));
+    }
+
+    // #444: what pasted text is read against: the reference it was pasted for, the reading's for
+    // text from before #210, and nothing for text that doesn't fit or isn't there.
+    void pastedTextIsReadAgainstTheReferenceItWasPastedFor()
+    {
+        QJsonObject p;
+        QVERIFY(itempassage::pastedAgainst(p, "NLT", "John 3:16-20").isEmpty());
+        QVERIFY(itempassage::setPastedText(p, "NLT", "16 For God", "John 3:16-18; 3:17-20").isEmpty());
+        QCOMPARE(itempassage::pastedAgainst(p, "nlt", "John 3:16-20"), QStringLiteral("John 3:16-18; 3:17-20"));
+        QVERIFY(itempassage::pastedAgainst(p, "NLT", "John 4:16-20").isEmpty());
+
+        const QJsonObject older{{"pasted", QJsonObject{{"NLT", QJsonObject{{"text", "16 For God"}}}}}};
+        QCOMPARE(itempassage::pastedAgainst(older, "NLT", "John 3:16"), QStringLiteral("John 3:16"));
     }
 
     // The translations a reading shows: its own choices (the first only, in the single layout),

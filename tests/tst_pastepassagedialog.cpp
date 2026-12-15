@@ -278,7 +278,7 @@ private slots:
         preview.setReference(QStringLiteral("John 3:16-20"));
         QVERIFY(preview.ok());
 
-        // Text with no recorded reference (pasted before #210) is read against the reading's.
+        // With no reference to read it against, it's read against the reading's.
         preview.setStoredFor(QString());
         QVERIFY(!preview.ok());
     }

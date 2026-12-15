@@ -73,25 +73,6 @@ private slots:
 
     void cleanup() { m_engine.reset(); }
 
-private:
-    // A translation the app can't look up, so the Reading tab offers to paste its text.
-    bool addPastedNlt()
-    {
-        BibleTranslation nlt;
-        nlt.abbrev = QStringLiteral("NLT");
-        nlt.name = QStringLiteral("Pasted Test Bible");
-        nlt.source = QStringLiteral("pasted");
-        nlt.licenseBasis = QStringLiteral("quotation_limits");
-        nlt.attributionShort = QStringLiteral("NLT");
-        if (!TranslationStore(*m_songs->library()).save(nlt).ok)
-            return false;
-        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
-        bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
-        return true;
-    }
-
-private slots:
-
     // Acceptance test. Typing "Rom 8:28-39" in search and choosing the Bible row adds the
     // reading in under 2 seconds. Nothing goes live. tst_biblelibrary tests how the reading is
     // split and attributed.
@@ -660,6 +641,22 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // A translation the app can't look up, so the Reading tab offers to paste its text.
+    bool addPastedNlt()
+    {
+        BibleTranslation nlt;
+        nlt.abbrev = QStringLiteral("NLT");
+        nlt.name = QStringLiteral("Pasted Test Bible");
+        nlt.source = QStringLiteral("pasted");
+        nlt.licenseBasis = QStringLiteral("quotation_limits");
+        nlt.attributionShort = QStringLiteral("NLT");
+        if (!TranslationStore(*m_songs->library()).save(nlt).ok)
+            return false;
+        auto *bibles = m_engine->singletonInstance<BibleLibrary *>("Visualis.Ui", "BibleLibrary");
+        bibles->setBiblesPath(bibles->biblesPath());   // reads the registry again
+        return true;
     }
 
     // A bibles.sqlite holding Romans 8:28–39 as each of `abbrevs`.

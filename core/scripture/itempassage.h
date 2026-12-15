@@ -76,6 +76,11 @@ QString pastedFor(const QJsonObject &passage, const QString &abbrev);
 // that doesn't fit is kept, but never shown: paste it again for this reference. Text from
 // before #210 is given what it's for at the reading's next change to other verses.
 bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString &reference);
+// The reference the translation's pasted text is read against while the reading's is
+// `reference`: what it was pasted for, so the repeats of an overlapping reference still match
+// after the reference merges (#331, #444), or `reference` for text from before #210. Empty
+// when the text doesn't fit (pastedFits) or there's none.
+QString pastedAgainst(const QJsonObject &passage, const QString &abbrev, const QString &reference);
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage);
 // No break: the splitter decides there again. False, changing nothing, for a new break past

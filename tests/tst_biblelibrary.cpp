@@ -74,6 +74,18 @@ class BibleLibraryTest : public QObject
 
     QString newLibrary() { return m_dir.filePath(QStringLiteral("library-%1").arg(++m_libraries)); }
 
+    // A translation the app can't look up, so its text is pasted.
+    static bool savePastedNlt(SongLibrary &songs)
+    {
+        BibleTranslation nlt;
+        nlt.abbrev = QStringLiteral("NLT");
+        nlt.name = QStringLiteral("Pasted Test Bible");
+        nlt.source = QStringLiteral("pasted");
+        nlt.licenseBasis = QStringLiteral("quotation_limits");
+        nlt.attributionShort = QStringLiteral("NLT");
+        return TranslationStore(*songs.library()).save(nlt).ok;
+    }
+
     // Saves a service holding one scripture item for `reference` and opens it in `services`.
     // A body-less reading, as a service file can hold, is titled with its reference alone.
     static void openReading(SongLibrary &songs, ServiceList &services, const QString &reference,
@@ -738,13 +750,7 @@ private slots:
         {
             SongLibrary songs;
             QVERIFY(songs.openLibrary(folder));
-            BibleTranslation nlt;
-            nlt.abbrev = QStringLiteral("NLT");
-            nlt.name = QStringLiteral("Pasted Test Bible");
-            nlt.source = QStringLiteral("pasted");
-            nlt.licenseBasis = QStringLiteral("quotation_limits");
-            nlt.attributionShort = QStringLiteral("NLT");
-            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+            QVERIFY(savePastedNlt(songs));
         }
         SongLibrary songs;
         LiveState live;
@@ -823,13 +829,7 @@ private slots:
         {
             SongLibrary songs;
             QVERIFY(songs.openLibrary(folder));
-            BibleTranslation nlt;
-            nlt.abbrev = QStringLiteral("NLT");
-            nlt.name = QStringLiteral("Pasted Test Bible");
-            nlt.source = QStringLiteral("pasted");
-            nlt.licenseBasis = QStringLiteral("quotation_limits");
-            nlt.attributionShort = QStringLiteral("NLT");
-            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+            QVERIFY(savePastedNlt(songs));
         }
         SongLibrary songs;
         LiveState live;
@@ -842,7 +842,7 @@ private slots:
         PassageEditor editor(&songs, &services, &bibles);
         editor.setItemId(services.items().value(0).toMap().value("id").toString());
         QVERIFY(editor.chooseTranslation(QStringLiteral("NLT"), true));
-        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());   // nothing pasted
+        QVERIFY(editor.pastedAgainst(QStringLiteral("NLT")).isEmpty());   // nothing pasted
 
         const QString text = QStringLiteral("36 Pasted thirty-six.\n37 Pasted thirty-seven.\n37 Pasted thirty-seven.\n"
                                             "38 Pasted thirty-eight.");
@@ -850,16 +850,16 @@ private slots:
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-38")));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
         QCOMPARE(editor.pastedText(QStringLiteral("NLT")), text);
-        QCOMPARE(editor.pastedFor(QStringLiteral("nlt")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        QCOMPARE(editor.pastedAgainst(QStringLiteral("nlt")), QStringLiteral("Acts 8:36-37; 8:37-38"));
 
         QVERIFY(editor.setPastedText(QStringLiteral("NLT"), text));
         QCOMPARE(attributionOf(services.slidesFor(0)), QStringLiteral("NLT"));
-        QCOMPARE(editor.pastedFor(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
+        QCOMPARE(editor.pastedAgainst(QStringLiteral("NLT")), QStringLiteral("Acts 8:36-37; 8:37-38"));
 
         // For other verses, the dialog opens empty, with no reference to read it against.
         QVERIFY(editor.setReference(QStringLiteral("Acts 8:36-39")));
         QVERIFY(editor.pastedText(QStringLiteral("NLT")).isEmpty());
-        QVERIFY(editor.pastedFor(QStringLiteral("NLT")).isEmpty());
+        QVERIFY(editor.pastedAgainst(QStringLiteral("NLT")).isEmpty());
     }
 
     // Review #235: pasted text shows in a column of side by side too, where verses are paired
@@ -870,13 +870,7 @@ private slots:
         {
             SongLibrary songs;
             QVERIFY(songs.openLibrary(folder));
-            BibleTranslation nlt;
-            nlt.abbrev = QStringLiteral("NLT");
-            nlt.name = QStringLiteral("Pasted Test Bible");
-            nlt.source = QStringLiteral("pasted");
-            nlt.licenseBasis = QStringLiteral("quotation_limits");
-            nlt.attributionShort = QStringLiteral("NLT");
-            QVERIFY(TranslationStore(*songs.library()).save(nlt).ok);
+            QVERIFY(savePastedNlt(songs));
         }
         SongLibrary songs;
         LiveState live;

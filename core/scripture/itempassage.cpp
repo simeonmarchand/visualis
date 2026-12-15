@@ -148,15 +148,17 @@ QString setPastedText(QJsonObject &passage, const QString &abbrev, const QString
             .arg(kMaxPastedLength);
     if (!text.isEmpty() && old.isEmpty() && pastedTranslations(passage).size() >= kMaxPastedTranslations)
         return QStringLiteral("A reading keeps pasted text for at most %1 translations.").arg(kMaxPastedTranslations);
-    // Its repeated verses are read against the reference it was pasted for (#444).
-    if (!text.isEmpty() && text == pastedText(passage, abbrev) && pastedFits(passage, abbrev, reference))
-        return {};
     QJsonObject entry = old.isEmpty() ? QJsonObject() : pasted.value(old).toObject();   // keeps keys this version doesn't know
+    // The text it already keeps stays for the reference it was pasted for, which its repeated
+    // verses are read against (#444).
+    const bool keepsFor = text == entry.value(kText).toString() && !entry.value(kFor).toString().isEmpty()
+                          && pastedFits(passage, abbrev, reference);
     if (!old.isEmpty())
         pasted.remove(old);
     if (!text.isEmpty()) {
         entry.insert(kText, text);
-        entry.insert(kFor, reference.trimmed());
+        if (!keepsFor)
+            entry.insert(kFor, reference.trimmed());
         pasted.insert(abbrev.toUpper(), entry);
     }
     setOrRemove(passage, kPasted, pasted);
@@ -176,6 +178,14 @@ bool pastedFits(const QJsonObject &passage, const QString &abbrev, const QString
         return false;
     const QString pastedWith = pastedFor(passage, abbrev);
     return pastedWith.isEmpty() || sameVerses(pastedWith, reference);
+}
+
+QString pastedAgainst(const QJsonObject &passage, const QString &abbrev, const QString &reference)
+{
+    if (!pastedFits(passage, abbrev, reference))
+        return {};
+    const QString pastedWith = pastedFor(passage, abbrev);
+    return pastedWith.isEmpty() ? reference : pastedWith;
 }
 
 QHash<QString, SlideBreak> breaks(const QJsonObject &passage)

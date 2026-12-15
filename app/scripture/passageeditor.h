@@ -74,9 +74,9 @@ public:
     // What the paste dialog opens with: empty when the text was pasted for other verses, so
     // saving it unchanged can't make it show as these (#210).
     Q_INVOKABLE QString pastedText(const QString &abbrev) const;
-    // The reference that text was pasted for, which the paste dialog reads it against while
-    // it's unchanged (#444); empty with no text, or for text pasted before #210.
-    Q_INVOKABLE QString pastedFor(const QString &abbrev) const;
+    // The reference the paste dialog reads that text against while it's unchanged
+    // (itempassage::pastedAgainst, #444); empty when no text is offered.
+    Q_INVOKABLE QString pastedAgainst(const QString &abbrev) const;
 
     // SlideSession: what's shown.
     QString documentId() const override { return itemId(); }
