@@ -411,7 +411,7 @@ private slots:
     }
 
     // A file that may be the one but couldn't be copied is reported with why, and looked for
-    // again when the operator checks again: the cause (permissions, a full disk) may be fixed.
+    // again when the operator searches again: the cause (permissions, a full disk) may be fixed.
     void aFileThatCouldntBeCopiedIsLookedForAgain()
     {
         QTemporaryDir in;
@@ -441,10 +441,14 @@ private slots:
         QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Sunrise.png"))}));   // nor after an import
         search.searchFor({stored.id});
         QVERIFY(!search.searching());
-        search.retryFailed();           // as Check media does
-        search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(searchAndWait(search));   // Search now
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
+
+        // Gone again later: the preflight's search looks for it again.
+        QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
+        search.searchFor({stored.id});
+        QVERIFY(search.searching());
+        QVERIFY(finished.wait(30'000));
     }
 
     // An unmounted share is named, and what wasn't found while it was away is looked for again

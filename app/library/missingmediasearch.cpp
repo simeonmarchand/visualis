@@ -233,8 +233,13 @@ void MissingMediaSearch::finish()
         if (f.copy.ok()) {
             o.error = errors.value(nextError++);
             o.result = o.error.isEmpty() ? SearchOutcome::Result::Restored : SearchOutcome::Result::Failed;
-            if (!o.error.isEmpty() && sameFolders)
+            if (!o.error.isEmpty() && sameFolders) {
                 m_tried.insert(f.asset.id);
+            } else if (o.error.isEmpty()) {
+                // Back (say, by Search now): if it goes missing again, the preflight looks again.
+                m_tried.remove(f.asset.id);
+                m_unfound.remove(f.asset.id);
+            }
         } else if (f.copy.failed()) {
             // It may be the file: tried again when the operator checks again, as the cause may
             // be fixed by then.
