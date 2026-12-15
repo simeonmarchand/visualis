@@ -94,6 +94,23 @@ private slots:
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 5);
     }
 
+    // Typing on one slide, then on another, is two undo steps (#404): the cursor leaving the
+    // slide ends the first.
+    void typingOnAnotherSlideIsAnotherUndoStep()
+    {
+        QQuickWindow *window = reflowWindow();
+        putCursorAt(window, "third verse");
+        QTest::keyClick(window, 'x');
+        QTRY_VERIFY(session(window)->lyrics().contains("xthird verse"));
+        putCursorAt(window, "its second slide");
+        QTest::keyClick(window, 'y');
+        QTRY_VERIFY(session(window)->lyrics().contains("yits second slide"));
+        window->contentItem()->forceActiveFocus();   // out of the text
+        session(window)->undo();
+        QVERIFY(!session(window)->lyrics().contains("yits second slide"));
+        QVERIFY(session(window)->lyrics().contains("xthird verse"));
+    }
+
     // Moving through the text never touches what's live, and the live keys stay off.
     void nothingGoesLive()
     {

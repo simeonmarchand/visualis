@@ -124,6 +124,9 @@ public:
     // copy and resets its history instead, so an undo never overwrites another program's change.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // Ends the undo step that Reflow's typing is adding to. Reflow calls this when the text
+    // cursor moves to another slide or the text loses focus, so the next typing is a new step.
+    Q_INVOKABLE void endTypingStep();
 
     Q_INVOKABLE void setTitle(const QString &title);
     // Sets each credit named in `fields` to its trimmed value. The names are the keys of

@@ -1248,7 +1248,6 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(1)});
     }
 
-    // A slide edit the library refuses doesn't record a step, and the redo steps stay.
     // A title the library refused is undone alone; the edit saved before it stays.
     void anUndoAfterARefusedSaveDropsOnlyThatEdit()
     {
@@ -1269,6 +1268,63 @@ private slots:
         QVERIFY(m_editor->canUndo());   // the split is still a step
     }
 
+    // An edit made after a refused one joins it: one undo drops both, and the edit saved
+    // before them stays.
+    void anEditAfterARefusedSaveIsUndoneWithIt()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->canUndo());
+        const Song stored = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(stored.title, QStringLiteral("Amazing Grace"));
+        QCOMPARE(lyricsText(stored), split);
+    }
+
+    // A slide edit refused after a refused title keeps the title waiting to save, so undo drops
+    // the title; it doesn't take the song for one changed outside the editor.
+    void aRefusedSlideEditAfterARefusedSaveKeepsTheHistory()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->splitSlideAt(verse + "/1", 3).isEmpty());
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QVERIFY2(!m_editor->error().contains("outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->canUndo());
+    }
+
+    // Reflow ends a typing step when the cursor leaves the slide or the text loses focus.
+    void endTypingStepStartsANewStep()
+    {
+        const QString original = m_editor->lyrics();
+        const QString first = QString(original).replace("set free", "set free!");
+        m_editor->applyLyrics(first);
+        m_editor->endTypingStep();
+        m_editor->applyLyrics(QString(first).replace("Amazing grace", "Amazing grace!"));
+        m_editor->undo();
+        QCOMPARE(m_editor->lyrics(), first);
+        m_editor->undo();
+        QCOMPARE(m_editor->lyrics(), original);
+    }
+
     // Another library, even a copy holding this song, starts the history again: undo mustn't
     // write this library's edits into it.
     void anotherLibraryStartsTheHistoryAgain()
@@ -1284,6 +1340,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
+    // A slide edit the library refuses doesn't record a step, and the redo steps stay.
     void aRefusedSlideEditLeavesTheHistory()
     {
         const QString verse = strings(m_editor->groups(), "id")[1];

@@ -559,13 +559,15 @@ bool SongEditor::commitSlideMutation(Song &&candidate, const QList<SlideRef> &ne
     }
     const Song prevSong = m_song;
     const QList<SlideRef> prevSelected = m_selected;
+    const Pending prevPending = m_pending;
     m_song = std::move(candidate);
     m_selected = nextSelection;
     save({}, prevSelected);
-    if (m_pending == Pending::SongRefused) {   // not recorded: back to what the history has
+    if (m_pending == Pending::SongRefused) {   // not recorded
+        // Back to the song as it was, with what it hadn't saved yet still waiting to.
         m_song = prevSong;
         m_selected = prevSelected;
-        setPending(Pending::None);
+        setPending(prevPending);
         emit changed();
         return false;
     }
@@ -1224,7 +1226,8 @@ void SongEditor::setSlideNotes(const QString &notes)
 
 void SongEditor::styleEdited(const QString &mergeKey)
 {
-    if (m_history.commit(m_song, m_selected, mergeKey))
+    // After a refused whole-song edit, this edit joins it: the first undo drops both.
+    if (m_pending != Pending::SongRefused && m_history.commit(m_song, m_selected, mergeKey))
         emit historyChanged();
     m_warnings.clear();
     if (m_pending == Pending::None)
@@ -1405,6 +1408,11 @@ void SongEditor::undo()
         showStep(History::Step{m_history.baseline(), m_selected});
     else if (!takeOutsideChange())
         showStep(m_history.undo({m_song, m_selected}));
+}
+
+void SongEditor::endTypingStep()
+{
+    m_history.breakMerge();
 }
 
 void SongEditor::redo()
