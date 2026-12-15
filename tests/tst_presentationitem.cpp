@@ -374,6 +374,18 @@ private slots:
         QCOMPARE(m_services->reportDetails(), m_services->report() + "\n\n" + imageFolderWarnings({"notes.txt"}));
     }
 
+    // Keynote can save a deck as a package, a folder named Sermon.key with preview images in it.
+    // It isn't taken as a folder of slide images, so the previews never become slides.
+    void aKeynotePackageIsntTakenAsSlideImages()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        DeckImporter *importer = this->importer();
+        const QUrl package = imageFolder("Sermon.key", 2);
+        QVERIFY(!importer->canImport(package));
+        QVERIFY(!importer->importDeck(m_services->openId(), package, -1));
+        QVERIFY(!importer->busy());
+    }
+
     // A folder with no slide images is refused with a message that says so.
     void aFolderWithNoSlideImagesIsRefused()
     {

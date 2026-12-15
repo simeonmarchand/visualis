@@ -43,6 +43,17 @@ bool isPdfFile(const QString &fileName);
 const QStringList &presentationExtensions();
 bool isPresentationFile(const QString &fileName);
 
+// What a presentation item is made from.
+enum class DeckKind {
+    None,          // nothing the importer takes
+    Deck,          // converted by LibreOffice
+    Pdf,           // drawn as it is (#344)
+    SlideImages,   // a folder of PNG or JPEG slides, drawn as they are (#515)
+};
+// The kind of `path`, given whether it's a folder: a deck or PDF file by its extension, or a
+// folder of slide images. A folder named like a deck or PDF, such as a Keynote package, is None.
+DeckKind deckKindOf(const QString &path, bool isFolder);
+
 // The font folders headless LibreOffice on macOS draws with: the Mac's font folders and
 // LibreOffice's own. libreOfficeFontsConfig points LibreOffice at them. The missing-fonts
 // check in installedfonts.h reads the fonts in them too, so both see the same fonts.

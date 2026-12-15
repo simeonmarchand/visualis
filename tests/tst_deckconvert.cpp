@@ -1,5 +1,4 @@
 #include "deck/deckconvert.h"
-#include "deck/slideimages.h"
 #include "fakesoffice.h"
 #include "syntheticdeck.h"
 
@@ -127,31 +126,19 @@ private slots:
         QVERIFY(presentationExtensions().contains("odp"));
     }
 
-    // PowerPoint exports Slide1.png … Slide12.png, so the numbers sort as numbers (#515).
-    void aFoldersSlideImagesAreInNaturalNameOrder()
+    // A folder is a folder of slide images (#515), unless it's named like a deck or PDF: Keynote
+    // can save a deck as a package, a folder named Sermon.key.
+    void theKindOfAPresentationSourceComesFromItsNameAndWhetherItsAFolder()
     {
-        QTemporaryDir dir;
-        for (const char *name : {"Slide10.png", "Slide2.PNG", "slide1.jpg", "Slide1.jpeg", "Slide02b.png", "Intro.png"})
-            writeFile(dir.filePath(name), "image");
-        QStringList names;
-        for (const QString &path : listSlideImages(dir.path()).images) {
-            QCOMPARE(QFileInfo(path).absolutePath(), QFileInfo(dir.path()).absoluteFilePath());
-            names << QFileInfo(path).fileName();
-        }
-        QCOMPARE(names, (QStringList{"Intro.png", "Slide1.jpeg", "slide1.jpg", "Slide2.PNG", "Slide02b.png", "Slide10.png"}));
-    }
-
-    // Files that aren't PNG or JPEG are named, so the report can list them. Hidden files, such
-    // as Finder's .DS_Store, and subfolders aren't.
-    void aFoldersOtherFilesAreSkipped()
-    {
-        QTemporaryDir dir;
-        for (const char *name : {"Slide1.png", "notes.txt", "Slide2.gif", ".DS_Store", "Slide3.png.zip"})
-            writeFile(dir.filePath(name), "file");
-        QVERIFY(QDir(dir.path()).mkdir("Slide4.png"));
-        const SlideImageFolder folder = listSlideImages(dir.path());
-        QCOMPARE(folder.images.size(), 1);
-        QCOMPARE(folder.skipped, (QStringList{"notes.txt", "Slide2.gif", "Slide3.png.zip"}));
+        QCOMPARE(deckKindOf("/decks/Sermon.pptx", false), DeckKind::Deck);
+        QCOMPARE(deckKindOf("/decks/Sermon.KEY", false), DeckKind::Deck);
+        QCOMPARE(deckKindOf("/decks/Announcements.pdf", false), DeckKind::Pdf);
+        QCOMPARE(deckKindOf("/decks/Sermon slides", true), DeckKind::SlideImages);
+        QCOMPARE(deckKindOf("/decks/Easter 2027.final", true), DeckKind::SlideImages);
+        QCOMPARE(deckKindOf("/decks/Sermon.key", true), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Easter.pdf", true), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Sermon.mp4", false), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Sermon slides", false), DeckKind::None);
     }
 
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.

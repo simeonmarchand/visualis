@@ -55,13 +55,13 @@ public:
     ~DeckImporter() override;
     static DeckImporter *create(QQmlEngine *qml, QJSEngine *);
 
-    // Whether `file` is a local deck, PDF or folder the importer takes, for drop targets. A
-    // folder's images are checked when it's imported.
+    // Whether `file` is a local deck, PDF or folder of slide images (deckKindOf), for drop
+    // targets. A folder's images are checked when it's imported.
     Q_INVOKABLE bool canImport(const QUrl &file) const;
     // Converts `file` and adds it to service `serviceId` at position `at`, named for the file or folder.
     // An `at` of -1 means after the item selected now. The place is kept by the item it
     // follows, so changes to the list while the deck converts don't move it. Refuses the file
-    // while another deck is in progress, or when the file isn't a deck or a PDF.
+    // while another deck is in progress, or when canImport doesn't take it.
     Q_INVOKABLE bool importDeck(const QString &serviceId, const QUrl &file, int at = -1);
     // Converts presentation item `itemId`'s deck again from its file and replaces the item's
     // slides (#347). The item keeps its place and its settings. The service's report line
@@ -101,6 +101,7 @@ private:
         // Where a new item goes. For a re-import (#347), the presentation whose slides it replaces.
         std::variant<ServiceList::Placement, QUuid> target;
         QString deck;
+        visualis::DeckKind kind = visualis::DeckKind::None;
         QString title;
         QString mediaFolder;
         Stage stage = Stage::FindingConverter;

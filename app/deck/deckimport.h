@@ -32,6 +32,7 @@ inline const QString kDeckSlideExtension = QStringLiteral("png");
 
 struct DeckRequest {
     QString deck;
+    DeckKind kind = DeckKind::None;
     QString soffice;
     QString mediaFolder;
     QSize outputSize;
@@ -47,8 +48,7 @@ struct DeckResult {
     // notes were cut at the slide-notes limit or couldn't be read.
     QString notesProblem;
     DeckStamp source;   // the deck as it was before it was read (#347)
-    bool imageFolder = false;   // made from a folder of slide images (#515)
-    QStringList skipped;        // that folder's files that aren't slide images, by name
+    QStringList skipped;   // a folder of slide images' other files, by name (#515)
     bool ok() const { return failure == DeckFailure::None; }
 };
 
@@ -106,12 +106,12 @@ public:
     explicit DeckImport(QObject *parent = nullptr);
     ~DeckImport() override;
 
-    // Converts `deck` with the LibreOffice in `converters`, drawing slides at `outputSize`. A PDF
-    // or a folder of slide images needs no converter, so its status goes straight to Rendering
+    // Converts `deck`, a source of `kind`, with the LibreOffice in `converters`, drawing slides at
+    // `outputSize`. A PDF or a folder of slide images needs no converter, so its status goes straight to Rendering
     // and no font check runs.
     // Does nothing while a conversion is running.
-    void start(const QString &deck, const visualis::Converters &converters, const QString &mediaFolder,
-               QSize outputSize);
+    void start(const QString &deck, visualis::DeckKind kind, const visualis::Converters &converters,
+               const QString &mediaFolder, QSize outputSize);
     // The status turns Cancelled once the conversion has stopped and removed what it wrote.
     // QML cancels through DeckImporter::cancel, so the importer updates its job too.
     void cancel();
@@ -130,9 +130,7 @@ public:
     QString notesProblem() const { return m_notesProblem; }
     // The deck's stamp from before it was read (#347). Valid once Finished.
     visualis::DeckStamp sourceStamp() const { return m_source; }
-    // Once Finished: whether the slides came from a folder of slide images (#515), and the
-    // folder's files that weren't slide images.
-    bool imageFolder() const { return m_imageFolder; }
+    // Once Finished: a folder of slide images' files that weren't slide images (#515).
     QStringList skipped() const { return m_skipped; }
 
     // How long LibreOffice may take. Only tests set it.
@@ -156,7 +154,6 @@ private:
     visualis::FontReport m_fonts;
     QString m_notesProblem;
     visualis::DeckStamp m_source;
-    bool m_imageFolder = false;
     QStringList m_skipped;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which

@@ -65,28 +65,38 @@ QStringList DeckImporter::nameFilters() const
     return {tr("Presentations (%1)").arg(patterns.join(' '))};
 }
 
-bool DeckImporter::canImport(const QUrl &file) const
+namespace {
+
+// The kind of a dropped or chosen file or folder. Only a drop or a dialog asks, so the path is
+// there and answers at once.
+DeckKind kindOfLocal(const QUrl &file)
 {
     if (!file.isLocalFile())
-        return false;
-    // A folder of slide images (#515). Only a drop or a folder dialog asks, so the folder is there
-    // and answers at once.
+        return DeckKind::None;
     const QString path = file.toLocalFile();
-    return isPresentationFile(path) || QFileInfo(path).isDir();
+    return deckKindOf(path, QFileInfo(path).isDir());
+}
+
+} // namespace
+
+bool DeckImporter::canImport(const QUrl &file) const
+{
+    return kindOfLocal(file) != DeckKind::None;
 }
 
 bool DeckImporter::importDeck(const QString &serviceId, const QUrl &file, int at)
 {
     Library *library = m_songs ? m_songs->library() : nullptr;
-    if (m_job || !m_services || !library || !canImport(file))
+    const DeckKind kind = kindOfLocal(file);
+    if (m_job || !m_services || !library || kind == DeckKind::None)
         return false;
     // Worked out now, against the list the operator dropped it on.
     const std::optional<ServiceList::Placement> where = m_services->placementFor(serviceId, at);
     if (!where)
         return false;
     const QFileInfo info(QDir::cleanPath(file.toLocalFile()));   // a folder's URL may end in a slash
-    const QString title = info.isDir() ? info.fileName() : info.completeBaseName();
-    m_job = Job{serviceId, *where, info.filePath(), title, library->mediaPath()};
+    const QString title = kind == DeckKind::SlideImages ? info.fileName() : info.completeBaseName();
+    m_job = Job{serviceId, *where, info.filePath(), kind, title, library->mediaPath()};
     start();
     return true;
 }
@@ -102,7 +112,11 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
                                                tr("Visualis doesn't know which deck file it came from."));
         return false;
     }
-    m_job = Job{serviceId, source->presentation, source->path, source->title, library->mediaPath()};
+    // Read from the name, so a deck on a volume that stopped answering can't block the GUI thread.
+    // Only a folder of slide images was imported without a deck or PDF extension. The conversion
+    // checks the path against this kind.
+    const DeckKind kind = deckKindOf(source->path, !isPresentationFile(source->path));
+    m_job = Job{serviceId, source->presentation, source->path, kind, source->title, library->mediaPath()};
     start();
     return true;
 }
@@ -110,7 +124,7 @@ bool DeckImporter::reimportDeck(const QString &serviceId, const QString &itemId)
 void DeckImporter::start()
 {
     emit busyChanged();
-    if (!isDeckFile(m_job->deck)) {
+    if (m_job->kind != DeckKind::Deck) {
         convert({});   // a PDF or a folder of slide images, drawn with no converter
         return;
     }
@@ -133,7 +147,7 @@ void DeckImporter::convert(const Converters &converters)
     if (!m_job || endIfStopped())
         return;
     m_job->stage = Job::Stage::Converting;
-    m_deck.start(m_job->deck, converters, m_job->mediaFolder, m_outputSize);
+    m_deck.start(m_job->deck, m_job->kind, converters, m_job->mediaFolder, m_outputSize);
 }
 
 void DeckImporter::deckStatusChanged()
@@ -183,8 +197,9 @@ void DeckImporter::save()
         },
         m_job->target);
     if (r.ok) {
-        const QString warnings = m_deck.imageFolder() ? imageFolderWarnings(m_deck.skipped())
-                                                      : deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem());
+        const QString warnings = m_job->kind == DeckKind::SlideImages
+                                     ? imageFolderWarnings(m_deck.skipped())
+                                     : deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem());
         m_services->reportPresentationSaved(saveKind(), m_job->title, warnings);
         drop();   // nothing left to remove: every copy was published
         return;

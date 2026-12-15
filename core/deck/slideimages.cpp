@@ -14,14 +14,13 @@ bool isAsciiDigit(QChar c)
     return c >= u'0' && c <= u'9';
 }
 
-// The run of digits in `s` from `from`, and where it ends.
-QStringView digitsAt(const QString &s, qsizetype from, qsizetype *end)
+// The run of digits in `s` that starts at `from`.
+QStringView digitsAt(const QString &s, qsizetype from)
 {
-    qsizetype e = from;
-    while (e < s.size() && isAsciiDigit(s[e]))
-        ++e;
-    *end = e;
-    return QStringView(s).sliced(from, e - from);
+    qsizetype end = from;
+    while (end < s.size() && isAsciiDigit(s[end]))
+        ++end;
+    return QStringView(s).sliced(from, end - from);
 }
 
 QStringView withoutLeadingZeros(QStringView digits)
@@ -45,9 +44,13 @@ bool naturalLess(const QString &a, const QString &b)
     qsizetype j = 0;
     while (i < a.size() && j < b.size()) {
         if (isAsciiDigit(a[i]) && isAsciiDigit(b[j])) {
+            const QStringView xDigits = digitsAt(a, i);
+            const QStringView yDigits = digitsAt(b, j);
+            i += xDigits.size();
+            j += yDigits.size();
             // Compared as text once the zeros are gone, so a number of any length can't overflow.
-            const QStringView x = withoutLeadingZeros(digitsAt(a, i, &i));
-            const QStringView y = withoutLeadingZeros(digitsAt(b, j, &j));
+            const QStringView x = withoutLeadingZeros(xDigits);
+            const QStringView y = withoutLeadingZeros(yDigits);
             if (x.size() != y.size())
                 return x.size() < y.size();
             if (const int c = x.compare(y); c != 0)

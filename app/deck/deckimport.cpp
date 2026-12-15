@@ -3,6 +3,7 @@
 #include "deck/pdfpages.h"
 #include "deck/slideimages.h"
 #include "media/mediafiles.h"
+#include "media/medialimits.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -87,11 +88,21 @@ DrawnSlide fittedImage(const QString &path, QSize size)
     if (const QString blocks = readWouldBlock(path); !blocks.isEmpty())
         return {{}, DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be read: %2.").arg(QFileInfo(path).fileName(), blocks)};
     QImageReader reader(path);
+    // The media import's limit, so an image that imports as media imports as a slide too.
+    reader.setAllocationLimit(medialimits::kImageAllocationMb);
     reader.setAutoTransform(true);   // a JPEG's EXIF rotation
+    // A JPEG larger than the output decodes scaled. The reader scales before it turns the image,
+    // so the scaled size is in stored orientation.
+    if (const QSize stored = reader.size(); stored.isValid()) {
+        const bool turned = reader.transformation() & QImageIOHandler::TransformationRotate90;
+        const QSize shown = turned ? stored.transposed() : stored;
+        if (const QSize fitted = shown.scaled(size, Qt::KeepAspectRatio); fitted.width() < shown.width())
+            reader.setScaledSize(turned ? fitted.transposed() : fitted);
+    }
     const QImage source = reader.read();
     if (source.isNull())
         return {{}, DeckFailure::Unreadable,
-                QStringLiteral("\"%1\" couldn't be read: %2").arg(QFileInfo(path).fileName(), reader.errorString())};
+                QStringLiteral("\"%1\" couldn't be read: %2.").arg(QFileInfo(path).fileName(), reader.errorString())};
     QImage image(size, QImage::Format_RGB32);
     if (image.isNull())
         return {{}, DeckFailure::RenderFailed, QStringLiteral("\"%1\" couldn't be drawn.").arg(QFileInfo(path).fileName())};
@@ -121,7 +132,6 @@ DeckResult slidesFromImages(const DeckRequest &request, const std::atomic_bool &
                     .arg(kMaxDeckSlides)};
     const auto draw = [&](int i) { return fittedImage(folder.images[i], request.outputSize); };
     DeckResult result = renderSlides(int(folder.images.size()), draw, request, cancel, onPage);
-    result.imageFolder = true;
     result.skipped = folder.skipped;
     return result;
 }
@@ -169,12 +179,14 @@ DeckResult convertDeck(const DeckRequest &request, const std::atomic_bool &cance
     if (partialFolder(request.mediaFolder, true).isEmpty())
         return {{}, DeckFailure::StoreFailed, QStringLiteral("The library's media folder can't be written to.")};
     const DeckStamp source = stampOf(request.deck);
-    if (source.isNull())   // a deck moved or deleted since it was chosen, or before a re-import
+    // A deck moved or deleted since it was chosen, or before a re-import, or replaced by
+    // something of another kind.
+    if (source.isNull() || deckKindOf(request.deck, QFileInfo(request.deck).isDir()) != request.kind)
         return {{}, DeckFailure::Unreadable,
                 QStringLiteral("\"%1\" couldn't be found.").arg(QFileInfo(request.deck).fileName())};
-    DeckResult result = QFileInfo(request.deck).isDir() ? slidesFromImages(request, cancel, onPage)
-                        : isPdfFile(request.deck)       ? slidesFromPdf(request.deck, request, cancel, onPage)
-                                                        : slidesThroughLibreOffice(request, cancel, onPage);
+    DeckResult result = request.kind == DeckKind::SlideImages ? slidesFromImages(request, cancel, onPage)
+                        : request.kind == DeckKind::Pdf       ? slidesFromPdf(request.deck, request, cancel, onPage)
+                                                              : slidesThroughLibreOffice(request, cancel, onPage);
     result.source = source;
     return result;
 }
@@ -192,7 +204,8 @@ DeckImport::~DeckImport()
     m_cancel = true;   // so the pool's wait below doesn't sit out a slow LibreOffice
 }
 
-void DeckImport::start(const QString &deck, const Converters &converters, const QString &mediaFolder, QSize outputSize)
+void DeckImport::start(const QString &deck, DeckKind kind, const Converters &converters, const QString &mediaFolder,
+                       QSize outputSize)
 {
     if (m_status == Converting || m_status == Rendering)
         return;
@@ -203,11 +216,9 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     m_source = {};
     m_slidesDone = 0;
     m_slideCount = 0;
-    m_imageFolder = false;
     m_skipped.clear();
     emit progressChanged();
-    // A PDF or a folder of slide images (#515) is drawn as it is.
-    const bool needsConverter = isDeckFile(deck);
+    const bool needsConverter = kind == DeckKind::Deck;
     if (needsConverter && !converters.libreOffice.found()) {
         // Visualis doesn't drive PowerPoint for Mac yet (#485).
         setStatus(Failed, DeckFailure::NoConverter,
@@ -218,7 +229,7 @@ void DeckImport::start(const QString &deck, const Converters &converters, const 
     }
     setStatus(needsConverter ? Converting : Rendering);
 
-    DeckRequest request{deck, converters.libreOffice.path, mediaFolder, outputSize,
+    DeckRequest request{deck, kind, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig")}};
@@ -256,7 +267,6 @@ void DeckImport::finish(DeckResult result)
     m_fonts = std::move(result.fonts);
     m_notesProblem = std::move(result.notesProblem);
     m_source = result.source;
-    m_imageFolder = result.imageFolder;
     m_skipped = std::move(result.skipped);
     setStatus(Finished);
 }
