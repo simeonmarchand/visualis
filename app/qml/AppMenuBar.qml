@@ -50,6 +50,13 @@ MenuBar {
             shortcut: StandardKey.Preferences
             onTriggered: bar.settingsWindow.bringToFront("")
         }
+        // ProPresenter has this in the app menu, but Qt moves only Settings…, About and Quit there.
+        Action {
+            objectName: "keyMappingsAction"
+            text: "Key Mappings…"
+            shortcut: "Alt+K"
+            onTriggered: bar.settingsWindow.bringToFront("Mappings")
+        }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
         // Only Settings closes this way: closing the operator window quits the app.
         Action {

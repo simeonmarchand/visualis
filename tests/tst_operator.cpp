@@ -3915,7 +3915,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -3992,6 +3992,50 @@ private slots:
         QVERIFY(focused);
         QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
         QVERIFY(!focused->property("checked").toBool());
+    }
+
+    // #381: File > Key Mappings… opens Settings at the Mappings pane, where a key row takes the
+    // next key pressed, and the buttons and the profile choice reach InputMappings.
+    void keyMappingsEditsTheProfileInUse()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("keyMappingsAction"), "trigger"));
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        // The first row is Right: click it, then press N. A modifier on its own waits for the key.
+        QQuickItem *key = findItem(pane, "mappingKey0");
+        QVERIFY(key);
+        QCOMPARE(key->property("text").toString(), "Right");
+        click(settings, key);
+        QCOMPARE(key->property("text").toString(), "Press a key…");
+        QTest::keyClick(settings, Qt::Key_Shift);
+        QTest::keyClick(settings, Qt::Key_N);
+        QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
+        QCOMPARE(key->property("text").toString(), "N");
+        // The next keys type nowhere and change nothing.
+        QTest::keyClick(settings, Qt::Key_M);
+        QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
+
+        const int before = mappings->rowCount();
+        click(settings, findItem(pane, "addMidiMapping"));
+        QCOMPARE(mappings->rowCount(), before + 1);
+        QVERIFY(mappings->activeProfile().mappings.last().isMidi());
+
+        click(settings, findItem(pane, "addMappingProfile"));
+        QCOMPARE(mappings->profileNames().size(), 2);
+        QCOMPARE(findItem(pane, "mappingProfileChoice")->property("currentIndex").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "mappingProfileChoice"), "activated", Q_ARG(int, 0)));
+        QCOMPARE(mappings->activeIndex(), 0);
+        settings->close();
     }
 
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
