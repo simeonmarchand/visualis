@@ -394,6 +394,20 @@ FocusScope {
                         }
                         onDoubleClicked: canvas.startInlineEdit()
 
+                        // The box as the outputs draw it, behind the text being edited. Outside the
+                        // editor's clip, so the box's shadow can fall past the frame.
+                        Loader {
+                            anchors.fill: parent
+                            visible: canvas.editingText
+                            active: inlineContainer.styleObj !== null
+                            sourceComponent: BoxShape {
+                                objectName: "inlineBoxShape"
+                                boxStyle: inlineContainer.styleObj
+                                outputHeight: slideArtboard.height
+                                dim: inlineContainer.styleObj?.opacity ?? 1
+                            }
+                        }
+
                         // Inline WYSIWYG text editor filling the box so clicks inside never fall through.
                         Item {
                             id: inlineContainer
@@ -409,18 +423,6 @@ FocusScope {
                                 ? Math.min(Math.round(slideArtboard.height * styleObj.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                                 : 0
-
-                            // The box as the outputs draw it, behind the text being edited.
-                            Loader {
-                                anchors.fill: parent
-                                active: inlineContainer.styleObj !== null
-                                sourceComponent: BoxShape {
-                                    objectName: "inlineBoxShape"
-                                    boxStyle: inlineContainer.styleObj
-                                    outputHeight: slideArtboard.height
-                                    dim: inlineContainer.styleObj.opacity
-                                }
-                            }
 
                             TextEdit {
                                 id: inlineEditor

@@ -2113,6 +2113,12 @@ private slots:
         const QPoint boxCenter = regionBox->mapToScene(QPointF(regionBox->width() / 2, regionBox->height() / 2)).toPoint();
         QTest::mouseDClick(main, Qt::LeftButton, {}, boxCenter);
         QTRY_VERIFY(inlineEd->isVisible());
+        // The box draws behind the text being edited, and nothing inside the frame clips its shadow
+        // (#400).
+        QQuickItem *inlineBox = findItem(regionBox, "inlineBoxShape");
+        QVERIFY(inlineBox && inlineBox->isVisible());
+        for (QQuickItem *p = inlineBox; p && p != regionBox; p = p->parentItem())
+            QVERIFY2(!p->clip(), qPrintable(p->objectName()));
         const QFont inlineFont = inlineEd->property("font").value<QFont>();
         QVERIFY(inlineFont.italic());
         QVERIFY(inlineFont.underline());
