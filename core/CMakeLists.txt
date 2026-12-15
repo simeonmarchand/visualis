@@ -34,6 +34,7 @@ qt_add_library(visualis_core STATIC
     live/commands.h live/commands.cpp
     live/livejournal.h live/livejournal.cpp
     live/preflight.h live/preflight.cpp
+    midi/midimessage.h midi/midimessage.cpp
     media/mediaasset.h
     media/mediafiles.cpp
     media/mediafiles.h
