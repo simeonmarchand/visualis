@@ -30,9 +30,13 @@ MenuBar {
     // The editor of the operator window's mode, with its own undo history (#404), or null: a
     // SongEditor or TemplateEditor, which share no type. Main sets it.
     property var editHistory: null
-    // Undo and Redo go to the field being typed in while it has something to undo or redo, then
-    // to that editor.
     readonly property var _history: frontWindow === operatorWindow ? editHistory : null
+    // What Undo and Redo act on: the field being typed in while it has something to undo or
+    // redo, else that editor; null when neither has.
+    readonly property var _undoTarget: (focusedText?.canUndo ?? false) ? focusedText
+                                       : (_history?.canUndo ?? false) ? _history : null
+    readonly property var _redoTarget: (focusedText?.canRedo ?? false) ? focusedText
+                                       : (_history?.canRedo ?? false) ? _history : null
 
     Menu {
         title: "&File"
@@ -77,25 +81,15 @@ MenuBar {
             objectName: "undoAction"
             text: "Undo"
             shortcut: StandardKey.Undo
-            enabled: (bar.focusedText?.canUndo ?? false) || (bar._history?.canUndo ?? false)
-            onTriggered: {
-                if (bar.focusedText?.canUndo ?? false)
-                    bar.focusedText.undo()
-                else
-                    bar._history.undo()
-            }
+            enabled: bar._undoTarget !== null
+            onTriggered: bar._undoTarget.undo()
         }
         Action {
             objectName: "redoAction"
             text: "Redo"
             shortcut: StandardKey.Redo
-            enabled: (bar.focusedText?.canRedo ?? false) || (bar._history?.canRedo ?? false)
-            onTriggered: {
-                if (bar.focusedText?.canRedo ?? false)
-                    bar.focusedText.redo()
-                else
-                    bar._history.redo()
-            }
+            enabled: bar._redoTarget !== null
+            onTriggered: bar._redoTarget.redo()
         }
         MenuSeparator {}
         Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.cut() }

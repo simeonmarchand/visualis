@@ -858,4 +858,18 @@ Transition effectiveTransition(const Transition &content, const QList<QJsonObjec
     return t;
 }
 
+bool sameContent(const Template &a, const Template &b)
+{
+    Template c = a;
+    keepStoreFields(c, b);
+    return c == b;
+}
+
+void keepStoreFields(Template &to, const Template &from)
+{
+    to.revision = from.revision;
+    to.created = from.created;
+    to.updated = from.updated;
+}
+
 } // namespace visualis

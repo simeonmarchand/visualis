@@ -6,7 +6,6 @@
 #include "song/song.h"
 #include "template/template.h"
 
-#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -118,9 +117,11 @@ public:
     bool canUndo() const { return m_history.canUndo(); }
     bool canRedo() const { return m_history.canRedo(); }
 
-    // Puts the song back as it was before the last edit, or after the last undone one, and saves
-    // it. If the library's copy changed outside the editor, the history is dropped instead and
-    // the editor shows that copy, so an undo never writes over another program's change.
+    // Puts the song back as it was before the last edit, or after the last undone one, with the
+    // slides that edit was on selected, and saves it. An edit is recorded once it's kept (saved,
+    // or waiting on a busy library); a refused one isn't. If the library's copy changed outside
+    // the editor, the editor shows that copy and starts its history again instead, so an undo
+    // never writes over another program's change.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
@@ -238,7 +239,6 @@ private:
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
-    void save(const QString &mergeKey = {});
     visualis::Template songTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
     QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
@@ -248,6 +248,9 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
+    // Saves m_song whole and, unless the save was refused, records the edit with the slides
+    // selected for it: `selectedBefore`, or those selected now.
+    void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {});
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const;
@@ -259,22 +262,19 @@ private:
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
     void fitRegion();        // m_regionId to one the song's template has
+    void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);
     // Drags, nudges and the size fields move the same box: one step while they keep coming.
     QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
 
-    // The undo history (#404): the song before each edit, and the slides selected for it.
-    struct EditState {
-        visualis::Song song;
-        QList<SlideRef> selected;
-    };
-    // Records the edit just made to m_song, if it changed anything since m_recorded. Edits with
-    // the same non-empty `mergeKey` that keep coming are one step (EditHistory).
-    void recordEdit(const QString &mergeKey);
+    using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
     void resetHistory();   // another song, or another copy of this one
-    void stepHistory(bool redo);
-    // True, after showing the library's copy, when the song was changed outside the editor.
-    bool reloadIfChangedOutside();
+    void showStep(std::optional<History::Step> step);
+    // Saves an edit that's waiting, then compares the library's copy with m_song. True, after
+    // showing the library's copy, when it was changed outside the editor (or deleted).
+    bool takeOutsideChange();
+    // Shows the library's copy (none: the song is gone) with `error`, and starts the history again.
+    void showStored(const std::optional<visualis::Song> &stored, const QString &error);
 
     // What of m_song the library doesn't have yet.
     enum class Pending {
@@ -304,8 +304,5 @@ private:
     QTimer m_styleSave;
     QTimer m_songRetry;
     std::optional<QString> m_wantedSongId;   // picked while a busy save kept the editor on this song
-    visualis::EditHistory<EditState> m_history;
-    visualis::Song m_recorded;   // m_song as of the last edit recorded, undone or redone
-    QList<SlideRef> m_recordedSelection;   // the slides selected since then, which the next edit is on
-    QElapsedTimer m_clock;       // for merging edits that keep coming
+    History m_history;
 };

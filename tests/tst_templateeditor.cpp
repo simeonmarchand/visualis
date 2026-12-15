@@ -1424,6 +1424,38 @@ private slots:
         QCOMPARE(storedStyle().color, QStringLiteral("#00ff00"));
     }
 
+    // A save the library refuses shows its copy, and the history starts again from it: undo
+    // never goes back past what the library holds.
+    void aRefusedSaveStartsTheHistoryAgain()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY2(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON template BEGIN SELECT RAISE(ABORT, 'refused'); END"),
+                 qPrintable(q.lastError().text()));
+        m_editor->setStyle(map("{'lineHeight': 1.5}"));
+        QVERIFY(!m_editor->flush());
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), builtInLyricsTemplate().regions[0].style.lineHeight);
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Removed by another program: undo lets it go instead of writing it back.
+    void aTemplateRemovedOutsideIsntWrittenBack()
+    {
+        const QUuid id = QUuid::fromString(m_editor->create("Ours"));
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(TemplateStore(*m_songs->library()).remove(id).ok);   // the editor isn't told
+        m_editor->undo();
+        QVERIFY(m_editor->builtIn());
+        QVERIFY(!m_editor->canUndo());
+        m_editor->flush();
+        QVERIFY(!TemplateStore(*m_songs->library()).load(id));
+    }
+
     void aBuiltInHasNothingToUndo()
     {
         m_editor->setStyle(map("{'color': '#ff0000'}"));

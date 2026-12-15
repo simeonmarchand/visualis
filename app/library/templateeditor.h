@@ -4,7 +4,6 @@
 #include "live/liveitem.h"
 #include "template/template.h"
 
-#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QQmlParserStatus>
@@ -216,7 +215,8 @@ public:
     bool canRedo() const { return m_history.canRedo(); }
     // Puts the template back as it was before the last edit, or after the last undone one, with
     // the box that edit changed selected, and saves it as any edit saves. If the library's copy
-    // changed outside the editor, the history is dropped instead and the editor shows that copy.
+    // changed outside the editor, the editor shows that copy and starts its history again
+    // instead. A save that's refused does the same.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
@@ -238,21 +238,19 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
-    // The change saves soon. Edits with the same non-empty `mergeKey` that keep coming are one
-    // undo step (EditHistory).
-    void edited(const QString &mergeKey = {});
-    QString frameMergeKey() const;   // drags and the size fields move the same box: one step
+    // The change saves soon, and is recorded for undo with the box selected for it:
+    // `regionBefore`, or the one selected now. Edits with the same non-empty `mergeKey` that
+    // keep coming are one step (EditHistory).
+    void edited(const QString &mergeKey = {}, const std::optional<QString> &regionBefore = {});
+    // A style edit's merge key: the box and the properties it sets, as `style` keys them.
+    QString styleMergeKey(const QStringList &properties) const;
 
-    // The undo history (#404): the template before each edit, and the box selected for it.
-    struct EditState {
-        visualis::Template tmpl;
-        QString regionId;
-    };
-    void recordEdit(const QString &mergeKey);   // the edit just made to m_tmpl, if it changed it
-    void resetHistory();                        // another template, or another copy of this one
-    void stepHistory(bool redo);
-    // True, after showing the library's copy, when the template was changed outside the editor.
-    bool reloadIfChangedOutside();
+    using History = visualis::EditHistory<visualis::Template, QString>;
+    void resetHistory();   // another template, or another copy of this one
+    // Saves an edit that's waiting, then reads the library again, so follow() shows a change
+    // made outside the editor, even by another program, and starts the history again.
+    void readLibraryAgain();
+    void showStep(std::optional<History::Step> step);
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.
     bool commit();
@@ -272,8 +270,5 @@ private:
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved
     QTimer m_save;                 // when it will be; backs off while the library is busy
-    visualis::EditHistory<EditState> m_history;
-    visualis::Template m_recorded;   // m_tmpl as of the last edit recorded, undone or redone
-    QString m_recordedRegion;        // the box selected since then, which the next edit is on
-    QElapsedTimer m_clock;           // for merging edits that keep coming
+    History m_history;
 };

@@ -351,6 +351,12 @@ bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
+
+// The same template apart from what TemplateStore sets on save (revision, created and
+// updated), so an editor can tell an edit from a save (#404).
+bool sameContent(const Template &a, const Template &b);
+// Copies what TemplateStore sets on save from `from` to `to`.
+void keepStoreFields(Template &to, const Template &from);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
