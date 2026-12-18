@@ -95,6 +95,20 @@ QString kindName(MediaAsset::Kind kind)
     return kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");
 }
 
+QString atEndName(MediaAsset::AtEnd atEnd)
+{
+    return atEnd == MediaAsset::AtEnd::Hold ? QStringLiteral("hold") : QStringLiteral("loop");
+}
+
+std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name)
+{
+    if (name == QLatin1String("loop"))
+        return MediaAsset::AtEnd::Loop;
+    if (name == QLatin1String("hold"))
+        return MediaAsset::AtEnd::Hold;
+    return std::nullopt;
+}
+
 QString durationText(qint64 ms)
 {
     const qint64 s = (ms + 500) / 1000;

@@ -131,7 +131,7 @@ void PassageEditor::reload()
     }
     // A re-split keeps the slides whose first verse stayed (expansion.h), so they stay selected.
     m_selected.removeIf([&](const QString &key) { return !keys.contains(key); });
-    const Template &tmpl = m_reading ? m_reading->live.tmpl : Template{};
+    const Template tmpl = m_reading ? m_reading->live.drawnTemplate() : Template{};
     if (!tmpl.region(m_regionId))
         m_regionId = tmpl.regions.value(0).id;
     emit changed();
@@ -315,7 +315,8 @@ QVariantList PassageEditor::regions() const
 {
     QVariantList list;
     if (m_reading) {
-        for (const TextRegion &r : m_reading->live.tmpl.regions)
+        const Template drawn = m_reading->live.drawnTemplate();
+        for (const TextRegion &r : drawn.regions)
             list.append(QVariantMap{{"id", r.id}, {"name", r.name}});
     }
     return list;
@@ -333,7 +334,7 @@ double PassageEditor::safeAreaY() const
 
 void PassageEditor::selectRegion(const QString &id)
 {
-    if (id == m_regionId || !m_reading || !m_reading->live.tmpl.region(id))
+    if (id == m_regionId || !m_reading || !m_reading->live.drawnTemplate().region(id))
         return;
     m_regionId = id;
     emit selectionChanged();

@@ -4,6 +4,7 @@ qt_add_library(visualis_core STATIC
     library/library.h library/library.cpp
     library/searchtext.h library/searchtext.cpp
     library/hexcolor.h library/hexcolor.cpp
+    library/edithistory.h
     song/song.h song/song.cpp
     song/labels.h song/labels.cpp
     song/grouplist.h song/grouplist.cpp
@@ -36,6 +37,7 @@ qt_add_library(visualis_core STATIC
     live/livejournal.h live/livejournal.cpp
     live/preflight.h live/preflight.cpp
     midi/midimessage.h midi/midimessage.cpp
+    input/mappingprofile.h input/mappingprofile.cpp
     media/mediaasset.h
     media/mediafiles.cpp
     media/mediafiles.h

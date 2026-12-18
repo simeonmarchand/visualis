@@ -155,6 +155,12 @@ QString details(const MediaAsset &a)
     return parts.join(QStringLiteral(" · "));
 }
 
+// Returns the reason a library write failed, in words for the operator.
+QString whyNotSaved(const MediaStore::Result &r)
+{
+    return r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error;
+}
+
 } // namespace
 
 struct MediaLibrary::ImportState {
@@ -510,10 +516,32 @@ bool MediaLibrary::removeAsset(const QString &id)
     // On the GUI thread, like every import's publish and save, so a delete can't interleave
     // with them: a pending import of the same content publishes its own copy afterwards.
     if (const MediaStore::Result r = m_store->remove(QUuid::fromString(id)); !r.ok) {
-        setReport(r.busy ? QStringLiteral("Couldn't delete it: another program is using the library. Try again.") : r.error);
+        setReport(r.busy ? QStringLiteral("Couldn't delete it: %1").arg(whyNotSaved(r)) : r.error);
         return false;
     }
     reloadAssets();
+    return true;
+}
+
+bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
+{
+    if (!m_store)
+        return false;
+    const std::optional<MediaAsset::AtEnd> choice = atEndFromName(atEnd);
+    if (!choice) {
+        setReport(QStringLiteral("Couldn't change what the video does at its end: \"%1\" isn't a choice.").arg(atEnd));
+        return false;
+    }
+    const QUuid asset = QUuid::fromString(id);
+    if (const MediaStore::Result r = m_store->setAtEnd(asset, *choice); !r.ok) {
+        const std::optional<MediaAsset> found = m_store->load(asset);
+        const QString what = *choice == MediaAsset::AtEnd::Hold ? QStringLiteral("play once") : QStringLiteral("loop");
+        setReport(QStringLiteral("Couldn't change \"%1\" to %2: %3")
+                      .arg(found ? found->originalName : QStringLiteral("it"), what, whyNotSaved(r)));
+        return false;
+    }
+    reloadAssets();
+    emit atEndChanged(asset, *choice);
     return true;
 }
 
@@ -595,6 +623,7 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
         {"kind", kindName(a.kind)},
         {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},
+        {"atEnd", atEndName(a.atEnd)},
     };
 }
 

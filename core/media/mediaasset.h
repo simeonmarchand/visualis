@@ -4,6 +4,8 @@
 #include <QString>
 #include <QUuid>
 
+#include <optional>
+
 namespace visualis {
 
 // A still image or video in the library's media/ folder (plan 5.2, 5.9). The file is stored
@@ -11,6 +13,9 @@ namespace visualis {
 // breaks nothing.
 struct MediaAsset {
     enum class Kind { Image, Video };
+    // The video background's end action (#495). The library stores it by name, so #420 can add
+    // "next" without a new column.
+    enum class AtEnd { Loop, Hold };
 
     QUuid id;
     QString contentHash;    // SHA-256, lower-case hex
@@ -23,9 +28,14 @@ struct MediaAsset {
     double frameRate = 0;   // videos
     QString codec;          // videos: "H.264", "HEVC", or the FourCC
     QDateTime created;
+    AtEnd atEnd = AtEnd::Loop;  // videos
 };
 
 QString kindName(MediaAsset::Kind kind);
+// Returns "loop" or "hold", the name the library stores.
+QString atEndName(MediaAsset::AtEnd atEnd);
+// Returns empty for a name this build doesn't know.
+std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name);
 // A length rounded to the nearest second, as m:ss, or as h:mm:ss from one hour up: "5:05",
 // "1:02:03".
 QString durationText(qint64 ms);

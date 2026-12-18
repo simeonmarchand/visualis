@@ -1,0 +1,484 @@
+#include "input/inputmappings.h"
+
+#include "library/songlibrary.h"
+#include "live/commands.h"
+#include "live/commandsqml.h"
+#include "midi/midiinputs.h"
+
+#include <QKeySequence>
+#include <QLoggingCategory>
+#include <QQmlEngine>
+#include <QSettings>
+#include <QUuid>
+
+using namespace visualis;
+
+Q_LOGGING_CATEGORY(lcMappings, "visualis.mappings")
+
+namespace {
+
+const QString kSettingKey = QStringLiteral("input_mappings");
+// The profile this computer uses, stored beside its MIDI inputs (plan 7).
+const QString kActiveKey = QStringLiteral("input/profile");
+
+using Source = Mapping::Source;
+using Pass = Mapping::Pass;
+
+QString argumentKind(const QString &command)
+{
+    switch (commandArgument(command)) {
+    case CommandArgument::SlideIndex: return QStringLiteral("slide");
+    case CommandArgument::ItemIndex: return QStringLiteral("item");
+    case CommandArgument::GroupKey: return QStringLiteral("group");
+    case CommandArgument::None: break;
+    }
+    return {};
+}
+
+// A key as QKeySequence writes it, so "pgdown" and "PgDown" are one key; "" if it isn't a key.
+QString normalizedKey(const QString &key)
+{
+    return QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::PortableText);
+}
+
+int unusedNote(const QList<Mapping> &rows)
+{
+    for (int note = 60; note < 60 + 128; ++note) {
+        Mapping m;
+        m.source = Source::NoteOn;
+        m.number = note % 128;
+        if (std::none_of(rows.cbegin(), rows.cend(), [&](const Mapping &o) { return sameTrigger(o, m); }))
+            return note % 128;
+    }
+    return 60;
+}
+
+// A description of the cue, for the log.
+QString cueText(const MidiMessage &m)
+{
+    switch (m.kind) {
+    case MidiMessage::Kind::NoteOn:
+        return QStringLiteral("Note On %1 (velocity %2), channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    case MidiMessage::Kind::ProgramChange:
+        return QStringLiteral("Program Change %1, channel %2").arg(m.data1).arg(m.channel);
+    case MidiMessage::Kind::ControlChange:
+        return QStringLiteral("Control Change %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    default:
+        return QStringLiteral("MIDI message");
+    }
+}
+
+} // namespace
+
+QString InputMappings::reservedKeyProblem(const QString &key)
+{
+    const QKeySequence seq = QKeySequence::fromString(key, QKeySequence::PortableText);
+    if (seq.isEmpty())
+        return {};
+    if (seq.count() > 1)
+        return QStringLiteral("A mapping takes one key, not \"%1\".").arg(key);
+    const QKeyCombination combo = seq[0];
+    const Qt::KeyboardModifiers mods = combo.keyboardModifiers();
+    const Qt::Key k = combo.key();
+    // Cmd, which Qt calls Ctrl, is for the menus and the hard-coded keys, such as Cmd+1 to 4.
+    if (mods & Qt::ControlModifier)
+        return QStringLiteral("Keys with Cmd are kept for the menus.");
+    if (mods == Qt::NoModifier && (k == Qt::Key_Return || k == Qt::Key_Enter))
+        return QStringLiteral("Return takes the selected item live.");
+    if (mods == Qt::AltModifier && (k == Qt::Key_Up || k == Qt::Key_Down))
+        return QStringLiteral("Option+Up and Option+Down move the selected item.");
+    if (mods == Qt::ShiftModifier && k >= Qt::Key_A && k <= Qt::Key_Z)
+        return QStringLiteral("Shift and a letter jump to a group (Settings > Groups).");
+    return {};
+}
+
+InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
+    : QAbstractListModel(parent)
+    , m_songs(songs)
+{
+    if (songs)
+        connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+    reload();
+}
+
+InputMappings *InputMappings::create(QQmlEngine *qml, QJSEngine *)
+{
+    auto *mappings = new InputMappings(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
+    mappings->m_commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
+    if (auto *midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
+        connect(midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
+    return mappings;
+}
+
+Library *InputMappings::library() const
+{
+    return m_songs ? m_songs->library() : nullptr;
+}
+
+void InputMappings::reload()
+{
+    const Library *lib = library();
+    const QString json = lib ? lib->setting(kSettingKey) : QString();
+    QStringList warnings;
+    beginResetModel();
+    m_profiles = json.isEmpty() ? MappingProfiles{defaultProfile()} : profilesFromJson(json, &warnings);
+    for (MappingProfile &p : m_profiles)
+        dropUnusableKeys(p, &warnings);
+    const QString picked = QSettings().value(kActiveKey).toString();
+    const auto it = std::find_if(m_profiles.cbegin(), m_profiles.cend(), [&](const MappingProfile &p) { return p.id == picked; });
+    m_active = it == m_profiles.cend() ? 0 : int(it - m_profiles.cbegin());
+    endResetModel();
+    setReport({});
+    for (const QString &w : std::as_const(warnings))
+        qCWarning(lcMappings).noquote() << w;
+    emit profilesChanged();
+    emit mappingsChanged();
+}
+
+void InputMappings::dropUnusableKeys(MappingProfile &profile, QStringList *warnings)
+{
+    // A library edited by hand or by another version may hold any key. Qt treats two enabled
+    // shortcuts on one key as ambiguous and fires neither, so the operator could lose Return or
+    // a clicker's keys.
+    QStringList seen;
+    for (qsizetype i = 0; i < profile.mappings.size(); ++i) {
+        Mapping &m = profile.mappings[i];
+        if (m.isMidi() || m.key.isEmpty())
+            continue;
+        const QString key = normalizedKey(m.key);
+        const QString why = key.isEmpty() ? QStringLiteral("it isn't a key") : reservedKeyProblem(key);
+        if (!why.isEmpty()) {
+            *warnings << QStringLiteral("Skipped the key \"%1\" in mapping profile \"%2\": %3").arg(m.key, profile.name, why);
+            profile.keptRows << mappingToJson(m);   // written back, never used
+            profile.mappings.removeAt(i--);
+            continue;
+        }
+        // A repeat is dropped, not kept, for the reason profilesFromJson gives.
+        if (seen.contains(key)) {
+            *warnings << QStringLiteral("Dropped the key \"%1\" in mapping profile \"%2\": an earlier row has the same key")
+                             .arg(m.key, profile.name);
+            profile.mappings.removeAt(i--);
+            continue;
+        }
+        m.key = key;
+        seen << key;
+    }
+}
+
+QStringList InputMappings::profileNames() const
+{
+    QStringList names;
+    for (const MappingProfile &p : m_profiles)
+        names << p.name;
+    return names;
+}
+
+void InputMappings::saveActive() const
+{
+    QSettings().setValue(kActiveKey, activeProfile().id);
+}
+
+void InputMappings::setActiveIndex(int index)
+{
+    if (index < 0 || index >= m_profiles.size() || index == m_active)
+        return;
+    beginResetModel();
+    m_active = index;
+    endResetModel();
+    saveActive();
+    emit profilesChanged();
+    emit mappingsChanged();
+}
+
+QVariantList InputMappings::keyRows() const
+{
+    QVariantList rows;
+    for (const Mapping &m : activeProfile().mappings) {
+        if (!m.isMidi() && !m.key.isEmpty())
+            rows << QVariantMap{{"key", m.key}, {"command", m.command}, {"argument", m.argument}};
+    }
+    return rows;
+}
+
+QVariantList InputMappings::commands() const
+{
+    QVariantList list;
+    for (const QString &name : commandNames())
+        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", argumentKind(name)}};
+    return list;
+}
+
+int InputMappings::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(activeProfile().mappings.size());
+}
+
+QVariant InputMappings::data(const QModelIndex &index, int role) const
+{
+    const QList<Mapping> &rows = activeProfile().mappings;
+    if (!index.isValid() || index.row() >= rows.size())
+        return {};
+    const Mapping &m = rows[index.row()];
+    switch (role) {
+    case SourceRole: return sourceName(m.source);
+    case KeyRole: return m.key;
+    case ChannelRole: return m.channel;
+    case NumberRole: return m.number;
+    case PassRole: return passName(m.pass);
+    case CountFromRole: return m.countFrom;
+    case CommandRole: return m.command;
+    case ArgumentRole: return m.argument;
+    case AnyNumberRole: return answersAnyNumber(m);
+    case PassesRole: {
+        QStringList names;
+        for (const Pass pass : allowedPasses(m.source, commandArgument(m.command)))
+            names << passName(pass);
+        return names;
+    }
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> InputMappings::roleNames() const
+{
+    return {{SourceRole, "source"}, {KeyRole, "key"},         {ChannelRole, "channel"},
+            {NumberRole, "number"}, {PassRole, "pass"},       {CountFromRole, "countFrom"},
+            {CommandRole, "command"}, {ArgumentRole, "argument"}, {AnyNumberRole, "anyNumber"},
+            {PassesRole, "passes"}};
+}
+
+void InputMappings::setReport(const QString &why)
+{
+    if (m_report != why) {
+        m_report = why;
+        emit reportChanged();
+    }
+}
+
+bool InputMappings::refuse(const QString &why)
+{
+    setReport(why);
+    return false;
+}
+
+bool InputMappings::write(const MappingProfiles &next)
+{
+    Library *lib = library();
+    if (!lib)
+        return refuse(QStringLiteral("The library isn't open, so the mappings can't be changed."));
+    const Library::WriteNow w = lib->setSetting(kSettingKey, profilesToJson(next));
+    if (!w.ok()) {
+        return refuse(w.busy() ? QStringLiteral("Couldn't save the mappings: the library is in use by another "
+                                                "program. Try again.")
+                               : QStringLiteral("Couldn't save the mappings: %1").arg(w.error));
+    }
+    setReport({});
+    return true;
+}
+
+int InputMappings::appendProfile(MappingProfile profile, const QString &baseName)
+{
+    const QStringList names = profileNames();
+    profile.name = baseName;
+    for (int n = 2; names.contains(profile.name, Qt::CaseInsensitive); ++n)
+        profile.name = QStringLiteral("%1 %2").arg(baseName).arg(n);
+    profile.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    MappingProfiles next = m_profiles;
+    next << profile;
+    if (!write(next))
+        return -1;
+    m_profiles = next;
+    setActiveIndex(int(next.size()) - 1);
+    return m_active;
+}
+
+int InputMappings::addProfile()
+{
+    return appendProfile(defaultProfile(), QStringLiteral("New Profile"));
+}
+
+int InputMappings::duplicateProfile(int index)
+{
+    if (index < 0 || index >= m_profiles.size()) {
+        refuse(QStringLiteral("There's no profile %1.").arg(index + 1));
+        return -1;
+    }
+    return appendProfile(m_profiles[index], QStringLiteral("%1 Copy").arg(m_profiles[index].name));
+}
+
+bool InputMappings::renameProfile(int index, const QString &name)
+{
+    if (index < 0 || index >= m_profiles.size())
+        return refuse(QStringLiteral("There's no profile %1.").arg(index + 1));
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return refuse(QStringLiteral("A profile needs a name."));
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        if (i != index && m_profiles[i].name.compare(trimmed, Qt::CaseInsensitive) == 0)
+            return refuse(QStringLiteral("There's already a profile named \"%1\".").arg(m_profiles[i].name));
+    }
+    MappingProfiles next = m_profiles;
+    next[index].name = trimmed;
+    if (!write(next))
+        return false;
+    m_profiles = next;
+    emit profilesChanged();
+    return true;
+}
+
+bool InputMappings::removeProfile(int index)
+{
+    if (index < 0 || index >= m_profiles.size())
+        return refuse(QStringLiteral("There's no profile %1.").arg(index + 1));
+    if (m_profiles.size() == 1)
+        return refuse(QStringLiteral("The last profile can't be removed."));
+    MappingProfiles next = m_profiles;
+    next.removeAt(index);
+    if (!write(next))
+        return false;
+    const QString activeId = activeProfile().id;
+    beginResetModel();
+    m_profiles = next;
+    const auto it = std::find_if(next.cbegin(), next.cend(), [&](const MappingProfile &p) { return p.id == activeId; });
+    m_active = it == next.cend() ? 0 : int(it - next.cbegin());
+    endResetModel();
+    saveActive();
+    emit profilesChanged();
+    emit mappingsChanged();
+    return true;
+}
+
+QString InputMappings::rowProblem(const Mapping &mapping, int row) const
+{
+    if (QString problem = mappingProblem(mapping); !problem.isEmpty())
+        return problem;
+    if (!mapping.isMidi()) {
+        if (QString problem = reservedKeyProblem(mapping.key); !problem.isEmpty())
+            return problem;
+    }
+    const QList<Mapping> &rows = activeProfile().mappings;
+    for (int i = 0; i < rows.size(); ++i) {
+        if (i != row && sameTrigger(rows[i], mapping))
+            return QStringLiteral("Row %1 already answers that %2.").arg(i + 1).arg(mapping.isMidi() ? "message" : "key");
+    }
+    return {};
+}
+
+bool InputMappings::editRows(const QList<Mapping> &next, const std::function<void()> &announce)
+{
+    MappingProfiles profiles = m_profiles;
+    profiles[m_active].mappings = next;
+    if (!write(profiles))
+        return false;
+    announce();
+    emit mappingsChanged();
+    return true;
+}
+
+int InputMappings::appendRow(const Mapping &mapping)
+{
+    QList<Mapping> next = activeProfile().mappings;
+    next << mapping;
+    const int row = int(next.size()) - 1;
+    const bool ok = editRows(next, [&] {
+        beginInsertRows({}, row, row);
+        m_profiles[m_active].mappings = next;
+        endInsertRows();
+    });
+    return ok ? row : -1;
+}
+
+int InputMappings::addKeyRow()
+{
+    Mapping m;
+    m.command = QStringLiteral("next_slide");
+    return appendRow(m);
+}
+
+int InputMappings::addMidiRow()
+{
+    Mapping m;
+    m.source = Source::NoteOn;
+    m.number = unusedNote(activeProfile().mappings);
+    m.command = QStringLiteral("next_slide");
+    return appendRow(m);
+}
+
+bool InputMappings::removeRow(int row)
+{
+    if (row < 0 || row >= rowCount())
+        return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    QList<Mapping> next = activeProfile().mappings;
+    next.removeAt(row);
+    return editRows(next, [&] {
+        beginRemoveRows({}, row, row);
+        m_profiles[m_active].mappings = next;
+        endRemoveRows();
+    });
+}
+
+bool InputMappings::setRow(int row, const QVariantMap &fields)
+{
+    if (row < 0 || row >= rowCount())
+        return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    // Settings sends only the field that changed. fitted() adjusts the rest of the row to match.
+    Mapping m = activeProfile().mappings[row];
+    if (fields.contains("source")) {
+        const auto source = sourceFromName(fields["source"].toString());
+        if (!source)
+            return refuse(QStringLiteral("\"%1\" isn't a key or MIDI message.").arg(fields["source"].toString()));
+        m.source = *source;
+    }
+    if (fields.contains("key"))
+        m.key = normalizedKey(fields["key"].toString());
+    if (fields.contains("channel"))
+        m.channel = fields["channel"].toInt();
+    if (fields.contains("number"))
+        m.number = fields["number"].toInt();
+    if (fields.contains("pass")) {
+        const auto pass = passFromName(fields["pass"].toString());
+        if (!pass)
+            return refuse(QStringLiteral("\"%1\" isn't a way to pass a number on.").arg(fields["pass"].toString()));
+        m.pass = *pass;
+    }
+    if (fields.contains("countFrom"))
+        m.countFrom = fields["countFrom"].toInt();
+    if (fields.contains("command"))
+        m.command = fields["command"].toString();
+    if (fields.contains("argument"))
+        m.argument = fields["argument"];
+
+    m = fitted(m, activeProfile().mappings[row]);
+    if (const QString problem = rowProblem(m, row); !problem.isEmpty())
+        return refuse(problem);
+    QList<Mapping> next = activeProfile().mappings;
+    next[row] = m;
+    return editRows(next, [&] {
+        m_profiles[m_active].mappings = next;
+        emit dataChanged(index(row), index(row));
+    });
+}
+
+QString InputMappings::keyText(int key, int modifiers)
+{
+    switch (key) {
+    case Qt::Key_Shift: case Qt::Key_Control: case Qt::Key_Meta: case Qt::Key_Alt:
+    case Qt::Key_AltGr: case Qt::Key_CapsLock: case Qt::Key_unknown: case 0:
+        return {};
+    default:
+        break;
+    }
+    Qt::KeyboardModifiers mods = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
+    // Shift with a symbol arrives as the symbol itself, so Shift+1 arrives as "!".
+    const bool letter = key >= Qt::Key_A && key <= Qt::Key_Z;
+    if (!letter && key >= Qt::Key_Space && key <= Qt::Key_AsciiTilde)
+        mods &= ~Qt::ShiftModifier;
+    return QKeySequence(QKeyCombination(mods, Qt::Key(key))).toString(QKeySequence::PortableText);
+}
+
+void InputMappings::handleMidi(const MidiMessage &message)
+{
+    const std::optional<CommandCall> call = commandFor(activeProfile(), message);
+    if (call && m_commands)
+        m_commands->runCue(cueText(message), call->command, call->argument);
+}

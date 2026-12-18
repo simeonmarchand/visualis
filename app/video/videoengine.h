@@ -22,10 +22,10 @@ Q_DECLARE_LOGGING_CATEGORY(lcVideo)
 //   QT_LOGGING_RULES="visualis.video.frames.debug=true"
 Q_DECLARE_LOGGING_CATEGORY(lcVideoFrames)
 
-// Plays the looping background into every output that shows it (ADR 0001): one decoder
-// feeds a hub sink with its own GPU context, and each frame is handed to every output's
-// sink. Frame copies share the GPU texture, so outputs always show the same frame and
-// nothing is copied. Slide changes never touch it (plan 5.6).
+// Plays the background video, looping or once (#495), on every output that shows it. Per ADR 0001,
+// one decoder feeds a hub sink that has its own GPU context, and the hub sink passes each frame to
+// every output's sink. Frame copies share the GPU texture, so the outputs always show the same
+// frame and nothing is copied. Slide changes never touch it (plan 5.6).
 //
 // A watchdog restarts the player if frames stop arriving and tells the operator. While
 // every display is asleep AVFoundation delivers no frames at all, so stalls then aren't
@@ -36,7 +36,8 @@ class VideoEngine : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
-    // For the operator: "No background", "Loading", "Playing", or what went wrong.
+    // Status text for the operator. It is "No background", "Loading", "Playing", "Paused", "Ended",
+    // or a description of the error.
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     // A problem the operator should know about, e.g. a restart after a stall; empty when fine.
     Q_PROPERTY(QString alert READ alert NOTIFY statusChanged)
@@ -62,12 +63,17 @@ public:
 
     // The transport (#361), in milliseconds.
     bool paused() const { return m_paused; }
+    // Played once to its end, holding the last frame until Play starts it over.
+    bool hasEnded() const { return m_ended; }
     // Holds the current frame on the outputs. The watchdog doesn't count a pause as a stall. A new
     // source starts playing.
     void setPaused(bool paused);
     qint64 position() const;
     qint64 duration() const;
     void seek(qint64 ms);
+    // Plays the video once and holds its last frame instead of looping (#495). Takes effect on the
+    // playing video at once.
+    void setPlayOnce(bool playOnce);
 
     // Follows DisplaySleepWatcher; public so tests can simulate sleep and wake.
     void setDisplaysAsleep(bool asleep);
@@ -80,13 +86,18 @@ signals:
     void positionChanged();
     // The first frame after a start, or a restart, arrived.
     void playing();
+    // Emitted when a video set to play once reaches its end. Its last frame stays on the outputs.
+    void ended();
 
 private:
     QRhi *hubRhi();
     void startPlayer();
     void stopPlayer();
-    // Plays or pauses the player to match m_paused, and updates the watchdog and status.
+    // Plays or pauses the player to match m_paused, then updates the watchdog and status. Playing
+    // an ended video starts it from the beginning.
     void applyPlayState();
+    int loops() const;
+    void onEnded();
     void onFrame(const QVideoFrame &frame);   // decoder thread
     void onStalled(std::chrono::milliseconds silence);
     void setStatus(const QString &status, const QString &alert);
@@ -109,6 +120,8 @@ private:
     QString m_alert;
     int m_restartCount = 0;
     bool m_paused = false;
+    bool m_playOnce = false;
+    bool m_ended = false;   // the player played once to its end and holds the last frame
     int m_failuresInARow = 0;
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 

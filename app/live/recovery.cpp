@@ -47,8 +47,13 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             QString refusal;
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
             if (s.song || s.serviceItem) {
-                // Rendered again the way it was: the same expansion, with the journal's template.
-                const TemplateSet templates = templateSet(s.tmpl ? QList<Template>{*s.tmpl} : QList<Template>{});
+                // Renders it again as it was, with the same expansion and the journal's templates.
+                QList<Template> journaled;
+                if (s.tmpl)
+                    journaled << *s.tmpl;
+                if (s.referenceTmpl)
+                    journaled << *s.referenceTmpl;
+                const TemplateSet templates = templateSet(journaled);
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
                                               : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
                 if (!s.serviceItem && !s.item.isNull()) {   // a journal from before #93
@@ -62,7 +67,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
                 live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService,
-                              s.cover);
+                              s.cover, s.fromNoService);
             } else {
                 live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover);
             }
@@ -119,9 +124,14 @@ void Recovery::write()
     s.item = m_live->itemId();
     if (m_live->liveServiceId() != m_live->serviceId())
         s.liveService = m_live->liveServiceId();
+    s.fromNoService = m_live->fromNoService();
     s.serviceItem = m_live->item().source;
-    if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
-        s.tmpl = m_live->item().tmpl;
+    // The journal doesn't store built-ins because recovery's templateSet already has them.
+    const LiveItem &shown = m_live->item();
+    if ((s.song || s.serviceItem) && !isBuiltInTemplate(shown.templateId()))
+        s.tmpl = shown.tmpl;
+    if ((s.song || s.serviceItem) && shown.referenceTmpl && !isBuiltInTemplate(shown.referenceTmpl->id))
+        s.referenceTmpl = shown.referenceTmpl;
     s.ccliLicense = m_live->item().ccliLicense;
     s.heldContent = m_live->heldContent();
     s.cover = m_live->cover();

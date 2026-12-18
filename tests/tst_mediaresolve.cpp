@@ -81,6 +81,16 @@ private slots:
         QVERIFY(c.message.isEmpty());
     }
 
+    // #495: the check returns the video's end action to the background player.
+    void theCheckSaysWhatAVideoDoesAtItsEnd()
+    {
+        const MediaAsset looping = add("Loop.mp4", "loop frames", MediaAsset::Kind::Video);
+        const MediaAsset once = add("Countdown.mp4", "countdown frames", MediaAsset::Kind::Video);
+        m_assets.last().atEnd = MediaAsset::AtEnd::Hold;
+        QCOMPARE(checkMedia(snapshot(), looping.id).atEnd, MediaAsset::AtEnd::Loop);
+        QCOMPARE(checkMedia(snapshot(), once.id).atEnd, MediaAsset::AtEnd::Hold);
+    }
+
     void anUnknownIdSaysSo()
     {
         add("Sunrise.jpg", "sunrise pixels");
