@@ -4,6 +4,7 @@
 #include "library/grouplibrary.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
+#include "song/labels.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
 #include "song/songlimits.h"
@@ -43,6 +44,23 @@ QUuid openingArrangement(const Song &song)
 QString slideKey(const QUuid &group, int index)
 {
     return idText(group) + QLatin1Char('/') + QString::number(index);
+}
+
+// `label` as a new group's label in `song`: an unnumbered label whose kind the song already
+// has gets the next number, so sequence matching can tell the groups apart. An unnumbered
+// group counts as 1, as matchSequence reads it.
+QString numberedLabel(const QString &label, const Song &song)
+{
+    const SectionLabel wanted = parseLabel(label);
+    if (wanted.number)
+        return label;
+    int highest = 0;
+    for (const Group &g : song.groups) {
+        const SectionLabel other = parseLabel(g.label);
+        if (other.kind == wanted.kind && other.language == wanted.language)
+            highest = std::max(highest, other.number.value_or(1));
+    }
+    return highest == 0 ? label : label + QLatin1Char(' ') + QString::number(highest + 1);
 }
 
 } // namespace
@@ -633,7 +651,7 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     Song candidate = m_song;
     Group g;
     g.id = QUuid::createUuid();
-    g.label = trimmed;
+    g.label = numberedLabel(trimmed, candidate);
     g.color = color.isEmpty() ? groupList().color(trimmed) : color;
     g.slides = {QString()};
     g.slideOverrides = {QJsonObject()};

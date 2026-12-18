@@ -1504,6 +1504,31 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
+    // The Add Group menu offers bare names like "Verse". A second group of a kind gets the next
+    // number, so Planning Center sequences can still tell the groups apart (#508). An unnumbered
+    // group counts as 1, as sequence matching reads it.
+    void anAddedGroupIsNumberedAfterItsKind()
+    {
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->setColor(int(groups->names().indexOf("Verse")), "#0A0B0C"));
+        const auto label = [&](const QString &id) {
+            for (const QVariant &g : m_editor->groups()) {
+                if (g.toMap().value("id").toString() == id)
+                    return g.toMap();
+            }
+            return QVariantMap();
+        };
+
+        const QVariantMap verse = label(m_editor->addGroup("Verse"));   // the song has Verse 1
+        QCOMPARE(verse.value("label").toString(), "Verse 2");
+        QCOMPARE(verse.value("color").toString(), "#0A0B0C");
+        QCOMPARE(label(m_editor->addGroup("verse")).value("label").toString(), "verse 3");
+        QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge");
+        QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge 2");
+        QCOMPARE(label(m_editor->addGroup("Spanish - Bridge")).value("label").toString(), "Spanish - Bridge");
+        QCOMPARE(label(m_editor->addGroup("Chorus 5")).value("label").toString(), "Chorus 5");   // a number is kept
+    }
+
     // Reflow applies typing at each pause, and one undo reverts all the pauses of one burst.
     void lyricsTypedInOneGoAreOneStep()
     {
@@ -2351,16 +2376,14 @@ private slots:
         QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
         QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
 
-        // The Add Group menu lists Settings' groups, and a new group gets its color (#508).
+        // The Add Group menu lists the groups from Settings and follows their edits (#508).
         auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
-        const int bridge = int(groups->names().indexOf("Bridge"));
-        QVERIFY(groups->setName(bridge, "Spontaneous") && groups->setColor(bridge, "#0A0B0C"));
+        QVERIFY(groups->setName(int(groups->names().indexOf("Bridge")), "Spontaneous"));
         QVERIFY(openMenu());
         QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
         QTRY_VERIFY(groupMenu->property("opened").toBool());
         QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Spontaneous")));
         QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Spontaneous"));
-        QCOMPARE(windowEditor->groups().last().toMap().value("color").toString(), "#0A0B0C");
     }
 
     void aSlidesContextMenuReachesTheEditor()
