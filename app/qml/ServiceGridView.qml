@@ -24,6 +24,8 @@ ListView {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
+    // Media dropped on slide `slideKey` of song `songId` (#513).
+    signal slideBackgroundDropped(string songId, string slideKey, string assetId)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -358,6 +360,9 @@ ListView {
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
+                            acceptsMedia: slideData ? slideData.slideKey !== "" : false
+                            onMediaDropped: assetId => list.slideBackgroundDropped(
+                                ServiceList.items[slideRow.itemIndex].songId, tile.slideData.slideKey, assetId)
                         }
                     }
                 }

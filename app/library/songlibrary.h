@@ -139,6 +139,9 @@ signals:
     // The stored songs changed (another library, an import, a save, a delete), not just the
     // search; always followed by songsChanged.
     void storedSongsChanged();
+    // A song's slide overrides were saved (a style edit), which storedSongsChanged doesn't cover:
+    // the text and groups that search reads didn't change.
+    void slideOverridesSaved();
     void selectionChanged();
     void templatesChanged();
     void reportChanged();

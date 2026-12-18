@@ -1,5 +1,6 @@
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
+#include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -987,6 +988,25 @@ private slots:
         QVERIFY(m_services->addMedia(service, ids[0], "Song", -1));
         QCOMPARE(m_services->slidesFor(1).value(0).toMap().value("slideKey").toString(), QString());
         QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("slideKey").toString(), QString());
+    }
+
+    // A slide background the song editor sets (a drop on the tile, or Edit) saves only the slide
+    // overrides; the tile still draws it (#513).
+    void aBackgroundTheEditorSetsShowsOnTheTile()
+    {
+        const QString still = importImages({"Own.png"}).value(0);
+        const QStringList songs = makeSongs({"Amazing Grace"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nSongEditor {}", {});
+        std::unique_ptr<SongEditor> editor(qobject_cast<SongEditor *>(component.create()));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+
+        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
+        QVERIFY(editor->setSlideBackgroundOf(songs[0], key, still));
+        QTRY_COMPARE(background(0).value("id").toString(), still);
+        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(still).value("thumbnail").toUrl());
     }
 
 private:

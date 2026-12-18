@@ -191,10 +191,12 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
         connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
-        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
+        const auto songsSaved = [this] {
             if (m_open || (m_live && !m_live->serviceId().isNull()))
                 refresh(true);
-        });
+        };
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, songsSaved);
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, songsSaved);   // a slide's own background (#513)
     }
     if (m_live)
         connect(m_live, &LiveState::changed, this, &ServiceList::followLive);

@@ -676,8 +676,8 @@ private slots:
         QFETCH(QString, row);
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickWindow *window = serviceOperatorWindow();
-        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::white)));
-        QQuickItem *shown = serviceTile(window, 0, 0, row);
+        QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::white), "Dawn", 5));
+        QQuickItem *shown = serviceTile(window, 5, 0, row);
         QQuickItem *tile = view == ServiceGridSettings::Grid ? shown : findItem(shown, "serviceListTile");
         QVERIFY(tile);
         QTRY_COMPARE(findItem(tile, "slideStill")->property("status").toInt(), 1);   // Image.Ready
@@ -698,16 +698,45 @@ private slots:
         QCOMPARE(pixel(image, {tile->width() - 1, bottom}), matte);
     }
 
-    // A song's tiles draw the service's default background behind their text (#407), the same way
-    // the audience output does when no other background is up.
-    void aSongTileDrawsTheServiceBackground()
+    // A song's tile doesn't draw the background its slide inherits, here the service's default: its
+    // text sits on a blank canvas (#513). The audience output still shows the default.
+    void aSongTileWithoutItsOwnBackgroundIsBlank()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::darkGreen)));
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QCOMPARE(findItem(tile, "slideStill")->property("source").toUrl(), QUrl());
+        // Inside the preview's bottom-left corner, clear of its curve and the text.
+        const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
+        QTest::qWait(200);   // a still would have loaded by now
+        const QImage image = window->grabWindow();
+        const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+        QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
+    }
+
+    // Media dragged from the media bin onto a song slide's tile becomes that slide's own background
+    // (#513), through the song editor as in Edit, and the tile draws it.
+    void droppingMediaOnASlideSetsItsBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();
         const QString still = importStill("Dawn.png", Qt::darkGreen);
-        QVERIFY(m_services->setServiceBackground(m_services->openId(), still));
-        QQuickItem *picture = findItem(serviceTile(window, 0, 1), "slideStill");
-        QVERIFY(picture);
-        QTRY_COMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+        click(window, item(window, "mediaTab"));
+        QQuickItem *from = item(window, "mediaTile0");
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint end = tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+
+        QTRY_COMPARE(findItem(serviceTile(window, 0, 1), "slideStill")->property("source").toUrl(),
+                     media()->asset(still).value("thumbnail").toUrl());
+        const QStringList key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString().split('/');
+        const Song song = *m_songs->loadSong(QUuid::fromString(itemField(0, "songId")));
+        QCOMPARE(overrideBackgroundId(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())),
+                 QUuid::fromString(still));
+        QCOMPARE(findItem(serviceTile(window, 0, 0), "slideStill")->property("source").toUrl(), QUrl());
     }
 
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
