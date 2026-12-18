@@ -94,6 +94,8 @@ ColumnLayout {
 
         VIconButton {
             objectName: "backgroundMute"
+            // mute_background does nothing until the layer's next background is on screen.
+            enabled: LiveState.backgroundId === transport.player.showingId
             iconName: transport.player.muted ? "volume-off" : "volume"
             active: !transport.player.muted
             tooltipText: transport.player.muted ? "Muted: click to hear it" : "Sound on: click to mute"

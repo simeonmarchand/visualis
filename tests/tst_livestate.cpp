@@ -1325,8 +1325,9 @@ private slots:
     }
 
     // #506: while the layer's next background loads, the speaker button still shows the video on
-    // screen. mute_background does nothing then, so it never unmutes the next video by mistake.
-    void muteBackgroundWaitsForTheBackgroundToShow()
+    // screen. mute_background does nothing until the background shows, so a press is never applied to
+    // the next video by mistake.
+    void muteBackgroundDoesNothingUntilTheBackgroundShows()
     {
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
         LiveState live;

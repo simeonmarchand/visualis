@@ -180,8 +180,9 @@ public:
     bool toggleBackgroundPaused();
     // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
     // a video that loops is muted and one that plays once is heard. A new background starts from its
-    // own end action. Returns false when there is no background, or while it isn't on screen yet
-    // (see backgroundShowing), so a press during a load never changes the next video's sound.
+    // own end action. Returns false, and does nothing, when there is no background or while it isn't
+    // on screen yet (see backgroundShowing), so a press during a load never changes the next video's
+    // sound.
     bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers

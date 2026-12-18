@@ -604,12 +604,11 @@ private slots:
         QVERIFY(m_player->muted());   // b loops
         QCOMPARE(sourceFor("/media/b")->volume, 0.0);
 
-        QVERIFY(m_live->toggleBackgroundMuted());   // on screen now
-        QCOMPARE(sourceFor("/media/b")->volume, 1.0);
         m_playOnce << b;
-        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);
-        QVERIFY(m_live->toggleBackgroundMuted());
+        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);   // now heard by default
+        QVERIFY(m_live->toggleBackgroundMuted());   // on screen now
         QCOMPARE(m_live->background().muted, std::optional(true));
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
     }
 
     // #506: until the operator mutes or unmutes it, a video's sound follows its end action, which can
