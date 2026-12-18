@@ -1033,8 +1033,8 @@ private slots:
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
-    // #504: a slide sets its own text for a box added to its template. It saves as a style edit
-    // does, and undoes as one step. Other slides keep the template's text.
+    // #504: a slide sets its own text for a box added to its template. It saves the way a style
+    // edit does and undoes as one step. Other slides keep the template's text.
     void aSlideSetsItsOwnTextForAnAddedBox()
     {
         useTemplateWithBox();
@@ -1059,7 +1059,7 @@ private slots:
         QCOMPARE(boxText(1), QStringLiteral("Communion\nTake and eat"));
     }
 
-    // Text typed into the box on two slides, however quickly, undoes slide by slide.
+    // Text typed into the box on two slides, however quickly, undoes one slide at a time.
     void eachSlidesBoxTextIsItsOwnUndoStep()
     {
         useTemplateWithBox();
@@ -1071,7 +1071,7 @@ private slots:
     }
 
     // Committing the text the box already shows changes nothing, so opening the box and leaving
-    // it doesn't tie the slide to the template's text as it is now.
+    // it doesn't copy the template's current text onto the slide.
     void theTextTheBoxShowsAlreadyIsNoEdit()
     {
         useTemplateWithBox();
@@ -1081,8 +1081,8 @@ private slots:
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
     }
 
-    // Only a fixed-text box takes a slide's own text: "main" holds the lyric, and the text must
-    // fit. A refusal says why and changes nothing.
+    // Only a fixed-text box takes a slide's own text, because "main" holds the lyric. The text
+    // must also fit. A refusal reports the reason and changes nothing.
     void aSlidesBoxTextIsRefusedWhereItCantShow()
     {
         useTemplateWithBox();
@@ -1096,8 +1096,8 @@ private slots:
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
     }
 
-    // "Use template's text" takes the selected slides back to the template's text for the box;
-    // resetting their style keeps their text.
+    // "Use template's text" puts the selected slides back on the template's text for the box.
+    // Resetting their style keeps their text.
     void theTemplatesTextComesBackOnTheSelectedSlides()
     {
         useTemplateWithBox();
@@ -2711,7 +2711,7 @@ private:
         t.name = name;
         return m_templates->save(t).ok ? t : Template{};
     }
-    // The song shows with a template that has a fixed-text box "text" reading "Sing along" (#504).
+    // The song uses a template with a fixed-text box "text" that reads "Sing along" (#504).
     void useTemplateWithBox()
     {
         Template t = saveTemplate("With a box");

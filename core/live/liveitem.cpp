@@ -82,10 +82,10 @@ const std::pair<QString, QString> kPassageAttributions[] = {
 };
 
 // The text of `region` on slide `s`. This is the group's region text as StyledText, if the
-// group has any. Otherwise it is the slide's own plain text for "main", and for a fixed-text
-// region the slide's own text for it (#504), else the region's own text (#397). A template with
-// no region for a passage's attribution gets the attribution at the end of the passage (#205),
-// so the attribution always shows.
+// group has any. Otherwise it is the slide's own plain text for "main". For a fixed-text
+// region it is the slide's own text for the region (#504), else the region's own text (#397).
+// A template with no region for a passage's attribution gets the attribution at the end of the
+// passage (#205), so the attribution always shows.
 ContentRegion contentRegion(const Template &t, const SongSlide &s, const TextRegion &region,
                             const QJsonObject &slideOverride)
 {
@@ -107,8 +107,8 @@ ContentRegion contentRegion(const Template &t, const SongSlide &s, const TextReg
     return out;
 }
 
-// One warning per region of `t` that's gone while slides of `song` keep their own text for it
-// (#504). The text stays stored, so it shows again if the region comes back.
+// One warning for each region of `t` that's gone while slides of `song` still have their own
+// text for it (#504). The text stays stored, so it shows again if the region comes back.
 QStringList lostRegionTextWarnings(const Template &t, const Song &song)
 {
     QMap<QString, int> slidesByRegion;   // sorted, so the warnings come in the same order each time

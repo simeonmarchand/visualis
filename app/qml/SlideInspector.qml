@@ -408,7 +408,7 @@ Rectangle {
                     }
                 }
 
-                // An added box with the slide's own text goes back to the template's (#504).
+                // This puts an added box with the slide's own text back on the template's text (#504).
                 VButton {
                     objectName: "useTemplateText"
                     Layout.fillWidth: true

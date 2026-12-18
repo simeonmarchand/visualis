@@ -637,7 +637,7 @@ private slots:
         QVERIFY(applied() > before);
     }
 
-    // #504: an added box's row in Objects shows the text it has on the active slide.
+    // #504: an added box's row in Objects shows the box's text on the active slide.
     void anAddedBoxsObjectShowsItsText()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_label"));
@@ -662,7 +662,7 @@ private slots:
     }
 
     // #504: "Use template's text" shows while a selected slide has its own text for the box, and
-    // reaches resetSlideRegionText.
+    // calls resetSlideRegionText.
     void useTemplatesTextResetsTheSlidesBoxText()
     {
         pickLabelBox();
@@ -749,7 +749,7 @@ private slots:
     }
 
 private:
-    // Selects the added box as the object, by its box on the canvas.
+    // Selects the added box as the object, using its box on the canvas.
     void pickLabelBox()
     {
         m_session->selectRegion(QStringLiteral("label"));

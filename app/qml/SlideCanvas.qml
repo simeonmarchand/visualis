@@ -7,8 +7,8 @@ import Visualis.Ui
 // Edit mode's center interactive WYSIWYG slide canvas (#178):
 // - Zoomable 16:9 (or audience aspect) artboard over a dark surround + optional checkerboard
 // - 8-handle direct drag & resize with Photoshop-style magnetic horizontal/vertical center snapping
-// - Double-click (or Return) inline WYSIWYG text editing: the lyric, with Cmd+Return slide split,
-//   or this slide's own text for a box added to the template (#504)
+// - Double-click or Return starts inline WYSIWYG editing of the lyric, with Cmd+Return to split
+//   the slide, or of this slide's own text for a box added to the template (#504)
 // - Bottom status bar with live reference-pixel X/Y/W/H readout, Centered badge, overlays & zoom
 FocusScope {
     id: canvas

@@ -21,8 +21,8 @@ using namespace visualis;
 
 namespace {
 
-// Each slide as search finds it: its lyric, then its own text for the template's added boxes
-// (#504) on lines of their own, so the snippet shows them after the lyric.
+// Search reads each slide as its lyric, then the slide's own text for each box added to the
+// template (#504), each on its own line, so the snippet shows that text after the lyric.
 QStringList searchedSlides(const SongText &t)
 {
     QStringList out = t.slides;

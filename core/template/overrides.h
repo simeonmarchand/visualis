@@ -37,8 +37,8 @@
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
 //    Fed to Stage Display templates with a RegionSource::Notes region.
 //  - "regions": {"<id>": {"text": "..."}} on a slide (#504): the slide's own text for a
-//    fixed-text box, in place of the template's. "" is a blank box on that slide. It's content,
-//    not style, so it isn't a region property and resetAll keeps it.
+//    fixed-text box, in place of the template's text. "" is a blank box on that slide. This is
+//    content, not style, so it isn't a region property and resetAll keeps it.
 // Layers apply in order, later winning: the item's overrides, then the slide's. liveItem()
 // (live/liveitem.h) is the only reader, and this is the only code that edits them.
 //
@@ -88,17 +88,18 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 // that come from elsewhere, such as a deck's (#346).
 QString notesWithinLimit(const QString &notes);
 
-// Whether a slide can set its own text for `region` (#504): a fixed-text box added to the template.
+// Whether a slide can set its own text for `region` (#504). Only a fixed-text box added to the
+// template can take it.
 bool takesSlideText(const TextRegion &region);
-// A slide's own text per region id (#504), each cut to kMaxRegionTextLength. A stored value that
-// isn't text is left out.
+// A slide's own text for each region id (#504), each cut to kMaxRegionTextLength. It leaves out
+// a stored value that isn't text.
 QMap<QString, QString> regionTexts(const QJsonObject &overrides);
-// One of those; none when the slide has none for `regionId`.
+// The slide's own text for `regionId`, or none if the slide has none.
 std::optional<QString> regionText(const QJsonObject &overrides, const QString &regionId);
-// Empty when set; otherwise why not (a bad region id, text over kMaxRegionTextLength), and
-// `overrides` is unchanged.
+// Returns empty on success. Otherwise it returns the reason, such as a bad region id or text
+// over kMaxRegionTextLength, and leaves `overrides` unchanged.
 QString setRegionText(QJsonObject &overrides, const QString &regionId, const QString &text);
-// Removes it, and any object that leaves empty, so the template's text shows.
+// Removes it, and any object that the removal leaves empty, so the template's text shows.
 void resetRegionText(QJsonObject &overrides, const QString &regionId);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either

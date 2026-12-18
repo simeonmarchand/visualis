@@ -336,8 +336,8 @@ private slots:
         QCOMPARE(read.slides[1].content->regions["reference"].text, QStringLiteral("John 3:17"));
     }
 
-    // #504: a slide's own text for an added box shows in place of the template's, on that slide
-    // alone. "" blanks the box there. Only fixed-text boxes read it: "main" keeps the lyric.
+    // #504: a slide's own text for an added box shows in place of the template's text, on that
+    // slide alone. "" blanks the box there. Only fixed-text boxes read it, so "main" keeps the lyric.
     void aSlidesOwnTextShowsInAnAddedBox()
     {
         Template lyrics = named("Georgia");
@@ -359,7 +359,7 @@ private slots:
         QVERIFY(live.warnings.isEmpty());
     }
 
-    // #504: a template that loses a box keeps the slides' text for it stored, and the item says
+    // #504: when a template loses a box, the slides' text for it stays stored, and the item reports
     // how many of the song's slides have text that doesn't show, whatever the arrangement plays.
     void textForABoxTheTemplateLostIsKeptAndWarned()
     {

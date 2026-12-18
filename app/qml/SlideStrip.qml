@@ -14,7 +14,7 @@ Rectangle {
 
     required property SlideSession session
     property real aspect: 16 / 9
-    // The slide on the canvas (a previewSlides entry), or null.
+    // The slide on the canvas, as a previewSlides entry, or null.
     property var activeSlide: null
     property bool objectSelected: false
 
@@ -508,8 +508,8 @@ Rectangle {
                             id: objRow
                             required property var modelData
                             readonly property bool chosen: strip.objectSelected && strip.session.regionId === modelData.id
-                            // The text the region shows on the active slide: the lyric in "main", and
-                            // an added box's text; else the region's name.
+                            // The text the region shows on the active slide: the lyric for "main",
+                            // an added box's text, and the region's name otherwise.
                             readonly property string excerpt: {
                                 const shown = modelData.id === "main" ? (strip.activeSlide?.text ?? "")
                                             : modelData.takesSlideText ? (strip.activeSlide?.content?.regions[modelData.id]?.text ?? "")

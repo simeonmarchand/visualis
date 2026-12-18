@@ -345,11 +345,11 @@ private slots:
         QCOMPARE(overrides::propertyCount(o), 0);   // text isn't style
         QVERIFY(overrides::overriddenProperties(o, "label").isEmpty());
 
-        // Empty text is the slide's own too: a blank box on this slide.
+        // Empty text also counts as the slide's own, and makes a blank box on this slide.
         QCOMPARE(overrides::setRegionText(o, "label", ""), QString());
         QCOMPARE(overrides::regionText(o, "label"), QString(""));
 
-        // Reset takes the text and the objects it leaves empty, keeping the region's style.
+        // Reset removes the text and the objects it leaves empty, and keeps the region's style.
         overrides::setProperty(o, "label", "color", "#ffcc00");
         overrides::resetRegionText(o, "label");
         QCOMPARE(overrides::regionText(o, "label"), std::nullopt);
@@ -367,7 +367,7 @@ private slots:
         QCOMPARE(o, parse("{'regions': {'label': {'text': 'Before'}}}"));
         QCOMPARE(overrides::setRegionText(o, "label", QString(overrides::kMaxRegionTextLength, 'a')), QString());
 
-        // A stored one that isn't text reads as none; one too long reads cut to the limit.
+        // A stored value that isn't text reads as none, and one that's too long reads cut to the limit.
         QCOMPARE(overrides::regionText(parse("{'regions': {'label': {'text': 42}}}"), "label"), std::nullopt);
         QJsonObject tooLong;
         tooLong["regions"] = QJsonObject{{"label", QJsonObject{{"text", QString(overrides::kMaxRegionTextLength + 5, 'b')}}}};

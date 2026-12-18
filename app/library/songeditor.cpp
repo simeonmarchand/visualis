@@ -27,7 +27,7 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
-// Typed or pasted text with every line break as "\n".
+// Returns typed or pasted text with every line break as "\n".
 QString normalizedNewlines(QString text)
 {
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
@@ -794,7 +794,7 @@ bool SongEditor::setSlideRegionText(const QString &key, const QString &regionId,
     const Template t = songTemplate();
     const TextRegion *region = t.region(regionId);
     const QString normalized = normalizedNewlines(text);
-    // No merge key: commits on two slides are two undo steps.
+    // There's no merge key, so commits on two slides make two undo steps.
     return editSlides({*ref}, [&](QJsonObject &o) -> QString {
         if (!region || !overrides::takesSlideText(*region))
             return QStringLiteral("Only a box added to the template takes a slide's own text.");

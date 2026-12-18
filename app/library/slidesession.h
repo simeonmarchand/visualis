@@ -32,8 +32,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
     // The slide on the stage: the first selected, else the first in play order ("" for none).
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
-    // {id, name, takesSlideText} per region of the document's template. takesSlideText: a slide
-    // can set its own text for the region (#504).
+    // {id, name, takesSlideText} for each region of the document's template. takesSlideText is
+    // true when a slide can set its own text for the region (#504).
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
@@ -102,9 +102,9 @@ public:
     Q_INVOKABLE virtual bool removeSlide(const QString &key) = 0;
     Q_INVOKABLE virtual bool setSlideText(const QString &key, const QString &text) = 0;
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
-    // One slide's own text for a fixed-text region (#504), in place of the template's.
+    // Sets one slide's own text for a fixed-text region (#504), in place of the template's text.
     Q_INVOKABLE virtual bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) = 0;
-    // Back to the template's text for the selected region, on every selected slide.
+    // Puts every selected slide back on the template's text for the selected region.
     Q_INVOKABLE virtual void resetSlideRegionText() = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.

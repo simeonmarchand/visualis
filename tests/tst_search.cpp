@@ -185,7 +185,7 @@ private slots:
         QCOMPARE(m_search->songs()[0].toMap().value("id").toString(), m_songs->songs()[1].toMap().value("id").toString());
     }
 
-    // #504: a slide's own text for an added box is searched as part of that slide, and the
+    // #504: search covers a slide's own text for an added box as part of that slide, and the
     // snippet shows it after the slide's lyric.
     void aSlidesBoxTextFindsItsSong()
     {

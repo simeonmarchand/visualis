@@ -49,8 +49,9 @@ public:
 
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
 // by region id, with the slide's text in "main", and its group's region text or a fixed-text
-// region's text (the slide's own, #504, else the template's) in the others. The presentation
-// slide's image draws under the regions. The transition is the one the slide changes with.
+// region's text in the others, which is the slide's own (#504) or else the template's. The
+// presentation slide's image draws under the regions. The transition is the one the slide
+// changes with.
 struct Content {
     Q_GADGET
     // For QML: content.regions.main.style.fontFamily.

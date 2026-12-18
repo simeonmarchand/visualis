@@ -49,7 +49,7 @@ QJsonObject without(QJsonObject o, QStringList keys)
     return o;
 }
 
-// `text` cut to `limit`, never between the two halves of a surrogate pair.
+// Returns `text` cut to `limit`, never between the two halves of a surrogate pair.
 QString withinLimit(const QString &text, int limit)
 {
     if (text.size() <= limit)
