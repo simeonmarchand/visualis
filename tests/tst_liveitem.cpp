@@ -228,7 +228,7 @@ private slots:
         const Content &c = *live.slides[1].content;
         QCOMPARE(c.regions["reference"].text, QStringLiteral("John 3:17"));
         QCOMPARE(c.regions["reference"].style, lookRefStyle);
-        QCOMPARE(c.regions["reference"].order, int(verse.regions.size()));   // on top of the verse template's
+        QCOMPARE(c.regions["reference"].order, int(verse.regions.size()) - 1);   // the top region
         QCOMPARE(c.regions["main"].style, verse.region("main")->style);
         QCOMPARE(c.regions["attribution"].style, verse.region("attribution")->style);
 

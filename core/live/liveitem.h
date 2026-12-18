@@ -126,6 +126,9 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
+    // The template its slides draw with: `tmpl`, with a reading's reference region taken from
+    // `referenceTmpl` when it has one.
+    Template drawnTemplate() const;
 };
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its
