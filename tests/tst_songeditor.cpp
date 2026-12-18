@@ -2360,6 +2360,49 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
+    // #513: media dropped on a Show mode tile sets that slide's own background, in whichever song
+    // it's in, as Edit's background setting does. It's one undo step.
+    void aBackgroundDroppedOnASlideIsItsOwn()
+    {
+        const QString first = m_editor->songId();
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const Song song = *m_songs->loadSong(QUuid::fromString(other));
+        const QString key = song.groups[0].id.toString(QUuid::WithoutBraces) + "/0";
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+        QVERIFY(m_editor->setSlideBackgroundOf(other, key, asset));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
+
+        // A slide the song doesn't have, or a song the library doesn't, changes nothing.
+        QVERIFY(!m_editor->setSlideBackgroundOf(other, song.groups[0].id.toString(QUuid::WithoutBraces) + "/9", asset));
+        QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
+        QCOMPARE(m_editor->songId(), other);
+        QVERIFY(m_editor->canRedo());
+
+        // While a busy library holds an edit to this song, the other can't open: the drop is
+        // refused and logged.
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(asset);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set"));
+            const QString firstKey = m_songs->loadSong(QUuid::fromString(first))->groups[0].id.toString(QUuid::WithoutBraces) + "/0";
+            QVERIFY(!m_editor->setSlideBackgroundOf(first, firstKey, asset));
+            QVERIFY(program.releaseLock());
+        }
+        QTRY_COMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
+        QTest::qWait(200);   // the busy save's retry has landed; the editor stays
+        QCOMPARE(m_editor->songId(), other);
+    }
+
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
     // canvas zoom menu are VMenus. A click on their items still reaches the editor.
     void theSlideStripAddMenuReachesTheEditor()

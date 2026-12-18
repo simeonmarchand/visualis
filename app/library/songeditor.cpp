@@ -1250,6 +1250,29 @@ void SongEditor::setSlideBackground(const QString &assetId)
     });
 }
 
+bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
+{
+    const QUuid id = QUuid::fromString(songId);
+    SongLibrary *lib = library();
+    // A song that's gone would leave Edit with nothing open.
+    if (id != m_song.id && lib && lib->loadSong(id)) {
+        setSongId(songId);
+        if (m_wantedSongId) {
+            m_wantedSongId.reset();   // a drop that failed doesn't switch the song later either
+            qCWarning(lcSongEditor).noquote()
+                << QStringLiteral("the background dropped on a slide of %1 wasn't set: the library is busy").arg(songId);
+            return false;
+        }
+    }
+    if (id.isNull() || id != m_song.id || !parseSlideKey(slideKey))
+        return false;
+    selectSlide(slideKey, false);
+    return editSelected([asset = QUuid::fromString(assetId)](QJsonObject &o) {
+        overrides::setBackground(o, asset);
+        return QString();
+    });
+}
+
 void SongEditor::setSlideNotes(const QString &notes)
 {
     QString normalized = notes;
