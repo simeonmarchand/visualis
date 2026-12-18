@@ -220,7 +220,9 @@ void VideoEngine::onFrame(const QVideoFrame &frame)
 
 void VideoEngine::setPaused(bool paused)
 {
-    if (paused == m_paused)
+    // An ended video that was never paused (it ended after the layer moved on, and was picked
+    // again) still starts over when asked to play.
+    if (paused == m_paused && !(m_ended && !paused))
         return;
     m_paused = paused;
     qCInfo(lcVideo) << (paused ? "paused" : "resumed");

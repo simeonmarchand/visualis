@@ -366,6 +366,25 @@ private slots:
         QVERIFY(!source.paused());
     }
 
+    // #495: a video that ended while the layer had moved on is still unpaused. Picking it again
+    // asks it to play, and that starts it over rather than leaving Pause over its last frame.
+    void playingAnEndedVideoThatWasNeverPausedStartsItOver()
+    {
+        VideoSource source;
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        QSignalSpy ended(&source, &BackgroundSource::ended);
+        source.load(m_clip);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QCOMPARE(source.status(), QStringLiteral("Ended"));
+
+        source.setPaused(false);
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().isValid() && sink.videoFrame().startTime() < 1'000'000, 5000);
+        QVERIFY(!source.paused());
+    }
+
     // #495: a changed end action applies to the playing video at once, without a restart.
     void switchingToPlayOnceEndsThePassInProgress()
     {
