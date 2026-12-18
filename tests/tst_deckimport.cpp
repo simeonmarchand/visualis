@@ -162,7 +162,7 @@ class DeckImportTest : public QObject
 
     DeckRequest request() const
     {
-        return {m_deck, self(), m_media, kOutput, {}};
+        return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {}};
     }
 
     // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
@@ -178,8 +178,10 @@ class DeckImportTest : public QObject
     {
         QFETCH(bool, pdf);
         DeckRequest r = request();
-        if (pdf)
+        if (pdf) {
             r.deck = m_pdf;
+            r.kind = DeckKind::Pdf;
+        }
         return r;
     }
 
@@ -576,6 +578,7 @@ private slots:
         qputenv(fakesoffice::kMode, "fail");
         DeckRequest r = request();
         r.deck = m_pdf;
+        r.kind = DeckKind::Pdf;
         const std::atomic_bool cancel = false;
         const DeckResult result = convertDeck(r, cancel);
         QVERIFY2(result.ok(), qPrintable(result.error));
@@ -605,6 +608,7 @@ private slots:
         QFETCH(QString, error);
         DeckRequest r = request();
         r.deck = m_dir.filePath("Broken.pdf");
+        r.kind = DeckKind::Pdf;
         if (kind == "truncated") {
             QFile f(r.deck);
             QVERIFY(f.open(QIODevice::WriteOnly));
@@ -634,7 +638,7 @@ private slots:
         QList<DeckImport::Status> statuses;
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
         QSignalSpy progress(&import, &DeckImport::progressChanged);
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Converting && import.status() != DeckImport::Rendering, 60000);
         QCOMPARE(import.status(), DeckImport::Finished);
         QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Converting, DeckImport::Rendering, DeckImport::Finished}));
@@ -663,7 +667,7 @@ private slots:
 #endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica Bold", "No Such Font"})));
         DeckImport import;
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList{"No Such Font"});
         QCOMPARE(import.property("missingFonts").toStringList(), QStringList{"No Such Font"});
@@ -674,7 +678,7 @@ private slots:
         QVERIFY(junk.open(QIODevice::WriteOnly));
         junk.write("PK synthetic deck");
         junk.close();
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QVERIFY(import.missingFonts().isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QVERIFY(import.missingFonts().isEmpty());
@@ -690,13 +694,13 @@ private slots:
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
         DeckImport import;
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QStringLiteral("One"));
         QCOMPARE(import.notesProblem(), QString());
 
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}})));
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QString());
         QVERIFY(!import.property("notesProblem").toString().isEmpty());
@@ -709,7 +713,7 @@ private slots:
         DeckImport import;
         QElapsedTimer t;
         t.start();
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QVERIFY2(t.elapsed() < 1000, QByteArray::number(t.elapsed()));
         QCOMPARE(import.status(), DeckImport::Converting);
         import.cancel();
@@ -723,7 +727,7 @@ private slots:
         qputenv(fakesoffice::kMode, "hang");
         DeckImport import;
         import.setTimeout(500);
-        import.start(m_deck, libreOffice(self()), m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         // The font scan runs before LibreOffice, and took over 10 s once under a load average of 30.
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 60000);
         QCOMPARE(import.failure(), DeckFailure::TimedOut);
@@ -735,7 +739,7 @@ private slots:
     {
         qputenv(fakesoffice::kMode, "hang");
         auto *import = new DeckImport;
-        import->start(m_deck, libreOffice(self()), m_media, kOutput);
+        import->start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QElapsedTimer t;
         t.start();
         delete import;
@@ -752,7 +756,7 @@ private slots:
         DeckImport import;
         QList<DeckImport::Status> statuses;
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
-        import.start(m_pdf, {}, m_media, kOutput);
+        import.start(m_pdf, DeckKind::Pdf, {}, m_media, kOutput);
         QTRY_VERIFY_WITH_TIMEOUT(import.status() != DeckImport::Rendering, 60000);
         QCOMPARE(import.status(), DeckImport::Finished);
         QCOMPARE(statuses, (QList<DeckImport::Status>{DeckImport::Rendering, DeckImport::Finished}));
@@ -765,7 +769,7 @@ private slots:
     void withoutLibreOfficeTheImportFailsAndSaysWhatToInstall()
     {
         DeckImport import;
-        import.start(m_deck, {}, m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, {}, m_media, kOutput);
         QCOMPARE(import.status(), DeckImport::Failed);
         QCOMPARE(import.failure(), DeckFailure::NoConverter);
         QVERIFY2(import.error().contains("LibreOffice"), qPrintable(import.error()));
@@ -773,7 +777,7 @@ private slots:
         // Visualis doesn't drive PowerPoint for Mac yet (#485), so PowerPoint alone isn't enough.
         Converters powerPointOnly;
         powerPointOnly.powerPoint = {Converter::Kind::PowerPoint, "/Applications/Microsoft PowerPoint.app", "16.80"};
-        import.start(m_deck, powerPointOnly, m_media, kOutput);
+        import.start(m_deck, DeckKind::Deck, powerPointOnly, m_media, kOutput);
         QCOMPARE(import.failure(), DeckFailure::NoConverter);
         QVERIFY2(import.error().contains("Install LibreOffice"), qPrintable(import.error()));
     }
@@ -919,7 +923,7 @@ private slots:
         const QString pptx = m_dir.filePath("synthetic.pptx");
         QVERIFY(QFile::exists(pptx));
 
-        DeckRequest r{pptx, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
+        DeckRequest r{pptx, DeckKind::Deck, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
         // Timed as DeckImport runs it: the font scan, then convertDeck.
         QElapsedTimer t;
         t.start();
