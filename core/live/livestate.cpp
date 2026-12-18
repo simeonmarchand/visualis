@@ -368,6 +368,15 @@ bool LiveState::toggleBackgroundPaused()
     return true;
 }
 
+bool LiveState::toggleBackgroundMuted()
+{
+    if (m_background.asset.isNull() || m_background.asset != m_showing)
+        return false;
+    m_background.muted = !m_background.muted.value_or(m_showingLoops);
+    emit changed();
+    return true;
+}
+
 MediaCheck LiveState::checkMedia(const QUuid &asset) const
 {
     if (m_check)
@@ -432,6 +441,12 @@ void LiveState::backgroundEnded(const QUuid &asset)
         return;
     m_background.paused = true;
     emit changed();
+}
+
+void LiveState::backgroundShowing(const QUuid &asset, bool loops)
+{
+    m_showing = asset;
+    m_showingLoops = loops;
 }
 
 void LiveState::restoreBackground(const BackgroundLayer &layer)

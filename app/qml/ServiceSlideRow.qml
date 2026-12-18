@@ -20,6 +20,8 @@ Rectangle {
     property bool groupStart: false
     property bool isCurrent: false
     property bool isNext: false
+    // The first slide of the item the operator picked in the sidebar (#512).
+    property bool isSelected: false
     property bool thumbnail: false
     property int thumbnailWidth: 176
 
@@ -30,7 +32,7 @@ Rectangle {
     readonly property string mediaText: [background.kind === "video" ? "Video" : background.kind === "image" ? "Image" : "",
                                          background.duration ?? "",
                                          background.trouble ?? ""].filter(part => part !== "").join(" · ")
-    readonly property bool marked: !thumbnail && (isCurrent || isNext)
+    readonly property bool marked: !thumbnail && (isCurrent || isSelected || isNext)
     readonly property int textLeft: thumbnail ? Theme.sm + thumbnailWidth + Theme.md : Theme.md + 4
 
     // Computed from the parts' own heights, not from a Layout's. A Layout's heights settle only at
@@ -41,7 +43,8 @@ Rectangle {
          : mouseArea.containsMouse ? Theme.bgSurfaceHover
          : Theme.bgSurface
     border.width: !marked ? 1 : isCurrent ? 3 : 2
-    border.color: marked ? (isCurrent ? Theme.live : Theme.next)
+    // Same order as SlideTile's border. Live wins over selected, and selected wins over next.
+    border.color: marked ? (isCurrent ? Theme.live : isSelected ? Theme.accent : Theme.next)
                 : mouseArea.containsMouse ? Theme.borderStrong
                 : Theme.borderSubtle
 
@@ -83,6 +86,7 @@ Rectangle {
             groupStart: row.groupStart
             isCurrent: row.isCurrent
             isNext: row.isNext
+            isSelected: row.isSelected
             onClicked: row.clicked()
         }
     }

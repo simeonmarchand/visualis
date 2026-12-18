@@ -24,6 +24,7 @@ Item {
     property bool isCurrent: false
     property bool isNext: false
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
+    // In Show mode, the first slide of the item picked in the sidebar (#512).
     property bool isSelected: false
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.

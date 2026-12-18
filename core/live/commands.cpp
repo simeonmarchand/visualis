@@ -40,6 +40,8 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return live.fadeBackground();
     if (name == "play_pause_background")
         return live.toggleBackgroundPaused();
+    if (name == "mute_background")
+        return live.toggleBackgroundMuted();
     if (name == "clear_all") {
         live.clearAll();
         return true;
@@ -72,6 +74,7 @@ constexpr CommandInfo kCommands[] = {
     {"show_background", "Show Background", CommandArgument::None},
     {"fade_background", "Fade Background", CommandArgument::None},
     {"play_pause_background", "Play/Pause Background", CommandArgument::None},
+    {"mute_background", "Mute/Unmute Background", CommandArgument::None},
     {"clear_all", "Clear All", CommandArgument::None},
     {"black", "Black", CommandArgument::None},
     {"logo", "Logo", CommandArgument::None},

@@ -79,6 +79,8 @@ struct BackgroundLayer {
     Transition transition = Transitions{}.background;
     bool paused = false;      // its video holds its frame (#361); a new background plays
     bool forceFade = false;   // the last clear or show was fade_background: it fades even if the transition cuts
+    // The operator's mute for its video (#506). When unset, the video is muted if it loops.
+    std::optional<bool> muted;
 
     bool operator==(const BackgroundLayer &) const = default;
 

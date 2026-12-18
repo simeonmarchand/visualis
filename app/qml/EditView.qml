@@ -73,7 +73,7 @@ SongSessionView {
         emptyContent: view.emptyContent
         documentTabTitle: "Song"
         documentTabObjectName: "songInspectorTab"
-        groupPresets: ["Verse 1", "Verse 2", "Pre-Chorus", "Chorus", "Bridge", "Tag", "Vamp", "Ending", "Intro", "Outro"]
+        groupPresets: GroupLibrary.names
         documentPanel: Component {
             SongDocumentPanel {
                 session: view.session

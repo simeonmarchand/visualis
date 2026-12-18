@@ -26,6 +26,7 @@ So far from one deck: `Sermon_Slide_Template-PowerPoint.ppt`, a 2013 template in
 6. **Old `.ppt` files work.** LibreOffice converts them to PDF directly, and to `.pptx` for reading text and fonts.
 7. **Speed:** about 1–2 s to convert a 7-slide deck to PDF, and 0.7 s to render 7 slides at 1920x1080. That's fine for an import done before the service.
 8. **Slide text and notes can be read from `.pptx`** (`slides.json`), for the stage display and search, even though slides are shown as images.
+9. **LibreOffice 26.8.3 draws with the fonts a .pptx embeds as EOT** (#516), without them being installed. Not yet tested with a deck saved by PowerPoint or with older LibreOffice versions. See [embedded-fonts.md](embedded-fonts.md) and `embedfonts.py`, which makes the test decks and unpacks a deck's embedded fonts. Follow-up: #518.
 
 ## Still needed
 

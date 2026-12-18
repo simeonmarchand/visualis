@@ -375,8 +375,9 @@ ColumnLayout {
             }
         }
 
-        // Accepts a song or media item dragged from the library, and a deck or PDF dragged in from
-        // Finder (#345, #344). It becomes a presentation item at the drop position.
+        // Accepts a song or media item dragged from the library, and a deck, PDF or folder of slide
+        // images dragged in from Finder (#345, #344, #515). A deck, PDF or folder becomes a
+        // presentation item at the drop position.
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
@@ -694,6 +695,17 @@ ColumnLayout {
                 deckDialog.open()
             }
         }
+        // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
+        // keep the deck's fonts (#515).
+        VMenuItem {
+            objectName: "addSlideImages"
+            text: "Folder of slide images…"
+            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
+            onTriggered: {
+                slideImagesDialog.serviceId = addMenu.serviceId
+                slideImagesDialog.open()
+            }
+        }
     }
 
     FileDialog {
@@ -703,6 +715,14 @@ ColumnLayout {
         title: "Choose a presentation"
         nameFilters: DeckImporter.nameFilters
         onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
+    }
+
+    FolderDialog {
+        id: slideImagesDialog
+        objectName: "slideImagesDialog"
+        property string serviceId
+        title: "Choose a folder of slide images"
+        onAccepted: DeckImporter.importDeck(serviceId, selectedFolder, -1)
     }
 
     ServiceMenu {
