@@ -86,7 +86,8 @@ void TemplateLibrary::reload()
                              : t.kind == TemplateKind::Title ? titleEntries
                                                              : entries;
         list.append(QVariantMap{{"id", t.id.toString(QUuid::WithoutBraces)}, {"name", t.name},
-                                {"kind", templateKindName(t.kind)}, {"builtIn", isBuiltInTemplate(t.id)}});
+                                {"kind", templateKindName(t.kind)}, {"builtIn", isBuiltInTemplate(t.id)},
+                                {"hasReference", t.region(kReferenceRegionId) != nullptr}});
     }
     const bool listChanged = entries != m_entries || stageEntries != m_stageEntries || titleEntries != m_titleEntries;
     m_entries = entries;

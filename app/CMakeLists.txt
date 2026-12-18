@@ -77,6 +77,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
         qml/ServiceReportLine.qml
         qml/NameDialog.qml

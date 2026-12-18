@@ -1802,6 +1802,11 @@ private slots:
         QVERIFY(templates->save(look).ok);
         const QUuid lookId = look.id;   // save gives it one
         QVERIFY(!lookId.isNull());
+        Template versesOnly = builtInScriptureTemplate();   // nothing to draw the reference with
+        versesOnly.id = QUuid();
+        versesOnly.name = "Verses only";
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        QVERIFY(templates->save(versesOnly).ok);
         Service s;
         s.title = "Sunday";
         ServiceItem song;
@@ -1842,6 +1847,7 @@ private slots:
         QQuickItem *entry = nullptr;
         QTRY_VERIFY((entry = qobject_cast<QQuickItem *>(window->findChild<QObject *>(lookName))) && entry->width() > 0
                     && entry->height() > 0);
+        QVERIFY(!window->findChild<QObject *>("itemReference_" + versesOnly.id.toString(QUuid::WithoutBraces)));
         QTest::mouseClick(window, Qt::LeftButton, {},
                           entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
