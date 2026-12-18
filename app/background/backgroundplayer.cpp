@@ -8,6 +8,8 @@
 #include <QQuickImageProvider>
 #include <QSettings>
 
+#include <algorithm>
+
 using namespace visualis;
 
 struct BackgroundPlayer::Slot {

@@ -25,9 +25,9 @@ Q_DECLARE_LOGGING_CATEGORY(lcVideo)
 //   QT_LOGGING_RULES="visualis.video.frames.debug=true"
 Q_DECLARE_LOGGING_CATEGORY(lcVideoFrames)
 
-// Plays the background video, looping or once (#495), on every output that shows it. Per ADR 0001,
-// one decoder feeds a hub sink that has its own GPU context, and the hub sink passes each frame to
-// every output's sink. Frame copies share the GPU texture, so the outputs always show the same
+// Plays the background video, looping or once (#495), on every output that shows it, and its sound
+// at the volume the background player sets (#506). Per ADR 0001, one decoder feeds a hub sink that
+// has its own GPU context, and the hub sink passes each frame to every output's sink. Frame copies share the GPU texture, so the outputs always show the same
 // frame and nothing is copied. Slide changes never touch it (plan 5.6).
 //
 // A watchdog restarts the player if frames stop arriving and tells the operator. While
