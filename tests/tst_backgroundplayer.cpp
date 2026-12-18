@@ -636,8 +636,9 @@ private slots:
         QCOMPARE(newOne->volume, 0.0);
     }
 
-    // #506: clearing the background fades its sound out with the picture, and a cut clear silences
-    // it at once. fade_background and Clear All clear it too. Showing it again brings the sound back.
+    // #506: clearing the background fades its sound out with the picture. A cut clears the picture
+    // at once, but the sound still fades out quickly, so it doesn't click off. fade_background and
+    // Clear All clear it too. Showing it again brings the sound back.
     void clearingTheBackgroundTakesItsSoundWithIt()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -652,11 +653,17 @@ private slots:
         m_live->clearAll();
         QTRY_COMPARE(video->volume, 0.0);
 
-        show(b, kCut);
+        show(b, kCut);   // a new background un-clears the layer, and its sound fades in quickly
         video = sourceFor("/media/b");
-        QCOMPARE(video->volume, 1.0);
+        QTRY_COMPARE(video->volume, 1.0);
         m_live->clearBackground();
-        QCOMPARE(video->volume, 0.0);   // a cut clears at once
+        QCOMPARE(m_player->opacity(), 0.0);   // a cut clears the picture at once...
+        QVERIFY(video->volume > 0);           // ...and fades the sound
+        QTRY_COMPARE(video->volume, 0.0);
+        m_live->showBackground();
+        QTRY_COMPARE(video->volume, 1.0);
+        m_live->clearBackground();
+        QTRY_COMPARE(video->volume, 0.0);
         QVERIFY(m_live->fadeBackground());
         QTRY_VERIFY(video->volume > 0 && video->volume < 1);
         QTRY_COMPARE(video->volume, 1.0);
@@ -765,20 +772,9 @@ private slots:
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData("import QtQuick\n"
-                          "import Visualis.Ui\n"
-                          "Window {\n"
-                          "    id: win\n"
-                          "    width: 400; height: 60; visible: true\n"
-                          "    required property BackgroundPlayer player\n"
-                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
-                          "}\n",
-                          {});
-        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
-        QVERIFY2(root, qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root = transportWindow(engine);
         auto *window = qobject_cast<QQuickWindow *>(root.get());
-        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
 
         QQuickItem *scrubber = findItem(window->contentItem(), "backgroundScrubber");
         QVERIFY(scrubber);
@@ -790,6 +786,32 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, {}, centreOf(*scrubber));
         const qint64 at = sourceFor("/media/a")->at;
         QVERIFY2(qAbs(at - 15'000) < 3'000, qPrintable(QString::number(at)));   // about halfway
+    }
+
+    // #506: the mute button and the volume slider reach the player.
+    void theMuteButtonAndVolumeSliderReachThePlayer()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QQmlEngine engine;
+        std::unique_ptr<QObject> root = transportWindow(engine);
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+
+        QQuickItem *mute = findItem(window->contentItem(), "backgroundMute");
+        QVERIFY(mute);
+        QVERIFY(m_player->muted());   // it loops
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*mute));
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+
+        QQuickItem *volume = findItem(window->contentItem(), "backgroundVolume");
+        QVERIFY(volume);
+        QCOMPARE(volume->property("value").toDouble(), 1.0);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*volume));
+        QVERIFY2(qAbs(m_player->volume() - 0.5) < 0.1, qPrintable(QString::number(m_player->volume())));
+        m_player->setVolume(0.2);
+        QCOMPARE(volume->property("value").toDouble(), 0.2);
     }
 
     void aPlayerMadeLaterShowsWhatsLive()
@@ -923,6 +945,25 @@ private:
         const QUuid id = QUuid::createUuid();
         m_media[id] = {video ? MediaAsset::Kind::Video : MediaAsset::Kind::Image, path};
         return id;
+    }
+
+    // A window with the background transport for m_player.
+    std::unique_ptr<QObject> transportWindow(QQmlEngine &engine)
+    {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: win\n"
+                          "    width: 400; height: 80; visible: true\n"
+                          "    required property BackgroundPlayer player\n"
+                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
+                          "}\n",
+                          {});
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
+        if (!root)
+            qWarning().noquote() << component.errorString();
+        return root;
     }
 
     // Sets the background and lets it load.

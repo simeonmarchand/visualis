@@ -105,9 +105,14 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     });
     connect(&m_fade, &QVariantAnimation::finished, this, &BackgroundPlayer::endFade);
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        m_opacity = value.toDouble();
+        m_opacity = m_layerSound = value.toDouble();
         applyAudio();
         emit opacityChanged();
+    });
+    m_layerSoundFade.setDuration(kMinFadeMs);
+    connect(&m_layerSoundFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        m_layerSound = value.toDouble();
+        applyAudio();
     });
     m_coverFade.setDuration(kMinFadeMs);
     connect(&m_coverFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
@@ -129,7 +134,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     connect(m_live, &LiveState::changed, this, &BackgroundPlayer::layerChanged);
     // Whatever is live already shows, without a fade in: as an output window that opens.
     m_cleared = m_live->background().cleared;
-    m_opacity = m_cleared ? 0 : 1;
+    m_opacity = m_layerSound = m_cleared ? 0 : 1;
     m_covered = m_live->cover() != LiveState::Cover::None;
     m_coverLevel = m_covered ? 0 : 1;
     layerChanged();
@@ -206,6 +211,7 @@ void BackgroundPlayer::layerChanged()
         }
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
+        m_layerSoundFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
         const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
         if ((layer.forceFade || layer.transition.kind == TransitionKind::Fade) && ms > 0) {
@@ -216,6 +222,10 @@ void BackgroundPlayer::layerChanged()
         } else {
             m_opacity = target;
             emit opacityChanged();
+            // The picture cuts, but the sound fades quickly so it doesn't click.
+            m_layerSoundFade.setStartValue(m_layerSound);
+            m_layerSoundFade.setEndValue(target);
+            m_layerSoundFade.start();
         }
     }
     if (const bool covered = m_live->cover() != LiveState::Cover::None; covered != m_covered) {
@@ -491,12 +501,12 @@ void BackgroundPlayer::setVolume(double volume)
 
 void BackgroundPlayer::applyAudio()
 {
-    // The layer's clear fade and the cover's fade apply to both slots. During a fade between
+    // Clearing and covering the layer fade both slots' sound. During a fade between
     // backgrounds the old one's sound fades out as the new one's fades in. A video loading in the
     // back slot is silent.
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
-                         * m_opacity * m_coverLevel;
+                         * m_layerSound * m_coverLevel;
     const double in = m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];

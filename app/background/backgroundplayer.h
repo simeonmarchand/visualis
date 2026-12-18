@@ -194,7 +194,11 @@ private:
     QVariantAnimation m_fade;           // the front slot fading in
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
-    // Black and the logo cut the picture, but the sound fades with this, so it doesn't click off.
+    // The layer's sound (#506): 0 while cleared. It follows m_clearFade, but when the clear is a
+    // cut it fades with m_layerSoundFade instead, so the sound doesn't click off.
+    double m_layerSound = 1;
+    QVariantAnimation m_layerSoundFade;
+    // Black and the logo cut the picture, but the sound fades with this.
     QVariantAnimation m_coverFade;
     bool m_covered = false;   // the cover last seen
     double m_coverLevel = 1;  // 0 while covered
