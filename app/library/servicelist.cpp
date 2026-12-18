@@ -113,6 +113,17 @@ QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
 }
+
+// The background text slide `slide` of `item` shows because it's set on the slide itself (#513),
+// else null. The item's own override wins over the slide's on the outputs, so it leaves none.
+QUuid ownBackground(const LiveItem &item, const LiveSlide &slide)
+{
+    if (!slide.background || (item.source && !overrideBackgroundId(item.source->overrides).isNull()))
+        return {};
+    const Group *group = item.song.group(slide.slide.groupId);
+    const QUuid own = group ? overrideBackgroundId(group->slideOverride(slide.slide.indexInGroup)) : QUuid();
+    return own == slide.background->asset ? own : QUuid();
+}
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -1757,22 +1768,23 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     const LiveItem &item = m_liveItems[index];
-    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
-    const QUuid serviceDefault = m_open ? m_open->defaultBackground : QUuid();
+    const bool song = item.source && item.source->kind == ServiceItem::Kind::Song;
+    QVariantList slides = slideMaps(item.slides, /*songGroups=*/song);
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &slide = item.slides[i];
-        const std::optional<SlideBackground> background = backgroundOrDefault(slide, serviceDefault, {});
-        const QUuid asset = background ? background->asset : QUuid();
+        const bool media = !slide.content;
+        const QUuid asset = media && slide.background ? slide.background->asset : ownBackground(item, slide);
         auto still = m_stills.constFind(asset);
         if (still == m_stills.constEnd()) {
             const QString path = thumbnailPath(m_media, asset);
             still = m_stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
         }
-        const bool media = !slide.content;
         const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
+        map.insert("slideKey", song ? braceless(slide.slide.groupId) + '/' + QString::number(slide.slide.indexInGroup)
+                                    : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"still", *still},
