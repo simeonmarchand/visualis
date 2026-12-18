@@ -43,7 +43,7 @@ Rectangle {
          : mouseArea.containsMouse ? Theme.bgSurfaceHover
          : Theme.bgSurface
     border.width: !marked ? 1 : isCurrent ? 3 : 2
-    // As SlideTile's border: live, then selected, then next.
+    // Same order as SlideTile's border. Live wins over selected, and selected wins over next.
     border.color: marked ? (isCurrent ? Theme.live : isSelected ? Theme.accent : Theme.next)
                 : mouseArea.containsMouse ? Theme.borderStrong
                 : Theme.borderSubtle

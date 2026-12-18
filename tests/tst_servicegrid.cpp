@@ -349,8 +349,8 @@ private slots:
         QCOMPARE(grid.rowOf(1, 0), 2);
     }
 
-    // Where a pick scrolls to (#512): the item's first slide, or its header when it
-    // has no slides or is collapsed.
+    // A pick scrolls to the item's first slide, or to its header when the item has no slides or
+    // is collapsed (#512).
     void firstRowOfIsAnItemsFirstSlideOrItsHeader()
     {
         QVERIFY(m_services->createService("Sunday"));

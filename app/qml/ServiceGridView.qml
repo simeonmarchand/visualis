@@ -45,11 +45,12 @@ ListView {
     // Where Next goes: the NEXT mark.
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
-    // The item last picked, by id; "" for none. Its first slide is marked until something goes
-    // live or another service opens (#512).
+    // The id of the item last picked, or "" for none. Its first slide stays marked until a slide
+    // goes live or another service opens (#512).
     property string pickedItemId: ""
     readonly property int pickedItem: indexOfItem(pickedItemId)
-    // What ends the mark, by identity: a reorder moves liveItem with nothing new live.
+    // Compared by identity to decide when the mark ends, because a reorder moves liveItem without
+    // anything new going live.
     readonly property string liveAndOpen: [ServiceList.openId, LiveState.serviceId, LiveState.itemId,
                                            LiveState.slideIndex].join(" ")
     onLiveAndOpenChanged: pickedItemId = ""
@@ -73,7 +74,7 @@ ListView {
         showRow(gridModel.rowOf(itemIndex, slide), ListView.Contain)
     }
 
-    // Scrolls row `row` of the model to `mode`, a ListView.PositionMode.
+    // Scrolls model row `row` to `mode`, a ListView.PositionMode.
     function showRow(row: int, mode: int) {
         if (row < 0)
             return
@@ -85,11 +86,11 @@ ListView {
         positionViewAtIndex(row, mode)
     }
 
-    // A picked item goes to the top with its first slide marked, or its header when it has no
-    // slides on show (#512). That's the operator's pick in the sidebar, and also an item added,
-    // relinked or left blank, and the live item when its service opens (ServiceList::select). The
-    // live item shows its live slide instead. Nothing goes live. A pick always counts, even of the
-    // item already selected.
+    // Scrolls a picked item to the top and marks its first slide. When the item shows no slides,
+    // its header goes to the top instead (#512). A pick is the operator's click in the sidebar, an
+    // item added, relinked or left blank, or the live item when its service opens
+    // (ServiceList::select). The live item scrolls to its live slide instead. Nothing goes live.
+    // A pick of the item already selected still counts.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {

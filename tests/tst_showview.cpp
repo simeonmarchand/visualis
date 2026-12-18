@@ -99,8 +99,8 @@ private slots:
         QTRY_COMPARE(shownTiles(window, 1), 3);
     }
 
-    // A click on an item in the sidebar puts its first slide at the top of the grid, marked, and
-    // takes nothing live (#512).
+    // A click on an item in the sidebar puts its first slide at the top of the grid and marks it.
+    // Nothing goes live (#512).
     void clickingAnItemInTheSidebarScrollsToItsFirstSlide()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -112,8 +112,9 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
-    // A pick puts the item's first slide at the top, also a pick of the item already selected,
-    // and back from a library song. A header has no slides: its header row goes to the top.
+    // A pick puts the item's first slide at the top. This holds when the item is already selected
+    // and when the operator comes back from a library song. A header has no slides, so its header
+    // row goes to the top.
     void selectingAnItemScrollsToIt()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -136,7 +137,7 @@ private slots:
         QTRY_VERIFY(headerAtTop(grid, 5));
     }
 
-    // The list and text views mark the picked item's first slide too.
+    // The list and text views also mark the picked item's first slide.
     void aPickMarksTheFirstRow_data() { rowViews(); }
     void aPickMarksTheFirstRow()
     {
@@ -337,8 +338,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 4);
     }
 
-    // A pick brings the picked item into view, and the next slide change goes back to live and
-    // drops the pick's mark (#184, #512).
+    // A pick scrolls the picked item into view. The next slide change scrolls back to the live
+    // slide and drops the pick's mark (#184, #512).
     void aPickThenNextScrollsToTheLiveSlide()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -357,8 +358,8 @@ private slots:
         QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
     }
 
-    // The mark stays while the items move with nothing new live, and goes when the live item is
-    // picked (#512).
+    // The mark stays while items move with nothing new going live. The mark goes away when the
+    // operator picks the live item (#512).
     void aPickKeepsItsMarkUntilTheLiveItemIsPicked()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -764,9 +765,9 @@ private:
         return window;
     }
 
-    // Whether the row showing item `itemIndex`'s slide `slide` (-1: its header) is the row at the
-    // top of the service grid. It asks the grid for the row, since a row waiting to be reused keeps
-    // its name.
+    // Whether the row showing slide `slide` of item `itemIndex` is the row at the top of the
+    // service grid. A `slide` of -1 means the item's header. The test asks the grid for the row,
+    // because a row waiting for reuse keeps its name.
     static bool rowAtTop(QQuickItem *grid, int itemIndex, int slide)
     {
         int row = -1;

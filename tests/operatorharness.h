@@ -256,19 +256,20 @@ protected:
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
-    // A click on item `index`'s row in the sidebar: the operator picking it.
+    // Clicks item `index`'s row in the sidebar, as the operator does to pick it.
     [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
     {
-        // Not a double-click with the test's last click there, which doesn't select.
+        // Avoids a double-click with the test's last click there, because a double-click doesn't
+        // select.
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
-        // Looked up after the wait: the sidebar rebuilds its rows whenever they
-        // change, so a row found before it could be deleted by now (#268).
+        // The row is looked up after the wait. The sidebar rebuilds its rows whenever they
+        // change, so a row found before the wait could be deleted by now (#268).
         QQuickItem *list = item(window, "serviceItems");
         QQuickItem *row = waitForPlacedNamed(list, QStringLiteral("serviceItem%1").arg(index));
         if (!row)
             return false;
-        // Scroll it into view, however tall the list is. A menu bar drawn in the window takes up
-        // some of the height.
+        // Scrolls the row into view, however tall the list is. A menu bar drawn in the window takes
+        // up some of the height.
         const QRectF inList = row->mapRectToItem(list, QRectF(0, 0, row->width(), row->height()));
         if (const qreal below = inList.bottom() - list->height(); below > 0)
             list->setProperty("contentY", list->property("contentY").toReal() + below);
