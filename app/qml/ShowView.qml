@@ -120,7 +120,10 @@ Rectangle {
             objectName: button.liveLayer + "OperatorTransitionPopup"
             y: -height - 4
             padding: Theme.sm + 2
+            // Takes the keys while open, as a menu does, so Esc closes it and never clears the screen.
+            focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+            CountsAsOpen { open: popup.visible }
             background: Rectangle {
                 radius: Theme.radiusMd
                 color: Theme.bgElevated
@@ -130,7 +133,7 @@ Rectangle {
             contentItem: TransitionControls {
                 objectName: button.liveLayer + "TransitionControls"
                 label: button.label
-                labelWidth: implicitWidth
+                labelWidth: -1   // as wide as its text
                 followText: "Template"
                 maxMs: LiveState.maxTransitionMs
                 transition: button.chosen ?? {kind: "", ms: button.lastMs}

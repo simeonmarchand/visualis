@@ -258,6 +258,22 @@ private slots:
         QCOMPARE(background->property("text").toString(), QStringLiteral("Background: Push 600 ms"));
     }
 
+    // #414: Esc closes an open transition popover and nothing else: it mustn't clear the screen.
+    void escClosesTheTransitionPopoverWithoutClearing()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 1));
+        click(window, item(window, "contentOperatorTransition"));
+        auto *popup = window->findChild<QObject *>("contentOperatorTransitionPopup");
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Escape);   // closed: Esc is Clear All again
+        QVERIFY(m_live->textCleared());
+    }
+
     // #414: on a narrow window the transition buttons take a line of their own rather than run
     // under the view buttons; on a wide one they share the line.
     void theTransitionButtonsNeverOverlapTheViewButtons()
