@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // One service item's header in Show mode's whole-service grid (#156): collapse, title, slide
-// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song or a
-// reading (#206). A header has a color and a settings menu (#412).
+// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song, a
+// reading (#206), or a text item (#507). A header has a color and a settings menu (#412).
 Item {
     id: header
 
