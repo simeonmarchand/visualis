@@ -30,10 +30,15 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
             }
         });
     if (bibles)   // the previews; what's on screen stays, as a live reading does
-        connect(bibles, &BibleLibrary::changed, this, &PassageLookup::changed);
+        connect(bibles, &BibleLibrary::changed, this, [this] {
+            if (!isLive())   // the live passage's slides don't depend on the Bibles
+                emit changed();
+        });
     // The passage coming onto or leaving the screen changes which slides are listed, and a
     // warning about it no longer applies once it has left.
-    if (live)
+    if (live) {
+        // The banner has LiveState's reason now, and a warning isn't ours to clear over it.
+        connect(live, &LiveState::refused, this, [this] { m_warned = false; });
         connect(live, &LiveState::changed, this, [this] {
             const bool onScreen = isLive();
             if (onScreen == m_wasLive)
@@ -46,6 +51,7 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
             if (shown())
                 emit changed();
         });
+    }
 }
 
 PassageLookup *PassageLookup::create(QQmlEngine *qml, QJSEngine *)

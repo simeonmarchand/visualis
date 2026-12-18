@@ -238,7 +238,8 @@ private slots:
 
         QVERIFY(app.bibles.setDefaultTranslation("BSB"));
 
-        // Live: the tiles stay what's on screen.
+        // Live: the tiles stay what's on screen, and the grid isn't read again for them.
+        QCOMPARE(changed.size(), 0);
         QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("KJV"));
         QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("KJV"));
 
@@ -320,6 +321,32 @@ private slots:
         const int before = reported.size();
         QVERIFY(app.live.show(liveSong(song, {}, app.songs.templates(), app.songs.ccliLicense())));
         QCOMPARE(reported.size(), before);
+    }
+
+    // Review: a LiveState refusal that took the banner's place isn't wiped when the passage
+    // leaves the screen later.
+    void aRefusalFromLiveStateStaysWhenThePassageLeaves()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        BibleTranslation pasted;
+        pasted.abbrev = QStringLiteral("NIV");
+        pasted.name = QStringLiteral("Pasted");
+        pasted.source = QStringLiteral("pasted");
+        pasted.licenseBasis = QStringLiteral("quotation_limits");
+        pasted.attributionShort = QStringLiteral("NIV");
+        QVERIFY(TranslationStore(*app.songs.library()).save(pasted).ok);
+        QVERIFY(app.bibles.setDefaultTranslation("NIV"));
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));   // with a warning
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+
+        emit app.live.refused(QStringLiteral("too big"));   // the banner shows this now
+        QVERIFY(app.live.show(liveSong(song, {}, app.songs.templates(), app.songs.ccliLicense())));
+        QCOMPARE(reported.size(), 0);
     }
 
     // Review: a tile that can't take its slide live says why, as Show does.

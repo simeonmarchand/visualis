@@ -52,7 +52,7 @@ public:
     // why.
     Q_INVOKABLE bool show(const QString &reference);
     // Takes the listed passage live at `slide`. Returns false when no passage is listed or
-    // there's no such slide.
+    // there's no such slide. When the passage can't be shown, reported() says why, as for show().
     Q_INVOKABLE bool goLive(int slide);
     // Lists the passage looked up that's live in Show mode again, at no cost to what's on
     // screen. False when what's live isn't one.
