@@ -7,7 +7,8 @@ import Visualis.Ui
 // Edit mode's center interactive WYSIWYG slide canvas (#178):
 // - Zoomable 16:9 (or audience aspect) artboard over a dark surround + optional checkerboard
 // - 8-handle direct drag & resize with Photoshop-style magnetic horizontal/vertical center snapping
-// - Double-click (or Return) inline WYSIWYG text editing with Cmd+Return slide split
+// - Double-click or Return starts inline WYSIWYG editing of the lyric, with Cmd+Return to split
+//   the slide, or of this slide's own text for a box added to the template (#504)
 // - Bottom status bar with live reference-pixel X/Y/W/H readout, Centered badge, overlays & zoom
 FocusScope {
     id: canvas
@@ -30,6 +31,7 @@ FocusScope {
 
     readonly property bool editingText: _editingKey !== ""
     property string _editingKey: ""
+    property string _editingRegion: ""   // "main", or a box that takes each slide's own text (#504)
 
     // Visual overlays & zoom state.
     property bool checkerboardVisible: true
@@ -82,15 +84,17 @@ FocusScope {
     readonly property real effectiveScale: zoomScale > 0 ? zoomScale : fitScale
 
     function startInlineEdit() {
-        if (!canvas.activeSlide || canvas.session.regionId !== "main" || !canvas.session.slidesEditable)
+        const region = canvas.session.regionId
+        if (!canvas.activeSlide || (region !== "main" && !canvas.session.regionTakesSlideText) || !canvas.session.slidesEditable)
             return
         if (canvas.session.selectedKeys.length === 0) {
             canvas.beforeMutate()
             canvas.session.selectSlide(canvas.activeSlide.key, false)
         }
-        canvas.objectPicked("main")
+        canvas.objectPicked(region)
         canvas._editingKey = canvas.activeSlide.key
-        inlineEditor.text = canvas.activeSlide.text
+        canvas._editingRegion = region
+        inlineEditor.text = region === "main" ? canvas.activeSlide.text : (canvas.activeRegionContent?.text ?? "")
         inlineEditor.forceActiveFocus()
         inlineEditor.cursorPosition = inlineEditor.length
     }
@@ -102,11 +106,14 @@ FocusScope {
         const nextText = inlineEditor.text
         canvas._editingKey = ""
         inlineEditor.focus = false
-        canvas.session.setSlideText(key, nextText)
+        if (canvas._editingRegion === "main")
+            canvas.session.setSlideText(key, nextText)
+        else
+            canvas.session.setSlideRegionText(key, canvas._editingRegion, nextText)
     }
 
     function splitInlineAtCursor() {
-        if (canvas._editingKey === "")
+        if (canvas._editingKey === "" || canvas._editingRegion !== "main")
             return
         const key = canvas._editingKey
         const cursor = inlineEditor.cursorPosition
@@ -139,7 +146,7 @@ FocusScope {
     Connections {
         target: canvas.session
         function onSelectionChanged() {
-            if (canvas.editingText && canvas.session.regionId !== "main")
+            if (canvas.editingText && canvas.session.regionId !== canvas._editingRegion)
                 canvas.commitInlineEdit()
         }
     }

@@ -508,6 +508,8 @@ SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transacti
         m_selected = song;
         emit selectionChanged();
     }
+    if (r.ok)
+        emit slideOverridesSaved(song);
     return r;
 }
 

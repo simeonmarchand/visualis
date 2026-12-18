@@ -32,7 +32,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
     // The slide on the stage: the first selected, else the first in play order ("" for none).
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
-    // {id, name} per region of the document's template.
+    // {id, name, takesSlideText} for each region of the document's template. takesSlideText is
+    // true when a slide can set its own text for the region (#504).
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
@@ -56,6 +57,10 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
+    // Whether the selected region takes a slide's own text, and whether any selected slide has
+    // its own text for it (#504).
+    Q_PROPERTY(bool regionTakesSlideText READ regionTakesSlideText NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideRegionTextOverridden READ slideRegionTextOverridden NOTIFY selectionChanged)
 
 public:
     using QObject::QObject;
@@ -87,6 +92,8 @@ public:
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
     virtual int maxSlideNotesLength() const = 0;
+    virtual bool regionTakesSlideText() const = 0;
+    virtual bool slideRegionTextOverridden() const = 0;
 
     // Slide CRUD. Keys are the previewSlides keys; "" or false when refused.
     Q_INVOKABLE virtual QString addSlide(const QString &groupId = {}, int afterIndex = -1) = 0;
@@ -95,6 +102,10 @@ public:
     Q_INVOKABLE virtual bool removeSlide(const QString &key) = 0;
     Q_INVOKABLE virtual bool setSlideText(const QString &key, const QString &text) = 0;
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
+    // Sets one slide's own text for a fixed-text region (#504), in place of the template's text.
+    Q_INVOKABLE virtual bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) = 0;
+    // Puts every selected slide back on the template's text for the selected region.
+    Q_INVOKABLE virtual void resetSlideRegionText() = 0;
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
     // Below 0, X snaps at the default distance and Y snaps at X's distance. `keepAspect` works
@@ -171,6 +182,8 @@ public:
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 0; }
+    bool regionTakesSlideText() const override { return false; }
+    bool slideRegionTextOverridden() const override { return false; }
 
     QString addSlide(const QString &, int) override { return {}; }
     QString addGroup(const QString &, const QString &) override { return {}; }
@@ -178,6 +191,8 @@ public:
     bool removeSlide(const QString &) override { return false; }
     bool setSlideText(const QString &, const QString &) override { return false; }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
+    bool setSlideRegionText(const QString &, const QString &, const QString &) override { return false; }
+    void resetSlideRegionText() override {}
     QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double, bool) override { return {}; }
     QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double, bool) const override { return {}; }
     void resizeSelectedFrame(Qt::Orientation, double, bool) override {}
