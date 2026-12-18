@@ -122,6 +122,31 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #416 review: with no service open, a library song listed over the passage on screen
+    // leaves a way back to the passage's slides, at the slide it's on.
+    void theLivePassageIsListedAgainWithNoServiceOpen()
+    {
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->removeService(m_services->openId()));   // none is open now
+        QVERIFY(lookup()->show(QStringLiteral("Rom 8:28-39")));
+        QVERIFY(m_live->goToSlide(1));
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", QStringLiteral("[Verse 1]\nAmazing grace")));
+        m_services->showLibrarySong();
+        QVERIFY(!lookup()->shown());
+
+        QQuickItem *callout = item(window, "liveElsewhere");
+        QTRY_VERIFY(callout->isVisible());
+        QCOMPARE(callout->property("text").toString(), QStringLiteral("Live: Romans 8:28–39, looked up"));
+        click(window, "listLivePassage");
+        QTRY_VERIFY(lookup()->shown());
+        QCOMPARE(m_live->slideIndex(), 1);   // not taken live again from its first slide
+        QTRY_VERIFY(!callout->isVisible());
+        QQuickItem *third = tile(window, 2);   // the tiles are the slides on screen
+        QVERIFY(third);
+        click(window, third);
+        QTRY_COMPARE(m_live->slideIndex(), 2);
+    }
+
     // #416 review: a lookup that can't go live says why in the banner, whatever page the
     // sidebar is on.
     void aRefusedLookupIsShownInTheBanner()

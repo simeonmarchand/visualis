@@ -53,7 +53,9 @@ Rectangle {
     VCallout {
         id: liveElsewhere
         objectName: "liveElsewhere"
-        visible: view.showsService && text !== ""
+        // Over the service, or over a library song while no passage is listed, where the
+        // button below is the way back to the passage on screen (#416).
+        visible: text !== "" && (view.showsService || (LiveState.fromNoService && !slideGrid.passage))
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -148,7 +150,10 @@ Rectangle {
         id: slideGrid
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.margins: Theme.md
         title: passage ? PassageLookup.title : SongLibrary.selectedTitle
         slides: passage ? PassageLookup.slides : SongLibrary.selectedSlides
