@@ -646,6 +646,42 @@ private slots:
         QCOMPARE(stored(), QJsonObject());
     }
 
+    // #417: Edit lists and selects the reference a reference template draws, even when the
+    // verse template has no reference region of its own.
+    void thePassageEditorSelectsAReferenceTemplatesRegion()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template versesOnly = builtInScriptureTemplate();
+        versesOnly.id = QUuid::createUuid();
+        versesOnly.name = QStringLiteral("Verses only");
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+        look.name = QStringLiteral("Lower left");
+        QVERIFY(songs.templateLibrary()->save(versesOnly).ok);
+        QVERIFY(songs.templateLibrary()->save(look).ok);
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setItemTemplate(services.openId(), id, versesOnly.id.toString(QUuid::WithoutBraces)));
+        QVERIFY(services.setReadingReferenceTemplate(services.openId(), id, look.id.toString(QUuid::WithoutBraces)));
+
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(id);
+        QVERIFY(editor.loaded());
+        QStringList ids;
+        for (const QVariant &r : editor.regions())
+            ids << r.toMap().value("id").toString();
+        QVERIFY2(ids.contains("reference"), qPrintable(ids.join(", ")));
+        editor.selectRegion(QStringLiteral("reference"));
+        QCOMPARE(editor.regionId(), QStringLiteral("reference"));
+    }
+
     // #206: Reflow mode moves a reading's slide breaks; they survive the next split.
     void aReadingsSlideBreaksCanBeMoved()
     {
