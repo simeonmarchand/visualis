@@ -160,6 +160,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         {"backgroundTransition", transitionToJson(s.background.transition)},
         {"savedAt", s.savedAt.toUTC().toString(Qt::ISODateWithMs)},
     };
+    if (s.background.muted)
+        o["backgroundMuted"] = *s.background.muted;
     if (s.song) {
         o["song"] = QJsonDocument::fromJson(songToJson(*s.song)).object();
         o["arrangement"] = s.arrangement.toString(QUuid::WithoutBraces);
@@ -212,6 +214,8 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     s.background.asset = QUuid::fromString(o.value("backgroundAsset").toString());
     s.background.cleared = o.value("backgroundCleared").toBool();
     s.background.paused = o.value("backgroundPaused").toBool();   // older journals: playing
+    if (o.contains("backgroundMuted"))   // else as its end action says (#506)
+        s.background.muted = o.value("backgroundMuted").toBool();
     if (o.contains("backgroundTransition"))
         s.background.transition = applyTransition(s.background.transition, o.value("backgroundTransition").toObject(),
                                                   QStringLiteral("backgroundTransition"), nullptr);

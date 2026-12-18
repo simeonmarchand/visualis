@@ -77,12 +77,12 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
     // The asset of the background on screen, read by the loop button (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
-    // The sound of the video on screen (#506). A video that loops is muted until the operator unmutes
-    // it, and one that plays once is heard. The choice lasts while that video stays on screen.
-    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY audioChanged)
+    // Whether the video on screen is muted (#506). LiveState owns muting through mute_background: a
+    // video that loops is muted until the operator unmutes it, and one that plays once is heard.
+    Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     // How loud a heard video plays, from 0 to 1 on a perceptual (logarithmic) scale, as a volume
     // slider shows it. Saved in the settings.
-    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY audioChanged)
+    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
 
 public:
     using SourceFactory = std::function<std::unique_ptr<BackgroundSource>(visualis::MediaAsset::Kind)>;
@@ -121,7 +121,6 @@ public:
     // at once to the asset's video, on screen or loading, without a reload.
     void setAtEnd(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
     bool muted() const;
-    void setMuted(bool muted);
     double volume() const { return m_volume; }
     void setVolume(double volume);
 
@@ -145,7 +144,8 @@ signals:
     void statusChanged();
     void transportChanged();
     void positionChanged();
-    void audioChanged();
+    void mutedChanged();
+    void volumeChanged();
 
 private:
     struct Slot;
@@ -178,7 +178,7 @@ private:
     // Pauses or plays the front video to match the layer's paused state, if the video belongs to
     // the layer.
     void applyPaused();
-    // Sets each slot's video volume (#506).
+    // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
     Slot &back() { return *m_slots[1 - m_front]; }
 
@@ -194,14 +194,11 @@ private:
     QVariantAnimation m_fade;           // the front slot fading in
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
-    // The layer's sound (#506): 0 while cleared. It follows m_clearFade, but when the clear is a
-    // cut it fades with m_layerSoundFade instead, so the sound doesn't click off.
-    double m_layerSound = 1;
-    QVariantAnimation m_layerSoundFade;
-    // Black and the logo cut the picture, but the sound fades with this.
-    QVariantAnimation m_coverFade;
-    bool m_covered = false;   // the cover last seen
-    double m_coverLevel = 1;  // 0 while covered
+    // The layer's sound (#506): 1 when it may be heard, 0 while it's cleared or covered.
+    bool m_audible = true;
+    double m_sound = 1;
+    QVariantAnimation m_soundFade;
+    bool m_mutedShown = true;   // muted(), last emitted
     double m_volume = 1;
     QString m_fillMode;
 };

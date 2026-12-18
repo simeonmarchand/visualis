@@ -549,14 +549,14 @@ private slots:
         QCOMPARE(sourceFor("/media/once")->volume, 1.0);
     }
 
-    // #506: the operator's mute lasts while that video stays on screen. The next video starts muted
-    // or not by its own end action.
+    // #506: mute_background mutes or unmutes the video on screen while it stays on screen. The next
+    // video starts muted or not by its own end action.
     void theOperatorMutesOrUnmutesTheVideoOnScreen()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
-        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
-        m_player->setMuted(false);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::mutedChanged);
+        QVERIFY(m_live->toggleBackgroundMuted());
         QVERIFY(!m_player->muted());
         QCOMPARE(sourceFor("/media/a")->volume, 1.0);
         QCOMPARE(changed.count(), 1);
@@ -571,20 +571,41 @@ private slots:
         QVERIFY(m_player->muted());   // back on screen anew
     }
 
+    // #506: while the next background loads, the video on screen keeps the operator's mute, and a
+    // pick that fails gives it back to the layer.
+    void aFailedPickKeepsTheOldOnesMute()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QVERIFY(m_live->setBackground(b, kCut));
+        QCOMPARE(m_live->background().muted, std::nullopt);   // a new background starts from its end action
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().muted, std::optional(false));
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+    }
+
     // #506: until the operator mutes or unmutes it, a video's sound follows its end action, which can
     // change while it plays (#495).
     void theSoundFollowsTheEndActionUntilTheOperatorChooses()
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
-        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::mutedChanged);
+        m_playOnce << a;   // as the media library saves it
         m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
         QVERIFY(!m_player->muted());
         QCOMPARE(sourceFor("/media/a")->volume, 1.0);
         QCOMPARE(changed.count(), 1);
 
-        m_player->setMuted(true);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        m_playOnce.remove(a);
         m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
+        m_playOnce << a;
         m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
         QVERIFY(m_player->muted());   // the operator's choice stands
         QCOMPARE(sourceFor("/media/a")->volume, 0.0);
@@ -598,7 +619,7 @@ private slots:
         m_playOnce << once;
         show(once, kCut);
         QCOMPARE(m_player->volume(), 1.0);
-        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::volumeChanged);
         m_player->setVolume(0.5);
         QCOMPARE(changed.count(), 1);
         QVERIFY2(qAbs(sourceFor("/media/once")->volume - 0.1505) < 0.001,
@@ -788,8 +809,9 @@ private slots:
         QVERIFY2(qAbs(at - 15'000) < 3'000, qPrintable(QString::number(at)));   // about halfway
     }
 
-    // #506: the mute button and the volume slider reach the player.
-    void theMuteButtonAndVolumeSliderReachThePlayer()
+    // #506: the volume slider reaches the player. The mute button runs mute_background, so its smoke
+    // test is in tst_operator.
+    void theVolumeSliderSetsThePlayersVolume()
     {
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
@@ -797,13 +819,6 @@ private slots:
         std::unique_ptr<QObject> root = transportWindow(engine);
         auto *window = qobject_cast<QQuickWindow *>(root.get());
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
-
-        QQuickItem *mute = findItem(window->contentItem(), "backgroundMute");
-        QVERIFY(mute);
-        QVERIFY(m_player->muted());   // it loops
-        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*mute));
-        QVERIFY(!m_player->muted());
-        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
 
         QQuickItem *volume = findItem(window->contentItem(), "backgroundVolume");
         QVERIFY(volume);

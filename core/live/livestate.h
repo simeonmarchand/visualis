@@ -178,6 +178,10 @@ public:
     // Pauses the background's video, or plays it again (#361 play_pause_background). A still
     // ignores it. A new background starts playing. Returns false when there is no background.
     bool toggleBackgroundPaused();
+    // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
+    // a video that loops is muted and one that plays once is heard. A new background starts from its
+    // own end action. Returns false when there is no background.
+    bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
     // keep changing underneath. A second press or any slide taken live uncovers it.

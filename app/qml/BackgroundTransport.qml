@@ -86,8 +86,8 @@ ColumnLayout {
         }
     }
 
-    // A looping video starts muted and one that plays once starts heard. The choice lasts while the
-    // video stays on screen. The volume is one setting for every video.
+    // A looping video starts muted and one that plays once starts heard. Muting is the layer's, like
+    // pausing, and lasts while the video stays on screen. The volume is one setting for every video.
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.xs + 2
@@ -99,7 +99,7 @@ ColumnLayout {
             tooltipText: transport.player.muted ? "Muted: click to hear it" : "Sound on: click to mute"
             focusPolicy: Qt.NoFocus
             Layout.alignment: Qt.AlignVCenter
-            onClicked: transport.player.muted = !transport.player.muted
+            onClicked: Commands.run("mute_background")
         }
 
         VSlider {

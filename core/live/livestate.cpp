@@ -367,6 +367,16 @@ bool LiveState::toggleBackgroundPaused()
     return true;
 }
 
+bool LiveState::toggleBackgroundMuted()
+{
+    if (m_background.asset.isNull())
+        return false;
+    const bool loops = checkMedia(m_background.asset).atEnd == MediaAsset::AtEnd::Loop;
+    m_background.muted = !m_background.muted.value_or(loops);
+    emit changed();
+    return true;
+}
+
 MediaCheck LiveState::checkMedia(const QUuid &asset) const
 {
     if (m_check)
