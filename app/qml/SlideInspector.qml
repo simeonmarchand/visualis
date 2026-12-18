@@ -408,6 +408,19 @@ Rectangle {
                     }
                 }
 
+                // This puts an added box with the slide's own text back on the template's text (#504).
+                VButton {
+                    objectName: "useTemplateText"
+                    Layout.fillWidth: true
+                    text: "Use template's text"
+                    compact: true
+                    visible: inspector.session.slideRegionTextOverridden
+                    onClicked: {
+                        inspector.beforeMutate()
+                        inspector.session.resetSlideRegionText()
+                    }
+                }
+
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true

@@ -112,6 +112,8 @@ public:
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
+    bool regionTakesSlideText() const override;
+    bool slideRegionTextOverridden() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
     bool canUndo() const { return m_history.canUndo() || hasRefusedEdit(); }
@@ -163,6 +165,12 @@ public:
     Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
     // Replaces one slide's text in place without touching its slideOverrides.
     bool setSlideText(const QString &key, const QString &text) override;
+    // Sets one slide's own text for a fixed-text region in place of the template's text, without
+    // touching its lyric. It saves the way style edits do. It refuses any other region, and any
+    // text over overrides::kMaxRegionTextLength, and puts the reason in `warnings`. Setting the
+    // text the box already shows changes nothing.
+    bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) override;
+    void resetSlideRegionText() override;
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving
     // slideOverrides on the first and copying shown overrides to the new second slide.
     Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);
@@ -275,6 +283,9 @@ private:
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
+    // Does the same for `slides`, which need not be the selection.
+    bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
+                    const QString &mergeKey = {});
     void fitRegion();        // m_regionId to one the song's template has
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);

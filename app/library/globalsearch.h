@@ -17,6 +17,7 @@ class SongLibrary;
 
 namespace visualis {
 class BundledSource;
+struct Song;
 }
 
 // The toolbar's one search (#160): the libraries, not the services (#183). Songs by title
@@ -105,6 +106,11 @@ private:
         bool operator==(const Results &) const = default;
     };
 
+    // The stored songs changed: the cache is rebuilt for the next search.
+    void songsStored();
+    // Whether `song` now searches differently from the copy search has read (a slide's box text,
+    // #504), so the cache needs rebuilding.
+    bool searchesDifferently(const visualis::Song &song) const;
     void refreshSoon();
     void run();
     void clearResults();

@@ -504,12 +504,12 @@ SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transacti
     if (!m_store)
         return {false, QStringLiteral("The song library isn't open.")};
     const SongStore::Result r = m_store->saveSlideOverrides(song, lock);
-    if (r.ok)
-        emit slideOverridesSaved();
     if (r.ok && m_selected && m_selected->id == song.id) {
         m_selected = song;
         emit selectionChanged();
     }
+    if (r.ok)
+        emit slideOverridesSaved(song);
     return r;
 }
 

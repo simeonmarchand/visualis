@@ -9,6 +9,7 @@
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 
 #include <QElapsedTimer>
 #include <QQmlEngine>
@@ -19,6 +20,20 @@
 using namespace visualis;
 
 namespace {
+
+// Search reads each slide as its lyric, then the slide's own text for each box added to the
+// template (#504), each on its own line, so the snippet shows that text after the lyric.
+QStringList searchedSlides(const SongText &t)
+{
+    QStringList out = t.slides;
+    for (qsizetype i = 0; i < out.size(); ++i) {
+        for (const QString &text : overrides::regionTexts(t.slideOverrides.value(i))) {
+            if (!text.isEmpty())
+                out[i] += QLatin1Char('\n') + text;
+        }
+    }
+    return out;
+}
 
 QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 
@@ -33,11 +48,11 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
     m_buildStep.setSingleShot(true);
     connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
     if (m_songs) {
-        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
-            m_songCacheStale = true;
-            if (m_building)
-                startBuild();   // what it has read so far may be out of date
-            refreshSoon();
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, &GlobalSearch::songsStored);
+        // Style edits save often and don't change what's searched; box text does.
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
+            if (searchesDifferently(song))
+                songsStored();
         });
     }
     if (m_media)
@@ -47,6 +62,34 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
 }
 
 GlobalSearch::~GlobalSearch() = default;
+
+void GlobalSearch::songsStored()
+{
+    m_songCacheStale = true;
+    if (m_building)
+        startBuild();   // what it has read so far may be out of date
+    refreshSoon();
+}
+
+bool GlobalSearch::searchesDifferently(const Song &song) const
+{
+    // A stale cache is rebuilt by the next search anyway. A rebuild under way reads a song it
+    // hasn't reached yet as it is now, so only a song it has already read can be out of date.
+    if (m_songCacheStale && !m_building)
+        return false;
+    const QList<CachedSong> &songs = m_building ? m_built : m_songCache;
+    const auto cached = std::find_if(songs.cbegin(), songs.cend(), [&](const CachedSong &c) { return c.id == song.id; });
+    if (cached == songs.cend())
+        return !m_building;
+    SongText text{song.id, song.title, {}, {}};
+    for (const Group &g : song.groups) {
+        QList<QJsonObject> slideOverrides = g.slideOverrides;
+        slideOverrides.resize(g.slides.size());
+        text.slides += g.slides;
+        text.slideOverrides += slideOverrides;
+    }
+    return searchedSlides(text) != cached->slides;
+}
 
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {
@@ -159,9 +202,9 @@ void GlobalSearch::buildSome()
         }
         const QList<SongText> &texts = *read;
         for (const SongText &t : texts) {
-            CachedSong song{t.id, t.title, searchKey(t.title), t.slides, {}};
-            song.slideKeys.reserve(t.slides.size());
-            for (const QString &slide : t.slides)
+            CachedSong song{t.id, t.title, searchKey(t.title), searchedSlides(t), {}};
+            song.slideKeys.reserve(song.slides.size());
+            for (const QString &slide : std::as_const(song.slides))
                 song.slideKeys << searchKey(slide);
             m_built << std::move(song);
         }
