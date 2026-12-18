@@ -27,7 +27,7 @@ Edit mode never shows the right rail with the preview and the clear buttons. Pre
    After the last slide of an item, Next moves to the first slide of the next item. Most clickers send Page Down and Page Up, so they work without any setup.
 3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
 4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Each result has buttons on its right:
-   - **Show** (the play button) takes a song live at once. The song isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
+   - **Show** (the play button) takes a song or a Bible verse live at once. It isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
    - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
 
    Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
@@ -61,7 +61,7 @@ The **Background** card in the right rail controls the live background:
 - **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
 - **Show** appears after you clear the background. It brings the background back at once.
 
-For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. These buttons don't take keyboard focus, so the arrow keys still step through slides after you click them.
+For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. The loop button, lit while the video loops, switches between looping and playing once. A looping video starts muted, and one that plays once starts with sound. The speaker button mutes it or brings the sound back, and the slider below sets the volume. These controls don't take keyboard focus, so the arrow keys still step through slides after you click them.
 
 When a media item in the service goes live, it changes only the background. The text on screen stays.
 
@@ -102,6 +102,8 @@ If the banner says the live slide "wasn't restored", the slide stays off and onl
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 
 ## All keys
+
+These are the default keys. Settings, under Mappings, can change the Show mode keys, so check there if a key does something else.
 
 ### In Show mode, when you aren't typing
 
