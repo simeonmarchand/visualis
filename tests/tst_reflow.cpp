@@ -94,6 +94,39 @@ private slots:
         QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 5);
     }
 
+    // Typing on one slide, then on another, is two undo steps (#404): the cursor leaving the
+    // slide ends the first.
+    void typingOnAnotherSlideIsAnotherUndoStep()
+    {
+        QQuickWindow *window = reflowWindow();
+        putCursorAt(window, "third verse");
+        QTest::keyClick(window, 'x');
+        QTRY_VERIFY(session(window)->lyrics().contains("xthird verse"));
+        putCursorAt(window, "its second slide");
+        QTest::keyClick(window, 'y');
+        QTRY_VERIFY(session(window)->lyrics().contains("yits second slide"));
+        window->contentItem()->forceActiveFocus();   // out of the text
+        session(window)->undo();
+        QVERIFY(!session(window)->lyrics().contains("yits second slide"));
+        QVERIFY(session(window)->lyrics().contains("xthird verse"));
+    }
+
+    // A new slide being typed waits for the typing pause like any typing: its first key doesn't
+    // apply the text at once (#404), so the step doesn't end one key into the slide.
+    void typingANewSlideWaitsForThePause()
+    {
+        QQuickWindow *window = reflowWindow();
+        const QString before = session(window)->lyrics();
+        QQuickItem *text = lyricsText(window);
+        text->forceActiveFocus();
+        text->setProperty("cursorPosition", text->property("length"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, 'n');
+        QCOMPARE(session(window)->lyrics(), before);   // not yet
+        QTRY_VERIFY(session(window)->lyrics().endsWith("\n\nn"));
+    }
+
     // Moving through the text never touches what's live, and the live keys stay off.
     void nothingGoesLive()
     {

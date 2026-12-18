@@ -4,6 +4,7 @@
 #include "template/templatejson.h"
 #include "live/recovery.h"
 #include "scripture/expansion.h"
+#include "scripture/itempassage.h"
 
 #include <QDir>
 #include <QProcess>
@@ -317,6 +318,41 @@ private slots:
         QCOMPARE(live.content().regions["reference"].text, QStringLiteral("John 3:17"));
         QCOMPARE(live.content().regions["attribution"].text, QStringLiteral("KJV"));
         QCOMPARE(live.item().templateId(), builtInScriptureTemplateId());
+    }
+
+    // #417: recovery restores a reading's reference template, so the reference shows as it did before.
+    void aReadingsReferenceTemplateComesBack()
+    {
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+        look.name = QStringLiteral("Lower left");
+        look.region(QStringLiteral("reference"))->style.fontFamily = QStringLiteral("Menlo");
+        look = *templateFromJson(templateToJson(look)).tmpl;
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.title = item.body = QStringLiteral("John 3:16");
+        itempassage::setReferenceTemplate(item.passage, look.id);
+        Song song;
+        song.title = item.title;
+        song.defaultTemplate = builtInScriptureTemplateId();
+        song.groups = {Group{QUuid::createUuid(), "John 3:16", {}, {"16 For God so loved"}}};
+        song.groups[0].regionText = {{"reference", "John 3:16"}, {"attribution", "KJV"}};
+        const LiveItem shown = liveItem(item, song, templateSet({look}), {});
+        QCOMPARE(shown.slides[0].content->regions["reference"].style.fontFamily, QStringLiteral("Menlo"));
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(QUuid::createUuid(), {shown});
+            QVERIFY(live.goToItem(0, 0));
+        }   // no finish(): the process died
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions["reference"].style.fontFamily, QStringLiteral("Menlo"));
     }
 
     void aLibrarySongComesBackInItsTemplate()

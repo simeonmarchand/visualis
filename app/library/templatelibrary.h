@@ -22,7 +22,7 @@ class TemplateLibrary : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, name, kind, builtIn} for the editors' lists: built-ins first, then by name.
+    // {id, name, kind, builtIn, hasReference} for the editors' lists. Built-ins come first, then the rest by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
     // This list leaves out stage and title templates, which have their own lists.
@@ -49,6 +49,9 @@ public:
     visualis::TemplateStore::Result save(visualis::Template &tmpl,
                                          visualis::TemplateStore::Lock lock = visualis::TemplateStore::Lock::NowOrBusy);
     visualis::TemplateStore::Result remove(const QUuid &id);
+    // Rereads the templates so the snapshot includes another program's changes. Emits
+    // templatesChanged, and emits entriesChanged if the list changed.
+    void reload();
 
 signals:
     // Another library is open (or none): sent before its templates are read.
@@ -57,7 +60,6 @@ signals:
     void entriesChanged();
 
 private:
-    void reload();
     visualis::Library *library() const;
 
     QPointer<SongLibrary> m_songs;

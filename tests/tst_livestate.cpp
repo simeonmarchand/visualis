@@ -974,6 +974,17 @@ private slots:
 
         live.show(libraryItem(sample()));
         QCOMPARE(live.liveServiceIdString(), QString());
+        // Nor does a service item that's in no service, such as a looked-up passage (#416).
+        QVERIFY(live.goToItem(1));
+        LiveItem lookedUp = service().value(1);
+        lookedUp.source->id = QUuid::createUuid();
+        QVERIFY(live.show(lookedUp));
+        QCOMPARE(live.liveServiceIdString(), QString());
+        QVERIFY(live.fromNoService());
+        QVERIFY(live.goToItem(1));
+        QVERIFY(!live.fromNoService());
+        live.show(libraryItem(sample()));
+        QVERIFY(!live.fromNoService());   // a library song isn't a service item at all
 
         // A recovery names the service the item came from.
         const QList<LiveItem> items = service();
@@ -1286,6 +1297,30 @@ private slots:
         QVERIFY(live.setBackground(b, Transition{}));
         QVERIFY(!live.background().paused);
         QVERIFY(runCommand(live, "play_pause_background"));
+        QVERIFY(runCommand(live, "play_pause_background"));
+        QVERIFY(!live.background().paused);
+    }
+
+    // #495: when a video set to play once reaches its end, the layer pauses on its last frame. The
+    // transport then offers Play, and Play starts the video over.
+    void aVideoThatEndsLeavesTheLayerPaused()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b}}.fn());
+        live.setBackground(a, Transition{});
+        QSignalSpy changed(&live, &LiveState::changed);
+
+        live.backgroundEnded(b);   // not the layer's: a late report from the one before
+        QVERIFY(!live.background().paused);
+        QCOMPARE(changed.count(), 0);
+
+        live.backgroundEnded(a);
+        QVERIFY(live.background().paused);
+        QCOMPARE(changed.count(), 1);
+        live.backgroundEnded(a);
+        QCOMPARE(changed.count(), 1);
+
         QVERIFY(runCommand(live, "play_pause_background"));
         QVERIFY(!live.background().paused);
     }

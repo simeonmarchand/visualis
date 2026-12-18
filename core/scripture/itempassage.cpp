@@ -19,6 +19,7 @@ const QString kText = QStringLiteral("text");
 const QString kFor = QStringLiteral("for");
 const QString kEarlierReference = QStringLiteral("an earlier reference");   // never reads as verses
 const QString kBreaks = QStringLiteral("breaks");
+const QString kReferenceTemplate = QStringLiteral("referenceTemplate");
 
 constexpr std::array<std::pair<PassageLayout, const char *>, 3> kLayouts{{
     {PassageLayout::Single, "single"},
@@ -134,6 +135,17 @@ PassageLayout layout(const QJsonObject &passage)
 void setLayout(QJsonObject &passage, PassageLayout layout)
 {
     setOrRemove(passage, kLayout, layout == PassageLayout::Single ? QJsonValue() : QJsonValue(layoutName(layout)));
+}
+
+QUuid referenceTemplate(const QJsonObject &passage)
+{
+    return QUuid::fromString(passage.value(kReferenceTemplate).toString());
+}
+
+void setReferenceTemplate(QJsonObject &passage, const QUuid &templateId)
+{
+    setOrRemove(passage, kReferenceTemplate,
+                templateId.isNull() ? QJsonValue() : QJsonValue(templateId.toString(QUuid::WithoutBraces)));
 }
 
 QStringList pastedTranslations(const QJsonObject &passage)

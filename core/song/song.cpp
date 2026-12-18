@@ -78,4 +78,17 @@ QList<QUuid> Song::playOrder(const QUuid &arrangementId) const
     return all;
 }
 
+bool sameContent(const Song &a, const Song &b)
+{
+    Song c = a;
+    keepStoreFields(c, b);
+    return c == b;
+}
+
+void keepStoreFields(Song &to, const Song &from)
+{
+    to.created = from.created;
+    to.updated = from.updated;
+}
+
 } // namespace visualis

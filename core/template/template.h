@@ -267,6 +267,8 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name);
 inline const QString kCreditRegionId = QStringLiteral("credit");
 // The id of the region a slide's own text goes in.
 inline const QString kMainRegionId = QStringLiteral("main");
+// The id of the region a reading's reference goes in.
+inline const QString kReferenceRegionId = QStringLiteral("reference");
 
 struct Template {
     QUuid id;                       // null until first saved
@@ -351,6 +353,12 @@ bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
+
+// True if the templates match apart from the revision, created and updated fields, which
+// TemplateStore sets on save. An editor uses this to tell an edit from a save (#404).
+bool sameContent(const Template &a, const Template &b);
+// Copies the fields TemplateStore sets on save from `from` to `to`.
+void keepStoreFields(Template &to, const Template &from);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);

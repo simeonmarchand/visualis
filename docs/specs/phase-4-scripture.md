@@ -208,6 +208,8 @@ After a crash on a scripture slide, the app recovers the slide with no network a
 
 `builtInScriptureTemplate()` has the regions `main`, `reference` and `attribution`. A side-by-side variant adds `main_2` and `attribution_2`. Both go in `builtInTemplates()`, so `templateSet()` and recovery's built-in check find them.
 
+**A separate reference look (#417).** The item menu's Reference submenu picks a second scripture template for a reading. That template's `reference` region draws the reference on top of the verse template's regions. The passage and attribution stay with the verse template. The default choice, "Same as the verse", uses the verse template's own `reference` region. If the chosen template is gone or has no `reference` region, the verse template's `reference` region draws the reference, and the item gets a warning.
+
 **Attribution can't silently disappear.** If the template chosen for a Scripture item has no `attribution` region (a lyrics template, say), expansion appends the attribution to the end of `main` and the item gets a warning.
 
 | Template option | Default |
@@ -232,6 +234,10 @@ Expansion turns the spike's markup into Qt `StyledText`.
 - **Service list.** Add `ServiceList::addScripture(serviceId, reference, at)`. The add menu in `ServicePane.qml` gets "Scripture…".
 - **Global search.** Search gets a **Bible group**. When the query parses as a reference, it offers "Add Romans 8:28–39 (KJV)" in the church's default translation. This fills the place reserved in `GlobalSearch`.
 
+### Looking up a passage (#416)
+
+Added 2026-12-15. D14 still rules out a separate Bible mode. In search, the Bible and Verses rows have a Show action, as song rows do. Show puts the passage live in the church's default translation and does not add it to the service. Show mode lists the passage's slides with an "Add to service" button. When the search field is empty, search lists the last 20 passages the user looked up. The app keeps this list across launches. If a reference has no text to show, the app refuses it and reports the error, and whatever is live stays live.
+
 ### Editing
 
 This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
@@ -252,6 +258,7 @@ This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
 - the layout
 - pasted text for each translation
 - slide breaks the operator moved
+- the reference template, if the item has one (#417)
 
 `body` stays the reference as written. The keys, and the only code that reads or writes them, are in `core/scripture/itempassage.h`; the column came in migration v10 (#206).
 

@@ -56,16 +56,19 @@ public:
         at = ms;
         emit positionChanged();
     }
+    void setPlayOnce(bool once) override { playOnce = once; }
     void addTarget(QVideoSink *sink) override { targets << sink; }
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
+    void end() { emit ended(); }
 
     const MediaAsset::Kind kind;
     QString path;
     bool running = false;
     int loads = 0;
     bool isPaused = false;
+    bool playOnce = false;
     qint64 at = 0;
     qint64 length = 30'000;
     QList<QVideoSink *> targets;
@@ -129,6 +132,7 @@ private slots:
                 return c;
             }
             c.status = MediaStatus::Ok;
+            c.atEnd = m_playOnce.contains(id) ? MediaAsset::AtEnd::Hold : MediaAsset::AtEnd::Loop;
             c.kind = m_media[id].first;
             c.path = m_media[id].second;
             return c;
@@ -165,6 +169,7 @@ private slots:
         m_player.reset();
         m_live.reset();
         m_media.clear();
+        m_playOnce.clear();
     }
 
     void switchesEachPairOfKinds_data()
@@ -512,6 +517,65 @@ private slots:
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
 
+    // #495: each video loads with its asset's end action, looping or playing once.
+    void aVideoLoopsOrPlaysOnceAsItsAssetSays()
+    {
+        const QUuid looping = add(true, "/media/loop"), once = add(true, "/media/once");
+        m_playOnce << once;
+        show(once, kCut);
+        QVERIFY(sourceFor("/media/once")->playOnce);
+        QCOMPARE(m_player->showingId(), once.toString(QUuid::WithoutBraces));
+
+        show(looping, kCut);
+        QVERIFY(!sourceFor("/media/loop")->playOnce);
+        show(once, kCut);   // the slot that played it before
+        QVERIFY(sourceFor("/media/once")->playOnce);
+    }
+
+    // #495: a video that plays once to its end pauses the layer, so Play starts it over.
+    void theEndOfAVideoPausesTheLayer()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        sourceFor("/media/a")->end();
+        QVERIFY(m_live->background().paused);
+        QVERIFY(m_player->paused());
+        QVERIFY(sourceFor("/media/a")->isPaused);
+
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(!sourceFor("/media/a")->isPaused);   // the engine plays it from the beginning
+
+        // The old video ending while the next one loads doesn't pause the next one.
+        QVERIFY(m_live->setBackground(b, kCut));
+        sourceFor("/media/a")->end();
+        QVERIFY(!m_live->background().paused);
+    }
+
+    // #495: a changed end action applies at once, without a reload, to the video on screen and to a
+    // video still loading.
+    void changingTheChoiceAppliesAtOnce()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), other = add(true, "/media/other");
+        show(a, kCut);
+        FakeSource *showing = sourceFor("/media/a");
+        const int loads = showing->loads;
+
+        m_player->setAtEnd(other, MediaAsset::AtEnd::Hold);   // not showing: nothing to change
+        QVERIFY(!showing->playOnce);
+
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        QVERIFY(showing->playOnce);
+        QCOMPARE(showing->loads, loads);
+
+        QVERIFY(m_live->setBackground(b, kCut));
+        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);
+        QVERIFY(sourceFor("/media/b")->playOnce);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
+        QVERIFY(!showing->playOnce);
+        QVERIFY(sourceFor("/media/b")->playOnce);
+    }
+
     // #361: fade_background clears and shows the layer with a fade as long as the layer's
     // transition, and fades even when the transition is a cut.
     void fadeBackgroundFadesEvenACut()
@@ -743,6 +807,7 @@ private:
     std::unique_ptr<BackgroundPlayer> m_player;
     QList<FakeSource *> m_sources;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
+    QSet<QUuid> m_playOnce;   // the videos set to hold their last frame at the end
 };
 
 QTEST_MAIN(BackgroundPlayerTest)

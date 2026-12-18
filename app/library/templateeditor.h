@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/edithistory.h"
 #include "live/liveitem.h"
 #include "template/template.h"
 
@@ -82,6 +83,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString error READ error NOTIFY problemsChanged)
     // True when Copy Style holds a look that Paste Style can apply (#390).
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
+    // Edit > Undo and Redo (#404) step through the template's edits since it was selected.
+    // Selecting another template, or a change to this one outside the editor, resets the history.
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
 
 public:
     static constexpr int kSaveDelayMs = 150;
@@ -206,6 +211,15 @@ public:
     // here, and a busy library is tried again.
     Q_INVOKABLE bool flush();
 
+    bool canUndo() const { return m_history.canUndo(); }
+    bool canRedo() const { return m_history.canRedo(); }
+    // Restores the template to its state before the last edit, or after the last undone edit,
+    // selects the box that edit changed, and saves the template the same way any edit saves. If
+    // the library's copy changed outside the editor, the editor shows that copy and resets its
+    // history instead. The editor does the same when the library refuses a save.
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+
 signals:
     void templateChanged();
     void nameChanged();            // another template, or the name saved or refused
@@ -214,6 +228,7 @@ signals:
     void previewChanged();
     void problemsChanged();
     void styleClipboardChanged();
+    void historyChanged();
 
 private:
     void follow();                 // the library's templates changed
@@ -223,7 +238,19 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
-    void edited();                 // the change saves soon
+    // The editor saves the change after a short delay. It records the change for undo with
+    // `regionBefore` as the selected box, or else the box selected now. Edits with the same
+    // non-empty `mergeKey` in quick succession make one step, as EditHistory describes.
+    void edited(const QString &mergeKey = {}, const std::optional<QString> &regionBefore = {});
+    // The merge key for a style edit combines the box with the property keys in `style`.
+    QString styleMergeKey(const QStringList &properties) const;
+
+    using History = visualis::EditHistory<visualis::Template, QString>;
+    void resetHistory();   // another template, or another copy of this one
+    // Saves a pending edit, then rereads the library. Then follow() shows any change made outside
+    // the editor, including one by another program, and resets the history.
+    void readLibraryAgain();
+    void showStep(std::optional<History::Step> step);
     // Saves m_tmpl now. A busy library keeps the edit and tries again; any other failure
     // goes back to what's stored.
     bool commit();
@@ -243,4 +270,5 @@ private:
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved
     QTimer m_save;                 // when it will be; backs off while the library is busy
+    History m_history;
 };
